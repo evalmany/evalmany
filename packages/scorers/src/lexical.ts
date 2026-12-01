@@ -499,10 +499,10 @@ export function rouge<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => referenceText(name, value, stem));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const actual = requireString(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);
+      const actual = requireString(name, 'output', pickOutput(raw, output));
       const prediction = rougeTokens(actual, stem);
       const value =
         variant === 'rougeL'
@@ -606,6 +606,40 @@ function closestLength(references: readonly (readonly string[])[], hypothesis: n
   return best;
 }
 
+const LN_TWO = Math.LN2;
+
+/** Fixed binary64 series keep BLEU threshold decisions independent of platform libm. */
+function bleuLog(value: number): number {
+  let reduced = value;
+  let exponent = 0;
+  while (reduced < 1) {
+    reduced *= 2;
+    exponent--;
+  }
+  const z = (reduced - 1) / (reduced + 1);
+  const square = z * z;
+  let term = z;
+  let sum = z;
+  for (let divisor = 3; divisor <= 49; divisor += 2) {
+    term *= square;
+    sum += term / divisor;
+  }
+  return exponent * LN_TWO + 2 * sum;
+}
+
+function bleuExp(value: number): number {
+  if (value < -746) return 0;
+  const exponent = Math.floor(value / LN_TWO);
+  const remainder = value - exponent * LN_TWO;
+  let term = 1;
+  let sum = 1;
+  for (let divisor = 1; divisor <= 24; divisor++) {
+    term = (term * remainder) / divisor;
+    sum += term;
+  }
+  return exponent < -1022 ? sum * 2 ** (exponent + 1022) * 2 ** -1022 : sum * 2 ** exponent;
+}
+
 /**
  * Sentence BLEU. Smoothing is Chen and Cherry method 1 (add 0.1 to a zero numerator) as in NLTK
  * 3.9.1 `SmoothingFunction.method1`. A clipped unigram count of 0 scores 0, which is NLTK's rule
@@ -620,7 +654,10 @@ function sentenceBleu(
   const unigram = precisions[0];
   if (unigram === undefined || unigram.numerator === 0 || hypothesis.length === 0) return 0;
   const closest = closestLength(references, hypothesis.length);
-  const penalty = hypothesis.length > closest ? 1 : Math.exp(1 - closest / hypothesis.length);
+  if (weights.length === 1 && weights[0] === 1 && hypothesis.length >= closest) {
+    return unigram.numerator / unigram.denominator;
+  }
+  const penalty = hypothesis.length >= closest ? 1 : bleuExp(1 - closest / hypothesis.length);
   let sum = 0;
   for (let index = 0; index < weights.length; index++) {
     const precision = precisions[index];
@@ -630,9 +667,9 @@ function sentenceBleu(
         ? (precision.numerator + 0.1) / precision.denominator
         : precision.numerator / precision.denominator;
     const weight = weights[index] ?? 0;
-    if (smoothed > 0) sum += weight * Math.log(smoothed);
+    if (smoothed > 0) sum += weight * bleuLog(smoothed);
   }
-  return penalty * Math.exp(sum);
+  return penalty * bleuExp(sum);
 }
 
 /**
@@ -651,10 +688,10 @@ export function bleu<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => stringsOf(name, value));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const actual = requireString(name, 'output', pickOutput(raw, output));
       const references = wanted(evalCase);
+      const actual = requireString(name, 'output', pickOutput(raw, output));
       const hypothesis = bleuTokens(actual);
       const tokenized = references.map((reference) => bleuTokens(reference));
       const value = sentenceBleu(hypothesis, tokenized, weights);
@@ -703,18 +740,19 @@ export function membership<O = unknown, E = unknown>(
   rejectUnknownKeys('membership', options, MEMBERSHIP_OPTIONS);
   const { name = 'membership', output, expected } = options;
   validateOptions(name, output);
-  const wanted = expectedFrom(name, expected, (value) => stringsOf(name, value));
+  const wanted = expectedFrom(name, expected, (value) => {
+    const references = stringsOf(name, value);
+    return { references, normalized: references.map(normalizeMembership) };
+  });
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const references = wanted(evalCase);
+      const { references, normalized: alternatives } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
       bleuTokens(actual);
       const normalized = normalizeMembership(actual);
-      const matched =
-        actual.length > 0 &&
-        references.some((reference) => normalizeMembership(reference) === normalized);
+      const matched = actual.length > 0 && alternatives.includes(normalized);
       return {
         value: matched ? 1 : 0,
         pass: matched,

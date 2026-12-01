@@ -72,6 +72,7 @@ class TrialContext:
         "_origin",
         "_scorer_usage",
         "_span_bytes",
+        "_span_ids",
         "_spans",
         "_stop",
         "_task_usage",
@@ -105,6 +106,7 @@ class TrialContext:
         self._scorer_usage = UsageCounter()
         self._metrics: dict[str, float] = {}
         self._spans: list[Span] = []
+        self._span_ids: set[str] = set()
         self._span_bytes = 2
         self._ended = False
         self._trace_id: str | None = None
@@ -168,8 +170,9 @@ class TrialContext:
         with self._lock:
             if self._ended:
                 return
-            snapshot, bytes_after = validate_span(span, self._spans, self._span_bytes)
+            snapshot, bytes_after = validate_span(span, self._span_ids, self._span_bytes)
             self._spans.append(snapshot)
+            self._span_ids.add(snapshot["spanId"])
             self._span_bytes = bytes_after
 
     def log(self, message: str, *, data: Any = None) -> None:

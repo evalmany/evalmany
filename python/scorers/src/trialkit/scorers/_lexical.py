@@ -449,11 +449,11 @@ def rouge(  # noqa: PLR0913 - Public scorer options are keyword-only.
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _reference(name, value, stem=stem))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
-        actual = string(name, "output", pick(raw, output))
         want, reference = wanted(case)
+        actual = string(name, "output", pick(raw, output))
         prediction = rouge_tokens(actual, stem=stem)
         if variant == "rougeL":
             value = _rouge_l(reference, prediction)
@@ -530,6 +530,38 @@ def _closest(references: Sequence[Sequence[str]], hypothesis: int) -> int:
     return best
 
 
+_LN_TWO = 0.6931471805599453
+
+
+def _bleu_log(value: float) -> float:
+    """Fixed binary64 series, independent of platform libm; see spec/scorers.md."""
+    exponent = 0
+    while value < 1:
+        value *= 2
+        exponent -= 1
+    z = (value - 1) / (value + 1)
+    square = z * z
+    term = total = z
+    for divisor in range(3, 50, 2):
+        term *= square
+        total += term / divisor
+    return exponent * _LN_TWO + 2 * total
+
+
+def _bleu_exp(value: float) -> float:
+    if value < -746:
+        return 0.0
+    exponent = math.floor(value / _LN_TWO)
+    remainder = value - exponent * _LN_TWO
+    term = total = 1.0
+    for divisor in range(1, 25):
+        term = (term * remainder) / divisor
+        total += term
+    if exponent < -1022:
+        return (total * 2.0 ** (exponent + 1022)) * 2.0**-1022
+    return total * 2.0**exponent
+
+
 def sentence_bleu(
     hypothesis: Sequence[str], references: Sequence[Sequence[str]], weights: Sequence[float]
 ) -> float:
@@ -538,13 +570,15 @@ def sentence_bleu(
     if not hypothesis or precisions[0][0] == 0:
         return 0.0
     closest = _closest(references, len(hypothesis))
-    penalty = 1.0 if len(hypothesis) > closest else math.exp(1 - closest / len(hypothesis))
+    if len(weights) == 1 and weights[0] == 1 and len(hypothesis) >= closest:
+        return precisions[0][0] / precisions[0][1]
+    penalty = 1.0 if len(hypothesis) >= closest else _bleu_exp(1 - closest / len(hypothesis))
     total = 0.0
     for weight, (numerator, denominator) in zip(weights, precisions, strict=True):
         smoothed = (numerator + 0.1) / denominator if numerator == 0 else numerator / denominator
         if smoothed > 0:
-            total += weight * math.log(smoothed)
-    return penalty * math.exp(total)
+            total += weight * _bleu_log(smoothed)
+    return penalty * _bleu_exp(total)
 
 
 def bleu(
@@ -561,11 +595,11 @@ def bleu(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _strings(name, value))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
-        actual = string(name, "output", pick(raw, output))
         references = wanted(case)
+        actual = string(name, "output", pick(raw, output))
         hypothesis = bleu_tokens(actual)
         tokenized = [bleu_tokens(reference) for reference in references]
         value = sentence_bleu(hypothesis, tokenized, chosen)
@@ -588,18 +622,21 @@ def membership(
 ) -> Scorer[Any, Any, Any]:
     """1 when the normalized output equals one normalized reference, otherwise 0."""
     _validate_options(name, output)
-    wanted = expected_from(name, expected, lambda value: _strings(name, value))
 
-    @scorer(name=name, version="2")
+    def check(value: Any) -> tuple[list[str], list[str]]:
+        references = _strings(name, value)
+        return references, [normalize_membership(reference) for reference in references]
+
+    wanted = expected_from(name, expected, check)
+
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
-        references = wanted(case)
+        references, alternatives = wanted(case)
         actual = string(name, "output", pick(raw, output))
         bleu_tokens(actual)
         normalized = normalize_membership(actual)
-        matched = bool(actual) and any(
-            normalize_membership(reference) == normalized for reference in references
-        )
+        matched = bool(actual) and normalized in alternatives
         reason = (
             f"expected one of {describe_value(references)} after normalization, "
             f"got {describe_value(actual)}; normalized {describe_value(normalized)}"

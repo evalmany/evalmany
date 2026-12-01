@@ -6,10 +6,10 @@ import math
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
-from trialkit.core import EvalCase, Span, ToolCall
+from trialkit.core import EvalCase, Span, ToolCall, is_infrastructure_error
 from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.adapter import misuse
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, error_message
 
 T = TypeVar("T")
 
@@ -59,7 +59,17 @@ def expected_from(
         if value is None:
             raise misuse(TypeError(f"{name}: case {case.id} has no expected value"))
         if callable(option):
-            value = option(value)
+            try:
+                value = option(value)
+            except Exception as error:
+                if is_infrastructure_error(error):
+                    raise
+                raise misuse(
+                    TypeError(
+                        f"{name}: expected picker failed for case {case.id}: "
+                        f"{error_message(error)}; return a reference value"
+                    )
+                ) from error
             if value is None:
                 raise misuse(
                     TypeError(f"{name}: expected picker returned no value for case {case.id}")

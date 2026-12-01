@@ -1,4 +1,17 @@
 {
+  "mixed-observations.json": {
+    "traces": 2,
+    "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],
+    "problems": [{ "line": 1, "reason": "not an OTLP trace document or observation" }]
+  },
+  "mixed-resources.json": {
+    "traces": 2,
+    "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],
+    "problems": [
+      { "line": 1, "reason": "span must be an object" },
+      { "line": 1, "reason": "scope spans must be an array" }
+    ]
+  },
   "start-year-10000.jsonl": {
     "traces": 0,
     "problems": [

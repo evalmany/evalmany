@@ -146,6 +146,22 @@ describe('toolCalls result options', () => {
     });
   });
 
+  it('does not read ignored arguments in fixed references or output', async () => {
+    const call = {
+      name: 'lookup',
+      get args(): object {
+        throw new Error('ignored args was read');
+      },
+    };
+    for (const order of ['exact', 'inOrder', 'any'] as const) {
+      const scorer = toolCalls({ expected: [call], argsMatch: 'ignore', order });
+      expect(await scoreOf(scorer, [call])).toMatchObject({ pass: true, value: 1 });
+    }
+    expect(() => toolCalls({ expected: [call], argsMatch: 'equal' })).toThrow(
+      'ignored args was read',
+    );
+  });
+
   it('does not read ignored results', async () => {
     const call = {
       name: 'lookup',

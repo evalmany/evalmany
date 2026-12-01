@@ -63,7 +63,7 @@ export function setMatch<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => toSet(name, 'expected', value));
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
       const want = wanted(evalCase);
       const actual = toSet(name, 'output', pickOutput(raw, output));

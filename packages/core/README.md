@@ -320,6 +320,8 @@ The decision port is separate from text generation. `DecisionClient` has an `id`
 
 `Span` records a finished agent operation without an OpenTelemetry dependency or a global tracer.
 
+Append-time ID checks use the accepted ID set rather than scanning earlier spans. Rejected spans reserve no ID or parent, so a corrected append may reuse the ID.
+
 | Export                              | Contract                                                                                                                                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Span`                              | A non-empty `name`, a unique 1–64-character `spanId`, JSON `attributes` and `status: 'ok' \| 'error'`; optional `parentSpanId`, `start` and `end`. A parent is recorded first; times are non-negative, trial-relative milliseconds. |
@@ -369,7 +371,7 @@ Dataset fields, config, attachments, and score and check data must be JSON: plai
 
 ### Cases from rows
 
-`casesFromRows<I = unknown, E = unknown>(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns `EvalCase<I, E>[]` in row order. The optional type parameters state the input and expected types without validating them. It reads no file and does not change `rows`: a case is a new object that shares its values with its row. An optional field that is `null` counts as not given.
+`casesFromRows(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns cases in row order. A known readonly row array infers its input and expected types, excluding null optional expectations. The fallback `casesFromRows<I = unknown, E = unknown>(rows: unknown, options): EvalCase<I, E>[]` keeps unknown sources unknown; optional type parameters state the caller's trust without validating those types. It reads no file and does not change `rows`: a case is a new object that shares its values with its row. An optional field that is `null` counts as not given.
 
 `CaseRowsOptions` has these fields:
 

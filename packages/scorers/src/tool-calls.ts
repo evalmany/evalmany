@@ -188,7 +188,7 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '5',
+    version: '6',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
@@ -277,13 +277,8 @@ function toCall(where: string, call: unknown, modes: CallModes, required: boolea
   if (typeof call !== 'object' || call === null) {
     throw new TypeError(`${where} must be an object with a name, got ${describeValue(call)}`);
   }
-  const {
-    name,
-    args: raw,
-    [SPAN_ERROR]: error,
-  } = call as {
+  const { name, [SPAN_ERROR]: error } = call as {
     name?: unknown;
-    args?: unknown;
     [SPAN_ERROR]?: boolean;
   };
   if (typeof name !== 'string' || name === '') {
@@ -292,7 +287,7 @@ function toCall(where: string, call: unknown, modes: CallModes, required: boolea
   const place = `${where} (${name})`;
   return {
     name,
-    args: modes.args === 'ignore' ? {} : toArgs(place, raw),
+    args: modes.args === 'ignore' ? {} : toArgs(place, 'args' in call ? call.args : undefined),
     result: modes.results === 'ignore' ? undefined : toResult(place, call, required),
     error: error === true,
   };

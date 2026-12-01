@@ -7,10 +7,11 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core.adapter import misuse
 from trialkit.core.internal import js_number
 from trialkit.core.util import describe_value, is_plain_object, to_fixed, trim_text
 
-from ._common import UNSET, expected_from, pick, string, unit
+from ._common import UNSET, expected_from, finite, pick, string, unit
 
 
 def _same(a: Any, b: Any, *, trim: bool, ignore_case: bool, name: str) -> bool:
@@ -46,6 +47,13 @@ def _depth(name: str, depth: int) -> None:
 
 
 def _same_atom(a: Any, b: Any, name: str) -> bool:
+    if not isinstance(b, bool) and isinstance(b, int | float):
+        try:
+            b = finite(name, "expected", b)
+        except TypeError as error:
+            raise misuse(TypeError(f"{error}; use a finite JSON number")) from error
+    if not isinstance(a, bool) and isinstance(a, int | float):
+        a = finite(name, "output", a)
     for value in (a, b):
         if not (
             value is None
@@ -83,7 +91,7 @@ def exact(
             )
     wanted = expected_from(name, expected, lambda value: value)
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual, want = pick(raw, output), wanted(case)
         passed = _same(actual, want, trim=trim, ignore_case=ignore_case, name=name)
@@ -129,7 +137,7 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         needles = wanted(case)
         text = string(name, "output", pick(raw, output))
@@ -233,13 +241,24 @@ def edit_distance(
             "pass a boolean, not a string or container"
         )
     unit(name, "threshold", threshold)
-    wanted = expected_from(name, expected, lambda value: string(name, "expected", value))
 
-    @scorer(name=name, version="3")
+    def check(value: Any) -> tuple[str, str]:
+        text = string(name, "expected", value)
+        folded = text.lower() if ignore_case else text
+        if len(folded) > 10_000:
+            raise ValueError(
+                f"{name}: expected must have at most 10000 code points after lowercasing, "
+                f"got {len(folded)}; shorten expected"
+            )
+        return text, folded
+
+    wanted = expected_from(name, expected, check)
+
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        want = wanted(case)
+        want, b = wanted(case)
         actual = string(name, "output", pick(raw, output))
-        a, b = (actual.lower(), want.lower()) if ignore_case else (actual, want)
+        a = actual.lower() if ignore_case else actual
         longest = max(len(a), len(b))
         if longest > 10_000:
             raise ValueError(

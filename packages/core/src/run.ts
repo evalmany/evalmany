@@ -544,7 +544,8 @@ export function defineEval<I, O, E = unknown>(
  * Runs every case of the eval, then its set checks. When `filter` throws, the run still finishes
  * and closes its reporters (`ok` is `false` and `stoppedBy` is `error`), then `runEval` rethrows
  * the error. The trials that still run get an aborted `ctx.signal` first, so that they do not
- * outlive the run. (A set check that throws ends in `error` instead.)
+ * outlive the run. Ordinary exceptions from a set check's `evaluate` fail that check; infrastructure
+ * and misuse end it in `error`. A throwing set-check `where` is misuse.
  */
 export async function runEval<I, O, E = unknown>(
   definition: EvalDefinition<I, O, E>,

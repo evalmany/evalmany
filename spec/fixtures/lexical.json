@@ -1,4 +1,5 @@
 {
+  "membershipReferenceLimit": { "text": "éa", "count": 1000, "suffix": "é" },
   "referenceLimits": [
     {
       "why": "missing reference precedes the code-point limit",
@@ -402,6 +403,44 @@
     }
   ],
   "bleu": [
+    {
+      "why": "unigram precision at the exact three-tenths threshold",
+      "output": "x x x z z z z z z z",
+      "expected": "x x x x x x x x x x",
+      "weights": [1],
+      "threshold": 0.3,
+      "value": 0.3,
+      "pass": true,
+      "reason": "expected [\"x x x x x x x x x x\"] (bleu at least 0.3), got \"x x x z z z z z z z\"; bleu 0.300"
+    },
+    {
+      "why": "unigram precision at the exact seven-twentieths threshold",
+      "output": "x x x x x x x z z z z z z z z z z z z z",
+      "expected": "x x x x x x x x x x x x x x x x x x x x",
+      "weights": [1],
+      "threshold": 0.35,
+      "value": 0.35,
+      "pass": true,
+      "reason": "expected [\"x x x x x x x x x x x x x x x x x x x x\"] (bleu at least 0.35), got \"x x x x x x x z z z z z z z z z z z z z\"; bleu 0.350"
+    },
+    {
+      "why": "default weights at the reproducible exact threshold",
+      "output": "x x x x x x z",
+      "expected": "x x x x x x x",
+      "threshold": 0.8091067115702212,
+      "value": 0.8091067115702212,
+      "pass": true,
+      "reason": "expected [\"x x x x x x x\"] (bleu at least 0.8091067115702212), got \"x x x x x x z\"; bleu 0.809"
+    },
+    {
+      "why": "default weights one double above the exact threshold",
+      "output": "x x x x x x z",
+      "expected": "x x x x x x x",
+      "threshold": 0.8091067115702213,
+      "value": 0.8091067115702212,
+      "pass": false,
+      "reason": "expected [\"x x x x x x x\"] (bleu at least 0.8091067115702213), got \"x x x x x x z\"; bleu 0.8091067115702212"
+    },
     {
       "why": "clipped precision does not count extra repetitions",
       "output": "a a a b",

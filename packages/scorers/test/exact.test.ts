@@ -216,6 +216,6 @@ describe('exact', () => {
   });
 
   it('has the name and version', () => {
-    expect(exact()).toMatchObject({ name: 'exact', version: '3' });
+    expect(exact()).toMatchObject({ name: 'exact', version: '4' });
   });
 });

@@ -34,7 +34,7 @@ const evaluation = defineEval({
 
 Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `loopCheck`, `editDistance`, `schema`, `rouge`, `bleu`, `membership`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `LoopCheckOptions`, `LoopCheckData`, `StagnantFinding`, `RecursionFinding`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`, `RougeOptions`, `RougeVariant`, `BleuOptions`, `MembershipOptions`.
 
-Each factory returns version `'2'`, except `exact`, `numeric`, `setMatch`, `includes` and `editDistance` at `'3'`, `toolCalls` at `'5'`, `toolPolicy` at `'3'`, and `loopCheck` at `'1'`. All except `toolPolicy` and `loopCheck` accept an `output` picker (default: the output); all except `regex`, `schema`, `toolPolicy` and `loopCheck` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
+Scorer versions are `exact: '4'`, `numeric: '4'`, `includes: '4'`, `editDistance: '4'`, `bleu: '3'`, `setMatch: '4'`, `rouge: '3'`, `membership: '3'`, `toolCalls: '6'`, `schema: '2'`, `toolPolicy: '3'`, `loopCheck: '2'` and `regex: '2'`. All except `toolPolicy` and `loopCheck` accept an `output` picker (default: the output); all except `regex`, `schema`, `toolPolicy` and `loopCheck` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
 An unannotated picker parameter is `unknown`, including inside `defineEval`. Annotate the picker's parameter to infer its input and output types.
 
@@ -93,11 +93,25 @@ const requiredResult = toolCalls({
 
 When a scorer uses the case expectation, a missing or null value, or one rejected by its expected-value check, ends the trial in `error`. `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the reference before selecting or checking output, so invalid output cannot hide a dataset error. A valid fixed `expected` option takes precedence over the case expectation and does not require one. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages. Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals; failing reasons print the raw compared score.
 
+`exact` compares numeric leaves as finite doubles, including nested Python integers. `numeric` also converts `tolerance` and `scale` to doubles before using them. The displayed numbers and comparison use the same values around the integer precision boundary.
+
+`includes` copies a fixed expected list at creation. Later changes to the caller's list do not affect it, and sparse list entries are refused as invalid needles.
+
+Python `schema` runs a plain output picker in a worker, with a plain validator in the same call. Async validators stay on the event loop.
+
+`exact` refuses a nonfinite expected number as misuse when it reaches that atom, also in a fixed or nested reference. A nonfinite output never passes. Earlier differences still end comparison before later atoms are read.
+
 If an `expected` picker returns `null` or `undefined` for a present case reference, the error says `expected picker returned no value for case <id>`. A missing case reference still says `case <id> has no expected value`, and the picker is not called.
+
+A throwing expected-value picker is reference-selection misuse with scorer and case context. Infrastructure and cancellation retain their classification. An ordinary output-picker exception still fails the score.
+
+Ignoring tool arguments does not read the `args` field, in fixed expectations or output. Lazy argument accessors can remain unmaterialized during name-only matching.
 
 ## Recorded loop checks
 
-`loopCheck` fails a recorded trace, not the task output. Set `maxStagnant`, `maxRecursion`, or both. Each limit is an integer of 1 or more. Missing or empty spans are an error. The score is 1 or 0, version `'1'`. Repeated tool calls stay on `toolPolicy`.
+`loopCheck` fails a recorded trace, not the task output. Set `maxStagnant`, `maxRecursion`, or both. Each limit is an integer of 1 or more. Missing or empty spans are an error. The score is 1 or 0, version `'2'`. Repeated tool calls stay on `toolPolicy`. Every message part needs a non-empty string `type`; malformed discriminators are invalid evidence, not a text-free model call.
+
+Ancestor-name counts use one iterative forest traversal. Only the selected span's ancestor chain is materialized; the first violation still follows record order.
 
 ```ts
 import { loopCheck } from '@trialkit/scorers';
@@ -126,6 +140,12 @@ const category = membership({ expected: ['billing', 'technical support'] });
 | `membership` | `name: 'membership'`                                                  | Binary normalized equality against any reference, not a substring check. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty article-only or punctuation-only output can match an empty normalization. |
 
 All three take `output` (default: output itself) and `expected` (default: the case reference), as a fixed value or a picker. ROUGE takes one reference string; BLEU and membership also take arrays of 1 to 100 strings, copied at creation. Thresholds must be finite numbers from 0 through 1; passing includes equality. Unknown options are rejected.
+
+BLEU uses the same fixed double-arithmetic log/exp calculation in both languages. Unigram weights `[1]` without a brevity penalty return the precision directly: 3/10 passes at `0.3`, and 7/20 passes at `0.35`. The recorded value is the value compared to the threshold.
+
+Membership validates all normalized alternatives before reading output, including the 1,000-token limit after article removal. A matching first alternative cannot hide an invalid later one.
+
+ROUGE and BLEU validate references before selecting output. Edit-distance checks the reference's code-point limit after optional lowercasing at the same stage, so a dataset defect is an error, not a bad model answer.
 
 BLEU and membership share an ECMAScript-whitespace tokenizer: BOM separates tokens, but NEXT LINE (U+0085) and U+001C–001F do not. There is no Unicode normalization. Each string has at most 10,000 code points and 1,000 tokens; more throws `RangeError`. ROUGE-L uses at most 1,000,000 cell updates and two rows. Computation blocks timers. See the shared [lexical contract and reference implementations](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers). BLEU pins whitespace tokenization and smoothing, not DeepEval's `word_tokenize` and unsmoothed default.
 

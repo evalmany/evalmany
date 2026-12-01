@@ -1,4 +1,4 @@
-import { defineEval, runEval, type Scorer } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval, type Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import {
@@ -31,6 +31,14 @@ const fixture = readFixture<{
   }[];
   referenceChecks: { scorer: string; output: unknown; expected: unknown }[];
   emptyExpectedPickers: { why: string; value?: unknown }[];
+  referenceLengths: {
+    why: string;
+    text: string;
+    count: number;
+    options: Record<string, unknown>;
+  }[];
+  nonfiniteExact: { why: string; expected: unknown; output: unknown; outcome: string }[];
+  pickerErrors: { picker: 'expected' | 'output'; kind: string; outcome: string }[];
   reasonChecks: {
     scorer: string;
     label: string;
@@ -129,6 +137,49 @@ describe('shared scorer contract', () => {
       }
       expect(result.cases[2]).toMatchObject({ failures: 1, errors: 0 });
       expect(selections).toBe(1);
+    },
+  );
+
+  it.each(fixture.nonfiniteExact)('$why cannot pass exact JSON equality', async (row) => {
+    const run = await runEval(
+      defineEval({
+        name: 'finite-exact',
+        dataset: { cases: [{ id: 'c', input: '' }] },
+        task: () => row.output,
+        scorers: [exact({ expected: row.expected })],
+      }),
+    );
+    expect(run.cases[0]?.outcome).toBe(row.outcome);
+    if (row.outcome === 'error') {
+      expect(run.cases[0]?.reason).toContain('expected must be a finite number');
+      expect(run.cases[0]?.trials[0]?.scores).toEqual([]);
+    }
+  });
+
+  it.each(fixture.referenceLengths)(
+    '$why is a reference error before output selection',
+    async (row) => {
+      let selections = 0;
+      const expected = row.text.repeat(row.count);
+      const scorer = editDistance({
+        ...row.options,
+        output: () => {
+          selections++;
+          return 'ok';
+        },
+      });
+      const run = await runEval(
+        defineEval({
+          name: 'reference-length',
+          dataset: { cases: [{ id: 'c', input: '', expected }] },
+          task: () => 'ok',
+          scorers: [scorer],
+        }),
+      );
+      expect(run.cases[0]).toMatchObject({ outcome: 'error', errors: 1, failures: 0 });
+      expect(run.cases[0]?.reason).toContain('10000 code points');
+      expect(selections).toBe(0);
+      expect(() => editDistance({ ...row.options, expected })).toThrow('10000 code points');
     },
   );
 
@@ -313,4 +364,29 @@ describe('scorer misuse and bounded work', () => {
       );
     }
   });
+});
+
+it.each(fixture.pickerErrors)('$picker picker preserves $kind classification', async (row) => {
+  let error: Error = new Error('selection failed');
+  if (row.kind === 'infrastructure') error = infrastructureError('reference service failed');
+  else if (row.kind === 'abort') error = new DOMException('selection aborted', 'AbortError');
+  const run = await runEval(
+    defineEval({
+      name: 'picker-errors',
+      dataset: { cases: [{ id: 'c', input: '', expected: 'reference' }] },
+      task: () => 'reference',
+      scorers: [
+        exact({
+          [row.picker]: () => {
+            throw error;
+          },
+        }),
+      ],
+    }),
+  );
+  expect(run.cases[0]?.outcome).toBe(row.outcome);
+  if (row.picker === 'expected' && row.kind === 'ordinary') {
+    expect(run.cases[0]?.reason).toContain('exact: expected picker failed for case c');
+    expect(run.cases[0]?.trials[0]?.scores).toEqual([]);
+  }
 });

@@ -195,60 +195,76 @@ def _read_line(
     except (ValueError, RecursionError):
         problems.append(TraceProblem(file, "invalid JSON", line=line))
         return
-    try:
-        for span, resource in _records(value):
-            _add_record(span, resource, (file, line), groups, problems)
-    except (TypeError, ValueError, RecursionError) as error:
-        problems.append(TraceProblem(file, error_message(error), line=line))
+    for span, resource in _records(value, file, line, problems):
+        _add_record(span, resource, (file, line), groups, problems)
 
 
-def _records(value: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    """The spans of a parsed line, each with its resource attributes, in document order.
-
-    A stack, not recursion: a line of 499 nested arrays is valid, and Python 3.11 runs out of
-    frames for it when each level calls this function.
-    """
+def _records(
+    value: Any, file: str, line: int, problems: list[TraceProblem]
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Walk entries independently, in source order, without recursive document calls."""
     records: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    pending = [value]
+    pending: list[tuple[str, Any, dict[str, Any]]] = [("document", value, {})]
     while pending:
-        item = pending.pop()
-        if isinstance(item, list):
-            pending.extend(reversed(item))
-            continue
-        document = _object(item, "trace document")
-        resources = _field(document, "resourceSpans", "resource_spans")
-        if resources is not None:
-            for resource_span in _list(resources, "resourceSpans"):
-                records.extend(_resource_records(resource_span))
-        elif isinstance(document.get("data"), list):
-            pending.extend(reversed(document["data"]))
-        elif _field(document, "traceId", "trace_id") is not None:
-            records.append((document, {}))
-        else:
-            raise TypeError("not an OTLP trace document or observation")
+        kind, value, attributes = pending.pop()
+        try:
+            children = _record_children(kind, value, attributes, records)
+            if children is not None:
+                values, next_kind, resource = children
+                pending.extend((next_kind, child, resource) for child in reversed(values))
+        except (TypeError, ValueError, RecursionError) as error:
+            problems.append(TraceProblem(file, error_message(error), line=line))
     return records
 
 
-def _resource_records(value: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    resource_span = _object(value, "resource span")
-    resource = resource_span.get("resource")
-    attributes = _attributes(
-        None if resource is None else _object(resource, "resource").get("attributes")
-    )
-    scopes = _field(resource_span, "scopeSpans", "scope_spans")
-    if scopes is None:
-        scopes = _field(
-            resource_span, "instrumentationLibrarySpans", "instrumentation_library_spans"
+def _record_children(
+    kind: str,
+    value: Any,
+    attributes: dict[str, Any],
+    records: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[list[Any], str, dict[str, Any]] | None:
+    if kind == "document" and isinstance(value, list):
+        return value, "document", attributes
+    labels = {
+        "document": "trace document",
+        "resource": "resource span",
+        "scope": "scope span",
+        "span": "span",
+    }
+    document = _object(value, labels[kind])
+    if kind == "span":
+        records.append((document, attributes))
+        return None
+    if kind == "resource":
+        resource = document.get("resource")
+        attributes = _attributes(
+            None if resource is None else _object(resource, "resource").get("attributes")
         )
-    if scopes is None:
-        scopes = []
-    records: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    for scope in _list(scopes, "scope spans"):
-        records.extend(
-            (_object(span, "span"), attributes)
-            for span in _list(_object(scope, "scope span").get("spans", []), "spans")
-        )
-    return records
+        scopes = _field(document, "scopeSpans", "scope_spans")
+        if scopes is None:
+            scopes = _field(
+                document, "instrumentationLibrarySpans", "instrumentation_library_spans"
+            )
+        return _list([] if scopes is None else scopes, "scope spans"), "scope", attributes
+    if kind == "scope":
+        return _list(document.get("spans", []), "spans"), "span", attributes
+    return _document_children(document, attributes, records)
+
+
+def _document_children(
+    document: dict[str, Any],
+    attributes: dict[str, Any],
+    records: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[list[Any], str, dict[str, Any]] | None:
+    resources = _field(document, "resourceSpans", "resource_spans")
+    if resources is not None:
+        return _list(resources, "resourceSpans"), "resource", attributes
+    if isinstance(document.get("data"), list):
+        return document["data"], "document", attributes
+    if _field(document, "traceId", "trace_id") is not None:
+        records.append((document, attributes))
+        return None
+    raise TypeError("not an OTLP trace document or observation")
 
 
 def _add_record(
@@ -401,6 +417,8 @@ def _iso_time(value: Any) -> int:
     try:
         base = match.group(1).replace("t", "T").replace(" ", "T")
         zone = match.group(3) or "Z"
+        if zone.upper() != "Z" and (int(zone[1:3]) > 23 or int(zone[-2:]) > 59):
+            raise ValueError
         parsed = datetime.fromisoformat(base + ("+00:00" if zone.upper() == "Z" else zone))
         delta = parsed - _EPOCH
         seconds = delta.days * 86_400 + delta.seconds
@@ -426,7 +444,7 @@ def _decode_mime(attributes: dict[str, Any], prefix: str) -> None:
     mime = attributes.get(f"{prefix}.mime_type")
     if f"{prefix}.value" not in attributes or not isinstance(mime, str):
         return
-    media_type = mime.split(";", 1)[0].strip().lower()
+    media_type = mime.split(";", 1)[0].strip(" \t").lower()
     if media_type == "application/json" or media_type.endswith("+json"):
         attributes[f"{prefix}.value"] = _parse_text(attributes.get(f"{prefix}.value"))
 

@@ -1,7 +1,9 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createTestSuite, type SuiteOptions } from '../src/adapter.js';
 import {
+  casesFromRows,
   defineEval,
+  type EvalCase,
   type EvalDefinition,
   runEval,
   type Score,
@@ -106,6 +108,44 @@ describe('defineEval without generic arguments', () => {
         },
       ],
     });
+  });
+});
+
+describe('casesFromRows preserves known row types', () => {
+  it('infers input and expected types without generic arguments', async () => {
+    const rows = [{ id: 'a', input: { question: 'a' }, expected: 1 }];
+    const cases = casesFromRows(rows, { source: 'typed query' });
+    expectTypeOf(cases).toEqualTypeOf<EvalCase<{ question: string }, number>[]>();
+    const definition = defineEval({
+      name: 'typed rows',
+      dataset: { cases },
+      task: ({ question }) => question.length,
+      scorers: [exact()],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<{ question: string }, number, number>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('accepts readonly rows and removes null optional expectations from the result type', () => {
+    const rows: readonly { id: string; input: string; expected?: number | null }[] = [
+      { id: 'a', input: 'a', expected: 1 },
+      { id: 'b', input: 'b', expected: null },
+      { id: 'c', input: 'c' },
+    ];
+    const cases = casesFromRows(rows, { source: 'typed query' });
+    expectTypeOf(cases).toEqualTypeOf<EvalCase<string, number>[]>();
+    expect(cases[1]).not.toHaveProperty('expected');
+    expect(cases[2]).not.toHaveProperty('expected');
+  });
+
+  it('keeps unknown external data unknown', () => {
+    const rows: unknown = JSON.parse('[{"id":"a","input":"a","expected":"A"}]');
+    expectTypeOf(casesFromRows(rows, { source: 'untyped JSON' })).toEqualTypeOf<
+      EvalCase<unknown, unknown>[]
+    >();
+    expectTypeOf(casesFromRows([{ id: 'a', input: 'a' }], { source: 'typed query' })).toEqualTypeOf<
+      EvalCase<string, unknown>[]
+    >();
   });
 });
 

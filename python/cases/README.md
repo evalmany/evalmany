@@ -67,6 +67,10 @@ settings = read_yaml_mapping("evals/settings.yaml")
 
 `read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
 
+One initial UTF-8 BOM is consumed before version checks. Both YAML readers reject lone-surrogate values and keys at the scalar's line; duplicate keys take precedence over alias or tag errors.
+
+Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
+
 ## Write a draft
 
 ```python
@@ -96,11 +100,21 @@ if draft.cases:
 
 Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
 
+Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A span with a known trace ID still invalidates that trace when it is malformed; surviving traces keep source order.
+
+Projection checks the destination envelopes before hashing or dropping duplicates: input may have at most 498 container levels and output 499. Span values must be canonical JSON too, so lone-surrogate strings are refused as `redact.spans` misuse before either file is written.
+
+JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
+
 A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `trace_id` when the problem has one. A path that does not exist raises `FileNotFoundError`. A trace that starts in the year 10000 or later is a problem.
 
 Each `Trace` has `trace_id`, `root_span_id`, `start`, `start_unix_nano`, `file`, `resource`, `scores`, `spans` and `record_order`. Core spans are parent-first; `record_order` gives their IDs in source order. The file is a base name, and the start is UTC.
 
 `redact` is a required keyword. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `None` only to retain the original. A thrown or invalid redactor produces no result. Validation errors name the field and received type, not its value or a score key. The example opts out; do not commit its output without review.
+
+Each returned input and output is a JSON snapshot. Reusing or changing a redactor's buffer cannot change an earlier case or its evidence; the stored input is the value hashed for its ID.
+
+Async functions and async callable objects are rejected before selection, even for an empty trace list. If a plain callback returns a coroutine, projection closes it and reports `redact` misuse without a coroutine warning; return the content directly.
 
 For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.
 

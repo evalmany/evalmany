@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import (
     Any,
     Literal,
@@ -178,11 +178,11 @@ class _SpanInput(NamedTuple):
 
 
 def validate_span(
-    value: object, prior: Sequence[Span], prior_bytes: int, label: str = "ctx.span"
+    value: object, prior: Set[str], prior_bytes: int, label: str = "ctx.span"
 ) -> tuple[Span, int]:
     """Validates one append and returns its immutable snapshot and new array byte count.
 
-    `prior_bytes` is the byte count of `prior`, as the previous call returned it (2 for no span). A
+    `prior` contains accepted IDs; `prior_bytes` is their array's byte count (2 for no span). A
     message starts with `label`, the call that the caller made: `ctx.span` by default.
     """
     if len(prior) >= _MAX_SPANS:
@@ -191,7 +191,7 @@ def validate_span(
         _invalid(label, "span must be an object", value)
     _reject_unexpected(value, label)
     span = _span_input(value, label)
-    if any(recorded["spanId"] == span.span_id for recorded in prior):
+    if span.span_id in prior:
         _invalid(label, "spanId must be unique within the trial", span.span_id)
     parent = _parent_id(span.parent_span_id, prior, label)
     start = _time("start", value.get("start"), label)
@@ -228,10 +228,12 @@ def validate_spans(value: object, label: str = "ctx.span") -> tuple[Span, ...]:
     if not _is_array(value):
         _invalid(label, "spans must be an array", value)
     spans: list[Span] = []
+    ids: set[str] = set()
     bytes_after = 2
     for item in value:
-        span, bytes_after = validate_span(item, spans, bytes_after, label)
+        span, bytes_after = validate_span(item, ids, bytes_after, label)
         spans.append(span)
+        ids.add(span["spanId"])
     return tuple(spans)
 
 
@@ -322,11 +324,11 @@ def _span_input(value: dict[Any, Any], label: str) -> _SpanInput:
     )
 
 
-def _parent_id(value: object, prior: Sequence[Span], label: str) -> str | None:
+def _parent_id(value: object, prior: Set[str], label: str) -> str | None:
     if value is None:
         return None
     parent = _id("parentSpanId", value, label)
-    if not any(span["spanId"] == parent for span in prior):
+    if parent not in prior:
         _invalid(label, "parentSpanId must name an earlier span", parent)
     return parent
 

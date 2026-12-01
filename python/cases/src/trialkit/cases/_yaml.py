@@ -98,13 +98,15 @@ def _parse_yaml(
     depth_line = 1
     try:
         new_loader = functools.partial(_new_loader, YAML)
-        depth_line, text = _inspect_yaml(new_loader, text, file)
+        depth_line, text, semantic_error = _inspect_yaml(new_loader, text, file)
         loader = new_loader()
         loader.version = (1, 2)
         _use_core_schema(loader)
         node = loader.compose(text)
         if node is not None:
             _check_unique_keys(node, file)
+            if semantic_error is not None:
+                raise semantic_error
             _check_nodes(node, file)
             if check_node is not None:
                 check_node(node, file)
@@ -147,7 +149,6 @@ def _yaml_source(raw: str, file: str) -> str:
 
 # A scanner and a ruamel version differ from the TypeScript parser on a few forms. The corpus pins
 # each of them (`spec/fixtures/read-case-files/`); the rules are in `spec/cases.md`.
-_BLOCK_SCALAR_ERROR = "more indented follow up line than first in a block scalar"
 _SPACE_OR_END = "\0 \t\r\n\x85\u2028\u2029"
 
 
@@ -170,7 +171,29 @@ def _scanner_class() -> Any:
     def check_plain(scanner: Any) -> bool:
         return True if is_plain_question_mark(scanner) else bool(Scanner.check_plain(scanner))
 
-    return type("Yaml12Scanner", (Scanner,), {"check_key": check_key, "check_plain": check_plain})
+    def scan_block_scalar_indentation(scanner: Any) -> tuple[list[str], int, Any]:
+        # Match YAML 1.2 and ruamel 0.17: a leading blank line does not set a smaller indent.
+        chunks: list[str] = []
+        max_indent = 0
+        end_mark = scanner.reader.get_mark()
+        while scanner.reader.peek() in " \r\n\x85\u2028\u2029":
+            if scanner.reader.peek() == " ":
+                scanner.reader.forward()
+                max_indent = max(max_indent, scanner.reader.column)
+            else:
+                chunks.append(scanner.scan_line_break())
+                end_mark = scanner.reader.get_mark()
+        return chunks, max_indent, end_mark
+
+    return type(
+        "Yaml12Scanner",
+        (Scanner,),
+        {
+            "check_key": check_key,
+            "check_plain": check_plain,
+            "scan_block_scalar_indentation": scan_block_scalar_indentation,
+        },
+    )
 
 
 def _new_loader(yaml_class: Any) -> Any:
@@ -179,47 +202,17 @@ def _new_loader(yaml_class: Any) -> Any:
     return loader
 
 
-def _inspect_yaml(new_loader: Callable[[], Any], text: str, file: str) -> tuple[int, str]:
-    """Walk the events of the document and return the line of the first level over the limit.
-
-    It refuses an alias, a tag, a second document and a quoted scalar that wraps to a line that is
-    not indented more than its parent. It also returns the text: a block scalar that starts with a
-    line of spaces is repaired (see `_empty_leading_lines`), so the text can change.
-    """
-    from ruamel.yaml.scanner import ScannerError
-
-    while True:
-        try:
-            return _walk_events(new_loader().parse(text), text.split("\n"), file), text
-        except ScannerError as error:
-            repaired = _empty_leading_lines(text, error)
-            if repaired is None:
-                raise
-            text = repaired
+def _inspect_yaml(
+    new_loader: Callable[[], Any], text: str, file: str
+) -> tuple[int, str, TypeError | None]:
+    """Scan once for depth and semantic problems; construction checks duplicates first."""
+    depth, semantic_error = _walk_events(new_loader().parse(text), text.split("\n"), file)
+    return depth, text, semantic_error
 
 
-def _empty_leading_lines(text: str, error: Any) -> str | None:
-    """The text with the lines of spaces above the first line of content emptied, or None.
-
-    ruamel 0.19 refuses a block scalar whose first line holds only spaces and whose content is
-    indented more (`|`, a line of three spaces, then `      a`). YAML 1.2 reads such a line as an
-    empty line, as ruamel 0.17 and the TypeScript parser do. The error marks the first line of
-    content. Any other error gives None.
-    """
-    mark = error.context_mark
-    if error.context != _BLOCK_SCALAR_ERROR or mark is None:
-        return None
-    lines = text.split("\n")
-    index = min(mark.line, len(lines)) - 1
-    emptied = False
-    while index >= 0 and lines[index] != "" and not lines[index].strip(" "):
-        lines[index] = ""
-        emptied = True
-        index -= 1
-    return "\n".join(lines) if emptied else None
-
-
-def _walk_events(events: Iterator[Any], lines: list[str], file: str) -> int:
+def _walk_events(
+    events: Iterator[Any], lines: list[str], file: str
+) -> tuple[int, TypeError | None]:
     from ruamel.yaml.events import (
         AliasEvent,
         CollectionEndEvent,
@@ -231,14 +224,17 @@ def _walk_events(events: Iterator[Any], lines: list[str], file: str) -> int:
     documents = 0
     depth = 0
     depth_line = None
+    semantic_error = None
     # One entry for each open collection: the column of a block collection, None for a flow one.
     parents: list[int | None] = []
     for event in events:
-        if isinstance(event, AliasEvent):
-            raise _node_error(file, event, "YAML aliases are not supported")
+        if isinstance(event, AliasEvent) and semantic_error is None:
+            semantic_error = _node_error(file, event, "YAML aliases are not supported")
         tag = getattr(event, "tag", None)
-        if tag is not None:
-            raise _node_error(file, event, _TAG_ERRORS.get(tag, "YAML tags are not supported"))
+        if tag is not None and semantic_error is None:
+            semantic_error = _node_error(
+                file, event, _TAG_ERRORS.get(tag, "YAML tags are not supported")
+            )
         if isinstance(event, DocumentStartEvent):
             documents += 1
             if documents > 1:
@@ -253,7 +249,7 @@ def _walk_events(events: Iterator[Any], lines: list[str], file: str) -> int:
             parents.pop()
         elif isinstance(event, ScalarEvent):
             _check_wrapped_scalar(event, parents, lines, file)
-    return depth_line or 1
+    return depth_line or 1, semantic_error
 
 
 def _check_wrapped_scalar(
@@ -304,6 +300,8 @@ def _check_nodes(root: Any, file: str) -> None:
         node, is_key = pending.pop()
         if isinstance(node, ScalarNode) and node.tag == _TAG + "str":
             node.value = _SURROGATE_PAIR.sub(_join_surrogates, node.value)
+            if re.search(r"[\ud800-\udfff]", node.value):
+                raise _node_error(file, node, "a string has a lone surrogate")
             if node.style is None and _TIMESTAMP.match(node.value):
                 raise _node_error(file, node, "YAML timestamps are not supported")
         if is_key and (not isinstance(node, ScalarNode) or node.tag != _TAG + "str"):
@@ -351,14 +349,16 @@ def _check_unique_keys(root: Any, file: str) -> None:
     from ruamel.yaml.nodes import MappingNode, SequenceNode
 
     stack: list[Iterator[Any]] = [iter([root])]
+    visited: set[int] = set()
     while stack:
         node = next(stack[-1], None)
         if node is None:
             stack.pop()
-        elif isinstance(node, SequenceNode):
-            stack.append(iter(node.value))
-        elif isinstance(node, MappingNode):
-            stack.append(_entries(node, file))
+        elif isinstance(node, SequenceNode | MappingNode) and id(node) not in visited:
+            visited.add(id(node))
+            stack.append(
+                iter(node.value) if isinstance(node, SequenceNode) else _entries(node, file)
+            )
 
 
 def _entries(node: Any, file: str) -> Iterator[Any]:

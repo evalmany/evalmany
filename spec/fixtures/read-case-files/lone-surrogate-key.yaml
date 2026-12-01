@@ -1,0 +1,4 @@
+cases:
+  - id: c
+    input:
+      "\uD800": value

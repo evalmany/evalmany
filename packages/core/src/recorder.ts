@@ -36,6 +36,7 @@ export function startRecorder<I, E>(
   let ended = false;
   const attachments: Attachment[] = [];
   const spans: Span[] = [];
+  const spanIds = new Set<string>();
   let spanBytes = 2;
   let logCount = 0;
   let logBytes = 0;
@@ -72,8 +73,9 @@ export function startRecorder<I, E>(
     },
     span(value) {
       if (ended) return;
-      const checked = validateSpan(value, spans, spanBytes);
+      const checked = validateSpan(value, spanIds, spanBytes);
       spans.push(checked.span);
+      spanIds.add(checked.span.spanId);
       spanBytes = checked.bytes;
     },
     get spans() {

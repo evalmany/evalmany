@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import math
-from typing import Any
+import time
+from typing import Any, cast
 
 import pytest
 
@@ -32,6 +33,24 @@ def test_shared_loop_verdicts(row: dict[str, Any]) -> None:
         with pytest.raises(TypeError, match=row["error"]) as caught:
             judge.score(EvalCase("case", "question"), "forged output is not evidence", ctx)
         assert is_misuse(caught.value)
+
+        def task(_: str, trial: TrialContext) -> str:
+            for span in row.get("spans", []):
+                trial.span(span)
+            return ""
+
+        run = asyncio.run(
+            run_eval(
+                EvalDefinition(
+                    name="bad-loop-evidence",
+                    dataset=Dataset(cases=[EvalCase("c", "")]),
+                    task=task,
+                    scorers=[judge],
+                )
+            )
+        )
+        assert run.cases[0].outcome == "error"
+        assert run.cases[0].trials[0].scores == ()
     else:
         result = judge.score(EvalCase("case", "question"), "forged output is not evidence", ctx)
         assert result.value == int(row["pass"])
@@ -56,7 +75,7 @@ def test_unknown_option_and_integral_float() -> None:
     with pytest.raises(TypeError):
         loop_check(max_stagnant=1, extra=True)  # type: ignore[call-arg]
     judge = loop_check(max_stagnant=2.0)
-    assert judge.version == "1"
+    assert judge.version == "2"
 
 
 def test_run_classifies_malformed_output_as_error_and_stagnation_as_fail() -> None:
@@ -98,5 +117,79 @@ def test_run_classifies_malformed_output_as_error_and_stagnation_as_fail() -> No
     result = asyncio.run(run_eval(definition))
     assert [case.outcome for case in result.cases] == ["fail", "error"]
     score = result.cases[0].trials[0].scores[0]
-    assert (score.name, score.version, score.value, score.passed) == ("loop-check", "1", 0, False)
+    assert (score.name, score.version, score.value, score.passed) == ("loop-check", "2", 0, False)
     assert result.cases[1].trials[0].scores == ()
+
+
+def test_ancestor_name_work_is_linear() -> None:
+    from trialkit.scorers._loop_check import _recursion
+
+    reads = 0
+
+    class CountedSpan(dict[str, Any]):
+        def get(self, key: Any, default: Any = None) -> Any:
+            nonlocal reads
+            if key == "parentSpanId":
+                reads += 1
+            return super().get(key, default)
+
+    work: list[int] = []
+    for size in (16, 64):
+        elapsed: list[int] = []
+        for _ in range(3):
+            reads = 0
+            spans = [
+                cast(
+                    Span,
+                    CountedSpan(
+                        name="agent",
+                        spanId=str(index),
+                        status="ok",
+                        attributes={},
+                        **({} if index == 0 else {"parentSpanId": str(index - 1)}),
+                    ),
+                )
+                for index in range(size)
+            ]
+            start = time.perf_counter_ns()
+            finding, reason = _recursion("loop-check", spans, 1)
+            elapsed.append(time.perf_counter_ns() - start)
+            assert finding["count"] == 2
+            assert finding["spanId"] == "1"
+            assert finding["spanIds"] == ["1", "0"]
+            assert reason is not None
+        work.append(reads)
+        print(f"spans={size} parent_reads={reads} best_elapsed_ns={min(elapsed)}")
+    assert work[1] <= work[0] * 8
+
+
+def test_forest_diagnostics_and_record_order() -> None:
+    from trialkit.scorers._loop_check import _recursion
+
+    def span(span_id: str, parent: str | None = None) -> Span:
+        result: Span = {"name": "agent", "spanId": span_id, "attributes": {}, "status": "ok"}
+        if parent is not None:
+            result["parentSpanId"] = parent
+        return result
+
+    for spans, message in (
+        ([span("a"), span("a")], 'spanId "a" is not unique'),
+        ([span("a", "missing")], 'parentSpanId "missing" does not name a recorded span'),
+        ([span("a", "b"), span("b", "a")], 'span "a" is in a parent cycle'),
+    ):
+        with pytest.raises(TypeError, match=message) as caught:
+            _recursion("loop-check", spans, 1)
+        assert is_misuse(caught.value)
+    result, _ = _recursion(
+        "loop-check",
+        [
+            span("later-child", "middle"),
+            span("first-child", "root"),
+            span("root"),
+            span("middle", "root"),
+        ],
+        1,
+    )
+    assert result["spanId"] == "later-child"
+    assert result["count"] == 3
+    assert result["spanIds"] == ["later-child", "middle", "root"]

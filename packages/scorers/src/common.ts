@@ -1,4 +1,10 @@
-import { type EvalCase, type Span, type ToolCall, toolCallsOf } from '@trialkit/core';
+import {
+  type EvalCase,
+  isInfrastructureError,
+  type Span,
+  type ToolCall,
+  toolCallsOf,
+} from '@trialkit/core';
 import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
 
 /**
@@ -56,7 +62,18 @@ export function expectedFrom<T>(
     if (expected == null) {
       throw misuseError(`${name}: case ${evalCase.id} has no expected value`);
     }
-    const value = isPicker(option) ? option(expected) : expected;
+    let value: unknown = expected;
+    if (isPicker(option)) {
+      try {
+        value = option(expected);
+      } catch (error) {
+        if (isInfrastructureError(error)) throw error;
+        throw misuseError(
+          `${name}: expected picker failed for case ${evalCase.id}: ${errorMessage(error)}; return a reference value`,
+          { cause: error },
+        );
+      }
+    }
     if (value == null) {
       throw misuseError(`${name}: expected picker returned no value for case ${evalCase.id}`);
     }

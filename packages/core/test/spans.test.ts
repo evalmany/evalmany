@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import {
@@ -22,6 +22,7 @@ import {
 } from '../src/index.js';
 import { readRuns } from '../src/node/index.js';
 import { validateSpan, validateSpans } from '../src/spans.js';
+import { trialContext } from '../src/testing.js';
 import { describeValue } from '../src/util.js';
 import { assertValidEvent, memoryReporter, nested, readSpec, revive } from './helpers.js';
 
@@ -35,6 +36,12 @@ type Form = (typeof forms)[number];
 
 function span(overrides: Partial<Span> = {}): Span {
   return { name: 'chat', spanId: 'one', attributes: {}, status: 'ok', ...overrides };
+}
+
+function isAppendProbe(value: unknown): boolean {
+  let id = value;
+  if (value !== null && typeof value === 'object' && 'spanId' in value) id = value.spanId;
+  return typeof id === 'string' && id.startsWith('append-probe-');
 }
 
 /** Runs the same task through each public form, without a runner or a model call. */
@@ -105,7 +112,11 @@ describe('shared span fixtures', () => {
     'accepts %s after its earlier spans',
     (_, item, index) => {
       const prior = valid.slice(0, index);
-      const checked = validateSpan(item, prior, jsonBytes(prior));
+      const checked = validateSpan(
+        item,
+        new Set(prior.map((earlier) => earlier.spanId)),
+        jsonBytes(prior),
+      );
       expect(checked.span).toEqual(item);
       expect(checked.bytes).toBe(jsonBytes(valid.slice(0, index + 1)));
     },
@@ -158,13 +169,81 @@ describe('shared span fixtures', () => {
 });
 
 describe('span validation boundaries', () => {
+  it('does linear ID work when appending longer chains', () => {
+    const originalSome = Array.prototype.some;
+    const originalHas = Set.prototype.has;
+    const measure = (size: number) => {
+      let operations = 0;
+      let bestMs = Number.POSITIVE_INFINITY;
+      for (let round = 0; round < 3; round++) {
+        const ctx = trialContext();
+        let work = 0;
+        const some = vi.spyOn(Array.prototype, 'some').mockImplementation(function (
+          this: unknown[],
+          predicate,
+          thisArg,
+        ) {
+          return originalSome.call(this, (value, index, array) => {
+            if (isAppendProbe(value)) work++;
+            return predicate.call(thisArg, value, index, array);
+          });
+        });
+        const has = vi.spyOn(Set.prototype, 'has').mockImplementation(function (
+          this: Set<unknown>,
+          value,
+        ) {
+          if (isAppendProbe(value)) work++;
+          return originalHas.call(this, value);
+        });
+        const started = performance.now();
+        try {
+          for (let index = 0; index < size; index++) {
+            ctx.span(
+              span({
+                spanId: `append-probe-${index}`,
+                ...(index > 0 && { parentSpanId: `append-probe-${index - 1}` }),
+              }),
+            );
+          }
+          bestMs = Math.min(bestMs, performance.now() - started);
+          operations = work;
+        } finally {
+          some.mockRestore();
+          has.mockRestore();
+        }
+        expect(ctx.spans).toHaveLength(size);
+      }
+      return { operations, bestMs };
+    };
+    const small = measure(64);
+    const large = measure(256);
+    console.info('span append work/timing', { small, large });
+    expect(small.operations).toBeGreaterThanOrEqual(63);
+    expect(large.operations).toBeLessThanOrEqual(small.operations * 8);
+  });
+
+  it('does not reserve an ID or parent after a rejected append', () => {
+    const ctx = trialContext();
+    expect(() => ctx.span(span({ spanId: 'retry', start: 2, end: 1 }))).toThrow(
+      'end must be >= start',
+    );
+    expect(() => ctx.span(span({ spanId: 'child', parentSpanId: 'retry' }))).toThrow(
+      'parentSpanId must name an earlier span',
+    );
+    ctx.span(span({ spanId: 'retry' }));
+    ctx.span(span({ spanId: 'child', parentSpanId: 'retry' }));
+    expect(ctx.spans.map((item) => item.spanId)).toEqual(['retry', 'child']);
+  });
+
   it('accepts 1000 spans and rejects the next append', () => {
     const list = revive({ $spanList: { count: 1000 } }) as Span[];
     const checked = validateSpans(list);
     expect(checked).toHaveLength(1000);
-    expect(caught(() => validateSpan(span(), checked, jsonBytes(checked))).message).toBe(
-      'ctx.span: spans length must be at most 1000, got 1001',
-    );
+    expect(
+      caught(() =>
+        validateSpan(span(), new Set(checked.map((item) => item.spanId)), jsonBytes(checked)),
+      ).message,
+    ).toBe('ctx.span: spans length must be at most 1000, got 1001');
   });
 
   it.each(['x', 'é', '𐀀', '\ud83d'])(

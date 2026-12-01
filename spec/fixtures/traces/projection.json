@@ -1,0 +1,17 @@
+[
+  { "why": "input fits the case list envelope", "field": "input", "depth": 498, "valid": true },
+  { "why": "input exceeds the case list envelope", "field": "input", "depth": 499, "valid": false },
+  {
+    "why": "output fits the evidence row envelope",
+    "field": "output",
+    "depth": 499,
+    "valid": true
+  },
+  {
+    "why": "output exceeds the evidence row envelope",
+    "field": "output",
+    "depth": 500,
+    "valid": false
+  },
+  { "why": "span attributes must be canonical Unicode", "field": "spans", "valid": false }
+]

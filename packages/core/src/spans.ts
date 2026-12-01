@@ -56,17 +56,17 @@ const FIELDS: Record<string, true> = {
 
 /**
  * Validates an append and returns its frozen structural snapshot and the new array byte count.
- * `priorBytes` is the byte count of `prior`, as the previous call returned it (2 for no span). A
+ * `prior` contains the accepted IDs; `priorBytes` is their array's byte count (2 for no span). A
  * message starts with `label`, the call that the caller made: `ctx.span` by default.
  */
 export function validateSpan(
   value: unknown,
-  prior: readonly Span[],
+  prior: ReadonlySet<string>,
   priorBytes: number,
   label = 'ctx.span',
 ): { span: Span; bytes: number } {
-  if (prior.length >= MAX_SPANS) {
-    invalid(label, `spans length must be at most ${MAX_SPANS}`, prior.length + 1);
+  if (prior.size >= MAX_SPANS) {
+    invalid(label, `spans length must be at most ${MAX_SPANS}`, prior.size + 1);
   }
   requireSpanObject(value, label);
   const { name, spanId, parentSpanId: rawParent, start, end, attributes, status } = value;
@@ -74,7 +74,7 @@ export function validateSpan(
     invalid(label, 'name must be a non-empty string', name);
   }
   validateId(label, 'spanId', spanId);
-  if (prior.some((earlier) => earlier.spanId === spanId)) {
+  if (prior.has(spanId)) {
     invalid(label, 'spanId must be unique within the trial', spanId);
   }
   const parentSpanId = checkedParent(rawParent, prior, label);
@@ -94,7 +94,7 @@ export function validateSpan(
     attributes: snapshotAttributes(attributes, label),
     status,
   };
-  const bytes = priorBytes + jsonBytes(span) + Number(prior.length > 0);
+  const bytes = priorBytes + jsonBytes(span) + Number(prior.size > 0);
   if (bytes > MAX_SPAN_BYTES) {
     invalid(label, `spans must not exceed ${MAX_SPAN_BYTES} UTF-8 bytes`, bytes);
   }
@@ -121,10 +121,14 @@ function requireSpanObject(
   }
 }
 
-function checkedParent(value: unknown, prior: readonly Span[], label: string): string | undefined {
+function checkedParent(
+  value: unknown,
+  prior: ReadonlySet<string>,
+  label: string,
+): string | undefined {
   if (value == null) return undefined;
   validateId(label, 'parentSpanId', value);
-  if (!prior.some((span) => span.spanId === value)) {
+  if (!prior.has(value)) {
     invalid(label, 'parentSpanId must name an earlier span', value);
   }
   return value;
@@ -137,10 +141,12 @@ function checkedParent(value: unknown, prior: readonly Span[], label: string): s
 export function validateSpans(value: unknown, label = 'ctx.span'): readonly Span[] {
   if (!Array.isArray(value)) invalid(label, 'spans must be an array', value);
   const spans: Span[] = [];
+  const ids = new Set<string>();
   let bytes = 2;
   for (const item of value) {
-    const checked = validateSpan(item, spans, bytes, label);
+    const checked = validateSpan(item, ids, bytes, label);
     spans.push(checked.span);
+    ids.add(checked.span.spanId);
     bytes = checked.bytes;
   }
   return Object.freeze(spans);

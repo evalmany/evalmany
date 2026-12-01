@@ -51,7 +51,7 @@ definition = EvalDefinition(
 
 ## Scorers
 
-Every factory returns version `2`, except `exact`, `numeric`, `set_match`, `includes` and `edit_distance` at `3`, `tool_calls` at `5`, `tool_policy` at `3`, and `loop_check` at `1`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
+Scorer versions are `exact: 4`, `numeric: 4`, `includes: 4`, `edit_distance: 4`, `bleu: 3`, `set_match: 4`, `rouge: 3`, `membership: 3`, `tool_calls: 6`, `schema: 2`, `tool_policy: 3`, `loop_check: 2` and `regex: 2`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
 
@@ -72,7 +72,17 @@ If an `expected` picker returns `None` for a present case reference, the error s
 | `loop_check`    | `name="loop-check"`, `max_stagnant=None`, `max_recursion=None`                                                        | Pass or fail on stagnant model outputs, a repeated ancestor name, or both. See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                                                                                                                                                                                                                                    |
 | `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                                                                                                 |
 
-Numbers follow ECMAScript doubles, Python integers included.
+Numbers follow ECMAScript doubles, Python integers included. `exact` converts numeric leaves before comparison, also inside lists and objects, and keeps booleans distinct. `numeric` retains double `tolerance` and `scale` values, so its reason describes the values used.
+
+`includes` copies a fixed expected list at creation. Later changes to the caller's list do not affect it.
+
+`schema` runs a plain output picker off the event loop. A plain validator shares the same worker call; an async validator runs on the event loop after selection.
+
+`exact` refuses a nonfinite expected number as misuse when it reaches that atom, also in a fixed or nested reference. A nonfinite output never passes. Earlier differences still end comparison before later atoms are read.
+
+A throwing expected-value picker is reference-selection misuse with scorer and case context. Infrastructure and cancellation retain their classification. An ordinary output-picker exception still fails the score.
+
+Ignoring tool arguments does not read the `args` field, in fixed expectations or output. Lazy argument accessors can remain unmaterialized during name-only matching.
 
 ## Lexical similarity and membership
 
@@ -91,6 +101,12 @@ category = membership(expected=["billing", "technical support"])
 | `membership` | `name="membership"`                                                 | Binary normalized equality against any reference, not substring search. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty punctuation-only or article-only output can match an empty normalization.                    |
 
 All three take `output=None` (the output itself) and `expected` (the case reference), as a fixed value or picker. ROUGE takes one string reference; BLEU and membership also take lists or tuples of 1 to 100 strings, copied at creation. Thresholds must be finite numbers from 0 through 1; equality passes. Unknown keyword options are rejected.
+
+BLEU uses the same fixed double-arithmetic log/exp calculation in both languages. Unigram weights `[1]` without a brevity penalty return the precision directly: 3/10 passes at `0.3`, and 7/20 passes at `0.35`. The recorded value is the value compared to the threshold.
+
+Membership validates all normalized alternatives before reading output, including the 1,000-token limit after article removal. A matching first alternative cannot hide an invalid later one.
+
+ROUGE and BLEU validate references before selecting output. Edit-distance checks the reference's code-point limit after optional lowercasing at the same stage, so a dataset defect is an error, not a bad model answer.
 
 BLEU and membership split only on ECMAScript whitespace: U+FEFF separates tokens, but U+0085 and U+001C–001F do not. Do not substitute `str.strip()` or `str.split()`. There is no Unicode normalization. Each string has at most 10,000 code points and 1,000 tokens; more raises `ValueError`. ROUGE-L uses two rows and at most 1,000,000 cell updates. Computation blocks timers. The [shared lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) cites the reference implementations and pins the whitespace and smoothing differences from DeepEval.
 
@@ -127,7 +143,9 @@ no_loops = tool_policy(max_consecutive=2)  # A, A, A and A, B, A, B, A, B fail
 
 ## Recorded loop checks
 
-`loop_check` fails a recorded trace, not the task output. Set `max_stagnant`, `max_recursion`, or both. Each limit is an integer of 1 or more; an integral float is accepted. Missing or empty spans are an error. The score is 1 or 0, version `1`. Repeated tool calls stay on `tool_policy`.
+`loop_check` fails a recorded trace, not the task output. Set `max_stagnant`, `max_recursion`, or both. Each limit is an integer of 1 or more; an integral float is accepted. Missing or empty spans are an error. The score is 1 or 0, version `2`. Repeated tool calls stay on `tool_policy`. Every message part needs a non-empty string `type`; malformed discriminators are invalid evidence, not a text-free model call.
+
+Ancestor-name counts use one iterative forest traversal. Only the selected span's ancestor chain is materialized; the first violation still follows record order.
 
 ```python
 from trialkit.scorers import loop_check

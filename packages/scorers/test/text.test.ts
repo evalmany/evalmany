@@ -3,6 +3,19 @@ import { editDistance, includes, regex } from '../src/index.js';
 import { scoreOf } from './helpers.js';
 
 describe('includes', () => {
+  it('owns fixed needles and rejects sparse lists', async () => {
+    for (const mode of ['all', 'any'] as const) {
+      const needles = ['pass'];
+      const scorer = includes({ expected: needles, mode });
+      needles[0] = '';
+      needles.push('wrong');
+      expect((await scoreOf(scorer, 'wrong')).pass).toBe(false);
+      expect((await scoreOf(scorer, 'pass')).pass).toBe(true);
+    }
+    expect(() => includes({ expected: new Array<string>(1) })).toThrow('non-empty');
+    await expect(scoreOf(includes(), 'wrong', new Array<string>(1))).rejects.toThrow('non-empty');
+  });
+
   it('scores the fraction of strings found in mode all', async () => {
     const scorer = includes({ expected: ['red', 'blue', 'green', 'gold'] });
     const result = await scoreOf(scorer, 'a red and a blue ball');
@@ -282,6 +295,10 @@ describe('editDistance', () => {
     expect(await limit('😀'.repeat(10_000))).toMatchObject({ value: 0 });
     await expect(limit('a'.repeat(10_001))).rejects.toThrow(RangeError);
     await expect(limit('😀'.repeat(10_001))).rejects.toThrow('10000 code points');
-    await expect(scoreOf(editDistance(), '', 'a'.repeat(10_001))).rejects.toThrow(RangeError);
+    await expect(scoreOf(editDistance(), '', 'a'.repeat(10_001))).rejects.toThrow(
+      new TypeError(
+        'edit-distance: expected must have at most 10000 code points after lowercasing, got 10001; shorten expected',
+      ),
+    );
   });
 });

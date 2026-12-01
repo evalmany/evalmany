@@ -1,15 +1,15 @@
 {
   "description": "Scorer verdicts and reason text are identical in both languages. A null case expected is absent; a fixed null expected option is still a value. Numbers are ECMAScript doubles. The threshold scorers (set-match, edit-distance, ROUGE, BLEU) give passing reasons with three decimals and failing reasons with the raw compared score. `toolCallLimits` gives the most calls that `toolCalls` takes in each list for an order and its options, and the message for one call more: it names `output`, and `expected` for the expected list.",
   "versions": {
-    "exact": "3",
-    "numeric": "3",
-    "setMatch": "3",
-    "editDistance": "3",
-    "includes": "3",
-    "rouge": "2",
-    "bleu": "2",
-    "membership": "2",
-    "toolCalls": "5"
+    "exact": "4",
+    "numeric": "4",
+    "setMatch": "4",
+    "editDistance": "4",
+    "includes": "4",
+    "rouge": "3",
+    "bleu": "3",
+    "membership": "3",
+    "toolCalls": "6"
   },
   "fixedExpected": [
     { "scorer": "exact", "expected": "kept", "output": "kept" },
@@ -26,7 +26,58 @@
     { "why": "picker returns null", "value": null },
     { "why": "picker returns no selected value" }
   ],
+  "nonfiniteExact": [
+    { "why": "fixed positive infinity", "expected": 1e400, "output": 1e400, "outcome": "error" },
+    { "why": "fixed negative infinity", "expected": -1e400, "output": -1e400, "outcome": "error" },
+    {
+      "why": "nested nonfinite reference",
+      "expected": { "n": [1e400] },
+      "output": { "n": [1e400] },
+      "outcome": "error"
+    },
+    {
+      "why": "nonfinite output is not equal JSON",
+      "expected": 0,
+      "output": 1e400,
+      "outcome": "fail"
+    }
+  ],
+  "pickerErrors": [
+    { "picker": "expected", "kind": "ordinary", "outcome": "error" },
+    { "picker": "output", "kind": "ordinary", "outcome": "fail" },
+    { "picker": "expected", "kind": "infrastructure", "outcome": "error" },
+    { "picker": "output", "kind": "infrastructure", "outcome": "error" },
+    { "picker": "expected", "kind": "abort", "outcome": "error" }
+  ],
   "cases": [
+    {
+      "why": "exact integer leaves round to doubles",
+      "scorer": "exact",
+      "output": 9007199254740992,
+      "expected": 9007199254740993,
+      "value": 1,
+      "pass": true,
+      "reason": "expected 9007199254740992, got 9007199254740992"
+    },
+    {
+      "why": "nested exact integer leaves round to doubles",
+      "scorer": "exact",
+      "output": { "n": [9007199254740992] },
+      "expected": { "n": [9007199254740993] },
+      "value": 1,
+      "pass": true,
+      "reason": "expected {\"n\":[9007199254740992]}, got {\"n\":[9007199254740992]}"
+    },
+    {
+      "why": "numeric tolerance rounds to a double",
+      "scorer": "numeric",
+      "options": { "tolerance": 9007199254740995 },
+      "output": 9007199254740996,
+      "expected": 0,
+      "value": 1,
+      "pass": true,
+      "reason": "expected 0 (tolerance 9007199254740996), got 9007199254740996; off by 9007199254740996"
+    },
     {
       "why": "null case reference is absent",
       "scorer": "exact",
@@ -132,6 +183,16 @@
   ],
   "referenceChecks": [
     {
+      "scorer": "rouge",
+      "output": 17,
+      "expected": "a"
+    },
+    {
+      "scorer": "bleu",
+      "output": 17,
+      "expected": "a"
+    },
+    {
       "scorer": "numeric",
       "output": "four",
       "expected": 4
@@ -155,6 +216,15 @@
       "scorer": "editDistance",
       "output": 12,
       "expected": "a"
+    }
+  ],
+  "referenceLengths": [
+    { "why": "overlong edit reference", "text": "x", "count": 10001, "options": {} },
+    {
+      "why": "edit reference grows after lowercasing",
+      "text": "İ",
+      "count": 5001,
+      "options": { "ignoreCase": true }
     }
   ],
   "toolCallLimits": [

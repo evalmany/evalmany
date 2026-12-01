@@ -18,7 +18,7 @@ def make(name: str, **options: Any) -> Any:
 @pytest.mark.parametrize(
     "case",
     [
-        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "3"),
+        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "4"),
         (
             "exact",
             {"ignore_case": True, "trim": True},
@@ -26,15 +26,15 @@ def make(name: str, **options: Any) -> Any:
             {"a": ["hi"]},
             1,
             True,
-            "3",
+            "4",
         ),
-        ("exact", {}, True, 1, 0, False, "3"),
-        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "3"),
-        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "3"),
+        ("exact", {}, True, 1, 0, False, "4"),
+        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "4"),
+        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "4"),
         ("regex", {"pattern": re.compile(r"^\d{3}$")}, "123", None, 1, True, "2"),
-        ("numeric", {"tolerance": 0.5}, 10.5, 10, 1, True, "3"),
-        ("numeric", {"scale": 10}, 7, 10, 0.7, False, "3"),
-        ("set_match", {}, ["a", "b", "x"], ["a", "b"], 0.8, False, "3"),
+        ("numeric", {"tolerance": 0.5}, 10.5, 10, 1, True, "4"),
+        ("numeric", {"scale": 10}, 7, 10, 0.7, False, "4"),
+        ("set_match", {}, ["a", "b", "x"], ["a", "b"], 0.8, False, "4"),
         (
             "set_match",
             {"metric": "jaccard"},
@@ -42,10 +42,10 @@ def make(name: str, **options: Any) -> Any:
             ["a", "b", "c", "d"],
             0.4,
             False,
-            "3",
+            "4",
         ),
-        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "3"),
-        ("edit_distance", {}, "", "", 1, True, "3"),
+        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "4"),
+        ("edit_distance", {}, "", "", 1, True, "4"),
         (
             "tool_calls",
             {},
@@ -53,7 +53,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "a"}, {"name": "b"}, {"name": "c"}],
             2 / 3,
             False,
-            "5",
+            "6",
         ),
         (
             "tool_calls",
@@ -62,7 +62,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,
             True,
-            "5",
+            "6",
         ),
     ],
 )
@@ -73,6 +73,16 @@ def test_scorer_cases(case: tuple[Any, ...]) -> None:
     assert result.value == pytest.approx(value)
     assert result.passed is passed
     assert scorer.version == version
+
+
+@pytest.mark.parametrize("mode", ["all", "any"])
+def test_includes_owns_fixed_needles(mode: str) -> None:
+    needles = ["pass"]
+    scorer = make("includes", expected=needles, mode=mode)
+    needles[0] = ""
+    needles.append("wrong")
+    assert not score(scorer, "wrong").passed
+    assert score(scorer, "pass").passed
 
 
 def test_schema_validates_issues() -> None:

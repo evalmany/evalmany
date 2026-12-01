@@ -51,6 +51,10 @@ const settings = readYamlMapping('evals/settings.yaml');
 
 `readYamlMapping(path)` reads a YAML file whose root is a mapping, by the rules above, and returns plain data. It does not require a `cases` key or apply case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. It needs the `yaml` peer. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) and [`readPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) of `@trialkit/judge/yaml` use it.
 
+One initial UTF-8 BOM is consumed before version checks. Both YAML readers reject lone-surrogate values and keys at the scalar's line; duplicate keys take precedence over alias or tag errors.
+
+Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
+
 ## TOML
 
 ```ts
@@ -95,11 +99,21 @@ if (draft.cases.length > 0) {
 
 Review `found.problems` before using the draft. `readTraces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. Trace spans use core's `spansOf` converter.
 
+Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A span with a known trace ID still invalidates that trace when it is malformed; surviving traces keep source order.
+
+Projection checks the destination envelopes before hashing or dropping duplicates: input may have at most 498 container levels and output 499. Span values must be canonical JSON too, so lone-surrogate strings are refused as `redact.spans` misuse before either file is written.
+
+JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
+
 A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `traceId` when the problem has one. A path that does not exist throws the file system error (`ENOENT`). A trace that starts in the year 10000 or later is a problem.
 
 Each `Trace` has `traceId`, `rootSpanId`, `start`, `startUnixNano`, `file`, `resource`, `scores`, `spans` and `recordOrder`. Core spans are parent-first; `recordOrder` gives their IDs in source order. The file is a base name, and the start is UTC.
 
 `redact` is required. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `null` only when retaining the data is intentional. A thrown or invalid redactor produces no result. Validation errors name the field and received type, not its value or a score key. The example opts out; do not commit its output without review.
+
+Each returned input and output is a JSON snapshot. Reusing or changing a redactor's buffer cannot change an earlier case or its evidence; the stored input is the value hashed for its ID.
+
+TypeScript redactors may return a promise. The synchronous Python API instead requires a plain callback and rejects async redactors before selecting traces, including an empty selection.
 
 For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; redact the other fields too.
 

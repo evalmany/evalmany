@@ -48,7 +48,7 @@ def _calls(
         calls.append(
             {
                 "name": tool_name,
-                "args": _args(place, call.get("args", {}), modes[0]),
+                "args": {} if modes[0] == "ignore" else _args(place, call.get("args", {})),
                 "result": (
                     UNSET
                     if modes[1] == "ignore"
@@ -60,9 +60,7 @@ def _calls(
     return calls
 
 
-def _args(where: str, raw: Any, mode: str) -> dict[str, Any]:
-    if mode == "ignore":
-        return {}
+def _args(where: str, raw: Any) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise TypeError(f"{where}: args must be an object, got {describe_value(raw)}")
     try:
@@ -296,7 +294,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="5")
+    @scorer(name=name, version="6")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans

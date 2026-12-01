@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -86,3 +88,53 @@ def test_mapping_reader_has_the_yaml_rules_of_the_corpus(name: str) -> None:
     mapping = read_yaml_mapping(file)
     if "cases" in fixture:
         assert [row["id"] for row in mapping["cases"]] == [row["id"] for row in fixture["cases"]]
+
+
+def test_leading_blank_blocks_use_linear_event_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trialkit.cases import _yaml
+
+    original = _yaml._walk_events
+    visits = attempts = 0
+
+    def inspect(events: Iterator[Any], lines: list[str], file: str) -> tuple[int, TypeError | None]:
+        nonlocal visits, attempts
+        attempts += 1
+
+        def counted() -> Iterator[Any]:
+            nonlocal visits
+            for event in events:
+                visits += 1
+                yield event
+
+        return original(counted(), lines, file)
+
+    monkeypatch.setattr(_yaml, "_walk_events", inspect)
+    work: list[int] = []
+    passes: list[int] = []
+    for size in (4, 16):
+        file = tmp_path / f"blocks-{size}.yaml"
+        file.write_text(
+            "cases:\n"
+            + "".join(
+                f"  - id: c{index}\n    input: |\n   \n"
+                f"      item {index}\n        indented\n\n      tail\n"
+                for index in range(size)
+            ),
+            encoding="utf-8",
+        )
+        elapsed: list[int] = []
+        for _ in range(3):
+            visits = attempts = 0
+            start = time.perf_counter_ns()
+            cases = read_yaml_cases(file)
+            elapsed.append(time.perf_counter_ns() - start)
+            assert [case.input for case in cases] == [
+                f"\nitem {index}\n  indented\n\ntail\n" for index in range(size)
+            ]
+        work.append(visits)
+        passes.append(attempts)
+        print(f"blocks={size} events={visits} passes={attempts} best_elapsed_ns={min(elapsed)}")
+    assert work[1] <= work[0] * 8
+    assert passes == [1, 1]

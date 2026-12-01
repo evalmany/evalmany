@@ -1,0 +1,5 @@
+cases:
+  - id: c
+    input: &item one
+    expected: *item
+    id: d

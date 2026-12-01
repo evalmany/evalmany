@@ -205,6 +205,8 @@ The runner makes the context of a real trial, and the parameters of the `TrialCo
 
 `Span` and `SpanAttributes` use the event keys `name`, `spanId`, `attributes`, `status` and the optional `parentSpanId`, `start` and `end`. A name is non-empty, an id has 1–64 code points and is unique per trial, and a parent is recorded first. Status is `"ok"` or `"error"`; times are finite, non-negative milliseconds since the trial start, with `start <= end`. A trial accepts at most 1,000 spans and 1,048,576 compact UTF-8 bytes; attribute values nest at most 496 levels. An invalid span is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md)). Span snapshots, and results that contain them, support `copy.copy` and pickle. `copy.deepcopy` uses Python's recursion limit and may raise `RecursionError` for deep attributes (around 200 levels at the default limit). Copies use ordinary dicts and lists.
 
+Append-time ID checks use the accepted ID set rather than scanning earlier spans. Rejected spans reserve no ID or parent, so a corrected append may reuse the ID.
+
 `tool_calls_of(spans)` projects `execute_tool` spans to `ToolCall` entries (`name`, `arguments`, `hasArguments`, `result`, `hasResult`, `spanId`, `index` and an optional `error=True`). An absent attribute and a JSON `null` both read `None`; `hasArguments` and `hasResult` tell them apart. `model_calls_of(spans)` projects `chat` and `generate_content` spans to `ModelCall` entries (`name`, `model`, `spanId`, `index`). Both keep record order. Spans add no token usage.
 
 ### OpenTelemetry import

@@ -33,15 +33,59 @@ def test_shared_scores(kind: str) -> None:
         if kind == "rouge":
             judge = rouge(variant=row["variant"], stem=row["stem"])
         elif kind == "bleu":
-            judge = bleu(weights=row.get("weights"))
+            judge = bleu(weights=row.get("weights"), threshold=row.get("threshold", 0.5))
         else:
             judge = membership()
         result = score(judge, row["output"], row["expected"])
-        assert judge.version == "2"
+        assert judge.version == "3"
         assert result.value == pytest.approx(row["value"], abs=1e-14), row["why"]
         assert result.passed is row["pass"], row["why"]
         assert result.reason is not None
         assert "expected" in result.reason
+        if "reason" in row:
+            assert result.value == row["value"], row["why"]
+            assert result.reason == row["reason"], row["why"]
+            run = asyncio.run(
+                run_eval(
+                    EvalDefinition(
+                        name="bleu-boundary",
+                        dataset=Dataset(cases=[EvalCase("boundary", "", row["expected"])]),
+                        task=lambda _, *, selected=row["output"]: selected,
+                        scorers=[judge],
+                    )
+                )
+            )
+            assert run.cases[0].outcome == ("pass" if row["pass"] else "fail")
+            assert run.cases[0].trials[0].scores[0].value == row["value"]
+
+
+def test_checks_all_normalized_membership_references_before_output() -> None:
+    row = FIXTURE["membershipReferenceLimit"]
+    oversized = row["text"] * row["count"] + row["suffix"]
+    for references in (["cat", oversized], [oversized, "cat"]):
+        calls = 0
+
+        def output(_: Any) -> str:
+            nonlocal calls
+            calls += 1
+            return "cat"
+
+        run = asyncio.run(
+            run_eval(
+                EvalDefinition(
+                    name="normalized-references",
+                    dataset=Dataset(cases=[EvalCase("c", "", references)]),
+                    task=lambda _: "cat",
+                    scorers=[membership(output=output)],
+                )
+            )
+        )
+        case = run.cases[0]
+        assert (case.outcome, case.errors, case.failures) == ("error", 1, 0)
+        assert "1000 tokens" in (case.reason or "")
+        assert calls == 0
+        with pytest.raises(ValueError, match="1000 tokens"):
+            membership(expected=references)
 
 
 @pytest.mark.parametrize("row", FIXTURE["referenceLimits"], ids=lambda row: row["why"])

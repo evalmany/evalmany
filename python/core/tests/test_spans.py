@@ -6,6 +6,7 @@ import asyncio
 import copy
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -472,3 +473,55 @@ async def test_the_test_form_forwards_span_and_spans() -> None:
     await suite.close()
     completed = next(event for event in reporter.events if event["type"] == "TrialCompleted")
     assert [span["spanId"] for span in completed["spans"]] == ["body", "task"]
+
+
+def test_appending_longer_span_chains_does_linear_id_work() -> None:
+    def measure(size: int) -> tuple[int, int]:
+        operations = 0
+        best_ns = 2**63 - 1
+
+        class ProbeId(str):
+            def __eq__(self, other: object) -> bool:
+                nonlocal operations
+                operations += 1
+                return str.__eq__(self, other)
+
+            def __hash__(self) -> int:
+                nonlocal operations
+                operations += 1
+                return str.__hash__(self)
+
+        for _ in range(3):
+            ctx = TrialContext("only", 1, _discard_attachment)
+            operations = 0
+            started = time.perf_counter_ns()
+            for index in range(size):
+                source = _span(ProbeId(f"append-probe-{index}"))
+                if index:
+                    source["parentSpanId"] = ProbeId(f"append-probe-{index - 1}")
+                ctx.span(source)
+            best_ns = min(best_ns, time.perf_counter_ns() - started)
+            assert len(ctx.spans) == size
+        return operations, best_ns
+
+    small = measure(64)
+    large = measure(256)
+    print(f"span append work/timing: {small=} {large=}")
+    assert small[0] >= 63
+    assert large[0] <= small[0] * 8
+
+
+def test_rejected_span_does_not_reserve_its_id_or_parent() -> None:
+    ctx = TrialContext("only", 1, _discard_attachment)
+    source = _span("retry")
+    source["start"] = 2
+    source["end"] = 1
+    with pytest.raises(TypeError, match="end must be >= start"):
+        ctx.span(source)
+    child = _span("child")
+    child["parentSpanId"] = "retry"
+    with pytest.raises(TypeError, match="parentSpanId must name an earlier span"):
+        ctx.span(child)
+    ctx.span(_span("retry"))
+    ctx.span(child)
+    assert [item["spanId"] for item in ctx.spans] == ["retry", "child"]

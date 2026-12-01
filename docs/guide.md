@@ -142,6 +142,8 @@ describeEval(
 - A task that calls an HTTP API by hand must throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`, and it lowers the pass rate on every outage. See [Errors and failures](#errors-and-failures).
 - `trials`, `verdict` and `earlyStop` decide each case ([Trial policies](#trial-policies)). `labels: { model }` names the series that [reports and `compare`](#history-and-reports) group by.
 
+Recorded spans validate IDs incrementally, without rescanning the earlier spans on every append. An invalid append reserves neither its ID nor a parent.
+
 This is the test form: the cases live in the runner's test file. The [Vitest adapter](../packages/vitest/README.md) and the [core reference](../packages/core/README.md) list the options and defaults. The Jest and `node:test` adapters have the same test form.
 
 ### The definition form: when a script shares the eval
@@ -292,6 +294,28 @@ const maxWords: Scorer<string, { summary: string }> = {
 - `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the expected value before selecting or validating output in both languages. When they use the case expectation, a missing or invalid reference is a dataset `error`, even with invalid output; a valid fixed `expected` option does not require a case expectation. Invalid output with a valid reference is a `fail`.
 
 Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals. Failing reasons print the raw compared score, so they do not appear to meet a missed threshold.
+
+Numeric comparisons use doubles in both languages, including Python integers and numeric tolerance options. Values that round to the same double compare as equal.
+
+Membership checks every alternative after normalization before it reads output. An invalid alternative is a dataset error even when an earlier reference matches.
+
+ROUGE and BLEU also validate the reference before the output picker. Edit-distance validates its reference limit after case folding at that stage.
+
+`includes` owns its fixed expected list, so later configuration-list changes cannot alter the check.
+
+In Python, a schema scorer's plain output picker and validator run off the event loop, so blocking selection does not block other trials. Async validators remain on the event loop.
+
+Loop checks treat a missing or non-string message-part type as invalid evidence, not as a model call without text. A valid tool-call part can still end a text run.
+
+Exact JSON equality does not admit infinity, including in a fixed reference. An invalid expected number is misuse; a nonfinite task answer cannot pass.
+
+An exception selecting the expected reference is dataset misuse, with scorer and case context. The same ordinary exception from an output picker is still a quality failure; infrastructure and cancellation keep their original classification.
+
+Name-only tool matching skips argument access entirely when arguments are ignored.
+
+Ancestor-name loop checks traverse the span forest once and materialize only the selected chain. The first violating span is still selected in record order.
+
+BLEU uses reproducible double arithmetic in both languages, including exact threshold boundaries. Its recorded score, verdict and reason use the same value; no verdict-only tolerance is applied.
 
 An `expected` picker that returns no value reports `expected picker returned no value for case <id>`, not a missing case reference.
 
@@ -669,6 +693,10 @@ See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python
 
 Use a reviewed file when a test and a script share cases.
 
+YAML case and mapping readers consume one initial BOM before checking the 1.2 directive. Lone-surrogate values and keys fail at their scalar line; duplicate-key errors take precedence over aliases and tags.
+
+Repeated block scalars with leading blank lines do not restart parsing of earlier cases. The scanner preserves literal content and indentation.
+
 ```ts
 import { readCases } from '@trialkit/core/node';
 
@@ -694,6 +722,8 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 ## Cases from a database or API
 
 Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file.
+
+TypeScript preserves the input and expected types of a typed row array, so a task still infers its input after `casesFromRows`. Unknown JSON remains unknown unless you supply trusted type parameters; runtime validation still checks case and JSON rules, not an application-specific schema.
 
 ```ts
 import { casesFromRows } from '@trialkit/core';
@@ -723,6 +753,16 @@ The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../pyt
 Use `trialkit cases from-traces --error` to select traces that have an error span from an OTLP/JSON, Phoenix or Langfuse export. Without a filter, every trace matches, up to the default limit of 50. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
 
 The library's score filter also excludes missing or non-finite scores in hand-built traces. If a redactor returns invalid data, validation errors name the field and received type without copying its value.
+
+A bad observation or resource in an export page produces a problem without removing valid sibling traces. Inspect the problems before using those surviving cases.
+
+Projection validates the complete draft and evidence envelopes before hashing or deduplication. It refuses over-deep values and span strings that canonical evidence cannot write, with a redactor-field misuse error.
+
+Python's synchronous projection rejects async redactors even when no trace matches, and closes an accidentally returned coroutine before reporting misuse. TypeScript redactors may return a promise.
+
+The converter snapshots each redacted input and output before the next callback. A reused redaction buffer cannot change a saved case or its input hash.
+
+Trace readers trim only space and tab from MIME types. They reject invalid timezone offset hours or minutes instead of normalizing them into another instant.
 
 The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
 

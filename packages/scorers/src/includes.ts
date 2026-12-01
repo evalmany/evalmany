@@ -52,7 +52,7 @@ export function includes<O = unknown, E = unknown>(
   const needles = expectedFrom(name, expected, (value) => toNeedles(name, value));
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
       const want = needles(evalCase);
       const text = requireString(name, 'output', pickOutput(raw, output));
@@ -74,7 +74,9 @@ export function includes<O = unknown, E = unknown>(
 
 /** An empty string is in every text, so it would pass whatever the output is. */
 function toNeedles(name: string, value: unknown): string[] {
-  const list: unknown = typeof value === 'string' ? [value] : value;
+  let list: unknown = value;
+  if (typeof value === 'string') list = [value];
+  else if (Array.isArray(value)) list = Array.from(value);
   if (
     !Array.isArray(list) ||
     list.length === 0 ||

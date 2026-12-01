@@ -14,7 +14,7 @@ export function readCaseText(reader: string, path: string): string {
     throw new TypeError(`${reader}: path must be a non-empty string, got ${describeValue(path)}`);
   }
   try {
-    return readFileSync(path, 'utf8');
+    return readFileSync(path, 'utf8').replace(/^\ufeff/, '');
   } catch (error) {
     throw new Error(`${path}: cannot read the file`, { cause: error });
   }

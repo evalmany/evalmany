@@ -26,7 +26,8 @@ def numeric(
     `max(0, 1 - difference / scale)`; tolerance still decides pass.
     """
     try:
-        valid_tolerance = finite(name, "tolerance", tolerance) >= 0
+        tolerance = finite(name, "tolerance", tolerance)
+        valid_tolerance = tolerance >= 0
     except (TypeError, OverflowError):
         valid_tolerance = False
     if not valid_tolerance:
@@ -36,7 +37,8 @@ def numeric(
         )
     if scale is not None:
         try:
-            valid_scale = finite(name, "scale", scale) > 0
+            scale = finite(name, "scale", scale)
+            valid_scale = scale > 0
         except (TypeError, OverflowError):
             valid_scale = False
         if not valid_scale:
@@ -45,7 +47,7 @@ def numeric(
             )
     wanted = expected_from(name, expected, lambda value: finite(name, "expected", value))
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         actual = finite(name, "output", pick(raw, output))
@@ -110,7 +112,7 @@ def set_match(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _to_set(name, "expected", value))
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         actual = _to_set(name, "output", pick(raw, output))

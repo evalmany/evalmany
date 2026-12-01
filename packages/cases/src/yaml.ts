@@ -329,6 +329,9 @@ function assertYamlScalar(node: YAML.Node, context: YamlContext): void {
 }
 
 function yamlScalarProblem(node: YAML.Scalar): string | undefined {
+  if (typeof node.value === 'string' && !node.value.isWellFormed()) {
+    return 'a string has a lone surrogate';
+  }
   if (inexactInteger(node)) return 'integer is not exactly a double';
   if (typeof node.value === 'number' && !Number.isFinite(node.value)) {
     return 'YAML non-finite numbers are not supported';

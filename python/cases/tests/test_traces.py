@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import gc
+import inspect
 import json
+import warnings
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -71,6 +74,8 @@ def test_shared_problems(file: str) -> None:
     path = FOLDER / file
     found = read_traces([path])
     assert len(found.traces) == row["traces"]
+    if "traceIds" in row:
+        assert [trace.trace_id for trace in found.traces] == row["traceIds"]
     assert [
         {
             key: value
@@ -356,6 +361,61 @@ def test_numeric_payload_is_normalized_without_losing_timestamp_tokens() -> None
     }
 
 
+@pytest.mark.parametrize(
+    "row",
+    json.loads((FOLDER / "projection.json").read_text("utf-8")),
+    ids=lambda row: row["why"],
+)
+def test_projection_destination_boundaries(row: dict[str, Any], tmp_path: Path) -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    value: Any = "safe"
+    for _ in range(row.get("depth", 0)):
+        value = [value]
+    if row["field"] == "spans":
+        value = [{**traces[0].spans[0], "attributes": {"private": "\ud800"}}]
+
+    def redact(content: TraceContent) -> TraceContent:
+        return cast(
+            TraceContent,
+            {**content, "input": "safe", "output": "safe", "spans": [], row["field"]: value},
+        )
+
+    if not row["valid"]:
+        with pytest.raises(TypeError, match=f"redact\\.{row['field']}"):
+            cases_from_traces(traces, redact=redact)
+        return
+    result = cases_from_traces(traces, redact=redact)
+    write_cases(tmp_path / "cases.jsonl", result.cases)
+    write_trace_evidence(tmp_path / "evidence.jsonl", result.evidence)
+    assert len(result.cases) == 1
+
+
+def test_snapshots_reused_nested_redaction_buffers(tmp_path: Path) -> None:
+    traces = read_traces([FOLDER / "otel.jsonl", FOLDER / "langfuse.jsonl"]).traces
+    buffer = {"nested": {"file": ""}}
+
+    def redact(content: TraceContent) -> TraceContent:
+        buffer["nested"]["file"] = content["file"]
+        return {**content, "input": buffer, "output": buffer}
+
+    result = cases_from_traces(traces, redact=redact)
+    buffer["nested"]["file"] = "changed-after-projection"
+    cases_file = tmp_path / "cases.jsonl"
+    evidence_file = tmp_path / "evidence.jsonl"
+    write_cases(cases_file, result.cases)
+    write_trace_evidence(evidence_file, result.evidence)
+    rows = [json.loads(line) for line in cases_file.read_text("utf-8").splitlines()]
+    evidence = [json.loads(line) for line in evidence_file.read_text("utf-8").splitlines()]
+    assert len(result.cases) == 2
+    for index, row in enumerate(result.cases):
+        expected = {"nested": {"file": row.metadata["trace.file"]}}
+        assert row.input == expected
+        assert row.id == "trace-" + sha256_hex(canonical_json(expected))
+        assert result.evidence[index]["output"] == expected
+        assert rows[index]["input"] == expected
+        assert evidence[index]["output"] == expected
+
+
 def test_redacts_provenance_and_score_names_in_written_files(tmp_path: Path) -> None:
     trace = read_traces([FOLDER / "otel.jsonl"]).traces[0]
     sensitive = replace(
@@ -558,3 +618,82 @@ def test_groups_across_files_in_record_order(tmp_path: Path) -> None:
         "1111111111111111",
         "2222222222222222",
     ]
+
+
+@pytest.mark.parametrize(
+    "row",
+    json.loads((FOLDER / "normalization.json").read_text("utf-8")),
+    ids=lambda row: row["why"],
+)
+def test_trace_normalization_boundaries(row: dict[str, Any], tmp_path: Path) -> None:
+    source: dict[str, Any] = {"traceId": "11111111111111111111111111111111", "name": "root"}
+    if "mime" in row:
+        source.update(
+            spanId="1111111111111111",
+            startTimeUnixNano="1704067200000000000",
+            endTimeUnixNano="1704067200000000000",
+            attributes=[
+                {"key": "input.value", "value": {"stringValue": '{"hello":1}'}},
+                {"key": "input.mime_type", "value": {"stringValue": row["mime"]}},
+            ],
+        )
+    else:
+        source.update(
+            id="1111111111111111", startTime=row["start"], endTime=row["start"], input={"hello": 1}
+        )
+    file = tmp_path / "trace.json"
+    file.write_text(json.dumps(source), encoding="utf-8")
+    found = read_traces([file])
+    if "error" in row:
+        assert found.traces == []
+        assert row["error"] in found.problems[0].reason
+        return
+    assert found.problems == []
+    result = cases_from_traces(found.traces, redact=None)
+    assert result.cases[0].input == row["input"]
+    assert result.cases[0].id == row["id"]
+    if "normalizedStart" in row:
+        assert found.traces[0].start == row["normalizedStart"]
+
+
+@pytest.mark.parametrize("empty", [True, False])
+@pytest.mark.parametrize("callable_object", [True, False])
+def test_async_redactors_are_rejected_before_selection(
+    *, empty: bool, callable_object: bool
+) -> None:
+    async def redact(content: TraceContent) -> TraceContent:
+        return content
+
+    class AsyncRedactor:
+        async def __call__(self, content: TraceContent) -> TraceContent:
+            return content
+
+    traces = [] if empty else read_traces([FOLDER / "otel.jsonl"]).traces
+    callback = AsyncRedactor() if callable_object else redact
+    with pytest.raises(TypeError, match=r"redact.*plain function.*async function") as caught:
+        cases_from_traces(traces, redact=cast(Any, callback))
+    assert getattr(caught.value, "trialkit", None) == "misuse"
+
+
+def test_returned_redactor_coroutine_is_closed_without_warning() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+
+    async def later(content: TraceContent) -> TraceContent:
+        return content
+
+    returned = []
+
+    def redact(content: TraceContent) -> TraceContent:
+        coroutine = later(content)
+        returned.append(coroutine)
+        return cast(TraceContent, coroutine)
+
+    with warnings.catch_warnings(record=True) as observed:
+        warnings.simplefilter("always")
+        with pytest.raises(TypeError, match=r"redact.*plain value.*awaitable") as caught:
+            cases_from_traces(traces, redact=redact)
+        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert inspect.getcoroutinestate(returned[0]) == inspect.CORO_CLOSED
+        returned.clear()
+        gc.collect()
+    assert not [warning for warning in observed if issubclass(warning.category, RuntimeWarning)]

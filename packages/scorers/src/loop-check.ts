@@ -110,7 +110,7 @@ export function loopCheck(options: LoopCheckOptions = {}): {
   }
   return {
     name,
-    version: '1',
+    version: '2',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);
@@ -248,19 +248,26 @@ function recursionCheck(
     }
     byId.set(span.spanId, span);
   }
-  let longest: Chain | undefined;
-  let reported: Chain | undefined;
+  const counts = ancestorCounts(name, spans, byId);
+  let selected: Span | undefined;
+  let longest = 0;
+  let pass = true;
   for (const span of spans) {
-    const chain = ancestorChain(name, span, byId);
-    if (chain.count > limit && reported === undefined) reported = chain;
-    if (longest === undefined || chain.count > longest.count) longest = chain;
+    const count = counts.get(span.spanId) ?? 0;
+    if (count > limit) {
+      selected = span;
+      pass = false;
+      break;
+    }
+    if (count > longest) {
+      selected = span;
+      longest = count;
+    }
   }
-  const chain = reported ?? longest;
-  if (chain === undefined) {
-    throw misuseError(`${name}: recorded spans are required`);
-  }
+  if (selected === undefined) throw misuseError(`${name}: recorded spans are required`);
+  const chain = ancestorChain(name, selected, byId);
   const finding: RecursionFinding = {
-    pass: reported === undefined,
+    pass,
     limit,
     count: chain.count,
     name: chain.name,
@@ -296,6 +303,61 @@ function ancestorChain(name: string, span: Span, byId: ReadonlyMap<string, Span>
     parentId = parent.parentSpanId;
   }
   return { name: span.name, spanId: span.spanId, count, spanIds };
+}
+
+function spanForest(
+  name: string,
+  spans: readonly Span[],
+  byId: ReadonlyMap<string, Span>,
+): { children: Map<string, Span[]>; roots: Span[] } {
+  const children = new Map<string, Span[]>();
+  const roots: Span[] = [];
+  for (const span of spans) {
+    const parent = span.parentSpanId;
+    if (parent === undefined) {
+      roots.push(span);
+    } else {
+      if (!byId.has(parent)) {
+        throw misuseError(
+          `${name}: span ${describeValue(span.spanId)} parentSpanId ${describeValue(parent)} does not name a recorded span`,
+        );
+      }
+      const siblings = children.get(parent);
+      if (siblings === undefined) children.set(parent, [span]);
+      else siblings.push(span);
+    }
+  }
+  return { children, roots };
+}
+
+function ancestorCounts(
+  name: string,
+  spans: readonly Span[],
+  byId: ReadonlyMap<string, Span>,
+): Map<string, number> {
+  const { children, roots } = spanForest(name, spans, byId);
+  const counts = new Map<string, number>();
+  const names = new Map<string, number>();
+  const pending = roots.map((span) => ({ span, leave: false }));
+  for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
+    const { span, leave } = entry;
+    const count = names.get(span.name) ?? 0;
+    if (leave) {
+      names.set(span.name, count - 1);
+      continue;
+    }
+    names.set(span.name, count + 1);
+    counts.set(span.spanId, count + 1);
+    pending.push({ span, leave: true });
+    const descendants = children.get(span.spanId);
+    if (descendants === undefined) continue;
+    for (const child of descendants) pending.push({ span: child, leave: false });
+  }
+  const cycle = spans.find((span) => !counts.has(span.spanId));
+  if (cycle !== undefined) {
+    throw misuseError(`${name}: span ${describeValue(cycle.spanId)} is in a parent cycle`);
+  }
+  return counts;
 }
 
 function listed(ids: readonly string[]): string {
@@ -365,6 +427,9 @@ function textFromParts(
 /** The text of one part, or `undefined` when the part is not a text part. */
 function textPart(name: string, spanId: string, part: unknown): string | undefined {
   if (!isPlainObject(part)) bad(name, spanId, 'output part must be an object', part);
+  if (typeof part['type'] !== 'string' || part['type'] === '') {
+    bad(name, spanId, 'output part type must be a non-empty string', part['type']);
+  }
   if (part['type'] !== 'text') return undefined;
   const content = part['content'];
   if (typeof content !== 'string') bad(name, spanId, 'text part content must be a string', content);

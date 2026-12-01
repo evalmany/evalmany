@@ -11,6 +11,8 @@ interface Row {
   variant?: RougeVariant;
   stem?: boolean;
   weights?: number[];
+  threshold?: number;
+  reason?: string;
   value: number;
   pass: boolean;
 }
@@ -26,8 +28,15 @@ const fixture = readFixture<{
   rouge: Row[];
   bleu: Row[];
   membership: Row[];
+  membershipReferenceLimit: { text: string; count: number; suffix: string };
   referenceLimits: { why: string; text: string; count: number; error: string }[];
 }>('lexical.json');
+
+function lexicalScorer(kind: 'rouge' | 'bleu' | 'membership', row: Row) {
+  if (kind === 'rouge') return rouge({ variant: row.variant, stem: row.stem });
+  if (kind === 'bleu') return bleu({ weights: row.weights, threshold: row.threshold });
+  return membership();
+}
 
 describe('shared lexical contract', () => {
   it.each(fixture.tokens)('$why', (row) => {
@@ -37,16 +46,57 @@ describe('shared lexical contract', () => {
   });
   for (const kind of ['rouge', 'bleu', 'membership'] as const) {
     it.each(fixture[kind])(`${kind}: $why`, async (row) => {
-      let scorer = membership();
-      if (kind === 'rouge') scorer = rouge({ variant: row.variant, stem: row.stem });
-      if (kind === 'bleu') scorer = bleu({ weights: row.weights });
+      const scorer = lexicalScorer(kind, row);
       const result = await scoreOf(scorer, row.output, row.expected);
-      expect(scorer.version).toBe('2');
+      expect(scorer.version).toBe('3');
       expect(result.value).toBeCloseTo(row.value, 14);
       expect(result.pass).toBe(row.pass);
       expect(result.reason).toContain('expected');
+      if (row.reason !== undefined) {
+        expect(result.value).toBe(row.value);
+        expect(result.reason).toBe(row.reason);
+        const run = await runEval(
+          defineEval({
+            name: 'bleu-boundary',
+            dataset: { cases: [{ id: 'boundary', input: '', expected: row.expected }] },
+            task: () => row.output,
+            scorers: [scorer],
+          }),
+        );
+        expect(run.cases[0]?.outcome).toBe(row.pass ? 'pass' : 'fail');
+        expect(run.cases[0]?.trials[0]?.scores[0]?.value).toBe(row.value);
+      }
     });
   }
+
+  it('checks every normalized membership reference before the output picker', async () => {
+    const row = fixture.membershipReferenceLimit;
+    const oversized = row.text.repeat(row.count) + row.suffix;
+    for (const references of [
+      ['cat', oversized],
+      [oversized, 'cat'],
+    ]) {
+      let calls = 0;
+      const scorer = membership({
+        output: () => {
+          calls++;
+          return 'cat';
+        },
+      });
+      const run = await runEval(
+        defineEval({
+          name: 'normalized-references',
+          dataset: { cases: [{ id: 'c', input: '', expected: references }] },
+          task: () => 'cat',
+          scorers: [scorer],
+        }),
+      );
+      expect(run.cases[0]).toMatchObject({ outcome: 'error', errors: 1, failures: 0 });
+      expect(run.cases[0]?.reason).toContain('1000 tokens');
+      expect(calls).toBe(0);
+      expect(() => membership({ expected: references })).toThrow('1000 tokens');
+    }
+  });
 
   it.each(fixture.referenceLimits)('$why', async (row) => {
     const result = await runEval(

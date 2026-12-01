@@ -1,6 +1,6 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
 export interface ExactOptions<O, E, X> {
@@ -55,7 +55,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
       const actual = pickOutput(raw, output);
       const want = wanted(evalCase);
@@ -90,6 +90,16 @@ function samePair(
   fold: (text: string) => string,
   name: string,
 ): boolean {
+  if (typeof b === 'number' && !Number.isFinite(b)) {
+    throw misuseError(
+      `${name}: expected must be a finite number, got ${describeValue(b)}; use a finite JSON number`,
+    );
+  }
+  if (typeof a === 'number' && !Number.isFinite(a)) {
+    throw new TypeError(
+      `${name}: output must be a finite number, got ${describeValue(a)}; use a finite JSON number`,
+    );
+  }
   if (typeof a === 'string' && typeof b === 'string') return fold(a) === fold(b);
   if (Array.isArray(a) && Array.isArray(b)) {
     assertDepth(name, depth);

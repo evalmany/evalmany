@@ -191,14 +191,13 @@ function readLine(
     problems.push({ file, line, reason: 'invalid JSON' });
     return;
   }
-  try {
-    for (const item of records(value)) {
-      const exact = timestamps.get(item.span);
-      if (exact !== undefined) Object.assign(item.span, exact);
-      addRecord(item.span, item.resource, file, groups, problems, line);
-    }
-  } catch (error) {
+  const report = (error: unknown): void => {
     problems.push({ file, line, reason: errorMessage(error) });
+  };
+  for (const item of records(value, report)) {
+    const exact = timestamps.get(item.span);
+    if (exact !== undefined) Object.assign(item.span, exact);
+    addRecord(item.span, item.resource, file, groups, problems, line);
   }
 }
 
@@ -215,33 +214,92 @@ interface RecordSpan {
   span: ObjectValue;
   resource: ObjectValue;
 }
-function records(value: unknown): RecordSpan[] {
-  if (Array.isArray(value)) return value.flatMap(records);
-  const document = object(value, 'trace document');
-  const resources = field(document, 'resourceSpans', 'resource_spans');
-  if (resources !== undefined) return list(resources, 'resourceSpans').flatMap(resourceRecords);
-  if (Array.isArray(document['data'])) return document['data'].flatMap(records);
-  if (field(document, 'traceId', 'trace_id') !== undefined)
-    return [{ span: document, resource: {} }];
-  throw new TypeError('not an OTLP trace document or observation');
+type RecordKind = 'document' | 'resource' | 'scope' | 'span';
+interface RecordEntry {
+  value: unknown;
+  kind: RecordKind;
+  resource: ObjectValue;
+}
+interface RecordChildren {
+  values: unknown[];
+  kind: RecordKind;
+  resource: ObjectValue;
+}
+const RECORD_LABELS = {
+  document: 'trace document',
+  resource: 'resource span',
+  scope: 'scope span',
+  span: 'span',
+} as const;
+
+function records(value: unknown, report: (error: unknown) => void): RecordSpan[] {
+  const pending: RecordEntry[] = [{ value, kind: 'document', resource: {} }];
+  const found: RecordSpan[] = [];
+  for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
+    try {
+      const children = recordChildren(entry, found);
+      if (children === undefined) continue;
+      for (let index = children.values.length - 1; index >= 0; index--) {
+        pending.push({
+          value: children.values[index],
+          kind: children.kind,
+          resource: children.resource,
+        });
+      }
+    } catch (error) {
+      report(error);
+    }
+  }
+  return found;
 }
 
-function resourceRecords(value: unknown): RecordSpan[] {
-  const resourceSpan = object(value, 'resource span');
-  const resource =
-    resourceSpan['resource'] == null ? {} : object(resourceSpan['resource'], 'resource');
-  const attributes = attributesOf(resource['attributes']);
-  const scopes =
-    field(resourceSpan, 'scopeSpans', 'scope_spans') ??
-    field(resourceSpan, 'instrumentationLibrarySpans', 'instrumentation_library_spans') ??
-    [];
-  return list(scopes, 'scope spans').flatMap((scope) => {
-    const spans = object(scope, 'scope span')['spans'] ?? [];
-    return list(spans, 'spans').map((span) => ({
-      span: object(span, 'span'),
-      resource: attributes,
-    }));
-  });
+function recordChildren(entry: RecordEntry, found: RecordSpan[]): RecordChildren | undefined {
+  const { value, kind, resource } = entry;
+  if (kind === 'document' && Array.isArray(value)) {
+    return { values: value, kind: 'document', resource };
+  }
+  const item = object(value, RECORD_LABELS[kind]);
+  if (kind === 'span') {
+    found.push({ span: item, resource });
+    return undefined;
+  }
+  if (kind === 'resource') {
+    const raw = item['resource'] == null ? {} : object(item['resource'], 'resource');
+    const checkedResource = attributesOf(raw['attributes']);
+    return {
+      values: list(
+        field(item, 'scopeSpans', 'scope_spans') ??
+          field(item, 'instrumentationLibrarySpans', 'instrumentation_library_spans') ??
+          [],
+        'scope spans',
+      ),
+      kind: 'scope',
+      resource: checkedResource,
+    };
+  }
+  if (kind === 'scope') {
+    return { values: list(item['spans'] ?? [], 'spans'), kind: 'span', resource };
+  }
+  return documentChildren(item, resource, found);
+}
+
+function documentChildren(
+  item: ObjectValue,
+  resource: ObjectValue,
+  found: RecordSpan[],
+): RecordChildren | undefined {
+  const resources = field(item, 'resourceSpans', 'resource_spans');
+  if (resources !== undefined) {
+    return { values: list(resources, 'resourceSpans'), kind: 'resource', resource };
+  }
+  if (Array.isArray(item['data'])) {
+    return { values: item['data'], kind: 'document', resource };
+  }
+  if (field(item, 'traceId', 'trace_id') !== undefined) {
+    found.push({ span: item, resource });
+    return undefined;
+  }
+  throw new TypeError('not an OTLP trace document or observation');
 }
 
 function addRecord(
@@ -380,7 +438,7 @@ function statusCode(value: unknown): number {
 function decodeMime(attributes: ObjectValue, prefix: string): void {
   const mime = attributes[`${prefix}.mime_type`];
   if (typeof mime !== 'string' || !Object.hasOwn(attributes, `${prefix}.value`)) return;
-  const mediaType = (mime.split(';', 1)[0] as string).trim().toLowerCase();
+  const mediaType = (mime.split(';', 1)[0] ?? '').replace(/^[ \t]+|[ \t]+$/g, '').toLowerCase();
   if (mediaType === 'application/json' || mediaType.endsWith('+json')) {
     attributes[`${prefix}.value`] = parseText(attributes[`${prefix}.value`]);
   }

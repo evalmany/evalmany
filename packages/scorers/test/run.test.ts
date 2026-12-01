@@ -47,8 +47,8 @@ describe('scorers under runEval', () => {
     const close = result.cases.find((c) => c.caseId === 'close');
     const trial = close?.trials[0];
     expect(trial?.scores.map((s) => [s.name, s.version])).toEqual([
-      ['numeric', '3'],
-      ['set-match', '3'],
+      ['numeric', '4'],
+      ['set-match', '4'],
     ]);
     expect(trial?.scores[0]).toMatchObject({ value: 1, pass: true });
     // jaccard of [2,3,7] and [2,3,5]: intersection 2, union 4.

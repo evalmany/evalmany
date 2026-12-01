@@ -32,11 +32,11 @@ def schema(
 
     @scorer(name=name, version="2")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        value = pick(raw, output)
         if inspect.iscoroutinefunction(validator):
+            value = raw if output is None else await call_in_thread(lambda: pick(raw, output))
             result = validator(value)
         else:
-            result = await call_in_thread(lambda: validator(value))
+            result = await call_in_thread(lambda: validator(pick(raw, output)))
         if inspect.isawaitable(result):
             result = await result
         issues = _issues(name, result)

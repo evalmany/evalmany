@@ -21,9 +21,18 @@ const CASE_ROWS_OPTIONS = optionNames<CaseRowsOptions>({ source: true, lines: tr
  * from: a file path, `tickets-api`, a table name. `lines`, when given, has the one-based line of
  * each row in that source. A problem throws a `TypeError`: `<source>:<line>: <reason>` with
  * `lines`, and `<source>: row <n>: <reason>` without them. It does not change `rows`: a case is a
- * new object, and the values inside it are shared with its row. `I` and `E` are what the caller
- * states about the input and the expected value: the rows are not checked against them.
+ * new object, and the values inside it are shared with its row. Known row arrays preserve their
+ * input and expected types; null optional expectations are absent. For unknown sources, explicit
+ * `I` and `E` state the caller's trust and do not add runtime type checks.
  */
+export function casesFromRows<I, E = unknown>(
+  rows: readonly { id: string; input: I; expected?: E | null | undefined }[],
+  options: CaseRowsOptions,
+): EvalCase<I, Exclude<E, null | undefined>>[];
+export function casesFromRows<I = unknown, E = unknown>(
+  rows: unknown,
+  options: CaseRowsOptions,
+): EvalCase<I, E>[];
 export function casesFromRows<I = unknown, E = unknown>(
   rows: unknown,
   options: CaseRowsOptions,

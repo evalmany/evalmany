@@ -298,8 +298,9 @@ function checkContent(value: unknown): TraceContent {
   const output = value['output'];
   if (input === undefined)
     throw misuseError('casesFromTraces: redact.input must be JSON, got undefined');
-  checkedJson(input, 'input');
-  if (output !== undefined) checkedJson(output, 'output');
+  const inputSnapshot: unknown = JSON.parse(checkedJson(input, 'input', [{ input }]))[0].input;
+  const outputSnapshot: unknown =
+    output === undefined ? undefined : JSON.parse(checkedJson(output, 'output', { output })).output;
   const spans = checkedSpans(value['spans']);
   const traceId = checkedText(value['traceId'], 'traceId');
   const spanId = checkedText(value['spanId'], 'spanId');
@@ -319,8 +320,8 @@ function checkContent(value: unknown): TraceContent {
   const service = rawService === undefined ? undefined : checkedText(rawService, 'service');
   const scores = checkedScores(value['scores']);
   return {
-    input,
-    ...(output === undefined ? {} : { output }),
+    input: inputSnapshot,
+    ...(output === undefined ? {} : { output: outputSnapshot }),
     spans,
     traceId,
     spanId,
@@ -333,7 +334,9 @@ function checkContent(value: unknown): TraceContent {
 
 function checkedSpans(value: unknown): readonly Span[] {
   try {
-    return validateSpans(value, 'casesFromTraces: redact.spans');
+    const spans = validateSpans(value, 'casesFromTraces: redact.spans');
+    checkedJson(spans, 'spans', { spans });
+    return spans;
   } catch {
     throw misuseError(
       `casesFromTraces: redact.spans must be an array of valid spans, got ${typeof value}`,
@@ -367,9 +370,9 @@ function checkedScores(value: unknown): Readonly<Record<string, number>> {
   return scores;
 }
 
-function checkedJson(value: unknown, name: string): void {
+function checkedJson(value: unknown, name: string, envelope: unknown = value): string {
   try {
-    canonicalJson(value);
+    return canonicalJson(envelope);
   } catch {
     throw misuseError(
       `casesFromTraces: redact.${name} must be JSON, got ${typeof value}; remove non-JSON values`,

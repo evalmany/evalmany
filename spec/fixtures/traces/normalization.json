@@ -1,0 +1,32 @@
+[
+  {
+    "why": "HTTP space and tab trim MIME types",
+    "mime": " \tAPPLICATION/JSON \t; charset=utf-8",
+    "input": { "hello": 1 },
+    "id": "trace-0ea09e73d0357bb61ddf17c9e622566c90016909939ebeb446d21c558c9d2c0a"
+  },
+  {
+    "why": "BOM is not MIME whitespace",
+    "mime": "\ufeffapplication/json",
+    "input": "{\"hello\":1}",
+    "id": "trace-197baae5bfcd8dd3ca7e1a16d1cd5d10a02d315614d6728392cc4ec4f25b3729"
+  },
+  {
+    "why": "NEXT LINE is not MIME whitespace",
+    "mime": "\u0085application/json",
+    "input": "{\"hello\":1}",
+    "id": "trace-197baae5bfcd8dd3ca7e1a16d1cd5d10a02d315614d6728392cc4ec4f25b3729"
+  },
+  {
+    "why": "offset minute 60 is invalid",
+    "start": "2024-01-01T00:00:00+01:60",
+    "error": "timestamp must be an ISO date"
+  },
+  {
+    "why": "offset minute 59 is valid",
+    "start": "2024-01-01T00:00:00+01:59",
+    "input": { "hello": 1 },
+    "id": "trace-0ea09e73d0357bb61ddf17c9e622566c90016909939ebeb446d21c558c9d2c0a",
+    "normalizedStart": "2023-12-31T22:01:00.000Z"
+  }
+]

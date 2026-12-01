@@ -68,6 +68,8 @@ def _message_text(name: str, span_id: str, message: object) -> str | None:
         for part in parts:
             if not is_plain_object(part):
                 _bad(name, span_id, "output part must be an object", part)
+            if not isinstance(part.get("type"), str) or not part["type"]:
+                _bad(name, span_id, "output part type must be a non-empty string", part.get("type"))
             if part.get("type") != "text":
                 continue
             content = part.get("content")
@@ -174,6 +176,47 @@ def _stagnant(
     return finding, reason, len(model_calls)
 
 
+def _ancestor_counts(name: str, spans: Sequence[Span], by_id: Mapping[str, Span]) -> dict[str, int]:
+    children: dict[str, list[Span]] = {}
+    roots: list[Span] = []
+    for span in spans:
+        parent = span.get("parentSpanId")
+        if parent is None:
+            roots.append(span)
+        else:
+            if parent not in by_id:
+                raise misuse(
+                    TypeError(
+                        f"{name}: span {describe_value(span['spanId'])} parentSpanId "
+                        f"{describe_value(parent)} does not name a recorded span"
+                    )
+                )
+            siblings = children.get(parent)
+            if siblings is None:
+                children[parent] = [span]
+            else:
+                siblings.append(span)
+    counts: dict[str, int] = {}
+    names: dict[str, int] = {}
+    pending = [(span, False) for span in reversed(roots)]
+    while pending:
+        span, leave = pending.pop()
+        count = names.get(span["name"], 0)
+        if leave:
+            names[span["name"]] = count - 1
+            continue
+        names[span["name"]] = count + 1
+        counts[span["spanId"]] = count + 1
+        pending.append((span, True))
+        pending.extend((child, False) for child in reversed(children.get(span["spanId"], ())))
+    cycle = next((span for span in spans if span["spanId"] not in counts), None)
+    if cycle is not None:
+        raise misuse(
+            TypeError(f"{name}: span {describe_value(cycle['spanId'])} is in a parent cycle")
+        )
+    return counts
+
+
 def _chain(name: str, span: Span, by_id: Mapping[str, Span]) -> dict[str, Any]:
     span_ids = [span["spanId"]]
     seen = set(span_ids)
@@ -207,15 +250,17 @@ def _recursion(name: str, spans: Sequence[Span], limit: int) -> tuple[dict[str, 
         if span_id in by_id:
             raise misuse(TypeError(f"{name}: spanId {describe_value(span_id)} is not unique"))
         by_id[span_id] = span
-    longest: dict[str, Any] | None = None
-    reported: dict[str, Any] | None = None
+    counts = _ancestor_counts(name, spans, by_id)
+    longest: Span | None = None
+    reported: Span | None = None
     for span in spans:
-        chain = _chain(name, span, by_id)
-        if chain["count"] > limit and reported is None:
-            reported = chain
-        if longest is None or chain["count"] > longest["count"]:
-            longest = chain
-    chosen = reported if reported is not None else longest
+        count = counts[span["spanId"]]
+        if count > limit and reported is None:
+            reported = span
+        if longest is None or count > counts[longest["spanId"]]:
+            longest = span
+    selected = reported if reported is not None else longest
+    chosen = None if selected is None else _chain(name, selected, by_id)
     if chosen is None:
         raise misuse(TypeError(f"{name}: recorded spans are required"))
     finding = {
@@ -258,7 +303,7 @@ def loop_check(
     if stagnant_limit is None and recursion_limit is None:
         raise TypeError(f"{name}: set at least one check")
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def evaluate(_case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         if not spans:

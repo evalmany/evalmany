@@ -53,15 +53,24 @@ export function editDistance<O = unknown, E = unknown>(
     );
   }
   assertUnit(name, 'threshold', threshold);
-  const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));
+  const wanted = expectedFrom(name, expected, (value) => {
+    const text = requireString(name, 'expected', value);
+    const points = Array.from(ignoreCase ? text.toLowerCase() : text);
+    if (points.length > MAX_LENGTH) {
+      throw new RangeError(
+        `${name}: expected must have at most ${MAX_LENGTH} code points after lowercasing, got ${points.length}; shorten expected`,
+      );
+    }
+    return { text, points };
+  });
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
       const want = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
       const a = Array.from(ignoreCase ? actual.toLowerCase() : actual);
-      const b = Array.from(ignoreCase ? want.toLowerCase() : want);
+      const b = want.points;
       const longest = Math.max(a.length, b.length);
       if (longest > MAX_LENGTH) {
         throw new RangeError(
@@ -75,7 +84,7 @@ export function editDistance<O = unknown, E = unknown>(
         value,
         pass,
         reason:
-          `expected ${describeValue(want)} (similarity at least ${threshold}), got ${describeValue(actual)}; ` +
+          `expected ${describeValue(want.text)} (similarity at least ${threshold}), got ${describeValue(actual)}; ` +
           `similarity ${pass ? value.toFixed(3) : value}, distance ${distance}`,
       };
     },

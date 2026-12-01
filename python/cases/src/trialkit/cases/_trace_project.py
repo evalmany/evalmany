@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+import json
 import math
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -183,6 +185,15 @@ def _check_options(  # noqa: PLR0913 - validates the public options together
         raise TypeError(
             f"cases_from_traces: redact must be a function or None, got {describe_value(redact)}"
         )
+    if redact is not None and (
+        inspect.iscoroutinefunction(redact) or inspect.iscoroutinefunction(type(redact).__call__)
+    ):
+        raise misuse(
+            TypeError(
+                "cases_from_traces: redact must be a plain function, not an async function; "
+                "return the redacted content directly"
+            )
+        )
     for name, value in (("input", input), ("output", output)):
         if not callable(value) and not (isinstance(value, str) and value):
             raise TypeError(
@@ -282,6 +293,15 @@ def _pick(trace: Trace, picker: Picker) -> tuple[Any, str]:
 
 
 def _check_content(value: object) -> TraceContent:
+    if inspect.isawaitable(value):
+        if inspect.iscoroutine(value):
+            value.close()
+        raise misuse(
+            TypeError(
+                "cases_from_traces: redact must return a plain value, not an awaitable; "
+                "return the redacted content directly"
+            )
+        )
     if not isinstance(value, dict):
         raise misuse(
             TypeError(
@@ -290,12 +310,17 @@ def _check_content(value: object) -> TraceContent:
         )
     if "input" not in value:
         raise misuse(TypeError("cases_from_traces: redact.input is required"))
-    _checked_json(value["input"], "input")
-    if "output" in value:
-        _checked_json(value["output"], "output")
+    input_snapshot = json.loads(
+        _checked_json(value["input"], "input", [{"input": value["input"]}])
+    )[0]["input"]
+    output_snapshot = (
+        json.loads(_checked_json(value["output"], "output", {"output": value["output"]}))["output"]
+        if "output" in value
+        else None
+    )
     spans = _checked_spans(value.get("spans"))
     result: TraceContent = {
-        "input": value["input"],
+        "input": input_snapshot,
         "spans": spans,
         "traceId": _checked_text(value.get("traceId"), "traceId"),
         "spanId": _checked_text(value.get("spanId"), "spanId"),
@@ -318,13 +343,15 @@ def _check_content(value: object) -> TraceContent:
     if "service" in value:
         result["service"] = _checked_text(value["service"], "service")
     if "output" in value:
-        result["output"] = value["output"]
+        result["output"] = output_snapshot
     return result
 
 
 def _checked_spans(value: object) -> tuple[Span, ...]:
     try:
-        return validate_spans(value, "cases_from_traces: redact.spans")
+        spans = validate_spans(value, "cases_from_traces: redact.spans")
+        _checked_json(spans, "spans", {"spans": spans})
+        return spans
     except (TypeError, ValueError):
         raise misuse(
             TypeError(
@@ -376,9 +403,9 @@ def _finite_score(value: Any) -> bool:
         return False
 
 
-def _checked_json(value: object, name: str) -> None:
+def _checked_json(value: object, name: str, envelope: object = MISSING) -> str:
     try:
-        canonical_json(value)
+        return canonical_json(value if envelope is MISSING else envelope)
     except (TypeError, ValueError):
         raise misuse(
             TypeError(

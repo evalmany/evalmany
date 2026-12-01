@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, Self
 
 import pytest
 
 from python.scorers.tests.support import context, read_fixture, score_case
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
+from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, Scorer, run_eval
 from trialkit.core._errors import is_misuse
 from trialkit.core.internal import js_number
 from trialkit.scorers import (
@@ -93,6 +94,35 @@ def test_shared_scorer_reference_before_invalid_output(row: dict[str, Any]) -> N
         assert (item.failures, item.errors) == (0, 1)
     assert (result.cases[2].failures, result.cases[2].errors) == (1, 0)
     assert selections == 1
+
+
+@pytest.mark.parametrize("row", FIXTURE["referenceLengths"], ids=lambda row: row["why"])
+def test_edit_reference_length_precedes_output(row: dict[str, Any]) -> None:
+    selections = 0
+    expected = row["text"] * row["count"]
+    options = {"ignore_case": row["options"].get("ignoreCase", False)}
+
+    def output(_: Any) -> str:
+        nonlocal selections
+        selections += 1
+        return "ok"
+
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="reference-length",
+                dataset=Dataset(cases=[EvalCase("c", "", expected)]),
+                task=lambda _: "ok",
+                scorers=[edit_distance(output=output, **options)],
+            )
+        )
+    )
+    case = run.cases[0]
+    assert (case.outcome, case.errors, case.failures) == ("error", 1, 0)
+    assert "10000 code points" in (case.reason or "")
+    assert selections == 0
+    with pytest.raises(ValueError, match="10000 code points"):
+        edit_distance(expected=expected, **options)
 
 
 @pytest.mark.parametrize("row", FIXTURE["fixedExpected"], ids=lambda row: row["scorer"])
@@ -410,3 +440,137 @@ def test_distance_work_does_not_scale_as_a_python_quadratic_loop() -> None:
         return inspected
 
     assert work(2048) <= work(512) * 8
+
+
+@pytest.mark.parametrize("async_validator", [False, True])
+def test_schema_picker_runs_off_loop_without_blocking_other_trials(
+    *, async_validator: bool
+) -> None:
+    async def exercise() -> None:
+        loop = asyncio.get_running_loop()
+        loop_thread = threading.get_ident()
+        entered = asyncio.Event()
+        release = threading.Event()
+        picker_threads: dict[str, int] = {}
+        validator_threads: dict[str, int] = {}
+
+        def output(value: str) -> str:
+            picker_threads[value] = threading.get_ident()
+            if value == "first":
+                loop.call_soon_threadsafe(entered.set)
+                if threading.get_ident() != loop_thread:
+                    release.wait()
+            return value
+
+        def plain(value: str) -> dict[str, str]:
+            validator_threads[value] = threading.get_ident()
+            return {"value": value}
+
+        async def asynchronous(value: str) -> dict[str, str]:
+            return plain(value)
+
+        async def task(value: str) -> str:
+            if value == "second":
+                await entered.wait()
+                release.set()
+            return value
+
+        try:
+            result = await run_eval(
+                EvalDefinition(
+                    name="schema-workers",
+                    dataset=Dataset(
+                        cases=[EvalCase("first", "first"), EvalCase("second", "second")]
+                    ),
+                    task=task,
+                    scorers=[
+                        schema(schema=asynchronous if async_validator else plain, output=output)
+                    ],
+                ),
+                concurrency=2,
+            )
+        finally:
+            release.set()
+        assert [case.outcome for case in result.cases] == ["pass", "pass"]
+        assert all(thread != loop_thread for thread in picker_threads.values())
+        if async_validator:
+            assert all(thread == loop_thread for thread in validator_threads.values())
+        else:
+            assert picker_threads == validator_threads
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("row", FIXTURE["nonfiniteExact"], ids=lambda row: row["why"])
+def test_exact_refuses_nonfinite_json_atoms(row: dict[str, Any]) -> None:
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="finite-exact",
+                dataset=Dataset(cases=[EvalCase("c", "")]),
+                task=lambda _: row["output"],
+                scorers=[exact(expected=row["expected"])],
+            )
+        )
+    )
+    case = run.cases[0]
+    assert case.outcome == row["outcome"]
+    if row["outcome"] == "error":
+        assert "expected must be a finite number" in (case.reason or "")
+        assert case.trials[0].scores == ()
+
+
+@pytest.mark.parametrize("row", FIXTURE["pickerErrors"])
+def test_picker_error_classification(row: dict[str, Any]) -> None:
+    if row["kind"] == "abort":
+        error: BaseException = asyncio.CancelledError("selection aborted")
+
+        def cancel(_: Any) -> Any:
+            raise error
+
+        with pytest.raises(asyncio.CancelledError):
+            score_case(exact(expected=cancel), EvalCase("c", "", "reference"), "reference")
+        return
+    error = (
+        InfrastructureError("reference service failed")
+        if row["kind"] == "infrastructure"
+        else KeyError("selection failed")
+    )
+
+    def select(_: Any) -> Any:
+        raise error
+
+    judge = exact(expected=select) if row["picker"] == "expected" else exact(output=select)
+
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="picker-errors",
+                dataset=Dataset(cases=[EvalCase("c", "", "reference")]),
+                task=lambda _: "reference",
+                scorers=[judge],
+            )
+        )
+    )
+    case = run.cases[0]
+    assert case.outcome == row["outcome"]
+    if row["picker"] == "expected" and row["kind"] == "ordinary":
+        assert "exact: expected picker failed for case c" in (case.reason or "")
+        assert case.trials[0].scores == ()
+
+
+def test_tool_calls_do_not_read_ignored_args() -> None:
+    class LazyArgs(dict[str, Any]):
+        def get(self, key: Any, default: Any = None) -> Any:
+            if key == "args":
+                raise AssertionError("ignored args was read")
+            return super().get(key, default)
+
+    call = LazyArgs(name="lookup")
+    for order in ("exact", "in_order", "any"):
+        judge = tool_calls(expected=[call], args_match="ignore", order=order)
+        result = score_case(judge, EvalCase("c", ""), [call])
+        assert result.passed
+        assert result.value == 1
+    with pytest.raises(AssertionError, match="ignored args was read"):
+        tool_calls(expected=[call], args_match="equal")

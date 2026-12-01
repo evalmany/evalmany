@@ -1,6 +1,54 @@
 {
-  "version": "1",
+  "version": "2",
   "cases": [
+    {
+      "name": "numeric output part type",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "parts": [{ "type": 12, "content": "hello" }] }]
+          }
+        }
+      ],
+      "error": "output part type must be a non-empty string"
+    },
+    {
+      "name": "missing output part type",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "parts": [{ "content": "hello" }] }]
+          }
+        }
+      ],
+      "error": "output part type must be a non-empty string"
+    },
+    {
+      "name": "empty output part type",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "parts": [{ "type": "", "content": "hello" }] }]
+          }
+        }
+      ],
+      "error": "output part type must be a non-empty string"
+    },
     {
       "name": "missing evidence",
       "options": { "maxStagnant": 1 },

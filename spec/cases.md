@@ -16,6 +16,8 @@ A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCa
 
 `casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file. They use the case-file rules and return cases in row order. A null optional field is absent; null `input` remains a value. Each case is a new object, but its values are shared with the row. The call does not change `rows`, even when it throws.
 
+TypeScript infers input and expected types from structurally known readonly row arrays without generic arguments. Null and undefined optional expectations are absent from the inferred expected type. An unknown source still returns unknown input/expected types unless the caller supplies type parameters; those assertions do not add runtime type validation.
+
 - `source` is a non-empty string that says where the rows came from: a file path, `tickets-api` or a table name. It appears in messages only.
 - `lines`, when given, has one positive safe integer for each row: the line of the row in its source. Integral floats such as `1.0` are accepted in Python. Without `lines`, a message names the row by its number.
 - A problem is a `TypeError`. `<fn>` is `casesFromRows` or `cases_from_rows`. The checks run in this order, and the first problem wins:
@@ -40,6 +42,8 @@ YAML uses the 1.2 core schema. A `%YAML` directive must name 1.2. `no` and `on` 
 Both readers handle these forms the same way:
 
 - A block scalar whose first line contains only spaces reads that line as empty.
+
+- Leading blank lines in block scalars are handled within a single scanner pass. Repeated valid blocks must not restart parsing of earlier cases; literal content and its indentation remain unchanged.
 - A wrapped quoted scalar must be indented more than its parent collection: more than the key for a mapping value, or the dash for a sequence item. Otherwise it is refused at its starting line.
 - In a flow collection, `?` before a non-space character belongs to a plain scalar. `[?x]` is `["?x"]`, and `{?a: b}` has the key `"?a"`.
 
@@ -57,6 +61,8 @@ Quote values that use these forms.
 `skip` and `xfail` each take a non-empty reason string, not a boolean. Under the YAML 1.2 core schema `no`, `off` and `N` are strings, so `skip: no` skips the case with the reason `no` (`marks-take-a-reason.yaml` pins it), and `skip: false` is refused.
 
 LF and CRLF are accepted and read as LF; a lone CR is refused. Raw tabs, C0 controls other than LF/CR, DEL, C1 controls, U+2028, U+2029, U+FFFE and U+FFFF are refused. Use quoted escapes for tabs, controls and Unicode line breaks. A pair of `\u` surrogate escapes becomes one Unicode character; a lone surrogate is not JSON.
+
+Consume one initial UTF-8 BOM before directive checks. The case and mapping readers both reject lone surrogates in decoded scalar values and mapping keys at the scalar's line, after joining valid surrogate pairs. Duplicate-key errors take precedence over alias and tag errors without expanding aliases during the event scan. The corpus pins BOM-prefixed 1.1/1.2 directives, lone keys and values, and a duplicate after an alias.
 
 `readYamlMapping(path)` in `@trialkit/cases/yaml` and `read_yaml_mapping(path)` in `trialkit.cases` use the same YAML and depth rules. They return a root mapping without requiring a `cases` key or checking case fields. A non-mapping root or a file with no document fails with `<path>:1: the document must be a mapping`. The judge YAML readers use them: see [Template files](judge-templates/README.md#template-files).
 
