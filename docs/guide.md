@@ -408,15 +408,23 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 
 Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` wraps `fetch` and saves each reply to a cassette; `replayFetch` answers from it. `readCassette` and `writeCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
 
-- Give either wrapper to the app client's `fetch` option. A replay matches the recorded request exactly: headers count only when `matchHeaders` names them, and credentials must be redacted.
+- Give either wrapper to the app client's `fetch` option. Both languages normalize ASCII host escapes, path backslashes, and numeric IPv4 spellings to shared URL keys. Python refuses request and cassette hosts that are non-ASCII after percent-decoding, raw or escaped, including `café.fr`. Errors name only the host, never the URL, path, or query. Pass plain ASCII or WHATWG punycode instead: stdlib IDNA 2003 cannot match WHATWG Unicode rules, so Python performs no IDNA conversion in the key path. Non-default ports such as `0` remain distinct. Headers count only when `matchHeaders` names them, and credentials must be redacted.
 - A changed prompt, model, rubric or case gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. A person records the change. `mode: 'auto'` replays hits and records misses.
-- Cassettes hold valid 2xx JSON replies and streams, in call order. Replay tests wiring and scoring, not a new model sample: fix a bad recording and record again; do not edit it or hide it with `xfail`.
+- Cassettes hold valid 2xx JSON replies and streams. Calls reserve saved replies in invocation order within each method and normalized target; a stalled body does not block other targets. New replies append in completion order. Replay tests wiring and scoring, not a new model sample: fix a bad recording and record again; do not edit it or hide it with `xfail`.
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files, and [`examples/replay`](../examples/replay) runs a whole eval offline.
 
+TypeScript buffers a native `Request` clone before matching, with fixed 16 MiB and 30 s preflight caps and the request's abort signal. Explicit text or UTF-8 byte `init.body` avoids that buffering. Multipart bodies are refused before upstream access.
+
 See [what a reviewer sees on a pull request](#what-a-reviewer-sees-on-a-pull-request) for a prompt edit that misses its recording, beside a quality regression and a provider outage.
 
-Python's [`trialkit-replay`](../python/replay/README.md) shares these cassettes. Use `trialkit.replay.httpx2` for the current OpenAI and Anthropic SDKs, or `trialkit.replay.httpx` for older SDKs: give `recording_transport` or `replay_transport` to that technology's client. For `trialkit.judge`, give the stdlib `recording_http` or `replay_http` as `transport`. See the [pytest recipe](../python/pytest/README.md#record-and-replay). A miss or used-up recording is a trial `error`; plain HTTPX callers must call `raise_for_status()`.
+Python's [`trialkit-replay`](../python/replay/README.md) shares these cassettes. Use `trialkit.replay.httpx2` for the current OpenAI and Anthropic SDKs, or `trialkit.replay.httpx` for older SDKs: give `recording_transport` or `replay_transport` to that technology's client. A failed or cancelled eager JSON read closes upstream and saves nothing. For `trialkit.judge`, give the stdlib `recording_http` or `replay_http` as `transport`. See the [pytest recipe](../python/pytest/README.md#record-and-replay). A miss or used-up recording is a trial `error`; plain HTTPX callers must call `raise_for_status()`.
+
+A save failure ends a TypeScript or Python native recorder's work. Later calls through it raise the same infrastructure error before matching or upstream access, even when an SDK retries. A stream still delivers its live bytes before EOF reports that save error. Fix the save callback before creating a new recorder.
+
+Re-record old Python cassettes made from literal HTTP(S) path backslashes: their former `%5C` key does not match the new WHATWG slash key.
+
+Cassette writers validate response JSON and replace files atomically. TypeScript validates serialization at wrapper creation. Before writing, it applies reader validation to its exact output and compares it with a pre-hook snapshot, so hooks cannot silently omit or replace data. Invalid response values or a failed write leave the previous recording intact. A request body permits exactly 500 canonical JSON levels; key and file envelopes do not count. Response JSON does not use that limit.
 
 ## History and reports
 

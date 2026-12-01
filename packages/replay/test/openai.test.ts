@@ -100,3 +100,65 @@ describe('replayFetch with the openai client', () => {
     expect(result.summary.ok).toBe(false);
   });
 });
+
+describe('recordingFetch save failures with OpenAI retries', () => {
+  for (const mode of ['record', 'auto'] as const) {
+    for (const streaming of [false, true]) {
+      for (const asynchronous of [false, true]) {
+        it(`${mode}, stream=${streaming}, async save=${asynchronous}: fails closed`, async () => {
+          const cause = new Error('local cassette write failed');
+          let upstream = 0;
+          let saves = 0;
+          const fetch = recordingFetch(
+            fakeFetch(() => {
+              upstream++;
+              return streaming
+                ? new Response('data: {"id":"local","choices":[]}\n\n', {
+                    headers: { 'content-type': 'text/event-stream' },
+                  })
+                : json(completion('billing'));
+            }),
+            [],
+            {
+              mode,
+              save: () => {
+                saves++;
+                if (asynchronous) return Promise.reject(cause);
+                throw cause;
+              },
+            },
+          );
+          const client = new OpenAI({
+            apiKey: 'unused',
+            baseURL: 'https://replay.invalid/v1',
+            maxRetries: 2,
+            fetch,
+          });
+          const failure = await (async () => {
+            const reply = await client.chat.completions.create({
+              model: 'fake-model',
+              messages: [{ role: 'user', content: RECORDED }],
+              stream: streaming,
+            });
+            if (streaming && Symbol.asyncIterator in reply) {
+              for await (const _ of reply) {
+                // Read through EOF, where the recorder must expose the save failure.
+              }
+            }
+          })().catch((error: unknown) => error);
+          expect(failure).toBeDefined();
+          expect(upstream).toBe(1);
+          expect(saves).toBe(1);
+          const retained = await fetch('https://replay.invalid/different').catch(
+            (error: unknown) => error,
+          );
+          expect(isInfrastructureError(retained)).toBe(true);
+          expect(retained).toHaveProperty('cause', cause);
+          await expect(fetch('https://replay.invalid/v1')).rejects.toBe(retained);
+          expect(upstream).toBe(1);
+          expect(saves).toBe(1);
+        });
+      }
+    }
+  }
+});

@@ -2,7 +2,8 @@ import type * as Fs from 'node:fs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { writeCassette } from '../src/node/index.js';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+import { readCassette, writeCassette } from '../src/node/index.js';
 import { tempFolder } from './helpers.js';
 
 const fault = vi.hoisted(() => ({ write: false, rename: false, cleanup: false }));
@@ -82,3 +83,194 @@ it('reports a leftover temporary file when cleanup fails', () => {
     `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
   );
 });
+
+for (const body of [() => 'not JSON', Symbol('not JSON'), { nested: undefined }, 1n]) {
+  it(`rejects unsupported response JSON (${typeof body}) without replacing a cassette`, () => {
+    const { folder, path } = target();
+    const previous = readFileSync(path);
+    const cassette = [
+      {
+        request: { method: 'GET', url: 'https://model.test/v1' },
+        responses: [{ status: 200, body }],
+      },
+    ];
+    expect(() => replayFetch(cassette)).toThrow(TypeError);
+    expect(() => writeCassette(path, cassette)).toThrow(TypeError);
+    expect(readFileSync(path)).toEqual(previous);
+    expect(readdirSync(folder)).toEqual(['cassette.json']);
+  });
+}
+
+it('keeps overflow numbers, escaped lone surrogates, and repeated references as response JSON', async () => {
+  const { path } = target();
+  const shared = { value: 1 };
+  const body = { overflow: Infinity, nan: NaN, lone: '\ud800', first: shared, second: shared };
+  const cassette = [
+    {
+      request: { method: 'GET', url: 'https://model.test/v1' },
+      responses: [{ status: 200, body }],
+    },
+  ];
+  writeCassette(path, cassette);
+  const saved = readCassette(path);
+  expect(await (await replayFetch(saved)('https://model.test/v1')).text()).toBe(
+    JSON.stringify(body),
+  );
+});
+
+it('rejects cyclic response JSON before replacing a cassette', () => {
+  const { path } = target();
+  const previous = readFileSync(path);
+  const body: unknown[] = [];
+  body.push(body);
+  expect(() =>
+    writeCassette(path, [
+      {
+        request: { method: 'GET', url: 'https://model.test/v1' },
+        responses: [{ status: 200, body }],
+      },
+    ]),
+  ).toThrow(TypeError);
+  expect(readFileSync(path)).toEqual(previous);
+});
+
+for (const [name, replacement] of [
+  ['omitted', undefined],
+  ['changed', { answer: 'changed' }],
+] as const) {
+  it(`keeps the previous file when a hidden toJSON makes a response ${name}`, () => {
+    const { folder, path } = target();
+    const previous = readFileSync(path);
+    const body = { answer: 'original' };
+    Object.defineProperty(body, 'toJSON', {
+      enumerable: false,
+      value: () => replacement,
+    });
+    const cassette = [
+      {
+        request: { method: 'GET', url: 'https://model.test/v1' },
+        responses: [{ status: 200, body }],
+      },
+    ];
+    expect(() => writeCassette(path, cassette)).toThrow(TypeError);
+    expect(readFileSync(path)).toEqual(previous);
+    expect(readCassette(path)).toEqual([]);
+    expect(readdirSync(folder)).toEqual(['cassette.json']);
+  });
+}
+
+it('compares serialized metadata too, not only response bodies', () => {
+  const { path } = target();
+  const previous = readFileSync(path);
+  const metadata = { label: 'original' };
+  Object.defineProperty(metadata, 'toJSON', {
+    value: () => ({ label: 'changed' }),
+  });
+  const cassette = [
+    {
+      request: { method: 'GET', url: 'https://model.test/v1' },
+      responses: [{ status: 200, body: 'reply' }],
+      metadata,
+    },
+  ];
+  expect(() => writeCassette(path, cassette)).toThrow(TypeError);
+  expect(readFileSync(path)).toEqual(previous);
+});
+
+for (const mode of ['record', 'auto', 'replay'] as const) {
+  for (const changed of [false, true]) {
+    it(`${mode} refuses hidden response hooks before upstream or save, changed=${changed}`, () => {
+      const { path } = target();
+      const previous = readFileSync(path);
+      const body = { answer: 'original' };
+      Object.defineProperty(body, 'toJSON', {
+        value: () => (changed ? { answer: 'changed' } : undefined),
+      });
+      const cassette: Cassette = [
+        {
+          request: { method: 'GET', url: 'https://model.test/v1' },
+          responses: [{ status: 200, body }],
+        },
+      ];
+      let calls = 0;
+      let saves = 0;
+      expect(() =>
+        mode === 'replay'
+          ? replayFetch(cassette)
+          : recordingFetch(
+              async () => {
+                calls++;
+                return Response.json('next');
+              },
+              cassette,
+              {
+                mode,
+                save: (entries) => {
+                  saves++;
+                  writeCassette(path, entries);
+                },
+              },
+            ),
+      ).toThrow(/serialization|body is missing/);
+      expect(calls).toBe(0);
+      expect(saves).toBe(0);
+      expect(readFileSync(path)).toEqual(previous);
+    });
+  }
+}
+
+for (const omitted of [false, true]) {
+  it(`compares serialization against a pre-hook snapshot, omitted=${omitted}`, () => {
+    const { path } = target();
+    const previous = readFileSync(path);
+    const body = { answer: 'original' };
+    const cassette: Cassette = [
+      {
+        request: { method: 'GET', url: 'https://model.test/v1' },
+        responses: [{ status: 200, body }],
+      },
+    ];
+    Object.defineProperty(body, 'toJSON', {
+      value: () => {
+        if (omitted) {
+          const response = cassette[0]?.responses[0];
+          if (response !== undefined) Reflect.deleteProperty(response, 'body');
+          return undefined;
+        }
+        body.answer = 'changed';
+        return { answer: 'changed' };
+      },
+    });
+    expect(() => writeCassette(path, cassette)).toThrow(/serialization|body is missing/);
+    expect(readFileSync(path)).toEqual(previous);
+    expect(readCassette(path)).toEqual([]);
+  });
+}
+
+for (const returned of ['original', 'changed'] as const) {
+  for (const mode of ['record', 'replay', 'write'] as const) {
+    it(`${mode} snapshots aliased response data before request-key hooks run, returned=${returned}`, () => {
+      const { path } = target();
+      const previous = readFileSync(path);
+      const body = { answer: 'original' };
+      Object.defineProperty(body, 'toJSON', {
+        value: () => {
+          body.answer = 'changed';
+          return { answer: returned };
+        },
+      });
+      const cassette: Cassette = [
+        {
+          request: { method: 'POST', url: 'https://model.test/v1', body },
+          responses: [{ status: 200, body }],
+        },
+      ];
+      expect(() => {
+        if (mode === 'write') writeCassette(path, cassette);
+        else if (mode === 'replay') replayFetch(cassette);
+        else recordingFetch(async () => Response.json('unused'), cassette);
+      }).toThrow(/serialization/);
+      expect(readFileSync(path)).toEqual(previous);
+    });
+  }
+}

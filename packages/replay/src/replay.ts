@@ -8,7 +8,7 @@ import {
   nextResponse,
 } from './cassette.js';
 import { headerNames, optionsObject, redactedNames } from './options.js';
-import { isRequest, readRequest } from './request.js';
+import { isRequest, orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
 export interface ReplayOptions {
@@ -63,14 +63,16 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   const index = indexCassette(cassette, who);
   const served = new Map<string, number>();
 
-  return async (input, init) => {
-    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
-    const { request, key } = await readRequest(input, init, names, redacted, who);
+  const read = orderedRequests(names, redacted, who, ({ request, key }) => {
     const entry = index.entries.get(key);
     const response = nextResponse(entry?.responses, served, key);
     if (response !== undefined) return responseFrom(response);
     if (entry !== undefined) return usedUp(request, entry.responses.length, hint);
     return notRecorded(request, index, names.length > 0, hint);
+  });
+  return async (input, init) => {
+    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
+    return read(input, init);
   };
 }
 

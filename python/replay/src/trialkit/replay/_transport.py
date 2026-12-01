@@ -456,7 +456,14 @@ class Transport:
         if recordable(response.status_code) and (
             media == "application/json" or media.endswith("+json")
         ):
-            response.read()
+            try:
+                response.read()
+            except BaseException as error:
+                try:
+                    response.close()
+                except BaseException as cleanup:
+                    error.add_note(f"recording_transport: upstream close failed: {cleanup}")
+                raise
             recorded = json_response(response.status_code, response.headers, response.content)
             if recorded is not None:
                 self.state.add(value, key, recorded)
@@ -486,7 +493,14 @@ class Transport:
         if recordable(response.status_code) and (
             media == "application/json" or media.endswith("+json")
         ):
-            await response.aread()
+            try:
+                await response.aread()
+            except BaseException as error:
+                try:
+                    await response.aclose()
+                except BaseException as cleanup:
+                    error.add_note(f"recording_transport: upstream close failed: {cleanup}")
+                raise
             recorded = json_response(response.status_code, response.headers, response.content)
             if recorded is not None:
                 self.state.add(value, key, recorded)

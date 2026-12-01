@@ -1,0 +1,8 @@
+{
+  "url": "https://model.test/deep-request",
+  "requests": [
+    { "levels": 499, "storedAs": "body", "whitespaceStatus": 200 },
+    { "levels": 500, "storedAs": "body", "whitespaceStatus": 200 },
+    { "levels": 501, "storedAs": "text", "whitespaceStatus": 404 }
+  ]
+}

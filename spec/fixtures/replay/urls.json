@@ -1,0 +1,170 @@
+{
+  "cases": [
+    {
+      "url": "https://model.test:0/v1",
+      "canonical": "https://model.test:0/v1",
+      "equivalent": ["https://MODEL.test:0/v1#fragment"],
+      "different": ["https://model.test/v1", "https://model.test:443/v1"]
+    },
+    {
+      "url": "https://model.test:443/v1",
+      "canonical": "https://model.test/v1",
+      "equivalent": ["https://model.test/v1"],
+      "different": ["https://model.test:0/v1"]
+    },
+    {
+      "url": "https://%6dodel.test/v1",
+      "canonical": "https://model.test/v1",
+      "equivalent": ["https://model.test/v1"],
+      "different": ["https://other.test/v1"]
+    },
+    {
+      "url": "https://model.test/a\\b",
+      "canonical": "https://model.test/a/b",
+      "equivalent": ["https://model.test/a/b"],
+      "different": ["https://model.test/ab", "https://model.test/a%5Cb"]
+    },
+    {
+      "url": "https://127.1/v1",
+      "canonical": "https://127.0.0.1/v1",
+      "equivalent": [
+        "https://127.0.0.1/v1",
+        "https://0x7f.1/v1",
+        "https://0177.1/v1",
+        "https://2130706433/v1",
+        "https://127.0.0.1./v1"
+      ],
+      "different": ["https://127.0.0.2/v1"]
+    },
+    {
+      "url": "https://model.test/a\\b?label=a\\b",
+      "canonical": "https://model.test/a/b?label=a%5Cb",
+      "equivalent": ["https://model.test/a/b?label=a%5Cb"],
+      "different": ["https://model.test/a/b?label=a/b"]
+    },
+    {
+      "url": "https://%66ass.de/v1",
+      "canonical": "https://fass.de/v1",
+      "equivalent": ["https://fass.de/v1"],
+      "different": ["https://xn--fa-hia.de/v1"]
+    },
+    {
+      "url": "https://xn--caf-dma.fr/v1",
+      "canonical": "https://xn--caf-dma.fr/v1",
+      "equivalent": ["https://XN--CAF-DMA.FR/v1"],
+      "different": ["https://cafe.fr/v1"]
+    },
+    {
+      "url": "https://xn--fa-hia.de/v1",
+      "canonical": "https://xn--fa-hia.de/v1",
+      "equivalent": ["https://XN--FA-HIA.DE/v1"],
+      "different": ["https://fass.de/v1"]
+    },
+    {
+      "url": "https://xn--3xa.gr/v1",
+      "canonical": "https://xn--3xa.gr/v1",
+      "equivalent": ["https://XN--3XA.GR/v1"],
+      "different": ["https://xn--4xa.gr/v1"]
+    },
+    {
+      "url": "https://xn--ab-y8l.test/v1",
+      "canonical": "https://xn--ab-y8l.test/v1",
+      "equivalent": ["https://XN--AB-Y8L.TEST/v1"],
+      "different": ["https://ab.test/v1"]
+    }
+  ],
+  "nonAsciiHosts": [
+    {
+      "url": "https://fa%C3%9F.de/v1",
+      "canonical": "https://xn--fa-hia.de/v1",
+      "equivalent": ["https://xn--fa-hia.de/v1", "https://faß.de/v1"],
+      "different": ["https://fass.de/v1"]
+    },
+    {
+      "url": "https://%CF%82.gr/v1",
+      "canonical": "https://xn--3xa.gr/v1",
+      "equivalent": ["https://xn--3xa.gr/v1", "https://ς.gr/v1"],
+      "different": ["https://xn--4xa.gr/v1"]
+    },
+    {
+      "url": "https://caf%C3%A9.fr/v1",
+      "canonical": "https://xn--caf-dma.fr/v1",
+      "equivalent": ["https://xn--caf-dma.fr/v1", "https://caf%C3%89.FR/v1"],
+      "different": ["https://cafe.fr/v1"]
+    },
+    {
+      "url": "https://CAF%C3%89.FR/v1",
+      "canonical": "https://xn--caf-dma.fr/v1",
+      "equivalent": ["https://caf%C3%A9.fr/v1", "https://XN--CAF-DMA.FR/v1"],
+      "different": ["https://cafe.fr/v1"]
+    },
+    {
+      "url": "https://a%E1%8E%A0b.test/v1",
+      "canonical": "https://xn--ab-y8l.test/v1",
+      "equivalent": ["https://xn--ab-y8l.test/v1"],
+      "different": ["https://ab.test/v1"]
+    },
+    {
+      "url": "https://%CC%81a.test/v1",
+      "canonical": null,
+      "equivalent": [],
+      "different": ["https://a.test/v1"]
+    },
+    {
+      "url": "https://faß.de/v1",
+      "canonical": "https://xn--fa-hia.de/v1",
+      "equivalent": ["https://xn--fa-hia.de/v1"],
+      "different": ["https://fass.de/v1"]
+    },
+    {
+      "url": "https://ς.gr/v1",
+      "canonical": "https://xn--3xa.gr/v1",
+      "equivalent": ["https://xn--3xa.gr/v1"],
+      "different": ["https://xn--4xa.gr/v1"]
+    },
+    {
+      "url": "https://café.fr/v1",
+      "canonical": "https://xn--caf-dma.fr/v1",
+      "equivalent": ["https://xn--caf-dma.fr/v1"],
+      "different": ["https://cafe.fr/v1"]
+    },
+    {
+      "url": "https://CAFÉ.FR/v1",
+      "canonical": "https://xn--caf-dma.fr/v1",
+      "equivalent": ["https://XN--CAF-DMA.FR/v1"],
+      "different": ["https://cafe.fr/v1"]
+    },
+    {
+      "url": "https://aᎠb.test/v1",
+      "canonical": "https://xn--ab-y8l.test/v1",
+      "equivalent": ["https://xn--ab-y8l.test/v1"],
+      "different": ["https://ab.test/v1"]
+    },
+    {
+      "url": "https://\u0301a.test/v1",
+      "canonical": null,
+      "equivalent": [],
+      "different": ["https://a.test/v1"]
+    },
+    {
+      "url": "https://K.test/v1",
+      "canonical": "https://k.test/v1",
+      "equivalent": ["https://k.test/v1"],
+      "different": ["https://other.test/v1"]
+    },
+    {
+      "url": "https://bad：.test/v1",
+      "canonical": null,
+      "equivalent": [],
+      "different": ["https://bad.test/v1"]
+    }
+  ],
+  "invalid": [
+    "https://127.0.0.256/v1",
+    "https://09/v1",
+    "https://model.123/v1",
+    "https://%2Fmodel.test/v1",
+    "https://%GGmodel.test/v1",
+    "https://%CD%B8.test/v1"
+  ]
+}

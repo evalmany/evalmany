@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from typing import cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
+from trialkit.core.adapter import misuse
 from trialkit.core.internal import utf16_order
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
@@ -53,6 +54,23 @@ def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]:
 
 def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
     try:
+        if text.partition(":")[0].lower() in _DEFAULT_PORTS:
+            prefix, separator, query = text.partition("?")
+            text = prefix.replace("\\", "/") + separator + query
+        # Inspect the original host before urlsplit rejects or lowercases Unicode.
+        target = text.partition(":")[2].replace("\t", "").replace("\r", "").replace("\n", "")
+        authority = re.split(r"[/#?]", target[2:], maxsplit=1)[0] if target.startswith("//") else ""
+        host = authority.rpartition("@")[2]
+        host = host[1:].partition("]")[0] if host.startswith("[") else host.partition(":")[0]
+        host = unquote(host, errors="replace")
+        if not host.isascii():
+            raise misuse(
+                TypeError(
+                    "replay URL: host must be ASCII after percent-decoding, "
+                    f"got {describe_value(host)}; "
+                    "use a valid WHATWG punycode or plain ASCII host instead."
+                )
+            )
         parts = urlsplit(text)
         if not parts.scheme:
             return None
@@ -61,10 +79,18 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         if scheme in _DEFAULT_PORTS and not parts.hostname:
             return None
         if parts.hostname is not None:
-            host = parts.hostname.lower()
-            host = f"[{host}]" if ":" in host else host.encode("idna").decode("ascii")
+            host = host.lower()
+            if ":" in parts.hostname:
+                host = f"[{host}]"
+            else:
+                if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
+                    return None
+                if scheme in _DEFAULT_PORTS:
+                    host = _ipv4_host(host)
             port = parts.port
-            netloc = host + (f":{port}" if port and port != _DEFAULT_PORTS.get(scheme) else "")
+            netloc = host + (
+                f":{port}" if port is not None and port != _DEFAULT_PORTS.get(scheme) else ""
+            )
         path = parts.path
         if scheme in _DEFAULT_PORTS:
             path = _path(path or "/")
@@ -78,6 +104,39 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         return urlunsplit((scheme, netloc, path, query, ""))
     except (ValueError, UnicodeError):
         return None
+
+
+def _ipv4_number(part: str) -> int | None:
+    if not part:
+        return None
+    radix = 10
+    if part.lower().startswith("0x"):
+        radix, part = 16, part[2:]
+    elif len(part) > 1 and part.startswith("0"):
+        radix, part = 8, part[1:]
+    if any(char not in "0123456789abcdef"[:radix] for char in part.lower()):
+        return None
+    return int(part, radix) if part else 0
+
+
+def _ipv4_host(host: str) -> str:
+    """Apply WHATWG's numeric IPv4 forms, including fewer than four components."""
+    parts = host.removesuffix(".").split(".")
+    last = parts[-1]
+    if not (last.isascii() and last.isdecimal()) and _ipv4_number(last) is None:
+        return host
+    if len(parts) > 4 or any(not part for part in parts):
+        raise ValueError("invalid numeric IPv4 host")
+    values = [_ipv4_number(part) for part in parts]
+    if any(value is None for value in values):
+        raise ValueError("invalid numeric IPv4 host")
+    numbers = cast(list[int], values)
+    if any(value > 255 for value in numbers[:-1]) or numbers[-1] >= 256 ** (5 - len(numbers)):
+        raise ValueError("numeric IPv4 host is out of range")
+    address = numbers[-1]
+    for index, number in enumerate(numbers[:-1]):
+        address += number * 256 ** (3 - index)
+    return ".".join(str((address >> shift) & 255) for shift in (24, 16, 8, 0))
 
 
 def _path(path: str) -> str:
@@ -106,6 +165,14 @@ def normalize(request: CassetteRequest) -> CassetteRequest:
     if "text" in request:
         result["text"] = request["text"]
     return result
+
+
+def request_key(normal: CassetteRequest) -> str:
+    """Count canonical JSON depth on the body, not its key envelope."""
+    if "body" not in normal:
+        return canonical_json(normal)
+    metadata = {name: value for name, value in normal.items() if name != "body"}
+    return '{"body":' + canonical_json(normal["body"]) + "," + canonical_json(metadata)[1:]
 
 
 def _headers(value: object, path: str) -> None:
@@ -180,7 +247,7 @@ def index_cassette(value: object, who: str) -> dict[str, CassetteEntry]:
         for response_position, response in enumerate(responses):
             _response(response, f"{path}.responses[{response_position}]")
         try:
-            key = canonical_json(normalize(cast(CassetteRequest, entry["request"])))
+            key = request_key(normalize(cast(CassetteRequest, entry["request"])))
         except (TypeError, ValueError) as error:
             raise TypeError(f"{path}.request is not JSON: {error}") from error
         if key in entries:

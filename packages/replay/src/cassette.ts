@@ -3,6 +3,7 @@
 // `@trialkit/replay/node` writes it to a file and reads it back.
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { queryKey, REDACTED } from './credentials.js';
+import { jsonSnapshot, sameJson } from './json.js';
 
 /**
  * A request, as a cassette keeps it. Two requests are the same request when they have the same
@@ -142,20 +143,52 @@ export function normalize(request: CassetteRequest): CassetteRequest {
  * message.
  */
 export function indexCassette(cassette: unknown, who: string): CassetteIndex {
+  const checked = checkCassetteFields(cassette, who);
+  const expected = jsonSnapshot(checked);
+  const index = indexCheckedCassette(checked, who);
+  const text = JSON.stringify(checked);
+  if (text === undefined) {
+    throw problem(who, 'cassette serialization omitted its data; use parsed JSON values');
+  }
+  const parsed: unknown = JSON.parse(text);
+  indexCassetteData(parsed, who);
+  if (!(sameJson(expected, parsed) && sameJson(expected, checked))) {
+    throw problem(
+      who,
+      'serialization changed cassette data; remove serialization hooks and use parsed JSON values',
+    );
+  }
+  return index;
+}
+
+/** Validate and index data, including the parsed output of a cassette reader. */
+export function indexCassetteData(cassette: unknown, who: string): CassetteIndex {
+  return indexCheckedCassette(checkCassetteFields(cassette, who), who);
+}
+
+/** Check fields before any request-key or JSON serialization hook can run. */
+export function checkCassetteFields(cassette: unknown, who: string): Cassette {
   if (!Array.isArray(cassette)) {
     throw problem(who, `the cassette must be an array of entries, got ${describeValue(cassette)}`);
   }
+  // `entries()` visits sparse holes too.
+  for (const [position, value] of (cassette as unknown[]).entries()) {
+    checkEntry(value, `cassette[${position}]`, who);
+  }
+  return cassette as Cassette;
+}
+
+/** Index field-checked data after the caller has captured its pre-hook snapshot. */
+export function indexCheckedCassette(cassette: Cassette, who: string): CassetteIndex {
   const entries = new Map<string, CassetteEntry>();
   const targets = new Map<string, number>();
-  // `entries()` visits the holes of a sparse array too, which `forEach` would skip.
-  for (const [position, value] of (cassette as unknown[]).entries()) {
+  for (const [position, entry] of cassette.entries()) {
     const path = `cassette[${position}]`;
-    checkEntry(value, path, who);
-    const entry = value as CassetteEntry;
     const normal = normalize(entry.request);
     const key = keyOf(normal, path, who);
-    if (entries.has(key)) {
-      const first = cassette.indexOf(entries.get(key));
+    const previous = entries.get(key);
+    if (previous !== undefined) {
+      const first = cassette.indexOf(previous);
       throw problem(who, `${path} has the same request as cassette[${first}]; keep one entry`);
     }
     entries.set(key, entry);
@@ -168,10 +201,17 @@ export function indexCassette(cassette: unknown, who: string): CassetteIndex {
   };
 }
 
+/** Canonicalizes body and metadata separately so the key envelope does not consume body levels. */
+export function requestKey(normal: CassetteRequest): string {
+  if (normal.body === undefined) return canonicalJson(normal);
+  const { body, ...metadata } = normal;
+  return `{"body":${canonicalJson(body)},${canonicalJson(metadata).slice(1)}`;
+}
+
 /** The canonical JSON of a normal request: what two requests are compared by. */
 function keyOf(normal: CassetteRequest, path: string, who: string): string {
   try {
-    return canonicalJson(normal);
+    return requestKey(normal);
   } catch (error) {
     throw problem(who, `${path}.request is not JSON: ${errorMessage(error)}`);
   }
@@ -265,6 +305,7 @@ function checkResponse(value: unknown, path: string, who: string): void {
     if (body === undefined) {
       throw problem(who, `${path}.body is missing: a response has a JSON body`);
     }
+    checkResponseBody(body, `${path}.body`, who);
     return;
   }
   if (body !== undefined) {
@@ -283,6 +324,51 @@ function checkResponse(value: unknown, path: string, who: string): void {
         who,
         `${path}.chunks[${position}] must be a string, got ${describeValue(chunk)}`,
       );
+    }
+  }
+}
+
+/** Response JSON permits overflow numbers and escaped surrogates, unlike request-key JSON. */
+function checkResponseBody(body: unknown, path: string, who: string): void {
+  const pending: { value: unknown; leave?: true }[] = [{ value: body }];
+  const ancestors = new Set<object>();
+  while (pending.length > 0) {
+    const item = pending.pop();
+    if (item === undefined) break;
+    const { value } = item;
+    if (item.leave) {
+      ancestors.delete(value as object);
+      continue;
+    }
+    if (
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      typeof value === 'number'
+    ) {
+      continue;
+    }
+    if (!(Array.isArray(value) || isPlainObject(value)) || ancestors.has(value)) {
+      throw problem(
+        who,
+        `${path} must contain JSON values without cycles, got ${describeValue(value)}; use a parsed JSON body`,
+      );
+    }
+    ancestors.add(value);
+    pending.push({ value, leave: true });
+    queueResponseChildren(value, pending);
+  }
+}
+
+function queueResponseChildren(
+  value: unknown[] | Record<string, unknown>,
+  pending: { value: unknown; leave?: true }[],
+): void {
+  if (Array.isArray(value)) {
+    for (const child of value) pending.push({ value: child });
+  } else {
+    for (const key in value) {
+      if (Object.hasOwn(value, key)) pending.push({ value: value[key] });
     }
   }
 }

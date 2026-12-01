@@ -12,7 +12,13 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { type Cassette, indexCassette } from '../cassette.js';
+import {
+  type Cassette,
+  checkCassetteFields,
+  indexCassetteData,
+  indexCheckedCassette,
+} from '../cassette.js';
+import { jsonSnapshot, sameJson } from '../json.js';
 
 /**
  * Reads a cassette from a JSON file, and checks it. It throws when the file does not exist, when it
@@ -38,13 +44,7 @@ export function readCassette(path: string): Cassette {
   } catch (error) {
     throw new Error(`${who}: ${path} is not valid JSON: ${errorMessage(error)}`, { cause: error });
   }
-  const version = isPlainObject(parsed) ? parsed['version'] : undefined;
-  if (version !== 1) {
-    throw new TypeError(`${who}: ${path}: unsupported cassette version ${describeValue(version)}`);
-  }
-  const { entries } = parsed as Record<string, unknown>;
-  indexCassette(entries, `${who}: ${path}`);
-  return entries as Cassette;
+  return cassetteFrom(parsed, `${who}: ${path}`);
 }
 
 /**
@@ -58,8 +58,18 @@ export function readCassette(path: string): Cassette {
 export function writeCassette(path: string, cassette: Cassette): void {
   const who = 'writeCassette';
   checkPath(path, who);
-  indexCassette(cassette, who);
-  const text = `${JSON.stringify({ version: 1, entries: cassette }, null, 2)}\n`;
+  const checked = checkCassetteFields(cassette, who);
+  const envelope = { version: 1, entries: checked };
+  const expected = jsonSnapshot(envelope);
+  indexCheckedCassette(checked, who);
+  const text = `${JSON.stringify(envelope, null, 2)}\n`;
+  const parsed: unknown = JSON.parse(text);
+  cassetteFrom(parsed, who);
+  if (!(sameJson(expected, parsed) && sameJson(expected, envelope))) {
+    throw new TypeError(
+      `${who}: serialization changed cassette data; remove serialization hooks and use parsed JSON values before writing`,
+    );
+  }
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   const file = openSync(temporary, 'wx');
@@ -90,6 +100,17 @@ export function writeCassette(path: string, cassette: Cassette): void {
     }
     throw error;
   }
+}
+
+/** Apply the same envelope and entry checks to file reads and exact serialized output. */
+function cassetteFrom(parsed: unknown, who: string): Cassette {
+  const version = isPlainObject(parsed) ? parsed['version'] : undefined;
+  if (version !== 1) {
+    throw new TypeError(`${who}: unsupported cassette version ${describeValue(version)}`);
+  }
+  const { entries } = parsed as Record<string, unknown>;
+  indexCassetteData(entries, who);
+  return entries as Cassette;
 }
 
 function checkPath(path: unknown, who: string): void {

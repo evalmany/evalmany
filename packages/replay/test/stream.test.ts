@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setImmediate } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 
@@ -222,3 +223,46 @@ describe('streaming responses', () => {
     expect(await readChunks(replayed)).toEqual(chunks);
   });
 });
+
+for (const cancel of [false, true]) {
+  it(`retains buffered live chunks after a background save failure, cancel=${cancel}`, async () => {
+    const failed = Promise.withResolvers<void>();
+    const cause = new Error('stream save failed');
+    const encoder = new TextEncoder();
+    const fetch = recordingFetch(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode('first'));
+              controller.enqueue(encoder.encode('second'));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+      [],
+      {
+        save: () => {
+          failed.resolve();
+          throw cause;
+        },
+      },
+    );
+    const response = await fetch('https://model.test/stream');
+    await failed.promise;
+    const failure = await fetch('https://model.test/later').catch((error: unknown) => error);
+    expect(failure).toHaveProperty('cause', cause);
+    // Let the background recording's rejection handlers finish before the slow reader starts.
+    await setImmediate();
+    const reader = response.body?.getReader();
+    if (reader === undefined) throw new Error('missing live stream');
+    if (cancel) {
+      await expect(reader.cancel()).rejects.toBe(failure);
+    } else {
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('first');
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('second');
+      await expect(reader.read()).rejects.toBe(failure);
+    }
+  });
+}

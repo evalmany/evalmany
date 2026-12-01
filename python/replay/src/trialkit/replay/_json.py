@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any
+from typing import Any, cast
 
-from trialkit.core.internal import json_text
+from trialkit.core.internal import javascript_items, json_text, valid_json_syntax
 
 
 def _constant(value: str) -> object:
@@ -17,36 +17,102 @@ def loads(text: str) -> Any:
     """Parse JSON numbers as doubles; reject Python's non-JSON numeric constants."""
     try:
         return json.loads(text, parse_int=float, parse_float=float, parse_constant=_constant)
-    except RecursionError as error:
-        raise ValueError("JSON is nested too deeply") from error
+    except RecursionError:
+        return _loads_nested(text)
+
+
+def _loads_nested(text: str) -> Any:
+    """Use the standard scalar decoder after an iterative syntax check, without parser recursion."""
+    if not valid_json_syntax(text):
+        raise ValueError("response body is not valid JSON")
+    decoder = json.JSONDecoder(parse_int=float, parse_float=float, parse_constant=_constant)
+    root: list[Any] = []
+    containers: list[list[Any] | dict[str, Any]] = [root]
+    keys: list[str | None] = [None]
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char in " \t\r\n,:":
+            index += 1
+            continue
+        if char in "]}":
+            containers.pop()
+            keys.pop()
+            index += 1
+            continue
+        opening = char in "[{"
+        if opening:
+            value: Any = [] if char == "[" else {}
+            index += 1
+        else:
+            value, index = decoder.raw_decode(text, index)
+        parent = containers[-1]
+        if isinstance(parent, dict):
+            key = keys[-1]
+            if key is None:
+                keys[-1] = cast(str, value)
+                continue
+            parent[key] = value
+            keys[-1] = None
+        else:
+            parent.append(value)
+        if opening:
+            containers.append(value)
+            keys.append(None)
+    return root[0]
 
 
 def dumps(value: object) -> str:
-    """Write JSON as JavaScript does: non-finite response numbers become null."""
-    # Copy containers iteratively. Core's writer owns number spelling, key order and surrogates.
-    holder: list[object] = [None]
-    todo: list[tuple[object, Any, Any, int]] = [(value, holder, 0, 0)]
+    """Write response JSON without charging the request-key depth limit to its containers."""
+    out: list[str] = []
+    todo: list[tuple[object, bool]] = [(value, False)]
+    ancestors: set[int] = set()
+    parents: list[int] = []
     while todo:
-        item, parent, key, depth = todo.pop()
-        if depth > 500:
-            raise ValueError("JSON is nested deeper than 500 levels or contains a cycle")
-        if isinstance(item, dict):
-            result: dict[str, object] = {}
-            parent[key] = result
-            for name, child in item.items():
-                if not isinstance(name, str):
-                    raise TypeError("JSON object keys must be strings")
-                result[name] = child
-            todo.extend((child, result, name, depth + 1) for name, child in item.items())
-        elif isinstance(item, list):
-            array: list[object] = [None] * len(item)
-            parent[key] = array
-            todo.extend((child, array, index, depth + 1) for index, child in enumerate(item))
+        item, literal = todo.pop()
+        if literal:
+            text = cast(str, item)
+            out.append(text)
+            if text in ("]", "}"):
+                ancestors.remove(parents.pop())
+        elif isinstance(item, dict | list | tuple):
+            identity = id(item)
+            if identity in ancestors:
+                raise ValueError("response JSON contains a cycle; use a parsed JSON body")
+            ancestors.add(identity)
+            parents.append(identity)
+            _open_container(item, out, todo)
         elif isinstance(item, float) and not math.isfinite(item):
-            parent[key] = None
+            out.append("null")
         else:
-            parent[key] = item
-    return json_text(holder[0])
+            out.append(json_text(item))
+    return "".join(out)
+
+
+def _open_container(
+    item: dict[Any, Any] | list[Any] | tuple[Any, ...],
+    out: list[str],
+    todo: list[tuple[object, bool]],
+) -> None:
+    if isinstance(item, dict):
+        if any(not isinstance(name, str) for name in item):
+            raise TypeError("JSON object keys must be strings")
+        out.append("{")
+        todo.append(("}", True))
+        members = javascript_items(item)
+        for index in range(len(members) - 1, -1, -1):
+            name, child = members[index]
+            todo.append((child, False))
+            todo.append((json_text(name) + ":", True))
+            if index > 0:
+                todo.append((",", True))
+    else:
+        out.append("[")
+        todo.append(("]", True))
+        for index in range(len(item) - 1, -1, -1):
+            todo.append((item[index], False))
+            if index > 0:
+                todo.append((",", True))
 
 
 def pretty(value: object) -> str:

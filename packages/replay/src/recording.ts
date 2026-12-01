@@ -1,6 +1,6 @@
 import { infrastructureError } from '@trialkit/core';
 import { optionNames } from '@trialkit/core/internal';
-import { isPlainObject } from '@trialkit/core/util';
+import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import {
   type Cassette,
   type CassetteIndex,
@@ -16,7 +16,7 @@ import {
   recordingMode,
   redactedNames,
 } from './options.js';
-import { isRequest, readRequest } from './request.js';
+import { isRequest, orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
 const MAX_STREAM_BYTES = 16 * 1024 * 1024;
@@ -59,8 +59,9 @@ export interface RecordingOptions {
    * for example with `writeCassette` of `@trialkit/replay/node`, so that no recording is lost when
    * the run ends early. A streamed response calls it after its final chunk. The function can run
    * again before an earlier call has ended, when the app makes calls at the same time. A function
-   * that throws, or rejects, makes the call of `fetch` reject. For a stream, reading its end
-   * rejects. Default: nothing is called.
+   * that throws, or rejects, fails the recorder closed with an infrastructure error and its cause.
+   * JSON rejects immediately; streams reject at EOF. Later calls fail before upstream access.
+   * Default: nothing is called.
    */
   save?: ((cassette: Cassette) => void | Promise<void>) | undefined;
 }
@@ -105,24 +106,45 @@ export function recordingFetch(
   const redacted = redactedNames(redactQuery, who);
   const mode = recordingMode(modeOption, who);
   if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
-  const save = saveOption as RecordingOptions['save'];
+  let saveFailure: Error | undefined;
+  const persist = saveOption as RecordingOptions['save'];
+  const save: RecordingOptions['save'] =
+    persist === undefined
+      ? undefined
+      : async (changed) => {
+          if (saveFailure !== undefined) throw saveFailure;
+          try {
+            await persist(changed);
+          } catch (cause) {
+            saveFailure ??= infrastructureError(
+              `recordingFetch: save failed: ${errorMessage(cause)}; fix the save callback and create a new recorder before retrying.`,
+              { cause },
+            );
+            throw saveFailure;
+          }
+        };
   const { entries } = indexCassette(cassette, who);
   const served = mode === 'auto' ? new Map<string, number>() : undefined;
 
-  return async (input, init) => {
-    if (served !== undefined) {
-      (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
-    }
-    // Read the request first: a body that a cassette cannot keep fails before the call costs money.
-    const { request, key } = await readRequest(input, init, names, redacted, who);
+  const read = orderedRequests(names, redacted, who, ({ request, key }) => {
+    if (saveFailure !== undefined) throw saveFailure;
     if (served !== undefined) {
       const recorded = nextResponse(entries.get(key)?.responses, served, key);
-      if (recorded !== undefined) return responseFrom(recorded);
+      if (recorded !== undefined) return { request, key, recorded };
       // The call goes to the network, and its response becomes the next one of the entry. Count it
       // as served now: a repeat of this call in the same run is another call, and the cassette
       // must hold one response for each, as `replayFetch` serves them.
       served.set(key, (served.get(key) ?? 0) + 1);
     }
+    return { request, key, recorded: undefined };
+  });
+
+  return async (input, init) => {
+    if (saveFailure !== undefined) throw saveFailure;
+    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
+    const { request, key, recorded } = await read(input, init);
+    if (saveFailure !== undefined) throw saveFailure;
+    if (recorded !== undefined) return responseFrom(recorded);
     const response = await fetch(input, init);
     const signal = init?.signal ?? (isRequest(input) ? input.signal : undefined);
     return recordResponse(response, request, key, entries, cassette, save, signal);
@@ -185,12 +207,13 @@ function recordStream(
   const abort = () => capture.abort(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  const recording = streamRecord(response.clone(), capture.signal)
+  const captured = streamRecord(response.clone(), capture.signal);
+  const recording = captured
     .then(async (recorded) => {
       await addResponse(cassette, entries, key, request, recorded, save);
     })
     .finally(() => signal?.removeEventListener('abort', abort));
-  return responseAfterRecording(response, recording, (reason) => capture.abort(reason));
+  return responseAfterRecording(response, captured, recording, (reason) => capture.abort(reason));
 }
 
 /** Reads one cloned response body into its text chunks and headers. */
@@ -256,6 +279,7 @@ function readRecordingChunk(reader: ReadableStreamDefaultReader<Uint8Array>, sig
 /** Holds the end of a response body until its recording and save have ended. */
 function responseAfterRecording(
   response: Response,
+  captured: Promise<CassetteResponse>,
   recording: Promise<void>,
   abort: (reason: Error) => void,
 ): Response {
@@ -263,7 +287,9 @@ function responseAfterRecording(
   const reader = response.body.getReader();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      void recording.catch((error: unknown) => {
+      // Persistence errors wait for EOF; capture errors can stop a pending upstream read.
+      void recording.catch(() => undefined);
+      void captured.catch((error: unknown) => {
         void reader.cancel(error).catch(() => undefined);
         controller.error(error);
       });

@@ -1,0 +1,256 @@
+"""Shared URL keys must select the same request through every adapter."""
+
+from __future__ import annotations
+
+import importlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from trialkit.core.util import describe_value
+from trialkit.judge.http import HttpRequest, HttpResponse
+from trialkit.replay import Cassette, read_cassette, recording_http, replay_http
+
+URLS = json.loads(
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/urls.json").read_text("utf-8")
+)
+CASES = URLS["cases"]
+
+
+@pytest.mark.parametrize("backend", ["stdlib", "httpx", "httpx2"])
+@pytest.mark.parametrize("row", CASES, ids=lambda row: row["url"])
+def test_shared_url_normalization_and_selection(backend: str, row: dict[str, Any]) -> None:
+    cassette: Cassette = []
+    if backend == "stdlib":
+        record = recording_http(
+            lambda _: HttpResponse(200, {"content-type": "application/json"}, b'"reply"'),
+            cassette,
+        )
+        record(HttpRequest("GET", row["url"], {}, b""))
+    else:
+        http = importlib.import_module(backend)
+        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        with http.Client(
+            transport=adapter.recording_transport(
+                http.MockTransport(lambda _: http.Response(200, json="reply")), cassette
+            ),
+            trust_env=False,
+        ) as client:
+            client.get(row["url"])
+    assert cassette[0]["request"]["url"] == row["canonical"]
+
+    def status(entries: Cassette, url: str) -> int:
+        if backend == "stdlib":
+            return replay_http(entries)(HttpRequest("GET", url, {}, b"")).status
+        with http.Client(transport=adapter.replay_transport(entries), trust_env=False) as client:
+            return int(client.get(url).status_code)
+
+    for url in [row["url"], row["canonical"], *row["equivalent"]]:
+        assert status(cassette, url) == 200
+        duplicate: Cassette = [
+            *cassette,
+            {
+                "request": {"method": "GET", "url": url},
+                "responses": [{"status": 200, "body": "other"}],
+            },
+        ]
+        with pytest.raises(TypeError, match="same request"):
+            replay_http(duplicate)
+    for url in row["different"]:
+        assert status(cassette, url) == 404
+        distinct: Cassette = [
+            *cassette,
+            {
+                "request": {"method": "GET", "url": url},
+                "responses": [{"status": 200, "body": "other"}],
+            },
+        ]
+        assert status(distinct, url) == 200
+
+
+@pytest.mark.parametrize(
+    "url",
+    json.loads(
+        (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/urls.json").read_text("utf-8")
+    )["invalid"],
+)
+def test_invalid_normalized_urls_fail_before_upstream(url: str) -> None:
+    record = recording_http(lambda _: pytest.fail("invalid URL reached upstream"), [])
+    with pytest.raises(TypeError):
+        record(HttpRequest("GET", url, {}, b""))
+    with pytest.raises(TypeError):
+        replay_http([])(HttpRequest("GET", url, {}, b""))
+
+
+# Native clients encode raw Unicode to punycode before the transport receives it.
+@pytest.mark.parametrize("backend", ["stdlib", "httpx", "httpx2"])
+@pytest.mark.parametrize("mode", ["record", "auto", "replay"])
+@pytest.mark.parametrize(
+    "row",
+    [row for row in URLS["nonAsciiHosts"] if row["url"].isascii()],
+    ids=lambda row: row["url"],
+)
+def test_non_ascii_transport_hosts_require_punycode(
+    backend: str, mode: str, row: dict[str, Any]
+) -> None:
+    cassette: Cassette = [
+        {
+            "request": {"method": "GET", "url": row["different"][0]},
+            "responses": [{"status": 200, "body": "different host"}],
+        }
+    ]
+    calls = 0
+
+    def upstream_stdlib(request: HttpRequest) -> HttpResponse:
+        nonlocal calls
+        calls += 1
+        return HttpResponse(200, {"content-type": "application/json"}, b'"unexpected"')
+
+    if backend == "stdlib":
+        transport = (
+            replay_http(cassette)
+            if mode == "replay"
+            else recording_http(upstream_stdlib, cassette, mode=mode)
+        )
+        with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+            transport(HttpRequest("GET", row["url"], {}, b""))
+    else:
+        http = importlib.import_module(backend)
+        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+
+        def upstream(request: Any) -> Any:
+            nonlocal calls
+            calls += 1
+            return http.Response(200, json="unexpected")
+
+        transport = (
+            adapter.replay_transport(cassette)
+            if mode == "replay"
+            else adapter.recording_transport(http.MockTransport(upstream), cassette, mode=mode)
+        )
+        with (
+            http.Client(transport=transport, trust_env=False) as client,
+            pytest.raises(TypeError, match=r"host.*ASCII.*punycode"),
+        ):
+            client.get(row["url"])
+    assert calls == 0
+    assert len(cassette) == 1
+    if row["canonical"] is not None:
+        assert replay_http(cassette)(HttpRequest("GET", row["canonical"], {}, b"")).status == 404
+    invalid: Cassette = [
+        {
+            "request": {"method": "GET", "url": row["url"]},
+            "responses": [{"status": 200, "body": "unportable key"}],
+        }
+    ]
+    with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+        replay_http(invalid)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://a%E2%80%8Cb.test/v1",
+        "https://a%E2%80%8Db.test/v1",
+        "https://%CD%B8.test/v1",
+        "https://%E2%80%AE.test/v1",
+    ],
+)
+def test_non_ascii_escaped_control_hosts_require_punycode(url: str) -> None:
+    record = recording_http(lambda _: pytest.fail("non-ASCII host reached upstream"), [])
+    with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+        record(HttpRequest("GET", url, {}, b""))
+    with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+        replay_http([])(HttpRequest("GET", url, {}, b""))
+
+
+@pytest.mark.parametrize("mode", ["record", "auto", "replay"])
+@pytest.mark.parametrize(
+    "row",
+    [row for row in URLS["nonAsciiHosts"] if not row["url"].isascii()],
+    ids=lambda row: row["url"],
+)
+def test_raw_non_ascii_request_host_requires_punycode(mode: str, row: dict[str, Any]) -> None:
+    transport = (
+        replay_http([])
+        if mode == "replay"
+        else recording_http(lambda _: pytest.fail("non-ASCII host reached upstream"), [], mode=mode)
+    )
+    with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+        transport(HttpRequest("GET", row["url"], {}, b""))
+
+
+@pytest.mark.parametrize("row", URLS["nonAsciiHosts"], ids=lambda row: row["url"])
+def test_non_ascii_cassette_host_is_refused_at_read(tmp_path: Path, row: dict[str, Any]) -> None:
+    path = tmp_path / "unicode-host.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "entries": [
+                    {
+                        "request": {"method": "GET", "url": row["url"]},
+                        "responses": [{"status": 200, "body": "must not replay on another host"}],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(TypeError, match=r"host.*ASCII.*punycode"):
+        read_cassette(path)
+
+
+@pytest.mark.parametrize("source", ["request", "cassette"])
+@pytest.mark.parametrize("host", ["\ud800.test", "bad\uff1a.test"])
+def test_non_ascii_host_error_never_contains_url_path_or_query(
+    tmp_path: Path, source: str, host: str
+) -> None:
+    url = f"https://{host}/private/path?api_key=secret-123"
+    if source == "request":
+        with pytest.raises(TypeError) as caught:
+            replay_http([])(HttpRequest("GET", url, {}, b""))
+    else:
+        path = tmp_path / "private-host.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "entries": [
+                        {
+                            "request": {"method": "GET", "url": url},
+                            "responses": [{"status": 200, "body": "not replayable"}],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(TypeError) as caught:
+            read_cassette(path)
+    message = str(caught.value)
+    assert "api_key" not in message
+    assert "secret-123" not in message
+    assert "private/path" not in message
+    assert "https://" not in message
+    assert describe_value(host) in message
+    assert "punycode" in message
+
+
+@pytest.mark.parametrize(
+    ("url", "canonical"),
+    [
+        ("https://\t[::1]/v1", "https://[::1]/v1"),
+        ("https:/\t/model.test/v1", "https://model.test/v1"),
+    ],
+)
+def test_ascii_host_control_removal_is_preserved(url: str, canonical: str) -> None:
+    cassette: Cassette = [
+        {
+            "request": {"method": "GET", "url": url},
+            "responses": [{"status": 200, "body": "same host"}],
+        }
+    ]
+    assert replay_http(cassette)(HttpRequest("GET", canonical, {}, b"")).status == 200

@@ -450,8 +450,12 @@ describe('recordingFetch', () => {
         save: () => Promise.reject(new Error('disk is full')),
       });
 
-      await expect(ask(throwing, 'a')).rejects.toThrow('disk is full');
-      await expect(ask(rejecting, 'a')).rejects.toThrow('disk is full');
+      await expect(ask(throwing, 'a')).rejects.toMatchObject({
+        cause: { message: 'disk is full' },
+      });
+      await expect(ask(rejecting, 'a')).rejects.toMatchObject({
+        cause: { message: 'disk is full' },
+      });
     });
   });
 });

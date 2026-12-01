@@ -1,0 +1,25 @@
+{
+  "url": "https://model.test/deep",
+  "responses": [
+    {
+      "levels": 495,
+      "rewriteSha256": "d8a51cb361ff1d94c10a8073c187a328362809162df09f40587a044773a7b697"
+    },
+    {
+      "levels": 496,
+      "rewriteSha256": "7bb5720648f4c636257b0f2c925f946ba73cda7a7c1dfe773daf9f4ad3258aeb"
+    },
+    {
+      "levels": 500,
+      "rewriteSha256": "1bc55ac75c5626945564c22eed2c9b87b92ae5564e52de2aca6abc81f58c7f19"
+    },
+    {
+      "levels": 510,
+      "rewriteSha256": "34e4dccb1eb69401dc44bb3ba3737c0a26dbf4629f9bf4756a93a26b8754fe68"
+    },
+    {
+      "levels": 1200,
+      "rewriteSha256": "3341893b68a708893c3e739d480341e5b7d0e8a4d691cbd5588fa3eb1679603e"
+    }
+  ]
+}

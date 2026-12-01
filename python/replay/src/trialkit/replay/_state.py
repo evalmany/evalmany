@@ -7,10 +7,17 @@ from collections.abc import Mapping, Sequence
 from urllib.parse import parse_qsl, urlsplit
 
 from trialkit.core import InfrastructureError
-from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
-from ._cassette import canonical_url, credential, index_cassette, names, normalize, query_key
+from ._cassette import (
+    canonical_url,
+    credential,
+    index_cassette,
+    names,
+    normalize,
+    query_key,
+    request_key,
+)
 from ._json import loads, utf8
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
@@ -91,16 +98,6 @@ class State:
     def request(
         self, method: str, url_text: str, headers: Mapping[str, str], content: bytes
     ) -> tuple[CassetteRequest, str]:
-        try:
-            host = urlsplit(url_text).hostname
-        except ValueError as error:
-            raise TypeError(f"{self.who}: the request URL must be absolute") from error
-        if host is not None and not host.isascii():
-            raise misuse(
-                TypeError(
-                    f"{self.who}: the request host must be ASCII; pass its punycode form instead"
-                )
-            )
         url = canonical_url(url_text, self.redacted)
         if url is None:
             raise TypeError(f"{self.who}: the request URL must be absolute")
@@ -129,7 +126,7 @@ class State:
         if picked:
             value["headers"] = picked
         value = normalize(value)
-        return value, canonical_json(value)
+        return value, request_key(value)
 
     def select(self, request: CassetteRequest, key: str) -> CassetteResponse | None:
         if self.recording and self.mode == "record":
