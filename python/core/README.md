@@ -359,3 +359,5 @@ Import these from `trialkit.core.util`, not from the package root. They are the 
 Run all tests and `close()` of one suite on the same event loop. Keep set checks last, and disable the runner's timeouts and retries: a case may run several trials, and reporter closing may upload. `close()` reports reporter errors, stopped runs, no verdict, unexpected partial checks and a token budget without reported usage. It does not fail a deliberate selection of only `set checks`.
 
 A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail `close()` or make `RunSummary.ok` false.
+
+After finishing a suite, `await suite.partial_cases()` returns covered and missing case ids for genuinely partial skipped checks, in dataset order. Adapters use these ids to distinguish worker splits from intentional runner skips without re-evaluating `where`.

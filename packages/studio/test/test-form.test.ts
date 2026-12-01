@@ -667,6 +667,39 @@ describe('test-file Studio runs', { timeout: 3 * CHILD_GUARD_MS + 120_000 }, () 
     );
   });
 
+  test('reruns discovered assertion-only and mutated-input cases by observed identity', async ({
+    dir,
+  }) => {
+    const cwd = workspace('node-test');
+    const discovery = {
+      ...request(dir, { changed: false }),
+      cases: [],
+      casesFromRun: true as const,
+    };
+    const first = result(await start('identity', cwd, discovery).completion);
+    expect(first.cases).toEqual([
+      { id: 'assertion-only', input: null },
+      { id: 'mutating', input: { steps: ['done'] } },
+    ]);
+    const selected = {
+      ...discovery,
+      cases: first.cases ?? [],
+      ...(first.inputHashes !== undefined && { inputHashes: first.inputHashes }),
+    };
+    const later = await start('identity', cwd, selected).completion;
+    expect(result(later).runId).toBeTruthy();
+    expect(events(later).filter((event) => event.type === 'CaseCompleted')).toHaveLength(2);
+    const changed = await start('identity', cwd, {
+      ...selected,
+      config: { changed: true },
+    }).completion;
+    expect(changed.lines.at(-1)).toMatchObject({
+      type: 'result',
+      ok: false,
+      error: { message: 'the test file did not run the cases that the studio passed' },
+    });
+  });
+
   test(
     'forwards live events, then stops a genuinely hung runner',
     alone,

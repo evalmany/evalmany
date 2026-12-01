@@ -21,19 +21,24 @@ function formConfigValue(
   form: URLSearchParams,
   name: string,
 ): unknown {
-  if (typeof value === 'boolean') return form.has(name);
+  const json = form.has(`${name}.json`);
+  if (typeof value === 'boolean' && !json) return form.has(name);
   const text = form.get(name);
-  if (typeof value === 'number') {
+  if (typeof value === 'number' && !json) {
     if (text === null || text.trim() === '' || !Number.isFinite(Number(text))) {
       throw new Error(`${key} must be a finite number, got ${describeValue(text)}`);
     }
     return Number(text);
   }
   if (text === null) throw new Error(`${key} is missing`);
-  if (typeof value === 'string') {
-    return text.replace(/\r\n?/g, '\n') === value.replace(/\r\n?/g, '\n') ? value : text;
+  if (typeof value === 'string' && !json) {
+    return formText(value, text);
   }
   return JSON.parse(text) as unknown;
+}
+
+function formText(previous: string, text: string): string {
+  return text.replace(/\r\n?/g, '\n') === previous.replace(/\r\n?/g, '\n') ? previous : text;
 }
 
 export function formCases(
@@ -51,14 +56,18 @@ export function formCases(
 function updateCase(row: JsonObject, index: number, form: URLSearchParams): void {
   const id = form.get(`case.${index}.id`);
   if (id === null) throw new Error('Case id is missing');
-  Object.assign(row, { id });
+  const previousId = row['id'];
+  row['id'] = typeof previousId === 'string' ? formText(previousId, id) : id;
   for (const part of ['input', 'expected', 'tags']) {
     const text = form.get(`case.${index}.${part}`);
     if (text === null) throw new Error(`Case ${id}: ${part} is missing`);
     const previous = row[part];
-    if (typeof previous === 'string' && part !== 'tags') {
-      row[part] =
-        text.replace(/\r\n?/g, '\n') === previous.replace(/\r\n?/g, '\n') ? previous : text;
+    if (
+      typeof previous === 'string' &&
+      part !== 'tags' &&
+      !form.has(`case.${index}.${part}.json`)
+    ) {
+      row[part] = formText(previous, text);
     } else if (text.trim() === '' && part !== 'input') delete row[part];
     else row[part] = JSON.parse(text) as unknown;
   }
@@ -102,6 +111,7 @@ export function ensureFormFits(
   for (const [index, value] of Object.values(config).entries()) {
     const text = configFormText(value);
     if (text !== undefined) add(`config.${index}`, text);
+    if (!['string', 'number', 'boolean'].includes(typeof value)) add(`config.${index}.json`, '1');
   }
   add('trials', String(trials));
   for (const [index, row] of cases.entries()) {
@@ -110,6 +120,7 @@ export function ensureFormFits(
     add(`case.${index}.id`, String(row['id'] ?? ''));
     for (const part of ['input', 'expected', 'tags']) {
       add(`case.${index}.${part}`, caseFormText(part, row[part]));
+      if (typeof row[part] !== 'string' || part === 'tags') add(`case.${index}.${part}.json`, '1');
     }
   }
 }

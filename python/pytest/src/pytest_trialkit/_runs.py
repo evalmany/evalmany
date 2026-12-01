@@ -17,6 +17,7 @@ import threading
 import warnings
 from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
 from dataclasses import dataclass
+from types import ModuleType
 from typing import Any, TypeVar, cast
 
 import pytest
@@ -166,7 +167,6 @@ class _Outcomes:
 
     def __init__(self) -> None:
         self.cases: dict[str, _Ended] = {}
-        self.checks: list[str] = []
         self.logs: dict[str, dict[int, list[Attachment]]] = {}
 
     async def on_event(self, event: Event) -> None:
@@ -183,8 +183,6 @@ class _Outcomes:
             )
             if event["outcome"] not in ("fail", "error"):
                 self.logs.pop(event["caseId"], None)
-        elif event["type"] == "CheckCompleted":
-            self.checks.append(event["outcome"])
 
 
 def _missing_line(counted: Collection[str], missing: Collection[str]) -> str:
@@ -221,7 +219,7 @@ class SuiteRun:
         selected: Collection[str] | None = None,
         skipped: Collection[str] | None = None,
         worker: bool = False,
-        grouped_files: bool = False,
+        look_ahead: bool | None = None,
     ) -> None:
         self._declaration = declaration
         self._selected = None if selected is None else frozenset(selected)
@@ -229,7 +227,8 @@ class SuiteRun:
         self._worker = worker
         self._outcomes = _Outcomes()
         factory = declaration.make_suite
-        if worker and not grouped_files and declaration.make_worker_suite is not None:
+        serial = worker if look_ahead is None else not look_ahead
+        if serial and declaration.make_worker_suite is not None:
             factory = declaration.make_worker_suite
         self._background = declaration.look_ahead and factory is declaration.make_suite
         self._suite = factory(self._outcomes)
@@ -244,6 +243,7 @@ class SuiteRun:
         self._tests = {test.name: test for test in tests}
         self._runner: asyncio.Runner | None = None
         self._loop_thread: threading.Thread | None = None
+        self._partial_cases: tuple[list[str], list[str]] = ([], [])
 
     def run_test(self, name: str, body: Body | None = None) -> TestReport:
         """Runs the test with this name, and returns what it does.
@@ -296,6 +296,8 @@ class SuiteRun:
             return []
         try:
             lines = self._call(self._suite.close())
+            if self._worker:
+                self._partial_cases = self._call(self._suite.partial_cases())
             counted, missing = self.missing() if report_missing else ([], [])
             return [*lines, _missing_line(counted, missing)] if missing else lines
         finally:
@@ -316,17 +318,18 @@ class SuiteRun:
         skipped while it ran. A suite without a skipped set check has no partial check. Cases that
         the dataset marks `skip` never count; pytest skips are also a choice, not a worker split.
         """
-        if not self._worker or "skip" not in self._outcomes.checks:
+        if not self._worker:
             return [], []
         counted = [
             case_id
-            for case_id in self._declaration.cases
+            for case_id in self._partial_cases[0]
             if (
                 (self._selected is None or case_id in self._selected)
                 and case_id not in self._skipped
             )
         ]
-        missing = [case_id for case_id in counted if case_id not in self._outcomes.cases]
+        counted_ids = set(counted)
+        missing = [case_id for case_id in self._partial_cases[1] if case_id in counted_ids]
         return counted, missing
 
     def _call(self, coroutine: Coroutine[Any, Any, T]) -> T:
@@ -357,6 +360,16 @@ class SuiteRun:
         return outcome
 
 
+def _custom_setup(config: pytest.Config) -> bool:
+    """Only pytest's own setup hooks have admission covered by our marks and fixture checks."""
+    for implementation in config.pluginmanager.hook.pytest_runtest_setup.get_hookimpls():
+        plugin = implementation.plugin
+        module = plugin.__name__ if isinstance(plugin, ModuleType) else type(plugin).__module__
+        if not module.startswith(("_pytest.", "pytest_trialkit.")):
+            return True
+    return False
+
+
 class Registry:
     """The runs of the suites of one pytest session, and the problems that closing them found.
 
@@ -374,14 +387,27 @@ class Registry:
         self.skipped_nodes: set[str] = set()
         self.partials: list[Partial] = []
         self._worker_partials: list[tuple[str, Partial]] = []
+        self._serial: set[Declaration] = set()
 
     def select(self, items: Iterable[pytest.Item]) -> None:
         """Takes the tests that the session will run. pytest has dropped the others on purpose."""
+        custom_setup: bool | None = None
         for item in items:
             found = test_of(item)
             if found is not None:
                 declaration, name = found
-                self._selected.setdefault(declaration, []).append(name)
+                if custom_setup is None:
+                    custom_setup = _custom_setup(item.config)
+                self._selected.setdefault(declaration, [])
+                if item.get_closest_marker("skip") is not None:
+                    continue
+                self._selected[declaration].append(name)
+                if isinstance(item, pytest.Function) and (
+                    item.get_closest_marker("skipif") is not None
+                    or set(item.fixturenames) - {TEST_PARAMETER, "pytestconfig", "request"}
+                    or custom_setup
+                ):
+                    self._serial.add(declaration)
                 self._nodeids.setdefault(declaration, {})[name] = item.nodeid
 
     def skip(self, declaration: Declaration, name: str, nodeid: str) -> None:
@@ -398,7 +424,8 @@ class Registry:
                 selected=self._selected.get(declaration),
                 skipped=self._skipped.setdefault(declaration, set()),
                 worker=self._worker,
-                grouped_files=self._grouped_files,
+                look_ahead=declaration not in self._serial
+                and (not self._worker or self._grouped_files),
             )
         return run
 

@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -262,6 +262,52 @@ it.each(['/run', '/run-pair'])(
     expect(await workspace.text()).toContain('value="edited"');
   },
 );
+
+it('keeps mounted JSON controls typed across Draft, Run and Save', async () => {
+  let added = false;
+  dom.window.document.addEventListener('htmx:afterSettle', () => {
+    added = dom.window.document.querySelector('[name="case.2.input"]') !== null;
+  });
+  element<HTMLButtonElement>('button[hx-post="/case/add"]').click();
+  await vi.waitFor(() => expect(added).toBe(true), WAIT);
+  for (const index of [0, 1]) {
+    element<HTMLInputElement>(`[name="selected"][value="${index}"]`).checked = false;
+  }
+  const input = element<HTMLTextAreaElement>('[name="case.2.input"]');
+  input.value = '"hello"';
+  element<HTMLTextAreaElement>('[name="case.2.expected"]').value = '"hello"';
+  element<HTMLTextAreaElement>('[name="config.1"]').value = 'false';
+  const version = element<HTMLInputElement>('#form-version').value;
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await vi.waitFor(
+    () => expect(element<HTMLInputElement>('#form-version').value).not.toBe(version),
+    WAIT,
+  );
+  let saveReady = false;
+  dom.window.document.addEventListener('htmx:afterSettle', () => {
+    saveReady = !element<HTMLButtonElement>('button[hx-post="/save"]').disabled;
+  });
+  element<HTMLButtonElement>('button[hx-post="/run"]').click();
+  await vi.waitFor(() => expect(saveReady).toBe(true), WAIT);
+  const observed = (await readFile(join(folder, 'observed.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(observed).toEqual([{ input: 'hello', config: { prompt: 'saved', nullable: false } }]);
+  element<HTMLButtonElement>('button[hx-post="/save"]').click();
+  await saw('/save');
+  await vi.waitFor(async () => {
+    expect(JSON.parse(await readFile(join(folder, 'saved-config.json'), 'utf8'))).toEqual({
+      prompt: 'saved',
+      nullable: false,
+    });
+    expect(JSON.parse(await readFile(join(folder, 'saved-cases.json'), 'utf8'))[2]).toEqual({
+      id: 'case-3',
+      input: 'hello',
+      expected: 'hello',
+    });
+  }, WAIT);
+});
 
 it('keeps an open trial disclosure through two real htmx polls', async () => {
   element<HTMLButtonElement>('button[hx-post="/run"]').click();

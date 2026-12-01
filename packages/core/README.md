@@ -468,6 +468,8 @@ The context keeps `attachments` (each `attach` and `log`, in call order), `usage
 
 ## Runner adapters
 
+Vitest and Jest scoring matcher refusals stay misuse errors even when caught; a refused `.not.toPass()` calls no scorer and records no score.
+
 **For adapter authors.** `@trialkit/core/adapter` is runner-neutral. Declare one runner test for every `SuiteTest` in order, call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. `close()` aborts a trial that still runs (a test that the runner abandoned). Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
 
 `startRun(definition, options?)` is the supported low-level entry for an adapter that manages cases itself. Its `Run<I, E>` exposes `id`, `runCase` and an idempotent `finish`.

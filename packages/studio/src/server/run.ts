@@ -14,6 +14,7 @@ interface RunSnapshot extends SavedSelection {
   config: JsonObject;
   cases: JsonObject[];
   key: string;
+  inputHashes?: Record<string, string | null>;
 }
 
 /** Owns the editable snapshot and the run, pair and save transitions. */
@@ -25,7 +26,9 @@ export function createWorkspace(
 ) {
   const { action, interruptionMessage, requireNoInterruption } = actions;
   let headKey: string | undefined;
+  let headRows = new Map<string, string>();
   let shownKey: string | undefined;
+  let discoveredInputs: Record<string, string | null> | undefined;
   let discoveredVersion: { from: number; to: number } | undefined;
 
   async function load(): Promise<void> {
@@ -72,7 +75,19 @@ export function createWorkspace(
 
   function updateCanSave(): void {
     const key = state.form === undefined ? changesKey() : undefined;
-    state.canSave = state.policyCurrent && headKey !== undefined && headKey === key;
+    const savedRows = new Map(state.loaded?.cases.map((row) => [row['id'], canonicalJson(row)]));
+    state.unrunCases = state.loaded?.casesEditable
+      ? state.cases.flatMap((row) => {
+          const id = String(row['id']);
+          const value = canonicalJson(row);
+          return savedRows.get(id) !== value && headRows.get(id) !== value ? [id] : [];
+        })
+      : [];
+    state.canSave =
+      state.policyCurrent &&
+      headKey !== undefined &&
+      headKey === key &&
+      state.unrunCases.length === 0;
     state.runStale = shownKey !== undefined && shownKey !== key;
   }
 
@@ -149,6 +164,7 @@ export function createWorkspace(
       selection,
       trials: state.trials,
       key: changesKey(),
+      ...(discoveredInputs !== undefined && { inputHashes: structuredClone(discoveredInputs) }),
     };
   }
 
@@ -179,9 +195,17 @@ export function createWorkspace(
     void executeRun(draft);
   }
 
-  function recordHead(draft: RunSnapshot, runId: string): void {
+  function recordHead(draft: RunSnapshot, completed: HistoryRun): void {
     headKey = draft.key;
-    state.headId = runId;
+    const counted = new Set(
+      completed.cases.filter((item) => item.passes + item.failures > 0).map((item) => item.caseId),
+    );
+    headRows = new Map(
+      draft.selection
+        .filter((row) => counted.has(String(row['id'])))
+        .map((row) => [String(row['id']), canonicalJson(row)]),
+    );
+    state.headId = completed.runId;
   }
 
   function runError(error: unknown): void {
@@ -217,6 +241,10 @@ export function createWorkspace(
         trials: draft.trials,
         dir: historyPath,
         ...(draft.loaded.casesFromRun && { casesFromRun: true }),
+        ...(draft.loaded.casesFromRun &&
+          draft.inputHashes !== undefined && {
+            inputHashes: draft.inputHashes,
+          }),
       },
       (line) => {
         if (line.type !== 'event') return;
@@ -271,6 +299,7 @@ export function createWorkspace(
     cases.sort((a, b) => (order.get(a['id']) ?? order.size) - (order.get(b['id']) ?? order.size));
     draft.loaded.cases = structuredClone(cases);
     if (discovery) {
+      discoveredInputs = result.inputHashes;
       draft.cases = cases;
       draft.selection = structuredClone(cases);
       draft.loadedCases = structuredClone(cases);
@@ -309,9 +338,9 @@ export function createWorkspace(
     try {
       const result = await runSide(draft, draft.config, state.events);
       if (actions.stopped) throw new Error('Run stopped.');
-      await requireCompleted(result);
+      const completed = await requireCompleted(result);
       learnRun(draft, result, state.events);
-      recordHead(draft, result.runId);
+      recordHead(draft, completed);
       reuseChecked = true;
       await refreshReuse();
       if (actions.stopped) throw new Error('Run stopped.');
@@ -364,6 +393,8 @@ export function createWorkspace(
     draft.loaded.evalName = latest.evalName;
     draft.loaded.policy = latest.policy;
     draft.loaded.scorers = latest.scorers;
+    if (latest.labels === undefined) delete draft.loaded.labels;
+    else draft.loaded.labels = latest.labels;
     const runFile = candidate.file;
     try {
       const current = (await history.historyFile(runFile)).find(
@@ -456,7 +487,7 @@ export function createWorkspace(
       requireNoInterruption();
       if (completionProblem(draftRun) === undefined) {
         learnRun(draft, result, pair.draft.events);
-        recordHead(draft, result.runId);
+        recordHead(draft, draftRun);
         updateCanSave();
       }
       pair.comparison = pairComparison(saved, draftRun, draft);

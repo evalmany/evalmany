@@ -498,6 +498,8 @@ The studio is a local page for the inner loop: edit the config or the cases, run
 
 A studio file connects functions that an app already has: `eval(config)` builds the eval for one config, `config.load` and `config.save` read and write it, and optional `cases.load` and `cases.save` do the same for cases. **Why functions, not paths:** the data stays where the app keeps it, so the studio does not become a second store. `save` writes a candidate, not production, and promotion stays with the existing gate, `trialkit compare` in CI or a promotion script.
 
+Save covers the current version of each changed or new row, not every row in the editor. A completed subset run can assess config changes, but cannot authorize untested row edits; explicit deletions need no trial.
+
 ### Runtime
 
 A small server renders the page, and each action runs the user's code in a fresh child process. **Why:** a code edit applies to the next action, and a crash or a hang in user code cannot stop the server. The [protocol](../spec/studio-protocol.md#studio-protocol) between the server and the child is JSON Lines, and it is in `spec/` before the code.
@@ -506,13 +508,22 @@ A small server renders the page, and each action runs the user's code in a fresh
 
 "Run and compare" runs your changes and the saved config on the same rows and compares exactly those two runs with `compareRuns` ([conditions for a reused saved run](../packages/studio/README.md#run-and-compare)). It claims only what they support: edited cases are comparable, because both sides ran the same rows, while a selection, or rows that differ from the loaded ones, give flips and rates but no verdict. If the saved side fails, stops, has an `error` case or reports another eval name, there is no comparison, and the page never falls back to another run.
 
+Saved-run reuse also requires the saved config's current labels, so a changed model, task or prompt revision cannot reuse an older baseline.
+
 ### Test files
 
 A studio over a `describeEval` file runs the runner on the whole file and selects cases by id, not by name. **Why:** runners join test names differently (Vitest 4 with a space, Vitest 5 with `>`, Jest with a space and case-insensitively), so the studio builds no `-t` patterns. The child writes the draft into a folder that the server creates and removes, also after a forced stop, and gives the runner its path in `TRIALKIT_STUDIO_DRAFT`. The test file reads it with `studioDraft`. This is the one place where a trialkit package sets an environment variable, and only for a process that it starts.
 
+Read-only test-file discovery keeps the observed first-input hash, including absent input, separately from the attachment shown in the editor. Editable rows still require the hash of their supplied input.
+
 ### The page
 
 One screen in two columns, rendered by the server as HTML fragments that htmx swaps in. **Why htmx:** the server renders the page, so the logic stays in tested TypeScript and the page has no state to keep in sync. **Why polling:** it needs no second vendored file, no resume logic and no proxy settings.
+
+Editor posts carry the format of JSON controls. Parsing does not change when a draft changes a value's type while its control stays mounted.
+Case-id controls preserve accepted line breaks and retain original CRLF on an unchanged textarea post.
+The Trials panel ends pending displays on case completion or a terminal run, without creating a scored trial for a skip.
+The estimate bounds trial attempts, not provider calls, with one error allowance per case.
 
 ### Security
 

@@ -13,6 +13,13 @@
   "$defs": {
     "object": { "type": "object" },
     "rows": { "type": "array", "items": { "$ref": "#/$defs/object" } },
+    "inputHashes": {
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }]
+      }
+    },
     "request": {
       "oneOf": [
         { "$ref": "#/$defs/load" },
@@ -36,6 +43,7 @@
         "config": { "$ref": "#/$defs/object" },
         "cases": { "$ref": "#/$defs/rows" },
         "allCases": { "$ref": "#/$defs/rows" },
+        "inputHashes": { "$ref": "#/$defs/inputHashes" },
         "trials": { "type": "integer", "minimum": 1 },
         "dir": {
           "type": "string",
@@ -50,6 +58,7 @@
         },
         "casesFromRun": { "const": true }
       },
+      "dependentRequired": { "inputHashes": ["casesFromRun"] },
       "additionalProperties": false
     },
     "saveConfig": {
@@ -106,6 +115,7 @@
       "properties": {
         "evalName": { "type": "string" },
         "config": { "$ref": "#/$defs/object" },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" } },
         "cases": { "$ref": "#/$defs/rows" },
         "casesEditable": { "type": "boolean" },
         "casesFromRun": { "type": "boolean" },
@@ -157,7 +167,8 @@
           "minLength": 1,
           "description": "Absolute path to the recorded run on the server's host."
         },
-        "cases": { "$ref": "#/$defs/rows" }
+        "cases": { "$ref": "#/$defs/rows" },
+        "inputHashes": { "$ref": "#/$defs/inputHashes" }
       },
       "additionalProperties": false
     },

@@ -29,7 +29,7 @@ const { get, postText: post, until } = studioHarness(() => studio);
 
 it('discovers read-only rows, keeps unselected inputs and reloads the last run policy', async () => {
   const loaded = await until('/workspace', 'name="config.0"');
-  expect(loaded).toContain('Calls: unknown until the first run.');
+  expect(loaded).toContain('Trial attempts: unknown until the first run.');
   expect(loaded).not.toContain('name="selected"');
   const discovery = new URLSearchParams({ 'config.0': 'saved', trials: '1' });
   await post('/run', discovery);
@@ -40,7 +40,7 @@ it('discovers read-only rows, keeps unselected inputs and reloads the last run p
   expect(first).toContain('one');
   expect(first).toContain('two');
   expect(first).toContain('unselected');
-  expect(first).toContain('About 3 calls');
+  expect(first).toContain('At most 3 trial attempts');
   const partial = new URLSearchParams({ 'config.0': 'saved', trials: '1', selected: '0' });
   await post('/run', partial);
   await until('/grid', 'Run completed.');
@@ -54,7 +54,7 @@ it('discovers read-only rows, keeps unselected inputs and reloads the last run p
   expect(reloaded).toContain('one');
   expect(reloaded).toContain('two');
   expect(reloaded).toContain('unselected');
-  expect(reloaded).toContain('About 1 call');
+  expect(reloaded).toContain('At most 1 trial attempt');
 });
 
 it('reruns the saved side when a discovered test-file run cannot prove the selected dataset', async () => {

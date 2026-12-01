@@ -77,7 +77,18 @@ export async function runTestFile(run: TestRun): Promise<RunValue> {
   if (runIds.length !== 1 || runIds[0] !== runId) {
     throw new Error('test runner did not record a run through studioDraft');
   }
-  return { runId, file, ...(request.casesFromRun && { cases: discovered }) };
+  return {
+    runId,
+    file,
+    ...(request.casesFromRun && {
+      cases: discovered,
+      inputHashes: Object.fromEntries(
+        eventList.events
+          .filter((event) => event.type === 'CaseCompleted')
+          .map((event) => [event.caseId, event.inputHash ?? null]),
+      ),
+    }),
+  };
 }
 
 function runnerCommand(
@@ -95,6 +106,22 @@ function runnerCommand(
   return [join(dirname(manifest), 'bin', 'jest.js'), '--runTestsByPath', file, ...args];
 }
 
+function selectedInputs(cases: EvalCase<unknown, unknown>[], request: RunRequest) {
+  return new Map(
+    cases.map((item) => {
+      if (request.casesFromRun && request.inputHashes !== undefined) {
+        if (!Object.hasOwn(request.inputHashes, item.id)) {
+          throw new Error(
+            `inputHashes is missing ${JSON.stringify(item.id)}; rediscover the cases`,
+          );
+        }
+        return [item.id, request.inputHashes[item.id] ?? null] as const;
+      }
+      return [item.id, inputHash(item.input)] as const;
+    }),
+  );
+}
+
 async function executeRunner(
   { test, studioFile, request, cases, options, signal, emit }: TestRun,
   draftFile: string,
@@ -102,7 +129,7 @@ async function executeRunner(
 ): Promise<{ events: TrialkitEvent[]; code: number | null }> {
   if (signal.aborted) throw new Error('test run aborted');
   const timeout = options.runTimeoutMs;
-  const selected = new Map(cases.map((item) => [item.id, inputHash(item.input)]));
+  const selected = selectedInputs(cases, request);
   // This is the one environment construction in trialkit: inherit the server's environment and
   // add the draft path only for the runner we start. The test file reads the variable, not Studio.
   const runner = spawn(process.execPath, runnerCommand(test, studioFile), {
@@ -280,7 +307,7 @@ interface StreamCheck {
   events: TrialkitEvent[];
   request: RunRequest;
   options: StudioRunOptions;
-  selected: Map<string, string>;
+  selected: Map<string, string | null>;
   seenCases: Set<string>;
 }
 
@@ -314,7 +341,7 @@ function unstarted(event: CaseCompleted): boolean {
 
 function validateStreamCase(
   event: CaseCompleted,
-  selected: ReadonlyMap<string, string>,
+  selected: ReadonlyMap<string, string | null>,
   seen: Set<string>,
   options: StudioRunOptions,
 ): void {
@@ -325,7 +352,7 @@ function validateStreamCase(
   // RunCompleted to confirm the limit; reject other selected skips without waiting for the runner.
   if (
     expected !== undefined &&
-    event.inputHash !== expected &&
+    (event.inputHash ?? null) !== expected &&
     !(unstarted(event) && limitReason(event.reason, options))
   ) {
     throw new Error('the test file did not run the cases that the studio passed');
@@ -385,7 +412,7 @@ export function validateRun(
   const last = events.at(-1);
   const cause = last?.type === 'RunCompleted' ? last.summary.stoppedBy : undefined;
   const stopped = cause !== undefined && LIMIT_STOPS.has(cause);
-  validateSelection(cases, outcomes, stopped ? cause : undefined, options);
+  validateSelection(selectedInputs(cases, request), outcomes, stopped ? cause : undefined, options);
   const explained =
     stopped ||
     events.some(
@@ -403,15 +430,14 @@ export function validateRun(
 }
 
 function validateSelection(
-  cases: EvalCase<unknown, unknown>[],
+  selected: ReadonlyMap<string, string | null>,
   outcomes: CaseCompleted[],
   cause: string | undefined,
   options: StudioRunOptions,
 ): void {
-  const selected = new Map(cases.map((item) => [item.id, item]));
   const byId = new Map(outcomes.map((event) => [event.caseId, event]));
   if (byId.size !== outcomes.length) throw new Error('test runner recorded a case more than once');
-  for (const [id, item] of selected) {
+  for (const [id, expected] of selected) {
     const completed = byId.get(id);
     if (completed === undefined) {
       throw new Error(`test runner did not record selected case ${JSON.stringify(id)}`);
@@ -424,7 +450,7 @@ function validateSelection(
     ) {
       continue;
     }
-    if (completed.inputHash !== inputHash(item.input)) {
+    if ((completed.inputHash ?? null) !== expected) {
       throw new Error('the test file did not run the cases that the studio passed');
     }
   }

@@ -289,6 +289,8 @@ def _decide(
                 for c in covered
                 if (r := results.get(c.id)) is not None and r.outcome == "skip"
             ),
+            _covered_cases=tuple(c.id for c in covered),
+            _missing_cases=tuple(c.id for c in covered if c.id not in results),
         )
 
     errored = sum(1 for r in ran if r.outcome == "error")

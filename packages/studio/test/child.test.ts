@@ -134,6 +134,7 @@ describe('studio child protocol', () => {
         value: {
           evalName: 'fixture eval',
           config: { prompt: 'saved', required: 2, earlyStop: false, retries: 3 },
+          labels: { model: 'fake', studio: 'true' },
           cases: [{ id: 'a', input: 'one', tags: ['tag'] }],
           casesEditable: true,
           policy: { trials: 2, verdict: { atLeast: 2 }, earlyStop: false, errorRetries: 3 },
@@ -173,6 +174,7 @@ describe('studio child protocol', () => {
         value: {
           evalName: 'read only',
           config: { prompt: 'saved' },
+          labels: { studio: 'true' },
           cases: [{ id: 'own', input: 'saved', expected: 'yes', tags: ['fixed'] }],
           casesEditable: false,
           policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },

@@ -131,6 +131,8 @@ class CheckResult:
     _incomplete_trials: bool = field(default=False, repr=False, compare=False)
     # None is a public result without coverage; () records a slice with no runtime skips.
     _runtime_skips: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
+    _covered_cases: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    _missing_cases: tuple[str, ...] = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

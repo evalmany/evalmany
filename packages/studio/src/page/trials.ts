@@ -28,6 +28,7 @@ interface TrialEntry {
   completed?: TrialCompleted;
   /** The output that the `run` attachment recorded. */
   output?: { value: unknown };
+  ended?: { outcome: 'skip' | 'ended'; reason?: string };
 }
 
 type RunTrials = Map<string, Map<number, TrialEntry>>;
@@ -76,16 +77,37 @@ function runOutput(value: unknown): { value: unknown } | undefined {
     : undefined;
 }
 
+function endPending(
+  entries: Map<number, TrialEntry> | undefined,
+  ended: NonNullable<TrialEntry['ended']>,
+): void {
+  if (!entries) return;
+  for (const entry of entries.values()) {
+    if (!(entry.completed || entry.ended)) entry.ended = ended;
+  }
+}
+
+function indexTrialEvent(run: RunTrials, event: TrialkitEvent): void {
+  if (event.type === 'TrialStarted') entryOf(run, event);
+  if (event.type === 'TrialCompleted') entryOf(run, event).completed = event;
+  if (event.type === 'AttachmentAdded' && event.name === 'run') {
+    const output = runOutput(event.value);
+    if (output) entryOf(run, event).output = output;
+  }
+  if (event.type === 'CaseCompleted') {
+    endPending(run.get(event.caseId), {
+      outcome: event.outcome === 'skip' ? 'skip' : 'ended',
+      ...(event.reason !== undefined && { reason: event.reason }),
+    });
+  }
+  if (event.type === 'RunCompleted') {
+    for (const entries of run.values()) endPending(entries, { outcome: 'ended' });
+  }
+}
+
 function indexTrials(events: readonly TrialkitEvent[]): RunTrials {
   const run: RunTrials = new Map();
-  for (const event of events) {
-    if (event.type === 'TrialStarted') entryOf(run, event);
-    if (event.type === 'TrialCompleted') entryOf(run, event).completed = event;
-    if (event.type === 'AttachmentAdded' && event.name === 'run') {
-      const output = runOutput(event.value);
-      if (output) entryOf(run, event).output = output;
-    }
-  }
+  for (const event of events) indexTrialEvent(run, event);
   return run;
 }
 
@@ -137,8 +159,10 @@ function trialBlock(
   </div>`;
 }
 
-function runningBlock(trial: number): Html {
-  return html`<div class="trial running"><p class="head"><strong>running</strong> <span class="muted">trial ${trial}</span></p></div>`;
+function pendingBlock(trial: number, entry: TrialEntry, waiting: boolean): Html {
+  const outcome = entry.ended?.outcome ?? (waiting ? 'running' : 'ended');
+  return html`<div class="trial ${outcome}"><p class="head"><strong>${outcome}</strong> <span class="muted">${outcome === 'running' ? 'trial' : 'attempt'} ${trial}</span></p>
+    ${entry.ended?.reason && html`<p>${clip(entry.ended.reason, REASON_BYTES)}</p>`}</div>`;
 }
 
 /** The trials of one case in one run, in trial order. */
@@ -150,10 +174,11 @@ function sideCell(
   const blocks = [...(byNumber?.keys() ?? [])]
     .sort((a, b) => a - b)
     .map((number) => {
-      const { completed, output }: TrialEntry = byNumber?.get(number) ?? {};
+      const entry = byNumber?.get(number) ?? {};
+      const { completed, output }: TrialEntry = entry;
       return completed
         ? trialBlock(completed, caseIndex, slice.side, output)
-        : runningBlock(number);
+        : pendingBlock(number, entry, slice.waiting);
     });
   return html`<div class="side">${slice.heading && html`<h4>${slice.heading}</h4>`}${
     blocks.length > 0 ? blocks : html`<p class="muted">${slice.waiting ? 'Waiting' : '—'}</p>`

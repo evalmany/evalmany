@@ -12,4 +12,19 @@ An action ends on child exit, after a short drain of buffered output, not when i
 
 A test-file runner exit code of 1 is accepted only when a recorded case or check failed or errored, a skipped check's reason starts with `partial: `, or the run stopped by `tokenBudget`, `maxErrors` or `runTimeout`. An `xpass` is a pass with a warning, not a failure, and cannot explain a nonzero exit. Other nonzero or missing exit codes are errors. `fixtures/studio-protocol/runner-exits.json` pins this mapping without a limit stop.
 
+Editor posts identify JSON controls independently of the latest parsed values. Until the controls are replaced, repeated Draft, Run and Save posts use that format, even when JSON becomes a string, number or boolean.
+
+Case-id controls preserve accepted line breaks. If a browser changes only textarea line endings, the server retains the original id, including CRLF.
+
+Load resolves the saved config's run labels, including `studio: "true"`. Saved-run reuse requires full label equality, ignoring key order; missing label identity disables reuse. The fresh load before reuse rechecks these labels. Draft-side labels can differ.
+If load cannot resolve run options, it omits label identity and cannot authorize reuse; the run action reports the options error.
+
+Save requires the current version of every changed or new editable row to have a counted trial in the completed draft run. An unchanged row need not run to save config assessed on a subset. Explicitly removed rows need no trial.
+
+Read-only discovered rows carry `inputHashes` separately from display attachments: each case id maps to its observed first-input hash, or `null` when no task input was observed. Subsequent `casesFromRun` selections match that identity, not the attachment's possibly mutated input. Editable caller-supplied rows cannot supply `inputHashes`.
+
+A pending trial display ends on `CaseCompleted`, `RunCompleted` or a terminal run state. A skipped attempt shows the case reason without inventing a `TrialCompleted` event or score; an active attempt remains running.
+
+The page labels its estimate as an upper bound on trial attempts: selected cases × (`trials` + `errorRetries`) per side, using the saved policy. It doubles the bound when the saved side must run too. Provider calls are not trial attempts; early stop can reduce attempts, and bodies, scorers and judges can make additional calls.
+
 `fixtures/studio-protocol/requests.json` gives the text of each valid request line and the exact `TypeError` message for each invalid line. Both the schema and `parseRequest` check the request shape; invalid JSON is refused before schema validation. `fixtures/studio-protocol/stdout.json` gives program-output lines and malformed tagged lines for a supervisor to check. `fixtures/studio-protocol/results.json` pins the result value for each action: valid and invalid load, run and save values for the schema and for the server-side action-result validators.

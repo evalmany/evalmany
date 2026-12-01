@@ -1,3 +1,5 @@
+import type { TrialkitEvent } from '@trialkit/core';
+import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { type PageState, trajectoryPanel } from '../src/page/page.js';
 import { runNote, trials } from '../src/page/trials.js';
@@ -103,6 +105,49 @@ describe('Trials', () => {
       'running trial 2',
     );
     expect(blockIds(text)).toHaveLength(1);
+  });
+
+  it('ends a skipped attempt on CaseCompleted and keeps its reason without inventing a trial', async () => {
+    const events: TrialkitEvent[] = [];
+    const suite = createTestSuite(
+      'skips',
+      {
+        task: (_input: null, ctx) => ctx.skip('ticket unavailable'),
+        reporters: [
+          {
+            onEvent: (event) => {
+              events.push(event);
+            },
+          },
+        ],
+      },
+      (evalIt) =>
+        evalIt('a', async ({ run }) => {
+          await run(null);
+        }),
+    );
+    await suite.tests[0]?.run();
+    const last = events.findIndex((event) => event.type === 'CaseCompleted');
+    expect(last).toBeGreaterThan(0);
+    const before = trials(
+      pageState({ events: events.slice(0, last), runCases: [row('a')], busy: 'run' }),
+    ).text;
+    expect(before).toContain('class="trial running"');
+    const ended = trials(pageState({ events, runCases: [row('a')], busy: 'run' })).text;
+    expect(ended).not.toContain('class="trial running"');
+    expect(ended).toContain('ticket unavailable');
+    expect(ended).toContain('attempt 1');
+    await expect(suite.close()).rejects.toThrow('no case ran to a verdict');
+    expect(events.some((event) => event.type === 'TrialCompleted')).toBe(false);
+    const terminal = trials(pageState({ events, runCases: [row('a')] })).text;
+    expect(terminal).not.toContain('class="trial running"');
+    expect(terminal).toContain('ticket unavailable');
+    const withoutCaseEnd = events.filter((event) => event.type !== 'CaseCompleted');
+    const stopped = trials(
+      pageState({ events: withoutCaseEnd, runCases: [row('a')], busy: 'run' }),
+    ).text;
+    expect(stopped).not.toContain('class="trial running"');
+    expect(stopped).toContain('ended');
   });
 
   it('says Waiting for a case that has no trial while the run is active, and a dash after it', () => {

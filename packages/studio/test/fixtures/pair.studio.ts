@@ -106,7 +106,16 @@ export default studio({
   },
   runOptions: (config) => {
     if (config.mode === 'throw-saved' && config.prompt === 'saved') throw new Error('saved failed');
-    return { concurrency: 1 };
+    return {
+      concurrency: 1,
+      labels: {
+        modelRevision: existsSync(
+          join(dirname(process.env['TRIALKIT_STUDIO_TEST_STORE'] ?? ''), 'model-v2'),
+        )
+          ? '2'
+          : '1',
+      },
+    };
   },
   config: {
     load: async () => (await readStore()).config,

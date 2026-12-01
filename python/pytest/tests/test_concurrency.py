@@ -57,6 +57,95 @@ def test_definition_cases_overlap_but_filtered_cases_never_start(
     assert [event["caseId"] for event in run.of_type("CaseStarted")] == expected
 
 
+@pytest.mark.parametrize("skip_kind", ["skip", "skipif", "fixture"])
+def test_pytest_skips_never_start_speculative_tasks(
+    pytester: pytest.Pytester, skip_kind: str
+) -> None:
+    marker = (
+        'skip(reason="do not call this service")'
+        if skip_kind == "skip"
+        else 'skipif(True, reason="do not call this service")'
+    )
+    result = run_module(
+        pytester,
+        """
+        from pathlib import Path
+        calls = []
+
+        async def work(text, ctx):
+            calls.append(ctx.case_id)
+            Path("calls.txt").write_text(",".join(calls))
+            return text
+
+        definition = EvalDefinition(
+            name="skip-ahead", dataset=Dataset(cases=[case("keep"), case("drop", input="bad")]),
+            task=work, scorers=[exact],
+        )
+        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
+        """,
+        conftest=(
+            """
+import pytest
+
+@pytest.fixture(autouse=True)
+def admission(request):
+    if request.node.callspec.params["trialkit_test"] == "drop":
+        pytest.skip("do not call this service")
+"""
+            if skip_kind == "fixture"
+            else f"""
+import pytest
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.callspec.params["trialkit_test"] == "drop":
+            item.add_marker(pytest.mark.{marker})
+"""
+        ),
+    )
+    result.assert_outcomes(passed=1, skipped=1)
+    assert result.ret == 0
+    assert (pytester.path / "calls.txt").read_text() == "keep"
+    run = read_run(pytester)
+    assert [event["caseId"] for event in run.of_type("CaseCompleted")] == ["keep"]
+    assert run.summary["ok"]
+
+
+def test_setup_hook_skips_never_start_speculative_tasks(pytester: pytest.Pytester) -> None:
+    result = run_module(
+        pytester,
+        """
+        from pathlib import Path
+        calls = []
+
+        async def work(text, ctx):
+            calls.append(ctx.case_id)
+            Path("calls.txt").write_text(",".join(calls))
+            return text
+
+        definition = EvalDefinition(
+            name="hook-admission",
+            dataset=Dataset(cases=[case("keep"), case("drop", input="bad")]),
+            task=work, scorers=[exact],
+        )
+        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
+        """,
+        conftest="""
+import pytest
+
+def pytest_runtest_setup(item):
+    if item.callspec.params["trialkit_test"] == "drop":
+        pytest.skip("do not call this service")
+""",
+    )
+    result.assert_outcomes(passed=1, skipped=1)
+    assert result.ret == pytest.ExitCode.OK
+    assert (pytester.path / "calls.txt").read_text() == "keep"
+    run = read_run(pytester)
+    assert [event["caseId"] for event in run.of_type("CaseCompleted")] == ["keep"]
+    assert run.summary["ok"]
+
+
 @pytest.mark.parametrize(
     ("option", "value", "cause"),
     [("max_errors", 1, "maxErrors"), ("run_timeout_ms", 20, "runTimeout")],
@@ -81,50 +170,29 @@ def test_pytest_forwards_run_guards(
     assert not run.summary["ok"]
 
 
-def test_look_ahead_keeps_running_while_pytest_sets_up_the_next_test(
-    pytester: pytest.Pytester,
-) -> None:
+def test_fixture_setup_precedes_each_definition_case(pytester: pytest.Pytester) -> None:
     result = run_module(
         pytester,
         """
-        import threading
-        import pytest
-
-        started = threading.Event()
-        finished = threading.Event()
-        gate = asyncio.Event()
-        suite_loop = None
-
-        async def work(text, ctx):
-            global suite_loop
-            if ctx.case_id == "b":
-                suite_loop = asyncio.get_running_loop()
-                started.set()
-                await gate.wait()
-                finished.set()
-            return "ok"
+        from pathlib import Path
+        observed = []
 
         @pytest.fixture(autouse=True)
-        def between_tests(request):
-            if request.node.callspec.params["trialkit_test"] == "b":
-                # Two 120 s scheduling guards fit within the outer 300 s pytest timeout.
-                assert started.wait(120)
-                try:
-                    suite_loop.call_soon_threadsafe(gate.set)
-                    assert finished.wait(120), "look-ahead stopped between pytest tests"
-                finally:
-                    suite_loop.call_soon_threadsafe(gate.set)
+        def admission(request):
+            name = request.node.callspec.params["trialkit_test"]
+            observed.append("setup " + name)
+
+        async def work(text, ctx):
+            observed.append("task " + ctx.case_id)
+            Path("observed.txt").write_text(",".join(observed))
+            return "ok"
 
         definition = EvalDefinition(
-            name="look-ahead", dataset=Dataset(cases=[case("a"), case("b")]),
+            name="admission", dataset=Dataset(cases=[case("a"), case("b")]),
             task=work, scorers=[exact],
         )
-        test_eval = eval_suite(
-            definition, concurrency=2, reporters=[RECORD], trial_timeout_ms=240_000,
-        )
+        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
         """,
     )
-
     result.assert_outcomes(passed=2)
-    run = read_run(pytester)
-    assert [run.case(case_id)["outcome"] for case_id in ("a", "b")] == ["pass", "pass"]
+    assert (pytester.path / "observed.txt").read_text() == "setup a,task a,setup b,task b"

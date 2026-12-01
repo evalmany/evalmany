@@ -179,6 +179,12 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 - `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and, when the definition has `checks`, a final `set checks` test; it runs `concurrency` cases at once. The test form runs cases in order.
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
 
+pytest definition suites exclude `skip` marks from look-ahead and run serially when `skipif` or an application fixture can decide admission during setup.
+Each marked pytest scope must own a case; a separately marked descendant cannot supply it.
+Vitest and Jest `.not.toPass()` refusals stay misuse errors even when caught, without calling a scorer.
+pytest-xdist partial-check diagnostics name only missing covered cases, after excluding pytest skips from every worker.
+Empty native pytest tables skip by default; set `empty_parameter_set_mark=fail_at_collect` to gate on missing data while preserving explicit skips.
+
 ## Errors and failures
 
 Use this rule whenever a task, scorer, set check or test body throws. A `fail` lowers the pass rate. An `error` stays out of the pass rate, may use `errorRetries`, and fails `trialkit compare` separately from quality regressions.

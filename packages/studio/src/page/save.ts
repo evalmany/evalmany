@@ -44,5 +44,6 @@ export function save(state: PageState, outOfBand = false): Html {
     ${changed ? [diffBlock('Config', config), diffBlock('Cases', cases)] : html`<p>No changes</p>`}
     <button type="button" hx-post="/save" hx-include="#editor" hx-sync="#editor:queue last"${RESULTS_SWAP}${flag('disabled', !(changed && state.canSave) || blocked)}>Save</button>
     ${(changed || state.form !== undefined) && !state.canSave && html`<p>Complete a run of your current changes before saving.</p>`}
+    ${state.unrunCases && state.unrunCases.length > 0 && html`<p>Run changed cases before saving: ${state.unrunCases.join(', ')}</p>`}
   </section>`;
 }

@@ -95,7 +95,7 @@ it('edits each config value type and refuses invalid drafts without discarding t
   expect(valid).not.toContain('class="error"');
   expect(valid).toContain('&quot;count&quot;: 3.5');
   expect(valid).toContain('&quot;flag&quot;: false');
-  expect(valid).toContain('About 4 calls');
+  expect(valid).toContain('At most 3 trial attempts');
   expect(valid).toContain('&quot;list&quot;: [');
   expect(valid).toContain('2,');
   expect(valid).toContain('3');
@@ -159,6 +159,27 @@ it('keeps case strings as text while parsing structured case inputs as JSON', as
   const objectResult = await post('/draft', withObject);
   expect(objectResult).not.toContain('class="error"');
   expect(objectResult).toContain('&quot;nested&quot;: true');
+});
+
+it('reposts mounted JSON controls without changing their parsed type', async () => {
+  const next = form();
+  next.set('config.5', 'false');
+  next.set('config.5.json', '1');
+  expect(await post('/case/add', next)).not.toContain('class="error"');
+  next.set('case.1.id', 'new');
+  next.set('case.1.input', '"hello"');
+  next.set('case.1.input.json', '1');
+  next.set('case.1.expected', '"world"');
+  next.set('case.1.expected.json', '1');
+  next.set('case.1.tags', '');
+  next.append('selected', '1');
+  for (let count = 0; count < 2; count++) {
+    const response = await post('/draft', next);
+    expect(response).not.toContain('class="error"');
+    expect(response).toContain('&quot;nothing&quot;: false');
+    expect(response).toContain('&quot;input&quot;: &quot;hello&quot;');
+    expect(response).toContain('&quot;expected&quot;: &quot;world&quot;');
+  }
 });
 
 it('adds and removes editable cases but keeps at least one valid row', async () => {

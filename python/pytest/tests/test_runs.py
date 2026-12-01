@@ -436,6 +436,56 @@ class TestRegistry:
         assert '"missing"' in line
         assert '"same"' not in line
 
+    @pytest.mark.parametrize("skipped", [False, True])
+    def test_worker_partials_name_only_missing_cases_covered_by_the_check(
+        self, *, skipped: bool
+    ) -> None:
+        definition = EvalDefinition(
+            name="scoped",
+            dataset=Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in "abc"]),
+            task=echo,
+            scorers=[exact],
+            checks=[rate("only b", where=lambda case: case.id == "b").at_least(1)],
+        )
+        declaration = declare(definition, reporters=[])
+        controller = Registry(worker=False)
+        for index, case_id in enumerate(("a", "c")):
+            run = SuiteRun(declaration, worker=True)
+            run.run_test(case_id)
+            run.run_test("set checks")
+            assert run.close(report_missing=False) == []
+            counted, missing = run.missing()
+            controller.receive_worker(
+                f"gw{index}", [], [("scoped", {i: f"test.py::{i}" for i in counted}, missing)]
+            )
+        if skipped:
+            controller.receive_worker("gw2", ["test.py::b"], [])
+        controller.resolve_partials()
+        if skipped:
+            assert controller.problems == []
+        else:
+            assert len(controller.problems) == 2
+            assert all('"b"' in line for line in controller.problems)
+            assert all('"a"' not in line and '"c"' not in line for line in controller.problems)
+
+    def test_all_covered_xfails_do_not_blame_an_unrelated_worker_case(self) -> None:
+        definition = EvalDefinition(
+            name="known",
+            dataset=Dataset(
+                cases=[
+                    EvalCase(id="b", input="wrong", expected="right", xfail="known"),
+                    EvalCase(id="unrelated", input="ok", expected="ok"),
+                ]
+            ),
+            task=echo,
+            scorers=[exact],
+            checks=[rate("known only", where=lambda case: case.id == "b").at_least(1)],
+        )
+        run = SuiteRun(declare(definition, reporters=[]), worker=True)
+        run.run_test("b")
+        run.run_test("set checks")
+        assert run.close() == []
+
     @pytest.mark.parametrize(
         ("error", "text"),
         [

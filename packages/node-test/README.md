@@ -59,4 +59,6 @@ The closing hook fails for reporter errors, early stops, cases running without a
 
 Definition-form look-ahead starts with the first case. CLI `--test-name-pattern` and `--test-skip-pattern` disable it, so excluded cases do not run. Programmatic `run()` forwards its name and skip patterns to child processes with the default isolation. With `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there. Otherwise cases may run ahead; results stay in dataset order, events may interleave, a thrown callback or cancellation aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`. A token budget can overshoot by about one trial per concurrent case.
 
+Filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
+
 node:test has no built-in change selection.

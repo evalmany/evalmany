@@ -18,6 +18,7 @@ export interface Recording {
   script: Record<string, Step>;
   config?: Record<string, unknown>;
   evalName?: string;
+  labels?: Record<string, string>;
   /** Per case id, the input of the case. Default: the case id. */
   inputs?: Record<string, string>;
   /** Per case id, the tags of the case. */
@@ -111,6 +112,7 @@ async function record(dir: string, recording: Recording): Promise<string> {
     },
     {
       reporters: [jsonlFile({ dir })],
+      ...(recording.labels !== undefined && { labels: recording.labels }),
       ...(config !== undefined && { config }),
       ...(stopEarly && { tokenBudget: 15 }),
     },

@@ -96,6 +96,7 @@ function checkDispatch(frame: TrialFrame): void {
 interface BodyCalls<I, O> {
   run(input: I): Promise<O>;
   score<S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score>;
+  reject(error: unknown): never;
   /** The scores that the calls recorded while the trial ran. */
   readonly scores: readonly Score[];
   /**
@@ -213,6 +214,10 @@ function bodyCalls<I, O>(
   return {
     run,
     score,
+    reject(error) {
+      if (!frame.ended) problem ??= { error };
+      throw error;
+    },
     scores,
     get problem() {
       return problem;
@@ -235,13 +240,11 @@ function bodyContext<I, O>(
 }
 
 /** The context of an opt-in runner matcher: it scores through `score`, as a direct call does. */
-function bodyMatcher<I, O>({ score }: BodyCalls<I, O>): MatcherContext {
-  const rejectMatcher = (message: string): never => {
-    throw misuse(
-      new TypeError(message),
-      callerFrames(rejectMatcher as (...args: never[]) => unknown),
+function bodyMatcher<I, O>({ score, reject }: BodyCalls<I, O>): MatcherContext {
+  const rejectMatcher = (message: string): never =>
+    reject(
+      misuse(new TypeError(message), callerFrames(rejectMatcher as (...args: never[]) => unknown)),
     );
-  };
   return {
     score: (scorer, output, expected) =>
       score(scorer as Scorer<I, unknown, unknown>, output, expected),

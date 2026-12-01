@@ -252,6 +252,22 @@ class _SuiteBase:
             checks_started=self._checks_started,
         )
 
+    async def partial_cases(self) -> tuple[list[str], list[str]]:
+        """Covered and missing ids of genuinely partial skipped checks, in dataset order."""
+        if self._run is None:
+            return [], []
+        checks = (await self._run.finish()).checks
+        covered: set[str] = set()
+        missing: set[str] = set()
+        for check in checks:
+            if check.outcome == "skip" and (check.reason or "").startswith("partial:"):
+                covered.update(check._covered_cases)
+                missing.update(check._missing_cases)
+        return (
+            [case.id for case in self._dataset if case.id in covered],
+            [case.id for case in self._dataset if case.id in missing],
+        )
+
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
         self._run = await self._start()

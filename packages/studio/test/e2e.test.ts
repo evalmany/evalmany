@@ -309,7 +309,7 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   );
   studio = await startStudio(fixture);
   const editor = await until('/workspace', 'name="config.1"');
-  expect(editor).toContain('About 1 call');
+  expect(editor).toContain('At most 1 trial attempt');
   const promptField = /<label>prompt<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   const retriesField = /<label>retries<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   if (!(promptField && retriesField)) throw new Error('Config fields not found');
@@ -319,7 +319,7 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   await post('/run', next);
   expect(await runFinished()).toContain('No comparison was asked for.');
   const saved = await saveDraft(next);
-  expect(saved).toContain('About 3 calls');
+  expect(saved).toContain('At most 3 trial attempts');
   expect(saved).toContain('value="candidate"');
   expect(saved).toContain('value="2"');
 });
@@ -378,7 +378,7 @@ it('reports both errors and keeps the draft when a refused save cannot be reload
   expect(refused).toContain('config changed since it was loaded');
   expect(refused).toContain('Could not reload saved values');
   expect(refused).toContain('load failed');
-  expect(refused).toContain('Calls: unknown; the saved policy could not be reloaded.');
+  expect(refused).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
   expect(refused).toContain('value="candidate"');
 });
 
@@ -404,7 +404,7 @@ it('reports an unknown call bound when a completed save cannot be reloaded', asy
   expect(await runFinished()).toContain('No comparison was asked for.');
   const response = await saveDraft(next);
   expect(response).toContain('Could not reload saved values');
-  expect(response).toContain('Calls: unknown; the saved policy could not be reloaded.');
+  expect(response).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
   const store = JSON.parse(await readFile(storePath, 'utf8')) as { config: { mode: string } };
   expect(store.config.mode).toBe('throw-load');
 });

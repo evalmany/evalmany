@@ -1,11 +1,22 @@
 {
   "valid": [
     {
+      "why": "run with discovered input identity independent of displayed input",
+      "action": "run",
+      "value": {
+        "runId": "one",
+        "file": "/history/one.jsonl",
+        "cases": [{ "id": "assertion", "input": null }],
+        "inputHashes": { "assertion": null }
+      }
+    },
+    {
       "why": "load with a scorer identity",
       "action": "load",
       "value": {
         "evalName": "triage",
         "config": { "prompt": "saved" },
+        "labels": { "modelRevision": "current", "studio": "true" },
         "cases": [{ "id": "a", "input": "one" }],
         "casesEditable": true,
         "policy": {
@@ -34,6 +45,24 @@
     { "why": "save", "action": "save", "value": { "saved": true } }
   ],
   "invalid": [
+    {
+      "why": "run with an invalid discovered input hash",
+      "action": "run",
+      "value": { "runId": "one", "file": "/history/one.jsonl", "inputHashes": { "a": false } }
+    },
+    {
+      "why": "load with a non-string label",
+      "action": "load",
+      "value": {
+        "evalName": "x",
+        "config": {},
+        "labels": { "revision": 1 },
+        "cases": [],
+        "casesEditable": false,
+        "policy": null,
+        "scorers": []
+      }
+    },
     {
       "why": "load missing policy",
       "action": "load",

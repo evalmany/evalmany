@@ -536,6 +536,21 @@ function formMatchers(describeEval: DescribeEval, expect: Expect, test: Ordinary
     it('negated score', async ({ run }) => {
       await (expect(await run(['right'])) as Matchers & PassMatcher).not.toPass(exact);
     });
+    it('caught negated score', async ({ run }) => {
+      let calls = 0;
+      const refused: Scorer<Script, string> = {
+        name: 'refused',
+        version: '1',
+        score: () => {
+          calls++;
+          return { value: 1, pass: true };
+        },
+      };
+      try {
+        await (expect(await run(['right'])) as Matchers & PassMatcher).not.toPass(refused);
+      } catch {}
+      expect(calls).toBe(0);
+    });
   });
   test('matcher outside trial', async () => {
     let calls = 0;

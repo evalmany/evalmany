@@ -99,6 +99,15 @@ function configObject(value: unknown, name: string): JsonObject {
 
 async function load(definition: Definition): Promise<LoadValue> {
   const config = configObject(await definition.config.load(), 'config.load result');
+  let labels: Record<string, string> | undefined;
+  try {
+    labels = resolveRunOptions(
+      definition.runOptions === undefined ? {} : definition.runOptions(config),
+      { test: definition.test !== undefined },
+    ).labels;
+  } catch {
+    // Unknown identity forbids reuse. The run action reports the options error.
+  }
   if (definition.test !== undefined) {
     const cases = definition.cases
       ? (casesFromRows(await definition.cases.load(), { source: 'cases.load' }) as (EvalCase<
@@ -110,6 +119,7 @@ async function load(definition: Definition): Promise<LoadValue> {
     return {
       evalName: '',
       config,
+      ...(labels !== undefined && { labels }),
       cases,
       casesEditable: definition.cases?.save !== undefined,
       casesFromRun: definition.cases === undefined,
@@ -125,6 +135,7 @@ async function load(definition: Definition): Promise<LoadValue> {
   return {
     evalName: evaluation.name,
     config,
+    ...(labels !== undefined && { labels }),
     cases,
     casesEditable: definition.cases?.save !== undefined,
     policy: {

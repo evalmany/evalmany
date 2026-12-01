@@ -1041,6 +1041,67 @@ def test_describe_eval_on_a_function_and_a_module_without_a_test_fail_the_collec
     )
 
 
+@pytest.mark.parametrize("inner_marked", [False, True])
+def test_nested_scopes_must_supply_cases_to_their_marked_owner(
+    pytester: pytest.Pytester, *, inner_marked: bool
+) -> None:
+    inner = '@describe_eval("inner", task=classify, reporters=[RECORD])' if inner_marked else ""
+    result = run_form(
+        pytester,
+        f"""
+        @describe_eval(
+            "outer", task=classify, reporters=[RECORD], checks=[rate("required").at_least(1)],
+        )
+        class TestOuter:
+            {inner}
+            class TestInner:
+                def test_case(self, run):
+                    assert run("charged twice") == "billing"
+        """,
+    )
+    if inner_marked:
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*TestOuter*no case owned by that scope*"])
+    else:
+        result.assert_outcomes(passed=2)
+        assert read_run(pytester).started["evalName"] == "outer"
+
+
+@pytest.mark.parametrize("empty", [False, True])
+@pytest.mark.parametrize("strict", [False, True])
+def test_native_empty_table_policy_and_explicit_skips_remain_distinct(
+    pytester: pytest.Pytester, *, empty: bool, strict: bool
+) -> None:
+    mark = (
+        '@pytest.mark.parametrize("row", [])'
+        if empty
+        else '@pytest.mark.skip(reason="intentional")'
+    )
+    parameter = ", row" if empty else ""
+    result = run_form(
+        pytester,
+        f"""
+        @describe_eval("table", task=classify, reporters=[RECORD])
+        class TestTable:
+            {mark}
+            def test_row(self, run{parameter}):
+                raise AssertionError("no task may run")
+
+        def test_ordinary():
+            pass
+        """,
+        "-o",
+        f"empty_parameter_set_mark={'fail_at_collect' if strict else 'skip'}",
+    )
+    if empty and strict:
+        assert result.ret == pytest.ExitCode.INTERRUPTED
+        result.stdout.fnmatch_lines(["*Empty parameter set*"])
+    else:
+        result.assert_outcomes(passed=1, skipped=1)
+        assert result.ret == pytest.ExitCode.OK
+    assert read_runs(pytester) == []
+
+
 def test_a_mark_that_is_set_on_a_function_by_hand_fails_the_collection_too(
     pytester: pytest.Pytester,
 ) -> None:

@@ -23,6 +23,8 @@ export type StudioRequest =
       cases: JsonObject[];
       /** All draft rows, so a test file can declare unselected cases and checks. */
       allCases?: JsonObject[];
+      /** Observed first-input identity for read-only discovered rows; null means no task input. */
+      inputHashes?: Record<string, string | null>;
       /** Replaces the definition's `trials`. */
       trials: number;
       /** The absolute folder for the run's JSON Lines file. */
@@ -39,6 +41,8 @@ export type StudioRequest =
 export interface LoadValue {
   evalName: string;
   config: JsonObject;
+  /** Resolved saved-side run labels; absent identity cannot authorize reuse. */
+  labels?: Record<string, string>;
   /** From `cases.load` when the studio file has `cases`, else the definition's own dataset. */
   cases: JsonObject[];
   /** True when the studio file has `cases.save`. */
@@ -58,6 +62,7 @@ export interface RunValue {
   file: string;
   /** Read-only cases discovered in a test file without a case source. */
   cases?: JsonObject[];
+  inputHashes?: Record<string, string | null>;
 }
 
 export type ResultValue = LoadValue | RunValue | { saved: true };
@@ -106,6 +111,7 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
     'dir',
     'tempDir',
     'casesFromRun',
+    'inputHashes',
   ]);
   const config = objectField(value, 'config');
   const cases = rowsField(value, 'cases');
@@ -119,6 +125,11 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
   }
   if (casesFromRun !== undefined && casesFromRun !== true) {
     throw new TypeError(`request.casesFromRun must be true, got ${describeValue(casesFromRun)}`);
+  }
+  if (value['inputHashes'] !== undefined && casesFromRun !== true) {
+    throw new TypeError(
+      'request.inputHashes requires casesFromRun: true; omit it for editable rows',
+    );
   }
   if (typeof tempDir !== 'string' || tempDir === '') {
     throw new TypeError(
@@ -134,11 +145,34 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
     config,
     cases,
     ...(allCases !== undefined && { allCases }),
+    ...(value['inputHashes'] !== undefined && {
+      inputHashes: inputHashesValue(value['inputHashes'], 'request.inputHashes'),
+    }),
     trials,
     dir,
     tempDir,
     ...(casesFromRun === true && { casesFromRun: true }),
   };
+}
+
+/** Validates read-only first-input identities shared by requests and results. */
+export function inputHashesValue(
+  value: unknown,
+  name = 'inputHashes',
+): Record<string, string | null> {
+  if (
+    !isPlainObject(value) ||
+    Object.entries(value).some(
+      ([id, hash]) =>
+        id.length === 0 ||
+        (hash !== null && (typeof hash !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(hash))),
+    )
+  ) {
+    throw new TypeError(
+      `${name} must map non-empty case ids to sha256 hashes or null, got ${describeValue(value)}; rediscover the test-file cases`,
+    );
+  }
+  return value as Record<string, string | null>;
 }
 
 function parseSave(value: JsonObject): Extract<StudioRequest, { action: 'save' }> {

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
   capabilities,
@@ -24,6 +25,7 @@ import {
   formatFailure,
   matches,
   parseEvent,
+  readEvents,
   runWorkspaces,
   staleCopies,
 } from '../contract.mjs';
@@ -50,6 +52,103 @@ describe('contract comparisons', () => {
       expect.stringContaining('expected'),
     ]);
     expect(compareTests([record], {})).toEqual([expect.stringContaining('unexpected test')]);
+  });
+
+  it.each([
+    ['failed', 0, null],
+    ['passed', 1, null],
+    ['passed', null, 'SIGTERM'],
+  ])('rejects a reported %s with exit %s and signal %s', async (state, code, signal) => {
+    const dir = scratch('trialkit-contract-exit-');
+    const record = { name: 'suite > case', state, errors: [], annotations: [] };
+    const harness = {
+      name: 'node-test',
+      command: () => [
+        '--input-type=module',
+        '-e',
+        `
+        import { writeFileSync } from 'node:fs';
+        writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, ${JSON.stringify(
+          JSON.stringify({
+            tests: [record],
+            errors: {},
+          }),
+        )});
+        ${signal ? `process.kill(process.pid, '${signal}')` : `process.exitCode = ${code}`};
+      `,
+      ],
+    };
+    const checked = await checkRun(dir, harness, {
+      name: 'exit probe',
+      invocations: [[]],
+      tests: { [record.name]: { state } },
+      suiteErrors: {},
+      events: {},
+    });
+    expect(checked.problems).toEqual([expect.stringContaining('runner exited')]);
+  });
+
+  it.each(['CaseCompleted', 'CheckCompleted'])(
+    'rejects duplicate %s events before completion',
+    async (type) => {
+      const dir = scratch('trialkit-contract-events-');
+      const recorded = [];
+      await runEval(
+        {
+          name: 'duplicate',
+          dataset: { cases: [{ id: 'a', input: 1 }] },
+          task: (input) => input,
+          scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+          checks: [{ name: 'check', evaluate: () => ({ value: 1, pass: true }) }],
+        },
+        {
+          reporters: [
+            {
+              onEvent(event) {
+                recorded.push(event);
+              },
+            },
+          ],
+        },
+      );
+      const terminal = recorded.find((event) => event.type === type);
+      expect(terminal).toBeDefined();
+      recorded.splice(-1, 0, terminal);
+      writeFileSync(
+        join(dir, `duplicate.${recorded[0].runId}.jsonl`),
+        `${recorded.map((event) => JSON.stringify(event)).join('\n')}\n`,
+      );
+      expect(readEvents(dir).eventProblems).toEqual([expect.stringContaining(`duplicate ${type}`)]);
+    },
+  );
+
+  it('checks each shard exit against its own reported tests rather than their union', async () => {
+    const dir = scratch('trialkit-contract-shard-');
+    const harness = {
+      name: 'node-test',
+      command: (_dir, [state]) => [
+        '--input-type=module',
+        '-e',
+        `
+        import { writeFileSync } from 'node:fs';
+        writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, ${JSON.stringify(
+          JSON.stringify({
+            tests: [{ name: `suite > ${state}`, state, errors: [], annotations: [] }],
+            errors: {},
+          }),
+        )});
+        process.exitCode = ${state === 'failed' ? 1 : 0};
+      `,
+      ],
+    };
+    const checked = await checkRun(dir, harness, {
+      name: 'shard exits',
+      invocations: [['failed'], ['passed']],
+      tests: { 'suite > failed': { state: 'failed' }, 'suite > passed': { state: 'passed' } },
+      suiteErrors: {},
+      events: {},
+    });
+    expect(checked.problems).toEqual([]);
   });
 
   it('compares suite errors and reports incomplete or missing runs', () => {

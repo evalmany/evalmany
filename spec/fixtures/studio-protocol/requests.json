@@ -1,5 +1,9 @@
 {
   "valid": [
+    {
+      "why": "select a discovered case with explicitly absent task input",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"assertion\",\"input\":null}],\"inputHashes\":{\"assertion\":null},\"casesFromRun\":true,\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
+    },
     { "why": "load", "line": "{\"protocol\":1,\"action\":\"load\"}" },
     {
       "why": "run",
@@ -31,6 +35,16 @@
     }
   ],
   "invalid": [
+    {
+      "why": "editable rows cannot override input identity",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"inputHashes\":{},\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}",
+      "message": "request.inputHashes requires casesFromRun: true; omit it for editable rows"
+    },
+    {
+      "why": "invalid discovered input hash",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"inputHashes\":{\"a\":false},\"casesFromRun\":true,\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}",
+      "message": "request.inputHashes must map non-empty case ids to sha256 hashes or null, got {\"a\":false}; rediscover the test-file cases"
+    },
     { "why": "invalid JSON", "line": "{", "message": "request must be valid JSON" },
     { "why": "not an object", "line": "null", "message": "request must be an object, got null" },
     {

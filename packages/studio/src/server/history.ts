@@ -31,6 +31,7 @@ export function createHistory(historyPath: string) {
     return findReusableSavedRun(runs, {
       evalName: draft.loaded.evalName,
       savedConfig: draft.loaded.config,
+      labels: draft.loaded.labels,
       loadedCases: draft.loadedCases,
       selection: draft.selection,
       trials: draft.trials,

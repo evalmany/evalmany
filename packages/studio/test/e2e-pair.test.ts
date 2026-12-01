@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import type * as Trialkit from 'trialkit';
 import { readHistory } from 'trialkit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -157,7 +158,7 @@ it('reruns saved config after resetting an edited expected value', async () => {
 });
 
 it('runs the same edited rows on saved then draft, compares those runs and saves the draft', async () => {
-  expect(await get('/workspace')).toContain('About 2 calls (4 with the saved config)');
+  expect(await get('/workspace')).toContain('At most 2 trial attempts (4 with the saved config)');
   const body = form('normal', 'edited');
   const result = await pair(body);
   expect(result).toContain('Compared 2 of 2 cases');
@@ -258,7 +259,7 @@ it('reuses a clean saved run, including its trials and report, for a later match
   await studio.close();
   studio = await startStudio(fixture);
   const loaded = await until('/workspace', 'name="config.1"');
-  expect(loaded).toContain('About 2 calls');
+  expect(loaded).toContain('At most 2 trial attempts');
   expect(loaded).not.toContain('4 with the saved config');
 
   const reused = await pair(form());
@@ -286,11 +287,11 @@ it('reuses a clean saved run, including its trials and report, for a later match
   subset.append('selected', '1');
   subset.set('trials', '2');
   expect(await (await post('/draft', subset)).text()).toContain(
-    'About 2 calls (4 with the saved config)',
+    'At most 2 trial attempts (4 with the saved config)',
   );
   subset.set('trials', '1');
   const estimate = await (await post('/draft', subset)).text();
-  expect(estimate).toContain('About 1 call (2 with the saved config)');
+  expect(estimate).toContain('At most 1 trial attempt (2 with the saved config)');
   const partial = await pair(subset);
   expect(partial).toContain('Saved config: ran now');
   expect(partial).toContain('Compared 1 of 2 cases');
@@ -300,6 +301,89 @@ it('reuses a clean saved run, including its trials and report, for a later match
   expect((await readStore()).calls?.at(-1)).toEqual({ prompt: 'candidate', input: 'two' });
   expect((await readStore()).calls).toHaveLength(8);
 });
+
+it('rechecks saved labels before reusing a baseline after a model revision change', async () => {
+  await pair(form());
+  await writeFile(join(folder, 'model-v2'), '');
+  const next = await pair(form());
+  expect(next).toContain('Saved config: ran now');
+  expect(next).not.toContain('Saved config: reused');
+  expect((await readStore()).calls).toHaveLength(8);
+});
+
+it('refuses to save a changed row that the completed draft run did not exercise', async () => {
+  const body = form();
+  body.set('config.0', 'saved');
+  body.set('case.1.input', 'changed but never run');
+  body.delete('selected');
+  body.append('selected', '0');
+  expect((await post('/run', body)).status).toBe(200);
+  const completed = await finish();
+  expect(completed).toContain('Run changed cases before saving: b');
+  expect((await readStore()).calls).toEqual([{ prompt: 'saved', input: 'one' }]);
+  await post('/save', body);
+  expect((await readStore()).cases[1]?.input).toBe('two');
+  body.delete('selected');
+  body.append('selected', '1');
+  await post('/run', body);
+  await finish();
+  await post('/save', body);
+  await until('/grid', 'Saved.');
+  expect((await readStore()).cases[1]?.input).toBe('changed but never run');
+});
+
+it.each([false, true])(
+  'allows subset-assessed config saves with explicit deletion=%s',
+  async (deletion) => {
+    const body = form();
+    body.delete('selected');
+    body.append('selected', '0');
+    if (deletion) {
+      body.set('remove', '1');
+      await post('/case/remove', body);
+      body.delete('remove');
+    }
+    await post('/run', body);
+    await finish();
+    await post('/save', body);
+    await until('/grid', 'Saved.');
+    const stored = await readStore();
+    expect(stored.config.prompt).toBe('candidate');
+    expect(stored.cases).toHaveLength(deletion ? 1 : 2);
+  },
+);
+
+it.each(['line\nbreak', 'line\r\nbreak'])(
+  'preserves the accepted id %j through an unrelated browser form edit and Save',
+  async (id) => {
+    await studio.close();
+    await writeStore({
+      config: { prompt: 'saved', mode: 'normal' },
+      cases: [
+        { id, input: 'one' },
+        { id: 'linebreak', input: 'two' },
+      ],
+    });
+    studio = await startStudio(fixture);
+    await studio.initialLoad;
+    const dom = new JSDOM(await get('/workspace'));
+    const editor = dom.window.document.querySelector<HTMLFormElement>('#editor');
+    if (!editor) throw new Error('Missing editor');
+    const body = new URLSearchParams();
+    new dom.window.FormData(editor).forEach((value, key) => {
+      body.append(key, String(value));
+    });
+    body.delete('version');
+    dom.window.close();
+    body.set('config.0', 'candidate');
+    expect(await (await post('/draft', body)).text()).not.toContain('class="error"');
+    await post('/run', body);
+    await finish();
+    await post('/save', body);
+    await until('/grid', 'Saved.');
+    expect((await readStore()).cases.map((row) => row.id)).toEqual([id, 'linebreak']);
+  },
+);
 
 it('runs a fresh saved side when the selection or a selected case changes', async () => {
   await pair(form());
@@ -312,7 +396,7 @@ it('runs a fresh saved side when the selection or a selected case changes', asyn
 
   const editSelected = form('normal', 'changed');
   const update = await post('/draft', editSelected);
-  expect(await update.text()).toContain('About 2 calls (4 with the saved config)');
+  expect(await update.text()).toContain('At most 2 trial attempts (4 with the saved config)');
   const fresh = await pair(editSelected);
   expect(fresh).toContain('Saved config: ran now');
   expect(fresh).toContain('Compared 2 of 2 cases');
@@ -406,8 +490,9 @@ it('resets invalid edits and removed or added rows, preserving selected ids that
   expect(reset).not.toMatch(/name="selected" value="0"[^>]*\bchecked\b/);
   expect(reset).toMatch(/name="selected" value="1"[^>]*\bchecked\b/);
   expect(reset).toContain('name="trials" min="1" step="1" value="2"');
-  expect(reset).toContain('name="case.0.id" value="a"');
-  expect(reset).toContain('name="case.1.id" value="b"');
+  const restored = JSDOM.fragment(reset);
+  expect(restored.querySelector<HTMLTextAreaElement>('[name="case.0.id"]')?.value).toBe('a');
+  expect(restored.querySelector<HTMLTextAreaElement>('[name="case.1.id"]')?.value).toBe('b');
   expect(reset).toContain('two');
 });
 
@@ -687,7 +772,7 @@ it.each([
     expect(result).toContain('Run stopped.');
     expect(result).not.toContain('Compared 2 of 2 cases');
     if (side === 'draft') {
-      expect(result).toContain('About 2 calls');
+      expect(result).toContain('At most 2 trial attempts');
       expect(result).not.toContain('4 with the saved config');
     }
     expect((await readStore()).calls).toHaveLength(count);

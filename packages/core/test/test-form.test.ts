@@ -9,6 +9,7 @@ import {
   rate,
   type Scorer,
 } from '../src/index.js';
+import { createEvalMatchers } from '../src/node/matchers.js';
 import { memoryReporter, readSpec, thrownBy } from './helpers.js';
 import {
   aborted,
@@ -504,6 +505,37 @@ describe('createTestSuite: the run', () => {
     await expect(ended.score(asyncExact, 'billing', 'billing')).rejects.toThrow(
       'score: the trial has ended',
     );
+  });
+
+  it('keeps a caught negated matcher refusal as trial misuse without calling the scorer', async () => {
+    const reporter = memoryReporter();
+    const { withinTrial, evalMatchers } = createEvalMatchers();
+    let calls = 0;
+    const scorer = {
+      name: 'unused',
+      version: '1',
+      score: () => {
+        calls++;
+        return { value: 1, pass: true };
+      },
+    };
+    const suite = suiteOf(
+      (evalIt) => {
+        evalIt('caught', async () => {
+          try {
+            await evalMatchers.toPass.call({ isNot: true }, 'output', scorer);
+          } catch {}
+        });
+      },
+      { reporters: [reporter] },
+    );
+    const report = await execute(suite, 'caught', { withinTrial });
+    expect(report.status).toBe('fail');
+    expect(calls).toBe(0);
+    expect(eventsOf(reporter.events, 'TrialCompleted')).toMatchObject([
+      { outcome: 'error', scores: [], error: { name: 'TypeError' } },
+    ]);
+    expect(eventsOf(reporter.events, 'CaseCompleted')).toMatchObject([{ outcome: 'error' }]);
   });
 
   it('bounds each trial with trialTimeoutMs, aborts ctx.signal, and lets no late run or score call anything', async () => {

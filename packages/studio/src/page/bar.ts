@@ -23,15 +23,15 @@ export function canRun(state: PageState): boolean {
   return state.selected.length > 0 || discovering(state);
 }
 
-function calls(state: PageState): Html {
+function attempts(state: PageState): Html {
   const policy = state.loaded?.policy;
   if (!state.policyCurrent) {
-    return html`Calls: unknown; the saved policy could not be reloaded.`;
+    return html`Trial attempts: unknown; the saved policy could not be reloaded.`;
   }
-  if (!policy) return html`Calls: unknown until the first run.`;
-  const one = state.selected.length * state.trials * (1 + policy.errorRetries);
+  if (!policy) return html`Trial attempts: unknown until the first run.`;
+  const one = state.selected.length * (state.trials + policy.errorRetries);
   const both = state.reusableSavedRun || one === 0 ? '' : ` (${2 * one} with the saved config)`;
-  return html`About ${one} ${one === 1 ? 'call' : 'calls'}${both}.`;
+  return html`At most ${one} trial ${one === 1 ? 'attempt' : 'attempts'}${both}. Provider calls can differ.`;
 }
 
 function summaryText(state: PageState): Html | undefined {
@@ -41,10 +41,10 @@ function summaryText(state: PageState): Html | undefined {
     ? 'The first run lists the cases'
     : `${selected.length} of ${cases.length} cases selected`;
   const advice = selected.length === 0 && !discovering(state) ? ' Select a case to run.' : '';
-  return html`${chosen}, ${trials} ${trials === 1 ? 'trial' : 'trials'} per case.${advice} ${calls(state)}`;
+  return html`${chosen}, ${trials} ${trials === 1 ? 'trial' : 'trials'} per case.${advice} ${attempts(state)}`;
 }
 
-/** The cases, the trial count and the number of calls that a run makes. */
+/** The cases, the trial count and the bound on trial attempts. */
 export function summary(state: PageState, outOfBand = false): Html {
   return html`<p id="summary"${oob(outOfBand)}>${summaryText(state)}</p>`;
 }

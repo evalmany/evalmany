@@ -147,6 +147,8 @@ describeEval(
 - Select cases by id. Edited or new cases require a row-driven test such as `it.for(cases)`; the studio cannot change hard-coded inputs. Without `cases`, the first Run without comparing runs the whole file and discovers its read-only cases.
 - The studio verifies the run's config, labels, trial count and selected input hashes, and requires exactly one completed run. Mismatches, missing cases, crashes and an unexplained runner exit are errors. Exit code 1 needs a recorded failed or errored case or check, a partial check, or a limit stop. An `xpass` passes with a warning and cannot explain exit code 1. A limit-stopped run may have unstarted selected cases; it remains partial. The event stream cannot verify that the test applied the token and error limits.
 
+Read-only discovered cases retain their observed first-input identity separately from display attachments. Assertion-only bodies can have no task input; a task can mutate its displayed input. Both rerun unchanged, while a changed first input is refused.
+
 Close app resources in teardown. Jest users can add `--forceExit` to `args`; node:test users can add `--test-force-exit` when their Node.js version supports it. After `RunCompleted`, Studio gives the runner one second to exit, then forcibly stops it and keeps the validated results. On POSIX this uses `SIGKILL`; runner `SIGTERM` handlers cannot change the cleanup exit status. The runner's own exit code still applies if an inherited pipe delays close; only Studio's cleanup termination is ignored.
 
 `studioDraft<C, I, E>(path)` cannot infer config or case types from a path. Supply the config, input and expected type arguments when you need typed values; otherwise config is `Record<string, unknown>`.
@@ -154,10 +156,16 @@ Close app resources in teardown. Jest users can add `--forceExit` to `args`; nod
 ## The page
 
 The page edits config and, when `cases.save` is supplied, cases. Initially all loaded cases are selected; the trial count comes from the saved eval's policy, or starts at 1 when the policy is unknown. Reset restores saved values while keeping the trial count and selection of remaining cases. The page shows trial results and [trajectories](#trajectories); changes made after a run are marked.
+Trials that finish by skipping show an ended attempt and its reason, not a permanently running or scored trial.
 
-The call estimate is selected cases × trials × (1 + `errorRetries`) using the saved policy; scorers and judges can make more calls. For a test file, the policy comes from its last run.
+Mounted JSON fields keep their JSON format through repeated edits, Run and Save, even when their value becomes a string or boolean.
+Case IDs keep accepted line breaks, including the original CRLF when a browser normalizes textarea endings.
+
+The trial-attempt bound is selected cases × (`trials` + `errorRetries`) using the saved policy, doubled when the saved side must run too. Early stop can reduce attempts. Provider calls can differ: a body, scorer or judge can make several calls per attempt. For a test file, the policy comes from its last run.
 
 Your changes live in server memory until Save. Save requires changes and a completed run of them without an error case or trial, with at least one case in `pass` or `fail`. A run where every selected case skips cannot be saved. It calls `config.save` and then `cases.save` only for changed values, in separate children: the writes are not one transaction. After a save or refused save, the studio reloads the stores and keeps your unsaved changes. If a reload fails, they stay and the page reports the failure.
+
+Every changed or new case row must have a counted trial of its current version in that run. The page names untested rows. Unchanged rows need not run to save config assessed on a subset; explicit deletions need no trial.
 
 Stop cancels a load, run or save. Save callbacks receive no abort signal, so use atomic writes or transactions: Stop or a deadline can kill the process during a write. Reload before saving again after a stopped or timed-out load or save. Prepare and open trial detail to see a one-use HTML report for a run.
 
@@ -165,7 +173,7 @@ Stop cancels a load, run or save. Save callbacks receive no abort signal, so use
 
 Run without comparing runs only your changes. Run and compare snapshots the selected rows, trial count, saved config and your changes, then runs both sides on those rows. Each side is an ordinary run in `eval-studio/`; a failed saved side does not stop the side with your changes.
 
-The studio reuses the latest clean saved-side run only when its eval name, config, complete trial policy, scorer names and versions, and dataset hash match, the selected rows equal the loaded rows, and all recorded input hashes match. Clean means at least one case reached `pass` or `fail`, with no interruption, error case or error trial, including retried errors. A run with extra cases is not reused; test-file datasets cannot prove full row values. Otherwise the studio runs the saved side first.
+The studio reuses the latest clean saved-side run only when its eval name, full labels, config, complete trial policy, scorer names and versions, and dataset hash match, the selected rows equal the loaded rows, and all recorded input hashes match. It resolves and rechecks the saved config's labels before reuse; missing identity disables reuse. Draft labels can differ. Clean means at least one case reached `pass` or `fail`, with no interruption, error case or error trial, including retried errors. A run with extra cases is not reused; test-file datasets cannot prove full row values. Otherwise the studio runs the saved side first.
 
 [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares exactly those two runs. Edited cases can be compared because both sides use the same rows. The page shows a gate verdict only when all cases ran on both sides, the rows equal the loaded cases, and both dataset hashes match. A subset, edited rows or unprovable row values show flips and rates without a verdict. The default flip gate covers the `regression` tag, so an ungated flip can appear with `Gate passed`. Failed gates name quality regression, errors, coverage and cost separately.
 

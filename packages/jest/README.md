@@ -56,6 +56,8 @@ Vitest uses its own `vitest` module augmentation, which differs between versions
 
 Always `await expect(output).toPass(scorer, expected?)` inside a running `describeEval` trial. It records the same score as `score`; `.not`, outside-trial and late calls are errors. Jest consumes discarded matcher promises, so use `score` for strict await checks.
 
+Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score and calls no scorer.
+
 ## Jest behavior
 
 | Feature                | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

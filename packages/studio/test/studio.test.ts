@@ -191,7 +191,8 @@ function assertRunSchemaReason(value: unknown, message: string): void {
       expect(
         error.instancePath === `/${field}` ||
           error.instancePath.startsWith(`/${field}/`) ||
-          error.params['missingProperty'] === field,
+          error.params['missingProperty'] === field ||
+          error.params['property'] === field,
       ).toBe(true);
     } else {
       expect(error.params['additionalProperty']).toBe('extra');

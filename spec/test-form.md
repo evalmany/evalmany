@@ -2,6 +2,10 @@
 
 The test form is `describeEval` in the runner adapters: each case is a test, and the set checks are one more test. These fixtures pin what a trial of a test body records, what the test of a case reports, and what `close()` raises for a suite. The hashes of a test-form case are in [Hashes](hashes.md).
 
+A marked pytest module or class must own at least one case before user deselection. A separately marked descendant owns its own cases and cannot satisfy that requirement for an outer scope.
+
+Python retains pytest's native empty-parameter-table policy: the default skips the synthetic case and records no eval if no case runs, unlike TypeScript's empty `it.for` refusal. Set `empty_parameter_set_mark=fail_at_collect` for an empty-table gate; explicit skip marks remain skips.
+
 ## Trial outcomes of the test form
 
 `fixtures/trial-outcomes.json` has `cases`. Each row is an eval with one case: `policy` (the fields of the trial policy that the harness gives to `describeEval`; default: one trial), `marks` (for example `{ "xfail": "bug 7" }`) and `trials`, the steps of the body. Trial _n_ runs entry _n_ of `trials`, and the last entry repeats. The task returns its input, except for an input `{ "throw": m }` (an error named `ScriptedError` with the message `m`), an input `{ "assertion": m }` (an assertion error with the message `m`: an error named `AssertionError` in TypeScript, an `AssertionError` in Python) and an input `{ "infrastructure": m }` (an infrastructure error with the message `m`: `infrastructureError(m)` in TypeScript, `InfrastructureError(m)` in Python). A `ScriptedError` and an assertion error are not about infrastructure, so they fail a trial (`error-classes.json`); an infrastructure error ends it in `error`. A step is one of these:
@@ -11,6 +15,8 @@ The test form is `describeEval` in the runner adapters: each case is a test, and
 - `{ "score": s }` awaits `score(scorer, output)`. The scorer is named `s.name`, has version `1`, and returns `{ value: s.value, pass: s.pass, reason: s.reason }` (`reason` only when `s` has one). Or it throws: a `ScriptedError` with the message `s.throw`, an assertion error with the message `s.assertion`, or an infrastructure error with the message `s.infrastructure`. With `"catch": true`, the body catches what `score` throws. With `"await": false`, the body does not await the call, and the scorer settles only when the signal of the trial aborts.
 
 A body that throws a quality failure ends the trial in `fail`; its message is the `assert` score's reason, including for a task error passed through `run`. A scorer that throws a quality failure records a failing score and `score` throws as for any failed score; a body that catches it can pass. An infrastructure error from a scorer ends the trial in `error` even when caught. An unawaited or unsettled `run` or `score` ends the trial in `error` with `TypeError: run() was not awaited` or `TypeError: score() was not awaited`, even if the body threw afterward. `errorRetries` retries only errors.
+
+In Vitest and Jest, an awaited `.not.toPass()` refusal is sticky misuse even when caught. It calls no scorer and records an `error` trial with no score. Python and node:test have no scoring matcher.
 
 The fixture's `expected` records trial outcomes and scores, the case verdict and counts, an input hash when present, and the case-test report or error. A `misuse` error comes from a bad call that core detected, such as an unawaited call, invalid input or scorer, changed first input, reused scorer name or invalid score. The test fails with the trial error's class, not `InfrastructureError`. Both `packages/core/test/spec-fixtures.test.ts` and `python/core/tests/test_spec_test_form.py` run this fixture.
 
@@ -50,7 +56,14 @@ Closing is the designed end of the suite, not caller cancellation: it adds no `s
 Python also skips a scheduled case or set-check test before it can open a run once the suite is closed. If a test already began initializing the run, `close()` waits for that initialization and the run's reporters, then returns the finished run's problems.
 A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling a waiter cancels the shared execution and propagates cancellation to its other waiters.
 
+pytest-xdist attributes a partial set check only to its covered cases missing from that worker, after removing pytest skips learned from all workers. A deliberate skip because every covered case is `xfail` or `xpass` is not partial; unrelated worker cases never explain it.
+
+pytest definition suites omit cases with a `skip` mark from look-ahead. A `skipif` mark or an application fixture makes the suite serial, so pytest completes setup and admits each case before its task starts.
+A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
+
 With node:test programmatic name filters and `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there.
+
+node:test filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
 
 `describeEval` calls `declare` immediately, outside the runner suite. Hooks registered in that callback apply to the whole file, once per runner test rather than per trial.
 
@@ -61,3 +74,7 @@ node:test `mock.timers` is not detected and can hold the trial deadline until it
 - `trial-counts.json`: the trial counts that the test of a case shows: `<passes>/<passes + failures> trials passed`, then `, 1 error` or `, <n> errors` when trials ended in `error`. The message of a failed or errored case adds the verdict, `, needs <k>`. Each row has `passes`, `failures`, `errors`, an optional `needs` and `text`.
 - `run-attachment.json`: a task that settles before the trial ends records `run` as `{ input, output }`, or `{ input }` if it threw. The input is snapshotted at settlement, after the task's mutations. If the task threw and its input is not JSON, record `not JSON: <reason>` and keep the task's error. An unreadable value uses `the value could not be read`. If the task returned, an invalid input is misuse. An output that is not valid event JSON becomes its `describeValue` text. A task that calls `ctx.skip` records none. `ctx.attach` reserves the name `run`.
 - `suite-identities.json`: two suite declarations in one test file (`base`, `head`) and whether their eval name and full label mappings are equal (`duplicate`). Both languages check all definition/test-form pairings. Label key order does not matter; a missing label is not a literal `-` or an empty string. Lone surrogates remain valid label strings. Separate test files may reuse an identity.
+
+## Real-runner contracts
+
+Each normal runner invocation must exit without a signal and with status 1 for a reported failed test or suite error, otherwise status 0. Shards use their own reports, not the union's verdict. Duplicate terminal case or check events are refused before summaries can overwrite them.

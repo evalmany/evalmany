@@ -40,20 +40,21 @@ function savedNote(
 function configControl(state: PageState, key: string, value: unknown, index: number): Html {
   const name = `config.${index}`;
   const note = html` aria-describedby="config-note-${index}"`;
-  if (typeof value === 'boolean') {
+  const jsonControl = state.form?.has(`${name}.json`) === true;
+  if (typeof value === 'boolean' && !jsonControl) {
     const selected = state.form ? state.form.has(name) : value;
     return html`<label><input type="checkbox" name="${name}"${note}${flag('checked', selected)}> ${key}</label>`;
   }
-  if (typeof value === 'string' && /[\r\n]/.test(value)) {
+  if (typeof value === 'string' && /[\r\n]/.test(value) && !jsonControl) {
     // HTML discards one leading newline in a textarea; add one before the actual value.
     return html`<label>${key}<textarea name="${name}" rows="4"${note}>
 ${field(state, name, value)}</textarea></label>`;
   }
-  if (typeof value === 'number' || typeof value === 'string') {
+  if ((typeof value === 'number' || typeof value === 'string') && !jsonControl) {
     const type = typeof value === 'number' ? 'number' : 'text';
     return html`<label>${key}<input type="${type}" name="${name}" value="${field(state, name, String(value))}"${typeof value === 'number' && html` step="any"`}${note}></label>`;
   }
-  return html`<label>${key}<textarea name="${name}" rows="4"${note}>${field(state, name, json(value))}</textarea></label>`;
+  return html`<input type="hidden" name="${name}.json" value="1"><label>${key}<textarea name="${name}" rows="4"${note}>${field(state, name, json(value))}</textarea></label>`;
 }
 
 function configFields(state: PageState, changes: SavedChanges | undefined): Html[] {
@@ -73,10 +74,12 @@ function valueField(
 ): Html {
   const name = `case.${index}.${part}`;
   const value = row[part];
-  const kind = typeof value === 'string' ? 'text' : 'JSON';
-  const shown = field(state, name, typeof value === 'string' ? value : json(value));
+  const text =
+    typeof value === 'string' && part !== 'tags' && state.form?.has(`${name}.json`) !== true;
+  const kind = text ? 'text' : 'JSON';
+  const shown = field(state, name, text ? value : json(value));
   // HTML discards one leading newline in a textarea; add one before the actual value.
-  return html`<label>${part} (${kind})<textarea name="${name}" rows="3" aria-label="${label}: ${part} (${kind})">
+  return html`${!text && html`<input type="hidden" name="${name}.json" value="1">`}<label>${part} (${kind})<textarea name="${name}" rows="3" aria-label="${label}: ${part} (${kind})">
 ${shown}</textarea></label>`;
 }
 
@@ -85,7 +88,8 @@ function caseEditor(state: PageState, row: JsonObject, index: number, label: str
   const { input, expected } = row;
   const blank = input === null && expected === undefined;
   return html`<details${flag('open', blank)}><summary aria-label="Edit ${label}">Edit</summary>
-    <label>id<input name="${idName}" value="${field(state, idName, rowId(row))}" aria-label="${label}: id"></label>
+    <label>id<textarea name="${idName}" rows="1" aria-label="${label}: id">
+${field(state, idName, rowId(row))}</textarea></label>
     ${['input', 'expected', 'tags'].map((part) => valueField(state, row, index, part, label))}
     <button type="button" name="remove" value="${index}" aria-label="Remove ${label}" hx-post="/case/remove" hx-include="#editor" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#editor:queue last"${flag('disabled', state.cases.length <= 1)}>Remove</button>
   </details>`;
@@ -126,11 +130,9 @@ function caseRow(
   row: JsonObject,
   index: number,
   changes: SavedChanges | undefined,
+  selected: boolean,
 ): Html {
   const label = caseLabel(row, index);
-  const selected = state.form
-    ? state.form.getAll('selected').includes(String(index))
-    : state.selected.includes(index);
   const details =
     state.loaded?.casesEditable === true
       ? caseEditor(state, row, index, label)
@@ -151,9 +153,14 @@ export function caseList(
   outOfBand = false,
 ): Html {
   const none = html`<li class="muted">${discovering(state) ? 'The cases appear after the first run.' : 'No cases.'}</li>`;
+  const selected = new Set<string | number>(
+    state.form ? state.form.getAll('selected') : state.selected,
+  );
   return html`<ul id="case-list" class="cases"${oob(outOfBand)}>${
     state.cases.length > 0
-      ? state.cases.map((row, index) => caseRow(state, row, index, changes))
+      ? state.cases.map((row, index) =>
+          caseRow(state, row, index, changes, selected.has(state.form ? String(index) : index)),
+        )
       : none
   }</ul>`;
 }

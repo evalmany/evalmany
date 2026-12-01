@@ -43,6 +43,7 @@ interface ReusableSavedOptions extends FindBaseOptions {
   trials: number;
   policy: LoadValue['policy'];
   scorers: LoadValue['scorers'];
+  labels: LoadValue['labels'];
 }
 
 /**
@@ -51,9 +52,10 @@ interface ReusableSavedOptions extends FindBaseOptions {
  */
 export function findReusableSavedRun(
   runs: readonly HistoryRun[],
-  { loadedCases, selection, trials, policy, scorers, ...options }: ReusableSavedOptions,
+  { loadedCases, selection, trials, policy, scorers, labels, ...options }: ReusableSavedOptions,
 ): HistoryRun | undefined {
-  if (selection.length === 0 || loadedCases.length === 0 || policy === null) return undefined;
+  if (selection.length === 0 || loadedCases.length === 0 || policy === null || labels === undefined)
+    return undefined;
   const loaded = new Map(normalizeCases(loadedCases).map((row) => [row['id'], canonicalJson(row)]));
   const selected = normalizeCases(selection);
   for (const row of selected) {
@@ -62,6 +64,7 @@ export function findReusableSavedRun(
   }
   const hashes = new Map(selected.map((row) => [row['id'], inputHash(row['input'])]));
   const hash = selectedDatasetHash(selected);
+  const expectedLabels = canonicalJson(labels);
   const expectedPolicy = canonicalJson({ ...policy, trials });
   const matching = runs.filter(
     (run) =>
@@ -71,6 +74,7 @@ export function findReusableSavedRun(
         (item) => item.inputHash !== undefined && hashes.get(item.caseId) === item.inputHash,
       ) &&
       run.dataset.hash === hash &&
+      canonicalJson(run.labels) === expectedLabels &&
       canonicalJson(run.policy) === expectedPolicy &&
       run.scorers.length === scorers.length &&
       scorers.every(({ name, version }) =>

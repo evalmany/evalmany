@@ -66,6 +66,8 @@ export interface PageState {
   /** True when Run and compare can reuse a run of the saved config for the selection, so that it runs only your changes. */
   reusableSavedRun: boolean;
   canSave: boolean;
+  /** Changed or new row versions not exercised by the completed draft run. */
+  unrunCases?: string[];
   /** True when you changed the config or the cases after the run or the pair that Trials shows. */
   runStale: boolean;
 }

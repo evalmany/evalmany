@@ -129,7 +129,7 @@ it.each(['stop', 'deadline'] as const)(
       () => get('/workspace'),
       (value) => !value.includes('hx-trigger="every 1s"'),
     );
-    expect(reloaded).toContain('About 1 call');
+    expect(reloaded).toContain('At most 1 trial attempt');
     expect(reloaded).toContain('value="candidate"');
     await post('/save', draft);
     await poll(store, (value) => {
@@ -156,14 +156,14 @@ it('can stop the reload after a save and retry without losing the draft', async 
   const failed = await until('/workspace', 'Save stopped.');
   expect(failed).toContain('Retry load');
   expect(failed).toContain('value="candidate"');
-  expect(failed).toContain('Calls: unknown; the saved policy could not be reloaded.');
+  expect(failed).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
   await post('/load');
   const reloaded = await poll(
     () => get('/workspace'),
     (value) => !value.includes('hx-trigger="every 1s"'),
   );
   expect(reloaded).toContain('value="candidate"');
-  expect(reloaded).toContain('About 1 call');
+  expect(reloaded).toContain('At most 1 trial attempt');
 });
 
 it.each(['import', 'options'] as const)(

@@ -491,6 +491,18 @@ const matcherTests = {
       },
     ],
   },
+  'form matchers > caught negated score': {
+    state: 'failed',
+    annotations: counts('0/0 trials passed, 1 error'),
+    errors: [
+      {
+        name: 'TypeError',
+        message:
+          '0/0 trials passed, 1 error, needs 1; TypeError: expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+        at: 'definitions.ts',
+      },
+    ],
+  },
   'form matchers > passing score': { state: 'passed', annotations: counts('1/1 trials passed') },
   'form matchers > expected value': { state: 'passed', annotations: counts('1/1 trials passed') },
   'form matchers > failing score': {
@@ -535,6 +547,7 @@ export const matcherTables = {
         'expected value': 'pass',
         infrastructure: 'error',
         'negated score': 'error',
+        'caught negated score': 'error',
       }),
       checks: {},
     },

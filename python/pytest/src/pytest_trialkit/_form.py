@@ -268,6 +268,19 @@ def bind_cases(items: list[pytest.Item]) -> None:
         case = item.stash.get(CASE, None)
         if case is not None and isinstance(item, pytest.Function):
             groups.setdefault(case.owner, []).append(item)
+    scopes = dict.fromkeys(
+        node
+        for item in items
+        for node in item.listchain()
+        if type(node) in (pytest.Module, pytest.Class)
+        and any(mark.name == EVAL_MARK for mark in node.own_markers)
+    )
+    for scope in scopes:
+        if scope not in groups:
+            raise pytest.UsageError(
+                f"describe_eval marks {scope.nodeid}, and it has no case owned by that scope. "
+                "Add a test outside separately marked descendants, or remove the outer mark"
+            )
     # The `set checks` test goes after the last case of its eval.
     after: dict[int, pytest.Item] = {}
     for owner, members in groups.items():

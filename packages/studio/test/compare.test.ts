@@ -116,6 +116,7 @@ describe('findBase', () => {
           trials: 1,
           policy: retried.policy,
           scorers: [{ name: 'exact', version: '1' }],
+          labels: {},
         }),
       ).toBeUndefined();
     });
@@ -150,6 +151,7 @@ describe('findReusableSavedRun', () => {
     trials: 1,
     policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
     scorers: [{ name: 'exact', version: '1' }],
+    labels: {},
   };
 
   it('never reuses a run whose recorded case fields or policy differ from the saved selection', async () => {
@@ -163,6 +165,7 @@ describe('findReusableSavedRun', () => {
         trials: 1,
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         scorers: [{ name: 'exact', version: '1' }],
+        labels: {},
       };
       const clean = await record({
         time: '2026-11-01T10:00:00Z',
@@ -197,6 +200,27 @@ describe('findReusableSavedRun', () => {
         policy: { ...clean.policy, earlyStop: !clean.policy.earlyStop },
       };
       expect(findReusableSavedRun([differentPolicy], request)).toBeUndefined();
+    });
+  });
+
+  it('reuses only the saved model revision, independent of label key order', async () => {
+    await withRecorder(async (record) => {
+      const current = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: ALL_PASS,
+        config: SAVED,
+        labels: { modelRevision: 'current', studio: 'true' },
+      });
+      const old = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: ALL_PASS,
+        config: SAVED,
+        labels: { modelRevision: 'old', studio: 'true' },
+      });
+      const expected = { ...reusable, labels: { studio: 'true', modelRevision: 'current' } };
+      expect(findReusableSavedRun([old], expected)).toBeUndefined();
+      expect(findReusableSavedRun([old, current], expected)?.runId).toBe(current.runId);
+      expect(findReusableSavedRun([current], { ...expected, labels: undefined })).toBeUndefined();
     });
   });
 

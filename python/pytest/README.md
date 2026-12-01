@@ -59,6 +59,8 @@ test_capital_cities.py::set checks PASSED
 
 `describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
 
+Each marked scope must own a case before user deselection; cases in a separately marked nested class do not count for its outer scope.
+
 pytest counts cases before the plugin adds `set checks`. In the example, the header says `collected 2 items` and the summary says `3 passed`. See [Differences from TypeScript](#differences-from-typescript) for runner differences.
 
 Run `uvx trialkit report eval-results --format markdown` without Node.js ([Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md)). HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
@@ -120,7 +122,8 @@ test_capital_cities = eval_suite(definition)
 
 `eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function. Each keyword accepts `None` for its default and means what it means above. `name` is the suite name in adapter messages (default: the eval name). `concurrency` is the number of concurrent cases, an integer ≥ 1 or `math.inf`.
 
-pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, cases start ahead of their tests, so they cannot use the setup of their own test. Results stay in dataset order, and concurrent token use can overshoot the budget.
+pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, eligible cases start ahead of their tests, excluding `skip` marks. A `skipif` mark or an application fixture makes the suite serial, so setup admits each case before its task starts. Results stay in dataset order, and concurrent token use can overshoot the budget.
+A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
 
 ## Record and replay
 
@@ -201,6 +204,8 @@ Each eval has its own asyncio loop, closed at the end of the session. For `eval_
 
 Each worker has its own run and file. Use `--dist loadfile` so that a module's eval and its set checks stay together and `concurrency` can look ahead. With another distribution, each worker runs its cases one at a time, because it cannot know which cases xdist gave to others. `--dist loadscope` keeps a module or class eval together; only `loadfile` also lets `concurrency` look ahead. A split eval with partial set checks fails the session. The controller reports the closing errors of its workers.
 
+Worker-split diagnostics consider only cases covered by a genuinely partial check, then remove pytest skips reported by any worker. A deliberate `xfail`/`xpass`-only check does not blame unrelated missing cases.
+
 ## pytest-timeout
 
 The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a case in the middle of a trial; `trial_timeout_ms` still applies. A `timeout` mark that you set stays in force, and it can end the process before the run closes, especially with the thread method on Windows.
@@ -215,3 +220,4 @@ The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/
 - A `def` test works: `eval_run` and `eval_score` block its worker thread.
 - In an `async def` test, `eval_run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `eval_score` starts at the call in both.
 - There is no `toPass` matcher. [Record and replay](#record-and-replay) uses `trialkit-replay`.
+- Empty native parameter tables follow pytest's default skip policy, unlike empty TypeScript `it.for` tables; set `empty_parameter_set_mark=fail_at_collect` in pytest config to fail collection for missing data without changing explicit skip marks.

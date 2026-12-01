@@ -1,5 +1,6 @@
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import type { JsonObject, LoadValue, RunValue } from './protocol.js';
+import { inputHashesValue } from './protocol.js';
 
 function invalid(action: string): never {
   throw new TypeError(`invalid child ${action} result`);
@@ -53,6 +54,7 @@ export function loadValue(value: unknown): LoadValue {
       hasOnly(value, [
         'evalName',
         'config',
+        'labels',
         'cases',
         'casesEditable',
         'casesFromRun',
@@ -62,10 +64,13 @@ export function loadValue(value: unknown): LoadValue {
     )
   )
     return invalid('load');
-  const { evalName, config, casesEditable, casesFromRun, scorers } = value;
+  const { evalName, config, labels, casesEditable, casesFromRun, scorers } = value;
   if (
     typeof evalName !== 'string' ||
     !isPlainObject(config) ||
+    (labels !== undefined &&
+      (!isPlainObject(labels) ||
+        Object.values(labels).some((label) => typeof label !== 'string'))) ||
     typeof casesEditable !== 'boolean' ||
     (casesFromRun !== undefined && typeof casesFromRun !== 'boolean') ||
     !Array.isArray(scorers)
@@ -91,6 +96,7 @@ export function loadValue(value: unknown): LoadValue {
   return {
     evalName,
     config,
+    ...(labels !== undefined && { labels: labels as Record<string, string> }),
     cases,
     casesEditable,
     ...(casesFromRun !== undefined && { casesFromRun }),
@@ -101,12 +107,22 @@ export function loadValue(value: unknown): LoadValue {
 
 /** Checks a run result before using its file or run id. */
 export function runValue(value: unknown): RunValue {
-  if (!(isPlainObject(value) && hasOnly(value, ['runId', 'file', 'cases']))) return invalid('run');
-  const { runId, file, cases } = value;
+  if (!(isPlainObject(value) && hasOnly(value, ['runId', 'file', 'cases', 'inputHashes'])))
+    return invalid('run');
+  const { runId, file, cases, inputHashes } = value;
   if (typeof runId !== 'string' || runId === '' || typeof file !== 'string' || file === '') {
     return invalid('run');
   }
-  return { runId, file, ...(cases !== undefined && { cases: rows(cases, 'run') }) };
+  try {
+    return {
+      runId,
+      file,
+      ...(cases !== undefined && { cases: rows(cases, 'run') }),
+      ...(inputHashes !== undefined && { inputHashes: inputHashesValue(inputHashes) }),
+    };
+  } catch {
+    return invalid('run');
+  }
 }
 
 /** A save has exactly one successful result. */

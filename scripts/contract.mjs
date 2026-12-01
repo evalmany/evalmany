@@ -388,7 +388,6 @@ function parallelFilesRun(harness) {
       : selected,
     suiteErrors: {},
     events: Object.fromEntries(names.map((name) => [name, events[name]])),
-    expectSuccess: true,
     resultProblems: ({ printed }) => {
       const prefix = 'trialkit-contract: parallel worker ';
       const proofs = printed.filter((line) => line.startsWith(prefix));
@@ -445,7 +444,6 @@ function skipFilterRun(harness) {
         checks: { 'dataset order': 'skip: partial: 2 of 3 cases ran' },
       },
     },
-    expectSuccess: true,
   };
 }
 
@@ -543,11 +541,17 @@ async function check(dir, harness, run) {
     ...compareSuiteErrors(errors, run.suiteErrors, can),
     ...compareTests(records, run.tests, can.testOptions && harness.testOptions),
     ...compareEvents(mergeLists(results.map((result) => result.events)), run.events),
-    ...results.flatMap((result) =>
-      run.expectSuccess && (result.exitCode !== 0 || result.signal !== null)
-        ? [`runner exited with ${result.signal ?? `status ${result.exitCode}`}\n${result.output}`]
-        : [],
-    ),
+    ...results.flatMap((result) => {
+      const failed =
+        result.records.some((record) => record.state === 'failed') ||
+        Object.values(result.errors).some((messages) => messages.length > 0);
+      const expected = failed ? 1 : 0;
+      return result.exitCode === expected && result.signal === null
+        ? []
+        : [
+            `runner exited with ${result.signal ?? `status ${result.exitCode}`}; expected status ${expected} without a signal\n${result.output}`,
+          ];
+    }),
   ];
   return { problems, sizes: results.map((result) => result.records.length) };
 }
@@ -921,11 +925,24 @@ function collectEvents(eventsDir, results) {
   };
 }
 
+function duplicateTerminals(runEvents, file) {
+  const ended = new Set();
+  const problems = [];
+  for (const event of runEvents) {
+    if (event.type !== 'CaseCompleted' && event.type !== 'CheckCompleted') continue;
+    const id = event.type === 'CaseCompleted' ? event.caseId : event.name;
+    const key = `${event.type}:${id}`;
+    if (ended.has(key)) problems.push(`${file}: duplicate ${event.type} for ${json(id)}`);
+    ended.add(key);
+  }
+  return problems;
+}
 /**
  * The trialkit runs in a directory of jsonlFile (one JSON Lines file per run), by eval name, and
  * the problems with the files: a line that is not JSON or does not match the schema, a file that
  * does not start with RunStarted, or a file that does not have the name of its run.
  */
+
 function readEvents(dir) {
   const runsByEval = {};
   const problems = [];
@@ -941,6 +958,7 @@ function readEvents(dir) {
     // `.` and `-` in the eval name as one `-`.
     const name = `${evalName.replace(/[^\p{L}\p{N}_.-]+/gu, '-')}.${runId}.jsonl`;
     if (file !== name) problems.push(`${file}: the file of the run must be named ${name}`);
+    problems.push(...duplicateTerminals(runEvents, file));
     runsByEval[evalName] = [...(runsByEval[evalName] ?? []), summarizeRun(runEvents)];
   }
   return { events: runsByEval, eventProblems: problems };
@@ -1063,5 +1081,6 @@ export {
   launch,
   matches,
   parseEvent,
+  readEvents,
   staleCopies,
 };

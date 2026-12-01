@@ -82,46 +82,54 @@ describe('the action bar', () => {
     it('counts one run, and the saved config too when no run of it can be reused', () => {
       const text = summary(pageState()).text;
       expect(text).toContain('2 of 2 cases selected, 2 trials per case.');
-      expect(text).toContain('About 8 calls (16 with the saved config).');
+      expect(text).toContain('At most 6 trial attempts (12 with the saved config).');
     });
 
     it('counts only one run when a run of the saved config can be reused', () => {
       const text = summary(pageState({ reusableSavedRun: true })).text;
-      expect(text).toContain('About 8 calls.');
+      expect(text).toContain('At most 6 trial attempts.');
       expect(text).not.toContain('with the saved config');
     });
 
     it('follows the selection and the trial count', () => {
       const text = summary(pageState({ selected: [1], trials: 1 })).text;
       expect(text).toContain('1 of 2 cases selected, 1 trial per case.');
-      expect(text).toContain('About 2 calls (4 with the saved config).');
+      expect(text).toContain('At most 2 trial attempts (4 with the saved config).');
     });
 
-    it('says call for one call, and counts a second run for it', () => {
+    it('uses singular for one attempt, and counts a second run for it', () => {
       const state = pageState({ selected: [0], trials: 1 });
       const policy = { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 };
       const loaded = { ...present(state.loaded, 'loaded'), policy };
       expect(summary({ ...state, loaded }).text).toContain(
-        'About 1 call (2 with the saved config).',
+        'At most 1 trial attempt (2 with the saved config).',
       );
     });
 
-    it('does not double zero calls', () => {
+    it('adds one error allowance per case, not per counted trial', () => {
+      const text = summary(pageState({ selected: [0], trials: 2 })).text;
+      expect(text).toContain('At most 3 trial attempts (6 with the saved config).');
+      expect(text).toContain('Provider calls can differ.');
+    });
+
+    it('does not double zero attempts', () => {
       const text = summary(pageState({ selected: [] })).text;
-      expect(text).toContain('About 0 calls.');
+      expect(text).toContain('At most 0 trial attempts.');
       expect(text).not.toContain('with the saved config');
     });
 
     it('says unknown when the saved policy could not be reloaded', () => {
       for (const reusableSavedRun of [false, true]) {
         const text = summary(pageState({ policyCurrent: false, reusableSavedRun })).text;
-        expect(text).toContain('Calls: unknown; the saved policy could not be reloaded.');
-        expect(text).not.toContain('About');
+        expect(text).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
+        expect(text).not.toContain('At most');
       }
     });
 
     it('says unknown until the first run of a test file, which has no policy before it', () => {
-      expect(summary(discoveryState()).text).toContain('Calls: unknown until the first run.');
+      expect(summary(discoveryState()).text).toContain(
+        'Trial attempts: unknown until the first run.',
+      );
     });
 
     it('is empty before the studio loads', () => {

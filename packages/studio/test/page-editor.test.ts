@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { pageChanges } from '../src/page/changes-view.js';
 import { editor as renderEditor, caseList as renderList } from '../src/page/editor.js';
 import { type PageState, page } from '../src/page/page.js';
@@ -75,6 +75,33 @@ describe('the case rows', () => {
     expect(rows(text)[1]?.querySelector<HTMLInputElement>('input[name="selected"]')?.checked).toBe(
       true,
     );
+  });
+
+  it('reads a sparse invalid-form selection once per render', () => {
+    const form = new URLSearchParams([
+      ['selected', '1'],
+      ['selected', '3'],
+    ]);
+    const getAll = vi.spyOn(form, 'getAll');
+    const state = withCases(
+      Array.from({ length: 5 }, (_, index) => row(String(index))),
+      { form },
+    );
+    const document = fragment(renderList(state, undefined).text);
+    expect(
+      [...document.querySelectorAll<HTMLInputElement>('input[name="selected"]:checked')].map(
+        (input) => input.value,
+      ),
+    ).toEqual(['1', '3']);
+    expect(getAll).toHaveBeenCalledExactlyOnceWith('selected');
+  });
+
+  it('does not scan the accepted selection once for every row', () => {
+    const state = withCases(Array.from({ length: 5 }, (_, index) => row(String(index))));
+    const includes = vi.spyOn(state.selected, 'includes');
+    const document = fragment(renderList(state, undefined).text);
+    expect(document.querySelectorAll('input[name="selected"]:checked')).toHaveLength(5);
+    expect(includes).not.toHaveBeenCalled();
   });
 
   it('open the editor of a blank case, which an Add case click made', () => {

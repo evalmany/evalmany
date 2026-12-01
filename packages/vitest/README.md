@@ -130,6 +130,8 @@ Jest uses its own `expect` module augmentation; see the [Jest matcher declaratio
 
 `await expect(output).toPass(scorer, expected?)` records the same score as `score`. It is valid only inside an active `describeEval` trial; `.not`, outside-trial calls, and calls after the trial ends are errors. Always await it: Vitest consumes discarded matcher promises, so use `score` for strict await checks.
 
+Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score and calls no scorer.
+
 ### How a trial ends
 
 A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error or your own `infrastructureError(message)`), which ends the trial in `error`; the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules have the details. A body can catch a task error, for example to assert a refusal. Rethrow infrastructure errors: a body that swallows one owns the verdict and can pass. A scorer's infrastructure error and misuse end the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
