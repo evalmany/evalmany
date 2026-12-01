@@ -93,6 +93,8 @@ class Transport:
                     error.close()
                 await asyncio.sleep(delay)
                 attempt += 1
+            except http.client.HTTPException as error:
+                raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
 
     def _post(self, body: Mapping[str, Any], cancelled: threading.Event, deadline: float) -> Any:
         outgoing = escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8")
@@ -239,7 +241,7 @@ def _retry_after(milliseconds: str | None, seconds: str | None) -> float | None:
     if milliseconds is not None:
         with contextlib.suppress(ValueError):
             value = float(milliseconds) / 1000
-            if math.isfinite(value):
+            if math.isfinite(value) and value > 0:
                 return value
     if seconds is None:
         return None

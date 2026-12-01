@@ -15,7 +15,7 @@ import {
   NoOutputGeneratedError,
   Output,
 } from 'ai';
-import { tokenCount, tokenUsage } from './model-reply.js';
+import { TextResponseError, tokenCount, tokenUsage } from './model-reply.js';
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.
@@ -182,16 +182,20 @@ function toReply(
   { text, modelId, usage, finishReason, rawFinishReason }: Generated,
   requestedModel: string,
 ): ModelReply {
-  if (finishReason !== 'stop') {
-    throw infrastructureError(
-      `${id}: finish reason ${describeValue(finishReason)}${rawFinishReason ? `: ${rawFinishReason}` : ''}`,
-    );
-  }
-  if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
-  const reply: ModelReply = { text, model: modelId ?? requestedModel };
   const tokens = toUsage(usage);
-  if (tokens) reply.usage = tokens;
-  return reply;
+  try {
+    if (finishReason !== 'stop') {
+      throw infrastructureError(
+        `${id}: finish reason ${describeValue(finishReason)}${rawFinishReason ? `: ${rawFinishReason}` : ''}`,
+      );
+    }
+    if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
+    const reply: ModelReply = { text, model: modelId ?? requestedModel };
+    if (tokens) reply.usage = tokens;
+    return reply;
+  } catch (cause) {
+    throw new TextResponseError(cause, tokens);
+  }
 }
 
 function toUsage(usage: Generated['usage']): TokenUsage | undefined {

@@ -11,6 +11,24 @@
       "calls": 2
     },
     {
+      "id": "zero-milliseconds-falls-back",
+      "steps": [
+        { "status": 429, "headers": { "retry-after-ms": "0", "Retry-After": "3" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [3000],
+      "calls": 2
+    },
+    {
+      "id": "negative-milliseconds-falls-back",
+      "steps": [
+        { "status": 429, "headers": { "retry-after-ms": "-1", "Retry-After": "3" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [3000],
+      "calls": 2
+    },
+    {
       "id": "408-recovers",
       "steps": [{ "status": 408, "headers": { "retry-after-ms": "1" } }, { "status": 200 }],
       "delaysMs": [1],

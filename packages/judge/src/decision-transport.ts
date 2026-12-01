@@ -104,7 +104,8 @@ function retryDelay(headers: Headers | undefined, attempt: number): number {
   let seconds: number | undefined;
   const milliseconds = headers?.get('retry-after-ms')?.trim();
   const parsedMilliseconds = milliseconds ? Number(milliseconds) : NaN;
-  if (Number.isFinite(parsedMilliseconds)) seconds = parsedMilliseconds / 1000;
+  if (Number.isFinite(parsedMilliseconds) && parsedMilliseconds > 0)
+    seconds = parsedMilliseconds / 1000;
   else {
     const after = headers?.get('retry-after');
     if (after != null) {

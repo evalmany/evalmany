@@ -2,8 +2,19 @@
 // the models, because a case that a model gets wrong is a result of the comparison. It checks that
 // the replay gives every case a verdict, and that it gives the outcomes of the latest recorded run.
 // A cassette that no longer fits the prompt, the tickets, the questions or the checks fails here.
-import { runEval, type TrialCompleted, type TrialkitEvent } from '@trialkit/core';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import {
+  defineEval,
+  infrastructureError,
+  runEval,
+  type TrialCompleted,
+  type TrialkitEvent,
+} from '@trialkit/core';
 import { readRuns } from '@trialkit/core/node';
+import { replayFetch } from '@trialkit/replay';
+import { exact } from '@trialkit/scorers';
 import OpenAI from 'openai';
 import { expect, it } from 'vitest';
 import {
@@ -169,4 +180,20 @@ it('passes an event without an error on as it is, and closes the reporter that i
   await reporter.close?.();
   expect(written).toStrictEqual([started, passed]);
   expect(closed).toBe(1);
+});
+
+it('executes the guide expected-only replay case edit without rerecording', async () => {
+  const guide = readFileSync(new URL('../../docs/guide.md', import.meta.url), 'utf8');
+  const section = guide.split('## Record and replay model replies')[1] ?? '';
+  const code = /```ts\n(\/\/ Expected-only case edits[\s\S]*?)```/.exec(section)?.[1];
+  if (code === undefined) throw new Error('missing expected-only replay example');
+  const source = stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, ''));
+  await runInNewContext(`(async () => { ${source} })()`, {
+    defineEval,
+    runEval,
+    infrastructureError,
+    replayFetch,
+    exact,
+    expect,
+  });
 });

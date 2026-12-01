@@ -237,6 +237,11 @@ export type ReadConversation =
 export function readConversation(value: unknown): ReadConversation {
   try {
     const turns = validConversation(value);
+    try {
+      canonicalJson(value);
+    } catch (error) {
+      invalid(errorMessage(error).replace(/^canonicalJson: /, ''));
+    }
     return { turns, text: conversationText(turns) };
   } catch (error) {
     if (error instanceof ConversationProblem) return { reason: error.message };

@@ -1,0 +1,31 @@
+[
+  {
+    "api": "chat",
+    "body": {
+      "model": "snapshot",
+      "choices": [{ "message": { "content": null, "refusal": "no" }, "finish_reason": "stop" }],
+      "usage": { "prompt_tokens": 17, "completion_tokens": 3, "cost": 0.4 }
+    },
+    "usage": { "inputTokens": 17, "outputTokens": 3, "cost": 0.4 }
+  },
+  {
+    "api": "responses",
+    "body": {
+      "model": "snapshot",
+      "status": "completed",
+      "output": [{ "type": "message", "content": [{ "type": "refusal", "refusal": "no" }] }],
+      "usage": { "input_tokens": 17, "output_tokens": 3 }
+    },
+    "usage": { "inputTokens": 17, "outputTokens": 3 }
+  },
+  {
+    "api": "anthropic",
+    "body": {
+      "model": "snapshot",
+      "stop_reason": "refusal",
+      "content": [],
+      "usage": { "input_tokens": 17, "output_tokens": 3 }
+    },
+    "usage": { "inputTokens": 17, "outputTokens": 3 }
+  }
+]

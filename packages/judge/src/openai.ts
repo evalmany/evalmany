@@ -8,7 +8,7 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
-import { addJson, tokenUsage } from './model-reply.js';
+import { addJson, TextResponseError, tokenUsage } from './model-reply.js';
 
 export type { DecisionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
@@ -291,20 +291,24 @@ function responsesText(id: string, response: ResponsesReply): string {
 }
 
 function responsesReply(id: string, response: ResponsesReply, wantsJson: boolean): ModelReply {
-  if (response?.status !== 'completed') {
-    const reason =
-      response?.error?.message || response?.error?.code || response?.incomplete_details?.reason;
-    throw infrastructureError(
-      `${id}: response status ${describeValue(response?.status)}${reason ? `: ${reason}` : ''}`,
-    );
+  const usage = responsesUsage(response?.usage);
+  try {
+    if (response?.status !== 'completed') {
+      const reason =
+        response?.error?.message || response?.error?.code || response?.incomplete_details?.reason;
+      throw infrastructureError(
+        `${id}: response status ${describeValue(response?.status)}${reason ? `: ${reason}` : ''}`,
+      );
+    }
+    if (typeof response.model !== 'string' || response.model === '') {
+      throw infrastructureError(`${id}: the reply has no model`);
+    }
+    const reply = addJson({ text: responsesText(id, response), model: response.model }, wantsJson);
+    if (usage) reply.usage = usage;
+    return reply;
+  } catch (cause) {
+    throw new TextResponseError(cause, usage);
   }
-  if (typeof response.model !== 'string' || response.model === '') {
-    throw infrastructureError(`${id}: the reply has no model`);
-  }
-  const reply = addJson({ text: responsesText(id, response), model: response.model }, wantsJson);
-  const usage = responsesUsage(response.usage);
-  if (usage) reply.usage = usage;
-  return reply;
 }
 
 function responsesUsage(usage: ResponsesReply['usage']): TokenUsage | undefined {
@@ -317,20 +321,23 @@ function responsesUsage(usage: ResponsesReply['usage']): TokenUsage | undefined 
 }
 
 function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): ModelReply {
-  // The SDK returns a body that is not JSON (a proxy's error page) as a string, so the shape is not
-  // guaranteed, whatever the types say. Such a reply is no answer of the model: it is about
-  // infrastructure, so a trial that ends with it is in `error`, not in `fail`.
-  const choice = Array.isArray(completion?.choices) ? completion.choices[0] : undefined;
-  if (!choice) throw infrastructureError(`${id}: the reply has no choices`);
-  if (!isPlainObject(choice.message)) throw infrastructureError(`${id}: the reply has no message`);
-  if (typeof completion.model !== 'string' || completion.model === '') {
-    throw infrastructureError(`${id}: the reply has no model`);
+  const usage = toUsage(completion?.usage);
+  try {
+    // SDKs can return a proxy's non-JSON body, whatever their declared response type says.
+    const choice = Array.isArray(completion?.choices) ? completion.choices[0] : undefined;
+    if (!choice) throw infrastructureError(`${id}: the reply has no choices`);
+    if (!isPlainObject(choice.message))
+      throw infrastructureError(`${id}: the reply has no message`);
+    if (typeof completion.model !== 'string' || completion.model === '') {
+      throw infrastructureError(`${id}: the reply has no model`);
+    }
+    const text = replyText(id, choice.message, choice.finish_reason);
+    const reply = addJson({ text, model: completion.model }, wantsJson);
+    if (usage) reply.usage = usage;
+    return reply;
+  } catch (cause) {
+    throw new TextResponseError(cause, usage);
   }
-  const text = replyText(id, choice.message, choice.finish_reason);
-  const reply = addJson({ text, model: completion.model }, wantsJson);
-  const usage = toUsage(completion.usage);
-  if (usage) reply.usage = usage;
-  return reply;
 }
 
 function replyText(id: string, message: Record<string, unknown>, finishReason: unknown): string {

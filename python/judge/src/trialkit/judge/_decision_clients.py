@@ -101,13 +101,13 @@ def _probabilities(provider: Provider, id: str, raw: Any, q: DecisionQuestion) -
 
 
 def _read_answer(
-    provider: Provider, id: str, request: DecisionRequest, name: Any, answer: Any
+    provider: Provider, id: str, questions: dict[str, DecisionQuestion], name: Any, answer: Any
 ) -> DecisionAnswer:
     if not isinstance(name, str) or not isinstance(answer, dict):
         raise InfrastructureError(f"{id}: invalid decision answer")
     if answer.get("type") == "refusal":
         raise InfrastructureError(f"{id}: decision refused: {name}")
-    q = next((item for item in request.questions if item["name"] == name), None)
+    q = questions.get(name)
     if q is None:
         raise InfrastructureError(f"{id}: unknown decision answer: {name}")
     kind = q["kind"]
@@ -175,7 +175,8 @@ def _reply(provider: Provider, id: str, request: DecisionRequest, raw: Any) -> D
             rows = [(a.get("name") if isinstance(a, dict) else None, a) for a in source]
         else:
             raise InfrastructureError(f"{id}: invalid decision answers")
-        answers = [_read_answer(provider, id, request, name, answer) for name, answer in rows]
+        questions = {question["name"]: question for question in request.questions}
+        answers = [_read_answer(provider, id, questions, name, answer) for name, answer in rows]
         return DecisionReply(raw["model"], answers, tokens)
     except Exception as error:
         raise DecisionResponseError(str(error), tokens) from error

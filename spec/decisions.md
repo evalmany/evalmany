@@ -10,6 +10,10 @@ State serialization rejects undefined array items and object properties, as well
 
 Each trial makes one decision request. Every question must have exactly one answer with the matching name and kind. A probability and a supplied confidence, including null, must be finite and in [0, 1]. A distribution must have exactly the labels or indices of its question and sum to 1 within 0.000001 inclusive. An invalid reply, refusal, or client exception is an infrastructure error, not a quality failure. Validate reply usage before passing it to the trial: invalid usage is an infrastructure error. Record valid usage before validating the answers, including when a provider response has a refusal or malformed answer.
 
+Validate the accumulated total against the inclusive bounds `1 - 0.000001` and `1 + 0.000001`, without subtracting 1 from the observed total. `fixtures/decisions/cases.json` pins both endpoints and controls outside them for score and choice answers.
+
+Validate static question text, score-level strings and choice-option keys as well-formed Unicode at construction, before any client invocation. Diagnostics name the indexed `questions` option path and rejected value. Question SHA-256 computation may remain lazy.
+
 The shared decision runner sends a deep copy of the questions to the client and validates the reply against the caller's original questions. Client mutations cannot change the required level count or allowed options, or alter later requests and question identity hashes.
 
 The yes/no value is its probability. The score value is the expected zero-based level index divided by one less than the number of levels. For choice, sum the mass of null-credit options. If it is at least 0.5, the question is not applicable. Otherwise its value is the credit-weighted probability divided by the applicable probability mass. The value of a non-applicable question is null. The overall value is the weighted mean of applicable question values, or 1 if none apply. The verdict passes when the value is at least `threshold`.

@@ -44,7 +44,7 @@ describeEval('refund-answer', { task: answer }, (it) => {
 ```
 
 - `await score(judge, output)` runs a judge in a test. A reusable definition lists it in `scorers`. Replace the fake with your app's model client for a live eval.
-- Each trial calls the model: there is no cache. Reply usage is attributed to the scorer.
+- Each trial calls the model: there is no cache. Reply usage is attributed to the scorer, including known tokens and cost on a refused or unfinished text reply.
 - An unreadable reply or a failed model call is an `error`, not a quality failure. See [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors).
 
 ## API
@@ -73,6 +73,9 @@ Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` fo
 Only `/yaml` uses Node file APIs; it works in Node.js, Bun and Deno. The root, `/metrics`, `/generate`, `/openai`, `/anthropic` and `/ai-sdk` use web APIs. `/ai-sdk` adapts a model client; `@trialkit/core/ai-sdk` instead converts completed SDK results to spans. If the cases peer is missing, the YAML readers name the peer and the install command.
 
 ## Judges
+
+A custom text client must return a model reply with string `text` and a nonempty `model`. A missing or malformed envelope is infrastructure; an ordinary evidence-picker exception is still a quality failure.
+
 
 `rubricJudge(options)` passes when the output meets the rubric. `classifierJudge(options)` asks for one label of `choices`, and its score is the value of that label. Both return a core `Scorer` with `version` `<template id>@<template version>`.
 
@@ -415,6 +418,9 @@ The prompt is a new measurement. `data.judge.template` and the scorer `version` 
 
 ## Pairwise judge
 
+Cancellation is checked before each text-model invocation, including the second pairwise order, even when a custom client ignores its signal.
+
+
 `pairwiseJudge(options)` asks which of two responses to one request better meets your rubric: a candidate, such as the reply of a new prompt, against a baseline, such as the reply of the current one. It asks twice, the baseline as response A and then the candidate, so the position of a response cannot decide. The score has `version` `preference@1`.
 
 ```ts
@@ -467,6 +473,13 @@ export default defineEval({
 
 ## Decision-graph judges
 
+A conversation DAG keeps its selected window private. Editing a returned score cannot change a later request or its cached template descriptors.
+
+DAG delegates preserve class-based scores, including prototype getters. Each score field is read once.
+
+DAG free-text evidence preserves lone surrogates as escaped JSON strings. Structured defaults remain strict canonical JSON.
+
+
 `dagJudge` runs task, judgment and verdict nodes along one selected path. Use it for conditional rules with explicit terminal scores, rather than one holistic rubric.
 
 The frozen templates `dagVerdictV1` and `dagChoiceV1` define text-model judgments. Task calls use `dag-task@1`. Their versions and full-template hashes are part of the judge identity. Pass `decisions` to use probability-based judgments instead; task nodes still use `model`.
@@ -507,7 +520,7 @@ const decisionHeadings = dagJudge({ decisions: dagDecisions, graph });
 | `graph`           | Required                                                              | A nonempty array of `DagNode` values.                                                                                                                                   |
 | `model`           | Required without `decisions`, or when any node is a task              | Injected `ModelClient`; task nodes always use it. Creation checks all branches.                                                                                         |
 | `decisions`       | Unset                                                                 | Injected `DecisionClient` for judgment nodes. A graph without task nodes needs no model.                                                                                |
-| `name`            | `dag`                                                                 | Scorer name; version is `dag@1`.                                                                                                                                        |
+| `name`            | `dag`                                                                 | Scorer name; version is `dag@2`.                                                                                                                                        |
 | `input`, `output` | Case input and task output; selected window for the conversation form | Text pickers; non-string defaults become canonical JSON. Missing or unrenderable evidence is misuse.                                                                    |
 | `expected`        | String case reference, otherwise `(none)`                             | Fixed text or reference picker. Other expected values are not sent unless selected.                                                                                     |
 | `temperature`     | Unset                                                                 | Model calls only: a number from 0 to 2. A specified value, including 0, requires `model`; unset sends no field.                                                         |
@@ -524,6 +537,10 @@ With `decisions`, a binary node asks `yesNo` and follows `true` at P(yes) >= 0.5
 
 
 ## Templates
+
+Custom reply schemas are snapshotted and deeply frozen at judge creation. Source-schema edits and attempted client edits cannot change a later request.
+Nested objects and arrays are detached too; Python also normalizes accepted nested mappings such as `UserDict` into JSON containers.
+
 
 `JudgeTemplate` is a prompt as data: `id`, `version`, `description`, `system`, `user`, `output` (`'verdict'` or `'choice'`), a reply `schema` and the optional `requires` and `labels`. `requires: ['expected']` demands a nonblank reference, and `labels` fixes the classifier labels and their order; both default to no constraint. A metric template also has `evidence`, `rubric` and, for choice output, `choices` and an optional `passRule: 'required'`. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md) defines each field and each placeholder.
 
@@ -595,6 +612,9 @@ The type argument of `Metric` names the evidence that your template declares. To
 
 ## Conversation metrics
 
+Conversation validation checks hidden fields too: nonfinite numbers, lone surrogates, cycles and excessive depth are misuse before a model call. Hidden fields still do not enter the prompt.
+
+
 `knowledgeRetentionV1`, `roleAdherenceV1`, `topicAdherenceV1`, `turnRelevanceV1`, `completenessV1`, `goalAccuracyV1` and `requestResolutionV1` are [metric judges](#metric-judges) of a conversation. The first four also read an optional `target`.
 
 `Conversation` is `{ turns: ConversationTurn[] }`. Each turn has a unique nonblank `id`, a `role` (`'user'`, `'assistant'` or `'tool'`) and string `content`. An assistant turn is one decision: it may add `retrievedContexts`, `toolCalls` and `availableTools`. A tool turn needs the `callId` of an earlier call and a `status`. Any turn may link `spanIds`. A conversation that breaks a rule is misuse, with the cause in the message. [Conversation evidence](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence) defines the shape and the checks.
@@ -621,6 +641,10 @@ describeEval('agent', { task: converse }, (it) => {
 Put the seed prefix in `input.conversation`, return the complete transcript in `output.conversation`, and keep the prefix exact. Without a `target`, a turn metric grades every assistant reply against its own prefix, and a later correction cannot erase an earlier violation. With a `target`, the conversation ends at that turn and only that reply is graded: every earlier turn is context, and no later turn reaches the model. A target that no turn has, or that names a user or tool turn, is misuse, and so is a bad turn after the target. `completenessV1`, `goalAccuracyV1` and `requestResolutionV1` judge the conversation through its end and ignore a `target`. [Conversation metrics](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics) has the rules of each metric.
 
 ### Projection helpers
+
+Tool-decision projection rejects spans shared by different assistant decisions, including IDs named only by their tool results. Repeated references within one decision remain valid.
+Ownership validation grows linearly with turns, calls and mapped span IDs; materializing every dialogue prefix can still require quadratic output.
+
 
 `retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` cut a conversation into the evidence of each assistant decision. Give each result to a metric as it is, and keep the verdicts apart: do not average them, or combine a decision with plan quality or adherence.
 
@@ -655,6 +679,9 @@ const report = await calibrate(metricJudge(toolAppropriatenessV1, { model }), la
 The ranking and coverage metrics read `reference`: pass `references` to `retrievalTurns`. A trial that grades a decision with `toolAppropriatenessV1` must record `decision.spans` with `ctx.span`, as the task of a trial does.
 
 ## Calibrate
+
+Calibration validates every human label as boolean or string before scoring. Mixed-kind matrices use `boolean:` and `string:` keys; homogeneous matrices keep plain keys.
+
 
 `calibrate(judge, labeled, options?)` runs a scorer over human-labeled outputs and reports how well it agrees with the labels. `LabeledOutput` is `{ evalCase, output, label, spans? }`. `label` is a boolean for a rubric score, or a class label string for a classifier. `spans` (default none) are replayed through `ctx.span` in record order before scoring, with the validation and snapshots of core: a metric that grades spans needs them. The list must be nonempty, with valid, unique eval cases.
 
@@ -747,6 +774,11 @@ The model is called once, with no retry and no cache. A bad option throws a `Typ
 
 ## Decision judge
 
+Decision distributions accept totals from `1 - 0.000001` through `1 + 0.000001`, including both endpoints.
+
+Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
+
+
 `decisionJudge` returns a scorer that makes one bounded decision request per trial. `DecisionJudgeOptions` describes its options. It uses a `DecisionClient`, not a text model.
 
 ```ts
@@ -777,6 +809,8 @@ Choice mass on `null` options of at least 0.5 excludes that question. Otherwise 
 `typesafeDecisions({ apiKey, model, baseUrl?, fetch?, requestTimeoutMs? })` from `@trialkit/judge/typesafe` and `openaiDecisions({ apiKey, model, baseUrl?, fetch?, requestTimeoutMs? })` from `@trialkit/judge/openai` use web `fetch`, with no SDK dependency or environment reads. The key and model are required. `baseUrl` defaults to `https://api.typesafe.ai` or `https://api.openai.com`, and `fetch` defaults to the global function. IDs are `typesafe:<model>` and `openai:<model>`. They combine the trial signal with the request deadline and retain valid token usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
 
 `requestTimeoutMs` defaults to `120000` and accepts finite numbers above 0 through `2147483647`. One deadline covers requests, body reads and delays. Both decision clients retry connection errors and transient HTTP statuses twice, honor server retry hints and cancel backoff with the trial. The [model-client contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports) defines statuses and delays.
+A zero or negative `retry-after-ms` falls through to `Retry-After`; it does not suppress a valid seconds/date delay.
+
 
 Only recognized connection failures and retryable HTTP statuses permit another request. TypeScript accepts plain native fetch errors from the current realm only, not subclasses; another realm or a custom constructor named `TypeError` is not a fallback. Other injected-fetch errors are infrastructure errors without retries, with the original error kept as their cause even when error inspection throws. An explicitly marked infrastructure error is never retried.
 
@@ -793,6 +827,9 @@ Python's byte transport receives only the time remaining before the request dead
 Decision clients accept HTTP error details from a complete body of at most 64 KiB, including exactly 65,536 bytes. A larger body has no provider detail; the HTTP status remains an infrastructure error.
 
 ## Model clients
+
+Python's built-in transport treats a truncated HTTP success body as a terminal infrastructure error, not a model verdict. It retains the protocol exception as the cause.
+
 
 `openaiModel({ client, model, id?, api?, maxOutputTokensParam? })` adapts the app's structural OpenAI client. The default `api` is `chat`: it sends the token limit as `max_completion_tokens`, or `max_tokens` with `maxOutputTokensParam: 'max_tokens'`. `api: 'responses'` uses Responses, needs `openai` 4.87.0 or later, always sends `store: false`, and refuses `maxOutputTokensParam`. Both endpoints send supplied temperature, JSON Schema and trial signal. `client` and a nonempty `model` are required.
 

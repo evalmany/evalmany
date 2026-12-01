@@ -16,6 +16,7 @@ import {
   sha256Hex,
 } from '@trialkit/core/util';
 import { askDecisions, confidenceOf, decisionClientOf, probability } from './decision-run.js';
+import { checkWellFormed } from './options.js';
 
 /**
  * A question and its local scoring rule. `weight` is positive and finite; default: 1.
@@ -71,6 +72,7 @@ function nonblank(value: unknown, option: string): asserts value is string {
     throw new TypeError(
       `decisionJudge: ${option} must be a nonblank string, got ${describeValue(value)}`,
     );
+  checkWellFormed(`decisionJudge: ${option}`, value);
 }
 
 function checkedLevels(levels: unknown, where: string): string[] {
@@ -84,6 +86,9 @@ function checkedLevels(levels: unknown, where: string): string[] {
     throw new TypeError(
       `decisionJudge: ${where}.levels must have 2 to 10 distinct nonblank strings, got ${describeValue(levels)}`,
     );
+  levels.forEach((level, index) => {
+    checkWellFormed(`decisionJudge: ${where}.levels[${index}]`, level);
+  });
   return [...levels];
 }
 
@@ -98,6 +103,8 @@ function checkedOptions(options: unknown, where: string): Record<string, number 
     throw new TypeError(
       `decisionJudge: ${where}.options must map at least 2 nonblank labels to credits in [0, 1] or null, got ${describeValue(options)}`,
     );
+  for (const label of Object.keys(options))
+    checkWellFormed(`decisionJudge: ${where}.options`, label);
   // The check above validates every credit; the copy detaches caller-owned options.
   return Object.fromEntries(Object.entries(options)) as Record<string, number | null>;
 }

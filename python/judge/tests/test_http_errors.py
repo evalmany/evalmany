@@ -8,13 +8,14 @@ import io
 import urllib.error
 import urllib.request
 from email.message import Message
+from http.server import BaseHTTPRequestHandler
 from typing import Any
 
 import pytest
 
 from python.judge.tests.support import answering, server
-from trialkit.core import InfrastructureError
-from trialkit.judge import ModelClient, ModelRequest, anthropic_model, openai_model
+from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval
+from trialkit.judge import ModelClient, ModelRequest, anthropic_model, openai_model, rubric_judge
 
 KIB = 1024
 
@@ -172,3 +173,43 @@ def test_a_server_that_sends_no_reason_gives_the_phrase_after_the_retries(
     assert isinstance(error.__cause__, urllib.error.HTTPError)
     assert error.__cause__.code == 502
     assert len(seen) == 3
+
+
+def test_truncated_success_is_terminal_infrastructure_not_bad_quality() -> None:
+    calls = 0
+
+    class Truncated(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            nonlocal calls
+            calls += 1
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"10\r\n{")
+            self.close_connection = True
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    with server(Truncated) as url:
+        model = openai_model(base_url=url, api_key="fake", model="m")
+        error = _failure(model)
+        assert isinstance(error.__cause__, http.client.IncompleteRead)
+        assert calls == 1
+
+        async def task(value: str) -> str:
+            return (await model.generate(ModelRequest(messages=[]))).text
+
+        result = asyncio.run(
+            run_eval(
+                EvalDefinition(
+                    name="truncated success",
+                    dataset=Dataset(cases=[EvalCase("c", "q")]),
+                    task=task,
+                    scorers=[rubric_judge(model=model, rubric="Correct.")],
+                )
+            )
+        )
+        assert result.cases[0].outcome == "error"
+        assert calls == 2

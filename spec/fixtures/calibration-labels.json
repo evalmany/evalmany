@@ -1,0 +1,9 @@
+{
+  "invalid": [1, null, [], {}],
+  "mixed": [
+    { "id": "boolean-true", "label": true, "key": "boolean:true" },
+    { "id": "string-true", "label": "true", "key": "string:true" },
+    { "id": "boolean-false", "label": false, "key": "boolean:false" },
+    { "id": "string-false", "label": "false", "key": "string:false" }
+  ]
+}

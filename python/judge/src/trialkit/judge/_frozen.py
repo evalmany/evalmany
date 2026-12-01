@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from typing import Any, NoReturn, TypeVar, cast
 
@@ -45,9 +46,9 @@ class _FrozenList(list[Any]):
 
 
 def freeze(value: _T) -> _T:
-    """Freeze JSON containers without changing their encoded bytes or equality."""
-    if isinstance(value, dict):
+    """Snapshot accepted mappings and non-text sequences as immutable JSON containers."""
+    if isinstance(value, Mapping):
         return cast("_T", _FrozenDict({key: freeze(member) for key, member in value.items()}))
-    if isinstance(value, list):
+    if isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray):
         return cast("_T", _FrozenList(freeze(member) for member in value))
     return value

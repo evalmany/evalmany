@@ -1,0 +1,4 @@
+{
+  "placements": ["displayedArguments", "hiddenSchema"],
+  "invalid": ["nan", "infinity", "surrogate", "cycle", "depth"]
+}

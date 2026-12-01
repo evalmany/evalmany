@@ -158,10 +158,12 @@ export function toolDecisions(conversation: Conversation, spans: readonly Span[]
     throw refuse(fn, 'spans must be a nonempty array', spans);
   }
   const recorded = validateSpans(spans, fn);
-  const decisions = turns.flatMap((turn, index) =>
-    turn.role === 'assistant' ? [{ turn, index }] : [],
-  );
-  return decisions.map(({ turn, index }) => {
+  const mappings = indexMappings(turns);
+  const decisions = turns.flatMap((turn, index) => {
+    const mapping = mappings.get(turn);
+    return mapping === undefined ? [] : [{ turn, index, mapping }];
+  });
+  return decisions.map(({ turn, index, mapping }) => {
     if (turn.availableTools === undefined) {
       throw refuse(
         fn,
@@ -173,7 +175,7 @@ export function toolDecisions(conversation: Conversation, spans: readonly Span[]
       turnId: turn.id,
       request: conversationText(turns.slice(0, index)),
       tools: turn.availableTools,
-      spans: mappedSpans(fn, turns, recorded, turn),
+      spans: mappedSpans(fn, recorded, turn, mapping),
     };
   });
 }
@@ -182,16 +184,97 @@ export function toolDecisions(conversation: Conversation, spans: readonly Span[]
 interface Mapping {
   ids: Set<string>;
   results: ConversationTurn[];
+  conflict?: { owner: SpanOwner; id: string };
+}
+
+interface SpanOwner {
+  decision: ConversationTurn;
+  order: number;
+  position: number;
+}
+
+/** Index results in conversation order without validating a later decision before an earlier one. */
+function indexMappings(turns: readonly ConversationTurn[]): Map<ConversationTurn, Mapping> {
+  const mappings = new Map<ConversationTurn, Mapping>();
+  const calls = new Map<string, Mapping>();
+  for (const turn of turns) {
+    if (turn.role !== 'assistant') continue;
+    const mapping: Mapping = { ids: new Set(turn.spanIds), results: [] };
+    mappings.set(turn, mapping);
+    for (const call of turn.toolCalls ?? []) calls.set(call.id, mapping);
+  }
+  indexResults(turns, calls);
+  const owners = indexSpanOwners(mappings);
+  for (const [decision, mapping] of mappings) {
+    const conflict = spanConflict(decision, mapping.ids, owners);
+    if (conflict !== undefined) mapping.conflict = conflict;
+  }
+  return mappings;
+}
+
+function indexResults(
+  turns: readonly ConversationTurn[],
+  calls: ReadonlyMap<string, Mapping>,
+): void {
+  for (const turn of turns) {
+    if (turn.role !== 'tool' || turn.callId === undefined) continue;
+    const mapping = calls.get(turn.callId);
+    if (mapping === undefined) continue;
+    mapping.results.push(turn);
+    for (const id of turn.spanIds ?? []) mapping.ids.add(id);
+  }
+}
+
+/** Only the first two distinct owners are needed to find the earliest owner other than oneself. */
+function indexSpanOwners(
+  mappings: ReadonlyMap<ConversationTurn, Mapping>,
+): Map<string, [SpanOwner, SpanOwner?]> {
+  const owners = new Map<string, [SpanOwner, SpanOwner?]>();
+  let order = 0;
+  for (const [decision, { ids }] of mappings) {
+    let position = 0;
+    for (const id of ids) {
+      const entries = owners.get(id);
+      if (entries === undefined) owners.set(id, [{ decision, order, position }]);
+      else if (entries[1] === undefined) entries[1] = { decision, order, position };
+      position += 1;
+    }
+    order += 1;
+  }
+  return owners;
+}
+
+/** Keep the former error order: other decisions first, then their own spans and tool results. */
+function spanConflict(
+  decision: ConversationTurn,
+  ids: ReadonlySet<string>,
+  owners: ReadonlyMap<string, [SpanOwner, SpanOwner?]>,
+): Mapping['conflict'] {
+  let conflict: Mapping['conflict'];
+  for (const id of ids) {
+    const entries = owners.get(id);
+    if (entries === undefined) continue;
+    const owner = entries[0].decision === decision ? entries[1] : entries[0];
+    if (owner === undefined) continue;
+    if (
+      conflict === undefined ||
+      owner.order < conflict.owner.order ||
+      (owner.order === conflict.owner.order && owner.position < conflict.owner.position)
+    ) {
+      conflict = { owner, id };
+    }
+  }
+  return conflict;
 }
 
 /** The spans of one decision: its own and those of the results of its calls, in record order. */
 function mappedSpans(
   fn: string,
-  turns: readonly ConversationTurn[],
   recorded: readonly Span[],
   decision: ConversationTurn,
+  mapping: Mapping,
 ): Span[] {
-  const { ids, results } = mappingOf(fn, turns, decision);
+  const { ids, results } = mappingOf(fn, decision, mapping);
   const selected = recorded.filter(({ spanId }) => ids.has(spanId));
   const missing = [...ids].find((id) => !selected.some(({ spanId }) => spanId === id));
   if (missing !== undefined) {
@@ -211,19 +294,12 @@ function mappedSpans(
 }
 
 /** What a decision maps, once it has `spanIds`, its results have them, and no other decision maps them. */
-function mappingOf(
-  fn: string,
-  turns: readonly ConversationTurn[],
-  decision: ConversationTurn,
-): Mapping {
+function mappingOf(fn: string, decision: ConversationTurn, mapping: Mapping): Mapping {
   const label = `assistant turn ${describeValue(decision.id)}`;
   if (!decision.spanIds?.length) {
     throw refuse(fn, `spanIds of ${label} must be a nonempty array`, decision.spanIds);
   }
-  const callIds = new Set((decision.toolCalls ?? []).map(({ id }) => id));
-  const results = turns.filter(
-    ({ role, callId }) => role === 'tool' && callId !== undefined && callIds.has(callId),
-  );
+  const { results, conflict } = mapping;
   for (const result of results) {
     if (!result.spanIds?.length) {
       throw refuse(
@@ -233,19 +309,14 @@ function mappingOf(
       );
     }
   }
-  const ids = new Set([...decision.spanIds, ...results.flatMap(({ spanIds }) => spanIds ?? [])]);
-  for (const other of turns) {
-    if (other === decision || other.role !== 'assistant') continue;
-    const shared = other.spanIds?.find((id) => ids.has(id));
-    if (shared !== undefined) {
-      throw refuse(
-        fn,
-        `spanIds of assistant turn ${describeValue(other.id)} must not include a span that ${label} maps`,
-        shared,
-      );
-    }
+  if (conflict !== undefined) {
+    throw refuse(
+      fn,
+      `spanIds of assistant turn ${describeValue(conflict.owner.decision.id)} must not include a span that ${label} maps`,
+      conflict.id,
+    );
   }
-  return { ids, results };
+  return mapping;
 }
 
 /** Each call of the decision has a span that is its `execute_tool` span: same tool, same arguments. */

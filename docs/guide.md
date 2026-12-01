@@ -315,10 +315,12 @@ export const summary = rubricJudge({
 });
 ```
 
-- A real model replaces the fake: `openaiModel({ client, model })` from `@trialkit/judge/openai` wraps the app's OpenAI-compatible client.
-- Use it like any scorer: `await score(summary, triage)` in a test, or in the `scorers` of a definition. The judge sees the case input and the picked output. It sees `expected` only when it is a string or the `expected` picker returns a string.
-- Strict reply parsing, a failed model call and an unreadable reply are `error`; `errorRetries` retries them. Core caches no task or judge response, and sends no `temperature` unless you set it.
-- Each score records the template, the hash of the system prompt and the judge model. Do not edit a released template. Where you can, use another model family than the model under test.
+- A real model replaces the fake: `openaiModel({ client, model })` from `@trialkit/judge/openai` wraps the app's OpenAI-compatible client. Core caches no task or judge response, and sends no `temperature` unless you set it.
+- Use it like any scorer: `await score(summary, triage)` in a test, or in the `scorers` of a definition. The judge sees only selected evidence. Conversation judges validate hidden fields without disclosing them, and a returned DAG score cannot change its configured window. DAG free text uses JSON escaping; structured defaults remain strict JSON.
+- A failed call, broken HTTP stream or missing or unreadable reply is infrastructure `error`, not a bad answer. Known refusal tokens and cost still count. A picker that returns invalid evidence is misuse; an ordinary picker exception remains a quality failure.
+
+Each score records the template, system-prompt hash and judge model. Custom schemas are snapshotted at creation; later edits cannot change requests. Do not edit a released template. Where possible, use another model family than the model under test.
+
 
 The [judge reference](../packages/judge/README.md) documents rubric, classifier and trajectory judges, model clients, templates and defaults.
 
@@ -335,7 +337,7 @@ export const preference = pairwiseJudge({
 });
 ```
 
-- Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`.
+- Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`. Cancellation before the second order starts no second model call.
 - The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes, including an order-flip tie; `passLabel` (`pass_label` in Python) changes the rule. A judge that always prefers one position gives only passing ties, inflating trial pass rates. Calibrate it on labeled pairs and read `orderConsistent`. The CLI's separate not-worse rate excludes recorded order flips.
 
 ## Calibrate before you trust a judge
@@ -347,13 +349,29 @@ import { calibrate } from '@trialkit/judge';
 import { expect } from 'vitest';
 import { summary } from './judges.ts';
 
-const labeledOutputs = [
-  {
-    evalCase: { id: 'double-charge', input: 'I was charged twice.' },
-    output: { summary: 'Charged twice.' },
-    label: true,
-  },
-];
+const labeledOutputs = (
+  [
+    ['double-charge', 'I was charged twice.', 'Charged twice.', true],
+    ['annual-fee', 'I dispute the annual fee.', 'Charged an annual fee.', true],
+    ['cancelled-plan', 'My cancelled plan was billed.', 'Charged after cancellation.', true],
+    ['wrong-amount', 'The invoice has the wrong amount.', 'Charged the wrong amount.', true],
+    [
+      'unknown-purchase',
+      'I do not recognize this purchase.',
+      'Charged for an unknown purchase.',
+      true,
+    ],
+    ['missing-charge', 'I was billed twice.', 'Customer needs help.', false],
+    ['missing-fee', 'Please remove the service fee.', 'Customer has a concern.', false],
+    ['missing-plan', 'My old plan was billed.', 'Account question.', false],
+    ['missing-amount', 'This invoice amount is wrong.', 'Customer asks for support.', false],
+    ['missing-purchase', 'This purchase is not mine.', 'Please investigate.', false],
+  ] as const
+).map(([id, input, text, label]) => ({
+  evalCase: { id, input },
+  output: { summary: text },
+  label,
+}));
 
 const report = await calibrate(summary, labeledOutputs);
 expect(report.errors).toEqual([]);
@@ -361,7 +379,9 @@ expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
 expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
 ```
 
-- Labels are human decisions: a boolean for a rubric judge, a string for a classifier. They are not case `expected` values.
+The ten scripted examples agree in both classes: the Wilson agreement lower bound is about `0.72247`, and the mapped kappa lower bound is about `0.44493`. Both gates pass. These examples test the wiring, not real judge accuracy; replace them with human-labeled application outputs.
+
+- Labels are human decisions: a boolean for a rubric judge, a string for a classifier. They are not case `expected` values. Other kinds are rejected before any calls; mixed-kind confusion matrices use `boolean:` and `string:` keys.
 - Read agreement and Cohen's kappa together. An always-pass judge can have high agreement and kappa 0. Gate on `agreementInterval.low` and `kappaInterval.low`. See the [calibration contract](../spec/calibration.md#calibration-report) for sample-size examples and interval assumptions.
 - Compare `report.judge` with the eval scores before reusing calibration. The [judge reference](../packages/judge/README.md#calibrate) lists text and decision identity fields.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
@@ -430,10 +450,58 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` wraps `fetch` and saves each reply to a cassette; `replayFetch` answers from it. `readCassette` and `writeCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
 
 - Give either wrapper to the app client's `fetch` option. Both languages normalize ASCII host escapes, path backslashes, and numeric IPv4 spellings to shared URL keys. Python refuses request and cassette hosts that are non-ASCII after percent-decoding, raw or escaped, including `café.fr`. Errors name only the host, never the URL, path, or query. Pass plain ASCII or WHATWG punycode instead: stdlib IDNA 2003 cannot match WHATWG Unicode rules, so Python performs no IDNA conversion in the key path. Non-default ports such as `0` remain distinct. Headers count only when `matchHeaders` names them, and credentials must be redacted.
-- A changed prompt, model, rubric or case gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. A person records the change. `mode: 'auto'` replays hits and records misses.
+- A missing HTTP request or an exhausted saved-response list gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. Changing only a case ID, tag or expected value does not require a new cassette unless that change enters the HTTP request. Record changed requests intentionally. `mode: 'auto'` replays hits and records misses.
 - Cassettes hold valid 2xx JSON replies and streams. Calls reserve saved replies in invocation order within each method and normalized target; a stalled body does not block other targets. New replies append in completion order. Replay tests wiring and scoring, not a new model sample: fix a bad recording and record again; do not edit it or hide it with `xfail`.
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files, and [`examples/replay`](../examples/replay) runs a whole eval offline.
+
+This offline example changes only the expected answer in a fresh run. The saved response still matches; the verdict changes from `pass` to `fail`. Changing the request body is the replay-miss control. The same distinction applies to Python and to app-owned SDK clients.
+
+```ts
+// Expected-only case edits keep the same HTTP request.
+import { defineEval, infrastructureError, runEval } from '@trialkit/core';
+import { type Cassette, replayFetch } from '@trialkit/replay';
+import { exact } from '@trialkit/scorers';
+import { expect } from 'vitest';
+
+const cassette: Cassette = [
+  {
+    request: { method: 'POST', url: 'https://model.test/reply', body: { prompt: 'route me' } },
+    responses: [{ status: 200, body: { answer: 'billing' } }],
+  },
+];
+
+async function replayRun(expected: string, prompt = 'route me') {
+  const replay = replayFetch(cassette); // Fresh counters, not another recording.
+  return runEval(
+    defineEval({
+      name: 'expected-only edit',
+      dataset: { cases: [{ id: 'ticket', input: prompt, expected }] },
+      task: async (input) => {
+        const response = await replay('https://model.test/reply', {
+          method: 'POST',
+          body: JSON.stringify({ prompt: input }),
+        });
+        if (!response.ok) throw infrastructureError(`HTTP ${response.status}`);
+        const body: unknown = await response.json();
+        if (
+          body === null ||
+          typeof body !== 'object' ||
+          !('answer' in body) ||
+          typeof body.answer !== 'string'
+        )
+          throw infrastructureError('Expected a JSON reply with a string answer.');
+        return body.answer;
+      },
+      scorers: [exact()],
+    }),
+  );
+}
+
+expect((await replayRun('billing')).cases[0]?.outcome).toBe('pass');
+expect((await replayRun('technical')).cases[0]?.outcome).toBe('fail');
+expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe('error');
+```
 
 TypeScript buffers a native `Request` clone before matching, with fixed 16 MiB and 30 s preflight caps and the request's abort signal. Explicit text or UTF-8 byte `init.body` avoids that buffering. Multipart bodies are refused before upstream access.
 

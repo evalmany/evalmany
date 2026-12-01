@@ -240,7 +240,13 @@ The conversation applications grade one decision at a time: `faithfulness`, `con
 
 A judge sends two messages, `system` and then `user`, and the `schema` of the template as the structured-output schema. The name of that schema is the template `id`. The request has no temperature unless the app sets one, because some models reject a temperature other than their default.
 
+Judge creation snapshots and recursively freezes a custom reply schema without freezing caller-owned containers. Neither edits to the source schema nor attempted edits through a model request can change later requests or the recorded identity.
+
+Python snapshots every accepted nested `Mapping`, including `UserDict`, and non-text sequence into JSON dict/list containers before exposing the frozen schema. TypeScript snapshots nested objects and arrays too.
+
 ## Reply
+
+Before reading usage or verdict data, the text boundary requires a non-null model reply with string `text` and a nonempty string `model` (`ModelReply` in Python). A missing return or malformed envelope from a custom client is infrastructure, not a quality failure. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
 
 The judge reads a JSON object, in this order of preference:
 

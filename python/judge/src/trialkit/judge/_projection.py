@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, NamedTuple, NotRequired, TypedDict, cast
 
 from trialkit.core import Span
 from trialkit.core.adapter import misuse
@@ -146,6 +146,7 @@ def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[To
     if not isinstance(spans, list | tuple) or not spans:
         raise _refuse(fn, "spans must be a nonempty array", spans)
     recorded = validate_spans(spans, fn)
+    mappings = _index_mappings(turns)
     decisions: list[ToolDecision] = []
     for index, turn in enumerate(turns):
         if turn["role"] != "assistant":
@@ -158,17 +159,88 @@ def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[To
                 "turnId": turn["id"],
                 "request": conversation_text(turns[:index]),
                 "tools": turn["availableTools"],
-                "spans": _mapped_spans(fn, turns, recorded, turn),
+                "spans": _mapped_spans(fn, recorded, turn, mappings[turn["id"]]),
             }
         )
     return decisions
 
 
+class _Owner(NamedTuple):
+    order: int
+    decision: dict[str, Any]
+
+
+class _Mapping(TypedDict):
+    ids: dict[str, None]
+    results: list[dict[str, Any]]
+    conflict: NotRequired[tuple[_Owner, str]]
+
+
+def _index_mappings(turns: Sequence[dict[str, Any]]) -> dict[str, _Mapping]:
+    """Collect ownership without reporting later local errors before an earlier decision."""
+    mappings: dict[str, _Mapping] = {}
+    calls: dict[str, _Mapping] = {}
+    for turn in turns:
+        if turn["role"] != "assistant":
+            continue
+        mapping: _Mapping = {"ids": dict.fromkeys(turn.get("spanIds", [])), "results": []}
+        mappings[turn["id"]] = mapping
+        for call in turn.get("toolCalls", []):
+            calls[call["id"]] = mapping
+    for turn in turns:
+        if turn["role"] != "tool":
+            continue
+        mapping = calls[turn["callId"]]
+        mapping["results"].append(turn)
+        mapping["ids"].update(dict.fromkeys(turn.get("spanIds", [])))
+    owners = _index_span_owners(turns, mappings)
+    for turn_id, mapping in mappings.items():
+        conflict = _span_conflict(turn_id, mapping["ids"], owners)
+        if conflict is not None:
+            mapping["conflict"] = conflict
+    return mappings
+
+
+def _index_span_owners(
+    turns: Sequence[dict[str, Any]], mappings: Mapping[str, _Mapping]
+) -> dict[str, list[_Owner]]:
+    """The first two distinct owners suffice to find the first owner other than oneself."""
+    owners: dict[str, list[_Owner]] = {}
+    for order, decision in enumerate(turns):
+        if decision["role"] != "assistant":
+            continue
+        owner = _Owner(order, decision)
+        for span_id in mappings[decision["id"]]["ids"]:
+            entries = owners.get(span_id)
+            if entries is None:
+                owners[span_id] = [owner]
+            elif len(entries) < 2:
+                entries.append(owner)
+    return owners
+
+
+def _span_conflict(
+    turn_id: str, ids: Mapping[str, None], owners: Mapping[str, list[_Owner]]
+) -> tuple[_Owner, str] | None:
+    """Preserve the first other decision and, within it, the current decision's ID order."""
+    conflict: tuple[_Owner, str] | None = None
+    for span_id in ids:
+        entries = owners[span_id]
+        owner = (
+            entries[0]
+            if entries[0].decision["id"] != turn_id
+            else (entries[1] if len(entries) > 1 else None)
+        )
+        if owner is not None and (conflict is None or owner.order < conflict[0].order):
+            conflict = owner, span_id
+    return conflict
+
+
 def _mapped_spans(
-    fn: str, turns: Sequence[dict[str, Any]], recorded: Sequence[Span], decision: dict[str, Any]
+    fn: str, recorded: Sequence[Span], decision: dict[str, Any], mapping: _Mapping
 ) -> list[Span]:
     """The spans of one decision: its own and those of the results of its calls, in record order."""
-    ids, results = _mapping_of(fn, turns, decision)
+    ids, results = _mapping_of(fn, decision, mapping)
     selected = [span for span in recorded if span["spanId"] in ids]
     found = {span["spanId"] for span in selected}
     missing = next((span_id for span_id in ids if span_id not in found), None)
@@ -195,7 +267,7 @@ def _without_foreign_parent(span: Span, ids: Mapping[str, None]) -> Span:
 
 
 def _mapping_of(
-    fn: str, turns: Sequence[dict[str, Any]], decision: dict[str, Any]
+    fn: str, decision: dict[str, Any], mapping: _Mapping
 ) -> tuple[dict[str, None], list[dict[str, Any]]]:
     """What a decision maps, once it has `spanIds`, its results have them, and no other decision
     maps them: the span IDs in order, and the tool results of its calls.
@@ -205,8 +277,7 @@ def _mapping_of(
         raise _refuse(
             fn, f"spanIds of {label} must be a nonempty array", decision.get("spanIds", _MISSING)
         )
-    call_ids = {call["id"] for call in decision.get("toolCalls", [])}
-    results = [turn for turn in turns if turn["role"] == "tool" and turn["callId"] in call_ids]
+    ids, results = mapping["ids"], mapping["results"]
     for result in results:
         if not result.get("spanIds"):
             raise _refuse(
@@ -214,19 +285,14 @@ def _mapping_of(
                 f"spanIds of tool turn {describe_value(result['id'])} must be a nonempty array",
                 result.get("spanIds", _MISSING),
             )
-    ids = dict.fromkeys(
-        [*decision["spanIds"], *(span_id for result in results for span_id in result["spanIds"])]
-    )
-    for other in turns:
-        if other is decision or other["role"] != "assistant":
-            continue
-        shared = next((span_id for span_id in other.get("spanIds", []) if span_id in ids), None)
-        if shared is not None:
-            rule = (
-                f"spanIds of assistant turn {describe_value(other['id'])} "
-                f"must not include a span that {label} maps"
-            )
-            raise _refuse(fn, rule, shared)
+    conflict = mapping.get("conflict")
+    if conflict is not None:
+        owner, shared = conflict
+        rule = (
+            f"spanIds of assistant turn {describe_value(owner.decision['id'])} "
+            f"must not include a span that {label} maps"
+        )
+        raise _refuse(fn, rule, shared)
     return ids, results
 
 

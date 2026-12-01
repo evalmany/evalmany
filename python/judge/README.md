@@ -32,6 +32,9 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 
 ## Judges
 
+A custom text client must return `ModelReply` with string `text` and a nonempty `model`. A missing or malformed envelope is infrastructure; an ordinary evidence-picker exception is still a quality failure.
+
+
 `rubric_judge` passes when the rubric is met. `classifier_judge` asks for one label of `choices`, and its score is the value of that label. `trajectory_judge` grades the recorded spans ([below](#trajectory-judge)). [`metric_judge`](#metric-judges) grades one built-in metric and has its own options. [`pairwise_judge`](#pairwise-judge) compares two responses and has its own options. Each judge returns a `Scorer` (from `trialkit.core`) with the `version` `<template id>@<template version>`. All options are keyword-only, except the `metric` of `metric_judge`, which may be positional.
 
 | Option            | Default                                                                                       | Meaning                                                                                                                                                                                                                                                                |
@@ -55,7 +58,7 @@ A lone surrogate in judge-owned text (`rubric`, `name`, fixed `expected`, templa
 
 - A `str` input or output stays as it is. Any other JSON value becomes canonical JSON. `None`, a value that JSON cannot write and a picker that returns anything but a `str` are misuse: the trial ends in `error`. Give a picker for such a value.
 - The reply is `ModelReply.json` (a `dict`) or `text` with one JSON object, in at most one `json` fence. The object has exactly `reason` and a `bool` `pass` (rubric and trajectory judges), or `reason` and a known `label` (classifier). Any other reply raises `InfrastructureError`, and so does a failed model call. [Reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
-- A score records the judge in `data["judge"]` (`temperature` is `None` when unset) and the label of a classifier in `data["label"]`. [What a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records) lists the keys. The judge adds the usage of the reply with `ctx.add_usage` before it reads the reply.
+- A score records the judge in `data["judge"]` (`temperature` is `None` when unset) and the label of a classifier in `data["label"]`. [What a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records) lists the keys. The judge counts reported usage before reading the reply, including known tokens and cost on a refused or unfinished text reply.
 
 ### Trajectory judge
 
@@ -364,6 +367,10 @@ politeness = metric_judge(polite, model=model)
 
 ## Templates
 
+Custom reply schemas are snapshotted and deeply frozen at judge creation. Source-schema edits and attempted client edits cannot change a later request.
+Every accepted nested `Mapping`, including `UserDict`, and non-text sequence is copied into JSON dict/list containers before freezing.
+
+
 `JudgeTemplate(id, version, description, system, user, output, schema, requires=[], labels=[], evidence=None, rubric=None, pass_rule=None, choices=None)` is a versioned prompt. `output` is `"verdict"` or `"choice"`. `requires=["expected"]` requires a nonblank reference, and `labels` fixes the classifier labels and their order. A choice metric can set `pass_rule="required"` to require an explicit pass rule. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) defines each field.
 
 - `load_template(data)` validates a mapping or a `JudgeTemplate`: its keys (a key that is no field, such as a misspelled `lables`, raises `TypeError` that names it), its placeholders and its reply `schema`, which must describe exactly the reply fields of the output kind. A template that names `responseA` in its `evidence` names `responseB` too.
@@ -371,6 +378,9 @@ politeness = metric_judge(polite, model=model)
 - Compare verdicts only when the scorer version, `template`, `promptHash`, `settingsHash`, `promptSource` and `model` agree.
 
 ## Conversation metrics
+
+Conversation validation checks hidden fields too: nonfinite numbers, lone surrogates, cycles and excessive depth are misuse before a model call. Hidden fields still do not enter the prompt.
+
 
 `knowledge_retention_v1`, `role_adherence_v1`, `topic_adherence_v1`, `turn_relevance_v1`, `completeness_v1`, `goal_accuracy_v1` and `request_resolution_v1` are [metric judges](#metric-judges) of a conversation. Their evidence is a `conversation` and, for the first four, an optional `target`. They are trialkit definitions, not DeepEval-compatible scores.
 
@@ -417,6 +427,10 @@ retention = metric_judge(
 
 ### Projection helpers
 
+Tool-decision projection rejects spans shared by different assistant decisions, including IDs named only by their tool results. Repeated references within one decision remain valid.
+Ownership validation grows linearly with turns, calls and mapped span IDs; materializing every dialogue prefix can still require quadratic output.
+
+
 `retrieval_turns(conversation, references=None)` and `tool_decisions(conversation, spans)` make the evidence of each assistant decision of a conversation. Give each result to a metric as it is, grade each in a trial of its own, and keep the verdicts apart: do not average them, and do not combine a decision with plan quality or adherence.
 
 | Function                                         | Returns                                                                                                                                                                                                                                                               |
@@ -462,6 +476,9 @@ tool_use = EvalDefinition(
 The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has paid commands that a person starts, for TypeScript and Python. Send a metric only the text fields that it reads, redact conversations, sources and spans before they reach a model, and review a report before you share it: it holds judge reasons.
 
 ## Pairwise judge
+
+TypeScript checks cancellation before each text-model invocation, including the second pairwise order. Python model calls propagate task cancellation.
+
 
 `pairwise_judge` decides whether a candidate response is better than a baseline response to the same request, for example the reply of a new prompt against the reply of the current one. A model often prefers the response in one position, so the judge asks twice, once with each response first. It uses the template `preference_v1` and has no `template` or `prompt` option.
 
@@ -536,6 +553,9 @@ reply_preference = EvalDefinition(
 The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge) holds the messages, and `spec/fixtures/pairwise.json` pins them.
 
 ## Calibrate
+
+Calibration validates every human label as `bool` or `str` before scoring. Mixed-kind matrices use `boolean:` and `string:` keys; homogeneous matrices keep plain keys.
+
 
 `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000, repeats=1)` is a coroutine. It runs a scorer over human-labeled outputs. `labeled` needs at least one item and unique case ids, or `calibrate` raises `TypeError`. `concurrency` is an integer from 1, or `math.inf`. `trial_timeout_ms` limits each judge call, from 1 to 2,147,483,647 ms, and a call that times out is in `errors`. `repeats` is the number of judge calls for each output, an integer from 1 to 20 (see [Judge stability](#judge-stability)). Cancel the awaiting task to stop it.
 
@@ -633,6 +653,11 @@ It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id
 
 ## Decision judge
 
+Decision distributions accept totals from `1 - 0.000001` through `1 + 0.000001`, including both endpoints.
+
+Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
+
+
 `decision_judge` scores one bounded request per trial, through a `DecisionClient`.
 
 ```python
@@ -655,6 +680,8 @@ Choice mass on `None` options of at least 0.5 excludes the question; otherwise a
 `typesafe_decisions(*, api_key, model, base_url="https://api.typesafe.ai", transport=None, request_timeout_ms=120_000)` and `openai_decisions(*, api_key, model, base_url="https://api.openai.com", transport=None, request_timeout_ms=120_000)` use the standard-library HTTP transport by default and read no environment variables. `transport` is the same optional byte-transport hook as the model clients below. Their IDs are `typesafe:<model>` and `openai:<model>`. They retain valid usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
 
 `request_timeout_ms` defaults to `120000` and accepts finite numbers above 0 through `2147483647`. One deadline covers requests, body reads and delays. Both decision clients retry connection errors and transient HTTP statuses twice, honor server retry hints and cancel backoff with the trial. The [model-client contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports) defines statuses and delays.
+A zero or negative `retry-after-ms` falls through to `Retry-After`; it does not suppress a valid seconds/date delay.
+
 
 Only recognized connection failures and retryable HTTP statuses permit another request. A code, changed name or custom exception class named `TypeError` does not make a `RuntimeError` a connection error. Other transport errors are infrastructure errors without retries, with the original error kept as their cause. An explicitly marked infrastructure error is never retried.
 
@@ -669,6 +696,9 @@ HTTP replies must be JSON. Bare `NaN` and `Infinity` are rejected even in unused
 Decision clients accept HTTP error details from a complete body of at most 64 KiB, including exactly 65,536 bytes. A larger body has no provider detail; the HTTP status remains an infrastructure error.
 
 ## Model clients
+
+A truncated HTTP success body raises a terminal `InfrastructureError` with the protocol exception as its cause. The `OSError` connection-retry rule does not retry protocol exceptions.
+
 
 The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.
 
@@ -741,7 +771,12 @@ The model client still owns HTTP status errors, the bounded provider error-body 
 
 ## Decision-graph judges
 
-`dag_judge` runs one path of task, judgment and verdict nodes. `graph` accepts any non-text `collections.abc.Sequence` of nodes, including lists and tuples, and is snapshotted at creation. `conversation_dag_judge` uses the same graph on a selected turn window. Both return a `Scorer` with version `dag@1`.
+A conversation DAG keeps its selected window private. Editing a returned score cannot change a later request or its cached template descriptors.
+
+DAG free-text evidence preserves lone surrogates as escaped JSON strings. Structured defaults remain strict canonical JSON.
+
+
+`dag_judge` runs one path of task, judgment and verdict nodes. `graph` accepts any non-text `collections.abc.Sequence` of nodes, including lists and tuples, and is snapshotted at creation. `conversation_dag_judge` uses the same graph on a selected turn window. Both return a `Scorer` with version `dag@2`.
 
 The frozen templates `dag_verdict_v1` and `dag_choice_v1` define text-model judgments. Task calls use `dag-task@1`. Their versions and full-template hashes are part of the judge identity. Pass `decisions` to use probability-based judgments instead; task nodes still use `model`.
 

@@ -100,7 +100,7 @@ def _validate_answer(q: DecisionQuestion, answer: dict[str, Any] | None) -> None
     total = 0.0
     for p in values:
         total += p
-    if abs(total - 1) > 0.000001:
+    if not 1 - 0.000001 <= total <= 1 + 0.000001:
         raise _unreadable(f"answer {name} has an invalid distribution")
 
 

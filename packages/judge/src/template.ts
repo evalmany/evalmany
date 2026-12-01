@@ -166,6 +166,8 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     throw new TypeError(`judge template "schema" must be an object, got ${describeValue(schema)}`);
   }
   checkReplySchema(output, schema);
+  const schemaSnapshot = structuredClone(schema);
+  freezeJson(schemaSnapshot);
   const fields: Omit<
     JudgeTemplate,
     'requires' | 'labels' | 'evidence' | 'rubric' | 'choices' | 'passRule'
@@ -176,7 +178,7 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     system: stringField(data, 'system'),
     user: stringField(data, 'user'),
     output,
-    schema,
+    schema: schemaSnapshot,
   };
   const evidence = declared === undefined ? undefined : checkEvidence(declared);
   for (const part of ['system', 'user'] as const) checkPlaceholders(fields, part, evidence);

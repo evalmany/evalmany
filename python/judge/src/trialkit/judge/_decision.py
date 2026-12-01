@@ -28,6 +28,7 @@ from ._decision_run import (
     confidence_of,
     decision_client_of,
 )
+from ._text import check_well_formed
 
 
 class YesNoDecision(TypedDict):
@@ -67,6 +68,7 @@ def _nonblank(value: object, option: str) -> None:
         raise TypeError(
             f"decision_judge: {option} must be a nonblank string, got {describe_value(value)}"
         )
+    check_well_formed(f"decision_judge: {option}", value)
 
 
 def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
@@ -121,6 +123,8 @@ def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
                     f"decision_judge: {where}.levels must have 2 to 10 distinct nonblank "
                     f"strings, got {describe_value(levels)}"
                 )
+            for level_index, level in enumerate(levels):
+                check_well_formed(f"decision_judge: {where}.levels[{level_index}]", level)
             item["levels"] = list(levels)
         if kind == "choice":
             options = question.get("options")
@@ -138,6 +142,8 @@ def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
                     f"decision_judge: {where}.options must map at least 2 nonblank labels "
                     f"to credits in [0, 1] or null, got {describe_value(options)}"
                 )
+            for label in options:
+                check_well_formed(f"decision_judge: {where}.options", label)
             item["options"] = {label: options[label] for label in sorted(options, key=utf16_order)}
         result.append(item)
     return result

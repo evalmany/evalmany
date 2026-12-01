@@ -1,0 +1,4 @@
+{
+  "text": "\ud800",
+  "slots": ["input", "output", "inputPicker", "outputPicker", "expected", "expectedPicker"]
+}

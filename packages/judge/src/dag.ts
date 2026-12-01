@@ -26,15 +26,9 @@ import {
 import { askDecisions, confidenceOf, decisionClientOf } from './decision-run.js';
 import { checkFunction, checkModel, checkName, choicesText } from './engine.js';
 import { dagTaskV1 } from './generation-templates.js';
+import { askTextModel } from './model-reply.js';
 import { checkWellFormed, temperatureOption } from './options.js';
-import {
-  fieldsProblem,
-  modelCallFailed,
-  parseChoice,
-  parseVerdict,
-  readObject,
-  replyUnreadable,
-} from './reply.js';
+import { fieldsProblem, parseChoice, parseVerdict, readObject, replyUnreadable } from './reply.js';
 import { type GenerationTemplate, type JudgeTemplate, renderTemplate } from './template.js';
 import { dagChoiceV1, dagVerdictV1 } from './templates.js';
 
@@ -170,7 +164,7 @@ export function dagJudge<I = unknown, O = unknown, E = unknown>(
 }
 
 function checkWindow(window: DagTurnWindow | undefined): DagTurnWindow {
-  if (window === undefined) return {};
+  if (window === undefined) return Object.freeze({});
   rejectUnknownKeys('conversationDagJudge: window', window, ['start', 'end']);
   for (const key of ['start', 'end'] as const) {
     const value = window[key];
@@ -181,7 +175,7 @@ function checkWindow(window: DagTurnWindow | undefined): DagTurnWindow {
   }
   if ((window.start ?? 1) > (window.end ?? Number.MAX_SAFE_INTEGER))
     throw new RangeError('conversationDagJudge: window.start must not exceed window.end');
-  return { ...window };
+  return Object.freeze({ ...window });
 }
 
 function selectConversation(value: unknown, window: DagTurnWindow): Selected {
@@ -231,24 +225,20 @@ async function ask(
   temperature: number | undefined,
   ctx: TrialContext,
 ): Promise<ModelReply> {
-  let reply: ModelReply;
   checkActive(ctx);
-  try {
-    reply = await model.generate(
-      {
-        messages: [
-          { role: 'system', content: prompt.system },
-          { role: 'user', content: prompt.user },
-        ],
-        jsonSchema: { name: template.id, schema: template.schema },
-        ...(temperature !== undefined && { temperature }),
-      },
-      ctx.signal,
-    );
-  } catch (cause) {
-    throw modelCallFailed('dagJudge', cause);
-  }
-  if (reply.usage) ctx.addUsage(reply.usage);
+  const reply = await askTextModel(
+    model,
+    {
+      messages: [
+        { role: 'system', content: prompt.system },
+        { role: 'user', content: prompt.user },
+      ],
+      jsonSchema: { name: template.id, schema: template.schema },
+      ...(temperature !== undefined && { temperature }),
+    },
+    ctx,
+    'dagJudge',
+  );
   checkActive(ctx);
   return reply;
 }
@@ -380,20 +370,22 @@ function finish<I, O, E>(
 ): ScoreValue {
   // Invalid delegated results go through core's one result validator unchanged.
   if (typeof result !== 'object' || result === null) return result;
+  const { value, pass, reason: delegatedReason, data: delegatedData } = result;
   path.push({
     id: node.id,
     kind: node.kind,
     question: node.id,
-    answer: result.value,
-    reason: result.reason ?? '',
+    answer: value,
+    reason: delegatedReason ?? '',
   });
   const { selected, label, judge } = record;
   const reason =
     node.scorer === undefined
       ? path.map((entry) => `${entry.question}: ${String(entry.answer)}. ${entry.reason}`).join(' ')
-      : result.reason;
+      : delegatedReason;
   return {
-    ...result,
+    value,
+    pass,
     ...(reason !== undefined && { reason }),
     data: {
       path,
@@ -403,7 +395,7 @@ function finish<I, O, E>(
         delegated: {
           name: node.scorer.name,
           version: node.scorer.version,
-          data: result.data ?? null,
+          data: delegatedData ?? null,
         },
       }),
       judge,
@@ -457,11 +449,15 @@ function createDag<I, O, E>(
   let identity: Promise<Record<string, unknown>> | undefined;
   async function record() {
     const graphHash = await hash(graph.description);
-    const templates = await Promise.all(
-      TEMPLATES.map(async (template) => ({
-        template: `${template.id}@${template.version}`,
-        hash: await hash(template),
-      })),
+    const templates = Object.freeze(
+      await Promise.all(
+        TEMPLATES.map(async (template) =>
+          Object.freeze({
+            template: `${template.id}@${template.version}`,
+            hash: await hash(template),
+          }),
+        ),
+      ),
     );
     const settings = {
       graphHash,
@@ -473,7 +469,7 @@ function createDag<I, O, E>(
       ...(decisions !== undefined && { decisions: decisions.id }),
     };
     return {
-      template: 'dag@1',
+      template: 'dag@2',
       model: model?.id ?? decisions?.id,
       promptSource: 'built-in',
       promptHash: await hash({ graphHash, templates: TEMPLATES }),
@@ -483,10 +479,16 @@ function createDag<I, O, E>(
   }
   return {
     name: options.name ?? 'dag',
-    version: 'dag@1',
+    version: 'dag@2',
     async score(args) {
       const selected = select(args.output);
       const evidence = evidenceFor(options, selected, args.evalCase, window);
+      // Only these validated text leaves are lenient; structured defaults and the path stay canonical.
+      const contextPrefix = JSON.stringify({
+        expected: evidence.expected,
+        input: evidence.input,
+        output: evidence.output,
+      }).slice(0, -1);
       const path: DagPathEntry[] = [];
       let id = graph.root;
       let label: string | undefined;
@@ -504,7 +506,7 @@ function createDag<I, O, E>(
             await addDecisionIdentity(judge, decisionReplyModels);
           return finish(node, result, path, { selected, label, judge });
         }
-        const context = canonicalJson({ ...evidence, path });
+        const context = `${contextPrefix},"path":${canonicalJson(path)}}`;
         const step = await visit(
           node,
           { model, decisions, temperature },

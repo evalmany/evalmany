@@ -185,8 +185,9 @@ class CalibrationReport:
     stability: Stability | None = None
 
 
-def _key(label: Label) -> str:
-    return str(label).lower() if isinstance(label, bool) else label
+def _key(label: Label, *, mixed: bool = False) -> str:
+    text = str(label).lower() if isinstance(label, bool) else label
+    return f"{'boolean' if isinstance(label, bool) else 'string'}:{text}" if mixed else text
 
 
 async def calibrate(
@@ -215,6 +216,13 @@ async def calibrate(
         raise ValueError(
             f"repeats must be an integer from 1 to {MAX_REPEATS}, got {describe_value(repeats)}"
         )
+    for item in labeled:
+        if not isinstance(item.label, bool | str):
+            raise TypeError(
+                f"calibrate: case {describe_value(item.eval_case.id)} label "
+                f"{describe_value(item.label)} must be a boolean or string; "
+                "pass a human verdict or class label"
+            )
     outputs = {item.eval_case.id: item for item in labeled}
     # The trial where the judge threw, by case.
     threw_at: dict[str, int] = {}
@@ -485,15 +493,19 @@ def _agreement_stats(
     kappa is (n x agreed - chance) / (n^2 - chance), and each end of the Wilson interval of the
     agreement goes through the same map, (n^2 x end - chance) / (n^2 - chance), cut at -1.
     """
+    mixed = any(isinstance(pair.human, bool) for pair in pairs) and any(
+        isinstance(pair.human, str) for pair in pairs
+    )
     labels = sorted(
-        {_key(pair.human) for pair in pairs} | {_key(pair.judge_label) for pair in pairs},
+        {_key(pair.human, mixed=mixed) for pair in pairs}
+        | {_key(pair.judge_label, mixed=mixed) for pair in pairs},
         key=utf16_order,
     )
     confusion = {row: dict.fromkeys(labels, 0) for row in labels}
     for pair in pairs:
-        confusion[_key(pair.human)][_key(pair.judge_label)] += 1
+        confusion[_key(pair.human, mixed=mixed)][_key(pair.judge_label, mixed=mixed)] += 1
     n = len(pairs)
-    agreed = sum(_key(pair.human) == _key(pair.judge_label) for pair in pairs)
+    agreed = sum(pair.human == pair.judge_label for pair in pairs)
     chance = sum(
         sum(confusion[label].values()) * sum(confusion[row][label] for row in labels)
         for label in labels

@@ -243,4 +243,8 @@ def read_conversation(value: object) -> ReadConversation:
     rule raises a `ConversationProblem` for the first rule.
     """
     turns = _valid_turns(value)
+    try:
+        canonical_json(value)
+    except TypeError as error:
+        _invalid(str(error).removeprefix("canonical_json: "))
     return ReadConversation(turns, conversation_text(turns))

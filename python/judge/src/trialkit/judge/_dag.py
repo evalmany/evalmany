@@ -13,7 +13,6 @@ from trialkit.core import (
     DecisionClient,
     DecisionQuestion,
     EvalCase,
-    InfrastructureError,
     Scorer,
     ScoreValue,
     TrialContext,
@@ -21,11 +20,12 @@ from trialkit.core import (
 )
 from trialkit.core.adapter import misuse
 from trialkit.core.internal import call_in_thread, utf16_order
-from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex
+from trialkit.core.util import canonical_json, describe_value, sha256_hex
 
 from ._conversation import Conversation, ConversationProblem, read_conversation
 from ._dag_graph import CheckedGraph, DagNode, check_graph, graph_text, only_keys, unit_option
 from ._decision_run import ask_decisions, confidence_of, decision_client_of
+from ._frozen import freeze
 from ._judge import read_choice
 from ._judge_options import check_function, check_model, check_name, choices_text
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
@@ -43,7 +43,8 @@ from ._templates import (
 from ._templates import (
     dag_verdict_v1 as _VERDICT,
 )
-from ._text import check_well_formed
+from ._text import check_well_formed, escape_surrogates
+from ._text_response import ask_text_model
 
 _TASK = _generation("dag-task.v1")
 _TEMPLATES = [asdict(_TASK), _as_data(_VERDICT), _as_data(_CHOICE)]
@@ -161,7 +162,7 @@ def _identity(
     if options.decisions is not None:
         settings["decisions"] = options.decisions.id
     return {
-        "template": "dag@1",
+        "template": "dag@2",
         "model": (
             options.model.id
             if options.model is not None
@@ -169,7 +170,7 @@ def _identity(
         ),
         "promptSource": "built-in",
         "promptHash": _hash({"graphHash": graph_hash, "templates": _TEMPLATES}),
-        **settings,
+        **freeze(settings),
         "settingsHash": _hash(settings),
     }
 
@@ -181,28 +182,17 @@ async def _ask(
     ctx: TrialContext,
 ) -> ModelReply:
     system, user = prompt
-    try:
-        _cancelled()
-        reply = await cast("ModelClient", options.model).generate(
-            ModelRequest(
-                messages=(ModelMessage("system", system), ModelMessage("user", user)),
-                json_schema={"name": template.id, "schema": template.schema},
-                temperature=options.temperature,
-            )
-        )
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as cause:
-        raise InfrastructureError(f"dag_judge model call failed: {error_message(cause)}") from cause
-    if reply.usage is not None:
-        usage = reply.usage
-        ctx.add_usage(
-            usage.input_tokens,
-            usage.output_tokens,
-            cached_input_tokens=usage.cached_input_tokens,
-            reasoning_tokens=usage.reasoning_tokens,
-            cost=usage.cost,
-        )
+    _cancelled()
+    reply = await ask_text_model(
+        cast("ModelClient", options.model),
+        ModelRequest(
+            messages=(ModelMessage("system", system), ModelMessage("user", user)),
+            json_schema={"name": template.id, "schema": template.schema},
+            temperature=options.temperature,
+        ),
+        ctx,
+        "dag_judge",
+    )
     _cancelled()
     return reply
 
@@ -380,7 +370,7 @@ def _create(
     graph = _check_options(options)
     identity: dict[str, Any] | None = None
 
-    @scorer(name=options.name, version="dag@1")
+    @scorer(name=options.name, version="dag@2")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal identity
         selected = select(output)
@@ -394,6 +384,10 @@ def _create(
             "output": selected["text"],
             "expected": _reference(options, case),
         }
+        # Free-text leaves use JSON escaping; structured defaults were already canonicalized.
+        context_prefix = escape_surrogates(
+            json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        )[:-1]
         path: list[DagPathEntry] = []
         node_id, label, reply_model = graph.root, None, None
         decision_reply_models: dict[str, str] | None = {} if options.decisions is not None else None
@@ -428,7 +422,7 @@ def _create(
                         "judge": judge,
                     },
                 )
-            context = canonical_json({**evidence, "path": path})
+            context = f'{context_prefix},"path":{canonical_json(path)}}}'
             entry, model = await _visit(node, options, context, ctx)
             if node["kind"] == "judgment" and decision_reply_models is not None:
                 decision_reply_models[node["id"]] = model

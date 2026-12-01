@@ -722,3 +722,34 @@ def test_openai_whole_number_score_indexes(row: dict[str, Any]) -> None:
     wire = FIXTURE["wire"]["request"]
     reply = asyncio.run(model.decide(DecisionRequest(wire["state"], wire["questions"])))
     assert reply.answers == [{"kind": "score", "name": "q2", "probabilities": [0.25, 0.75]}]
+
+
+@pytest.mark.parametrize("row", FIXTURE["distributionTotals"], ids=lambda row: row["id"])
+@pytest.mark.parametrize("kind", ["score", "choice"])
+def test_inclusive_distribution_bounds(row: Any, kind: str) -> None:
+    questions = (
+        [{"kind": kind, "text": "Quality?", "levels": ["low", "high"]}]
+        if kind == "score"
+        else [{"kind": kind, "text": "Quality?", "options": {"low": 0, "high": 1}}]
+    )
+    probabilities = (
+        row["values"] if kind == "score" else dict(zip(["low", "high"], row["values"], strict=True))
+    )
+    judge = decision_judge(
+        client=client([{"kind": kind, "name": "q1", "probabilities": probabilities}]),
+        questions=cast(Any, questions),
+    )
+    if row["valid"]:
+        assert score(judge).passed
+    else:
+        with pytest.raises(InfrastructureError, match="invalid distribution"):
+            score(judge)
+
+
+@pytest.mark.parametrize("row", FIXTURE["invalidQuestionText"])
+def test_invalid_policy_unicode_is_rejected_at_creation(row: Any) -> None:
+    requests: list[DecisionRequest] = []
+    with pytest.raises(TypeError) as caught:
+        decision_judge(client=client([ANSWER], requests), questions=[row["question"]])
+    assert row["path"] in str(caught.value)
+    assert requests == []

@@ -256,6 +256,12 @@ export async function calibrate<I, O, E>(
       `repeats must be an integer from 1 to ${MAX_REPEATS}, got ${describeValue(repeats)}`,
     );
   }
+  for (const { evalCase, label } of labeled) {
+    if (typeof label !== 'boolean' && typeof label !== 'string')
+      throw new TypeError(
+        `calibrate: case ${describeValue(evalCase.id)} label ${describeValue(label)} must be a boolean or string; pass a human verdict or class label`,
+      );
+  }
   const outputs = new Map(labeled.map((item) => [item.evalCase.id, item] as const));
   // The trial where the judge threw, by case. Core ends that trial in `fail` unless the error is
   // about infrastructure or a misuse, with a failing score that is not the verdict of the judge.
@@ -553,9 +559,12 @@ function agreementStats(
   const cells = new Map<string, Map<string, number>>();
   const humanTotals = new Map<string, number>();
   const judgeTotals = new Map<string, number>();
+  const mixed =
+    pairs.some(({ human }) => typeof human === 'boolean') &&
+    pairs.some(({ human }) => typeof human === 'string');
   for (const { human, judgeLabel: label } of pairs) {
-    const row = String(human);
-    const column = String(label);
+    const row = mixed ? `${typeof human}:${String(human)}` : String(human);
+    const column = mixed ? `${typeof label}:${String(label)}` : String(label);
     const rowCells = cells.get(row) ?? new Map<string, number>();
     rowCells.set(column, (rowCells.get(column) ?? 0) + 1);
     cells.set(row, rowCells);

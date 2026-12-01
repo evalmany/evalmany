@@ -87,10 +87,9 @@ function validateAnswer(q: DecisionQuestion, answer: Record<string, unknown> | u
     return;
   }
   const values = distributionValues(q, probabilities);
-  if (
-    !values.every(probability) ||
-    Math.abs((values as number[]).reduce((sum, p) => sum + p, 0) - 1) > 0.000001
-  )
+  if (!values.every(probability)) unreadable(`answer ${q.name} has an invalid distribution`);
+  const total = (values as number[]).reduce((sum, p) => sum + p, 0);
+  if (total < 1 - 0.000001 || total > 1 + 0.000001)
     unreadable(`answer ${q.name} has an invalid distribution`);
 }
 

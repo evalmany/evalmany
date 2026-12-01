@@ -180,7 +180,7 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
         system=fields["system"],
         user=fields["user"],
         output=output,
-        schema=dict(schema),
+        schema=freeze(schema),
         requires=freeze(list(requires)),
         labels=freeze(list(labels)),
         evidence=None if evidence is None else freeze(list(evidence)),

@@ -8,9 +8,15 @@
 
 Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the label given to that case. An unstable case has `judgeLabels` (`judge_labels`) in call order. These are labels, not the report's `judge` identity.
 
+Every human label must be a boolean or string. Validate all labels before the first scorer call; an invalid label raises `TypeError` naming its case, value and required kinds. Homogeneous confusion matrices keep their existing text keys. A report containing both kinds prefixes every key with `boolean:` or `string:` (for example `boolean:true` and `string:true`). Boolean and string labels never share a cell. Agreements plus disagreements equal `n`. `fixtures/calibration-labels.json` pins invalid and mixed labels.
+
+TypeScript checks the abort signal before each model invocation, including the second order of a pairwise score. Cancellation starts no new invocation and propagates the original signal reason without wrapping it as model failure.
+
 - `agreementInterval` is `{ low, high }`: `wilson(T, n)` of core, where `n` is the number of cases that have a verdict and `T` the number where judge and human agree. A case in `errors` is in neither. With no verdict `n` is 0 and the interval is `{ low: 0, high: 1 }`, the rule of core for `n = 0`, while `agreement` and `kappa` are `NaN` (`null` in JSON). A gate on `low` therefore fails when every case errored.
 
   Six agreements from six cases give an interval of 0.61 to 1. Even an always-agree judge reaches `low >= t` only from `n >= 3.84 × t / (1 - t)`: at least 9 cases for 0.7, 16 for 0.8 and 35 for 0.9.
+
+  Ten agreements split evenly between two classes give an agreement lower bound of about 0.72247 and kappa lower bound of about 0.44493. Thus the guide's 0.7 agreement and 0.4 kappa gates can both pass; one case cannot satisfy them.
 
 - `kappaInterval` is `{ low, high }`, the 95% interval of `kappa`. Let `S` be the sum of human-count × judge-count over all labels, and `T` the agreements among `n` scored cases:
 
@@ -36,7 +42,7 @@ Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the l
   - `<change>` is about the first verdict that differs from the first verdict, in the order of `labeled`. It is `<field> is <value> for case <id> and <value> for case <id>`, for the first field that differs in the order `template`, `model`, `promptHash`, `settingsHash`, `promptSource`. Or it is `data.judge is recorded for case <id> and missing for case <id>` (`missing` and `recorded` when the first verdict has no record). Each value and each case ID is the `describeValue` text.
   - A built-in prompt and an override of the same metric differ in `promptHash` first. The source alone tells them apart when the override has the text of the template.
   - For decision judges, compare `questionsHash` and then `replyModel` after `promptSource`. See [Decision models](decisions.md).
-- A [decision-graph judge](dag.md) records `template: "dag@1"`. Its prompt and base settings hashes cover the whole graph, delegated scorer names and versions, all node templates, and settings. Text-model paths keep one identity. With decisions, `settingsHash` also covers the visited decision-node and reply-model pairs; different paths calibrate together only when those pairs match. A different graph or setting is a different judge.
+- A [decision-graph judge](dag.md) records `template: "dag@2"`. Its prompt and base settings hashes cover the whole graph, delegated scorer names and versions, all node templates, and settings. Text-model paths keep one identity. With decisions, `settingsHash` also covers the visited decision-node and reply-model pairs; different paths calibrate together only when those pairs match. A different graph or setting is a different judge.
 
 `fixtures/calibration-report.json` has rows of cases (a judge, a human label and the reply of the judge) with the report that `calibrate` makes, or the whole message of the `TypeError` that it rejects with. Both judge suites read it.
 

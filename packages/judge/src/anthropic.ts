@@ -7,7 +7,7 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError, trimText } from '@trialkit/core/util';
-import { addJson, tokenCount, tokenUsage } from './model-reply.js';
+import { addJson, TextResponseError, tokenCount, tokenUsage } from './model-reply.js';
 
 // A consumer can export an inferred model client without importing the core peer directly.
 export type { ModelClient } from '@trialkit/core';
@@ -111,21 +111,25 @@ function toBody(model: string, request: ModelRequest): AnthropicBody {
 }
 
 function toReply(id: string, message: AnthropicReply, wantsJson: boolean): ModelReply {
-  if (message?.stop_reason !== 'end_turn' && message?.stop_reason !== 'stop_sequence') {
-    throw infrastructureError(`${id}: stop_reason: ${describeValue(message?.stop_reason)}`);
+  const usage = toUsage(message?.usage);
+  try {
+    if (message?.stop_reason !== 'end_turn' && message?.stop_reason !== 'stop_sequence') {
+      throw infrastructureError(`${id}: stop_reason: ${describeValue(message?.stop_reason)}`);
+    }
+    if (typeof message.model !== 'string' || message.model === '') {
+      throw infrastructureError(`${id}: the reply has no model`);
+    }
+    let text = '';
+    for (const block of Array.isArray(message.content) ? message.content : []) {
+      if (block && block.type === 'text' && typeof block.text === 'string') text += block.text;
+    }
+    if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
+    const reply = addJson({ text, model: message.model }, wantsJson);
+    if (usage) reply.usage = usage;
+    return reply;
+  } catch (cause) {
+    throw new TextResponseError(cause, usage);
   }
-  if (typeof message.model !== 'string' || message.model === '') {
-    throw infrastructureError(`${id}: the reply has no model`);
-  }
-  let text = '';
-  for (const block of Array.isArray(message.content) ? message.content : []) {
-    if (block && block.type === 'text' && typeof block.text === 'string') text += block.text;
-  }
-  if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
-  const reply = addJson({ text, model: message.model }, wantsJson);
-  const usage = toUsage(message.usage);
-  if (usage) reply.usage = usage;
-  return reply;
 }
 
 function toUsage(usage: AnthropicReply['usage']): TokenUsage | undefined {

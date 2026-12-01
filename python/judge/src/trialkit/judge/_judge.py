@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
+from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._frozen import freeze
 from ._judge_options import (
@@ -44,6 +43,7 @@ from ._templates import (
     trajectory_v1,
 )
 from ._text import text_encoder_text
+from ._text_response import ask_text_model
 from ._trajectory import trajectory_text
 
 # How the text of a non-string input or output comes about when the judge has no picker for it. The
@@ -191,15 +191,6 @@ def _prompt(
     return render(template, values)
 
 
-async def _ask(model: ModelClient, request: ModelRequest) -> ModelReply:
-    try:
-        return await model.generate(request)
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as error:
-        raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Setup:
     """What a judge gives to `judge_scorer`: the model call and what the score records.
@@ -246,24 +237,16 @@ async def ask_judge(setup: Setup, system: str, user: str, ctx: TrialContext) -> 
     """One model call of a judge. The usage of the reply is counted before the caller reads it:
     an unreadable reply cost tokens too.
     """
-    reply = await _ask(
+    return await ask_text_model(
         setup.model,
         ModelRequest(
             messages=(ModelMessage("system", system), ModelMessage("user", user)),
             json_schema={"name": setup.template.id, "schema": setup.template.schema},
             temperature=setup.temperature,
         ),
+        ctx,
+        "judge",
     )
-    usage = reply.usage
-    if usage is not None:
-        ctx.add_usage(
-            usage.input_tokens,
-            usage.output_tokens,
-            cached_input_tokens=usage.cached_input_tokens,
-            reasoning_tokens=usage.reasoning_tokens,
-            cost=usage.cost,
-        )
-    return reply
 
 
 def recorder(

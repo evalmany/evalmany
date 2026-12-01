@@ -19,6 +19,7 @@ from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value, trim_text
 
 from ._reply import loads_strict
+from ._text_response import TextResponseError
 
 # Messages needs a version header. From this version on, the API refuses `temperature`.
 ANTHROPIC_VERSION = "2026-10-21"
@@ -101,15 +102,6 @@ def messages_body(model: str, request: ModelRequest) -> dict[str, Any]:
 
 def chat_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
     body = _object(data)
-    choices = body.get("choices")
-    if not isinstance(choices, list) or not choices:
-        raise InfrastructureError(f"{id}: the reply has no choices")
-    choice = _object(choices[0])
-    message = choice.get("message")
-    if not isinstance(message, dict):
-        raise InfrastructureError(f"{id}: the reply has no message")
-    model = _model_name(id, body)
-    text = _chat_text(id, message, choice.get("finish_reason"))
     usage = body.get("usage")
     tokens = _tokens(
         input_tokens=_pick(usage, "prompt_tokens"),
@@ -118,7 +110,19 @@ def chat_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         reasoning_tokens=_pick(usage, "completion_tokens_details", "reasoning_tokens"),
         cost=_pick(usage, "cost"),
     )
-    return _answer(text, model, tokens, wants_json=wants_json)
+    try:
+        choices = body.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise InfrastructureError(f"{id}: the reply has no choices")
+        choice = _object(choices[0])
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise InfrastructureError(f"{id}: the reply has no message")
+        model = _model_name(id, body)
+        text = _chat_text(id, message, choice.get("finish_reason"))
+        return _answer(text, model, tokens, wants_json=wants_json)
+    except InfrastructureError as error:
+        raise TextResponseError(str(error), tokens) from error
 
 
 def _chat_text(id: str, message: Mapping[str, Any], finish_reason: object) -> str:
@@ -138,13 +142,6 @@ def _chat_text(id: str, message: Mapping[str, Any], finish_reason: object) -> st
 
 def responses_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
     body = _object(data)
-    status = body.get("status")
-    if status != "completed":
-        raise InfrastructureError(
-            f"{id}: response status {describe_value(status)}{_status_reason(body)}"
-        )
-    model = _model_name(id, body)
-    text = _responses_text(id, body.get("output"))
     usage = body.get("usage")
     tokens = _tokens(
         input_tokens=_pick(usage, "input_tokens"),
@@ -152,7 +149,17 @@ def responses_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         cached_input_tokens=_pick(usage, "input_tokens_details", "cached_tokens"),
         reasoning_tokens=_pick(usage, "output_tokens_details", "reasoning_tokens"),
     )
-    return _answer(text, model, tokens, wants_json=wants_json)
+    try:
+        status = body.get("status")
+        if status != "completed":
+            raise InfrastructureError(
+                f"{id}: response status {describe_value(status)}{_status_reason(body)}"
+            )
+        model = _model_name(id, body)
+        text = _responses_text(id, body.get("output"))
+        return _answer(text, model, tokens, wants_json=wants_json)
+    except InfrastructureError as error:
+        raise TextResponseError(str(error), tokens) from error
 
 
 def _status_reason(response: Mapping[str, Any]) -> str:
@@ -192,20 +199,24 @@ def _message_parts(output: object) -> Iterator[Mapping[str, Any]]:
 
 def messages_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
     body = _object(data)
-    stop_reason = body.get("stop_reason")
-    if stop_reason not in ("end_turn", "stop_sequence"):
-        raise InfrastructureError(f"{id}: stop_reason: {describe_value(stop_reason)}")
-    model = _model_name(id, body)
-    content = body.get("content")
-    blocks = map(_object, content) if isinstance(content, list) else ()
-    text = "".join(
-        block["text"]
-        for block in blocks
-        if block.get("type") == "text" and isinstance(block.get("text"), str)
-    )
-    if not trim_text(text):
-        raise InfrastructureError(f"{id}: the reply has no text content")
-    return _answer(text, model, _messages_usage(body.get("usage")), wants_json=wants_json)
+    tokens = _messages_usage(body.get("usage"))
+    try:
+        stop_reason = body.get("stop_reason")
+        if stop_reason not in ("end_turn", "stop_sequence"):
+            raise InfrastructureError(f"{id}: stop_reason: {describe_value(stop_reason)}")
+        model = _model_name(id, body)
+        content = body.get("content")
+        blocks = map(_object, content) if isinstance(content, list) else ()
+        text = "".join(
+            block["text"]
+            for block in blocks
+            if block.get("type") == "text" and isinstance(block.get("text"), str)
+        )
+        if not trim_text(text):
+            raise InfrastructureError(f"{id}: the reply has no text content")
+        return _answer(text, model, tokens, wants_json=wants_json)
+    except InfrastructureError as error:
+        raise TextResponseError(str(error), tokens) from error
 
 
 def _messages_usage(usage: object) -> TokenUsage | None:

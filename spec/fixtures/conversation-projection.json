@@ -585,6 +585,95 @@
   ],
   "invalid": [
     {
+      "why": "two decisions share a span only through their tool results",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation"],
+          "set": {
+            "turns": [
+              { "id": "u", "role": "user", "content": "Read twice." },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "",
+                "availableTools": [{ "name": "f", "description": "Read.", "inputSchema": {} }],
+                "toolCalls": [{ "id": "c1", "name": "f", "arguments": {} }],
+                "spanIds": ["d1", "c1"]
+              },
+              {
+                "id": "t1",
+                "role": "tool",
+                "content": "r",
+                "callId": "c1",
+                "status": "ok",
+                "spanIds": ["c1", "s"]
+              },
+              {
+                "id": "a2",
+                "role": "assistant",
+                "content": "",
+                "availableTools": [{ "name": "f", "description": "Read.", "inputSchema": {} }],
+                "toolCalls": [{ "id": "c2", "name": "f", "arguments": {} }],
+                "spanIds": ["d2", "c2"]
+              },
+              {
+                "id": "t2",
+                "role": "tool",
+                "content": "r",
+                "callId": "c2",
+                "status": "ok",
+                "spanIds": ["c2", "s"]
+              }
+            ]
+          }
+        },
+        {
+          "path": ["spans"],
+          "set": [
+            {
+              "name": "decision",
+              "spanId": "d1",
+              "status": "ok",
+              "attributes": { "gen_ai.operation.name": "chat" }
+            },
+            {
+              "name": "f",
+              "spanId": "c1",
+              "status": "ok",
+              "attributes": {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.call.id": "c1",
+                "gen_ai.tool.name": "f",
+                "gen_ai.tool.call.arguments": {},
+                "gen_ai.tool.call.result": "r"
+              }
+            },
+            { "name": "diagnostic", "spanId": "s", "status": "ok", "attributes": {} },
+            {
+              "name": "decision",
+              "spanId": "d2",
+              "status": "ok",
+              "attributes": { "gen_ai.operation.name": "chat" }
+            },
+            {
+              "name": "f",
+              "spanId": "c2",
+              "status": "ok",
+              "attributes": {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.call.id": "c2",
+                "gen_ai.tool.name": "f",
+                "gen_ai.tool.call.arguments": {},
+                "gen_ai.tool.call.result": "r"
+              }
+            }
+          ]
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a2\" must not include a span that assistant turn \"a1\" maps, got \"s\""
+    },
+    {
       "why": "an invalid conversation",
       "fn": "retrievalTurns",
       "edits": [

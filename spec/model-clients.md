@@ -19,6 +19,8 @@ Free text can contain a lone surrogate. Python escapes it after JSON serializati
 
 Python reports a request deadline as `InfrastructureError("<id>: no reply in <milliseconds> ms")`. Its cause is the last connection error when one occurred, otherwise the timeout. A final non-HTTP `OSError` becomes `InfrastructureError("<id>: <reason>")` with that error as cause. These errors remain infrastructure errors when a judge wraps them.
 
+A protocol error while reading a Python success response, such as a truncated HTTP 200 chunk, is a terminal infrastructure error with the protocol error as its cause. It is not retried: only the specified `OSError` rule enables connection retries.
+
 ## App-owned HTTP transports
 
 Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, and `typesafe_decisions` accept `transport=None`. `None` keeps the existing urllib path. Neither seam changes model request construction or reply parsing.
@@ -32,6 +34,8 @@ Each Python attempt receives only the time remaining before that deadline, both 
 Decision clients in both languages retain at most 64 KiB of a final HTTP error body. A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON. To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte; the unread remainder is cancelled or closed. The HTTP status still determines the error.
 
 Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds. One deadline starts before the first attempt and covers every fetch, body read and retry delay. Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice. `x-should-retry: false` prevents retry; `true` enables retry for another non-success status. A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds. Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`. A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored. No retry follows malformed JSON, invalid answers or an infrastructure error from the transport.
+
+Zero, negative, blank and nonfinite `retry-after-ms` values do not select that header: fall through to `Retry-After` before exponential backoff. The shared HTTP fixture pins positive seconds alongside zero and negative millisecond hints.
 
 `fixtures/decisions/http.json` pins status sequences, retry hints, delays, one stalled-call deadline and invalid envelope constants in both languages.
 
@@ -62,6 +66,8 @@ Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infini
 | reasoning    | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | not reported                                                               |
 
 Keep token counts only when they are finite, non-negative whole numbers. Keep `cost` only when it is a finite, non-negative number; fractions are valid. Drop any other value as absent, not as an error. A missing usage field is absent, not zero. For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent. Chat also preserves a reported `cost`.
+
+Valid reported usage survives a rejected text envelope, including refusals and unfinished replies. The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error. Missing usage remains unknown. `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
 
 Python `ModelReply.usage` uses `TokenUsage` with `None` for an absent count, matching an omitted TypeScript field. A measured zero stays zero. Trial and run totals still add missing input and output counts as zero. The `missing-input-count` and `measured-zero-input-count` fixture rows distinguish these cases.
 

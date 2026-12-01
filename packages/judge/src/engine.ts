@@ -2,15 +2,7 @@
 // score keeps of the judge. Each kind of judge (rubric, classifier, trajectory, metric) checks its
 // options, and gives the engine a `render` function that makes the two prompts of a case. The
 // pairwise judge, which asks twice, uses the call and the record without `runJudge`.
-import type {
-  EvalCase,
-  ModelClient,
-  ModelReply,
-  ModelRequest,
-  Scorer,
-  Span,
-  TrialContext,
-} from '@trialkit/core';
+import type { EvalCase, ModelClient, ModelReply, Scorer, Span, TrialContext } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -18,8 +10,9 @@ import {
   sha256Hex,
   trimText,
 } from '@trialkit/core/util';
+import { askTextModel } from './model-reply.js';
 import { checkWellFormed, isModelClient } from './options.js';
-import { modelCallFailed, parseChoice, parseVerdict } from './reply.js';
+import { parseChoice, parseVerdict } from './reply.js';
 import type { JudgeTemplate } from './template.js';
 
 const PASS_THRESHOLD = 0.5;
@@ -171,7 +164,7 @@ export async function askJudge(
   prompt: Prompt,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
 ): Promise<ModelReply> {
-  const reply = await askModel(
+  return askTextModel(
     model,
     {
       messages: [
@@ -181,10 +174,9 @@ export async function askJudge(
       jsonSchema: { name: template.id, schema: template.schema },
       ...(temperature !== undefined && { temperature }),
     },
-    ctx.signal,
+    ctx,
+    'judge',
   );
-  if (reply.usage) ctx.addUsage(reply.usage);
-  return reply;
 }
 
 /** Builds the immutable identity record of one judged response. */
@@ -277,19 +269,6 @@ function readReply(reply: ModelReply, classifier: ResolvedClassifier | undefined
   const { reason, label, value } = parseChoice(reply, classifier.scores);
   const pass = classifier.expectedLabels ? false : (classifier.passByLabel[label] as boolean);
   return { value, pass, reason, label };
-}
-
-/** Calls the model. Whatever the call throws is wrapped, so that the trial ends in `error`. */
-async function askModel(
-  model: ModelClient,
-  request: ModelRequest,
-  signal: AbortSignal,
-): Promise<ModelReply> {
-  try {
-    return await model.generate(request, signal);
-  } catch (error) {
-    throw modelCallFailed('judge', error);
-  }
 }
 
 /** Throws a TypeError when the option is set and is not a function. */

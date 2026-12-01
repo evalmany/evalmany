@@ -120,14 +120,14 @@ function checkLegend(id: string, name: string, q: DecisionQuestion, legend: unkn
 function parseAnswer(
   provider: Provider,
   id: string,
-  request: DecisionRequest,
+  questions: ReadonlyMap<string, DecisionQuestion>,
   name: unknown,
   answer: unknown,
 ): DecisionAnswer {
   if (typeof name !== 'string' || !isPlainObject(answer)) invalid(id, 'invalid decision answer');
   const { type, legend, noul, probability: yes, probabilities: distribution, confidence } = answer;
   if (type === 'refusal') invalid(id, `decision refused: ${name}`);
-  const question = request.questions.find((q) => q.name === name);
+  const question = questions.get(name);
   if (!question) invalid(id, `unknown decision answer: ${name}`);
   if (provider === 'typesafe') checkLegend(id, name, question, legend);
   if (type !== wireKind(provider, question)) invalid(id, `wrong answer type: ${name}`);
@@ -193,8 +193,9 @@ function parseReply(
     const { model, answers: sourceAnswers } = raw;
     if (typeof model !== 'string' || model === '') invalid(id, 'invalid decision reply');
     const source = answerEntries(provider, id, sourceAnswers);
+    const questions = new Map(request.questions.map((question) => [question.name, question]));
     const answers = source.map(({ name, answer }) =>
-      parseAnswer(provider, id, request, name, answer),
+      parseAnswer(provider, id, questions, name, answer),
     );
     return { model, answers, ...(usage && { usage }) };
   } catch (error) {

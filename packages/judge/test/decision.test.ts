@@ -47,6 +47,8 @@ interface Fixture {
   invalidAnswers: DecisionAnswer[][];
   invalidDistributions: { questions: DecisionJudgeQuestion[]; answers: DecisionAnswer[] }[];
   invalidConfidences: unknown[];
+  distributionTotals: { id: string; values: number[]; valid: boolean }[];
+  invalidQuestionText: { question: DecisionJudgeQuestion; path: string }[];
   invalidProviderUsages: unknown[];
   invalidProviderUsageJson: string[];
   validProviderUsages: unknown[];
@@ -836,3 +838,37 @@ it('bounds decision HTTP error bodies and cancels the unread remainder', async (
   expect(read).toBeLessThanOrEqual(65536 + 16384);
   expect(cancelled).toBe(true);
 });
+
+it.each(fixture.distributionTotals)('uses inclusive distribution bounds: $id', async (row) => {
+  for (const kind of ['score', 'choice'] as const) {
+    const questions: DecisionJudgeQuestion[] =
+      kind === 'score'
+        ? [{ kind, text: 'Quality?', levels: ['low', 'high'] }]
+        : [{ kind, text: 'Quality?', options: { low: 0, high: 1 } }];
+    const answers: DecisionAnswer[] =
+      kind === 'score'
+        ? [{ kind, name: 'q1', probabilities: row.values }]
+        : [
+            {
+              kind,
+              name: 'q1',
+              probabilities: { low: row.values[0] ?? 0, high: row.values[1] ?? 0 },
+            },
+          ];
+    if (row.valid) expect((await score(model(answers), { questions })).result.pass).toBe(true);
+    else await expect(score(model(answers), { questions })).rejects.toThrow('invalid distribution');
+  }
+});
+
+it.each(fixture.invalidQuestionText)(
+  'refuses invalid policy Unicode at $path before calls',
+  (row) => {
+    let calls = 0;
+    const client = fromDecisionFunction('unused:model', () => {
+      calls += 1;
+      return { model: 'snapshot', answers: [answer] };
+    });
+    expect(() => decisionJudge({ client, questions: [row.question] })).toThrow(row.path);
+    expect(calls).toBe(0);
+  },
+);

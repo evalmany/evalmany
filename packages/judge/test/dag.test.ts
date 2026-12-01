@@ -126,7 +126,7 @@ describe('decision graph shared contract', () => {
       expect(row.replies[0]?.text).toBe(row.output.split('\n').join(', '));
       expect([judge.name, judge.version, result.value, result.pass]).toEqual([
         'dag',
-        'dag@1',
+        'dag@2',
         row.value,
         row.pass,
       ]);
@@ -158,7 +158,7 @@ describe('decision graph shared contract', () => {
       }
       expect(judgeData(result)).toMatchObject({
         model: model.id,
-        template: 'dag@1',
+        template: 'dag@2',
         promptSource: 'built-in',
         threshold: 0.5,
         temperature: null,
@@ -499,7 +499,7 @@ describe('decision graph shared contract', () => {
     expect(data(result).path).toEqual([
       { id: 'v', kind: 'verdict', question: 'v', answer: 0.9, reason: 'Delegate says no.' },
     ]);
-    expect(judgeData(result).template).toBe('dag@1');
+    expect(judgeData(result).template).toBe('dag@2');
     expect(calls).toBe(1);
     expect(model.requests).toHaveLength(0);
   });
@@ -606,7 +606,7 @@ describe('decision graph shared contract', () => {
     expect(report.n).toBe(fixture.paths.length);
     expect(report.errors).toEqual([]);
     expect(report.agreement).toBe(1);
-    expect(report.judge?.template).toBe('dag@1');
+    expect(report.judge?.template).toBe('dag@2');
     expect(
       (
         await calibrate(judge, [
