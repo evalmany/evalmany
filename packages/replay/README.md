@@ -53,6 +53,8 @@ TypeScript validates serialization when a recorder or replay wrapper is created,
 
 Python's [`trialkit-replay`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md) reads and writes the same cassettes. The [shared contract and byte fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md) pin both implementations.
 
+Python's `cassette_saver(path)` provides a serialized file-save callback for overlapping requests. Share one callback per destination; arbitrary save callbacks can overlap.
+
 | Option         | Default    | Meaning                                                                                                                                                                                          |
 | -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `matchHeaders` | `[]`       | Both wrappers: case-insensitive request header names to match and store; a name that can hold a credential is refused (see below).                                                               |
@@ -76,17 +78,47 @@ Python cassette-key change before the first release: literal HTTP(S) authority/p
 
 Requests accept a string, `URL`, or `Request` plus fetch `init`; explicit `init.body` accepts strings, `URLSearchParams`, or UTF-8 bytes. Effective multipart headers, `FormData`, `Blob`, streams, iterables, and non-UTF-8 bytes are refused before network access. A native `Request` hides its original body type, so its clone is buffered instead, including streamed sources, with fixed **16 MiB** and **30 s** preflight caps and the effective abort signal. Use buffered `init.body` to avoid clone buffering. The forwarded original body stays unread.
 
+Each call snapshots mutable URLs, init fields, headers, form parameters, and byte bodies before awaiting. The same unredacted snapshot goes upstream; only cassette keys are redacted. Opaque original `Request` bodies remain unread.
+
+With `matchHeaders: ['content-type']`, matching includes Fetch's inferred text or form media type. Explicit headers win; byte bodies remain untyped. Native `Request` and URL/init forms use the same rule.
+
+Replay-generated validation errors are misuse `TypeError`s: evals report `error`, not a model quality failure. Exceptions from your upstream keep their original classification.
+
+Invalid UTF-8 JSON responses pass through unchanged and are not saved. Cassette files use strict UTF-8; a corrupt file raises a path-naming read error. A leading BOM and a correctly encoded replacement character remain valid.
+
+Abort during queued or asynchronous preflight rejects promptly without reserving a reply or starting upstream. Later calls keep their invocation order and can still use the first saved reply.
+
+Malformed URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information, including values selected for redaction.
+
+Factory validation, replay, and file writing serialize deep responses without recursion. The request's 500-level key limit never limits response bodies.
+
+Seeded replay and auto hits use validated parsed data, not caller serialization hooks. New recordings still append to the public cassette.
+
+Python also validates every seeded JSON response at factory creation, including unused entries, before upstream or save. Cycles, unsupported values, and non-string object keys are refused.
+
+Both languages compress equivalent IPv6 spellings, including IPv4-mapped addresses, to the same lowercase hexadecimal key. Non-default ports remain distinct.
+
+Python native stream close wraps ordinary upstream exceptions as `InfrastructureError`, preserving the close exception as cause. Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged. A note always names a stored iteration error's type and message; exception context contains that earlier error only while it is active.
+
+Stream header values use Latin-1 code points for their original octets, as Fetch byte strings do. Python reconstructs native headers from those bytes, including non-ASCII parameters.
+
+The fixed 16 MiB stream cap measures decoded bytes, before UTF-8 text decoding. Python also applies a separate 16 MiB raw-read bound when raw bytes remain available. Compressed content cannot bypass the recording cap.
+
+Live stream wrappers retain the upstream `url`, `type`, and `redirected` values, including on `clone()` results. Only replay lacks original response URL and redirect history.
+
 A header or query parameter name can hold a credential when it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature` or `token`, or is `auth` or `sig`; case, `_`, and `-` do not count (`x-goog-api-key`, `x-amz-security-token`, `client_secret`). `matchHeaders` refuses such a header, because the cassette keeps the value of each header that it names. A request whose URL has such a query parameter is refused unless `redactQuery` names the parameter. Send credentials in headers that `matchHeaders` does not name, not in bodies; do not record token-fetch responses.
 
 The recorder keeps only 2xx valid JSON without a non-null `error` member, or SSE, NDJSON, and JSON-sequence streams. It returns JSON unchanged; for streams it reads a clone and retains status, only `content-type`, and text chunks. Other responses are not recorded. Concurrent `save` calls can overlap. A save failure rejects the JSON fetch or final stream read with an infrastructure error and its original cause. The recorder then fails closed: every later call raises the same error before matching, upstream access, or save, even if an SDK retries. Fix the save failure before creating a new recorder.
 
-Closing a stream early, including at an SDK's `[DONE]` marker, drains and records the full upstream body, including trailing bytes; the caller sees only what it read. Every streamed response has a fixed **16 MiB raw-response cap**. Early-close draining has a fixed **30 s cap**, shortened by the request's timeout or abort signal. Cancel waits for recording and save. A failed, aborted, or over-limit stream is discarded; a cap error names the cap and says the cassette was not saved and must be re-recorded. A save failure after capture preserves unread live chunks and rejects only EOF or cancel. These limits have no options.
+Closing a stream early, including at an SDK's `[DONE]` marker, drains and records the full upstream body, including trailing bytes; the caller sees only what it read. Every streamed response has a fixed **16 MiB decoded-response cap**. Early-close draining has a fixed **30 s cap**, shortened by the request's timeout or abort signal. Cancel waits for recording and save. A failed, aborted, or over-limit stream is discarded; a cap error names the cap and says the cassette was not saved and must be re-recorded. A save failure after capture preserves unread live chunks and rejects only EOF or cancel. These limits have no options.
 
 Replay gives each request's recorded responses in order, with independent counters per wrapper. A call after the last recorded response gets a 404 like a miss, and its message says that the recorded responses are used up: the run made more identical calls than the recording, and answers that start again would hide that. Record the cassette again for a run with more calls. JSON replies use the recorded status and body with `content-type: application/json`; streams retain status, headers and chunks without timing delays. A pre-aborted signal rejects. A miss returns 404 JSON `{ "error": { "message": "..." } }` with request details, recording advice and optional `hint`. SDKs that throw on 404 produce an infrastructure `error`; plain `fetch` callers must check `response.ok` and throw `infrastructureError` themselves.
 
 JSON is parsed as JavaScript numbers and serialized again: whitespace and numeric spelling can change, large integers lose precision, `-0` becomes `0`, and overflow such as `1e400` serializes as `null`. The same parsing affects request matching and saved cassettes.
 
 Python's native adapters close upstream when an eager JSON read fails or is cancelled, without appending or saving a partial response.
+
+Python captures already buffered native streams from their decoded cache, without reading an exhausted stream or decoding content twice. Live bytes remain available before a save failure rejects EOF or close.
 
 The 500-level limit applies only to request bodies used as canonical keys. Response JSON and cassette envelopes do not use that limit; accepted responses can be replayed and rewritten at the same depth in both languages.
 
@@ -95,3 +127,9 @@ Invalid arguments, options, cassette fields, or duplicate equivalent requests th
 In `auto` mode, concurrent identical misses each call the network; their responses are appended in arrival order. Replays have no original response URL or redirect history, and JSON replays omit provider headers such as request ids. Stream error events are recorded as stream content, so review them before saving a cassette for CI. A consumed `Request` rejects before network access with the runtime's request-read error.
 
 `auto` counts a response that it records as used. A repeat of that call in the same run goes to the network and gets its own response, so the cassette holds one response for each call of the run (three trials of one prompt record three responses), and `replayFetch` serves the same calls from it. Mixed `Request` and URL/init calls reserve saved responses in invocation order. Only calls with the same uppercased method and normalized, query-redacted URL wait for earlier normalization and reservation. A stalled body does not block other methods or targets; upstream calls and saves can overlap.
+
+Unknown option keys raise misuse `TypeError`s naming only the option, never its value. Python applies the same rule to unknown factory keywords.
+
+Python publishes each new entry with its first response already present. Its file saver keeps snapshot creation and replacement under the same lock.
+
+Python's `cassette_saver` requires a non-empty string filesystem form. Byte-returning and invalid path objects raise misuse `TypeError`s before file access.

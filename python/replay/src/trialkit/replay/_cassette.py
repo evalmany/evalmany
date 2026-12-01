@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from ipaddress import IPv6Address
 from typing import cast
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
@@ -11,6 +12,8 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import utf16_order
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
+from ._errors import misuse_error
+from ._json import dumps
 from ._types import CassetteEntry, CassetteRequest
 
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
@@ -31,7 +34,7 @@ def credential(name: str) -> bool:
 
 def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]:
     if not isinstance(value, list | tuple):
-        raise TypeError(
+        raise misuse_error(
             f"{who}: {option} must be a list or tuple of names, got {describe_value(value)}"
         )
     result: dict[str, None] = {}
@@ -42,9 +45,9 @@ def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]:
             else query_key(name) != ""
         )
         if not valid:
-            raise TypeError(f"{who}: {option} has an invalid name {describe_value(name)}")
+            raise misuse_error(f"{who}: {option} has an invalid name {describe_value(name)}")
         if option == "match_headers" and credential(name):
-            raise TypeError(
+            raise misuse_error(
                 f"{who}: match_headers must not name a header that holds a credential, "
                 f"got {describe_value(name)}"
             )
@@ -81,7 +84,7 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         if parts.hostname is not None:
             host = host.lower()
             if ":" in parts.hostname:
-                host = f"[{host}]"
+                host = f"[{IPv6Address(host).compressed}]"
             else:
                 if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
                     return None
@@ -104,6 +107,27 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         return urlunsplit((scheme, netloc, path, query, ""))
     except (ValueError, UnicodeError):
         return None
+
+
+def url_problem(text: object) -> str:
+    """Name a rejected URL rule without including its URL, query, or user information."""
+    if not isinstance(text, str):
+        return "must be an absolute URL"
+    clean = re.sub(r"^[\x00-\x20]+|[\x00-\x20]+$", "", text)
+    clean = clean.replace("\t", "").replace("\r", "").replace("\n", "")
+    scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", clean)
+    if scheme is None:
+        return "must be an absolute URL"
+    target = clean[len(scheme[0]) :].replace("\\", "/").lstrip("/")
+    authority = re.split(r"[/#?]", target, maxsplit=1)[0]
+    host_port = authority.rpartition("@")[2]
+    bracketed = host_port.startswith("[")
+    colon = host_port.find("]:") if bracketed else host_port.find(":")
+    if colon >= 0:
+        host = host_port[: colon + (1 if bracketed else 0)]
+        if canonical_url(f"{scheme[0]}//{host}/") is not None:
+            return "has an invalid port"
+    return "has an invalid host"
 
 
 def _ipv4_number(part: str) -> int | None:
@@ -177,35 +201,37 @@ def request_key(normal: CassetteRequest) -> str:
 
 def _headers(value: object, path: str) -> None:
     if not isinstance(value, dict):
-        raise TypeError(f"{path} must be an object of header values, got {describe_value(value)}")
+        raise misuse_error(
+            f"{path} must be an object of header values, got {describe_value(value)}"
+        )
     seen: set[str] = set()
     for name, text in value.items():
         if not isinstance(name, str) or not isinstance(text, str):
-            raise TypeError(f"{path}[{describe_value(name)}] must be a string")
+            raise misuse_error(f"{path}[{describe_value(name)}] must be a string")
         if name.lower() in seen:
-            raise TypeError(f"{path} has the header {describe_value(name)} twice, in two cases")
+            raise misuse_error(f"{path} has the header {describe_value(name)} twice, in two cases")
         seen.add(name.lower())
 
 
 def _request(value: object, path: str) -> None:
     if not isinstance(value, dict):
-        raise TypeError(f"{path} must be an object, got {describe_value(value)}")
+        raise misuse_error(f"{path} must be an object, got {describe_value(value)}")
     method, url = value.get("method"), value.get("url")
     if not isinstance(method, str) or not trim_text(method):
-        raise TypeError(f"{path}.method must be an HTTP method, got {describe_value(method)}")
+        raise misuse_error(f"{path}.method must be an HTTP method, got {describe_value(method)}")
     if not isinstance(url, str) or canonical_url(url) is None:
-        raise TypeError(f"{path}.url must be an absolute URL, got {describe_value(url)}")
+        raise misuse_error(f"{path}.url {url_problem(url)}")
     if "body" in value and "text" in value:
-        raise TypeError(f"{path} has a body and a text: it can have only one of them")
+        raise misuse_error(f"{path} has a body and a text: it can have only one of them")
     if "text" in value and not isinstance(value["text"], str):
-        raise TypeError(f"{path}.text must be a string, got {describe_value(value['text'])}")
+        raise misuse_error(f"{path}.text must be a string, got {describe_value(value['text'])}")
     if "headers" in value:
         _headers(value["headers"], f"{path}.headers")
 
 
 def _response(value: object, path: str) -> None:
     if not isinstance(value, dict):
-        raise TypeError(f"{path} must be an object with a status and a body")
+        raise misuse_error(f"{path} must be an object with a status and a body")
     status = value.get("status")
     if (
         isinstance(status, bool)
@@ -214,44 +240,50 @@ def _response(value: object, path: str) -> None:
         or int(status) != status
         or status in (204, 205)
     ):
-        raise TypeError(f"{path}.status must be an integer from 200 to 299, but not 204 or 205")
+        raise misuse_error(f"{path}.status must be an integer from 200 to 299, but not 204 or 205")
     if "chunks" not in value:
         if "body" not in value:
-            raise TypeError(f"{path}.body is missing: a response has a JSON body")
+            raise misuse_error(f"{path}.body is missing: a response has a JSON body")
+        try:
+            dumps(value["body"])
+        except (TypeError, ValueError, OverflowError) as error:
+            raise misuse_error(
+                f"{path}.body must contain JSON values without cycles; use a parsed JSON body"
+            ) from error
         return
     if "body" in value:
-        raise TypeError(f"{path} has a body and chunks: it can have only one")
+        raise misuse_error(f"{path} has a body and chunks: it can have only one")
     _headers(value.get("headers"), f"{path}.headers")
     chunks = value["chunks"]
     if not isinstance(chunks, list):
-        raise TypeError(f"{path}.chunks must be an array of text chunks")
+        raise misuse_error(f"{path}.chunks must be an array of text chunks")
     for index, chunk in enumerate(chunks):
         if not isinstance(chunk, str):
-            raise TypeError(f"{path}.chunks[{index}] must be a string")
+            raise misuse_error(f"{path}.chunks[{index}] must be a string")
 
 
 def index_cassette(value: object, who: str) -> dict[str, CassetteEntry]:
     if not isinstance(value, list):
-        raise TypeError(
+        raise misuse_error(
             f"{who}: the cassette must be an array of entries, got {describe_value(value)}"
         )
     entries: dict[str, CassetteEntry] = {}
     for position, entry in enumerate(value):
         path = f"{who}: cassette[{position}]"
         if not isinstance(entry, dict):
-            raise TypeError(f"{path} must be an object with a request and responses")
+            raise misuse_error(f"{path} must be an object with a request and responses")
         _request(entry.get("request"), f"{path}.request")
         responses = entry.get("responses")
         if not isinstance(responses, list) or not responses:
-            raise TypeError(f"{path}.responses must be an array with at least one response")
+            raise misuse_error(f"{path}.responses must be an array with at least one response")
         for response_position, response in enumerate(responses):
             _response(response, f"{path}.responses[{response_position}]")
         try:
             key = request_key(normalize(cast(CassetteRequest, entry["request"])))
         except (TypeError, ValueError) as error:
-            raise TypeError(f"{path}.request is not JSON: {error}") from error
+            raise misuse_error(f"{path}.request is not JSON: {error}") from error
         if key in entries:
-            raise TypeError(
+            raise misuse_error(
                 f"{path} has the same request as an earlier cassette entry; keep one entry"
             )
         entries[key] = cast(CassetteEntry, entry)

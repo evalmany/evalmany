@@ -9,6 +9,7 @@ import {
   indexCassette,
   nextResponse,
 } from './cassette.js';
+import { MAX_DRAIN_MS, MAX_STREAM_BYTES } from './limits.js';
 import {
   checkFunction,
   headerNames,
@@ -19,8 +20,6 @@ import {
 import { isRequest, orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
-const MAX_STREAM_BYTES = 16 * 1024 * 1024;
-const MAX_DRAIN_MS = 30_000;
 type RecordingChunk =
   | { done: true; value?: Uint8Array | undefined }
   | { done: false; value: Uint8Array };
@@ -123,30 +122,38 @@ export function recordingFetch(
             throw saveFailure;
           }
         };
-  const { entries } = indexCassette(cassette, who);
+  const { entries, snapshot } = indexCassette(cassette, who);
   const served = mode === 'auto' ? new Map<string, number>() : undefined;
 
-  const read = orderedRequests(names, redacted, who, ({ request, key }) => {
+  const read = orderedRequests(names, redacted, who, ({ request, key, input, init }) => {
     if (saveFailure !== undefined) throw saveFailure;
     if (served !== undefined) {
-      const recorded = nextResponse(entries.get(key)?.responses, served, key);
-      if (recorded !== undefined) return { request, key, recorded };
+      const recorded = nextResponse(snapshot.entries.get(key)?.responses, served, key);
+      if (recorded !== undefined) return { request, key, recorded, input, init };
       // The call goes to the network, and its response becomes the next one of the entry. Count it
       // as served now: a repeat of this call in the same run is another call, and the cassette
       // must hold one response for each, as `replayFetch` serves them.
       served.set(key, (served.get(key) ?? 0) + 1);
     }
-    return { request, key, recorded: undefined };
+    return { request, key, recorded: undefined, input, init };
   });
 
   return async (input, init) => {
     if (saveFailure !== undefined) throw saveFailure;
     (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
-    const { request, key, recorded } = await read(input, init);
+    const {
+      request,
+      key,
+      recorded,
+      input: upstreamInput,
+      init: upstreamInit,
+    } = await read(input, init);
     if (saveFailure !== undefined) throw saveFailure;
+    const signal =
+      upstreamInit.signal ?? (isRequest(upstreamInput) ? upstreamInput.signal : undefined);
+    signal?.throwIfAborted();
     if (recorded !== undefined) return responseFrom(recorded);
-    const response = await fetch(input, init);
-    const signal = init?.signal ?? (isRequest(input) ? input.signal : undefined);
+    const response = await fetch(upstreamInput, upstreamInit);
     return recordResponse(response, request, key, entries, cassette, save, signal);
   };
 }
@@ -232,7 +239,7 @@ async function streamRecord(response: Response, signal: AbortSignal): Promise<Ca
       size += next.value.byteLength;
       if (size > MAX_STREAM_BYTES) {
         throw infrastructureError(
-          'recordingFetch: stream exceeds the 16 MiB raw-response cap; the cassette was not saved. Re-record the response.',
+          'recordingFetch: stream exceeds the 16 MiB decoded-response cap; the cassette was not saved. Re-record the response.',
         );
       }
       chunks.push(decoder.decode(next.value, { stream: true }));
@@ -322,11 +329,29 @@ function responseAfterRecording(
       }
     },
   });
-  return new Response(body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
+  return withLiveMetadata(
+    new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    }),
+    { url: response.url, type: response.type, redirected: response.redirected },
+  );
+}
+
+/** Retain exposed upstream metadata on a body wrapper and every native clone of that wrapper. */
+function withLiveMetadata(
+  response: Response,
+  metadata: Pick<Response, 'url' | 'type' | 'redirected'>,
+): Response {
+  const clone = response.clone.bind(response);
+  Object.defineProperties(response, {
+    url: { value: metadata.url },
+    type: { value: metadata.type },
+    redirected: { value: metadata.redirected },
+    clone: { value: () => withLiveMetadata(clone(), metadata) },
   });
+  return response;
 }
 
 /**
@@ -337,7 +362,8 @@ async function recordable(response: Response): Promise<CassetteResponse | undefi
   if (!(response.ok && isJson(response.headers.get('content-type')))) return undefined;
   let body: unknown;
   try {
-    body = JSON.parse(await response.clone().text());
+    const bytes = await response.clone().arrayBuffer();
+    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     // A body that is not JSON, or one that the network cut off: the caller sees it when it reads.
     return undefined;

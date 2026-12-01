@@ -7,6 +7,7 @@ from typing import cast
 
 import httpx
 
+from ._errors import validate_keywords
 from ._state import State
 from ._transport import RecordingStream, ReplayStream, Save, Transport
 from ._types import Cassette
@@ -39,6 +40,7 @@ class _Transport(httpx.BaseTransport, httpx.AsyncBaseTransport):
         await self.core.aclose()
 
 
+@validate_keywords
 def recording_transport(  # noqa: PLR0913 - one keyword per documented recording option
     inner: httpx.BaseTransport | httpx.AsyncBaseTransport,
     cassette: Cassette,
@@ -64,6 +66,7 @@ def recording_transport(  # noqa: PLR0913 - one keyword per documented recording
     return _Transport(state, inner, save)
 
 
+@validate_keywords
 def replay_transport(
     cassette: Cassette,
     *,

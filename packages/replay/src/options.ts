@@ -1,7 +1,7 @@
 // Checks the options when `recordingFetch` or `replayFetch` is called, so that a mistake never waits
 // for the first request.
 import { rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
 import { isCredentialName, queryKey } from './credentials.js';
 
 /** A header name, as RFC 9110 writes a token. */
@@ -15,16 +15,20 @@ export function optionsObject(
 ): Record<string, unknown> {
   if (options === undefined) return {};
   if (!isPlainObject(options)) {
-    throw new TypeError(`${who}: options must be an object, got ${describeValue(options)}`);
+    throw misuseError(`${who}: options must be an object, got ${describeValue(options)}`);
   }
-  rejectUnknownKeys(who, options, names);
+  try {
+    rejectUnknownKeys(who, options, names);
+  } catch (cause) {
+    throw misuseError(errorMessage(cause), { cause });
+  }
   return options;
 }
 
 /** Throws when a value that a caller gave, such as `fetch` or `save`, is not a function. */
 export function checkFunction(value: unknown, name: string, who: string): void {
   if (typeof value !== 'function') {
-    throw new TypeError(`${who}: ${name} must be a function, got ${describeValue(value)}`);
+    throw misuseError(`${who}: ${name} must be a function, got ${describeValue(value)}`);
   }
 }
 
@@ -32,7 +36,7 @@ export function checkFunction(value: unknown, name: string, who: string): void {
 export function recordingMode(value: unknown, who: string): 'record' | 'auto' {
   if (value === undefined) return 'record';
   if (value === 'record' || value === 'auto') return value;
-  throw new TypeError(`${who}: mode must be "record" or "auto", got ${describeValue(value)}`);
+  throw misuseError(`${who}: mode must be "record" or "auto", got ${describeValue(value)}`);
 }
 
 /**
@@ -43,19 +47,19 @@ export function recordingMode(value: unknown, who: string): 'record' | 'auto' {
 export function headerNames(value: unknown, who: string): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
-    throw new TypeError(
+    throw misuseError(
       `${who}: matchHeaders must be an array of header names, got ${describeValue(value)}`,
     );
   }
   const names = new Set<string>();
   for (const name of value as unknown[]) {
     if (typeof name !== 'string' || !HEADER_NAME.test(name)) {
-      throw new TypeError(
+      throw misuseError(
         `${who}: matchHeaders must hold header names such as "x-tenant", got ${describeValue(name)}`,
       );
     }
     if (isCredentialName(name)) {
-      throw new TypeError(
+      throw misuseError(
         `${who}: matchHeaders must not name a header that holds a credential, got ${describeValue(name)}. The cassette keeps the value of each header that it names.`,
       );
     }
@@ -71,14 +75,14 @@ export function headerNames(value: unknown, who: string): string[] {
 export function redactedNames(value: unknown, who: string): ReadonlySet<string> {
   if (value === undefined) return new Set();
   if (!Array.isArray(value)) {
-    throw new TypeError(
+    throw misuseError(
       `${who}: redactQuery must be an array of query parameter names, got ${describeValue(value)}`,
     );
   }
   const keys = new Set<string>();
   for (const name of value as unknown[]) {
     if (typeof name !== 'string' || queryKey(name) === '') {
-      throw new TypeError(
+      throw misuseError(
         `${who}: redactQuery must hold query parameter names such as "key", got ${describeValue(name)}`,
       );
     }

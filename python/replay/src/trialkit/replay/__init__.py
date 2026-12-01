@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from ._files import read_cassette, write_cassette
+from ._errors import validate_keywords
+from ._files import cassette_saver, read_cassette, write_cassette
 from ._state import State
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
@@ -21,6 +22,7 @@ __all__ = [
     "CassetteEntry",
     "CassetteRequest",
     "CassetteResponse",
+    "cassette_saver",
     "read_cassette",
     "recording_http",
     "replay_http",
@@ -28,6 +30,7 @@ __all__ = [
 ]
 
 
+@validate_keywords
 def recording_http(  # noqa: PLR0913 - the same recording options as the httpx adapter
     inner: HttpTransport,
     cassette: Cassette,
@@ -46,6 +49,7 @@ def recording_http(  # noqa: PLR0913 - the same recording options as the httpx a
     return HttpRecorder(state, inner, save)
 
 
+@validate_keywords
 def replay_http(
     cassette: Cassette,
     *,

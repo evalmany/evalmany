@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MODULES = {
     "__init__.py",
     "_cassette.py",
+    "_errors.py",
     "_files.py",
     "_http.py",
     "_json.py",

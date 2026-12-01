@@ -26,7 +26,7 @@ describe('recordingFetch', () => {
     ]);
   });
 
-  it('passes the call to fetch as it is', async () => {
+  it('forwards a snapshot of the effective Fetch arguments', async () => {
     const seen: unknown[] = [];
     const real: typeof fetch = async (input, init) => {
       seen.push(input, init);
@@ -38,7 +38,11 @@ describe('recordingFetch', () => {
 
     expect(seen).toHaveLength(2);
     expect(seen[0]).toBe(CHAT);
-    expect(seen[1]).toBe(sentInit);
+    expect(seen[1]).not.toBe(sentInit);
+    expect(seen[1]).toMatchObject(sentInit);
+    expect(new Headers((seen[1] as RequestInit).headers).get('content-type')).toBe(
+      'text/plain;charset=UTF-8',
+    );
   });
 
   it('adds the responses of one request to one entry, in the order of the calls', async () => {

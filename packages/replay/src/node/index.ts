@@ -18,7 +18,7 @@ import {
   indexCassetteData,
   indexCheckedCassette,
 } from '../cassette.js';
-import { jsonSnapshot, sameJson } from '../json.js';
+import { jsonSnapshot, sameJson, stringifyJson } from '../json.js';
 
 /**
  * Reads a cassette from a JSON file, and checks it. It throws when the file does not exist, when it
@@ -27,9 +27,9 @@ import { jsonSnapshot, sameJson } from '../json.js';
 export function readCassette(path: string): Cassette {
   const who = 'readCassette';
   checkPath(path, who);
-  let text: string;
+  let bytes: Uint8Array;
   try {
-    text = readFileSync(path, 'utf8');
+    bytes = readFileSync(path);
   } catch (error) {
     // Also an error from another realm, where `instanceof Error` is false.
     const missing =
@@ -40,7 +40,7 @@ export function readCassette(path: string): Cassette {
   let parsed: unknown;
   try {
     // An editor on Windows can put a byte order mark at the start of a JSON file.
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch (error) {
     throw new Error(`${who}: ${path} is not valid JSON: ${errorMessage(error)}`, { cause: error });
   }
@@ -62,7 +62,7 @@ export function writeCassette(path: string, cassette: Cassette): void {
   const envelope = { version: 1, entries: checked };
   const expected = jsonSnapshot(envelope);
   indexCheckedCassette(checked, who);
-  const text = `${JSON.stringify(envelope, null, 2)}\n`;
+  const text = `${stringifyJson(envelope, true)}\n`;
   const parsed: unknown = JSON.parse(text);
   cassetteFrom(parsed, who);
   if (!(sameJson(expected, parsed) && sameJson(expected, envelope))) {

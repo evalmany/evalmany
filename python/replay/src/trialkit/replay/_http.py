@@ -10,6 +10,7 @@ from trialkit.core import InfrastructureError
 from trialkit.core.util import describe_value, error_message
 from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 
+from ._errors import misuse_error
 from ._json import dumps, utf8
 from ._state import STREAM_TYPES, State, check_stream_bytes, json_response, media_type, recordable
 from ._types import Cassette, CassetteResponse, _StreamResponse
@@ -52,7 +53,7 @@ class HttpRecorder:
                 or inspect.iscoroutinefunction(function)
                 or inspect.iscoroutinefunction(type(function).__call__)
             ):
-                raise TypeError(
+                raise misuse_error(
                     f"recording_http: {name} must be a synchronous function, "
                     f"got {describe_value(function)}"
                 )
@@ -95,5 +96,5 @@ class HttpRecorder:
                 if inspect.isawaitable(result):
                     if inspect.iscoroutine(result):
                         result.close()
-                    raise TypeError("recording_http: save must return synchronously")
+                    raise misuse_error("recording_http: save must return synchronously")
         return response

@@ -1,8 +1,7 @@
-// Reads the arguments of one call of `fetch` as a cassette request, with no change to them: the
-// caller passes the same arguments to the real `fetch` afterwards.
+// Captures matching and forwarding inputs together before asynchronous normalization.
 import { infrastructureError } from '@trialkit/core';
-import { canonicalJson, describeValue } from '@trialkit/core/util';
-import { type CassetteRequest, canonicalUrl, requestKey } from './cassette.js';
+import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+import { type CassetteRequest, canonicalUrl, requestKey, urlProblem } from './cassette.js';
 import { isCredentialName, queryKey } from './credentials.js';
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
@@ -13,6 +12,8 @@ export interface ReadRequest {
   request: CassetteRequest;
   /** The canonical JSON of `request`. Two calls with the same key are the same request. */
   key: string;
+  input: string | Request;
+  init: RequestInit;
 }
 
 /** Orders potentially equivalent requests without holding unrelated targets, upstream, or saves. */
@@ -27,25 +28,68 @@ export function orderedRequests<T>(
   return (input, init) => {
     const source = isRequest(input) ? input : undefined;
     const text = source === undefined ? String(input) : source.url;
+    const snapshot = snapshotInit(init, source);
+    const signal = snapshot.signal ?? source?.signal;
     const url = canonicalUrl(text, redacted);
     if (url === undefined) {
-      throw new TypeError(
-        `${who}: the request URL must be an absolute URL, got ${describeValue(text)}`,
-      );
+      throw misuseError(`${who}: the request URL ${urlProblem(text)}`);
     }
     refuseCredentials(url, redacted, who);
-    const method = (init?.method ?? source?.method ?? 'GET').toUpperCase();
+    const method = (snapshot.method ?? source?.method ?? 'GET').toUpperCase();
     const target = `${method} ${url}`;
-    const current = (queues.get(target) ?? idle).then(async () =>
-      reserve(await readRequest({ method, url }, source, init, names, who)),
-    );
+    const current = (queues.get(target) ?? idle).then(async () => {
+      const read = await readRequest({ method, url }, source, snapshot, names, who);
+      signal?.throwIfAborted();
+      return reserve({ ...read, input: source ?? text, init: snapshot });
+    });
     const finished = () => {
       if (queues.get(target) === tail) queues.delete(target);
     };
     const tail = current.then(finished, finished);
     queues.set(target, tail);
-    return current;
+    return observeAbort(current, signal);
   };
+}
+
+/** Reject a queued call promptly, but leave its queue slot ordered behind the predecessor. */
+function observeAbort<T>(pending: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  if (signal == null) return pending;
+  const result = Promise.withResolvers<T>();
+  const abort = () => result.reject(signal.reason);
+  signal.addEventListener('abort', abort, { once: true });
+  if (signal.aborted) abort();
+  void pending.then(
+    (value) => {
+      signal.removeEventListener('abort', abort);
+      result.resolve(value);
+    },
+    (error: unknown) => {
+      signal.removeEventListener('abort', abort);
+      result.reject(error);
+    },
+  );
+  return result.promise;
+}
+
+/** Copy caller-owned mutable values once; retain the unread original opaque Request body. */
+function snapshotInit(init: RequestInit | undefined, source: Request | undefined): RequestInit {
+  const snapshot = { ...init, headers: new Headers(init?.headers ?? source?.headers) };
+  const body = init?.body;
+  if (ArrayBuffer.isView(body)) {
+    snapshot.body = new Uint8Array(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+  } else if (Object.prototype.toString.call(body) === '[object ArrayBuffer]') {
+    snapshot.body = new Uint8Array(new Uint8Array(body as ArrayBuffer));
+  } else if (Object.prototype.toString.call(body) === '[object URLSearchParams]') {
+    snapshot.body = new URLSearchParams(String(body));
+  }
+  if (!snapshot.headers.has('content-type')) {
+    if (typeof snapshot.body === 'string') {
+      snapshot.headers.set('content-type', 'text/plain;charset=UTF-8');
+    } else if (Object.prototype.toString.call(snapshot.body) === '[object URLSearchParams]') {
+      snapshot.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+    }
+  }
+  return snapshot;
 }
 
 /** Finishes a normalized request by reading its body and selected headers without consuming it. */
@@ -55,16 +99,17 @@ async function readRequest(
   init: RequestInit | undefined,
   headerNames: readonly string[],
   who: string,
-): Promise<ReadRequest> {
+): Promise<Pick<ReadRequest, 'request' | 'key'>> {
   const signal = init?.signal ?? source?.signal;
   signal?.throwIfAborted();
   const effectiveHeaders = new Headers(init?.headers ?? source?.headers);
   if (effectiveHeaders.get('content-type')?.toLowerCase().startsWith('multipart/')) {
-    throw new TypeError(`${who}: cannot read a multipart request body. Send a text body.`);
+    throw misuseError(`${who}: cannot read a multipart request body. Send a text body.`);
   }
   const headers = pickHeaders(effectiveHeaders, headerNames);
   if (headers !== undefined) request.headers = headers;
   Object.assign(request, bodyOf(await bodyText(init, source, who)));
+  signal?.throwIfAborted();
   return { request, key: requestKey(request) };
 }
 
@@ -75,7 +120,7 @@ async function readRequest(
 function refuseCredentials(url: string, redacted: ReadonlySet<string>, who: string): void {
   for (const name of new URL(url).searchParams.keys()) {
     if (isCredentialName(name) && !redacted.has(queryKey(name))) {
-      throw new TypeError(
+      throw misuseError(
         `${who}: the request URL has the query parameter ${describeValue(name)}, which can hold a credential. A cassette would keep its value. Send it in a header, or name it in the redactQuery option.`,
       );
     }
@@ -177,7 +222,7 @@ function textOf(body: unknown, who: string): string {
     return decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength), who);
   }
   if (kind === 'ArrayBuffer') return decode(new Uint8Array(body as ArrayBuffer), who);
-  throw new TypeError(
+  throw misuseError(
     `${who}: cannot read a request body of type ${kind}. Send a string, a URLSearchParams, or bytes of UTF-8 text.`,
   );
 }
@@ -192,7 +237,7 @@ function decode(
   try {
     return decoder.decode(bytes, { stream });
   } catch {
-    throw new TypeError(
+    throw misuseError(
       `${who}: the request body is not UTF-8 text. A cassette keeps text bodies only.`,
     );
   }

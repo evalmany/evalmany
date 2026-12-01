@@ -21,7 +21,7 @@ from trialkit.core import (
 )
 from trialkit.judge import anthropic_model, openai_model, rubric_judge
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 
 URL = "https://model.test/v1/chat/completions"
 REPLY = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"billing"}}]}'
@@ -45,7 +45,7 @@ def test_protocol_record_replay_auto_and_save_share_the_cassette_contract(
         upstream,
         cassette,
         mode=mode,
-        save=lambda rows: write_cassette(path, rows),
+        save=cassette_saver(path),
         match_headers=["x-tenant"],
         redact_query=["key"],
     )

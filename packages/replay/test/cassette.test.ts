@@ -68,7 +68,7 @@ describe('a cassette that is not a cassette', () => {
     [
       'has a request with a relative URL',
       [requestWith({ url: '/v1/chat' })],
-      'cassette[0].request.url must be an absolute URL, got "/v1/chat"',
+      'cassette[0].request.url must be an absolute URL',
     ],
     [
       'has a request with a body and a text',

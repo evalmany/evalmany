@@ -1,6 +1,18 @@
 {
   "cases": [
     {
+      "url": "http://[0:0:0:0:0:0:0:1]/v1",
+      "canonical": "http://[::1]/v1",
+      "equivalent": ["http://[::1]/v1", "http://[0000:0000:0000:0000:0000:0000:0000:0001]/v1"],
+      "different": ["http://[::2]/v1", "http://[::1]:8080/v1"]
+    },
+    {
+      "url": "http://[0:0:0:0:0:ffff:192.0.2.128]:8080/v1",
+      "canonical": "http://[::ffff:c000:280]:8080/v1",
+      "equivalent": ["http://[::ffff:192.0.2.128]:8080/v1", "http://[::FFFF:C000:0280]:8080/v1"],
+      "different": ["http://[::ffff:c000:281]:8080/v1", "http://[::ffff:c000:280]/v1"]
+    },
+    {
       "url": "https://model.test:0/v1",
       "canonical": "https://model.test:0/v1",
       "equivalent": ["https://MODEL.test:0/v1#fragment"],
@@ -157,6 +169,43 @@
       "canonical": null,
       "equivalent": [],
       "different": ["https://bad.test/v1"]
+    }
+  ],
+  "invalidReasons": [
+    {
+      "name": "relative",
+      "url": "/v1/chat?token=private-url-marker",
+      "reason": "must be an absolute URL"
+    },
+    {
+      "name": "host",
+      "url": "https://bad%2Fhost.test/v1?token=private-url-marker",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "host-before-port",
+      "url": "https://127.0.0.256:80/v1?token=private-url-marker",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "ipv6-host",
+      "url": "https://[not-ip]/v1?token=private-url-marker",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "port",
+      "url": "https://user:private-url-marker@model.test:bad/v1?token=private-url-marker",
+      "reason": "has an invalid port"
+    },
+    {
+      "name": "port-range",
+      "url": "https://model.test:65536/v1?token=private-url-marker",
+      "reason": "has an invalid port"
+    },
+    {
+      "name": "ipv6-port",
+      "url": "https://[::1]:bad/v1?token=private-url-marker",
+      "reason": "has an invalid port"
     }
   ],
   "invalid": [

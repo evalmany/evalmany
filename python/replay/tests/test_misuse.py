@@ -1,0 +1,114 @@
+"""Replay setup mistakes must not count against model quality."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import equals
+from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
+from trialkit.judge.http import HttpRequest, HttpResponse
+from trialkit.replay import cassette_saver, recording_http, replay_http
+
+
+@pytest.mark.parametrize("kind", ["credential", "body"])
+def test_request_refusals_are_misuse(kind: str) -> None:
+    replay = replay_http([])
+
+    def task(_: str) -> str:
+        replay(
+            HttpRequest(
+                "POST",
+                "https://model.test/?token=hidden"
+                if kind == "credential"
+                else "https://model.test/",
+                {},
+                b"\xff" if kind == "body" else b"",
+            )
+        )
+        return ""
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="misuse",
+                dataset=Dataset(cases=[EvalCase("one", "")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    case = result.cases[0]
+    assert case.failures == 0
+    assert case.errors == 1
+    assert case.trials[0].outcome == "error"
+    assert case.trials[0].error_class == "misuse"
+
+
+def test_upstream_type_error_remains_quality_failure() -> None:
+    def upstream(_: HttpRequest) -> HttpResponse:
+        raise TypeError("app task error")
+
+    record = recording_http(upstream, [])
+
+    def task(_: str) -> str:
+        record(HttpRequest("GET", "https://model.test/", {}, b""))
+        return ""
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="upstream",
+                dataset=Dataset(cases=[EvalCase("one", "")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    assert result.cases[0].failures == 1
+    assert result.cases[0].errors == 0
+
+
+class FilesystemPath:
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __fspath__(self) -> Any:
+        return self.value
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        None,
+        0,
+        FilesystemPath(b"cassette.json"),
+        FilesystemPath(b""),
+        FilesystemPath(""),
+        FilesystemPath(123),
+    ],
+)
+def test_invalid_file_saver_path_is_misuse(path: Any) -> None:
+    def task(_: str) -> str:
+        cassette_saver(path)
+        return ""
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid saver path",
+                dataset=Dataset(cases=[EvalCase("one", "")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    case = result.cases[0]
+    assert case.outcome == "error"
+    assert case.failures == 0
+    assert case.trials[0].error_class == "misuse"
+    assert case.reason is not None
+    assert "cassette_saver: path" in case.reason

@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "name": "corrupt", "hex": "22ff22", "record": false },
+    { "name": "replacement-character", "hex": "22efbfbd22", "record": true },
+    { "name": "leading-bom", "hex": "efbbbf226f6b22", "record": true }
+  ]
+}

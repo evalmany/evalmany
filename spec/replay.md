@@ -37,6 +37,36 @@ The canonical request-key limit counts only containers in the body. The key and 
 
 A native TypeScript `Request` does not expose its original body type. TypeScript therefore supports it by reading a clone, including when its original source was a stream. This preflight has a fixed 16 MiB raw-request cap and 30-second deadline, shortened by the effective request abort signal. Aborted or over-limit preflight fails before matching or upstream access. Use a buffered text or UTF-8 byte `init.body` to avoid clone buffering. The forwarded original body stays unread.
 
+TypeScript snapshots the unredacted URL, init fields, headers, URLSearchParams, and byte bodies at invocation. Matching and upstream forwarding use that same snapshot. Redaction changes only the stored key. The original opaque Request body remains unread.
+
+Selected Fetch headers include the effective `content-type`: a string body defaults to `text/plain;charset=UTF-8`, and URLSearchParams defaults to `application/x-www-form-urlencoded;charset=UTF-8`. An explicit header wins. Byte bodies have no inferred type. Equivalent native Request and URL/init forms match.
+
+Replay-generated option, cassette, credential, and request-body validation errors retain TypeError and carry core's misuse classification. Through a public eval core they produce `error` / `misuse` and no quality failure. Exceptions from the caller's upstream are not reclassified.
+
+JSON recording strictly decodes UTF-8. Invalid response encoding passes through unchanged without appending or saving. File readers refuse invalid UTF-8 as a file-read error naming the path. One leading file BOM and a correctly encoded U+FFFD remain accepted. `fixtures/replay/utf8.json` pins these bytes at both boundaries.
+
+TypeScript observes the effective signal while a call waits in its normalization queue and after asynchronous preflight. A cancelled call rejects promptly, reserves no saved reply, and starts no upstream call. Removing its caller wait does not reorder later queue slots.
+
+Malformed URL diagnostics name the request or cassette field and the failed rule: `must be an absolute URL`, `has an invalid host`, or `has an invalid port`. They never echo the raw URL, query, or user information, even when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
+
+TypeScript uses stack-independent JSON serialization at factory, response, and file-write boundaries. It preserves ECMAScript scalar spelling, two-space file formatting, and the independent pre-hook snapshot comparison. Reader-accepted deep responses do not depend on the JavaScript stack size.
+
+TypeScript serves seeded replies from the validated parsed snapshot. It does not invoke caller serialization hooks again during a replay or auto hit. The public recording cassette remains the append target for new replies.
+
+Python factories validate every seeded response JSON body at creation, including unused entries. Unsupported values, cycles, and non-string object keys raise a misuse TypeError naming the response body before upstream or save. Repeated acyclic references and deep valid responses remain accepted.
+
+IPv6 keys use WHATWG's compressed lowercase hexadecimal spelling, including IPv4-mapped addresses. Equivalent expanded and compressed inputs share a request and cannot occupy duplicate entries. Non-default ports remain distinct; `fixtures/replay/urls.json` pins these pairs.
+
+Python native stream `close()` and `aclose()` wrap upstream `Exception` failures as `InfrastructureError`, with the close exception as the cause. Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged. A note always names any stored iteration error's type and message. Python's `__context__` contains that earlier error only when it is still active; the note remains available after the caller has handled it.
+
+Stream header values represent octets with the same U+0000–U+00FF code point (Latin-1), not UTF-8 decoding. Python captures native raw headers and reconstructs HTTPX headers from bytes. Fetch's byte-string headers use the same representation. `fixtures/replay/header-octets.json` pins a non-ASCII content-type parameter.
+
+The portable stream recording cap measures decoded response bytes, before UTF-8 text decoding. Capture checks it incrementally. Python also bounds raw transport reads separately, at 16 MiB, when those bytes remain available. Already buffered content and Fetch expose decoded bytes only. Content encoding never permits a larger stored recording.
+
+`fixtures/replay/decoded-limit.json` tests gzip streams below, at, and above a reduced recording cap in both languages. `fixtures/replay/stream-close.json` pins the production decoded and raw bounds.
+
+Fetch live stream wrappers retain the upstream response's exposed `url`, `type`, and `redirected` metadata, including through clone(). Replay has no original URL or redirect history.
+
 Recorded host names use ASCII, including punycode for internationalized domains. Python refuses any request or cassette host that is non-ASCII after percent-decoding, whether the Unicode was raw or escaped. This includes `café.fr` and `faß.de`. It raises a misuse `TypeError` before matching or upstream access; cassette reads refuse these hosts too. The error names only the host, never the URL, path, or query, and tells the caller to use a valid WHATWG punycode or plain ASCII host. No IDNA conversion occurs in the key path: the stdlib IDNA 2003 codec cannot match WHATWG Unicode normalization and validation. Replay adds no Unicode URL parsing dependency.
 
 TypeScript keeps WHATWG behavior. Its keys include `xn--caf-dma.fr` for raw or escaped `café.fr`, `xn--fa-hia.de` for raw or escaped `faß.de` (not `fass.de`), and `xn--ab-y8l.test` for raw or escaped `aᎠb.test`. A leading combining mark, such as `%CC%81a.test`, has no valid WHATWG key. In `fixtures/replay/urls.json`, `cases` pins portable ASCII and punycode keys. Python refuses every `nonAsciiHosts` input; its `canonical` value pins the TypeScript key, or is `null` when TypeScript also refuses the URL.
@@ -51,6 +81,8 @@ A response has an integer `status` from 200 through 299, except 204 and 205, and
 The recorder stores only successful JSON responses without a non-null `error` member, and successful SSE, NDJSON, or JSON-sequence streams. JSON media types are `application/json` and types ending in `+json`. Stream media types are `text/event-stream`, `application/x-ndjson`, `application/ndjson`, and `application/json-seq`. Media-type comparison ignores case and parameters. A recorded stream keeps only `content-type`. The caller receives the original live response bytes and headers. Other responses pass through unread, without a recording. In particular, an httpx2 or httpx `client.stream()` call for `text/plain` does not consume any bytes until the caller reads them.
 
 If a Python native recorder's eager JSON read fails or is cancelled, it closes the upstream response before propagating the original error. A cleanup failure is reported as a note on that error. It appends and saves nothing.
+
+If inner HTTPX middleware already buffered a stream, the recorder captures its cached decoded bytes without reading the exhausted raw stream or decoding content twice. It retains live headers and bytes. The same stream save boundary applies: bytes remain available before a save failure rejects EOF or close.
 
 JSON numbers follow ECMAScript double semantics. Numeric spelling and whitespace can change on replay; large integers round, `-0` becomes `0`, and overflow such as `1e400` is written as `null`. Stream bytes are preserved after strict incremental UTF-8 decoding and re-encoding, including a BOM and characters split across byte chunks.
 
@@ -74,6 +106,8 @@ Recording `mode` defaults to `record`, which always calls the supplied upstream.
 
 `save` defaults to none. It receives the changed in-memory cassette after each appended response. JSON waits for save before returning; a stream waits at its final read. After successful stream capture, a save failure does not discard unread live bytes: the caller receives them before EOF rejects. Cancel also rejects with that save failure. Capture, decoding, upstream, and limit failures can abort the stream immediately. Async Python calls can await an async save; sync calls require a sync save. Concurrent saves can overlap. A caller supplies one wrapper per cassette and does not mutate the cassette while it is in use.
 
+Python's `cassette_saver(path)` returns a synchronous file-save callback with an instance-owned lock. Share that callback for one destination. It takes each snapshot after acquiring the lock and holds it through atomic replacement, so an older overlapping save cannot replace a newer snapshot. Arbitrary callbacks still can overlap.
+
 The TypeScript and Python native recorders fail closed after a save failure. They raise an infrastructure error with the original exception as its cause. Every later attempt through that recorder raises the same error before matching, upstream access, or save. An SDK can retry or wrap the error, but those retries cannot repeat the paid call. Create a new recorder only after fixing the save failure.
 
 Cancellation during an async save also leaves the response unsaved. The recorder retains an `InfrastructureError` with that `CancelledError` as its cause, then re-raises the cancellation. Later attempts raise the retained infrastructure error without upstream access or another save.
@@ -82,12 +116,18 @@ The stdlib recorder also wraps a save exception as `InfrastructureError`, with i
 
 TypeScript records a cloned body; Python records the caller's body and drains it when the caller closes early. Closing or cancelling after an SDK's `[DONE]` marker must still capture trailing upstream bytes. The caller sees only the bytes it read. A recording contains the full response or nothing: an upstream, decoding, abort, or limit error discards the response.
 
-Every streamed response has a fixed **16 MiB (16,777,216-byte) raw-response cap**, including bytes the caller read and bytes the recorder drained. Early-close draining has a fixed **30-second cap**, shortened by the request's timeout or abort. Python uses the request's HTTPX read timeout when it is shorter; real synchronous upstream transports must honor that read timeout. A limit error is infrastructure, names the cap that was hit, and says the cassette was not saved and must be re-recorded. Close/cancel waits for a complete recording and its save, or surfaces the failure. Failed streams never save partial bytes. `fixtures/replay/stream-close.json` pins the caps and the `[DONE]`-with-trailing-bytes case in both languages.
+Every streamed response has a fixed **16 MiB (16,777,216-byte) decoded-response cap**, including bytes the caller read and bytes the recorder drained. Early-close draining has a fixed **30-second cap**, shortened by the request's timeout or abort. Python uses the request's HTTPX read timeout when it is shorter; real synchronous upstream transports must honor that read timeout. A limit error is infrastructure, names the cap that was hit, and says the cassette was not saved and must be re-recorded. Close/cancel waits for a complete recording and its save, or surfaces the failure. Failed streams never save partial bytes. `fixtures/replay/stream-close.json` pins the caps and the `[DONE]`-with-trailing-bytes case in both languages.
 
 After a failed async drain, Python closes the upstream first, then cancels the pending read and waits at most a further 0.25 seconds. The drain deadline bounds close for upstream transports that honor cancellation. Python cannot kill a task that ignores cancellation. Such a transport can keep its own task alive after close returns; the recorder does not await it past the bounded grace. This does not bound event-loop shutdown. A late read cannot save a partial response.
 
 Python also exposes `recording_http` and `replay_http` for the stdlib-only `trialkit.judge.http.HttpTransport` protocol. They use the same cassette validator, request keys, response counters, modes, and credential rules as the httpx2/httpx adapters. The protocol transfers complete response bytes rather than streams; an SSE or NDJSON response becomes one text chunk. The optional `trialkit-replay[judge]` extra supplies that protocol. Model clients retain their status errors, retries, deadlines and error-body parsing; see [model-clients.md](model-clients.md#app-owned-http-transports).
 
+
+Unknown replay options are misuse TypeErrors in both languages, including Python keyword arguments. Errors name the keyword, never its value, and do not count as model quality failures.
+
+Python publishes a new cassette entry together with its first response. A concurrent file save never sees a transient empty response array. The file saver keeps validation, snapshot serialization, and replacement under its save lock.
+
+Invalid Python cassette file paths, including cassette_saver paths, raise misuse TypeErrors. The filesystem form must be a non-empty string. Byte-returning, empty, and invalid path objects are refused before file access; valid text path objects remain supported.
 
 ## Shared fixtures
 

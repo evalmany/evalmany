@@ -1,4 +1,5 @@
 import type { CassetteResponse } from './cassette.js';
+import { stringifyJson } from './json.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const encoder = new TextEncoder();
@@ -20,7 +21,7 @@ export function responseFrom(response: CassetteResponse): Response {
     });
     return new Response(body, { status: response.status, headers: response.headers });
   }
-  return new Response(JSON.stringify(response.body), {
+  return new Response(stringifyJson(response.body), {
     status: response.status,
     headers: JSON_HEADERS,
   });

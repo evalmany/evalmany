@@ -1,5 +1,5 @@
 import { optionNames } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, misuseError } from '@trialkit/core/util';
 import {
   type Cassette,
   type CassetteIndex,
@@ -60,7 +60,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const hint = checkHint(hintOption, who);
-  const index = indexCassette(cassette, who);
+  const { snapshot: index } = indexCassette(cassette, who);
   const served = new Map<string, number>();
 
   const read = orderedRequests(names, redacted, who, ({ request, key }) => {
@@ -79,7 +79,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
 function checkHint(hint: unknown, who: string): string | undefined {
   if (hint === undefined) return undefined;
   if (typeof hint !== 'string' || hint.trim() === '') {
-    throw new TypeError(`${who}: hint must be a non-empty string, got ${describeValue(hint)}`);
+    throw misuseError(`${who}: hint must be a non-empty string, got ${describeValue(hint)}`);
   }
   return hint;
 }

@@ -6,7 +6,7 @@ import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/stream-close.json', import.meta.url), 'utf8'),
 ) as {
-  maxRawBytes: number;
+  maxDecodedBytes: number;
   maxDrainSeconds: number;
   url: string;
   contentType: string;
@@ -78,7 +78,7 @@ describe('shared stream close and recording bounds', () => {
     );
   });
 
-  it('discards an endless stream within the shared raw-byte cap', async () => {
+  it('discards an endless stream within the shared decoded-byte cap', async () => {
     const cassette: Cassette = [];
     const release = Promise.withResolvers<void>();
     const chunk = new Uint8Array(64 * 1024).fill(120);
@@ -109,13 +109,13 @@ describe('shared stream close and recording bounds', () => {
     await reader.read();
     const close = reader.cancel();
     const rejected = expect(close).rejects.toThrow(
-      /16 MiB raw-response cap.*cassette was not saved/,
+      /16 MiB decoded-response cap.*cassette was not saved/,
     );
     release.resolve();
     await rejected;
     expect(cassette).toEqual([]);
     expect(canceled).toBe(true);
-    const expected = fixture.maxRawBytes / chunk.length;
+    const expected = fixture.maxDecodedBytes / chunk.length;
     expect(reads).toBeGreaterThanOrEqual(expected);
     expect(reads).toBeLessThanOrEqual(expected + 2);
   });

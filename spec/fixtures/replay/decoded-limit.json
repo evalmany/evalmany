@@ -1,0 +1,5 @@
+{
+  "testLimitBytes": 64,
+  "encoding": "gzip",
+  "sizes": [63, 64, 65]
+}

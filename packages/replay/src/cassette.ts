@@ -1,9 +1,15 @@
 // The cassette: the data that a recording holds, and the checks that it passes before it is used.
 // A cassette is a plain JSON value. `recordingFetch` adds to it, `replayFetch` reads it, and
 // `@trialkit/replay/node` writes it to a file and reads it back.
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import {
+  canonicalJson,
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  misuseError,
+} from '@trialkit/core/util';
 import { queryKey, REDACTED } from './credentials.js';
-import { jsonSnapshot, sameJson } from './json.js';
+import { jsonSnapshot, sameJson, stringifyJson } from './json.js';
 
 /**
  * A request, as a cassette keeps it. Two requests are the same request when they have the same
@@ -119,6 +125,30 @@ export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): stri
   return url.href;
 }
 
+/** Diagnose a rejected URL without copying any URL value into the error. */
+export function urlProblem(text: unknown): string {
+  if (typeof text !== 'string') return 'must be an absolute URL';
+  const noLineBreaks = text.replace(/[\t\r\n]/g, '');
+  let start = 0;
+  let end = noLineBreaks.length;
+  while (noLineBreaks.charCodeAt(start) <= 0x20) start++;
+  while (end > start && noLineBreaks.charCodeAt(end - 1) <= 0x20) end--;
+  const clean = noLineBreaks.slice(start, end);
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(clean)?.[0];
+  if (scheme === undefined) return 'must be an absolute URL';
+  const target = clean.slice(scheme.length).replaceAll('\\', '/').replace(/^\/+/, '');
+  const authority = target.split(/[/?#]/, 1)[0] ?? '';
+  const hostPort = authority.slice(authority.lastIndexOf('@') + 1);
+  const bracketed = hostPort.startsWith('[');
+  const colon = bracketed ? hostPort.indexOf(']:') : hostPort.indexOf(':');
+  if (colon >= 0) {
+    // Keep a bracketed IPv6 host intact when removing its port.
+    const host = hostPort.slice(0, colon + (bracketed ? 1 : 0));
+    if (canonicalUrl(`${scheme}//${host}/`) !== undefined) return 'has an invalid port';
+  }
+  return 'has an invalid host';
+}
+
 /**
  * The request in the form that the key uses: the method in upper case, the canonical URL, and the
  * header names in lower case. It assumes that `checkRequest` passed the request.
@@ -142,23 +172,23 @@ export function normalize(request: CassetteRequest): CassetteRequest {
  * wrong, for example `cassette[3].request.url`, when the value is not a cassette. `who` starts the
  * message.
  */
-export function indexCassette(cassette: unknown, who: string): CassetteIndex {
+export function indexCassette(
+  cassette: unknown,
+  who: string,
+): CassetteIndex & { snapshot: CassetteIndex } {
   const checked = checkCassetteFields(cassette, who);
   const expected = jsonSnapshot(checked);
   const index = indexCheckedCassette(checked, who);
-  const text = JSON.stringify(checked);
-  if (text === undefined) {
-    throw problem(who, 'cassette serialization omitted its data; use parsed JSON values');
-  }
+  const text = stringifyJson(checked);
   const parsed: unknown = JSON.parse(text);
-  indexCassetteData(parsed, who);
+  const snapshot = indexCassetteData(parsed, who);
   if (!(sameJson(expected, parsed) && sameJson(expected, checked))) {
     throw problem(
       who,
       'serialization changed cassette data; remove serialization hooks and use parsed JSON values',
     );
   }
-  return index;
+  return { ...index, snapshot };
 }
 
 /** Validate and index data, including the parsed output of a cassette reader. */
@@ -218,7 +248,7 @@ function keyOf(normal: CassetteRequest, path: string, who: string): string {
 }
 
 function problem(who: string, text: string): TypeError {
-  return new TypeError(`${who}: ${text}`);
+  return misuseError(`${who}: ${text}`);
 }
 
 function checkEntry(value: unknown, path: string, who: string): void {
@@ -245,7 +275,7 @@ function checkRequest(value: unknown, path: string, who: string): void {
     );
   }
   if (typeof url !== 'string' || canonicalUrl(url) === undefined) {
-    throw problem(who, `${path}.url must be an absolute URL, got ${describeValue(url)}`);
+    throw problem(who, `${path}.url ${urlProblem(url)}`);
   }
   if (body !== undefined && text !== undefined) {
     throw problem(who, `${path} has a body and a text: it can have only one of them`);

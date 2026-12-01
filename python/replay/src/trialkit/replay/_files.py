@@ -4,27 +4,38 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
 from typing import cast
 
 from trialkit.core.util import describe_value
 
 from ._cassette import index_cassette
+from ._errors import misuse_error
 from ._json import loads, pretty
 from ._types import Cassette
 
 
 def _path(path: str | os.PathLike[str], who: str) -> Path:
-    if not isinstance(path, str | os.PathLike) or os.fspath(path) == "":
-        raise TypeError(f"{who}: path must be a non-empty path, got {describe_value(path)}")
-    return Path(path)
+    try:
+        filesystem = os.fspath(path)
+        if not isinstance(filesystem, str) or not filesystem:
+            raise TypeError("filesystem form must be a non-empty string")
+    except TypeError as cause:
+        raise misuse_error(
+            f"{who}: path must have a non-empty string filesystem form, "
+            f"got {describe_value(path)}; use a non-empty string or text path object"
+        ) from cause
+    return Path(filesystem)
 
 
 def read_cassette(path: str | os.PathLike[str]) -> Cassette:
     """Read a version-1 JSON cassette, allowing one leading UTF-8 byte order mark."""
     target = _path(path, "read_cassette")
-    text = target.read_bytes().decode("utf-8", "replace").removeprefix("\ufeff")
+    content = target.read_bytes()
     try:
+        text = content.decode("utf-8").removeprefix("\ufeff")
         value = loads(text)
     except ValueError as error:
         raise ValueError(f"read_cassette: {target} is not valid JSON: {error}") from error
@@ -61,3 +72,16 @@ def write_cassette(path: str | os.PathLike[str], cassette: Cassette) -> None:
                 raise error from None
             raise OSError(message) from error
         raise
+
+
+def cassette_saver(path: str | os.PathLike[str]) -> Callable[[Cassette], None]:
+    """Return one serialized file-save callback; share it for this destination."""
+    target = _path(path, "cassette_saver")
+    lock = Lock()
+
+    def save(cassette: Cassette) -> None:
+        with lock:
+            # Validation, snapshot serialization, and replacement all stay under this save lock.
+            write_cassette(target, cassette)
+
+    return save

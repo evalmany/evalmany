@@ -17,7 +17,9 @@ from ._cassette import (
     normalize,
     query_key,
     request_key,
+    url_problem,
 )
+from ._errors import misuse_error
 from ._json import loads, utf8
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
@@ -28,13 +30,15 @@ STREAM_TYPES = {
     "application/json-seq",
 }
 MAX_STREAM_BYTES = 16 * 1024 * 1024
+MAX_RAW_STREAM_BYTES = 16 * 1024 * 1024
 MAX_DRAIN_SECONDS = 30
 
 
-def check_stream_bytes(size: int) -> None:
-    if size > MAX_STREAM_BYTES:
+def check_stream_bytes(size: int, *, raw: bool = False) -> None:
+    if size > (MAX_RAW_STREAM_BYTES if raw else MAX_STREAM_BYTES):
+        cap = "raw-read" if raw else "decoded-response"
         raise InfrastructureError(
-            "recording transport: stream exceeds the 16 MiB raw-response cap; "
+            f"recording transport: stream exceeds the 16 MiB {cap} cap; "
             "the cassette was not saved. Re-record the response."
         )
 
@@ -59,7 +63,7 @@ def json_response(
     if not recordable(status) or not (media == "application/json" or media.endswith("+json")):
         return None
     try:
-        body = loads(content.decode("utf-8", "replace").removeprefix("\ufeff"))
+        body = loads(content.decode("utf-8").removeprefix("\ufeff"))
     except ValueError:
         return None
     if isinstance(body, dict) and body.get("error") is not None:
@@ -82,11 +86,13 @@ class State:
         self.header_names = names(match_headers, "match_headers", self.who)
         self.redacted = names(redact_query, "redact_query", self.who)
         if mode not in ("record", "auto"):
-            raise TypeError(
+            raise misuse_error(
                 f'{self.who}: mode must be "record" or "auto", got {describe_value(mode)}'
             )
         if hint is not None and (not isinstance(hint, str) or not trim_text(hint)):
-            raise TypeError(f"{self.who}: hint must be non-empty text, got {describe_value(hint)}")
+            raise misuse_error(
+                f"{self.who}: hint must be non-empty text, got {describe_value(hint)}"
+            )
         self.cassette = cassette
         self.entries = index_cassette(cassette, self.who)
         self.recording = recording
@@ -100,19 +106,21 @@ class State:
     ) -> tuple[CassetteRequest, str]:
         url = canonical_url(url_text, self.redacted)
         if url is None:
-            raise TypeError(f"{self.who}: the request URL must be absolute")
+            raise misuse_error(f"{self.who}: the request URL {url_problem(url_text)}")
         for name, _ in parse_qsl(urlsplit(url).query, keep_blank_values=True):
             if credential(name) and query_key(name) not in self.redacted:
-                raise TypeError(
+                raise misuse_error(
                     f"{self.who}: the request URL has the query parameter {describe_value(name)}, "
                     "which can hold a credential. Send it in a header, or name it in redact_query."
                 )
         if media_type(headers).startswith("multipart/"):
-            raise TypeError(f"{self.who}: cannot read a multipart request body. Send a text body.")
+            raise misuse_error(
+                f"{self.who}: cannot read a multipart request body. Send a text body."
+            )
         try:
             text = content.decode("utf-8")
         except UnicodeError as error:
-            raise TypeError(f"{self.who}: the request body is not UTF-8 text") from error
+            raise misuse_error(f"{self.who}: the request body is not UTF-8 text") from error
         value: CassetteRequest = {"method": method, "url": url}
         if text:
             try:
@@ -172,7 +180,8 @@ class State:
         with self.lock:
             entry = self.entries.get(key)
             if entry is None:
-                entry = {"request": request, "responses": []}
+                entry = {"request": request, "responses": [response]}
                 self.entries[key] = entry
                 self.cassette.append(entry)
-            entry["responses"].append(response)
+            else:
+                entry["responses"].append(response)

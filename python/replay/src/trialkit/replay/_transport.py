@@ -15,6 +15,7 @@ from typing import Any, cast
 from trialkit.core import InfrastructureError
 from trialkit.core.util import describe_value, error_message
 
+from ._errors import misuse_error
 from ._json import dumps, utf8
 from ._state import (
     MAX_DRAIN_SECONDS,
@@ -29,6 +30,40 @@ from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
 
 Save = Callable[[Cassette], Awaitable[None] | None]
 _CLOSE_GRACE_SECONDS = 0.25
+
+
+def _stream_headers(response: Any) -> dict[str, str]:
+    """Keep native header octets as Latin-1 code points, independent of HTTPX text decoding."""
+    return {
+        "content-type": next(
+            (
+                value.decode("latin-1")
+                for name, value in response.headers.raw
+                if name.lower() == b"content-type"
+            ),
+            "",
+        )
+    }
+
+
+def _cached_iter_bytes(response: Any, chunk_size: int | None = None) -> Iterator[bytes]:
+    # An unread cache stream is already decoded; after read(), retain native cached rereads.
+    try:
+        _ = response.content
+    except response._response_not_read:
+        return cast(Iterator[bytes], response.iter_raw(chunk_size))
+    return cast(Iterator[bytes], response._native_iter_bytes(chunk_size))
+
+
+async def _cached_aiter_bytes(response: Any, chunk_size: int | None = None) -> AsyncIterator[bytes]:
+    try:
+        _ = response.content
+    except response._response_not_read:
+        source = response.aiter_raw(chunk_size)
+    else:
+        source = response._native_aiter_bytes(chunk_size)
+    async for chunk in source:
+        yield chunk
 
 
 class ReplayStream:
@@ -66,55 +101,98 @@ class RecordingStream:
         )
         self.decoder = codecs.getincrementaldecoder("utf-8")("strict")
         self.chunks: list[str] = []
-        self.encoded: list[bytes] | None = (
-            [] if response.headers.get("content-encoding", "identity") != "identity" else None
+        try:
+            self.cached: bytes | None = response.content
+        except client.ResponseNotRead:
+            self.cached = None
+        self.source = response.stream if self.cached is None else client.ByteStream(self.cached)
+        self.encoded = (
+            self.cached is None
+            and response.headers.get("content-encoding", "identity") != "identity"
         )
         self.size = 0
+        self.raw_size = 0
         self.finished = False
         self.failed = False
+        self.iteration_error: BaseException | None = None
         self.sync_source: Iterator[bytes] | None = None
         self.async_source: AsyncIterator[bytes] | None = None
         self.pending_read: asyncio.Future[bytes] | None = None
 
     def _chunk(self, content: bytes) -> None:
+        if not self.encoded:
+            self._decoded_chunk(content)
+            if self.cached is None:
+                self._raw_chunk(content)
+
+    def _raw_chunk(self, content: bytes) -> None:
+        self.raw_size += len(content)
+        check_stream_bytes(self.raw_size, raw=True)
+
+    def _decoded_chunk(self, content: bytes) -> None:
         self.size += len(content)
         check_stream_bytes(self.size)
-        if self.encoded is not None:
-            self.encoded.append(content)
-        else:
-            self.chunks.append(self.decoder.decode(content, final=False))
+        self.chunks.append(self.decoder.decode(content, final=False))
+
+    def _encoded_sync(self) -> Iterator[bytes]:
+        pending: list[bytes] = []
+
+        def raw() -> Iterator[bytes]:
+            for chunk in self.response.stream:
+                self._raw_chunk(chunk)
+                pending.append(chunk)
+                yield chunk
+
+        # Use the integration's public decoder, including optional encodings it supports.
+        decoded = self.client.Response(200, headers=self.response.headers, content=raw())
+        for chunk in decoded.iter_bytes():
+            self._decoded_chunk(chunk)
+            yield from pending
+            pending.clear()
+        yield from pending
+
+    async def _encoded_async(self) -> AsyncIterator[bytes]:
+        pending: list[bytes] = []
+
+        async def raw() -> AsyncIterator[bytes]:
+            async for chunk in self.response.stream:
+                self._raw_chunk(chunk)
+                pending.append(chunk)
+                yield chunk
+
+        decoded = self.client.Response(200, headers=self.response.headers, content=raw())
+        async for chunk in decoded.aiter_bytes():
+            self._decoded_chunk(chunk)
+            for wire in pending:
+                yield wire
+            pending.clear()
+        for wire in pending:
+            yield wire
 
     def _finish(self) -> None:
-        if self.encoded is not None:
-            decoded = self.client.Response(
-                self.response.status_code,
-                headers=self.response.headers,
-                content=b"".join(self.encoded),
-            ).content
-            self.chunks.append(self.decoder.decode(decoded, final=False))
         last = self.decoder.decode(b"", final=True)
         if last:
             self.chunks.append(last)
         self.add(
             {
                 "status": self.response.status_code,
-                "headers": {"content-type": self.response.headers.get("content-type", "")},
+                "headers": _stream_headers(self.response),
                 "chunks": self.chunks,
             }
         )
 
     def _sync_source(self) -> Iterator[bytes]:
-        if not isinstance(self.response.stream, self.client.SyncByteStream):
-            raise TypeError("recording_transport: upstream response stream is not synchronous")
+        if not isinstance(self.source, self.client.SyncByteStream):
+            raise misuse_error("recording_transport: upstream response stream is not synchronous")
         if self.sync_source is None:
-            self.sync_source = iter(self.response.stream)
+            self.sync_source = self._encoded_sync() if self.encoded else iter(self.source)
         return self.sync_source
 
     def _async_source(self) -> AsyncIterator[bytes]:
-        if not isinstance(self.response.stream, self.client.AsyncByteStream):
-            raise TypeError("recording_transport: upstream response stream is not asynchronous")
+        if not isinstance(self.source, self.client.AsyncByteStream):
+            raise misuse_error("recording_transport: upstream response stream is not asynchronous")
         if self.async_source is None:
-            self.async_source = aiter(self.response.stream)
+            self.async_source = self._encoded_async() if self.encoded else aiter(self.source)
         return self.async_source
 
     async def _read_async(self) -> bytes:
@@ -141,7 +219,9 @@ class RecordingStream:
         if inspect.isawaitable(result):
             if inspect.iscoroutine(result):
                 result.close()
-            raise TypeError("recording_transport: save must be synchronous for a synchronous call")
+            raise misuse_error(
+                "recording_transport: save must be synchronous for a synchronous call"
+            )
 
     async def _complete_async(self) -> None:
         if self.finished:
@@ -160,7 +240,8 @@ class RecordingStream:
             self._complete_sync()
         except GeneratorExit:
             raise
-        except BaseException:
+        except BaseException as error:
+            self.iteration_error = error
             self.failed = True
             raise
 
@@ -178,7 +259,8 @@ class RecordingStream:
             raise
         except asyncio.CancelledError:
             raise
-        except BaseException:
+        except BaseException as error:
+            self.iteration_error = error
             self.failed = True
             raise
 
@@ -192,6 +274,18 @@ class RecordingStream:
             f"recording transport: stream exceeded the {cap}; "
             "the cassette was not saved. Re-record the response."
         )
+
+    def _close_failure(self, error: Exception) -> InfrastructureError:
+        failure = InfrastructureError(
+            f"recording transport: upstream close failed: {error_message(error)}"
+        )
+        if self.iteration_error is not None:
+            previous = self.iteration_error
+            failure.add_note(
+                f"Earlier stream iteration error: {type(previous).__name__}: "
+                f"{error_message(previous)}"
+            )
+        return failure
 
     def close(self) -> None:
         try:
@@ -251,7 +345,10 @@ class RecordingStream:
             self.failed = True
             raise
         finally:
-            self.response.close()
+            try:
+                self.response.close()
+            except Exception as close_error:
+                raise self._close_failure(close_error) from close_error
 
     async def _close_failed(self) -> None:
         """Close upstream before cancelling the pending read so the transport can release it.
@@ -307,10 +404,13 @@ class RecordingStream:
             self.failed = True
             raise
         finally:
-            if self.failed:
-                await self._close_failed()
-            else:
-                await self.response.aclose()
+            try:
+                if self.failed:
+                    await self._close_failed()
+                else:
+                    await self.response.aclose()
+            except Exception as close_error:
+                raise self._close_failure(close_error) from close_error
 
 
 class Transport:
@@ -328,15 +428,26 @@ class Transport:
         if state.recording and not isinstance(
             inner, client.BaseTransport | client.AsyncBaseTransport
         ):
-            raise TypeError(
+            raise misuse_error(
                 f"recording_transport: inner must be an {client.__name__} transport, "
                 f"got {describe_value(inner)}"
             )
         if save is not None and not callable(save):
-            raise TypeError(
+            raise misuse_error(
                 f"recording_transport: save must be a function, got {describe_value(save)}"
             )
         self.client = client
+        self.cached_response = type(
+            "_CachedResponse",
+            (client.Response,),
+            {
+                "iter_bytes": _cached_iter_bytes,
+                "aiter_bytes": _cached_aiter_bytes,
+                "_response_not_read": client.ResponseNotRead,
+                "_native_iter_bytes": client.Response.iter_bytes,
+                "_native_aiter_bytes": client.Response.aiter_bytes,
+            },
+        )
         self.replay_stream = replay_stream
         self.recording_stream = recording_stream
         self.state = state
@@ -365,7 +476,7 @@ class Transport:
             if inspect.isawaitable(result):
                 if inspect.iscoroutine(result):
                     result.close()
-                raise TypeError(
+                raise misuse_error(
                     "recording_transport: save must be synchronous for a synchronous call"
                 )
         except Exception as error:
@@ -393,7 +504,12 @@ class Transport:
             response = cast(_StreamResponse, recorded)
             stream = self.replay_stream(response["chunks"])
             return self.client.Response(
-                int(response["status"]), headers=response["headers"], stream=stream
+                int(response["status"]),
+                headers=[
+                    (name.encode("ascii"), value.encode("latin-1"))
+                    for name, value in response["headers"].items()
+                ],
+                stream=stream,
             )
         return self.client.Response(
             int(recorded["status"]),
@@ -407,7 +523,9 @@ class Transport:
         try:
             content = request.content
         except self.client.RequestNotRead as error:
-            raise TypeError("replay transport: cannot read an unbuffered request stream") from error
+            raise misuse_error(
+                "replay transport: cannot read an unbuffered request stream"
+            ) from error
         return self.state.request(request.method, str(request.url), request.headers, content)
 
     def _stream(
@@ -426,7 +544,8 @@ class Transport:
             self.client,
             timeout,
         )
-        return self.client.Response(
+        response_type = self.cached_response if stream.cached is not None else self.client.Response
+        return response_type(
             response.status_code,
             headers=response.headers,
             stream=stream,
@@ -439,7 +558,7 @@ class Transport:
         if selected is not None:
             return self._response(selected)
         if not isinstance(self.inner, self.client.BaseTransport):
-            raise TypeError(
+            raise misuse_error(
                 "recording_transport: inner must be a sync "
                 f"{self.client.__name__} transport for Client"
             )
@@ -476,7 +595,7 @@ class Transport:
         if selected is not None:
             return self._response(selected)
         if not isinstance(self.inner, self.client.AsyncBaseTransport):
-            raise TypeError(
+            raise misuse_error(
                 "recording_transport: inner must be an async "
                 f"{self.client.__name__} transport for AsyncClient"
             )

@@ -107,7 +107,7 @@ def test_close_after_done_records_trailing_bytes_without_delivering_them(
 
 @pytest.mark.parametrize("name", ["httpx", "httpx2"])
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_endless_stream_close_hits_shared_raw_byte_cap_and_saves_nothing(
+def test_endless_stream_close_hits_shared_decoded_byte_cap_and_saves_nothing(
     name: str, *, asynchronous: bool
 ) -> None:
     http = importlib.import_module(name)
@@ -133,7 +133,7 @@ def test_endless_stream_close_hits_shared_raw_byte_cap_and_saves_nothing(
             reader = response.iter_raw()
             assert next(reader) == CHUNKS[0]
             with pytest.raises(
-                InfrastructureError, match=r"16 MiB raw-response cap.*cassette was not saved"
+                InfrastructureError, match=r"16 MiB decoded-response cap.*cassette was not saved"
             ):
                 response.close()
 
@@ -145,7 +145,7 @@ def test_endless_stream_close_hits_shared_raw_byte_cap_and_saves_nothing(
             reader = response.aiter_raw()
             assert await anext(reader) == CHUNKS[0]
             with pytest.raises(
-                InfrastructureError, match=r"16 MiB raw-response cap.*cassette was not saved"
+                InfrastructureError, match=r"16 MiB decoded-response cap.*cassette was not saved"
             ):
                 await response.aclose()
 
@@ -156,7 +156,7 @@ def test_endless_stream_close_hits_shared_raw_byte_cap_and_saves_nothing(
     assert cassette == []
     assert saved == []
     assert stream.closed
-    expected = FIXTURE["maxRawBytes"] // len(stream.chunk)
+    expected = FIXTURE["maxDecodedBytes"] // len(stream.chunk)
     assert expected <= stream.reads <= expected + 2
 
 

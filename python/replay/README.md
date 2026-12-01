@@ -188,15 +188,16 @@ asyncio.run(example())
 
 ## Reference
 
-| Export                                                                                            | Contract                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `httpx2.recording_transport(...)`, `httpx.recording_transport(...)`                               | `recording_transport(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` wraps the named technology's sync or async transport. Supply `[]` for a new cassette.              |
-| `httpx2.replay_transport(...)`, `httpx.replay_transport(...)`                                     | `replay_transport(cassette, *, match_headers=(), redact_query=(), hint=None)` validates and indexes a network-free transport at creation.                                                                 |
-| `recording_http(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` | Wrap a synchronous `trialkit.judge.http.HttpTransport`. The same recording options apply.                                                                                                                 |
-| `replay_http(cassette, *, match_headers=(), redact_query=(), hint=None)`                          | Return a synchronous `HttpTransport`, with the same replay options.                                                                                                                                       |
-| `read_cassette(path)`                                                                             | Read and validate a version-1 JSON file, allowing one leading BOM. Missing files raise `FileNotFoundError`; malformed JSON raises `ValueError`; invalid cassettes raise `TypeError`.                      |
-| `write_cassette(path, cassette)`                                                                  | Validate, create parent folders, and atomically replace a two-space JSON file with LF and a final newline. A failed write leaves the old file intact. Both file functions accept a string or path object. |
-| `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                | Typed JSON entries. Files wrap the entries in `{ "version": 1, "entries": [...] }`.                                                                                                                       |
+| Export                                                                                            | Contract                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `httpx2.recording_transport(...)`, `httpx.recording_transport(...)`                               | `recording_transport(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` wraps the named technology's sync or async transport. Supply `[]` for a new cassette.                                          |
+| `httpx2.replay_transport(...)`, `httpx.replay_transport(...)`                                     | `replay_transport(cassette, *, match_headers=(), redact_query=(), hint=None)` validates and indexes a network-free transport at creation.                                                                                             |
+| `recording_http(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` | Wrap a synchronous `trialkit.judge.http.HttpTransport`. The same recording options apply.                                                                                                                                             |
+| `replay_http(cassette, *, match_headers=(), redact_query=(), hint=None)`                          | Return a synchronous `HttpTransport`, with the same replay options.                                                                                                                                                                   |
+| `read_cassette(path)`                                                                             | Read and validate a version-1 JSON file, allowing one leading BOM. Missing files raise `FileNotFoundError`; malformed JSON raises `ValueError`; invalid cassettes raise `TypeError`.                                                  |
+| `write_cassette(path, cassette)`                                                                  | Validate, create parent folders, and atomically replace a two-space JSON file with LF and a final newline. A failed write leaves the old file intact. Both file functions accept a string or path object.                             |
+| `cassette_saver(path)`                                                                            | Return a synchronous save callback with its own lock. Use `save=cassette_saver(path)` and share one callback per file. Each snapshot and replacement runs under that lock, so overlapping requests cannot lose a completed recording. |
+| `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                | Typed JSON entries. Files wrap the entries in `{ "version": 1, "entries": [...] }`.                                                                                                                                                   |
 
 Response bodies must contain JSON values. Unsupported values fail serialization before a file is replaced, so the previous cassette remains intact. The 500-level request-key limit does not apply to response JSON or cassette envelopes. Accepted responses remain replayable and writable at the same depth.
 
@@ -228,11 +229,41 @@ TypeScript checks effective multipart headers for every body form. It buffers op
 
 The recorder stores successful JSON without a non-null `error` field, or successful SSE, NDJSON, and JSON-sequence streams. It stores a stream's status, `content-type`, and text chunks, not its timing. When a caller closes after `[DONE]` or another early stop, the recorder drains and saves the entire upstream stream, including trailing bytes; the caller receives only what it read. Failed or aborted drains save nothing. Save failures reject the final read or close, after all unread live chunks remain available. JSON responses retain their live bytes and headers; replays serialize the saved body and omit provider-specific headers. JSON numbers follow JavaScript doubles: spelling can change, large integers round, `-0` becomes `0`, and numeric overflow becomes `null`.
 
-Stream recordings have a fixed **16 MiB raw-response cap**. Early-close draining has a fixed **30 s cap**, shortened by the request's read timeout or cancellation. The upstream sync transport must honor its read timeout. A cap error is infrastructure, names the cap, and says the cassette was not saved and must be re-recorded. Close waits for the complete recording and save; no partial stream is committed. These limits have no options.
+Stream recordings have a fixed **16 MiB decoded-response cap**. Early-close draining has a fixed **30 s cap**, shortened by the request's read timeout or cancellation. The upstream sync transport must honor its read timeout. A cap error is infrastructure, names the cap, and says the cassette was not saved and must be re-recorded. Close waits for the complete recording and save; no partial stream is committed. These limits have no options.
 
 After a failed async drain, the recorder closes upstream first, then cancels the pending read and waits at most a further 0.25 s. The drain deadline bounds close for upstream transports that honor cancellation. Python cannot kill a task that ignores cancellation. Such a transport can keep its own task alive after close returns; the recorder does not await it past the bounded grace. This does not bound event-loop shutdown.
 
 Only eligible JSON media types are read eagerly. If that read fails or is cancelled, the recorder closes upstream, appends and saves nothing, and propagates the original error. A cleanup failure becomes a note on that error. Responses such as `text/plain` pass through unread and are never recorded. SDK retry policies otherwise remain the SDK's own.
+
+Already buffered native streams use the cached decoded bytes, not the exhausted transport stream. Live bytes and headers remain intact. Save still runs at the final read or close; a save failure does not discard unread bytes.
+
+TypeScript snapshots mutable Fetch inputs at invocation and uses the same unredacted values for matching and forwarding. Python transports receive the native client's already constructed request.
+
+When selected, content-type matching uses the native client's effective header. TypeScript also includes Fetch's inferred text or form media type for URL/init calls; explicit headers win and byte bodies remain untyped.
+
+Replay-generated option, cassette, credential, and request-body validation errors are misuse `TypeError`s. Evals report `error` and no quality failure. Exceptions from the supplied upstream keep their original classification.
+
+JSON recording strictly decodes UTF-8. Corrupt live bytes pass through without saving. Corrupt cassette encoding raises a path-naming `ValueError`; one leading BOM and valid U+FFFD text remain accepted.
+
+TypeScript observes cancellation while queued and after asynchronous preflight, before reservation or upstream access. Python propagates cancellation through its async transport.
+
+Malformed request and cassette URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information. Non-ASCII host refusals retain their host-only diagnostic.
+
+Both languages serialize accepted deep responses without recursion at factory, replay, and file-write boundaries. The request-key depth limit does not apply to responses.
+
+TypeScript serves seeded replies from validated parsed data. Replay and auto hits do not invoke caller conversion hooks again; recording still appends to the public cassette.
+
+All Python factories validate every seeded response body at creation, even for unused requests. Unsupported values, cycles, and non-string object keys raise a misuse `TypeError` with the response field path before upstream or save. Repeated acyclic references remain valid.
+
+IPv6 keys use WHATWG's compressed lowercase hexadecimal form, including IPv4-mapped addresses. Expanded and compressed inputs match and count as duplicate equivalent entries. Non-default ports remain distinct.
+
+Native stream `close()` and `aclose()` wrap upstream `Exception` failures as `InfrastructureError`, with the close exception as cause. Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged. A note always names any stored iteration error's type and message. `__context__` contains that earlier error only while it is active; the note remains after it was handled.
+
+Stream header values map each raw octet to the same Latin-1 code point in the cassette. Native replay reconstructs byte headers, so non-ASCII parameters survive without ASCII encoding errors. TypeScript reads the same representation.
+
+The fixed 16 MiB recording cap counts decoded response bytes incrementally. A separate 16 MiB raw-read cap bounds native transport input when available. Cached bodies and Fetch expose decoded bytes only; compressed content cannot bypass the stored-response cap.
+
+TypeScript live stream wrappers retain upstream URL, type, and redirected metadata through clones. Replayed responses still have no original URL or redirect history.
 
 A native recorder fails closed after a save failure. The SDK can wrap or retry its infrastructure error, but retries through the same recorder cannot repeat the paid request. Later calls also raise that same error, even for a different request or in `auto` mode. TypeScript recorders use the same policy. Fix the save failure before creating a new recorder. The stdlib model client propagates its recorder's save error without retrying.
 
@@ -241,3 +272,9 @@ Cancellation during an async save also fails the native recorder closed. The can
 Recorded hosts are ASCII, including punycode. No IDNA conversion occurs in Python's key path: the stdlib IDNA 2003 codec cannot match WHATWG Unicode normalization and validation. Replay adds no Unicode URL parsing dependency, so it refuses all non-ASCII hosts, raw or percent-escaped, including café, faß, Cherokee, and leading combining marks. Cassette reads refuse these hosts too. Pass a valid WHATWG punycode or plain ASCII host instead. TypeScript keeps WHATWG behavior. httpx2 and httpx encode raw Unicode to ASCII punycode before the replay transport receives it; those already-ASCII hosts remain accepted. The stdlib adapters receive raw hosts and refuse non-ASCII ones with a host-only misuse `TypeError`.
 
 Each request gets its saved responses once each, in order. Each wrapper starts with fresh counters. TypeScript also preserves invocation order when calls mix `Request` and URL/init inputs, without blocking other methods or normalized targets behind a stalled body. A call after the last response returns 404; it never repeats an answer. Record again for a run with more identical calls. In `auto` mode, concurrent misses each call upstream and append responses in completion order. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md) and [recording guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+
+Unknown keyword options raise a misuse `TypeError` naming only the option, never its value. Remove the keyword or use a documented option; evals report setup error, not quality failure.
+
+New Python entries appear together with their first response. Overlapping file saves cannot observe a transient empty entry; `cassette_saver` holds its lock through validation, snapshot serialization, and replacement.
+
+An invalid `cassette_saver` path is a misuse `TypeError`, not a quality failure. Pass a non-empty string or a path object whose filesystem form is a non-empty string; byte paths are refused.

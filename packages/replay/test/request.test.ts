@@ -168,10 +168,10 @@ describe('the method and the URL of a request', () => {
 
   it('must be an absolute URL', async () => {
     await expect(recordingFetch(numberedFetch(), [])('/v1/chat')).rejects.toThrow(
-      'recordingFetch: the request URL must be an absolute URL, got "/v1/chat"',
+      'recordingFetch: the request URL must be an absolute URL',
     );
     await expect(replayFetch([])('v1/chat')).rejects.toThrow(
-      'replayFetch: the request URL must be an absolute URL, got "v1/chat"',
+      'replayFetch: the request URL must be an absolute URL',
     );
   });
 });
