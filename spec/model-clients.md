@@ -1,6 +1,6 @@
 # Model clients
 
-A model client sends text messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. The SDK owns transport and retries in TypeScript. Python retries transient HTTP errors as described by its client and includes the provider's error type and message in the raised infrastructure error.
+A model client sends text messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. The SDK owns text-client transport and retries in TypeScript. Python text clients and both languages' decision HTTP clients own the policy below.
 
 ## Requests
 
@@ -27,9 +27,23 @@ Python defines the stdlib-only protocol in `trialkit.judge.http`. `HttpRequest` 
 
 The model client owns HTTP behavior for every transport. It maps non-success statuses to infrastructure errors with the same provider error type and bounded error-body read. It retries connection errors and HTTP 408, 409, 429, and 5xx twice unless `x-should-retry` overrides that rule, and honors `Retry-After` and `retry-after-ms`. One deadline covers attempts and delays; a timeout or cancellation discards late replies. A custom transport only moves bytes: it must not add retries or redirects. An exception it raises is infrastructure, including an ordinary `ValueError` or `TypeError`; cancellation and interrupts still pass through. Invalid or async transport options are rejected at creation.
 
+Each Python attempt receives only the time remaining before that deadline, both as urllib's socket timeout and as `HttpRequest.timeout`. An attempt cannot reset the deadline, and no attempt starts after it.
+
+Decision clients in both languages retain at most 64 KiB of a final HTTP error body. A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON. To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte; the unread remainder is cancelled or closed. The HTTP status still determines the error.
+
+Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds. One deadline starts before the first attempt and covers every fetch, body read and retry delay. Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice. `x-should-retry: false` prevents retry; `true` enables retry for another non-success status. A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds. Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`. A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored. No retry follows malformed JSON, invalid answers or an infrastructure error from the transport.
+
+`fixtures/decisions/http.json` pins status sequences, retry hints, delays, one stalled-call deadline and invalid envelope constants in both languages.
+
 An `InfrastructureError` from an injected transport passes through unchanged and is not retried. The replay recorder uses it for a local save failure, keeping the original exception as its cause. A successful paid request must not be repeated because its cassette could not be saved.
 
-The TypeScript SDK owns these HTTP policies around the injected fetch; Python owns them around the injected transport. A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`. The cassette contract and shared byte fixtures are in [replay.md](replay.md).
+Type and code inspection is guarded. There is no cross-realm or constructor-name fallback. If inspection throws, the call is terminal and its infrastructure error keeps the original thrown value as its cause.
+
+A transparent Proxy around a real TypeError cannot be told apart from the TypeError and is treated as one: that is a documented limit, not a bug: an injected fetch that throws TypeError-shaped connection errors opts into retries.
+
+Retry only a transport-native connection failure, not an exception merely classified as infrastructure. For TypeScript fetch, this means a plain native `TypeError` of the current realm (`Object.getPrototypeOf(error) === TypeError.prototype`), not a subclass, with a recognized code on the error itself or its immediate `cause`: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`. Its message, name or a constructor named `TypeError` is not enough. Python's equivalent native signal is a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Every other thrown value is terminal and becomes an infrastructure error with that value as its cause. An ordinary `Error` / `RuntimeError` with a code such as `EPIPE` does not permit another request. An explicitly marked infrastructure error still passes through unchanged, even with a connection failure as its cause.
+
+The TypeScript SDK owns these HTTP policies around an injected text-client fetch; Python and the SDK-free decision clients own them around their byte transports. A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`. The cassette contract and shared byte fixtures are in [replay.md](replay.md).
 
 
 ## Replies
@@ -37,6 +51,8 @@ The TypeScript SDK owns these HTTP policies around the injected fetch; Python ow
 A client returns text only for a finished answer: Chat `stop`, Responses `completed`, Anthropic `end_turn` or `stop_sequence`, and AI SDK `stop`. A cut, refused, filtered, failed, unfinished or empty reply throws an infrastructure error named with the client id and the provider's reason when present. A refusal is an error even if text is also present. Responses diagnostics quote a nonempty string refusal; an empty or non-string refusal is reported as `refusal: "refused"`, as in Python. A non-success finish reason is an error even if text is present. HTTP errors retain the provider's reason; TypeScript lets SDK errors propagate.
 
 Chat reads the first choice's message text. Responses concatenates `output_text` parts of `message` output items, ignoring other items and parts, and rejects refusal parts. Anthropic concatenates text blocks and ignores thinking blocks. Whitespace-only text is not an answer. These clients require the reported model; the AI SDK adapter falls back to the requested model when the SDK has none. When JSON Schema was requested, Chat, Responses and Anthropic include `json` if the text is valid JSON. The AI SDK supplies its validated structured output when available. Otherwise the judge decides whether the text is a valid verdict.
+
+Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading model text or decisions. A numeric overflow such as `1e400` is valid JSON syntax; usage validation drops its non-finite decoded count.
 
 | Usage        | Chat                                         | Responses                                | Anthropic                                                                  |
 | ------------ | -------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
@@ -46,6 +62,8 @@ Chat reads the first choice's message text. Responses concatenates `output_text`
 | reasoning    | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | not reported                                                               |
 
 Keep token counts only when they are finite, non-negative whole numbers. Keep `cost` only when it is a finite, non-negative number; fractions are valid. Drop any other value as absent, not as an error. A missing usage field is absent, not zero. For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent. Chat also preserves a reported `cost`.
+
+Python `ModelReply.usage` uses `TokenUsage` with `None` for an absent count, matching an omitted TypeScript field. A measured zero stays zero. Trial and run totals still add missing input and output counts as zero. The `missing-input-count` and `measured-zero-input-count` fixture rows distinguish these cases.
 
 ## Fixtures
 

@@ -9,8 +9,9 @@ import {
   type TokenUsage,
 } from '@trialkit/core';
 import { rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
 import { DecisionResponseError } from './decision-error.js';
+import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
 
 export interface DecisionHttpOptions {
@@ -18,26 +19,13 @@ export interface DecisionHttpOptions {
   model: string;
   baseUrl?: string | undefined;
   fetch?: typeof fetch | undefined;
+  requestTimeoutMs?: number | undefined;
 }
 
 type Provider = 'typesafe' | 'openai';
 
 function invalid(id: string, message: string): never {
   throw infrastructureError(`${id}: ${message}`);
-}
-
-async function httpFailure(id: string, response: Response): Promise<never> {
-  let raw: unknown;
-  try {
-    raw = await response.json();
-  } catch {
-    // An unreadable error body does not change the HTTP status.
-  }
-  const detail = isPlainObject(raw) && isPlainObject(raw['error']) ? raw['error'] : {};
-  const { type, message } = detail;
-  const label = typeof type === 'string' && type ? type : response.statusText;
-  const suffix = typeof message === 'string' && message ? `: ${message}` : '';
-  invalid(id, `HTTP ${response.status}${label ? ` ${label}` : ''}${suffix}`);
 }
 
 function wireKind(provider: Provider, question: DecisionQuestion): string {
@@ -223,8 +211,18 @@ function openaiPart(state: JsonValue): Record<string, unknown> {
 
 export function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient {
   const who = provider === 'typesafe' ? 'typesafeDecisions' : 'openaiDecisions';
-  rejectUnknownKeys(who, options, ['apiKey', 'model', 'baseUrl', 'fetch']);
+  rejectUnknownKeys(who, options, ['apiKey', 'model', 'baseUrl', 'fetch', 'requestTimeoutMs']);
   const { apiKey, model } = options;
+  const { requestTimeoutMs = 120_000 } = options;
+  if (
+    typeof requestTimeoutMs !== 'number' ||
+    !Number.isFinite(requestTimeoutMs) ||
+    requestTimeoutMs <= 0 ||
+    requestTimeoutMs > 2147483647
+  )
+    throw new TypeError(
+      `${who}: requestTimeoutMs must be a finite number above 0 and at most 2147483647, got ${describeValue(requestTimeoutMs)}`,
+    );
   if (typeof apiKey !== 'string' || apiKey === '')
     throw new TypeError(`${who}: apiKey must be a non-empty string`);
   if (typeof model !== 'string' || model === '')
@@ -262,25 +260,15 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
               input: [{ role: 'user', content: [openaiPart(request.state)] }],
               questions: wireQuestions(provider, request.questions),
             };
-      let response: Response;
-      try {
-        response = await send(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify(body),
-          ...(signal && { signal }),
-          redirect: 'error',
-        });
-      } catch (error) {
-        throw infrastructureError(`${id}: ${errorMessage(error)}`, { cause: error });
-      }
-      if (!response.ok) await httpFailure(id, response);
-      let raw: unknown;
-      try {
-        raw = await response.json();
-      } catch {
-        invalid(id, 'the reply is not JSON');
-      }
+      const raw = await decisionPost({
+        id,
+        url: endpoint,
+        apiKey,
+        body,
+        send,
+        timeoutMs: requestTimeoutMs,
+        signal,
+      });
       return parseReply(provider, id, request, raw);
     },
   };

@@ -501,7 +501,7 @@ class TestTheContextAfterTheEnd:
         ctx.attach(5, 1)  # type: ignore[arg-type]
         ctx.trace_id = 5  # type: ignore[assignment]
 
-        assert (self.state(ctx), sent) == ((TokenUsage(), {}, [], None), [])
+        assert (self.state(ctx), sent) == ((TokenUsage(0, 0), {}, [], None), [])
 
     @pytest.mark.parametrize(
         "call",
@@ -521,7 +521,7 @@ class TestTheContextAfterTheEnd:
 
         call(ctx)
 
-        assert (self.state(ctx), sent) == ((TokenUsage(), {}, [], None), [])
+        assert (self.state(ctx), sent) == ((TokenUsage(0, 0), {}, [], None), [])
 
     def test_calls_an_end_callback_when_the_trial_ends_and_at_once_when_it_ended_already(
         self,
@@ -547,7 +547,7 @@ class TestTheContextAfterTheEnd:
         with pytest.raises(ValueError, match=r'^metric "m": .* is not a finite number$'):
             ctx.metric("m", value)
 
-        assert self.state(ctx) == (TokenUsage(), {}, [], None)
+        assert self.state(ctx) == (TokenUsage(0, 0), {}, [], None)
 
     @pytest.mark.parametrize("counts", [(True, 0), (0, True), ("5", 0), (0, [1]), (-1, 0)])
     def test_refuses_token_counts_that_are_not_numbers_from_zero(
@@ -558,7 +558,7 @@ class TestTheContextAfterTheEnd:
         with pytest.raises(ValueError, match=r"^add_usage: token counts must be finite and >= 0"):
             ctx.add_usage(*counts)
 
-        assert self.state(ctx) == (TokenUsage(), {}, [], None)
+        assert self.state(ctx) == (TokenUsage(0, 0), {}, [], None)
 
 
 class EndsWhenLocked:

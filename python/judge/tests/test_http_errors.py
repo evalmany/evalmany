@@ -91,21 +91,32 @@ def test_the_message_has_the_status_the_type_and_the_message_of_the_provider(
     assert all(stream.closed for stream in streams)
 
 
-def test_the_client_reads_at_most_64_kib_of_the_body(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_complete_64_kib_body_keeps_provider_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    detail = b'{"error":{"type":"overloaded_error","message":"Overloaded"}}'
+    streams = _reject(monkeypatch, detail + b" " * (64 * KIB - len(detail)))
+    clients = _clients()
+    for model in clients:
+        assert str(_failure(model)) == "fake:m: HTTP 400 overloaded_error: Overloaded"
+    assert [stream.bytes_read for stream in streams] == [64 * KIB] * len(clients)
+
+
+def test_an_oversized_body_discards_its_parseable_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
     detail = b'{"error":{"type":"overloaded_error","message":"Overloaded"}}'
     streams = _reject(monkeypatch, detail + b" " * (10 * KIB * KIB))
     error = _failure(_clients()[2])
-    # The reason fits in the first 64 KiB, so the client has it, and it has read no more.
-    assert str(error) == "fake:m: HTTP 400 overloaded_error: Overloaded"
-    assert [stream.bytes_read for stream in streams] == [64 * KIB]
+    # A parseable prefix is not a complete body within the limit.
+    assert str(error) == "fake:m: HTTP 400 Bad Request"
+    assert [stream.bytes_read for stream in streams] == [64 * KIB + 1]
 
 
-def test_a_body_that_64_kib_cut_gives_the_reason_phrase(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_oversized_message_body_reads_only_64_kib_plus_one_byte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     message = b"a" * (64 * KIB)
     streams = _reject(monkeypatch, b'{"error":{"type":"t","message":"' + message + b'"}}')
     error = _failure(_clients()[0])
     assert str(error) == "fake:m: HTTP 400 Bad Request"
-    assert [stream.bytes_read for stream in streams] == [64 * KIB]
+    assert [stream.bytes_read for stream in streams] == [64 * KIB + 1]
 
 
 @pytest.mark.parametrize(

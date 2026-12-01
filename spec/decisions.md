@@ -74,4 +74,6 @@ Both decision HTTP clients validate reported usage before mapping it. The input,
 
 OpenAI sends `POST /v1/decisions` with model, one user message and an array of named questions. A string state goes in an `input_text` part unchanged. An object or an array of objects, including an empty array, goes in an `input_json` part. Other JSON scalars and arrays go in an `input_text` part as canonical JSON text. Kinds map to `predicate`, `score` and `choice`; `instructions` holds text. Choice options map to `{value}` and score levels to `{label}`. Answers contain probability or an array of `{value, probability}`; a score value is a zero-based index. Refusal answers are errors. The response model and usage are retained. Both clients send bearer authorization and JSON, take explicit model and key, do not read the environment, and reject HTTP errors as infrastructure errors.
 
+OpenAI score indexes are finite whole JSON numbers: `0.0` and `1.0` mean the same indexes as `0` and `1`. Booleans and fractional numbers are not indexes. `fixtures/decisions/cases.json` pins both numeric spellings through raw provider bodies.
+
 `fixtures/decisions/` pins scoring, validation, deterministic reasons, and both provider mappings in TypeScript and Python. Fake transports make no paid calls.

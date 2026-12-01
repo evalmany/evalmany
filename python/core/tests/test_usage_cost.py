@@ -8,7 +8,16 @@ from typing import Any
 import pytest
 
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
-from trialkit.core import EvalCase, ScoreValue, TokenUsage, TrialContext, run_eval, scorer
+from trialkit.core import (
+    EvalCase,
+    ModelReply,
+    ScoreValue,
+    TokenUsage,
+    TrialContext,
+    run_eval,
+    scorer,
+)
+from trialkit.core._usage import UsageCounter
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 
 FIXTURE = json.loads(
@@ -111,7 +120,7 @@ async def test_concurrent_scorers_keep_task_and_scorer_usage_separate() -> None:
     assert result.cases[0].trials[0].usage == TokenUsage(105, 200)
     assert result.summary.usage == TokenUsage(105, 200)
     assert result.summary.usage_by is not None
-    assert result.summary.usage_by.task == TokenUsage(5, cost=0.1)
+    assert result.summary.usage_by.task == TokenUsage(5, 0, cost=0.1)
     assert result.summary.usage_by.scorers == TokenUsage(100, 200)
     for event in reporter.events:
         if event["type"] in ("TrialCompleted", "RunCompleted"):
@@ -133,3 +142,15 @@ async def test_rejects_invalid_extra_usage(name: str) -> None:
     result = await run_eval(single_case_eval(task))
     assert result.cases[0].outcome == "error"
     assert "finite and >= 0" in (result.cases[0].reason or "")
+
+
+def test_output_only_reply_stays_unknown_before_usage_counter_zero_fills_it() -> None:
+    reply = ModelReply(text="ok", model="m", usage=TokenUsage(output_tokens=4))
+    assert reply.usage is not None
+    assert reply.usage.input_tokens is None
+    assert reply.usage.output_tokens == 4
+    counter = UsageCounter()
+    counter.add(reply.usage)
+    assert counter.snapshot() == TokenUsage(input_tokens=0, output_tokens=4)
+    counter.add(TokenUsage(input_tokens=3))
+    assert counter.snapshot() == TokenUsage(input_tokens=3, output_tokens=4)

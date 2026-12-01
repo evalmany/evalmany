@@ -52,6 +52,26 @@
     "other-template": { "metric": "faithfulness@1", "model": "fake:judge" },
     "quoted-model": { "metric": "answer-relevance@1", "model": "a\"b" },
     "labels": { "metric": "context-sufficiency@1", "model": "fake:judge" },
+    "null-questions": {
+      "record": {
+        "template": "decision@1",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "questionsHash": null,
+        "replyModel": "snapshot-1"
+      }
+    },
+    "null-questions-other-model": {
+      "record": {
+        "template": "decision@1",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "questionsHash": null,
+        "replyModel": "snapshot-2"
+      }
+    },
     "unrecorded": {},
     "partial": { "record": { "template": "t@1", "model": "m", "promptHash": "sha256:a" } },
     "not-text": {
@@ -138,6 +158,21 @@
     }
   },
   "rows": [
+    {
+      "why": "null questionsHash is not a text identity even when replyModel is recorded",
+      "judge": "null-questions",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "null-questions-other-model", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": null,
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": []
+      }
+    },
     {
       "why": "six of six agree: the interval holds the rates that six verdicts leave possible, not one point",
       "judge": "base",

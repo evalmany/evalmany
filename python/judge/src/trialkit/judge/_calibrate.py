@@ -407,8 +407,8 @@ def _recorded_judge(score: Score) -> JudgeIdentity | None:
         and is_prompt_source(prompt_source)
     ):
         questions_hash = record.get("questionsHash")
-        reply_model = record.get("replyModel") if questions_hash is not None else None
-        if questions_hash is not None and (
+        reply_model = record.get("replyModel") if "questionsHash" in record else None
+        if "questionsHash" in record and (
             not isinstance(questions_hash, str) or not isinstance(reply_model, str)
         ):
             return None

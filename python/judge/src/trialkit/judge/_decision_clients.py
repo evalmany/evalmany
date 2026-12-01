@@ -14,12 +14,13 @@ from trialkit.core import (
     InfrastructureError,
     TokenUsage,
 )
+from trialkit.core.internal import whole_number
 from trialkit.core.util import canonical_json
 
 from ._decision_error import DecisionResponseError
 from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
-from ._model import _check_connection
+from ._model import _check_connection, _timeout_seconds
 from .http import HttpTransport
 
 Provider = Literal["typesafe", "openai"]
@@ -78,6 +79,8 @@ def _probabilities(provider: Provider, id: str, raw: Any, q: DecisionQuestion) -
             if not isinstance(item, dict):
                 raise InfrastructureError(f"{id}: invalid probability value")
             key = item.get("value")
+            if q["kind"] == "score":
+                key = whole_number(key)
             if isinstance(key, bool) or not isinstance(key, str | int) or key in entries:
                 raise InfrastructureError(f"{id}: invalid or duplicate probability value")
             if (
@@ -212,12 +215,23 @@ class _DecisionHttp:
         return _reply(self.provider, self.id, request, await self.transport.post(body))
 
 
-def _client(
-    provider: Provider, api_key: str, model: str, base_url: str, transport: HttpTransport | None
+def _client(  # noqa: PLR0913 - provider and documented connection options
+    provider: Provider,
+    api_key: str,
+    model: str,
+    base_url: str,
+    transport: HttpTransport | None,
+    request_timeout_ms: float,
 ) -> DecisionClient:
     who = f"{provider}_decisions"
     _check_connection(who, base_url, api_key, model)
     check_transport(who, transport)
+    timeout = _timeout_seconds(who, request_timeout_ms)
+    if request_timeout_ms > 2147483647:
+        raise ValueError(
+            f"{who}: request_timeout_ms must be at most 2147483647, "
+            f"got {request_timeout_ms}; use a shorter request deadline"
+        )
     id = f"{provider}:{model}"
     url = base_url.rstrip("/") + ("/v1/systemone" if provider == "typesafe" else "/v1/decisions")
     return _DecisionHttp(
@@ -228,7 +242,7 @@ def _client(
             id,
             url,
             {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-            120,
+            timeout,
             transport,
         ),
     )
@@ -240,9 +254,10 @@ def typesafe_decisions(
     model: str,
     base_url: str = "https://api.typesafe.ai",
     transport: HttpTransport | None = None,
+    request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make a TypeSafe System One decision client."""
-    return _client("typesafe", api_key, model, base_url, transport)
+    return _client("typesafe", api_key, model, base_url, transport, request_timeout_ms)
 
 
 def openai_decisions(
@@ -251,6 +266,7 @@ def openai_decisions(
     model: str,
     base_url: str = "https://api.openai.com",
     transport: HttpTransport | None = None,
+    request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make an OpenAI Decisions client."""
-    return _client("openai", api_key, model, base_url, transport)
+    return _client("openai", api_key, model, base_url, transport, request_timeout_ms)

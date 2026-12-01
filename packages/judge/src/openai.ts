@@ -181,13 +181,24 @@ export function openaiModel(options: OpenaiModelOptions): ModelClient {
   return {
     id,
     async generate(request, signal) {
-      if (api === 'responses' && responses) {
-        const completion = await responses.create(toResponsesBody(model, request), { signal });
-        return responsesReply(id, completion, request.jsonSchema !== undefined);
+      try {
+        if (api === 'responses' && responses) {
+          const completion = await responses.create(toResponsesBody(model, request), { signal });
+          return responsesReply(id, completion, request.jsonSchema !== undefined);
+        }
+        const body = toBody(model, maxOutputTokensParam, request);
+        const completion = await client.chat.completions.create(body, { signal });
+        return toReply(id, completion, request.jsonSchema !== undefined);
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'name' in error &&
+          error.name === 'SyntaxError'
+        )
+          throw infrastructureError(`${id}: the reply is not JSON`, { cause: error });
+        throw error;
       }
-      const body = toBody(model, maxOutputTokensParam, request);
-      const completion = await client.chat.completions.create(body, { signal });
-      return toReply(id, completion, request.jsonSchema !== undefined);
     },
   };
 }

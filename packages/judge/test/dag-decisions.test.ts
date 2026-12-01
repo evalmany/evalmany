@@ -314,6 +314,7 @@ it.each(['task', 'delegate'])(
   'stops before a %s after abort, counts usage and never starts a pre-aborted call',
   async (child) => {
     const controller = new AbortController();
+    const reason = new Error('stop');
     const ctx = { ...fakeContext(), signal: controller.signal };
     const model = fakeModel([]);
     let delegated = false;
@@ -321,7 +322,7 @@ it.each(['task', 'delegate'])(
     const client = fromDecisionFunction('fake:abort', (request, signal) => {
       requests.push(request);
       expect(signal).toBe(controller.signal);
-      controller.abort(new Error('stop'));
+      controller.abort(reason);
       return { model: 'fake', answers: [complete[0]] as DecisionAnswer[], usage };
     });
     const graph: DagNode[] = [
@@ -349,13 +350,11 @@ it.each(['task', 'delegate'])(
       },
     ];
     const judge = dagJudge({ model, decisions: client, graph });
-    expect(
-      isInfrastructureError(await rejection(Promise.resolve(score(judge, fixture.output, ctx)))),
-    ).toBe(true);
+    expect(await rejection(Promise.resolve(score(judge, fixture.output, ctx)))).toBe(reason);
     expect(ctx.usage).toEqual([usage]);
     expect(model.requests).toHaveLength(0);
     expect(delegated).toBe(false);
-    await rejection(Promise.resolve(score(judge, fixture.output, ctx)));
+    expect(await rejection(Promise.resolve(score(judge, fixture.output, ctx)))).toBe(reason);
     expect(requests).toHaveLength(1);
   },
 );

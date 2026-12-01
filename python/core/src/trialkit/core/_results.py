@@ -22,10 +22,10 @@ StoppedBy = Literal["tokenBudget", "runTimeout", "maxErrors", "signal", "error"]
 
 @dataclass(frozen=True, slots=True)
 class TokenUsage:
-    """Tokens of a model. A trial records only the counts that its task reported."""
+    """Tokens of a model. None means unreported; aggregated trials zero-fill input and output."""
 
-    input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: int | None = None
+    output_tokens: int | None = None
     cached_input_tokens: int | None = None
     reasoning_tokens: int | None = None
     cost: float | None = None

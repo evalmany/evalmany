@@ -1,0 +1,163 @@
+"""Shared decision HTTP retries and deadlines, with no network or model calls."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from trialkit.core import DecisionRequest, InfrastructureError
+from trialkit.judge import openai_decisions, typesafe_decisions
+from trialkit.judge.http import HttpRequest, HttpResponse
+
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURE = json.loads((ROOT / "spec/fixtures/decisions/http.json").read_text(encoding="utf-8"))
+WIRE = json.loads((ROOT / "spec/fixtures/decisions/cases.json").read_text(encoding="utf-8"))["wire"]
+REQUEST = DecisionRequest(WIRE["request"]["state"], WIRE["request"]["questions"])
+
+
+class _UninspectableError(RuntimeError):
+    @property
+    def code(self) -> str:
+        raise RuntimeError("metadata inspection failed")
+
+
+def _transport_failure(kind: object, provider: str) -> Exception | None:
+    failure: Exception | None = None
+    match kind:
+        case "fetch-failed":
+            failure = ConnectionError("fetch failed")
+        case "connection-reset":
+            failure = ConnectionResetError("connection reset")
+        case "fetch-failed-with-cause":
+            failure = ConnectionError("fetch failed")
+            failure.__cause__ = ConnectionResetError("connection reset")
+        case "coded-error":
+            failure = RuntimeError("save failed")
+            failure.__dict__["code"] = "EPIPE"
+        case "renamed-error":
+            failure = RuntimeError("save failed")
+            failure.__dict__.update({"name": "TypeError", "code": "EPIPE"})
+        case "custom-type-error":
+            failure = type("TypeError", (RuntimeError,), {})("save failed")
+            failure.__dict__["code"] = "EPIPE"
+        case "proxy-inspection-error":
+            failure = _UninspectableError("save failed")
+        case "uncoded-fetch-error":
+            failure = TypeError("fetch failed")
+        case "unrecognized-fetch-code":
+            failure = TypeError("fetch failed")
+            failure.__cause__ = FileNotFoundError("not a connection failure")
+        case "error":
+            failure = RuntimeError("save failed")
+        case "syntax-error":
+            failure = SyntaxError("save failed")
+        case "infrastructure-error":
+            failure = InfrastructureError(f"{provider}:m: local save failed")
+            failure.__cause__ = ConnectionResetError("connection reset")
+    return failure
+
+
+@pytest.mark.parametrize("provider", ["openai", "typesafe"])
+@pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["id"])
+def test_shared_http_policy(
+    provider: str, row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[HttpRequest] = []
+    failures: list[Exception] = []
+    delays: list[float] = []
+    release = threading.Event()
+    body = json.dumps(WIRE[provider + "Reply"]).encode()
+
+    def send(request: HttpRequest) -> HttpResponse:
+        step = row["steps"][len(calls)]
+        calls.append(request)
+        failure = _transport_failure(step.get("exception"), provider)
+        if failure is not None:
+            failures.append(failure)
+            raise failure
+        if step.get("stall"):
+            release.wait()
+        return HttpResponse(step.get("status", 200), step.get("headers", {}), body)
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay * 1000)
+
+    monkeypatch.setattr("trialkit.judge._http.random.random", lambda: 0)
+    monkeypatch.setattr("trialkit.judge._http.time.time", lambda: FIXTURE["nowMs"] / 1000)
+    if "timeoutMs" not in row:
+        monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    make = openai_decisions if provider == "openai" else typesafe_decisions
+    options = {"request_timeout_ms": row["timeoutMs"]} if "timeoutMs" in row else {}
+    model = make(api_key="fake", model="m", transport=send, **options)
+    try:
+        # Timeout rows exercise the real request timer, not a wall-clock performance bound.
+        if "error" in row:
+            with pytest.raises(
+                InfrastructureError, match=f"{provider}:m: .*{re.escape(row['error'])}"
+            ) as caught:
+                asyncio.run(model.decide(REQUEST))
+            if failures:
+                failure = failures[-1]
+                if isinstance(failure, InfrastructureError):
+                    assert caught.value is failure
+                else:
+                    assert caught.value.__cause__ is failure
+        else:
+            assert asyncio.run(model.decide(REQUEST)).model == "snapshot"
+    finally:
+        release.set()
+    assert len(calls) == row["calls"]
+    if "delaysMs" in row:
+        assert delays == row["delaysMs"]
+
+
+@pytest.mark.parametrize("provider", ["openai", "typesafe"])
+@pytest.mark.parametrize("constant", FIXTURE["invalidEnvelopeConstants"])
+def test_invalid_envelope_does_not_retry(provider: str, constant: str) -> None:
+    calls = 0
+    body = (json.dumps(WIRE[provider + "Reply"])[:-1] + ',"note":' + constant + "}").encode()
+
+    def send(_request: HttpRequest) -> HttpResponse:
+        nonlocal calls
+        calls += 1
+        return HttpResponse(200, {}, body)
+
+    make = openai_decisions if provider == "openai" else typesafe_decisions
+    model = make(api_key="fake", model="m", transport=send)
+    with pytest.raises(InfrastructureError, match="the reply is not JSON"):
+        asyncio.run(model.decide(REQUEST))
+    assert calls == 1
+
+
+@pytest.mark.parametrize("make", [openai_decisions, typesafe_decisions])
+@pytest.mark.parametrize("value", [0, -1, float("nan"), float("inf"), 2147483648, True, "20"])
+def test_invalid_timeout_is_rejected(make: Any, value: Any) -> None:
+    with pytest.raises(ValueError, match="request_timeout_ms"):
+        make(api_key="fake", model="m", request_timeout_ms=value)
+
+
+@pytest.mark.parametrize("provider", ["openai", "typesafe"])
+@pytest.mark.parametrize("row", FIXTURE["errorBodies"], ids=lambda row: row["id"])
+def test_shared_error_body_size_boundary(provider: str, row: dict[str, Any]) -> None:
+    # A valid JSON prefix plus whitespace cannot reveal truncation through parsing alone.
+    body = FIXTURE["errorBodyPrefix"].ljust(row["bytes"], " ").encode()
+    assert len(body) == row["bytes"]
+    calls = 0
+
+    def send(_request: HttpRequest) -> HttpResponse:
+        nonlocal calls
+        calls += 1
+        return HttpResponse(400, {}, body)
+
+    make = openai_decisions if provider == "openai" else typesafe_decisions
+    model = make(api_key="fake", model="m", transport=send)
+    with pytest.raises(InfrastructureError) as caught:
+        asyncio.run(model.decide(REQUEST))
+    assert str(caught.value) == f"{provider}:m: {row['error']}"
+    assert calls == 1

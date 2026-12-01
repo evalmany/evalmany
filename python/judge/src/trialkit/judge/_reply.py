@@ -18,7 +18,7 @@ def _bad_constant(value: str) -> Any:
     raise ValueError(f"invalid JSON constant {value}")
 
 
-def loads_strict(text: str) -> Any:
+def loads_strict(text: str | bytes) -> Any:
     """Parses JSON text as `JSON.parse` does in TypeScript: `NaN` and `Infinity` are no JSON."""
     return json.loads(text, parse_constant=_bad_constant)
 

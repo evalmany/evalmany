@@ -532,3 +532,47 @@ def test_api_and_token_limit_options_are_checked_together(
 ) -> None:
     with pytest.raises(ValueError, match=f"openai_model: {message}"):
         openai_model(**{"base_url": "http://localhost", "api_key": "k", "model": "m", **options})
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_retry_attempt_gets_only_the_remaining_deadline(
+    custom: bool,  # noqa: FBT001 - pytest parameter
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from trialkit.judge.http import HttpRequest, HttpResponse
+
+    clock = [10.0]
+    timeouts: list[float] = []
+    body = b'{"model":"m","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}'
+
+    def attempt(timeout: float) -> None:
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            raise ConnectionResetError("retry")
+
+    class Reply:
+        def open(self, _request: Any, timeout: float) -> io.BytesIO:
+            attempt(timeout)
+            return io.BytesIO(body)
+
+    def send(request: HttpRequest) -> HttpResponse:
+        attempt(request.timeout)
+        return HttpResponse(200, {}, body)
+
+    async def sleep(_delay: float) -> None:
+        clock[0] += 0.75
+
+    monkeypatch.setattr("trialkit.judge._http.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Reply())
+    model = openai_model(
+        base_url="http://localhost",
+        api_key="fake",
+        model="m",
+        request_timeout_ms=1000,
+        transport=send if custom else None,
+    )
+    assert asyncio.run(model.generate(ModelRequest(messages=[]))).text == "ok"
+    assert timeouts == [1.0, 0.25]

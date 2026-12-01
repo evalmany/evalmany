@@ -244,15 +244,26 @@ Behavior classifiers separate what the response did from whether that behavior w
 
 Calibration measures judge agreement with human labels. Agreement alone can favor an always-pass judge, so the report also includes kappa. Its interval maps the agreement interval with observed label shares held fixed. The [calibration contract](../spec/calibration.md#calibration-report) records the formula and simulation results. Calibration excludes calls that gave no verdict and rejects mixed judge identities. Repeats hold outputs fixed to distinguish judge variance from task variance. Use the [calibration procedure](guide.md#calibrate-before-you-trust-a-judge) before trusting a judge in a gate.
 
+Decision calibration requires string question hashes and reply models. A null question hash is an invalid record, not text-judge identity.
+Text-model DAG paths share an identity. Decision DAG paths share one only when their visited decision-node and reply-model pairs match.
+DAG nodes that stop before a call propagate cancellation rather than reporting a failed model call.
+
 ## 9. Model port
 
 `ModelClient` is the small port between judges and a model provider: an `id` (`<provider>:<model>`, recorded in every judge score), `generate(request, signal?)`, and `fromFunction` for any other client or a test fake ([reference](../packages/core/README.md#model-port)). The port carries text only: a message `content` is a string, so a judge cannot inspect pixels or audio, and media support would need a media-aware port first. Only judges and model-based scorers use the port. The task calls the app's own client, so the eval tests the app's real call path.
 
 `DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Built-in metrics have versioned decision question sets ([contract](../spec/decisions.md#built-in-metric-questions)). A hybrid extract-then-decide mode is not offered: text-metric templates ask for a verdict in one call, not an extract/decide pipeline.
 
+OpenAI decision score indexes use JSON numeric values, not their spelling: `1.0` and `1` select the same level in both languages.
+HTTP envelopes must be JSON in both languages; non-JSON constants cannot become scores, even when the field is unused.
+
 - `openaiModel`, `anthropicModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. OpenAI and Anthropic use structural clients; Anthropic has an optional SDK peer from 0.91.1 and for 1.x. None adds retries or streaming; the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
+- Python bounds each HTTP attempt by the remaining request deadline, including app-owned byte transports.
+- Decision clients accept a complete HTTP error body through 64 KiB, inclusive, and discard provider details above that limit. Error parsing retains no more than that bound.
+- SDK-free decision clients own two transient retries and one configurable 120-second request deadline in both languages. Body reads and retry delays share that deadline. Only transport-native connection failures permit transport-error retries, without a cross-realm, subclass or constructor-name fallback in TypeScript. Other injected transport exceptions fail once and keep the original cause, including when error inspection throws.
 - OpenAI defaults to Chat Completions. `api: 'responses'` needs `openai` 4.87.0 and always sends `store: false`: Responses otherwise stores replies by default. Anthropic Messages uses native strict JSON output and joins leading system messages. The port maps cached and reasoning tokens as stated in [model clients](../spec/model-clients.md).
 - Each client rejects a cut, refused, filtered, failed or empty reply as infrastructure, even when it contains partial text. **Why:** a model-based scorer must not treat half an answer as an answer.
+- Model replies preserve absent token counts as unknown (`None` in Python), not measured zero. Trial and run totals still zero-fill missing input and output counts.
 - Databricks Unity Gateway needs no package. It is OpenAI-compatible, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway ([setup](../packages/judge/README.md#databricks-unity-gateway)). The app gives the token to the client, and the adapter reads no `DATABRICKS_TOKEN`. CI runs this path against a fake `fetch`; a person checks a live workspace before a release.
 - Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. They retry connection errors and transient HTTP errors twice, subject to the server's retry hint and the request deadline ([transport rules](../python/judge/README.md#model-clients)). Both languages reject Anthropic temperature settings before a request ([model-client contract](../spec/model-clients.md)).
 - Not built: media inputs, streaming, batches, provider reasoning settings, and one `trialkit-model-*` distribution for each provider.

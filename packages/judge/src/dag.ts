@@ -221,7 +221,7 @@ export function conversationDagJudge<I = unknown, O = unknown, E = unknown>(
 }
 
 function checkActive(ctx: TrialContext): void {
-  if (ctx.signal.aborted) throw modelCallFailed('dagJudge', ctx.signal.reason);
+  ctx.signal.throwIfAborted();
 }
 
 async function ask(
@@ -232,8 +232,8 @@ async function ask(
   ctx: TrialContext,
 ): Promise<ModelReply> {
   let reply: ModelReply;
+  checkActive(ctx);
   try {
-    checkActive(ctx);
     reply = await model.generate(
       {
         messages: [

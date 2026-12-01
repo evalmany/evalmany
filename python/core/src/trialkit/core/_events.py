@@ -232,7 +232,10 @@ def error_event(error: ErrorInfo) -> ErrorEvent:
 
 
 def usage_event(usage: TokenUsage) -> UsageEvent:
-    event: UsageEvent = {"inputTokens": usage.input_tokens, "outputTokens": usage.output_tokens}
+    event: UsageEvent = {
+        "inputTokens": usage.input_tokens or 0,
+        "outputTokens": usage.output_tokens or 0,
+    }
     if usage.cached_input_tokens is not None:
         event["cachedInputTokens"] = usage.cached_input_tokens
     if usage.reasoning_tokens is not None:

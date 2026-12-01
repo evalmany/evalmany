@@ -709,3 +709,16 @@ def test_decision_graph_and_conversation_steps_remain_public() -> None:
     }
     assert names <= set(trialkit_judge.__all__)
     assert all(hasattr(trialkit_judge, name) for name in names)
+
+
+@pytest.mark.parametrize("row", FIXTURE["openaiScoreReplies"], ids=lambda row: row["id"])
+def test_openai_whole_number_score_indexes(row: dict[str, Any]) -> None:
+    from trialkit.judge.http import HttpRequest, HttpResponse
+
+    def send(_request: HttpRequest) -> HttpResponse:
+        return HttpResponse(200, {}, row["bodyText"].encode())
+
+    model = openai_decisions(api_key="test-key", model="demo", transport=send)
+    wire = FIXTURE["wire"]["request"]
+    reply = asyncio.run(model.decide(DecisionRequest(wire["state"], wire["questions"])))
+    assert reply.answers == [{"kind": "score", "name": "q2", "probabilities": [0.25, 0.75]}]

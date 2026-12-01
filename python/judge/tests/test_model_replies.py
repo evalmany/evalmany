@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import urllib.error
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -52,13 +53,15 @@ def _client(section: str, host: str) -> ModelClient:
     return openai_model(base_url=host, api_key="fake-key", model="m", id="fake:m")
 
 
-def _usage(row: dict[str, Any] | None) -> TokenUsage | None:
-    """The usage of a fixture row: it names the counts as TypeScript does (`inputTokens`)."""
-    if row is None:
+def _usage(usage: TokenUsage | None) -> dict[str, Any] | None:
+    """Serialize only reported fields, independently of TokenUsage constructor defaults."""
+    if usage is None:
         return None
-    return TokenUsage(
-        **{re.sub("[A-Z]", lambda m: "_" + m[0].lower(), k): v for k, v in row.items()}
-    )
+    return {
+        re.sub(r"_([a-z])", lambda match: match[1].upper(), key): value
+        for key, value in asdict(usage).items()
+        if value is not None
+    }
 
 
 def test_the_fixture_has_a_section_for_each_client_and_rows_that_say_what_they_expect() -> None:
@@ -110,7 +113,7 @@ def test_a_shared_row_is_replayed_through_the_transport(
                 expected.get("json"),
                 expected["model"],
             )
-            assert reply.usage == _usage(expected.get("usage"))
+            assert _usage(reply.usage) == expected.get("usage")
     # A row says whether the client retries its HTTP status: two more requests, after two delays.
     retries = 2 if row.get("retried") else 0
     assert [request.path for request in seen] == [PATHS[section]] * (1 + retries)
@@ -123,7 +126,10 @@ def _check_error(error: InfrastructureError, row: dict[str, Any]) -> None:
     assert message.startswith("fake:m: ")
     assert row["error"] in message
     if row["status"] < 400:
-        assert error.__cause__ is None
+        if row["error"] == "JSON":
+            assert isinstance(error.__cause__, ValueError)
+        else:
+            assert error.__cause__ is None
         return
     cause = error.__cause__
     assert isinstance(cause, urllib.error.HTTPError)

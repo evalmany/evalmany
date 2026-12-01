@@ -197,9 +197,11 @@ A normal `ctx.skip()` has no `TrialCompleted` event and is not an error trial; i
 
 `ErrorInfo.stack` contains that error's own traceback, without frames marked hidden by core. Explicit causes have separate `cause` stacks. When there is no explicit cause, an unsuppressed Python exception context is recorded as the cause; `raise ... from None` omits it. JavaScript has no implicit exception context: TypeScript records only an error's explicit `cause`.
 
+`TokenUsage.input_tokens` and `output_tokens` now default to `None`, matching TypeScript's optional fields: absent is unknown, not measured zero. A measured zero remains `0`. Trial and run totals still zero-fill missing input and output counts.
+
 | Result type   | Constructor fields and defaults                                                                                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TokenUsage`  | `input_tokens=0`, `output_tokens=0`, `cached_input_tokens=None`, `reasoning_tokens=None`, `cost=None`                                                                              |
+| `TokenUsage`  | `input_tokens=None`, `output_tokens=None`, `cached_input_tokens=None`, `reasoning_tokens=None`, `cost=None`                                                                        |
 | `UsageBy`     | `task=None`, `scorers=None`                                                                                                                                                        |
 | `ErrorInfo`   | Required `name`, `message`; `stack=None`, `cause=None`                                                                                                                             |
 | `Attachment`  | Required `name`, `value`                                                                                                                                                           |

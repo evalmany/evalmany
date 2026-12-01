@@ -429,8 +429,9 @@ describe('decision graph shared contract', () => {
 
   it('forwards abort and starts no child or delegate after an aborted call', async () => {
     const controller = new AbortController();
+    const reason = new Error('stop');
     const model = fakeModel(() => {
-      controller.abort(new Error('stop'));
+      controller.abort(reason);
       return { json: { reason: 'r', pass: true } };
     });
     const ctx = { ...fakeContext(), signal: controller.signal };
@@ -449,10 +450,8 @@ describe('decision graph shared contract', () => {
       },
     };
     expect(
-      isInfrastructureError(
-        await rejection(Promise.resolve(score(dagJudge({ model, graph }), fixture.output, ctx))),
-      ),
-    ).toBe(true);
+      await rejection(Promise.resolve(score(dagJudge({ model, graph }), fixture.output, ctx))),
+    ).toBe(reason);
     expect(model.requests).toHaveLength(1);
     expect(model.signals).toEqual([controller.signal]);
     expect(delegated).toBe(false);
@@ -750,4 +749,18 @@ it('infers the task and picker types without explicit generic arguments', () => 
     ],
   });
   expectTypeOf(definition.task).toBeFunction();
+});
+
+it('surfaces the abort reason before the first DAG node without a model-call failure', async () => {
+  const controller = new AbortController();
+  const reason = new Error('stopped before node');
+  controller.abort(reason);
+  const model = script([]);
+  const ctx = { ...fakeContext(), signal: controller.signal };
+  const error = await rejection(
+    Promise.resolve(score(dagJudge({ model, graph: fixture.graph }), fixture.output, ctx)),
+  );
+  expect(error).toBe(reason);
+  expect(error.message).not.toContain('model call failed');
+  expect(model.requests).toHaveLength(0);
 });

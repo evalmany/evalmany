@@ -50,6 +50,7 @@ interface Fixture {
   invalidProviderUsages: unknown[];
   invalidProviderUsageJson: string[];
   validProviderUsages: unknown[];
+  openaiScoreReplies: { id: string; bodyText: string }[];
   openaiStates: { state: DecisionRequest['state']; part: unknown }[];
   wire: {
     request: DecisionRequest;
@@ -788,3 +789,50 @@ it.each(['typesafe', 'openai'] as const)(
     }
   },
 );
+
+it('normalizes shared integer and integral-float OpenAI score indexes', async () => {
+  for (const row of fixture.openaiScoreReplies) {
+    const client = openaiDecisions({
+      apiKey: 'test-key',
+      model: 'demo',
+      fetch: async () => new Response(row.bodyText),
+    });
+    const reply = await client.decide(fixture.wire.request);
+    expect(reply.answers, row.id).toStrictEqual([
+      { kind: 'score', name: 'q2', probabilities: [0.25, 0.75] },
+    ]);
+  }
+});
+
+it('bounds decision HTTP error bodies and cancels the unread remainder', async () => {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ error: { type: 'bad', message: 'oversized' }, padding: 'x'.repeat(131072) }),
+  );
+  let read = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const chunk = bytes.subarray(read, read + 16384);
+        read += chunk.byteLength;
+        if (chunk.byteLength) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const client = openaiDecisions({
+    apiKey: 'test-key',
+    model: 'demo',
+    fetch: async () => new Response(stream, { status: 400, statusText: 'Bad Request' }),
+  });
+  await expect(client.decide(fixture.wire.request)).rejects.toThrow(
+    'openai:demo: HTTP 400 Bad Request',
+  );
+  // One additional stream chunk distinguishes an exact-limit body from an oversized one.
+  expect(read).toBeLessThanOrEqual(65536 + 16384);
+  expect(cancelled).toBe(true);
+});

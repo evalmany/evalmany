@@ -1,0 +1,228 @@
+{
+  "nowMs": 1700000000000,
+  "cases": [
+    {
+      "id": "blank-milliseconds-falls-back",
+      "steps": [
+        { "status": 429, "headers": { "retry-after-ms": "", "Retry-After": "0.002" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [2],
+      "calls": 2
+    },
+    {
+      "id": "408-recovers",
+      "steps": [{ "status": 408, "headers": { "retry-after-ms": "1" } }, { "status": 200 }],
+      "delaysMs": [1],
+      "calls": 2
+    },
+    {
+      "id": "409-recovers",
+      "steps": [{ "status": 409, "headers": { "retry-after-ms": "1" } }, { "status": 200 }],
+      "delaysMs": [1],
+      "calls": 2
+    },
+    {
+      "id": "429-recovers",
+      "steps": [{ "status": 429, "headers": { "retry-after-ms": "1" } }, { "status": 200 }],
+      "delaysMs": [1],
+      "calls": 2
+    },
+    {
+      "id": "503-recovers",
+      "steps": [{ "status": 503, "headers": { "Retry-After": "0.002" } }, { "status": 200 }],
+      "delaysMs": [2],
+      "calls": 2
+    },
+    {
+      "id": "retry-after-date",
+      "steps": [
+        { "status": 429, "headers": { "Retry-After": "Tue, 14 Nov 2023 22:13:22 GMT" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [2000],
+      "calls": 2
+    },
+    {
+      "id": "milliseconds-first",
+      "steps": [
+        { "status": 429, "headers": { "retry-after-ms": "1", "Retry-After": "2" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [1],
+      "calls": 2
+    },
+    {
+      "id": "bounded-server-delay",
+      "steps": [{ "status": 429, "headers": { "Retry-After": "61" } }, { "status": 200 }],
+      "delaysMs": [500],
+      "calls": 2
+    },
+    {
+      "id": "connection-reset-recovers",
+      "steps": [{ "exception": "connection-reset" }, { "status": 200 }],
+      "delaysMs": [500],
+      "calls": 2
+    },
+    {
+      "id": "fetch-failed-recovers",
+      "steps": [{ "exception": "fetch-failed" }, { "status": 200 }],
+      "delaysMs": [500],
+      "calls": 2
+    },
+    {
+      "id": "fetch-failed-exhausted",
+      "steps": [
+        { "exception": "fetch-failed" },
+        { "exception": "fetch-failed" },
+        { "exception": "fetch-failed" }
+      ],
+      "delaysMs": [500, 1000],
+      "calls": 3,
+      "error": "fetch failed"
+    },
+    {
+      "id": "fetch-failed-with-network-cause-recovers",
+      "steps": [{ "exception": "fetch-failed-with-cause" }, { "status": 200 }],
+      "delaysMs": [500],
+      "calls": 2
+    },
+    {
+      "id": "coded-save-error-is-not-retried",
+      "steps": [
+        { "exception": "coded-error" },
+        { "exception": "coded-error" },
+        { "exception": "coded-error" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "renamed-error-is-not-retried",
+      "steps": [
+        { "exception": "renamed-error" },
+        { "exception": "renamed-error" },
+        { "exception": "renamed-error" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "custom-type-error-is-not-retried",
+      "steps": [
+        { "exception": "custom-type-error" },
+        { "exception": "custom-type-error" },
+        { "exception": "custom-type-error" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "proxy-inspection-error-preserves-original-cause",
+      "steps": [{ "exception": "proxy-inspection-error" }],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "uncoded-fetch-error-is-not-retried",
+      "steps": [
+        { "exception": "uncoded-fetch-error" },
+        { "exception": "uncoded-fetch-error" },
+        { "exception": "uncoded-fetch-error" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "fetch failed"
+    },
+    {
+      "id": "unrecognized-fetch-code-is-not-retried",
+      "steps": [
+        { "exception": "unrecognized-fetch-code" },
+        { "exception": "unrecognized-fetch-code" },
+        { "exception": "unrecognized-fetch-code" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "fetch failed"
+    },
+    {
+      "id": "plain-error-is-not-retried",
+      "steps": [{ "exception": "error" }, { "exception": "error" }, { "exception": "error" }],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "syntax-error-is-not-retried",
+      "steps": [
+        { "exception": "syntax-error" },
+        { "exception": "syntax-error" },
+        { "exception": "syntax-error" }
+      ],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "save failed"
+    },
+    {
+      "id": "infrastructure-error-with-network-cause-is-not-retried",
+      "steps": [{ "exception": "infrastructure-error" }],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "local save failed"
+    },
+    {
+      "id": "retry-twice",
+      "steps": [{ "status": 503 }, { "status": 503 }, { "status": 503 }],
+      "delaysMs": [500, 1000],
+      "calls": 3,
+      "error": "HTTP 503"
+    },
+    {
+      "id": "permanent-status",
+      "steps": [{ "status": 400 }],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "HTTP 400"
+    },
+    {
+      "id": "retry-disabled",
+      "steps": [{ "status": 503, "headers": { "x-should-retry": "false" } }],
+      "delaysMs": [],
+      "calls": 1,
+      "error": "HTTP 503"
+    },
+    {
+      "id": "retry-forced",
+      "steps": [
+        { "status": 400, "headers": { "x-should-retry": "true", "retry-after-ms": "1" } },
+        { "status": 200 }
+      ],
+      "delaysMs": [1],
+      "calls": 2
+    },
+    {
+      "id": "never-replies",
+      "timeoutMs": 20,
+      "steps": [{ "stall": true }],
+      "calls": 1,
+      "error": "no reply in 20 ms"
+    },
+    {
+      "id": "deadline-during-backoff",
+      "timeoutMs": 20,
+      "steps": [{ "status": 429, "headers": { "retry-after-ms": "100" } }],
+      "calls": 1,
+      "error": "no reply in 20 ms"
+    }
+  ],
+  "invalidEnvelopeConstants": ["NaN", "Infinity", "-Infinity"],
+  "errorBodyPrefix": "{\"error\":{\"type\":\"boundary\",\"message\":\"wire detail\"}}",
+  "errorBodies": [
+    { "id": "exact-limit", "bytes": 65536, "error": "HTTP 400 boundary: wire detail" },
+    { "id": "limit-plus-one", "bytes": 65537, "error": "HTTP 400 Bad Request" }
+  ]
+}

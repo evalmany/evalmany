@@ -25,8 +25,8 @@ class UsageCounter:
             self.missing_cached = True
             self.missing_reasoning = True
             return
-        input_tokens = self.input_tokens + usage.input_tokens
-        output_tokens = self.output_tokens + usage.output_tokens
+        input_tokens = self.input_tokens + (usage.input_tokens or 0)
+        output_tokens = self.output_tokens + (usage.output_tokens or 0)
         cached = (
             None
             if usage.cached_input_tokens is None

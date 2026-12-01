@@ -201,7 +201,9 @@ def _partial_lines(result: RunResult, dataset: Sequence[EvalCase[Any, Any]]) -> 
 def _reported_no_usage(summary: RunSummary) -> bool:
     """True when a case ran a trial, and no trial reported a token."""
     ran_a_trial = any(summary.cases[outcome] for outcome in summary.cases if outcome != "skip")
-    return ran_a_trial and summary.usage.input_tokens + summary.usage.output_tokens == 0
+    return (
+        ran_a_trial and (summary.usage.input_tokens or 0) + (summary.usage.output_tokens or 0) == 0
+    )
 
 
 def _check_line(check: CheckResult) -> str:

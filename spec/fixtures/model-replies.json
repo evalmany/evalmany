@@ -41,6 +41,38 @@
       }
     },
     {
+      "id": "missing-input-count",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Removed the input count while retaining a measured output count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }],
+        "usage": { "completion_tokens": 4 }
+      },
+      "reply": { "text": "ok", "model": "m", "usage": { "outputTokens": 4 } }
+    },
+    {
+      "id": "measured-zero-input-count",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Kept a measured zero input count alongside a measured output count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }],
+        "usage": { "prompt_tokens": 0, "completion_tokens": 4 }
+      },
+      "reply": {
+        "text": "ok",
+        "model": "m",
+        "usage": { "inputTokens": 0, "outputTokens": 4 }
+      }
+    },
+    {
       "id": "overflow-count-and-cost",
       "source": "docs",
       "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
@@ -96,6 +128,26 @@
         "choices": [{ "message": { "content": "NaN" }, "finish_reason": "stop" }]
       },
       "reply": { "text": "NaN", "model": "m" }
+    },
+    {
+      "id": "non-json-envelope-infinity",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Added a bare non-JSON constant beside a finished answer.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"note\":Infinity}",
+      "error": "JSON"
+    },
+    {
+      "id": "non-json-envelope-nan",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Added a bare non-JSON constant as an input count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":NaN,\"completion_tokens\":3}}",
+      "error": "JSON"
     },
     {
       "id": "documented-answer",

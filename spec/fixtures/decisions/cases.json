@@ -165,6 +165,16 @@
     },
     { "state": [], "part": { "type": "input_json", "data": [] } }
   ],
+  "openaiScoreReplies": [
+    {
+      "id": "integer-indexes",
+      "bodyText": "{\"model\":\"snapshot\",\"answers\":[{\"type\":\"score\",\"name\":\"q2\",\"probabilities\":[{\"value\":0,\"probability\":0.25},{\"value\":1,\"probability\":0.75}]}]}"
+    },
+    {
+      "id": "integral-float-indexes",
+      "bodyText": "{\"model\":\"snapshot\",\"answers\":[{\"type\":\"score\",\"name\":\"q2\",\"probabilities\":[{\"value\":0.0,\"probability\":0.25},{\"value\":1.0,\"probability\":0.75}]}]}"
+    }
+  ],
   "wire": {
     "request": {
       "state": { "input": "hello", "output": "world" },

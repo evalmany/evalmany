@@ -517,7 +517,8 @@ const decisionHeadings = dagJudge({ decisions: dagDecisions, graph });
 
 - **Nodes and limits.** `DagTaskNode` has `id`, `kind: 'task'`, a nonblank `question` and `next`. It makes one strict `{ reason, text }` model call. `DagJudgmentNode` has `id`, `kind: 'judgment'`, `question` and `edges`. Without `decisions`, it reads `{ reason, pass }` without `labels`, or `{ reason, label }` with at least two distinct nonblank ordered labels. Binary edges are `true` and `false`; label edges are exactly the declared labels. `DagVerdictNode` has `id`, `kind: 'verdict'` and exactly one of `score` (0 to 1) or `scorer` (receives the original case, output, context and spans). Creation rejects unknown keys, dangling edges, cycles, unreachable nodes, anything but one root, more than 128 nodes or a path deeper than 32 nodes. Shared children are valid. The graph and delegate identity are snapshotted.
 - **Evidence and errors.** Each call sees the selected evidence and preceding node answers. It never calls an unselected node. Conversation windows preserve original turn IDs and numbers. By default both input and output contain only that window, not the raw case input. An explicit `input` picker and the expected reference add evidence; exclude outside-turn text from them when you need window isolation. Model and decision errors, malformed replies and reply strings with a lone surrogate are infrastructure errors. Valid usage counts even for an unreadable reply or provider refusal; invalid decision usage is an infrastructure error. Abort prevents the next node or delegate from starting. No calls are cached.
-- **Results and identity.** `data.path` contains `DagPathEntry` values (`id`, `kind`, `question`, `answer`, `reason`) for the selected path. Decision judgments add `probabilities` and `confidence`. `data.label` is the last judgment answer, and `data.window` records selected bounds and turn IDs. Delegates preserve value, pass and reason, with their data under `data.delegated`. `data.judge` hashes the entire graph, delegated scorer names and versions, all versioned templates, and settings, including the decision client ID when supplied. Omitting `decisions` preserves existing identity hashes. Different branches therefore calibrate together; graph or setting changes do not. Change a delegate's version when its logic changes. `DagJudgeOptions` and `ConversationDagJudgeOptions` type the factories. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/dag.md).
+  An already-aborted node propagates the signal's reason without reporting a model-call failure.
+- **Results and identity.** `data.path` contains `DagPathEntry` values (`id`, `kind`, `question`, `answer`, `reason`) for the selected path. Decision judgments add `probabilities` and `confidence`. `data.label` is the last judgment answer, and `data.window` records selected bounds and turn IDs. Delegates preserve value, pass and reason, with their data under `data.delegated`. `data.judge` hashes the entire graph, delegated scorer names and versions, all versioned templates, and settings, including the decision client ID when supplied. Omitting `decisions` preserves existing identity hashes, so text-model branches calibrate together. Decision paths also hash their visited decision-node and reply-model pairs and calibrate together only when those pairs match. Graph or setting changes do not calibrate together. Change a delegate's version when its logic changes. `DagJudgeOptions` and `ConversationDagJudgeOptions` type the factories. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/dag.md).
 
 With `decisions`, a binary node asks `yesNo` and follows `true` at P(yes) >= 0.5. A label node asks `choice` and follows the most probable label; ties use the first declared label. The question name is the node ID. State is a JSON snapshot of `{ input, output, expected, path }`, including prior task outputs. Binary confidence is `abs(2*p - 1)`; label confidence uses the provider value if supplied, else `abs(2*max(probabilities) - 1)`. These nodes record `"Decision answer."` as their reason, not generated reasoning.
 
@@ -670,6 +671,8 @@ The ranking and coverage metrics read `reference`: pass `references` to `retriev
 
 Text-judge identity contains `template`, `model`, `promptHash`, `settingsHash` and `promptSource`. It excludes `replyModel`. Decision-judge identity also contains `questionsHash` and `replyModel`; both must be strings for a valid decision record. Compare the complete `JudgeIdentity` with `data.judge` of the eval scores before you reuse calibration results. `judge` is `null` when `n` is 0 or no scorer records a judge. A custom scorer records the four required string fields in `data.judge`; `promptSource` defaults to `built-in`.
 
+A missing `questionsHash` selects a text identity. A present null value is an invalid decision record and is not calibrated as a text judge.
+
 ```ts
 import { calibrate } from '@trialkit/judge';
 import { expect } from 'vitest';
@@ -771,9 +774,23 @@ const judge = decisionJudge({
 
 Choice mass on `null` options of at least 0.5 excludes that question. Otherwise its credit-weighted probabilities are renormalized over the applicable options. A score is the weighted mean; no applicable questions gives 1. Score data includes each question, its probabilities, confidence and value, plus the minimum confidence and calibration identity. Yes/no confidence is `abs(2p - 1)`; other questions use provider confidence, or `abs(2 * topProbability - 1)` when absent. Invalid replies, refusals and failed calls are infrastructure errors. [Decision models](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) specifies the scoring, ties and tolerance.
 
-`typesafeDecisions({ apiKey, model, baseUrl?, fetch? })` from `@trialkit/judge/typesafe` and `openaiDecisions({ apiKey, model, baseUrl?, fetch? })` from `@trialkit/judge/openai` use web `fetch`, with no SDK dependency or environment reads. The key and model are required. `baseUrl` defaults to `https://api.typesafe.ai` or `https://api.openai.com`, and `fetch` defaults to the global function. IDs are `typesafe:<model>` and `openai:<model>`. They pass the trial signal and retain valid token usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
+`typesafeDecisions({ apiKey, model, baseUrl?, fetch?, requestTimeoutMs? })` from `@trialkit/judge/typesafe` and `openaiDecisions({ apiKey, model, baseUrl?, fetch?, requestTimeoutMs? })` from `@trialkit/judge/openai` use web `fetch`, with no SDK dependency or environment reads. The key and model are required. `baseUrl` defaults to `https://api.typesafe.ai` or `https://api.openai.com`, and `fetch` defaults to the global function. IDs are `typesafe:<model>` and `openai:<model>`. They combine the trial signal with the request deadline and retain valid token usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
+
+`requestTimeoutMs` defaults to `120000` and accepts finite numbers above 0 through `2147483647`. One deadline covers requests, body reads and delays. Both decision clients retry connection errors and transient HTTP statuses twice, honor server retry hints and cancel backoff with the trial. The [model-client contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports) defines statuses and delays.
+
+Only recognized connection failures and retryable HTTP statuses permit another request. TypeScript accepts plain native fetch errors from the current realm only, not subclasses; another realm or a custom constructor named `TypeError` is not a fallback. Other injected-fetch errors are infrastructure errors without retries, with the original error kept as their cause even when error inspection throws. An explicitly marked infrastructure error is never retried.
+
+A transparent Proxy around a real TypeError cannot be told apart from the TypeError and is treated as one: that is a documented limit, not a bug: an injected fetch that throws TypeError-shaped connection errors opts into retries.
 
 Reported token counts must be nonnegative finite whole numbers; invalid usage is an infrastructure error. Missing or null counts are unknown.
+
+OpenAI score indexes are whole JSON numbers. `1.0` is index `1`, not an invalid answer; booleans and fractions are not indexes.
+
+HTTP replies must be JSON. Bare `NaN` and `Infinity` are rejected even in unused envelope fields.
+
+Python's byte transport receives only the time remaining before the request deadline on each attempt; a retry does not reset its socket timeout.
+
+Decision clients accept HTTP error details from a complete body of at most 64 KiB, including exactly 65,536 bytes. A larger body has no provider detail; the HTTP status remains an infrastructure error.
 
 ## Model clients
 
@@ -784,6 +801,8 @@ Reported token counts must be nonnegative finite whole numbers; invalid usage is
 `aiSdkModel({ model, id? })` adapts an AI SDK language model, or a nonempty model-id string (`AiSdkLanguageModel`), through `generateText`. It sends the same request settings, enables system messages for both supported majors, and asks for structured output when core supplies a JSON schema.
 
 All three adapters leave retries to their SDK, do not stream, keep reply usage, and pass SDK errors on to the judge, which wraps them. A cut, refused, filtered, failed or empty reply is an infrastructure error even when it contains partial text. A `model` or an `id` that is empty or of the wrong type throws a `TypeError` when you create the client. [Model clients](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md) specifies the mappings.
+
+Reply usage preserves unknown counts: a missing input or output count stays absent, while a reported zero stays zero. Trial and run totals still add missing counts as zero.
 
 The shared provider fixtures use documented bodies and can be refreshed by a person with `node packages/judge/record-model-replies.mjs --paid chat|responses|anthropic MODEL` after building the package. That command makes a paid call and prints a row; it is never run in CI. Use a bad key or model to capture an authentication or model error, or add `--temperature=0` to probe an OpenAI-compatible model that refuses temperature. Review the printed body for secrets before adding it to a fixture.
 

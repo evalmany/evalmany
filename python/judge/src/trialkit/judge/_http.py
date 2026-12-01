@@ -30,6 +30,7 @@ from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread
 from trialkit.core.util import describe_value, error_message
 
+from ._reply import loads_strict
 from ._text import escape_surrogates
 from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect
 
@@ -54,9 +55,10 @@ class Transport:
         """Sends `body` as JSON and returns the JSON of the reply."""
         cancelled = threading.Event()
         failures: list[OSError] = []
+        deadline = time.monotonic() + self.timeout
         try:
             return await asyncio.wait_for(
-                self._request(body, cancelled, failures), timeout=self.timeout
+                self._request(body, cancelled, failures, deadline), timeout=self.timeout
             )
         except TimeoutError as error:
             cause = failures[-1] if failures else error
@@ -67,12 +69,16 @@ class Transport:
             cancelled.set()
 
     async def _request(
-        self, body: Mapping[str, Any], cancelled: threading.Event, failures: list[OSError]
+        self,
+        body: Mapping[str, Any],
+        cancelled: threading.Event,
+        failures: list[OSError],
+        deadline: float,
     ) -> Any:
         attempt = 0
         while True:
             try:
-                return await call_in_thread(lambda: self._post(body, cancelled))
+                return await call_in_thread(lambda: self._post(body, cancelled, deadline))
             except OSError as error:
                 if not isinstance(error, urllib.error.HTTPError):
                     failures.append(error)
@@ -88,7 +94,7 @@ class Transport:
                 await asyncio.sleep(delay)
                 attempt += 1
 
-    def _post(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
+    def _post(self, body: Mapping[str, Any], cancelled: threading.Event, deadline: float) -> Any:
         outgoing = escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8")
         request = urllib.request.Request(
             self.url,
@@ -96,17 +102,19 @@ class Transport:
             headers=dict(self.headers),
             method="POST",
         )
-        deadline = time.monotonic() + self.timeout
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("model request timed out")
         if cancelled.is_set():
             raise InterruptedError("model request cancelled")
         if self.inner is not None:
-            content = self._custom(outgoing)
+            content = self._custom(outgoing, remaining)
             try:
-                return json.loads(content)
+                return loads_strict(content)
             except (ValueError, RecursionError) as error:
                 raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
         opener = urllib.request.build_opener(_NoRedirect)
-        with opener.open(request, timeout=self.timeout) as response:
+        with opener.open(request, timeout=remaining) as response:
             chunks: list[bytes] = []
             while True:
                 if cancelled.is_set():
@@ -118,15 +126,15 @@ class Transport:
                     break
                 chunks.append(chunk)
         try:
-            return json.loads(b"".join(chunks))
+            return loads_strict(b"".join(chunks))
         except (ValueError, RecursionError) as error:
             raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
 
-    def _custom(self, body: bytes) -> bytes:
+    def _custom(self, body: bytes, timeout: float) -> bytes:
         if self.inner is None:
             raise RuntimeError("custom transport is not configured")
         try:
-            response = self.inner(HttpRequest("POST", self.url, self.headers, body, self.timeout))
+            response = self.inner(HttpRequest("POST", self.url, self.headers, body, timeout))
             if not isinstance(response, HttpResponse):
                 if inspect.iscoroutine(response):
                     response.close()
@@ -190,7 +198,8 @@ async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureEr
 def _error_body(error: urllib.error.HTTPError) -> bytes:
     # The status is the reason that matters: a body that cannot be read leaves it alone.
     try:
-        return error.read(_MAX_ERROR_BODY)
+        body = error.read(_MAX_ERROR_BODY + 1)
+        return body if len(body) <= _MAX_ERROR_BODY else b""
     except (OSError, http.client.HTTPException):
         return b""
     finally:
