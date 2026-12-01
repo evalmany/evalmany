@@ -546,6 +546,39 @@ describe('createSuite: the set checks test', () => {
       /^1 of 1 set checks failed\n✗ all pass: fail — partial: 0 of 6/,
     );
   });
+
+  it.each(['xfail', 'xpass'])(
+    'does not fail an %s-only check when an unrelated case skips at runtime',
+    async (outcome) => {
+      const reporter = memoryReporter();
+      const suite = createSuite(
+        defineEval({
+          name: 'known only',
+          dataset: {
+            id: 'known only',
+            cases: [
+              { id: 'known', input: outcome === 'xfail' ? 'wrong' : 'right', xfail: 'bug 7' },
+              { id: 'live', input: 'skip' },
+            ],
+          },
+          task: async (input, ctx) => {
+            if (input === 'skip') ctx.skip('no account');
+            return input;
+          },
+          scorers: [right],
+          checks: [rate({ name: 'known only', where: ({ id }) => id === 'known' }).atLeast(1)],
+        }),
+        { reporters: [reporter] },
+      );
+
+      expect((await executeAll(suite)).report).toEqual({
+        status: 'skip',
+        message: '- known only: skip — every covered case is xfail or xpass',
+      });
+      await expect(suite.close()).resolves.toBeUndefined();
+      expect(reporter.events.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: true } });
+    },
+  );
 });
 
 describe('createSuite: order and retries', () => {

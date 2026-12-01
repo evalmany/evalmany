@@ -295,6 +295,8 @@ Runner features must not change a trial's verdict or stop its only deadline.
 
 The adapters preserve core outcomes and show each case's trial counts in the runner's output. A closing hook aborts a trial that still runs (a test that the runner abandoned), finishes each started run and fails the suite when no test can report an incomplete result: a reporter error, a stopped run, a partial check, cases without a verdict. The Python adapter does this in a session hook, as a section of the terminal summary and exit status 1; no test fails for it. The [contract fixtures](../fixtures/contract/expected.mjs) run against each runner version, with a capability table for the points where runners differ, so every other result stays shared.
 
+An `xpass` passes its runner test with a warning to remove the mark. It is not a recorded failure and cannot explain exit code 1 from a test-file runner in Studio.
+
 ## 11. Events, results and backends
 
 JSON Lines is the canonical history; reporters and backends derive other views from it, and reports and comparisons need no backend.

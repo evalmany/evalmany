@@ -1057,6 +1057,29 @@
       "lines": []
     },
     {
+      "title": "an xfail-only check is not partial when an unrelated case skips at runtime",
+      "summary": {
+        "cases": { "xfail": 1, "xpass": 1, "skip": 1 },
+        "checks": { "skip": 1 },
+        "ok": true
+      },
+      "dataset": [{ "id": "known" }, { "id": "fixed" }, { "id": "live" }],
+      "cases": [
+        { "caseId": "known", "outcome": "xfail", "reason": "bug 7" },
+        { "caseId": "fixed", "outcome": "xpass", "reason": "bug 8" },
+        { "caseId": "live", "outcome": "skip", "reason": "no account" }
+      ],
+      "checks": [
+        {
+          "name": "known only",
+          "outcome": "skip",
+          "reason": "every covered case is xfail or xpass"
+        }
+      ],
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
       "title": "a set check that failed because it is partial (partialChecks: fail) adds no line: its test fails",
       "summary": {
         "cases": {

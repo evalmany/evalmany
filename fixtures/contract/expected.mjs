@@ -156,6 +156,15 @@ export const tests = {
     state: 'passed',
     annotations: counts('3/3 trials passed'),
   },
+  ...inSuite('known marks', {
+    'known-bug': alikeOutcomes['known-bug'],
+    'fixed-bug': alikeOutcomes['fixed-bug'],
+    'no-account': alikeOutcomes['no-account'],
+    'set checks': {
+      state: 'skipped',
+      note: '- known only: skip — every covered case is xfail or xpass',
+    },
+  }),
   'concurrency > overlap-first': { state: 'passed', annotations: counts('2/2 trials passed') },
   'concurrency > overlap-second': { state: 'passed', annotations: counts('2/2 trials passed') },
   'concurrency > overlap-third': { state: 'passed', annotations: counts('2/2 trials passed') },
@@ -700,6 +709,14 @@ export const events = {
     cases: caseEvents(tests, 'passing checks', { first: 'pass', second: 'pass' }),
     checks: { 'all cases pass': 'pass' },
   },
+  'known marks': {
+    cases: caseEvents(tests, 'known marks', {
+      'known-bug': 'xfail',
+      'fixed-bug': 'xpass',
+      'no-account': 'skip',
+    }),
+    checks: { 'known only': 'skip: every covered case is xfail or xpass' },
+  },
   'partial checks': {
     cases: caseEvents(tests, 'partial checks', {
       ran: 'pass',
@@ -861,6 +878,7 @@ const emptyCheckSizes = {
   concurrency: { 'dataset order': 3 },
   outcomes: { 'core cases pass': 3, 'stable cases pass': 2 },
   'passing checks': { 'all cases pass': 2 },
+  'known marks': { 'known only': 2 },
   'partial checks': { 'all cases pass': 2, 'ran cases pass': 1 },
   'reporter errors': { 'all cases pass': 1 },
   'form outcomes': { 'core cases pass': 3, 'stable cases pass': 2 },

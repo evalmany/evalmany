@@ -316,3 +316,5 @@ Import these from `trialkit.core.util`, not from the package root. They are the 
 - `EvalSettings` is the settings type. The constants are `CHECKS_TEST="set checks"`, `DEFAULT_TRIAL_TIMEOUT_MS=120_000`, `ASSERT_SCORE="assert"` and `ASSERT_VERSION="1"`.
 
 Run all tests and `close()` of one suite on the same event loop. Keep set checks last, and disable the runner's timeouts and retries: a case may run several trials, and reporter closing may upload. `close()` reports reporter errors, stopped runs, no verdict, unexpected partial checks and a token budget without reported usage. It does not fail a deliberate selection of only `set checks`.
+
+A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail `close()` or make `RunSummary.ok` false.

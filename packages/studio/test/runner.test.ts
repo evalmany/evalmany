@@ -1,4 +1,5 @@
-import type { TrialkitEvent } from '@trialkit/core';
+import { readFileSync } from 'node:fs';
+import type { CaseOutcome, CheckOutcome, TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { inputHash } from '../src/case-hash.js';
 import { validateRun } from '../src/child/runner.js';
@@ -15,8 +16,8 @@ const request: Extract<StudioRequest, { action: 'run' }> = {
   tempDir: '/scratch',
 };
 
-/** A completed run in which the selected case passed and the run stopped for this cause. */
-function stoppedRun(stoppedBy: string): TrialkitEvent[] {
+/** A completed run in which the selected case passed, optionally stopped by a limit. */
+function stoppedRun(stoppedBy?: string): TrialkitEvent[] {
   const base = { schemaVersion: 1, runId: 'run', time: '2026-11-13T00:00:00.000Z' };
   return [
     { ...base, type: 'RunStarted' },
@@ -30,9 +31,45 @@ function stoppedRun(stoppedBy: string): TrialkitEvent[] {
       errors: 0,
       inputHash: inputHash('one'),
     },
-    { ...base, type: 'RunCompleted', summary: { ok: false, stoppedBy } },
+    { ...base, type: 'RunCompleted', summary: { ok: false, ...(stoppedBy ? { stoppedBy } : {}) } },
   ] as unknown as TrialkitEvent[];
 }
+
+const exits = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/studio-protocol/runner-exits.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  title: string;
+  caseOutcome: CaseOutcome;
+  check?: { outcome: CheckOutcome; reason?: string };
+  code: number | null;
+  accepted: boolean;
+}[];
+
+it.each(exits)('$title', ({ caseOutcome, check, code, accepted }) => {
+  const events = stoppedRun();
+  const result = events[1];
+  if (result?.type !== 'CaseCompleted') throw new Error('Missing case');
+  result.outcome = caseOutcome;
+  if (check) {
+    events.splice(2, 0, {
+      schemaVersion: result.schemaVersion,
+      runId: result.runId,
+      time: result.time,
+      type: 'CheckCompleted',
+      name: 'all',
+      ...check,
+    });
+  }
+  const validate = () => validateRun(events, code, request, selected, {});
+  if (accepted) {
+    expect(validate()).toEqual({ runId: 'run', discovered: [] });
+  } else {
+    expect(validate).toThrow(`test runner exited ${code} without a recorded failure`);
+  }
+});
 
 // The studio sets the budget, the error limit and the run time limit in `runOptions`: a stop by one
 // of them explains exit code 1 of a runner whose eval fails its closing hook. No other stop does.

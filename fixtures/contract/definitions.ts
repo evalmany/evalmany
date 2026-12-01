@@ -159,6 +159,17 @@ const partialChecks = scripted(
   { checks: [check('all cases pass'), check('ran cases pass', 'ran')] },
 );
 
+/** A check over known marks is complete even when an unrelated case skips at runtime. */
+const knownMarks = scripted(
+  'known marks',
+  [
+    { id: 'known-bug', input: ['wrong'], xfail: 'bug 7', tags: ['known'] },
+    { id: 'fixed-bug', input: ['right'], xfail: 'bug 8', tags: ['known'] },
+    { id: 'no-account', input: ['skip'] },
+  ],
+  { trials: 3, verdict: 'majority', checks: [check('known only', 'known')] },
+);
+
 /**
  * For a suite with the run options `filter` (it drops `dropped`), `partialChecks`, `labels` and
  * `config`.
@@ -1005,6 +1016,7 @@ export const suites = {
 
   checks(evalSuite: EvalSuite): void {
     evalSuite(passingChecks, { reporters });
+    evalSuite(knownMarks, { reporters });
     // `no-account` skips while it runs, so the set check over all cases is partial: the suite
     // fails when it closes. The only suite of this file that does.
     evalSuite(partialChecks, { reporters });

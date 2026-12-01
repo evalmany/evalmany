@@ -665,6 +665,39 @@ class TestSetChecksTest:
             "1 of 1 set checks failed\n✗ all pass: fail — partial: 0 of 6"
         )
 
+    @pytest.mark.parametrize("outcome", ["xfail", "xpass"])
+    @asynctest
+    async def test_an_xfail_only_check_is_not_partial_when_an_unrelated_case_skips(
+        self, outcome: str
+    ) -> None:
+        reporter = MemoryReporter()
+        suite = create_suite(
+            EvalDefinition(
+                name="known only",
+                dataset=Dataset(
+                    id="known only",
+                    cases=[
+                        EvalCase(
+                            id="known",
+                            input="wrong" if outcome == "xfail" else RIGHT,
+                            xfail="bug 7",
+                        ),
+                        EvalCase(id="live", input="skip"),
+                    ],
+                ),
+                task=task,
+                scorers=[right],
+                checks=[rate("known only", where=lambda case: case.id == "known").at_least(1)],
+            ),
+            reporters=[reporter],
+        )
+
+        assert (await execute_all(suite)).report == TestReport(
+            "skip", "- known only: skip — every covered case is xfail or xpass"
+        )
+        assert await suite.close() == []
+        assert reporter.events[-1]["summary"]["ok"] is True
+
 
 class TestOrderAndRetries:
     @asynctest

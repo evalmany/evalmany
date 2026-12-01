@@ -201,12 +201,14 @@ def skipped_while_running(
     checks: Sequence[CheckResult],
     dataset: Sequence[EvalCase[Any, Any]],
 ) -> tuple[list[CaseResult], int] | None:
-    """Cases without a skip mark that skipped while running, if a set check skipped.
+    """Cases without a skip mark that skipped while running, if a set check skipped as partial.
 
     Missing results are runner selections, not runtime skips. Dataset skip marks are deliberate.
     Return the skipped cases and the number of cases with results that could have run.
     """
-    if not any(check.outcome == "skip" for check in checks):
+    if not any(
+        check.outcome == "skip" and (check.reason or "").startswith("partial:") for check in checks
+    ):
         return None
     marked = {case.id for case in dataset if case.skip is not None}
     counted = [case for case in cases if case.case_id not in marked]

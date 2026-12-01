@@ -31,13 +31,15 @@ The fixture's `expected` records trial outcomes and scores, the case verdict and
 
   A case row also has `needs` (required passes) and `trials` (the displayed trial counts). A failed or errored case's message starts with these counts.
 
+  An `xfail` case skips with its reason. An `xpass` case passes with a warning to remove its mark; it does not fail the runner. A runner's own warning-as-error policy can still fail its process.
+
 - `checks`: `title`, `checks` (the `CheckResult` of each set check) and the answer of the test of the set checks, as above.
 - `close`: `title`, `summary` (`cases` and `checks` with the counts that are not zero, `ok`, `stoppedBy` when it is set, and `usage` when a line needs it), `reporterErrors` (`name` and `message`), and when a line needs them `dataset` (the cases of the eval: `id`, and `skip` for a case with a skip mark), `cases` (the results of the cases: `caseId`, `outcome` and `reason`), `checks` (the `CheckResult` of each set check) and `tokenBudget` (the option of the run). `lines` are what `close()` raises for the suite, one line each, in this order:
   - `reporter error: <name>: <message>` for each reporter error.
   - `run stopped early by <cause>: not every case ran to a verdict` when `stoppedBy` is set.
   - `no case ran to a verdict` when no case and no set check ended in `fail` or `error`, the run did not stop early, at least one case has an outcome, and no case has the outcome `pass`, `fail`, `xfail` or `xpass`. Such a run is not `ok`. A run in which no case ran has no such line: a name filter chose the test of the set checks alone.
   - A line for each check in `fail` or `error` when `checksStarted` is `false`: the runner filtered out the `set checks` test, so the closing step must report it. The default of `checksStarted` is `true`, so checks already reported by their test add no line.
-  - `set checks are partial: <k> of <n> cases skipped while they ran: <cases>. A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.` when a set check has the outcome `skip` and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). `n` counts the cases without a skip mark that have a result, and `k` the ones of them with the outcome `skip`. A case that did not start (a name filter, `it.skip`, `it.only`) does not count: the person who ran the tests chose that. `<cases>` names them in dataset order, `"<case id>" (<reason>)`, or `"<case id>"` when the case has no reason, joined by `, `; after five cases it adds ` and <m> more`.
+  - `set checks are partial: <k> of <n> cases skipped while they ran: <cases>. A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.` when a set check has the outcome `skip` with a reason starting with `partial:` and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). A check that skips because every covered case is `xfail` or `xpass` is not partial, even when a case outside its `where` skips at runtime. `n` counts the cases without a skip mark that have a result, and `k` the ones of them with the outcome `skip`. A case that did not start (a name filter, `it.skip`, `it.only`) does not count: the person who ran the tests chose that. `<cases>` names them in dataset order, `"<case id>" (<reason>)`, or `"<case id>"` when the case has no reason, joined by `, `; after five cases it adds ` and <m> more`.
   - `tokenBudget set but the task reported no usage: call ctx.addUsage` when the run has a `tokenBudget`, `usage` has no token, and at least one case has an outcome other than `skip`: the budget counts only the tokens that reach `ctx.addUsage`, so it could stop nothing.
 - `vocabulary`: the lines are in the words of TypeScript. A Python test replaces each `typescript` text with its `python` text before it compares.
 
@@ -47,6 +49,12 @@ Suite `close()` stops active cases in both forms, including a serial definition 
 Closing is the designed end of the suite, not caller cancellation: it adds no `stoppedBy: "signal"`, including when it waits for concurrent look-ahead cases. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records no interrupted case or trial completion. `fixtures/suite-close.json` pins serial events; `fixtures/abort-origin.json` distinguishes concurrent close from caller cancellation in both languages.
 Python also skips a scheduled case or set-check test before it can open a run once the suite is closed. If a test already began initializing the run, `close()` waits for that initialization and the run's reporters, then returns the finished run's problems.
 A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling a waiter cancels the shared execution and propagates cancellation to its other waiters.
+
+With node:test programmatic name filters and `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there.
+
+`describeEval` calls `declare` immediately, outside the runner suite. Hooks registered in that callback apply to the whole file, once per runner test rather than per trial.
+
+node:test `mock.timers` is not detected and can hold the trial deadline until its clock advances. Use real timers. Before Node.js 24, `--test-timeout` also limits the test file; the adapter can turn off test and hook timeouts, not that file deadline.
 
 ## Fixtures
 

@@ -183,6 +183,8 @@ Verbose output and the JUnit `trials` property show the counted passes and trial
 
 Select tests with `-k`, node ids, `--deselect` or `--lf`. A deselected case can leave a check partial; that does not fail the session, and `partial_checks="fail"` fails the check. A case that pytest skips with a mark or a fixture is also a user choice. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or the node id; `-k "set checks"` is a usage error of pytest.
 
+A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail the closing step.
+
 The plugin moves `set checks` after the last case of its eval, also with random-order plugins, `--ff` and `--lf`; a case that still runs after it fails. A runner retry reports the first result and does not rerun trials. `unittest.TestCase` tests in a marked module stay ordinary tests.
 
 ## The closing step

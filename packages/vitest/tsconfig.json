@@ -11,6 +11,6 @@
       "@trialkit/vitest": ["./src/index.ts"]
     }
   },
-  // The contract suite is the adapter's test suite.
-  "include": ["src", "../../fixtures/contract"]
+  // Package tests and the real-runner contract both cover the adapter.
+  "include": ["src", "test", "../../fixtures/contract"]
 }

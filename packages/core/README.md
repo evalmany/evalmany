@@ -438,6 +438,8 @@ The context keeps `attachments` (each `attach` and `log`, in call order), `usage
 
 A runner reports `pass` as a pass; `fail` and `error` as a failure (an infrastructure error stays an infrastructure error, and a misuse keeps its error class); `skip` and `xfail` as a skip with the reason; and `xpass` as a pass with a warning. The `set checks` test fails for a failed or errored check, skips when every check skips, and otherwise passes (with a warning for partial skips).
 
+A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail `close()` or make `RunSummary.ok` false.
+
 `SuiteOptions` is `StartRunOptions` without `signal`, plus `name` and `concurrency`. `createSuite` has no default reporter: call `withDefaultReporters` when the adapter wants the standard file output.
 
 | `SuiteOptions` field | Default   | Meaning                                                                                                                                  |

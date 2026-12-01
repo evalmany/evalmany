@@ -1,0 +1,44 @@
+[
+  { "title": "accepts xpass with exit 0", "caseOutcome": "xpass", "code": 0, "accepted": true },
+  { "title": "refuses xpass with exit 1", "caseOutcome": "xpass", "code": 1, "accepted": false },
+  { "title": "refuses pass with exit 1", "caseOutcome": "pass", "code": 1, "accepted": false },
+  { "title": "refuses xfail with exit 1", "caseOutcome": "xfail", "code": 1, "accepted": false },
+  { "title": "refuses skip with exit 1", "caseOutcome": "skip", "code": 1, "accepted": false },
+  { "title": "accepts fail with exit 1", "caseOutcome": "fail", "code": 1, "accepted": true },
+  { "title": "accepts error with exit 1", "caseOutcome": "error", "code": 1, "accepted": true },
+  { "title": "refuses fail with exit 2", "caseOutcome": "fail", "code": 2, "accepted": false },
+  {
+    "title": "refuses fail without an exit code",
+    "caseOutcome": "fail",
+    "code": null,
+    "accepted": false
+  },
+  {
+    "title": "accepts a failed check with exit 1",
+    "caseOutcome": "xpass",
+    "check": { "outcome": "fail" },
+    "code": 1,
+    "accepted": true
+  },
+  {
+    "title": "accepts an errored check with exit 1",
+    "caseOutcome": "pass",
+    "check": { "outcome": "error" },
+    "code": 1,
+    "accepted": true
+  },
+  {
+    "title": "accepts a partial check with exit 1",
+    "caseOutcome": "pass",
+    "check": { "outcome": "skip", "reason": "partial: 1 of 2 cases ran" },
+    "code": 1,
+    "accepted": true
+  },
+  {
+    "title": "refuses an xfail-only check with exit 1",
+    "caseOutcome": "xpass",
+    "check": { "outcome": "skip", "reason": "every covered case is xfail or xpass" },
+    "code": 1,
+    "accepted": false
+  }
+]

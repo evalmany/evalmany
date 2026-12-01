@@ -172,11 +172,11 @@ describeEval(
 | Failure              | `0/2 trials passed, needs 2; <last failure>` (`needs` is the passes that the verdict requires) plus other non-passing trials; Vitest retains the thrown error's diff and frame. |
 | Infrastructure error | `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, with the task stack and cause.                                                                            |
 | Misuse               | Keeps its error class and call frame, e.g. `TypeError: ... run() was not awaited`.                                                                                              |
-| Skip / warning       | `ctx.skip(note)` for skip or xfail; warning annotation for xpass or partly skipped checks.                                                                                      |
+| Skip / warning       | `ctx.skip(note)` for skip or xfail; xpass passes with a warning annotation; partly skipped checks also warn.                                                                    |
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
-The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, failed or errored checks whose test did not run, checks partial because a case skipped while running, or a token budget with no reported tokens. Runner-excluded cases do not themselves fail the hook. Check failures and definition-form case failures use the declaration stack.
+The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, failed or errored checks whose test did not run, checks partial because a case skipped while running, or a token budget with no reported tokens. Runner-excluded cases do not themselves fail the hook. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Check failures and definition-form case failures use the declaration stack.
 
 ## Runner features that do not combine with trials
 

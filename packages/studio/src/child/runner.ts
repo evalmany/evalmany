@@ -391,7 +391,7 @@ export function validateRun(
     events.some(
       (event) =>
         ((event.type === 'CaseCompleted' || event.type === 'CheckCompleted') &&
-          (event.outcome === 'fail' || event.outcome === 'error' || event.outcome === 'xpass')) ||
+          (event.outcome === 'fail' || event.outcome === 'error')) ||
         (event.type === 'CheckCompleted' &&
           event.outcome === 'skip' &&
           event.reason?.startsWith('partial: ') === true),
