@@ -312,11 +312,11 @@ In Python, a schema scorer's plain output picker and validator run off the event
 
 Loop checks treat a missing or non-string message-part type as invalid evidence, not as a model call without text. A valid tool-call part can still end a text run.
 
-Exact JSON equality does not admit infinity, including in a fixed reference. An invalid expected number is misuse; a nonfinite task answer cannot pass.
+`exact` treats a nonfinite expected number as misuse when it reaches that value. In TypeScript the same rule applies to expected `bigint`, `undefined`, symbols and functions. A non-JSON atom in the task output cannot match a valid reference.
 
-An exception selecting the expected reference is dataset misuse, with scorer and case context. The same ordinary exception from an output picker is still a quality failure; infrastructure and cancellation keep their original classification.
+An ordinary exception selecting the expected reference is dataset misuse, with scorer and case context. An ordinary exception while validating that reference during a trial is also misuse and records no score. Selecting or validating output can still cause a quality failure. Infrastructure and cancellation keep their original classification.
 
-Name-only tool matching skips argument access entirely when arguments are ignored.
+Name-only tool matching skips argument access entirely when arguments are ignored. In TypeScript a tool call can expose its result through a class getter. In Python the scorer reads the mapping entry, including a custom item lookup. Ignoring results leaves them unread. The scorer checks a fixed reference at creation, before any trial. An infrastructure error while reading a result during a trial ends that trial in `error`.
 
 Ancestor-name loop checks traverse the span forest once and materialize only the selected chain. The first violating span is still selected in record order.
 
@@ -702,7 +702,7 @@ See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python
 
 Use a reviewed file when a test and a script share cases.
 
-YAML case and mapping readers consume one initial BOM before checking the 1.2 directive. Lone-surrogate values and keys fail at their scalar line; duplicate-key errors take precedence over aliases and tags.
+YAML case and mapping readers accept at most one initial UTF-8 BOM. They reject a second at line 1 before checking the directive. Lone-surrogate values and keys fail at their scalar line; duplicate-key errors take precedence over aliases and tags.
 
 Repeated block scalars with leading blank lines do not restart parsing of earlier cases. The scanner preserves literal content and indentation.
 
@@ -764,6 +764,8 @@ Use `trialkit cases from-traces --error` to select traces that have an error spa
 The library's score filter also excludes missing or non-finite scores in hand-built traces. If a redactor returns invalid data, validation errors name the field and received type without copying its value.
 
 A bad observation or resource in an export page produces a problem without removing valid sibling traces. Inspect the problems before using those surviving cases.
+
+In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists are treated as empty. Other non-array values are reported as problems.
 
 Projection validates the complete draft and evidence envelopes before hashing or deduplication. It refuses over-deep values and span strings that canonical evidence cannot write, with a redactor-field misuse error.
 

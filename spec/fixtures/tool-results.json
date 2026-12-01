@@ -1,5 +1,5 @@
 {
-  "version": "6",
+  "version": "7",
   "cases": [
     {
       "name": "default ignores results",
@@ -41,6 +41,15 @@
           "status": "ok"
         }
       ],
+      "pass": true,
+      "value": 1
+    },
+    {
+      "name": "numeric output result is present",
+      "options": { "resultsMatch": "equal" },
+      "expected": [{ "name": "lookup", "result": 7 }],
+      "output": [{ "name": "lookup", "result": 7 }],
+      "tsClassResult": true,
       "pass": true,
       "value": 1
     },
@@ -192,6 +201,7 @@
       "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": null }],
       "output": [{ "name": "lookup", "result": null }],
+      "tsClassResult": true,
       "pass": true,
       "value": 1
     },
@@ -423,6 +433,26 @@
       "value": 0,
       "reasonIncludes": ["got no call"]
     }
+  ],
+  "resultReadErrors": [
+    {
+      "side": "output",
+      "kind": "type",
+      "status": 503,
+      "outcome": "error",
+      "errorClass": "infrastructure"
+    },
+    {
+      "side": "expected",
+      "kind": "type",
+      "status": 503,
+      "outcome": "error",
+      "errorClass": "infrastructure"
+    },
+    { "side": "output", "kind": "type", "outcome": "fail" },
+    { "side": "expected", "kind": "type", "outcome": "error", "errorClass": "misuse" },
+    { "side": "output", "kind": "runtime", "outcome": "fail" },
+    { "side": "expected", "kind": "runtime", "outcome": "error", "errorClass": "misuse" }
   ],
   "invalidOptions": [
     { "resultsMatch": "loose", "error": "resultsMatch must be" },

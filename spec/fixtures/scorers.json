@@ -1,7 +1,7 @@
 {
   "description": "Scorer verdicts and reason text are identical in both languages. A null case expected is absent; a fixed null expected option is still a value. Numbers are ECMAScript doubles. The threshold scorers (set-match, edit-distance, ROUGE, BLEU) give passing reasons with three decimals and failing reasons with the raw compared score. `toolCallLimits` gives the most calls that `toolCalls` takes in each list for an order and its options, and the message for one call more: it names `output`, and `expected` for the expected list.",
   "versions": {
-    "exact": "4",
+    "exact": "5",
     "numeric": "4",
     "setMatch": "4",
     "editDistance": "4",
@@ -9,7 +9,7 @@
     "rouge": "3",
     "bleu": "3",
     "membership": "3",
-    "toolCalls": "6"
+    "toolCalls": "7"
   },
   "fixedExpected": [
     { "scorer": "exact", "expected": "kept", "output": "kept" },
@@ -26,21 +26,59 @@
     { "why": "picker returns null", "value": null },
     { "why": "picker returns no selected value" }
   ],
-  "nonfiniteExact": [
-    { "why": "fixed positive infinity", "expected": 1e400, "output": 1e400, "outcome": "error" },
-    { "why": "fixed negative infinity", "expected": -1e400, "output": -1e400, "outcome": "error" },
+  "exactAtoms": [
+    {
+      "why": "fixed positive infinity",
+      "expected": 1e400,
+      "output": 1e400,
+      "outcome": "error",
+      "error": "expected must be a finite number"
+    },
+    {
+      "why": "fixed negative infinity",
+      "expected": -1e400,
+      "output": -1e400,
+      "outcome": "error",
+      "error": "expected must be a finite number"
+    },
     {
       "why": "nested nonfinite reference",
       "expected": { "n": [1e400] },
       "output": { "n": [1e400] },
-      "outcome": "error"
+      "outcome": "error",
+      "error": "expected must be a finite number"
     },
     {
       "why": "nonfinite output is not equal JSON",
       "expected": 0,
       "output": 1e400,
       "outcome": "fail"
-    }
+    },
+    {
+      "why": "fixed equal bigint",
+      "tsAtom": "bigint",
+      "outcome": "error",
+      "error": "expected must be a plain JSON value, got 2n"
+    },
+    {
+      "why": "nested equal undefined",
+      "tsAtom": "nestedUndefined",
+      "outcome": "error",
+      "error": "expected must be a plain JSON value, got undefined"
+    },
+    {
+      "why": "fixed equal symbol",
+      "tsAtom": "symbol",
+      "outcome": "error",
+      "error": "expected must be a plain JSON value, got Symbol(x)"
+    },
+    {
+      "why": "nested equal function",
+      "tsAtom": "nestedFunction",
+      "outcome": "error",
+      "error": "expected must be a plain JSON value"
+    },
+    { "why": "fixed JSON null", "expected": null, "output": null, "outcome": "pass" }
   ],
   "pickerErrors": [
     { "picker": "expected", "kind": "ordinary", "outcome": "error" },

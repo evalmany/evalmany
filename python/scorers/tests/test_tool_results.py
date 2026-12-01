@@ -6,6 +6,7 @@ import asyncio
 import math
 import re
 import sys
+from collections.abc import Iterator, Mapping
 from typing import Any, Literal
 
 import pytest
@@ -17,6 +18,28 @@ from trialkit.scorers import tool_calls
 
 FIXTURE = read_fixture("tool-results.json")
 LOOKUP = {"name": "lookup", "result": 42}
+
+
+class _ResultCall(Mapping[object, object]):
+    def __init__(self, error: BaseException | None = None) -> None:
+        self.error = error
+        self.reads = 0
+
+    def __getitem__(self, key: object) -> object:
+        if key == "name":
+            return "lookup"
+        if key == "result":
+            self.reads += 1
+            if self.error is not None:
+                raise self.error
+            return 42
+        raise KeyError(key)
+
+    def __iter__(self) -> Iterator[object]:
+        return iter(("name", "result"))
+
+    def __len__(self) -> int:
+        return 2
 
 
 def _options(raw: dict[str, Any]) -> dict[str, Any]:
@@ -125,6 +148,113 @@ def test_all_json_result_types(value: Any) -> None:
     call = {"name": "lookup", "result": value}
     result = _score(tool_calls(results_match="equal"), [call], [call])
     assert (result.value, result.passed) == (1, True)
+
+
+def test_compared_mapping_result_is_read_once_per_call() -> None:
+    wanted, actual = _ResultCall(), _ResultCall()
+    judge = tool_calls(results_match="equal", expected=[wanted])
+    assert _score(judge, [actual]).passed
+    assert (wanted.reads, actual.reads) == (1, 1)
+
+
+def test_ignored_mapping_result_is_not_read() -> None:
+    call = _ResultCall(TypeError("ignored result was read"))
+    assert _score(tool_calls(expected=[call]), [call]).passed
+    assert call.reads == 0
+
+
+class _ResultDict(dict[object, object]):
+    def __init__(self, error: Exception) -> None:
+        super().__init__(LOOKUP.items())
+        self.error = error
+
+    @property
+    def result(self) -> object:
+        raise self.error
+
+    def __getitem__(self, key: object) -> object:
+        return self.result if key == "result" else super().__getitem__(key)
+
+
+def test_mapping_key_error_means_result_is_absent() -> None:
+    judge = tool_calls(results_match="equal", expected=[{"name": "lookup", "result": None}])
+    output = _ResultCall(KeyError("result"))
+    score = _score(judge, [output])
+    assert not score.passed
+    assert "no recorded result" in score.reason
+    assert output.reads == 1
+
+
+@pytest.mark.parametrize(
+    ("row", "lookup"),
+    [
+        pytest.param(
+            row, lookup, id=f"{row['side']}-{row['kind']}-{lookup}-{row.get('errorClass')}"
+        )
+        for row in FIXTURE["resultReadErrors"]
+        for lookup in ("mapping", "dict-property", "mapping-key-error")
+        if lookup != "mapping-key-error" or "status" in row
+    ],
+)
+def test_result_read_error_classification(row: dict[str, Any], lookup: str) -> None:
+    class UnreadableResult(TypeError):
+        status_code = row.get("status")
+
+    class UnreadableKey(KeyError):
+        status_code = row.get("status")
+
+    message = "unreadable tool result"
+    error_type: type[Exception]
+    if lookup == "mapping-key-error":
+        error_type = UnreadableKey
+    elif row["kind"] == "runtime":
+        error_type = RuntimeError
+    else:
+        error_type = UnreadableResult
+    error = error_type(message)
+    broken = [_ResultDict(error) if lookup == "dict-property" else _ResultCall(error)]
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="result-read-error",
+                dataset=Dataset(cases=[EvalCase("c", "question", [LOOKUP])]),
+                task=lambda _: [LOOKUP],
+                scorers=[
+                    tool_calls(
+                        results_match="equal",
+                        expected=lambda _: broken if row["side"] == "expected" else [LOOKUP],
+                        output=lambda _: broken if row["side"] == "output" else [LOOKUP],
+                    )
+                ],
+            )
+        )
+    )
+    case = run.cases[0]
+    trial = case.trials[0]
+    assert trial.outcome == row["outcome"]
+    assert trial.error_class == row.get("errorClass")
+    if row["outcome"] == "error":
+        assert trial.scores == ()
+    else:
+        [score] = trial.scores
+        assert score.value == 0
+        assert not score.passed
+    assert "unreadable tool result" in (case.reason or "")
+    if row["kind"] == "runtime":
+        assert not is_misuse(error)
+
+
+@pytest.mark.parametrize("side", ["expected", "output"])
+def test_result_read_cancellation_propagates(side: str) -> None:
+    cancelled = asyncio.CancelledError("result lookup cancelled")
+    broken = [_ResultCall(cancelled)]
+    judge = tool_calls(
+        results_match="equal",
+        expected=lambda _: broken if side == "expected" else [LOOKUP],
+    )
+    with pytest.raises(asyncio.CancelledError) as caught:
+        _score(judge, broken if side == "output" else [LOOKUP], [LOOKUP])
+    assert caught.value is cancelled
 
 
 def test_fixed_expected_results_are_snapshots() -> None:

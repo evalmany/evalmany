@@ -130,6 +130,9 @@ def _parse_yaml(
 
 
 def _yaml_source(raw: str, file: str) -> str:
+    # The UTF-8 reader has already consumed one initial BOM.
+    if raw.startswith("\ufeff"):
+        raise TypeError(f"{file}:1: YAML has more than one leading UTF-8 BOM; remove the extra BOM")
     text = raw.replace("\r\n", "\n")
     invalid = _RAW_CHARACTER.search(text)
     if invalid is not None:

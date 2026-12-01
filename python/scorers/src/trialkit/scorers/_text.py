@@ -91,7 +91,7 @@ def exact(
             )
     wanted = expected_from(name, expected, lambda value: value)
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="5")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual, want = pick(raw, output), wanted(case)
         passed = _same(actual, want, trim=trim, ignore_case=ignore_case, name=name)

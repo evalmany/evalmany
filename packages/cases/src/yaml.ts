@@ -73,6 +73,10 @@ function parseYamlFile(reader: string, path: string, mustBe: string): YamlFile {
 }
 
 function yamlSource(raw: string, path: string): string {
+  // The UTF-8 reader has already consumed one initial BOM.
+  if (raw.startsWith('\ufeff')) {
+    throw problem(path, 1, 'YAML has more than one leading UTF-8 BOM; remove the extra BOM');
+  }
   const text = raw.replaceAll('\r\n', '\n');
   let sourceLine = 1;
   for (const character of text) {

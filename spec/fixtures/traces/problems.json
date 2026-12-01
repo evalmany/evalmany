@@ -12,6 +12,27 @@
       { "line": 1, "reason": "scope spans must be an array" }
     ]
   },
+  "null-repeated.jsonl": {
+    "traces": 2,
+    "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],
+    "rootAttributes": [
+      { "present": true },
+      {
+        "arrayCamel": [],
+        "arraySnake": [],
+        "kvlistCamel": {},
+        "kvlistSnake": {},
+        "arrayAbsent": [],
+        "kvlistAbsent": {}
+      }
+    ],
+    "problems": [
+      { "line": 6, "reason": "spans must be an array" },
+      { "traceId": "33333333333333333333333333333333", "reason": "array values must be an array" },
+      { "traceId": "44444444444444444444444444444444", "reason": "kvlist values must be an array" },
+      { "traceId": "55555555555555555555555555555555", "reason": "AnyValue must be an object" }
+    ]
+  },
   "start-year-10000.jsonl": {
     "traces": 0,
     "problems": [

@@ -39,9 +39,9 @@ function isPicker(option: unknown): option is ExpectedPicker {
  * Reads the `expected` option of a scorer: a value, or a function of the `expected` of the case.
  * Without the option, the value is the `expected` of the case. `null` and `undefined` both count as
  * absent, for the `expected` of the case and for the result of the function. A case that has no
- * `expected` value throws, and the function is not called for it; so does a function that returns
- * no value, and so does a value that `check` refuses. Each is a mistake in the dataset or in the
- * option, not a wrong answer, so it throws `misuseError`: the trial ends in `error`, not in `fail`.
+ * `expected` value throws, and so does a picker that returns no value or a value that `check`
+ * refuses. A bad reference is misuse: the trial ends in
+ * `error`, not `fail`. Infrastructure errors from the picker or the check keep their class.
  * An option that is `null` itself is a value, not an absent one.
  *
  * `check` validates a value and turns it into what the scorer uses. It runs on a value from the
@@ -77,12 +77,17 @@ export function expectedFrom<T>(
     if (value == null) {
       throw misuseError(`${name}: expected picker returned no value for case ${evalCase.id}`);
     }
-    try {
-      return check(value);
-    } catch (error) {
-      throw misuseError(errorMessage(error));
-    }
+    return checkReference(check, value);
   };
+}
+
+function checkReference<T>(check: (value: unknown) => T, value: unknown): T {
+  try {
+    return check(value);
+  } catch (error) {
+    if (isInfrastructureError(error)) throw error;
+    throw misuseError(errorMessage(error));
+  }
 }
 
 /** Returns the value when it is a string. Anything else throws a TypeError. */

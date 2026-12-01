@@ -62,7 +62,7 @@ Quote values that use these forms.
 
 LF and CRLF are accepted and read as LF; a lone CR is refused. Raw tabs, C0 controls other than LF/CR, DEL, C1 controls, U+2028, U+2029, U+FFFE and U+FFFF are refused. Use quoted escapes for tabs, controls and Unicode line breaks. A pair of `\u` surrogate escapes becomes one Unicode character; a lone surrogate is not JSON.
 
-Consume one initial UTF-8 BOM before directive checks. The case and mapping readers both reject lone surrogates in decoded scalar values and mapping keys at the scalar's line, after joining valid surrogate pairs. Duplicate-key errors take precedence over alias and tag errors without expanding aliases during the event scan. The corpus pins BOM-prefixed 1.1/1.2 directives, lone keys and values, and a duplicate after an alias.
+Accept at most one initial UTF-8 BOM. Consume it before directive checks and reject a second at line 1. The case and mapping readers both reject lone surrogates in decoded scalar values and mapping keys at the scalar's line, after joining valid surrogate pairs. Duplicate-key errors take precedence over alias and tag errors without expanding aliases during the event scan. The corpus pins 1.1 and 1.2 directives with one BOM, a 1.1 directive with two BOMs, lone keys and values, and a duplicate after an alias.
 
 `readYamlMapping(path)` in `@trialkit/cases/yaml` and `read_yaml_mapping(path)` in `trialkit.cases` use the same YAML and depth rules. They return a root mapping without requiring a `cases` key or checking case fields. A non-mapping root or a file with no document fails with `<path>:1: the document must be a mapping`. The judge YAML readers use them: see [Template files](judge-templates/README.md#template-files).
 

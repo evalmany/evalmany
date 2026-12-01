@@ -69,13 +69,15 @@ PROBLEMS: dict[str, dict[str, Any]] = json.loads((FOLDER / "problems.json").read
 
 @pytest.mark.parametrize("file", list(PROBLEMS))
 def test_shared_problems(file: str) -> None:
-    # Each file is one that the readers must not take for a trace: the same lines, ids and reasons.
+    # Both readers keep the listed traces and report the same problems.
     row = PROBLEMS[file]
     path = FOLDER / file
     found = read_traces([path])
     assert len(found.traces) == row["traces"]
     if "traceIds" in row:
         assert [trace.trace_id for trace in found.traces] == row["traceIds"]
+    if "rootAttributes" in row:
+        assert [trace.spans[0]["attributes"] for trace in found.traces] == row["rootAttributes"]
     assert [
         {
             key: value

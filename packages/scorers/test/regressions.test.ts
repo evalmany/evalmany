@@ -15,6 +15,13 @@ import {
 } from '../src/index.js';
 import { caseOf, readFixture, scoreCase, scoreOf } from './helpers.js';
 
+const nonJsonAtoms = {
+  bigint: 2n,
+  nestedUndefined: { x: undefined },
+  symbol: Symbol('x'),
+  nestedFunction: { x: () => 1 },
+};
+
 const fixture = readFixture<{
   versions: Record<string, string>;
   fixedExpected: { scorer: string; expected: unknown; output: unknown }[];
@@ -37,7 +44,14 @@ const fixture = readFixture<{
     count: number;
     options: Record<string, unknown>;
   }[];
-  nonfiniteExact: { why: string; expected: unknown; output: unknown; outcome: string }[];
+  exactAtoms: {
+    why: string;
+    expected?: unknown;
+    output?: unknown;
+    tsAtom?: keyof typeof nonJsonAtoms;
+    outcome: 'pass' | 'fail' | 'error';
+    error?: string;
+  }[];
   pickerErrors: { picker: 'expected' | 'output'; kind: string; outcome: string }[];
   reasonChecks: {
     scorer: string;
@@ -140,19 +154,23 @@ describe('shared scorer contract', () => {
     },
   );
 
-  it.each(fixture.nonfiniteExact)('$why cannot pass exact JSON equality', async (row) => {
+  it.each(fixture.exactAtoms)('$why under exact JSON equality', async (row) => {
+    const expected = row.tsAtom === undefined ? row.expected : nonJsonAtoms[row.tsAtom];
+    const output = row.tsAtom === undefined ? row.output : expected;
     const run = await runEval(
       defineEval({
-        name: 'finite-exact',
+        name: 'exact-atoms',
         dataset: { cases: [{ id: 'c', input: '' }] },
-        task: () => row.output,
-        scorers: [exact({ expected: row.expected })],
+        task: () => output,
+        scorers: [exact({ expected })],
       }),
     );
     expect(run.cases[0]?.outcome).toBe(row.outcome);
     if (row.outcome === 'error') {
-      expect(run.cases[0]?.reason).toContain('expected must be a finite number');
-      expect(run.cases[0]?.trials[0]?.scores).toEqual([]);
+      expect(run.cases[0]?.reason).toContain(row.error);
+      expect(run.cases[0]?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
+    } else if (row.outcome === 'pass') {
+      expect(run.cases[0]?.trials[0]?.scores).toMatchObject([{ value: 1, pass: true }]);
     }
   });
 

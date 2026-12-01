@@ -51,7 +51,7 @@ definition = EvalDefinition(
 
 ## Scorers
 
-Scorer versions are `exact: 4`, `numeric: 4`, `includes: 4`, `edit_distance: 4`, `bleu: 3`, `set_match: 4`, `rouge: 3`, `membership: 3`, `tool_calls: 6`, `schema: 2`, `tool_policy: 3`, `loop_check: 2` and `regex: 2`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
+Scorer versions are `exact: 5`, `numeric: 4`, `includes: 4`, `edit_distance: 4`, `bleu: 3`, `set_match: 4`, `rouge: 3`, `membership: 3`, `tool_calls: 7`, `schema: 2`, `tool_policy: 3`, `loop_check: 2` and `regex: 2`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
 
@@ -80,7 +80,7 @@ Numbers follow ECMAScript doubles, Python integers included. `exact` converts nu
 
 `exact` refuses a nonfinite expected number as misuse when it reaches that atom, also in a fixed or nested reference. A nonfinite output never passes. Earlier differences still end comparison before later atoms are read.
 
-A throwing expected-value picker is reference-selection misuse with scorer and case context. Infrastructure and cancellation retain their classification. An ordinary output-picker exception still fails the score.
+A throwing expected-value picker is reference-selection misuse with scorer and case context. An ordinary exception while validating a reference during a trial is also misuse and records no score. Infrastructure and cancellation retain their classification. An ordinary exception when selecting or validating output still fails the score.
 
 Ignoring tool arguments does not read the `args` field, in fixed expectations or output. Lazy argument accessors can remain unmaterialized during name-only matching.
 
@@ -123,6 +123,8 @@ required_result = tool_calls(
 ```
 
 With `results_match="equal"` or `"subset"`, every expected call needs a JSON `result` (`None` is valid); a missing one is a dataset error. The scorer reads `gen_ai.tool.call.result` from the recorded spans, or `result` from the calls of the output. A call with no result, or from a span with error status, never matches. Strings compare as recorded, without JSON parsing. A subset allows extra object fields at every depth; arrays need the same length and order. The default, `"ignore"`, checks neither results nor span status.
+
+The scorer reads each compared result once through the mapping's item lookup. It does not read ignored results. A `KeyError` that is not an infrastructure error means the result is missing. The scorer checks a fixed `expected` at creation, before any trial. During a trial, infrastructure errors from reading a result end the trial in `error`, whether the result is in the reference or in the output.
 
 ## Recorded tool policy
 

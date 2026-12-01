@@ -76,8 +76,12 @@ def expected_from(
                 )
         try:
             return check(value)
-        except (TypeError, ValueError) as error:
-            raise misuse(error) from None
+        except Exception as error:
+            if is_infrastructure_error(error):
+                raise
+            # Keep the TypeError/ValueError distinction without branding the original exception.
+            error_type = ValueError if isinstance(error, ValueError) else TypeError
+            raise misuse(error_type(error_message(error))) from None
 
     return wanted
 

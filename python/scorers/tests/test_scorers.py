@@ -18,7 +18,7 @@ def make(name: str, **options: Any) -> Any:
 @pytest.mark.parametrize(
     "case",
     [
-        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "4"),
+        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "5"),
         (
             "exact",
             {"ignore_case": True, "trim": True},
@@ -26,9 +26,9 @@ def make(name: str, **options: Any) -> Any:
             {"a": ["hi"]},
             1,
             True,
-            "4",
+            "5",
         ),
-        ("exact", {}, True, 1, 0, False, "4"),
+        ("exact", {}, True, 1, 0, False, "5"),
         ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "4"),
         ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "4"),
         ("regex", {"pattern": re.compile(r"^\d{3}$")}, "123", None, 1, True, "2"),
@@ -53,7 +53,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "a"}, {"name": "b"}, {"name": "c"}],
             2 / 3,
             False,
-            "6",
+            "7",
         ),
         (
             "tool_calls",
@@ -62,7 +62,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,
             True,
-            "6",
+            "7",
         ),
     ],
 )

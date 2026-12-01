@@ -188,7 +188,7 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '6',
+    version: '7',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
@@ -307,12 +307,12 @@ function toArgs(where: string, args: unknown): Record<string, unknown> {
 }
 
 function toResult(where: string, call: object, required: boolean): unknown {
-  if (!Object.hasOwn(call, 'result')) {
+  if (!('result' in call)) {
     if (required) throw new TypeError(`${where}: result is required when results are compared`);
     return undefined;
   }
+  const result = call.result;
   try {
-    const { result } = call as { result: unknown };
     return JSON.parse(canonicalJson(result)) as unknown;
   } catch (error) {
     throw new TypeError(`${where}: result is not JSON: ${errorMessage(error)}`);

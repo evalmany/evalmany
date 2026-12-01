@@ -501,12 +501,14 @@ def test_schema_picker_runs_off_loop_without_blocking_other_trials(
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("row", FIXTURE["nonfiniteExact"], ids=lambda row: row["why"])
-def test_exact_refuses_nonfinite_json_atoms(row: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    "row", [row for row in FIXTURE["exactAtoms"] if "tsAtom" not in row], ids=lambda row: row["why"]
+)
+def test_exact_json_atoms(row: dict[str, Any]) -> None:
     run = asyncio.run(
         run_eval(
             EvalDefinition(
-                name="finite-exact",
+                name="exact-atoms",
                 dataset=Dataset(cases=[EvalCase("c", "")]),
                 task=lambda _: row["output"],
                 scorers=[exact(expected=row["expected"])],
@@ -516,8 +518,13 @@ def test_exact_refuses_nonfinite_json_atoms(row: dict[str, Any]) -> None:
     case = run.cases[0]
     assert case.outcome == row["outcome"]
     if row["outcome"] == "error":
-        assert "expected must be a finite number" in (case.reason or "")
+        assert row["error"] in (case.reason or "")
+        assert case.trials[0].error_class == "misuse"
         assert case.trials[0].scores == ()
+    elif row["outcome"] == "pass":
+        [score] = case.trials[0].scores
+        assert score.passed
+        assert score.value == 1
 
 
 @pytest.mark.parametrize("row", FIXTURE["pickerErrors"])

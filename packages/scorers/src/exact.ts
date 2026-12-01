@@ -31,7 +31,8 @@ const OPTIONS = optionNames<ExactOptions<unknown, unknown, unknown>>({
 /**
  * Passes when the picked output deep-equals the expected value. Both must be plain JSON values:
  * strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to
- * every string value at any depth; object keys compare as written. Any other object throws a TypeError.
+ * every string value at any depth; object keys compare as written. An invalid expected atom is
+ * misuse when comparison reaches it. A non-JSON object still throws a TypeError.
  */
 export function exact<O = unknown, E = unknown, X = unknown>(
   options: ExactOptions<O, E, X> = {},
@@ -55,7 +56,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '4',
+    version: '5',
     score({ evalCase, output: raw }) {
       const actual = pickOutput(raw, output);
       const want = wanted(evalCase);
@@ -90,10 +91,25 @@ function samePair(
   fold: (text: string) => string,
   name: string,
 ): boolean {
-  if (typeof b === 'number' && !Number.isFinite(b)) {
-    throw misuseError(
-      `${name}: expected must be a finite number, got ${describeValue(b)}; use a finite JSON number`,
-    );
+  switch (typeof b) {
+    case 'number':
+      if (!Number.isFinite(b)) {
+        throw misuseError(
+          `${name}: expected must be a finite number, got ${describeValue(b)}; use a finite JSON number`,
+        );
+      }
+      break;
+    case 'bigint':
+    case 'undefined':
+    case 'symbol':
+    case 'function':
+      throw misuseError(
+        `${name}: expected must be a plain JSON value, got ${describeValue(b)}; use a JSON value`,
+      );
+    case 'boolean':
+    case 'object':
+    case 'string':
+      break;
   }
   if (typeof a === 'number' && !Number.isFinite(a)) {
     throw new TypeError(

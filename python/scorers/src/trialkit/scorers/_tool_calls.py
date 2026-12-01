@@ -6,7 +6,15 @@ import json
 from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, ToolCall, TrialContext, scorer
+from trialkit.core import (
+    EvalCase,
+    Scorer,
+    ScoreValue,
+    ToolCall,
+    TrialContext,
+    is_infrastructure_error,
+    scorer,
+)
 from trialkit.core.util import canonical_json, describe_value
 
 from ._common import UNSET, expected_from, pick, recorded_calls
@@ -71,12 +79,16 @@ def _args(where: str, raw: Any) -> dict[str, Any]:
 
 
 def _result(where: str, call: Mapping[Any, Any], *, required: bool) -> Any:
-    if "result" not in call:
+    try:
+        result = call["result"]
+    except KeyError as error:
+        if is_infrastructure_error(error):
+            raise
         if required:
-            raise TypeError(f"{where}: result is required when results are compared")
+            raise TypeError(f"{where}: result is required when results are compared") from None
         return UNSET
     try:
-        return json.loads(canonical_json(call["result"]))
+        return json.loads(canonical_json(result))
     except (TypeError, ValueError) as error:
         raise TypeError(f"{where}: result is not JSON: {error}") from error
 
@@ -294,7 +306,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="6")
+    @scorer(name=name, version="7")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans

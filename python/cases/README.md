@@ -67,7 +67,7 @@ settings = read_yaml_mapping("evals/settings.yaml")
 
 `read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
 
-One initial UTF-8 BOM is consumed before version checks. Both YAML readers reject lone-surrogate values and keys at the scalar's line; duplicate keys take precedence over alias or tag errors.
+Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
 
 Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
 
@@ -101,6 +101,8 @@ if draft.cases:
 Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
 
 Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A span with a known trace ID still invalidates that trace when it is malformed; surviving traces keep source order.
+
+In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
 Projection checks the destination envelopes before hashing or dropping duplicates: input may have at most 498 container levels and output 499. Span values must be canonical JSON too, so lone-surrogate strings are refused as `redact.spans` misuse before either file is written.
 

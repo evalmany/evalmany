@@ -10,6 +10,7 @@ interface ResultCase {
   expected: ToolCallSpec[];
   output?: unknown;
   spans?: Span[];
+  tsClassResult?: boolean;
   pass?: boolean;
   value?: number;
   reasonIncludes?: string[];
@@ -30,6 +31,13 @@ const fixture = readFixture<{
   version: string;
   cases: ResultCase[];
   invalidOptions: { resultsMatch: unknown; error: string }[];
+  resultReadErrors: {
+    side: 'expected' | 'output';
+    kind: 'type' | 'runtime';
+    status?: number;
+    outcome: 'error' | 'fail';
+    errorClass?: 'infrastructure' | 'misuse';
+  }[];
   invalidEvidence: EvidenceCase[];
 }>('tool-results.json');
 
@@ -137,6 +145,81 @@ describe('toolCalls shared result contract', () => {
 });
 
 describe('toolCalls result options', () => {
+  for (const side of ['expected', 'output'] as const) {
+    it.each(fixture.cases.filter((row) => row.tsClassResult))(
+      `$name with a class result getter on ${side}`,
+      async (row) => {
+        const [call] = side === 'expected' ? row.expected : (row.output as ToolCallSpec[]);
+        if (call === undefined) throw new Error('a class result fixture must supply a call');
+        const { name, result } = call;
+        let reads = 0;
+        class Call {
+          get name() {
+            return name;
+          }
+          get result() {
+            reads++;
+            return result;
+          }
+        }
+        const wrapped = [new Call()];
+        const expected = side === 'expected' ? wrapped : row.expected;
+        const output = side === 'output' ? wrapped : row.output;
+        const run = await runEval(
+          defineEval({
+            name: 'class-tool-result',
+            dataset: { cases: [{ id: 'c', input: 'question' }] },
+            task: () => output,
+            scorers: [toolCalls({ ...row.options, expected })],
+          }),
+        );
+        expect(run.cases[0]?.trials[0]).toMatchObject({
+          outcome: row.pass ? 'pass' : 'fail',
+          scores: [{ value: row.value, pass: row.pass }],
+        });
+        expect(reads).toBe(1);
+      },
+    );
+  }
+
+  it.each(fixture.resultReadErrors)(
+    'records $outcome ($errorClass) when reading a result getter from $side ($kind)',
+    async (row) => {
+      const ErrorType = row.kind === 'runtime' ? Error : TypeError;
+      const error = new ErrorType('unreadable tool result');
+      if (row.status !== undefined) Object.assign(error, { status: row.status });
+      class Call {
+        get name() {
+          return 'lookup';
+        }
+        get result(): unknown {
+          throw error;
+        }
+      }
+      const broken = [new Call()];
+      const run = await runEval(
+        defineEval({
+          name: 'result-read-error',
+          dataset: { cases: [{ id: 'c', input: 'question', expected: [lookup] }] },
+          task: () => (row.side === 'output' ? broken : [lookup]),
+          scorers: [
+            toolCalls({
+              resultsMatch: 'equal',
+              expected: () => (row.side === 'expected' ? broken : [lookup]),
+            }),
+          ],
+        }),
+      );
+      const trial = run.cases[0]?.trials[0];
+      expect(trial?.outcome).toBe(row.outcome);
+      expect(trial?.scores).toMatchObject(
+        row.outcome === 'error' ? [] : [{ value: 0, pass: false }],
+      );
+      expect(trial?.errorClass).toBe(row.errorClass);
+      expect(run.cases[0]?.reason).toContain('unreadable tool result');
+    },
+  );
+
   it('uses ignore for an explicit undefined results option', async () => {
     const options = {};
     Object.assign(options, { resultsMatch: undefined });
@@ -169,7 +252,9 @@ describe('toolCalls result options', () => {
         throw new Error('ignored result was read');
       },
     };
-    expect(await scoreOf(toolCalls(), [call], [call])).toMatchObject({ pass: true });
+    for (const item of [call, Object.create(call) as typeof call]) {
+      expect(await scoreOf(toolCalls({ expected: [item] }), [item])).toMatchObject({ pass: true });
+    }
   });
 
   it.each([null, false, 0, '', [], {}])('accepts the JSON result %j', async (result) => {

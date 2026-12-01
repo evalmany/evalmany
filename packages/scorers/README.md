@@ -34,7 +34,7 @@ const evaluation = defineEval({
 
 Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `loopCheck`, `editDistance`, `schema`, `rouge`, `bleu`, `membership`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `LoopCheckOptions`, `LoopCheckData`, `StagnantFinding`, `RecursionFinding`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`, `RougeOptions`, `RougeVariant`, `BleuOptions`, `MembershipOptions`.
 
-Scorer versions are `exact: '4'`, `numeric: '4'`, `includes: '4'`, `editDistance: '4'`, `bleu: '3'`, `setMatch: '4'`, `rouge: '3'`, `membership: '3'`, `toolCalls: '6'`, `schema: '2'`, `toolPolicy: '3'`, `loopCheck: '2'` and `regex: '2'`. All except `toolPolicy` and `loopCheck` accept an `output` picker (default: the output); all except `regex`, `schema`, `toolPolicy` and `loopCheck` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
+Scorer versions are `exact: '5'`, `numeric: '4'`, `includes: '4'`, `editDistance: '4'`, `bleu: '3'`, `setMatch: '4'`, `rouge: '3'`, `membership: '3'`, `toolCalls: '7'`, `schema: '2'`, `toolPolicy: '3'`, `loopCheck: '2'` and `regex: '2'`. All except `toolPolicy` and `loopCheck` accept an `output` picker (default: the output); all except `regex`, `schema`, `toolPolicy` and `loopCheck` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
 An unannotated picker parameter is `unknown`, including inside `defineEval`. Annotate the picker's parameter to infer its input and output types.
 
@@ -75,7 +75,9 @@ An unannotated picker parameter is `unknown`, including inside `defineEval`. Ann
 
 `toolCalls` requires the same list with `exact`; `inOrder` and `any` allow extras and require a non-empty expected list. Repeated expected calls require repeated matches. The score is matched calls divided by the longer list for `exact` (using their longest common subsequence), or by expected calls otherwise. Missing `args` means `{}`; explicit `null` is refused unless arguments are ignored. Arguments must be JSON objects, not JSON-encoded strings. Bad expected calls are errors; bad output calls fail. A recorded tool span without a name is invalid evidence, so it is an error, as it is for `toolPolicy`.
 
-With `resultsMatch: 'equal'` or `'subset'`, every expected call needs a JSON `result`; `null` is valid. A missing expected result is a dataset error. The scorer reads `gen_ai.tool.call.result` from spans, or `result` from output calls. A missing result or an error-status span never matches. Strings compare as recorded, without JSON parsing. Subsets use the same rules as `args`: object fields may have extras at every depth, but arrays must have the same length and order.
+With `resultsMatch: 'equal'` or `'subset'`, every expected call needs a JSON `result`; `null` is valid. A missing expected result is a dataset error. The scorer reads `gen_ai.tool.call.result` from spans, or `result` from output calls. A class getter can provide `result` on a reference or output call. The scorer reads it once per call and never reads it in `'ignore'` mode. A missing result or an error-status span never matches. Strings compare as recorded, without JSON parsing. Subsets use the same rules as `args`: object fields may have extras at every depth, but arrays must have the same length and order.
+
+The scorer checks a fixed `expected` at creation. If reading its result throws, the scorer is not created and no trial runs. During a trial, infrastructure errors from reading a result end the trial in `error`, whether the result is in the reference or in the output.
 
 ```ts
 import { toolCalls } from '@trialkit/scorers';
@@ -99,11 +101,11 @@ When a scorer uses the case expectation, a missing or null value, or one rejecte
 
 Python `schema` runs a plain output picker in a worker, with a plain validator in the same call. Async validators stay on the event loop.
 
-`exact` refuses a nonfinite expected number as misuse when it reaches that atom, also in a fixed or nested reference. A nonfinite output never passes. Earlier differences still end comparison before later atoms are read.
+`exact` treats a nonfinite number, `bigint`, `undefined`, symbol or function in the reference as misuse when comparison reaches it, including in a fixed or nested reference. A non-JSON atom in the output cannot match a valid reference. Earlier differences still end comparison.
 
 If an `expected` picker returns `null` or `undefined` for a present case reference, the error says `expected picker returned no value for case <id>`. A missing case reference still says `case <id> has no expected value`, and the picker is not called.
 
-A throwing expected-value picker is reference-selection misuse with scorer and case context. Infrastructure and cancellation retain their classification. An ordinary output-picker exception still fails the score.
+A throwing expected-value picker is reference-selection misuse with scorer and case context. An ordinary exception while validating a reference during a trial is also misuse and records no score. Infrastructure and cancellation retain their classification. An ordinary exception when selecting or validating output still fails the score.
 
 Ignoring tool arguments does not read the `args` field, in fixed expectations or output. Lazy argument accessors can remain unmaterialized during name-only matching.
 

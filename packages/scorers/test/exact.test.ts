@@ -196,6 +196,10 @@ describe('exact', () => {
     );
     for (const [output, expected] of [
       [
+        [1, 2n],
+        [2, 2n],
+      ],
+      [
         [1, new Set()],
         [2, new Set()],
       ],
@@ -209,13 +213,12 @@ describe('exact', () => {
   });
 
   it('describes a value that JSON cannot write, instead of throwing while it describes it', async () => {
-    const result = await scoreOf(exact(), { n: 2n }, { n: 3n });
+    const result = await scoreOf(exact(), { n: 2n }, { n: 3 });
     expect(result).toMatchObject({ pass: false });
-    expect(result.reason).toContain('3n');
     expect(result.reason).toContain('2n');
   });
 
   it('has the name and version', () => {
-    expect(exact()).toMatchObject({ name: 'exact', version: '4' });
+    expect(exact()).toMatchObject({ name: 'exact', version: '5' });
   });
 });

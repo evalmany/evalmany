@@ -41,6 +41,7 @@ const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8'
   {
     traces: number;
     traceIds?: string[];
+    rootAttributes?: Record<string, unknown>[];
     problems: { line?: number; traceId?: string; reason: string }[];
   }
 >;
@@ -100,8 +101,7 @@ describe('trace fixtures', () => {
     });
   }
 
-  // Each row is a file that the readers must not take for a trace. Both languages give the same
-  // lines, trace ids and reasons.
+  // Both readers keep the listed traces and report the same problems.
   it.each(Object.entries(unusable))(
     'reports the problems of %s that problems.json lists',
     async (file, row) => {
@@ -111,6 +111,9 @@ describe('trace fixtures', () => {
       expect(found.traces).toHaveLength(row.traces);
       if (row.traceIds !== undefined) {
         expect(found.traces.map((trace) => trace.traceId)).toEqual(row.traceIds);
+      }
+      if (row.rootAttributes !== undefined) {
+        expect(found.traces.map((trace) => trace.spans[0]?.attributes)).toEqual(row.rootAttributes);
       }
       expect(found.problems.map(({ file: _file, ...rest }) => rest)).toEqual(
         row.problems.map((problem) => ({

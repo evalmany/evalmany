@@ -247,7 +247,7 @@ def _record_children(
             )
         return _list([] if scopes is None else scopes, "scope spans"), "scope", attributes
     if kind == "scope":
-        return _list(document.get("spans", []), "spans"), "span", attributes
+        return _optional_list(document.get("spans"), "spans"), "span", attributes
     return _document_children(document, attributes, records)
 
 
@@ -518,13 +518,11 @@ def _any_value(value: Any, depth: int) -> Any:
     if key in ("intValue", "int_value", "doubleValue", "double_value"):
         return _any_number(member)
     if key in ("arrayValue", "array_value"):
-        return [
-            _any_value(entry, depth + 1)
-            for entry in _list(_object(member, "array value").get("values", []), "array values")
-        ]
+        values = _optional_list(_object(member, "array value").get("values"), "array values")
+        return [_any_value(entry, depth + 1) for entry in values]
     if key in ("kvlistValue", "kvlist_value"):
         result: dict[str, Any] = {}
-        for entry in _list(_object(member, "kvlist value").get("values", []), "kvlist values"):
+        for entry in _optional_list(_object(member, "kvlist value").get("values"), "kvlist values"):
             pair = _object(entry, "kvlist entry")
             name = pair.get("key")
             if not isinstance(name, str) or name in result:
@@ -564,6 +562,10 @@ def _list(value: Any, name: str) -> list[Any]:
     if not isinstance(value, list):
         raise TypeError(f"{name} must be an array")
     return value
+
+
+def _optional_list(value: Any, name: str) -> list[Any]:
+    return [] if value is None else _list(value, name)
 
 
 def _finish_trace(trace_id: str, group: _Group) -> Trace:

@@ -3,6 +3,12 @@
   "files": {
     "bom-directive-1.1.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },
     "bom-directive-1.2.yaml": { "cases": [{ "id": "c", "input": "ok" }] },
+    "double-bom-directive-1.1.yaml": {
+      "error": {
+        "line": 1,
+        "reason": "YAML has more than one leading UTF-8 BOM; remove the extra BOM"
+      }
+    },
     "lone-surrogate-value.yaml": {
       "error": { "line": 3, "reason": "a string has a lone surrogate" }
     },
