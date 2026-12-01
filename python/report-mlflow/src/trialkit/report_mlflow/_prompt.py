@@ -11,7 +11,7 @@ from typing import Any, TypedDict
 from trialkit.core.internal import whole_number
 from trialkit.core.util import describe_value, is_plain_object
 
-from ._api import MAX_VERSION, MlflowApi, ModelVersion, Token
+from ._api import MAX_VERSION, MlflowApi, ModelVersion, Token, _reject_constant
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, check_connection, check_text
 from ._http import Transport
 
@@ -116,7 +116,7 @@ def _prompt_of(name: str, found: ModelVersion) -> Prompt:
 def _messages_of(text: str, shown: str) -> list[dict[str, Any]]:
     """The messages of a chat prompt, which MLflow stores as the JSON text of a list."""
     try:
-        messages = json.loads(text)
+        messages = json.loads(text, parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         # Text that is not JSON is the same problem as JSON that is no list of messages.
         messages = None

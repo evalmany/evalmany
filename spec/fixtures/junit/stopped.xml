@@ -12,10 +12,10 @@
       <property name="label.dataset.hash" value="label-dataset"/>
     </properties>
     <testcase classname="limited" name="run" time="1.500"/>
-    <testcase classname="limited" name="set checks &gt; skipped">
+    <testcase classname="limited [set checks]" name="set checks &gt; skipped">
       <skipped message="skipped"/>
     </testcase>
-    <testcase classname="limited" name="set checks &gt; broken">
+    <testcase classname="limited [set checks]" name="set checks &gt; broken">
       <error message="check errored">value 0.5</error>
     </testcase>
     <testcase classname="limited [run verdict]" name="run">

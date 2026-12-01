@@ -5,6 +5,8 @@ They mirror `batching.test.ts`. The fake server refuses a call that is over a li
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from typing import Any
 
 from mlflow_fake import FakeMlflow, latest_metrics
@@ -21,7 +23,14 @@ from mlflow_support import (
 
 from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
 from trialkit.report_mlflow import mlflow_reporter
-from trialkit.report_mlflow._api import MAX_METRICS, MAX_PARAMS, MAX_TAGS, MAX_TOTAL, batches
+from trialkit.report_mlflow._api import (
+    MAX_METRICS,
+    MAX_PARAMS,
+    MAX_TAGS,
+    MAX_TOTAL,
+    EntryCursor,
+    batches,
+)
 from trialkit.report_mlflow._mapping import Entry, Metric
 
 
@@ -37,32 +46,50 @@ def many(count: int, make: Any) -> list[Any]:
     return [make(i) for i in range(count)]
 
 
+def split_batches(
+    metrics: Sequence[Metric] = (),
+    params: Sequence[Entry] = (),
+    tags: Sequence[Entry] = (),
+    *,
+    run_id: str,
+) -> list[dict[str, list[Any]]]:
+    parts: list[dict[str, list[Any]]] = []
+    for body in batches(
+        EntryCursor(metrics), EntryCursor(params), EntryCursor(tags), run_id=run_id
+    ):
+        part = json.loads(body)
+        del part["run_id"]
+        parts.append(part)
+    return parts
+
+
 class TestBatches:
     def test_has_no_call_for_nothing_to_log(self) -> None:
-        assert batches() == []
+        assert split_batches(run_id="run-id") == []
 
     def test_keeps_what_fits_in_one_call(self) -> None:
         metrics = many(800, metric)
         params = many(100, lambda i: entry("p", i))
         tags = many(100, lambda i: entry("t", i))
 
-        assert batches(metrics, params, tags) == [
+        assert split_batches(metrics, params, tags, run_id="run-id") == [
             {"metrics": metrics, "params": params, "tags": tags}
         ]
 
     def test_leaves_out_the_empty_kinds(self) -> None:
-        assert batches(tags=[entry("t", 0)]) == [{"tags": [entry("t", 0)]}]
+        assert split_batches(tags=[entry("t", 0)], run_id="run-id") == [{"tags": [entry("t", 0)]}]
 
     def test_splits_1001_metrics_after_1000(self) -> None:
-        parts = batches(many(1001, metric))
+        parts = split_batches(many(1001, metric), run_id="run-id")
 
         assert [len(part["metrics"]) for part in parts] == [1000, 1]
 
     def test_counts_params_and_tags_in_the_total_of_1000_entries(self) -> None:
-        parts = batches(
+        parts = split_batches(
             many(801, metric),
             many(100, lambda i: entry("p", i)),
             many(100, lambda i: entry("t", i)),
+            run_id="run-id",
         )
 
         assert [len(part.get("metrics", [])) for part in parts] == [800, 1]
@@ -75,7 +102,7 @@ class TestBatches:
         params = many(250, lambda i: entry("p", i))
         tags = many(250, lambda i: entry("t", i))
 
-        parts = batches(metrics, params, tags)
+        parts = split_batches(metrics, params, tags, run_id="run-id")
 
         assert len(parts) == 3
         for part in parts:
@@ -90,12 +117,14 @@ class TestBatches:
     def test_does_not_change_what_it_was_given(self) -> None:
         metrics = many(1500, metric)
 
-        batches(metrics)
+        split_batches(metrics, run_id="run-id")
 
         assert len(metrics) == 1500
 
     def test_takes_a_tuple(self) -> None:
-        assert batches(tuple(many(3, metric))) == [{"metrics": many(3, metric)}]
+        assert split_batches(tuple(many(3, metric)), run_id="run-id") == [
+            {"metrics": many(3, metric)}
+        ]
 
 
 class TestARunWithMoreToLogThanOneCallTakes:

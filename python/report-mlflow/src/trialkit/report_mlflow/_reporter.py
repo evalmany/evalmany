@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from trialkit.core import CaseResult, Event, Reporter, RunCompleted, RunStarted
 
-from ._api import MAX_TAGS, MlflowApi, Token
+from ._api import EntryCursor, MlflowApi, Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
 from ._http import Transport
 from ._mapping import (
@@ -123,13 +123,31 @@ class MlflowReporter:
     ) -> None:
         """Ends the run as failed and forgets it when `work` raises.
 
-        So no run stays `RUNNING` for ever, and no state stays behind. The reporter gets no more
-        events of a run after an error.
+        State is always removed. Failure updates are best effort; cancellation cleanup also has a
+        short bound so an unreachable server cannot delay shutdown.
         """
         try:
             result = work()
             if inspect.isawaitable(result):
                 await result
+        except asyncio.CancelledError:
+            self._runs.pop(run_id, None)
+            cleanup = asyncio.create_task(
+                self._api.update_run(mlflow_run_id, "FAILED", millis(time))
+            )
+            cleanup.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+            waiting = asyncio.create_task(
+                asyncio.wait(
+                    {cleanup},
+                    timeout=min(0.25, self._settings.connection.timeout_ms / 1000),
+                )
+            )
+            # Shield the update from repeated cancellation, but not from its own deadline.
+            while not waiting.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.shield(waiting)
+            cleanup.cancel()
+            raise
         except Exception:
             self._runs.pop(run_id, None)
             with contextlib.suppress(Exception):
@@ -137,16 +155,18 @@ class MlflowReporter:
             raise
 
     async def _start(self, event: RunStarted) -> None:
-        tags = run_tags(event)
+        tags = EntryCursor(run_tags(event))
         mlflow_run_id = await self._api.create_run(
             experiment_id=await self._experiment_id(),
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
             start_time=millis(event["time"]),
-            tags=tags[:MAX_TAGS],
+            tags=tags,
         )
 
         async def log_params() -> None:
-            await self._api.log_batch(mlflow_run_id, params=run_params(event), tags=tags[MAX_TAGS:])
+            await self._api.log_batch(
+                mlflow_run_id, params=EntryCursor(run_params(event)), tags=tags
+            )
 
         await self._guarded(event["runId"], mlflow_run_id, event["time"], log_params)
         library = event["library"]
@@ -188,9 +208,9 @@ class MlflowReporter:
         async def complete() -> None:
             await self._api.log_batch(
                 run.mlflow_run_id,
-                metrics=run_metrics(run.cases, event),
-                params=judge_params(run.judges),
-                tags=completion_tags(event),
+                metrics=EntryCursor(run_metrics(run.cases, event)),
+                params=EntryCursor(judge_params(run.judges)),
+                tags=EntryCursor(completion_tags(event)),
             )
             await self._api.update_run(run.mlflow_run_id, "FINISHED", millis(event["time"]))
 

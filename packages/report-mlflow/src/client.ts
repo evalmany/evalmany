@@ -58,10 +58,45 @@ export interface Metric {
   step: number;
 }
 
+/** A forward-only entry stream. A boundary retains its encoded entry for the next request. */
+export class EntryCursor {
+  readonly #values: readonly (Entry | Metric)[];
+  readonly #encoder = new TextEncoder();
+  #index = 0;
+  #encoded: string | undefined;
+  #size = 0;
+
+  constructor(values: readonly (Entry | Metric)[]) {
+    this.#values = values;
+  }
+
+  get remaining(): number {
+    return this.#values.length - this.#index;
+  }
+
+  peek(): string {
+    if (this.#encoded === undefined) {
+      this.#encoded = JSON.stringify(this.#values[this.#index]);
+      this.#size = this.#encoder.encode(this.#encoded).length;
+    }
+    return this.#encoded;
+  }
+
+  get size(): number {
+    this.peek();
+    return this.#size;
+  }
+
+  advance(): void {
+    this.#index++;
+    this.#encoded = undefined;
+  }
+}
+
 export interface Batch {
-  metrics?: readonly Metric[];
-  params?: readonly Entry[];
-  tags?: readonly Entry[];
+  metrics?: EntryCursor;
+  params?: EntryCursor;
+  tags?: EntryCursor;
 }
 
 export interface NewRun {
@@ -69,7 +104,7 @@ export interface NewRun {
   name: string;
   /** Milliseconds since the epoch. */
   startTime: number;
-  tags: readonly Entry[];
+  tags: EntryCursor;
 }
 
 /** A version of a registered model: the part of it that `loadPrompt` needs. */
@@ -120,21 +155,40 @@ export class MlflowApi {
     }
   }
 
-  /** Returns the id of the run. */
+  /** Creates the run and leaves tags that did not fit in the cursor for initial log batches. */
   async createRun({ experimentId, name, startTime, tags }: NewRun): Promise<string> {
-    const reply = await this.#send('POST', '/api/2.0/mlflow/runs/create', {
+    const prefix = `${JSON.stringify({
       experiment_id: experimentId,
       run_name: name,
       start_time: startTime,
-      tags,
-    });
+    }).slice(0, -1)},"tags":[`;
+    let bytes = new TextEncoder().encode(prefix).length + 2;
+    if (bytes > 1_000_000) {
+      throw new RangeError(
+        `mlflow: runs/create envelope requires ${bytes} bytes, limit is 1000000; shorten run_name or experiment_id`,
+      );
+    }
+    const selected: string[] = [];
+    while (tags.remaining > 0 && selected.length < LIMITS.tags) {
+      const text = tags.peek();
+      const size = tags.size + (selected.length > 0 ? 1 : 0);
+      if (bytes + size > 1_000_000) break;
+      selected.push(text);
+      tags.advance();
+      bytes += size;
+    }
+    const { reply } = await this.#call(
+      'POST',
+      '/api/2.0/mlflow/runs/create',
+      `${prefix}${selected.join(',')}]}`,
+    );
     return required(reply, ['run', 'info', 'run_id'], 'POST /api/2.0/mlflow/runs/create');
   }
 
   /** Logs the metrics, params and tags in as many calls as the limits of MLflow need. */
   async logBatch(runId: string, batch: Batch): Promise<void> {
-    for (const part of batches(batch)) {
-      await this.#send('POST', '/api/2.0/mlflow/runs/log-batch', { run_id: runId, ...part });
+    for (const body of batches(batch, runId)) {
+      await this.#call('POST', '/api/2.0/mlflow/runs/log-batch', body);
     }
   }
 
@@ -218,7 +272,8 @@ export class MlflowApi {
 
   /** The JSON of the reply to one request. */
   async #send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    return (await this.#call(method, path, body)).reply;
+    return (await this.#call(method, path, body === undefined ? undefined : JSON.stringify(body)))
+      .reply;
   }
 
   /**
@@ -230,7 +285,7 @@ export class MlflowApi {
   async #call(
     method: 'GET' | 'POST',
     path: string,
-    body?: unknown,
+    body?: string,
   ): Promise<{ reply: unknown; token: string | undefined }> {
     // The timer is a ref'd `setTimeout`: `AbortSignal.timeout` does not keep a plain Node.js or Bun
     // process alive. The limit also holds for a token function or a `fetch` that ignores it.
@@ -273,7 +328,7 @@ export class MlflowApi {
     method: string,
     path: string,
     token: string | undefined,
-    body: unknown,
+    body: string | undefined,
     signal: AbortSignal,
   ): Promise<{ ok: boolean; status: number; text: string }> {
     const response = await this.#fetch()(`${this.#base}${path}`, {
@@ -285,15 +340,15 @@ export class MlflowApi {
       },
       signal,
       redirect: 'manual',
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(body !== undefined && { body }),
     });
     return { ok: response.ok, status: response.status, text: await response.text() };
   }
 
   /** The token of one request: the value of the function for this request, or the literal token. */
   async #tokenValue(): Promise<string | undefined> {
+    if (this.#token === undefined) return undefined;
     const token = typeof this.#token === 'function' ? await this.#token() : this.#token;
-    if (token === undefined) return undefined;
     if (typeof token !== 'string' || token.trim() === '') {
       throw new TypeError(`mlflow: the token must be a non-empty string, got ${kindOf(token)}`);
     }
@@ -301,25 +356,45 @@ export class MlflowApi {
   }
 }
 
-/**
- * Splits what one run logs into calls that stay inside the limits of MLflow, and keeps the order
- * of each kind. A call is far below the limit of 1 MB: a metric takes about 100 bytes.
- */
-export function batches({ metrics = [], params = [], tags = [] }: Batch): Batch[] {
-  const rest = { metrics: [...metrics], params: [...params], tags: [...tags] };
-  const parts: Batch[] = [];
-  while (rest.metrics.length + rest.params.length + rest.tags.length > 0) {
-    const nextParams = rest.params.splice(0, LIMITS.params);
-    const nextTags = rest.tags.splice(0, LIMITS.tags);
-    const room = Math.min(LIMITS.metrics, LIMITS.total - nextParams.length - nextTags.length);
-    const nextMetrics = rest.metrics.splice(0, room);
-    parts.push({
-      ...(nextMetrics.length > 0 && { metrics: nextMetrics }),
-      ...(nextParams.length > 0 && { params: nextParams }),
-      ...(nextTags.length > 0 && { tags: nextTags }),
-    });
+/** Emits bounded encoded requests in order, retaining only the next batch and boundary entries. */
+export function* batches({ metrics, params, tags }: Batch, runId: string): Generator<string> {
+  const envelope = JSON.stringify({ run_id: runId });
+  const envelopeBytes = new TextEncoder().encode(envelope).length;
+  let bytes = 0;
+  let total = 0;
+  const take = (kind: keyof Batch, cursor: EntryCursor | undefined, limit: number): string[] => {
+    const next: string[] = [];
+    while (
+      cursor !== undefined &&
+      cursor.remaining > 0 &&
+      next.length < limit &&
+      total < LIMITS.total
+    ) {
+      const text = cursor.peek();
+      const extra = cursor.size + (next.length === 0 ? kind.length + 6 : 1);
+      if (bytes + extra > 1_000_000) {
+        if (total === 0) {
+          throw new RangeError(
+            `mlflow: log-batch entry requires ${bytes + extra} bytes, limit is 1000000; shorten its value or run_id`,
+          );
+        }
+        break;
+      }
+      next.push(text);
+      cursor.advance();
+      bytes += extra;
+      total++;
+    }
+    return next;
+  };
+  while ((metrics?.remaining ?? 0) + (params?.remaining ?? 0) + (tags?.remaining ?? 0) > 0) {
+    bytes = envelopeBytes;
+    total = 0;
+    const nextParams = take('params', params, LIMITS.params);
+    const nextTags = take('tags', tags, LIMITS.tags);
+    const nextMetrics = take('metrics', metrics, LIMITS.metrics);
+    yield `${envelope.slice(0, -1)}${nextMetrics.length > 0 ? `,"metrics":[${nextMetrics.join(',')}]` : ''}${nextParams.length > 0 ? `,"params":[${nextParams.join(',')}]` : ''}${nextTags.length > 0 ? `,"tags":[${nextTags.join(',')}]` : ''}}`;
   }
-  return parts;
 }
 
 /**
@@ -376,15 +451,53 @@ function parseReply(
   }
 }
 
+/** Matches literal and percent-encoded characters without decoding unrelated server text. */
+function tokenPattern(token: string): string {
+  const encoder = new TextEncoder();
+  return Array.from(token, (character) => {
+    const literal = character.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+    const encoded = Array.from(encoder.encode(character), (byte) =>
+      `%${byte.toString(16).padStart(2, '0')}`.replace(
+        /[a-f]/g,
+        (hex) => `[${hex}${hex.toUpperCase()}]`,
+      ),
+    ).join('');
+    return `(?:${encoded}|${literal}${character === ' ' ? '|\\+' : ''})`;
+  }).join('');
+}
+
 /**
- * The text with each occurrence of the token (and of the token without the white space around it)
- * replaced by `[redacted]`. A server or a `fetch` can echo the header that it got. Call it before
- * any cut of the text, so that a cut cannot leave the start of a token.
+ * Redacts plain text and decoded JSON strings before clipping. Scan string literals rather than
+ * the whole document so that malformed bodies and JSON inside transport errors are safe too.
  */
 function redact(text: string, token: string | undefined): string {
   if (token === undefined) return text;
   const trimmed = token.trim();
-  return text.replaceAll(token, '[redacted]').replaceAll(trimmed, '[redacted]');
+  const pattern = tokenPattern(token);
+  const secret = new RegExp(
+    token === trimmed ? pattern : `${pattern}|${tokenPattern(trimmed)}`,
+    'g',
+  );
+  const safe = text.replace(/"(?:[^"\\]|\\[\s\S])*("|\\?$)/g, (quoted: string, end: string) => {
+    const closed = end === '"';
+    let decoded: string;
+    try {
+      decoded = JSON.parse(closed ? quoted : `${quoted}"`) as string;
+    } catch {
+      // An invalid escape must not hide a valid escaped credential elsewhere in this string.
+      decoded = quoted
+        .slice(1, closed ? -1 : undefined)
+        .replace(
+          /\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/g,
+          (escaped) => JSON.parse(`"${escaped}"`) as string,
+        );
+    }
+    const redacted = decoded.replaceAll(secret, '[redacted]');
+    if (redacted === decoded) return quoted;
+    const encoded = JSON.stringify(redacted);
+    return closed ? encoded : encoded.slice(0, -1);
+  });
+  return safe.replaceAll(secret, '[redacted]');
 }
 
 /**

@@ -97,7 +97,7 @@ async function exported(events: readonly TrialkitEvent[], genAi: boolean): Promi
 }
 
 describe('the shared OpenTelemetry export fixtures', () => {
-  it('are the ten that the Python tests name', () => {
+  it('are the eleven that the Python tests name', () => {
     expect(NAMES).toEqual([
       'checks',
       'concurrent',
@@ -108,6 +108,7 @@ describe('the shared OpenTelemetry export fixtures', () => {
       'outcomes',
       'pass',
       'recorded-spans',
+      'timestamp-spellings',
       'unfinished',
     ]);
     const spans = readdirSync(FIXTURES)

@@ -212,6 +212,16 @@ class FakeMlflow:
                 return replaced
         with self._lock:
             try:
+                size = len(request.body or b"")
+                bounded = call.path in (
+                    "/api/2.0/mlflow/runs/create",
+                    "/api/2.0/mlflow/runs/log-batch",
+                )
+                if bounded and size > MAX_BYTES:
+                    raise Refusal(
+                        "INVALID_PARAMETER_VALUE",
+                        f"A batch has at most {MAX_BYTES} bytes, got {size}",
+                    )
                 return json_reply(200, self._handle(call))
             except Refusal as refusal:
                 return error_reply(refusal.code, str(refusal))
@@ -313,13 +323,11 @@ class FakeMlflow:
         params = _array(body.get("params"), "params")
         tags = _array(body.get("tags"), "tags")
         total = len(metrics) + len(params) + len(tags)
-        size = len(json.dumps(body))
         for what, count, limit in (
             ("metrics", len(metrics), MAX_METRICS),
             ("params", len(params), MAX_PARAMS),
             ("tags", len(tags), MAX_TAGS),
             ("metrics, params and tags", total, MAX_TOTAL),
-            ("bytes", size, MAX_BYTES),
         ):
             if count > limit:
                 raise Refusal(

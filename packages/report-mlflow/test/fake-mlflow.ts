@@ -154,6 +154,16 @@ export function fakeMlflow(options: FakeOptions = {}): FakeMlflow {
       const replaced = await options.intercept?.(call, server);
       if (replaced) return replaced;
       try {
+        const size = new TextEncoder().encode(init.body).length;
+        if (
+          ['/api/2.0/mlflow/runs/create', '/api/2.0/mlflow/runs/log-batch'].includes(call.path) &&
+          size > LIMITS.bytes
+        ) {
+          throw new Refusal(
+            'INVALID_PARAMETER_VALUE',
+            `A batch has at most ${LIMITS.bytes} bytes, got ${size}`,
+          );
+        }
         return json(200, handle(server, options, call));
       } catch (error) {
         if (error instanceof Refusal) return errorReply(error.code, error.message);
@@ -288,13 +298,11 @@ function logBatch(server: FakeMlflow, body: Json, truncate: boolean) {
   const params = array(body, 'params');
   const tags = array(body, 'tags');
   const total = metrics.length + params.length + tags.length;
-  const size = JSON.stringify(body).length;
   for (const [what, count, limit] of [
     ['metrics', metrics.length, LIMITS.metrics],
     ['params', params.length, LIMITS.params],
     ['tags', tags.length, LIMITS.tags],
     ['metrics, params and tags', total, LIMITS.total],
-    ['bytes', size, LIMITS.bytes],
   ] as const) {
     if (count > limit) {
       throw new Refusal(

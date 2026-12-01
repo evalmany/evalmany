@@ -102,6 +102,7 @@ NAMES = [
     "outcomes",
     "pass",
     "recorded-spans",
+    "timestamp-spellings",
     "unfinished",
 ]
 

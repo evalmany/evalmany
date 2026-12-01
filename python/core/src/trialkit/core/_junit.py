@@ -79,6 +79,8 @@ class _TestCase:
     duration_ms: float | None = None
     # The run verdict has a class name that no case and no check has.
     run_verdict: bool = False
+    # Set checks must not share an identity with a user-named case.
+    set_check: bool = False
     message: str | None = None
     # The details of the failing trials, or the value of a set check.
     body: str | None = None
@@ -310,10 +312,11 @@ def _check_test_case(check: CheckCompleted) -> _TestCase:
     reason = check.get("reason")
     outcome = check["outcome"]
     if outcome == "pass":
-        return _TestCase(name=name, kind="pass")
+        return _TestCase(name=name, set_check=True, kind="pass")
     if outcome == "fail":
         return _TestCase(
             name=name,
+            set_check=True,
             kind="failure",
             message=reason if reason is not None else "check failed",
             body=body,
@@ -321,11 +324,17 @@ def _check_test_case(check: CheckCompleted) -> _TestCase:
     if outcome == "error":
         return _TestCase(
             name=name,
+            set_check=True,
             kind="error",
             message=reason if reason is not None else "check errored",
             body=body,
         )
-    return _TestCase(name=name, kind="skipped", message=reason if reason is not None else "skipped")
+    return _TestCase(
+        name=name,
+        set_check=True,
+        kind="skipped",
+        message=reason if reason is not None else "skipped",
+    )
 
 
 def _trial_details(trials: list[_Trial]) -> str:
@@ -361,6 +370,8 @@ def _describe_error(error: ErrorEvent) -> str:
 
 
 def _render_test_case(classname: str, case: _TestCase) -> str:
+    if case.set_check:
+        classname += " [set checks]"
     opening = "    <testcase" + _attributes(
         {
             "classname": f"{classname} [run verdict]" if case.run_verdict else classname,

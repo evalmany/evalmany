@@ -1,0 +1,8 @@
+[
+  { "name": "NaN", "content": "NaN" },
+  { "name": "Infinity", "content": "Infinity" },
+  { "name": "-Infinity", "content": "-Infinity" },
+  { "name": "nested NaN", "content": "{\"parts\":[NaN]}" },
+  { "name": "nested Infinity", "content": "{\"parts\":[Infinity]}" },
+  { "name": "nested -Infinity", "content": "{\"parts\":[-Infinity]}" }
+]

@@ -52,6 +52,8 @@ result = asyncio.run(
 
 The options are checked when you call the function. An error about `host` or `token` says what kind of value it got, never the value: it can be a secret. One reporter can serve concurrent runs. At `RunStarted` it finds or creates the experiment and creates the MLflow run. At `RunCompleted` it logs the metrics, marks the run `FINISHED` and sends the assessments. A stopped eval is still `FINISHED`: read the `trialkit.ok` and `trialkit.stopped_by` tags.
 
+Leave `token=None` for anonymous requests. A token callback that returns `None` instead of a non-empty string fails before any request; it does not select anonymous access.
+
 ## Transport
 
 `Transport` is a plain or async function from `HttpRequest` to `HttpResponse`. A plain function runs in a daemon thread, so it must stop its own request at the supplied timeout: cancellation cannot stop a blocked Python thread.
@@ -66,6 +68,8 @@ The default transport follows the proxy settings of `urllib`, makes one connecti
 The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md) defines the tags, params, metrics, names and assessments, and the fixtures of [`spec/mlflow.md`](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md) pin them: the same events give the same requests. Errors, skipped cases and expected-failure cases stay out of the pass rates, and a rate with a zero denominator is omitted.
 
 Values go out unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on the server and its version, it truncates a longer value or rejects the whole batch. The reporter sends no trial log attachments, expected values, config contents or trial metrics: keep JSON Lines for these.
+
+`runs/create` and `runs/log-batch` requests stay within 1,000,000 encoded bytes, including their envelopes. Creation receives the tag prefix that fits, up to 100 tags; remaining tags go with initial params through bounded batches. Each log batch has at most 1000 metrics, 100 params, 100 tags and 1000 total entries. The reporter serializes each entry once and preserves each kind's order without copying the remaining run. An envelope or single entry that cannot fit raises an error; shorten the named fields or value.
 
 ## Traces
 
@@ -86,6 +90,8 @@ The application creates and exports its own MLflow trace. Set `ctx.trace_id` to 
 
 `Prompt` is a dict with `template` (text, or a list of chat messages), `version` (int) and `uri` (`prompts:/<name>/<version>`); placeholders are not filled. Requests and limits match [`loadPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
 
+Both JSON parse sites reject `NaN`, `Infinity` and `-Infinity`, including nested values. Malformed HTTP JSON raises `InfrastructureError`; malformed embedded chat text raises `RuntimeError`.
+
 ## Databricks
 
 Use the workspace URL as `host`, without a UI path or an `?o=` query. Authenticate with a personal access token or a service-principal OAuth token. Give an experiment id, or a workspace path such as `/Shared/trialkit-evals` as `experiment_name`; its folder must exist. A short-lived OAuth token needs a token function that caches and refreshes it, because the reporter calls the function for every request. `load_prompt` reads the open-source registry, not Unity Catalog prompts.
@@ -98,3 +104,7 @@ Use the workspace URL as `host`, without a UI path or an `?o=` query. Authentica
 - Assessments go last. When the server answers one with an HTTP error, the reporter still sends the others, then raises one `InfrastructureError` whose `__cause__` is an `ExceptionGroup` of the failures. With no response or a timeout, it stops at the first such failure. The run stays `FINISHED` with its metrics.
 - `upload_jsonl` raises `FileNotFoundError` for a missing path. A failed request raises `RuntimeError` (`upload_jsonl: <file>: …`) with the `InfrastructureError` as its `__cause__`; earlier uploads stay in MLflow.
 - `load_prompt` raises `RuntimeError` for a registered model that is not a prompt, and for a missing or invalid template.
+
+Token redaction includes decoded JSON strings, percent-encoded credentials (either hex case), form-encoded spaces and nested transport causes. It leaves unrelated encoded text unchanged and runs before the displayed response is clipped, including when the response is malformed JSON.
+
+Cancelling Python delivery after run creation removes local state and attempts a `FAILED` update before re-raising the original cancellation. This best-effort cleanup waits at most 250 ms, or the shorter request timeout. An unavailable server can still leave the remote run open.

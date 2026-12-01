@@ -7,7 +7,7 @@ import type {
   TrialCompleted,
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { LIMITS, MlflowApi } from './client.js';
+import { EntryCursor, MlflowApi } from './client.js';
 import {
   type Connection,
   type ConnectionSettings,
@@ -122,15 +122,15 @@ export function createReporter(
   }
 
   async function start(event: RunStarted): Promise<void> {
-    const tags = runTags(event);
+    const tags = new EntryCursor(runTags(event));
     const mlflowRunId = await api.createRun({
       experimentId: await experimentId(),
       name: settings.runName ?? `${event.evalName} ${event.time}`,
       startTime: millis(event.time),
-      tags: tags.slice(0, LIMITS.tags),
+      tags,
     });
     await guarded(event.runId, mlflowRunId, event.time, () =>
-      api.logBatch(mlflowRunId, { params: runParams(event), tags: tags.slice(LIMITS.tags) }),
+      api.logBatch(mlflowRunId, { params: new EntryCursor(runParams(event)), tags }),
     );
     runs.set(event.runId, {
       mlflowRunId,
@@ -171,9 +171,9 @@ export function createReporter(
   async function finish(run: RunState, event: RunCompleted): Promise<void> {
     await guarded(event.runId, run.mlflowRunId, event.time, async () => {
       await api.logBatch(run.mlflowRunId, {
-        metrics: runMetrics(run.cases, event),
-        params: judgeParams(run.judges),
-        tags: completionTags(event),
+        metrics: new EntryCursor(runMetrics(run.cases, event)),
+        params: new EntryCursor(judgeParams(run.judges)),
+        tags: new EntryCursor(completionTags(event)),
       });
       await api.updateRun(run.mlflowRunId, 'FINISHED', millis(event.time));
     });

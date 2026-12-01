@@ -34,7 +34,7 @@ await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
 
 ## Output
 
-A `<testsuite>` is named for the eval, has summary counts and start `timestamp`, and contains properties for `dataset.hash`, `trialkit.run_id`, `trialkit.ok`, optional `trialkit.stopped_by`, optional `trialkit.config_hash`, and each run label as `label.<key>`. Each case is a `<testcase>` with eval `classname` and case-id `name`; checks use `set checks > <check name>`. A stopped run adds a failing `run` testcase with classname `<eval name> [run verdict]`, distinct from every case and check. A non-passing run with no failing or errored case or check also adds one.
+A `<testsuite>` is named for the eval, has summary counts and start `timestamp`, and contains properties for `dataset.hash`, `trialkit.run_id`, `trialkit.ok`, optional `trialkit.stopped_by`, optional `trialkit.config_hash`, and each run label as `label.<key>`. Each case is a `<testcase>` with eval `classname` and case-id `name`; checks use classname `<eval name> [set checks]` and name `set checks > <check name>`. Their identities stay distinct even when display names match. A stopped run adds a failing `run` testcase with classname `<eval name> [run verdict]`, distinct from every case and check. A non-passing run with no failing or errored case or check also adds one.
 
 | Outcome                         | Element                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |

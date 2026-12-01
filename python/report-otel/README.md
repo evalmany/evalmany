@@ -41,11 +41,19 @@ result = asyncio.run(run_eval(definition, reporters=reporters))
 
 The [spans, attributes and events](https://github.com/lzehrung/trialkit/blob/main/packages/report-otel/README.md#spans) are those of TypeScript, and the files of [`spec/reporters.md`](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) pin them: Python and TypeScript export the same names, parents, attributes, statuses and nanosecond times. Datadog setup is in [the TypeScript README](https://github.com/lzehrung/trialkit/blob/main/packages/report-otel/README.md#send-to-datadog-llm-observability); use `gen_ai=True` and the Python OTLP exporter.
 
+RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
+
 In Python:
 
 - The instrumentation scope of the default tracer is `trialkit.report_otel`, the module name. TypeScript uses the package name.
 - `on_event` is a plain function, so core runs it in a worker thread: a span processor that exports each span at once (`SimpleSpanProcessor` with a network exporter) does not stop the event loop of the eval.
 - A whole number of more than 53 bits in a recorded attribute is exported as the double that it becomes, as in JavaScript. Objects, mixed lists and `null` become JSON text.
+
+### SDK limits
+
+Export depends on the app's SDK limits. Default SDKs retain only 128 events and 128 span attributes. Extra logs, checks, labels or score attributes can be dropped without a reporter error. The reporter does not bypass limits or flush the provider.
+
+Import `SpanLimits` from `opentelemetry.sdk.trace` and use `TracerProvider(span_limits=SpanLimits(max_events=1000, max_attributes=1024, max_event_attributes=4))` in the exporter setup below. This retains core's 1000 logs per trial. Increase `max_events` for more than 1000 checks. Size `max_attributes` for run labels, two attributes per scorer, recorded attributes and reporter metadata; 1024 is an example, not an unlimited setting. Include any extra app instrumentation. The app must flush or shut down its provider.
 
 ## Send to Langfuse
 

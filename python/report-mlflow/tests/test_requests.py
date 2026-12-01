@@ -905,3 +905,21 @@ class TestASecretInAnError:
             mlflow_reporter(host=host, experiment_id="7")
 
         assert self.SECRET not in self.printed(raised.value)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@asynctest
+async def test_rejects_a_missing_token_callback_result(*, asynchronous: bool) -> None:
+    fake = FakeMlflow(experiments=EXPERIMENTS)
+
+    async def async_token() -> Any:
+        return None
+
+    _, result = await run_with(
+        reporter_for(fake, token=async_token if asynchronous else lambda: None),
+        tiny(),
+    )
+    assert [error.message for error in result.reporter_errors] == [
+        "mlflow: the token must be a non-empty string, got null"
+    ]
+    assert fake.calls == []

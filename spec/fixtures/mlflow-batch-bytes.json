@@ -1,0 +1,18 @@
+[
+  { "name": "escaped quotes", "text": "\"", "repeat": 8000, "tags": 200, "params": 0 },
+  {
+    "name": "UTF-8 and ASCII-escaped Unicode",
+    "text": "漢",
+    "repeat": 8000,
+    "tags": 100,
+    "params": 100
+  },
+  { "name": "astral Unicode", "text": "😀", "repeat": 4000, "tags": 200, "params": 0 },
+  {
+    "name": "escaped control characters",
+    "text": "\u0001",
+    "repeat": 8000,
+    "tags": 200,
+    "params": 0
+  }
+]

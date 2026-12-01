@@ -20,11 +20,12 @@ afterAll(() => {
 });
 
 describe('the shared JUnit fixtures', () => {
-  it('are the eight that the Python tests name', () => {
+  it('are the nine that the Python tests name', () => {
     expect(NAMES).toEqual([
       'attributes',
       'causes',
       'characters',
+      'identities',
       'logs',
       'mixed',
       'stopped',
@@ -45,6 +46,11 @@ describe('the shared JUnit fixtures', () => {
     const path = join(folder, 'report.xml');
     const reporter = junitFile({ path });
     for (const event of events) await reporter.onEvent(event);
-    expect(readFileSync(path, 'utf8')).toBe(readFileSync(join(FIXTURES, `${name}.xml`), 'utf8'));
+    const xml = readFileSync(path, 'utf8');
+    const identities = [...xml.matchAll(/<testcase classname="([^"]*)" name="([^"]*)"/g)].map(
+      ([, classname, caseName]) => JSON.stringify([classname, caseName]),
+    );
+    expect(new Set(identities).size).toBe(identities.length);
+    expect(xml).toBe(readFileSync(join(FIXTURES, `${name}.xml`), 'utf8'));
   });
 });

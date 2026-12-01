@@ -44,11 +44,19 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 
 Event times set span start and end. `CheckCompleted` adds `trialkit.check` on the run with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`. An errored trial and its case get ERROR status and the error message; a skipped open trial ends at `CaseCompleted` with outcome `skip`.
 
+RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
+
 Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Its attributes are `trialkit.log.sequence`, `trialkit.log.message` and optional JSON text `trialkit.log.data`. Logs before a skip remain on the trial span. No OpenTelemetry logging provider is needed.
 
 Recorded `TrialCompleted.spans` become trial descendants using recorded parent ids. Missing parents attach to the trial; parents start first and children end first. Offsets are milliseconds from trial start with nanosecond precision: absent start uses trial start, absent end uses the later of trial completion and start, and end before start is clamped. Primitive attributes and homogeneous primitive arrays remain attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
 
 Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
+
+### SDK limits
+
+Export depends on the app's SDK limits. Default SDKs retain only 128 events and 128 span attributes. Extra logs, checks, labels or score attributes can be dropped without a reporter error. The reporter does not bypass limits or flush the provider.
+
+For example, pass `spanLimits: { eventCountLimit: 1000, attributeCountLimit: 1024, attributePerEventCountLimit: 4 }` to `BasicTracerProvider` in the exporter setup below. This retains core's 1000 logs per trial. Increase `eventCountLimit` if the app has more than 1000 checks. Size `attributeCountLimit` for run labels, two attributes per scorer, recorded attributes and reporter metadata; 1024 is an example, not an unlimited setting. Include any extra app instrumentation. The app must flush or shut down its provider.
 
 ## Send to Datadog LLM Observability
 

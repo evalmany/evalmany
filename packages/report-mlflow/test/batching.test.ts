@@ -1,9 +1,18 @@
 import { defineEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { batches, type Entry, LIMITS, type Metric } from '../src/client.js';
+import { type Entry, LIMITS, type Metric } from '../src/client.js';
 import { mlflowReporter } from '../src/index.js';
 import { fakeMlflow, latestMetrics } from './fake-mlflow.js';
-import { bodyOf, callsTo, exact, LOG, onlyRun, politeness, runWith } from './helpers.js';
+import {
+  batchParts,
+  bodyOf,
+  callsTo,
+  exact,
+  LOG,
+  onlyRun,
+  politeness,
+  runWith,
+} from './helpers.js';
 
 const metric = (i: number): Metric => ({ key: `m${i}`, value: i, timestamp: 1, step: 0 });
 const entry = (kind: string, i: number): Entry => ({ key: `${kind}${i}`, value: String(i) });
@@ -12,7 +21,7 @@ const many = <T>(count: number, make: (i: number) => T): T[] =>
 
 describe('batches', () => {
   it('has no call for nothing to log', () => {
-    expect(batches({})).toEqual([]);
+    expect(batchParts({}, 'run-id')).toEqual([]);
   });
 
   it('keeps what fits in one call', () => {
@@ -20,25 +29,28 @@ describe('batches', () => {
     const params = many(100, (i) => entry('p', i));
     const tags = many(100, (i) => entry('t', i));
 
-    expect(batches({ metrics, params, tags })).toEqual([{ metrics, params, tags }]);
+    expect(batchParts({ metrics, params, tags }, 'run-id')).toEqual([{ metrics, params, tags }]);
   });
 
   it('leaves out the empty kinds', () => {
-    expect(batches({ tags: [entry('t', 0)] })).toEqual([{ tags: [entry('t', 0)] }]);
+    expect(batchParts({ tags: [entry('t', 0)] }, 'run-id')).toEqual([{ tags: [entry('t', 0)] }]);
   });
 
   it('splits 1001 metrics after 1000', () => {
-    const parts = batches({ metrics: many(1001, metric) });
+    const parts = batchParts({ metrics: many(1001, metric) }, 'run-id');
 
     expect(parts.map((part) => part.metrics?.length)).toEqual([1000, 1]);
   });
 
   it('counts params and tags in the total of 1000 entries', () => {
-    const parts = batches({
-      metrics: many(801, metric),
-      params: many(100, (i) => entry('p', i)),
-      tags: many(100, (i) => entry('t', i)),
-    });
+    const parts = batchParts(
+      {
+        metrics: many(801, metric),
+        params: many(100, (i) => entry('p', i)),
+        tags: many(100, (i) => entry('t', i)),
+      },
+      'run-id',
+    );
 
     expect(parts.map((part) => part.metrics?.length)).toEqual([800, 1]);
     expect(parts.map((part) => part.params?.length)).toEqual([100, undefined]);
@@ -49,7 +61,7 @@ describe('batches', () => {
     const params = many(250, (i) => entry('p', i));
     const tags = many(250, (i) => entry('t', i));
 
-    const parts = batches({ metrics, params, tags });
+    const parts = batchParts({ metrics, params, tags }, 'run-id');
 
     expect(parts).toHaveLength(3);
     for (const { metrics: m = [], params: p = [], tags: t = [] } of parts) {
@@ -65,7 +77,7 @@ describe('batches', () => {
 
   it('does not change what it was given', () => {
     const metrics = many(1500, metric);
-    batches({ metrics });
+    batchParts({ metrics }, 'run-id');
     expect(metrics).toHaveLength(1500);
   });
 });

@@ -979,3 +979,21 @@ describe('a redirect', () => {
     }
   });
 });
+
+it.each([false, true])(
+  'rejects a missing token callback result (async=%s)',
+  async (asynchronous) => {
+    const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const token = (asynchronous
+      ? async () => undefined
+      : () => undefined) as unknown as () => string;
+    const { result } = await runWith(
+      mlflowReporter({ host, experimentId: '7', fetch: server.fetch, token }),
+      tiny(),
+    );
+    expect(result.reporterErrors.map(({ message }) => message)).toEqual([
+      'mlflow: the token must be a non-empty string, got undefined',
+    ]);
+    expect(server.calls).toEqual([]);
+  },
+);

@@ -29,8 +29,8 @@ Error: boom
     <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="xpass-case" time="0.000">
       <system-out>marked xfail (fixed?) but passed; remove the mark</system-out>
     </testcase>
-    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="set checks &gt; passing"/>
-    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="set checks &gt; failing">
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot; [set checks]" name="set checks &gt; passing"/>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot; [set checks]" name="set checks &gt; failing">
       <failure message="0/1 cases passed, needs 1">value 0</failure>
     </testcase>
   </testsuite>

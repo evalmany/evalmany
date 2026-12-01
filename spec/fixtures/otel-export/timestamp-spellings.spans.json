@@ -1,0 +1,33 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.run lowercase",
+      "parent": null,
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000030000000",
+      "attributes": {
+        "trialkit.eval": "lowercase",
+        "trialkit.run_id": "lowercase",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": { "code": "UNSET" }
+    },
+    {
+      "name": "trialkit.run offset",
+      "parent": null,
+      "startNs": "1793448000040000000",
+      "endNs": "1793448000050000000",
+      "attributes": {
+        "trialkit.eval": "offset",
+        "trialkit.run_id": "offset",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": { "code": "UNSET" }
+    }
+  ]
+}

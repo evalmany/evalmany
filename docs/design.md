@@ -342,9 +342,25 @@ Coverage is independent of measured quality. A comparison over a small retained 
 
 These reporters map the same events to CI test reports and traces ([JUnit](../packages/report-junit/README.md#output), [OpenTelemetry](../packages/report-otel/README.md#spans)). The OpenTelemetry reporter uses the app's tracer and never registers a provider. Datadog can consume these traces and CI can consume JUnit, so separate Datadog and Allure reporters are not built, and neither are Braintrust and LangSmith uploaders or one `trialkit-report-*` distribution for each other backend.
 
+JUnit set checks use classname `<eval> [set checks]`. Cases keep `<eval>`, so an arbitrary case id cannot overwrite a check with the same display name.
+
+OpenTelemetry accepts RFC 3339 lowercase `t` and `z` and numeric timezone offsets. Event timestamps truncate to milliseconds; recorded relative offsets keep nanosecond precision.
+
+OpenTelemetry exports are subject to the app's SDK limits. Defaults retain only 128 events and 128 span attributes, so accepted logs, checks, scores or labels can be dropped without a reporter error. Configure limits for 1000 trial logs and the app's checks and attributes ([TypeScript](../packages/report-otel/README.md#sdk-limits), [Python](../python/report-otel/README.md#sdk-limits)). The app owns provider flushing; the reporter does not bypass limits.
+
 ### MLflow
 
 The live reporter and the uploader use one mapping for open-source MLflow and Databricks ([TypeScript](../packages/report-mlflow/README.md), [Python](../python/report-mlflow/README.md)). Both languages call the REST API without an MLflow SDK or a global tracer provider. The app provides the server, authentication and experiment, and the reporter does not retry (`fetch` and `transport` are hooks for retries or a proxy). The reporter sanitizes user-derived keys to MLflow's limits. **Why:** MLflow rejects a bad key, and one bad key fails a whole batch. Uploading a file twice creates two runs ([§14](#14-open-questions)). Not built: config contents, trial metrics, a run artifact, expected-value assessments, Unity Catalog trace assessments and prompts.
+
+Both clients redact the request token in plain text, decoded JSON strings and percent-encoded forms before clipping server errors. Unrelated encoded text stays unchanged. Nested transport causes use the same redaction.
+
+Anonymous MLflow requests require an omitted token option. A callback that returns no token is a validation error before transport access.
+
+Prompt loading uses strict JSON in both languages. Non-JSON numeric constants in HTTP replies are infrastructure errors; those in embedded chat templates are normal prompt errors.
+
+MLflow creation and log batches stay within the 1,000,000-byte encoded request limit, including their envelopes. Creation keeps the tag prefix that fits, up to 100 tags; remaining tags go with initial params through bounded log batches. The split enforces entry counts, serializes each entry once and preserves each kind's order in one forward pass.
+
+Python MLflow delivery cancellation forgets local state and attempts a terminal `FAILED` update within 250 ms or the shorter request timeout. It then propagates the original cancellation; a server outage can prevent the update.
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 

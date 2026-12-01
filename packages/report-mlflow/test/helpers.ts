@@ -9,6 +9,7 @@ import {
   type TrialkitEvent,
   tag,
 } from '@trialkit/core';
+import { batches, type Entry, EntryCursor, type Metric } from '../src/client.js';
 import {
   type Call,
   type FakeAssessment,
@@ -186,4 +187,31 @@ export function metadataOf({ assessment }: FakeAssessment): Record<string, strin
   if (typeof metadata !== 'object' || metadata === null)
     throw new Error('the assessment has no metadata');
   return Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, String(value)]));
+}
+
+/** Decode the prepared request bodies so batching tests can compare their entries. */
+export function batchParts(
+  batch: { metrics?: readonly Metric[]; params?: readonly Entry[]; tags?: readonly Entry[] },
+  runId: string,
+) {
+  return Array.from(
+    batches(
+      {
+        ...(batch.metrics && { metrics: new EntryCursor(batch.metrics) }),
+        ...(batch.params && { params: new EntryCursor(batch.params) }),
+        ...(batch.tags && { tags: new EntryCursor(batch.tags) }),
+      },
+      runId,
+    ),
+    (body) => {
+      const part = JSON.parse(body) as {
+        run_id?: string;
+        metrics?: Metric[];
+        params?: Entry[];
+        tags?: Entry[];
+      };
+      delete part.run_id;
+      return part;
+    },
+  );
 }

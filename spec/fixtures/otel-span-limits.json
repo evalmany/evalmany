@@ -1,0 +1,9 @@
+{
+  "defaultLogCount": 129,
+  "logCount": 1000,
+  "checks": 129,
+  "labels": 150,
+  "scores": 70,
+  "eventLimit": 1000,
+  "attributeLimit": 1024
+}

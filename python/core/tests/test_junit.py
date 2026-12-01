@@ -22,6 +22,7 @@ NAMES = [
     "attributes",
     "causes",
     "characters",
+    "identities",
     "logs",
     "mixed",
     "stopped",
@@ -70,11 +71,23 @@ def test_writes_the_bytes_that_the_typescript_reporter_writes(tmp_path: Path, na
 def test_writes_a_well_formed_document_with_unix_line_ends(tmp_path: Path, name: str) -> None:
     xml = written(tmp_path / "report.xml", events_of(name))
 
-    suite(xml)
+    element = suite(xml)
+    identities = [
+        (case.attrib["classname"], case.attrib["name"]) for case in element.iter("testcase")
+    ]
+    assert len(set(identities)) == len(identities)
     assert xml.startswith(b'<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n')
     assert xml.endswith(b"</testsuites>\n")
     assert b"\r" not in xml
     assert not xml.startswith(b"\xef\xbb\xbf")
+
+
+def test_keeps_a_case_and_check_with_the_same_display_name_separate(tmp_path: Path) -> None:
+    element = suite(written(tmp_path / "report.xml", events_of("identities")))
+    case, check = list(element.iter("testcase"))
+    assert case.attrib["name"] == check.attrib["name"] == "set checks > quality"
+    assert case.find("failure") is None
+    assert check.find("failure") is not None
 
 
 class TestTheEvents:

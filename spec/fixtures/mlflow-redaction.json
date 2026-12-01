@@ -1,0 +1,74 @@
+[
+  {
+    "name": "unicode escape in a JSON string",
+    "token": "syntheticcredential",
+    "body": "{\"message\":\"\\u0073yntheticcredential\"}",
+    "shown": "{\"message\":\"[redacted]\"}"
+  },
+  {
+    "name": "escaped quote and backslash",
+    "token": "synthetic\"credential\\end",
+    "body": "{\"message\":\"synthetic\\\"credential\\\\end\"}",
+    "shown": "{\"message\":\"[redacted]\"}"
+  },
+  {
+    "name": "nested JSON values",
+    "token": "syntheticcredential",
+    "body": "{\"errors\":[{\"message\":\"Bearer \\u0073yntheticcredential\"}]}",
+    "shown": "{\"errors\":[{\"message\":\"Bearer [redacted]\"}]}"
+  },
+  {
+    "name": "malformed JSON with a complete string",
+    "token": "syntheticcredential",
+    "body": "{\"message\":\"\\u0073yntheticcredential\", broken}",
+    "shown": "{\"message\":\"[redacted]\", broken}"
+  },
+  {
+    "name": "unterminated JSON string",
+    "token": "syntheticcredential",
+    "body": "{\"message\":\"\\u0073yntheticcredential",
+    "shown": "{\"message\":\"[redacted]"
+  },
+  {
+    "name": "malformed string escape",
+    "token": "syntheticcredential",
+    "body": "{\"message\":\"\\u0073yntheticcredential\\q\"}",
+    "shown": "{\"message\":\"[redacted]\\\\q\"}"
+  },
+  {
+    "name": "plain percent upper hex",
+    "token": "synthetic/credential+key",
+    "body": "echo synthetic%2Fcredential%2Bkey; leave other%20text unchanged",
+    "shown": "echo [redacted]; leave other%20text unchanged"
+  },
+  {
+    "name": "plain percent lower hex",
+    "token": "synthetic/credential+key",
+    "body": "echo synthetic%2fcredential%2bkey; leave other%2ftext unchanged",
+    "shown": "echo [redacted]; leave other%2ftext unchanged"
+  },
+  {
+    "name": "plain percent encoded unreserved character",
+    "token": "syntheticcredential",
+    "body": "echo %73yntheticcredential; leave other%73text unchanged",
+    "shown": "echo [redacted]; leave other%73text unchanged"
+  },
+  {
+    "name": "plain form encoded space",
+    "token": "synthetic credential+key",
+    "body": "echo synthetic+credential%2Bkey; leave other+text unchanged",
+    "shown": "echo [redacted]; leave other+text unchanged"
+  },
+  {
+    "name": "percent encoding in JSON string",
+    "token": "synthetic/credential",
+    "body": "{\"message\":\"synthetic%2fcredential\",\"other\":\"leave%20text\"}",
+    "shown": "{\"message\":\"[redacted]\",\"other\":\"leave%20text\"}"
+  },
+  {
+    "name": "plain proxy response",
+    "token": "  syntheticcredential  ",
+    "body": "proxy echoed Bearer syntheticcredential",
+    "shown": "proxy echoed Bearer [redacted]"
+  }
+]

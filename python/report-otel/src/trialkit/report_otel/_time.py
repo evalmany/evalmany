@@ -16,6 +16,8 @@ _NS_PER_SECOND = 1_000_000_000
 
 def epoch_ms(text: str) -> int:
     """Milliseconds since the epoch of the `time` of an event, as in `2026-10-31T12:00:00.010Z`."""
+    if text.endswith("z"):
+        text = text[:-1] + "Z"
     return (datetime.fromisoformat(text) - _EPOCH) // timedelta(milliseconds=1)
 
 

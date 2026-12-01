@@ -11,10 +11,10 @@ import inspect
 import json
 import re
 import urllib.parse
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import UnionType
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, NoReturn, TypeAlias
 
 from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread
@@ -107,6 +107,37 @@ class _Reply:
         return _redact(self.text, self.token)
 
 
+def _json(body: Any) -> str:
+    """The request encoder writes ASCII, including escaped Unicode and lone surrogates."""
+    return json.dumps(body, allow_nan=False, separators=(",", ":"))
+
+
+class EntryCursor:
+    """A forward-only entry stream that retains its encoded boundary entry."""
+
+    def __init__(self, values: Sequence[Entry | Metric]) -> None:
+        self._values = values
+        self._index = 0
+        self._encoded: str | None = None
+
+    @property
+    def remaining(self) -> int:
+        return len(self._values) - self._index
+
+    def peek(self) -> str:
+        if self._encoded is None:
+            self._encoded = _json(self._values[self._index])
+        return self._encoded
+
+    @property
+    def size(self) -> int:
+        return len(self.peek())
+
+    def advance(self) -> None:
+        self._index += 1
+        self._encoded = None
+
+
 class MlflowApi:
     """Calls the MLflow REST API.
 
@@ -129,7 +160,7 @@ class MlflowApi:
         if found is not None:
             return found
         path = "/api/2.0/mlflow/experiments/create"
-        reply = await self._request("POST", path, {"name": name})
+        reply = await self._request("POST", path, _json({"name": name}).encode("ascii"))
         if reply.ok:
             return _required(_parse_reply("POST", path, reply), ("experiment_id",), f"POST {path}")
         # Another process can create the experiment between our lookup and our create. Databricks
@@ -142,18 +173,32 @@ class MlflowApi:
         raise _failure("POST", path, reply)
 
     async def create_run(
-        self, *, experiment_id: str, name: str, start_time: int, tags: Sequence[Entry]
+        self, *, experiment_id: str, name: str, start_time: int, tags: EntryCursor
     ) -> str:
-        """Returns the id of the run."""
-        reply = await self._send(
+        """Create the run and leave tags that did not fit for initial log batches."""
+        prefix = (
+            _json({"experiment_id": experiment_id, "run_name": name, "start_time": start_time})[:-1]
+            + ',"tags":['
+        )
+        size = len(prefix) + 2
+        if size > 1_000_000:
+            raise ValueError(
+                f"mlflow: runs/create envelope requires {size} bytes, "
+                "limit is 1000000; shorten run_name or experiment_id"
+            )
+        selected: list[str] = []
+        while tags.remaining > 0 and len(selected) < MAX_TAGS:
+            text = tags.peek()
+            extra = tags.size + (1 if selected else 0)
+            if size + extra > 1_000_000:
+                break
+            selected.append(text)
+            tags.advance()
+            size += extra
+        reply, _ = await self._call(
             "POST",
             "/api/2.0/mlflow/runs/create",
-            {
-                "experiment_id": experiment_id,
-                "run_name": name,
-                "start_time": start_time,
-                "tags": list(tags),
-            },
+            (prefix + ",".join(selected) + "]}").encode("ascii"),
         )
         return _required(reply, ("run", "info", "run_id"), "POST /api/2.0/mlflow/runs/create")
 
@@ -161,13 +206,13 @@ class MlflowApi:
         self,
         run_id: str,
         *,
-        metrics: Sequence[Metric] = (),
-        params: Sequence[Entry] = (),
-        tags: Sequence[Entry] = (),
+        metrics: EntryCursor | None = None,
+        params: EntryCursor | None = None,
+        tags: EntryCursor | None = None,
     ) -> None:
         """Logs the metrics, params and tags in as many calls as the limits of MLflow need."""
-        for part in batches(metrics, params, tags):
-            await self._send("POST", "/api/2.0/mlflow/runs/log-batch", {"run_id": run_id, **part})
+        for body in batches(metrics, params, tags, run_id=run_id):
+            await self._call("POST", "/api/2.0/mlflow/runs/log-batch", body)
 
     async def update_run(
         self, run_id: str, status: Literal["FINISHED", "FAILED"], end_time: int
@@ -209,7 +254,7 @@ class MlflowApi:
         for index, item in enumerate(items):
             path = f"/api/3.0/mlflow/traces/{quote(item.trace_id)}/assessments"
             try:
-                reply = await self._request("POST", path, item.body)
+                reply = await self._request("POST", path, _json(item.body).encode("ascii"))
                 if reply.ok:
                     # A reply that is no JSON is no answer of MLflow.
                     _parse_reply("POST", path, reply)
@@ -246,10 +291,12 @@ class MlflowApi:
 
     async def _send(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> Any:
         """Sends the request and returns the JSON of the reply. A status that is not 2xx raises."""
-        return (await self._call(method, path, body))[0]
+        return (
+            await self._call(method, path, None if body is None else _json(body).encode("ascii"))
+        )[0]
 
     async def _call(
-        self, method: Literal["GET", "POST"], path: str, body: Any = None
+        self, method: Literal["GET", "POST"], path: str, body: bytes | None = None
     ) -> tuple[Any, str | None]:
         """Like `_send`, and gives the token of the request too, for the errors that the caller
         makes from the reply.
@@ -259,15 +306,13 @@ class MlflowApi:
             raise _failure(method, path, reply)
         return _parse_reply(method, path, reply), reply.token
 
-    async def _request(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> _Reply:
-        """Sends the request and returns the answer, with any status. No answer raises."""
+    async def _request(
+        self, method: Literal["GET", "POST"], path: str, body: bytes | None = None
+    ) -> _Reply:
+        """Send prepared bytes and return the answer, with any status. No answer raises."""
         headers = {"accept": "application/json"}
-        data: bytes | None = None
         if body is not None:
             headers["content-type"] = "application/json"
-            # `json.dumps` writes ASCII only, so that any text is valid in the request, also a lone
-            # surrogate. The bytes are those of the text.
-            data = json.dumps(body, allow_nan=False, separators=(",", ":")).encode("ascii")
 
         timeout = self._timeout_ms / 1000
         token: str | None = None
@@ -278,7 +323,7 @@ class MlflowApi:
                 token = await self._token_value()
                 if token is not None:
                     headers["authorization"] = f"Bearer {token}"
-                request = HttpRequest(method, self._base + path, headers, data, timeout)
+                request = HttpRequest(method, self._base + path, headers, body, timeout)
                 failure: tuple[str, BaseException] | None = None
                 try:
                     reply = await call_in_thread(lambda: self._transport(request))
@@ -308,6 +353,8 @@ class MlflowApi:
     async def _token_value(self) -> str | None:
         """The token of one request: the value of the function for this request, or the token."""
         token = self._token
+        if token is None:
+            return None
         if callable(token):
             # A function may block (it may fetch a new token), so it runs in a worker thread. A
             # coroutine function only makes its coroutine there, and the loop runs it.
@@ -316,8 +363,6 @@ class MlflowApi:
                 value = await value
         else:
             value = token
-        if value is None:
-            return None
         if not isinstance(value, str) or value.strip() == "":
             raise TypeError(
                 f"mlflow: the token must be a non-empty string, got {describe_kind(value)}"
@@ -326,29 +371,59 @@ class MlflowApi:
 
 
 def batches(
-    metrics: Sequence[Metric] = (), params: Sequence[Entry] = (), tags: Sequence[Entry] = ()
-) -> list[dict[str, list[Any]]]:
-    """Splits what one run logs into calls that stay inside the limits of MLflow.
+    metrics: EntryCursor | None = None,
+    params: EntryCursor | None = None,
+    tags: EntryCursor | None = None,
+    *,
+    run_id: str,
+) -> Iterator[bytes]:
+    """Emit bounded encoded requests, retaining only the next batch and boundary entries."""
+    envelope = _json({"run_id": run_id})
+    prefix = envelope[:-1]
+    envelope_bytes = len(envelope)
+    size = 0
+    total = 0
 
-    It keeps the order of each kind. A call is far below the limit of 1 MB: a metric takes about
-    100 bytes.
-    """
-    rest_metrics, rest_params, rest_tags = list(metrics), list(params), list(tags)
-    parts: list[dict[str, list[Any]]] = []
-    while rest_metrics or rest_params or rest_tags:
-        next_params, rest_params = rest_params[:MAX_PARAMS], rest_params[MAX_PARAMS:]
-        next_tags, rest_tags = rest_tags[:MAX_TAGS], rest_tags[MAX_TAGS:]
-        room = min(MAX_METRICS, MAX_TOTAL - len(next_params) - len(next_tags))
-        next_metrics, rest_metrics = rest_metrics[:room], rest_metrics[room:]
-        part: dict[str, list[Any]] = {}
-        if next_metrics:
-            part["metrics"] = next_metrics
-        if next_params:
-            part["params"] = next_params
-        if next_tags:
-            part["tags"] = next_tags
-        parts.append(part)
-    return parts
+    def take(kind: str, cursor: EntryCursor | None, limit: int) -> list[str]:
+        nonlocal size, total
+        next_items: list[str] = []
+        if cursor is None:
+            return next_items
+        while cursor.remaining > 0 and len(next_items) < limit and total < MAX_TOTAL:
+            text = cursor.peek()
+            extra = cursor.size + (len(kind) + 6 if not next_items else 1)
+            if size + extra > 1_000_000:
+                if total == 0:
+                    raise ValueError(
+                        f"mlflow: log-batch entry requires {size + extra} bytes, "
+                        "limit is 1000000; shorten its value or run_id"
+                    )
+                break
+            next_items.append(text)
+            cursor.advance()
+            size += extra
+            total += 1
+        return next_items
+
+    while (
+        (metrics is not None and metrics.remaining > 0)
+        or (params is not None and params.remaining > 0)
+        or (tags is not None and tags.remaining > 0)
+    ):
+        size, total = envelope_bytes, 0
+        next_params = take("params", params, MAX_PARAMS)
+        next_tags = take("tags", tags, MAX_TAGS)
+        next_metrics = take("metrics", metrics, MAX_METRICS)
+        parts = [prefix]
+        for kind, values in (
+            ("metrics", next_metrics),
+            ("params", next_params),
+            ("tags", next_tags),
+        ):
+            if values:
+                parts.append(f',"{kind}":[' + ",".join(values) + "]")
+        parts.append("}")
+        yield "".join(parts).encode("ascii")
 
 
 def _failure(method: str, path: str, reply: _Reply) -> InfrastructureError:
@@ -367,17 +442,21 @@ def _error_code(text: str) -> str | None:
     """
     # A body that is not JSON, for example the page of a proxy, has no error code.
     with contextlib.suppress(ValueError):
-        code = _pick(json.loads(text), ("error_code",))
+        code = _pick(json.loads(text, parse_constant=_reject_constant), ("error_code",))
         if isinstance(code, str):
             return code
     return None
+
+
+def _reject_constant(value: str) -> NoReturn:
+    raise ValueError(f"not a JSON number: {value}")
 
 
 def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
     if reply.text.strip() == "":
         return {}
     try:
-        return json.loads(reply.text)
+        return json.loads(reply.text, parse_constant=_reject_constant)
     except ValueError:
         text = reply.safe
         shown = text[:_MAX_BODY_SHOWN] + "…" if len(text) > _MAX_BODY_SHOWN else text
@@ -386,14 +465,50 @@ def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
         ) from None
 
 
+def _token_pattern(token: str) -> str:
+    """Match literal and percent-encoded characters without decoding unrelated text."""
+    parts: list[str] = []
+    for character in token:
+        encoded = "".join(
+            "%" + re.sub(r"[a-f]", lambda match: f"[{match[0]}{match[0].upper()}]", f"{byte:02x}")
+            for byte in character.encode("utf-8", errors="surrogatepass")
+        )
+        space = r"|\+" if character == " " else ""
+        parts.append(f"(?:{encoded}|{re.escape(character)}{space})")
+    return "".join(parts)
+
+
 def _redact(text: str, token: str | None) -> str:
-    """The text with each occurrence of the token, and of the token without the white space
-    around it, replaced by `[redacted]`. A server or a transport can echo the header that it got.
-    Call it before any cut of the text, so that a cut cannot leave the start of a token.
+    """Redact plain text and decoded JSON strings before clipping.
+
+    Scan string literals, not the document, so malformed bodies and JSON in causes work too.
     """
     if token is None:
         return text
-    return text.replace(token, _REDACTED).replace(token.strip(), _REDACTED)
+    trimmed = token.strip()
+    pattern = _token_pattern(token)
+    secret = re.compile(pattern if token == trimmed else pattern + "|" + _token_pattern(trimmed))
+
+    def redact_string(match: re.Match[str]) -> str:
+        quoted, end = match[0], match[1]
+        closed = end == '"'
+        try:
+            decoded = json.loads(quoted if closed else quoted + '"')
+        except ValueError:
+            # An invalid escape must not hide a valid escaped credential elsewhere in the string.
+            decoded = re.sub(
+                r'\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})',
+                lambda escape: str(json.loads('"' + escape[0] + '"')),
+                quoted[1:-1] if closed else quoted[1:],
+            )
+        redacted = secret.sub(_REDACTED, decoded)
+        if decoded == redacted:
+            return quoted
+        encoded = json.dumps(redacted, ensure_ascii=True)
+        return encoded if closed else encoded[:-1]
+
+    safe = re.sub(r'"(?:[^"\\]|\\[\s\S])*("|\\?$)', redact_string, text)
+    return secret.sub(_REDACTED, safe)
 
 
 def _redacted_cause(value: BaseException, token: str, depth: int = 0) -> Exception:

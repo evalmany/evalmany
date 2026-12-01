@@ -54,6 +54,8 @@ interface TestCase {
   name: string;
   /** The synthetic run verdict uses a classname distinct from every case and check. */
   runVerdict?: true;
+  /** Set checks must not share an identity with a user-named case. */
+  setCheck?: true;
   /** Milliseconds. Undefined for set checks: their events have no duration. */
   durationMs?: number;
   kind: 'pass' | 'failure' | 'error' | 'skipped';
@@ -171,13 +173,25 @@ function checkTestCase(c: CheckCompleted): TestCase {
   const value = c.value === undefined ? undefined : `value ${c.value}`;
   switch (c.outcome) {
     case 'pass':
-      return { name, kind: 'pass' };
+      return { name, setCheck: true, kind: 'pass' };
     case 'fail':
-      return { name, kind: 'failure', message: c.reason ?? 'check failed', body: value };
+      return {
+        name,
+        setCheck: true,
+        kind: 'failure',
+        message: c.reason ?? 'check failed',
+        body: value,
+      };
     case 'error':
-      return { name, kind: 'error', message: c.reason ?? 'check errored', body: value };
+      return {
+        name,
+        setCheck: true,
+        kind: 'error',
+        message: c.reason ?? 'check errored',
+        body: value,
+      };
     case 'skip':
-      return { name, kind: 'skipped', message: c.reason ?? 'skipped' };
+      return { name, setCheck: true, kind: 'skipped', message: c.reason ?? 'skipped' };
   }
 }
 
@@ -204,8 +218,9 @@ function describeError(error: ErrorInfo): string {
 }
 
 function renderTestCase(classname: string, testCase: TestCase): string {
+  const caseClassname = testCase.setCheck ? `${classname} [set checks]` : classname;
   const open = `    <testcase${attributes({
-    classname: testCase.runVerdict ? `${classname} [run verdict]` : classname,
+    classname: testCase.runVerdict ? `${classname} [run verdict]` : caseClassname,
     name: testCase.name,
     time: testCase.durationMs === undefined ? undefined : seconds(testCase.durationMs),
   })}`;

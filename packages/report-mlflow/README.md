@@ -50,9 +50,13 @@ The reporter validates options at construction; `host`, experiment selector, `ru
 
 The reporter, uploader and prompt loader reject option keys they do not declare before any request.
 
+Omit `token` for anonymous requests. A token callback that returns `undefined` instead of a non-empty string fails before any request; it does not select anonymous access.
+
 ## MLflow mapping
 
 On `RunStarted`, the reporter creates the MLflow run and logs initial params. On `RunCompleted`, it logs final tags, metrics, judge params, marks the run `FINISHED`, then sends trace assessments. A reporter failure stops reporting that core run, records a reporter error, and never changes its eval outcome.
+
+Python task cancellation also attempts a bounded, best-effort `FAILED` update after run creation. TypeScript has no task-cancellation API; stopping an eval is not a reporter delivery cancellation.
 
 The reporter ignores trial log attachments. Keep a JSON Lines reporter to retain them locally.
 
@@ -107,13 +111,17 @@ Assessment HTTP-status failures do not stop later assessments; a no-reply failur
 
 Give exactly one of `alias` and `version`. The function requests the registry's model-version endpoint or alias endpoint, verifies that it is a prompt, and returns `prompts:/<name>/<version>`. Wrong options reject before a request; request failures are infrastructure errors; a registered model that is not a prompt, a missing template, or an invalid chat-template list is a normal `Error`. It never retries or caches. Databricks Unity Catalog prompts are not supported.
 
+Both JSON parse sites reject `NaN`, `Infinity` and `-Infinity`, including nested values. Malformed HTTP JSON is infrastructure; malformed embedded chat text is a normal prompt error.
+
 ## Errors and limits
 
 A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path. An error message never includes the token: the client replaces it with `[redacted]` in server text and `fetch` errors, and an error about a wrong token says its kind, not its value. Other server text is shown as it is. Token callback errors propagate. Requests do not retry and follow no redirect: a 3xx reply is an error, so give the final URL as `host`. The timeout also covers the token function. It uses a ref'd timer and applies when a custom `fetch` or token function ignores it: the reporter stops waiting, and cannot stop your function.
 
+Redaction includes decoded JSON strings, percent-encoded credentials (either hex case), form-encoded spaces and nested transport causes. It leaves unrelated encoded text unchanged and runs before the displayed response is clipped, including when the response is malformed JSON.
+
 A named experiment that MLflow reports as deleted is refused with an `Error`: restore it or use another name. A new run cannot go into it.
 
-`runs/log-batch` requests contain at most 1000 metrics, 100 params, 100 tags, and 1000 entries total; the reporter splits batches in order. `runs/create` receives the first 100 tags. It does not upload the JSON Lines file as an artifact, log datasets or expected values, create traces, or check whether MLflow already has a run.
+`runs/create` and `runs/log-batch` requests stay within 1,000,000 encoded bytes, including their envelopes. Creation receives the tag prefix that fits, up to 100 tags; remaining tags go with initial params through bounded batches. Each log batch has at most 1000 metrics, 100 params, 100 tags and 1000 total entries. The reporter serializes each entry once and preserves each kind's order without copying the remaining run. An envelope or single entry that cannot fit raises an error; shorten the named fields or value. It does not upload the JSON Lines file as an artifact, log datasets or expected values, create traces, or check whether MLflow already has a run.
 
 ## Databricks
 
