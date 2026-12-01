@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { plural } from '@trialkit/core/internal';
 import { evalText } from '../format.js';
@@ -88,6 +88,27 @@ interface Sides {
 
 const NO_HISTORY: History = { runs: [], warnings: [] };
 
+function hasEntry(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function readBase(path: string): Promise<History> {
+  try {
+    return await readHistory([path]);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === undefined) throw cause;
+    throw new Error(`${path}: input is unreadable; fix the result file and run compare again`, {
+      cause,
+    });
+  }
+}
+
 /**
  * Reads the runs of both sides, with the warnings of the files on stderr. Throws a `UsageError` for
  * a path that does not exist, except for a base that `--allow-missing-base` allows to be missing,
@@ -97,10 +118,10 @@ async function readSides(
   { base, head, evalName, allowMissingBase, baseConfig, headConfig, failOnRegression }: CompareArgs,
   io: Io,
 ): Promise<Sides> {
-  const baseExists = existsSync(base);
+  const baseExists = hasEntry(base);
   if (!(baseExists || allowMissingBase)) throw new UsageError(`${base}: no such file or directory`);
   if (!existsSync(head)) throw new UsageError(`${head}: no such file or directory`);
-  const baseRead = baseExists ? readHistory([base]) : NO_HISTORY;
+  const baseRead = baseExists ? readBase(base) : NO_HISTORY;
   // To compare two configs of one history, the history is both paths: read it once, warn once.
   const headRead = resolve(base) === resolve(head) ? baseRead : readHistory([head]);
   const [baseHistory, headHistory] = await Promise.all([baseRead, headRead]);

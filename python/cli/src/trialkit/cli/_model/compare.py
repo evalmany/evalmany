@@ -174,6 +174,7 @@ def compare_runs(
             if (
                 series["base"] == "completed"
                 and series["head"] == "none"
+                and "baseStoppedBy" not in series
                 and series["name"] in allowed
                 and series["name"] not in head_names
             ):
@@ -333,6 +334,8 @@ def _compare_series(
                 series["headPartial"] = regression["partial"]
             if regression["stoppedEarly"] and "stoppedBy" in result["head"]:
                 series["headStoppedBy"] = result["head"]["stoppedBy"]
+            if "baseStoppedBy" in regression:
+                series["baseStoppedBy"] = regression["baseStoppedBy"]
         for name in ("passK", "pairwise", "checksOnlyBase", "checksOnlyHead"):
             if name in result:
                 series[name] = result[name]
@@ -393,6 +396,8 @@ def _unpaired_series(
         series["cost"] = cost
     if head_latest is not None and "stoppedBy" in head_latest.run:
         series["headStoppedBy"] = head_latest.run["stoppedBy"]
+    if base_latest is not None and "stoppedBy" in base_latest.run:
+        series["baseStoppedBy"] = base_latest.run["stoppedBy"]
     if head_partial is not None:
         series["headPartial"] = head_partial
     return series
@@ -465,6 +470,23 @@ def _pair_cases(base: HistoryRun, head: HistoryRun) -> _CasePairs:
     )
 
 
+def _short_trial_sample(
+    base: HistoryRun, head: HistoryRun, pairs: Sequence[tuple[CaseRecord, CaseRecord]]
+) -> str | None:
+    missing: list[str] = []
+    for index, (side, run) in enumerate((("base", base), ("head", head))):
+        requested = run["policy"]["trials"]
+        for pair in pairs:
+            record = pair[index]
+            observed = counted_trials(record)
+            if observed < requested:
+                missing.append(
+                    f"{side} case {json_text(record['caseId'])}: "
+                    f"{observed} of {requested} counted trials"
+                )
+    return f"incomplete fixed-trial sample: {'; '.join(missing)}" if missing else None
+
+
 def _compare_eval(
     pairing: _Pairing,
     base: _Latest,
@@ -475,8 +497,11 @@ def _compare_eval(
     k, budget = work
     cases = _pair_cases(base.run, head.run)
     apart = trial_rates_apart(base.run["policy"], head.run["policy"])
+    partial_trials = (
+        _short_trial_sample(base.run, head.run, cases.counted) if apart is None else None
+    )
     flips = _case_flips(cases.pairs, rule)
-    rates = _rate_changes(cases.counted, apart)
+    rates = _rate_changes(cases.counted, apart or partial_trials)
     check_flips = _set_check_flips(base.run, head.run)
     base_metrics = metric_means([base.run])
     head_metrics = metric_means([head.run])
@@ -520,14 +545,16 @@ def _compare_eval(
         result["usage"] = changes(usage_values(base.run), usage_values(head.run))
     if base_metrics or head_metrics:
         result["metrics"] = changes(base_metrics, head_metrics)
-    result["tags"] = _tag_rates(cases.counted, apart, base.run, head.run, cases.input_changed)
+    result["tags"] = _tag_rates(
+        cases.counted, apart or partial_trials, base.run, head.run, cases.input_changed
+    )
     result["flips"] = flips
     result["checkFlips"] = check_flips
     if checks_only_base:
         result["checksOnlyBase"] = checks_only_base
     if checks_only_head:
         result["checksOnlyHead"] = checks_only_head
-    failure = failure_of(result, base.run, head.run, rule)
+    failure = failure_of(result, base.run, head.run, rule, partial_trials)
     errors = error_evidence(head.run)
     # Put category evidence next to coverage, in the same key order as TypeScript.
     result = {

@@ -108,6 +108,8 @@ def failure_categories(
             or failure.get("missingChecks")
             or failure.get("coverage")
             or failure["stoppedEarly"]
+            or "baseStoppedBy" in failure
+            or "partialTrials" in failure
             or failure.get("partial")
         ):
             categories.add("coverage")
@@ -128,6 +130,7 @@ def unpaired_categories(series: NotCompared) -> list[FailureCategory]:
         series["base"] == "incomplete"
         or series["head"] == "incomplete"
         or "headStoppedBy" in series
+        or "baseStoppedBy" in series
         or "headPartial" in series
         or series.get("noComparableCases")
         or (coverage["ratio"] == 0 and not coverage["accepted"])

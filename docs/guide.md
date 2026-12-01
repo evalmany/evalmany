@@ -231,6 +231,7 @@ Use majority for a smoke signal, not as a rate measurement.
 | 90%            | 97%           | 99%           |
 
 At a true 70% pass rate, majority-of-three passes 78% of runs. Compare fixed trial pass rates with intervals; one trial is not a gate for a nondeterministic task.
+A short fixed-trial sample suppresses the paired interval and fails an enabled rate gate for incomplete coverage, not a quality regression.
 
 ## Time limits
 
@@ -610,10 +611,13 @@ To require a case to keep passing, tag it with `it(name, { tags: ['regression'] 
 
 ## Gate a pull request
 
-`npx trialkit init` writes a GitHub workflow with these choices ([what it writes](../packages/cli/README.md#init)). Make the same ones in another CI system:
+`npx trialkit init` writes a GitHub workflow ([what it writes](../packages/cli/README.md#init)). If you edit the project manifest during the prompts, init stops before writing; rerun it with the saved edit.
 
-- **Base.** Replay the base commit's evals from its own recordings in the same job. No API key or stored history is needed. Or name saved base runs from a branch or artifact. Baseline preparation must succeed.
-- **Head.** Run the evals with `continue-on-error` (`|| true` in a shell), then run `compare` even when they failed (`if: ${{ !cancelled() }}` on GitHub).
+Make the same workflow choices in another CI system:
+
+- **Base.** Replay the base commit's evals from its own recordings in the same job. No API key or stored history is needed. Or name saved base runs from a branch or artifact. Baseline preparation must succeed. A recorded baseline stop fails coverage even when every observed verdict compares. A dangling baseline link is unreadable input, not a missing base.
+- **Head.** Save each runner's exit code (for example, `exit_code=0; run_evals || exit_code=$?` in a shell) and native report, then run `compare` even when evals fail. An unexplained exit 1, a reported runner lifecycle error, or a dropped or malformed history record must fail replay preparation.
+- **Replay check.** After `compare` writes `comparison.md`, run `trialkit _check-replay "$runner" "$exit_code" "$report" "$results" "$side" comparison.md` for each replay (`head` or `base`) and fail the gate if the check fails. Use the Python CLI for pytest.
 - **Gate.** Make the `compare --fail-on-regression` step required, not the eval step. Use the [regression rule](../packages/cli/README.md#the-regression-rule) to choose tags and options.
 
 ### Dataset changes

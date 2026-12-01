@@ -498,6 +498,8 @@ def _lost_check_reasons(checks: Sequence[str]) -> list[str]:
 
 
 def _rate_reasons(regression: GateReasons, change: Mapping[str, float] | None) -> list[str]:
+    if "partialTrials" in regression:
+        return [regression["partialTrials"]]
     if not regression["trialPassRate"] or change is None:
         return []
     return [
@@ -508,6 +510,8 @@ def _rate_reasons(regression: GateReasons, change: Mapping[str, float] | None) -
 
 def _stop_reasons(regression: GateReasons, head: RunRef) -> list[str]:
     reasons: list[str] = []
+    if "baseStoppedBy" in regression:
+        reasons.append(f"the base run stopped early ({regression['baseStoppedBy']})")
     if regression["stoppedEarly"]:
         stopped_by = head.get("stoppedBy")
         suffix = f" ({stopped_by})" if stopped_by else ""
@@ -838,6 +842,9 @@ def not_compared_text(series: NotCompared, gate: GateRule | None = None) -> str:
         reason = failure_text(series["comparison"], gate)
         if reason:
             problems.append(reason)
+    base_stopped_by = series.get("baseStoppedBy")
+    if not has_comparison and base_stopped_by is not None:
+        problems.append(f"base run stopped early ({base_stopped_by})")
     stopped_by = series.get("headStoppedBy")
     if not has_comparison and stopped_by is not None:
         problems.append(f"head run stopped early ({stopped_by})")

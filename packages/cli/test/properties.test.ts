@@ -89,6 +89,20 @@ function expectNoRateChange(found: EvalComparison): void {
   }
 }
 
+function shortFixedSample(run: HistoryRun): boolean {
+  return (
+    !(run.policy.earlyStop && run.policy.trials > 1) &&
+    run.cases.some((item) => {
+      const observed = item.passes + item.failures;
+      return (
+        (item.outcome === 'pass' || item.outcome === 'fail') &&
+        observed > 0 &&
+        observed < run.policy.trials
+      );
+    })
+  );
+}
+
 /** Independent runs with identical results differ only in run id. */
 function expectSameResults(found: EvalComparison, runs: readonly HistoryRun[]): void {
   expect(found.head.runId).toBe(`copy-${found.base.runId}`);
@@ -110,14 +124,17 @@ function expectSameResults(found: EvalComparison, runs: readonly HistoryRun[]): 
     .map(({ caseId }) => caseId)
     .sort();
   const checkError = original.checks.some(({ outcome }) => outcome === 'error');
+  const short = shortFixedSample(original);
   expect(found.failure).toEqual(
-    stopped || partial || errored.length > 0 || checkError
+    stopped || partial || short || errored.length > 0 || checkError
       ? {
           cases: [],
           errored,
           checks: [],
           trialPassRate: false,
           stoppedEarly: stopped,
+          ...(original.stoppedBy !== undefined && { baseStoppedBy: original.stoppedBy }),
+          ...(short && { partialTrials: expect.stringContaining('incomplete fixed-trial sample') }),
           ...(partial && { partial }),
         }
       : null,
@@ -153,6 +170,7 @@ function expectUncompared(
     onlyHead: [],
   });
   expect(found.headStoppedBy).toBe(original.stoppedBy);
+  expect(found.baseStoppedBy).toBe(original.stoppedBy);
   expect(found.headPartial).toEqual(partial);
   if (!found.comparison) throw new Error('paired series has no comparison evidence');
   expectSameResults(found.comparison, runs);
@@ -189,6 +207,7 @@ describe('a history and independent runs with the same results', () => {
             (run) =>
               run.stoppedBy !== undefined ||
               run.cases.length < run.dataset.size ||
+              shortFixedSample(run) ||
               run.cases.some(({ outcome }) => outcome === 'error') ||
               run.checks.some(({ outcome }) => outcome === 'error'),
           );

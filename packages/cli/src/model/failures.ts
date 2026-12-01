@@ -96,6 +96,8 @@ export function failureCategories(
       failure.missingChecks?.length ||
       failure.coverage ||
       failure.stoppedEarly ||
+      failure.baseStoppedBy !== undefined ||
+      failure.partialTrials !== undefined ||
       failure.partial
     )
       categories.add('coverage');
@@ -111,6 +113,7 @@ export function unpairedCategories(series: NotCompared): FailureCategory[] {
     series.base === 'incomplete' ||
     series.head === 'incomplete' ||
     series.headStoppedBy !== undefined ||
+    series.baseStoppedBy !== undefined ||
     series.headPartial !== undefined ||
     series.noComparableCases ||
     (series.coverage.ratio !== null && series.coverage.ratio === 0 && !series.coverage.accepted) ||

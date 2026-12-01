@@ -202,6 +202,15 @@
   {
     "runner": "jest",
     "version": "30.5.2",
+    "kind": "after-each-error",
+    "exitCode": 1,
+    "report": "jest-30.5.2-after-each-error.json",
+    "history": "failed.jsonl",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.5.2",
     "kind": "collection-error",
     "exitCode": 1,
     "report": "jest-30.5.2-collection-error.json",
@@ -309,6 +318,42 @@
     "kind": "unhandled-with-recorded-failure",
     "exitCode": 1,
     "report": "vitest-5.0.5-unhandled-with-recorded-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "after-each-error",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-after-each-error.json",
+    "history": "failed.jsonl",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "hook-failed",
+    "exitCode": 1,
+    "report": "node-test-22.23.4-suite-error.tap",
+    "history": "failed.jsonl",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "26.13.0",
+    "kind": "hook-failed",
+    "exitCode": 1,
+    "report": "node-test-26.13.0-suite-error.tap",
+    "history": "failed.jsonl",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "xpass",
+    "exitCode": 0,
+    "report": "node-test-22.23.4-xpass.tap",
+    "history": "xpass.jsonl",
     "accepted": true
   }
 ]

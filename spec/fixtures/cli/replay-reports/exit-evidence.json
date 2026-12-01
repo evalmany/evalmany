@@ -1,0 +1,8 @@
+[
+  { "runner": "vitest", "exitCode": 1, "accepted": false },
+  { "runner": "jest", "exitCode": 1, "accepted": false },
+  { "runner": "node-test", "exitCode": 1, "accepted": false },
+  { "runner": "vitest", "exitCode": 0, "accepted": true },
+  { "runner": "jest", "exitCode": 0, "accepted": true },
+  { "runner": "node-test", "exitCode": 0, "accepted": true }
+]

@@ -189,6 +189,8 @@ class GateReasons(TypedDict):
     checks: list[str]
     trialPassRate: bool
     stoppedEarly: bool
+    baseStoppedBy: NotRequired[str]
+    partialTrials: NotRequired[str]
     removed: NotRequired[list[str]]
     coverage: NotRequired[dict[str, float]]
     partial: NotRequired[dict[str, int]]
@@ -243,6 +245,7 @@ class NotCompared(TypedDict):
     checksOnlyBase: NotRequired[list[str]]
     checksOnlyHead: NotRequired[list[str]]
     headStoppedBy: NotRequired[str]
+    baseStoppedBy: NotRequired[str]
     headPartial: NotRequired[dict[str, int]]
     cost: NotRequired[dict[str, Any]]
 

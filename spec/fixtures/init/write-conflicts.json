@@ -1,0 +1,27 @@
+[
+  {
+    "name": "intervening create",
+    "action": "create",
+    "before": null,
+    "current": "created by user"
+  },
+  {
+    "name": "intervening edit",
+    "action": "update",
+    "before": "original",
+    "current": "edited by user"
+  },
+  { "name": "intervening deletion", "action": "update", "before": "original", "current": null },
+  {
+    "name": "changed unchanged file",
+    "action": "unchanged",
+    "before": "original",
+    "current": "edited by user"
+  },
+  {
+    "name": "changed removal",
+    "action": "remove",
+    "before": "original",
+    "current": "edited by user"
+  }
+]

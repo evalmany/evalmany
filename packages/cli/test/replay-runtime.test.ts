@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +15,10 @@ import { afterEach, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { main } from '../src/cli.js';
 import { project } from '../src/commands/init/detect.js';
+import { evalTemplate } from '../src/commands/init/eval-template.js';
 import type { Runner } from '../src/commands/init/options.js';
 import { workflow } from '../src/commands/init/workflow.js';
+import { readHistory } from '../src/index.js';
 
 const root = new URL('../../../spec/fixtures/', import.meta.url);
 const rows = JSON.parse(readFileSync(new URL('init/base-replay-runners.json', root), 'utf8')) as {
@@ -157,3 +167,145 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
     expect(readFileSync(output, 'utf8')).toContain('Runner failure');
   }
 });
+
+it.each([false, true])(
+  'checks the actual generated npm replay with posteval failure=%s',
+  async (posteval) => {
+    const dir = mkdtempSync(join(tmpdir(), 'trialkit-posteval-'));
+    folders.push(dir);
+    mkdirSync(join(dir, 'evals'));
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        type: 'module',
+        scripts: {
+          eval: 'node --test evals/probe.mjs',
+          ...(posteval ? { posteval: 'node -e "process.exitCode=1"' } : {}),
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, 'evals/probe.mjs'),
+      evalTemplate({
+        runner: 'node-test',
+        model: 'fake',
+        replay: true,
+        syntax: 'mjs',
+        moduleType: 'module',
+      }).replace(
+        '@trialkit/node-test',
+        new URL('../../node-test/dist/esm/index.js', import.meta.url).href,
+      ),
+    );
+    const model = parse(
+      workflow(
+        project(dir),
+        'npm',
+        join(dir, '.github/workflows/trialkit.yml'),
+        '0'.repeat(40),
+        'node-test',
+      ),
+    );
+    const step = model.jobs.compare.steps.find(
+      (item: { name?: string }) => item.name === 'Replay the head evals',
+    );
+    const replay = spawnSync('bash', ['--noprofile', '--norc', '-c', step.run], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 20000,
+      env: {
+        ...process.env,
+        RUNNER_TEMP: dir.replaceAll('\\', '/'),
+        GITHUB_OUTPUT: join(dir, 'outputs.txt').replaceAll('\\', '/'),
+      },
+    });
+    expect(replay.status, replay.stdout + replay.stderr).toBe(posteval ? 1 : 0);
+    const report = join(dir, 'head-replay.tap');
+    expect(readFileSync(report, 'utf8')).toContain('# fail 0');
+    expect(
+      await main(
+        [
+          '_check-replay',
+          'node-test',
+          String(replay.status),
+          report,
+          join(dir, 'eval-results'),
+          'head',
+          join(dir, 'comparison.md'),
+        ],
+        { stdout: () => {}, stderr: () => {} },
+      ),
+    ).toBe(posteval ? 1 : 0);
+  },
+);
+
+const jsonReplays = (['jest', 'vitest'] as const).flatMap((runner) =>
+  [false, true].map((hookError) => ({ runner, hookError })),
+);
+it.each(jsonReplays)(
+  'checks real $runner replay with afterEach error=$hookError',
+  async ({ runner, hookError }) => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `trialkit-${runner}-replay-`)));
+    folders.push(dir);
+    const jest = runner === 'jest';
+    const adapter = jest
+      ? `const { describeEval } = require(${JSON.stringify(fileURLToPath(new URL('../../jest/dist/cjs/index.js', import.meta.url)))});`
+      : `import { describeEval } from ${JSON.stringify(new URL('../../vitest/dist/esm/index.js', import.meta.url).href)};`;
+    writeFileSync(
+      join(dir, jest ? 'probe.test.cjs' : 'probe.test.mjs'),
+      `${adapter}
+describeEval('probe', { task: (input) => input }, (it) => {
+  it('A', async ({ run }) => { expect(await run('input')).toBe('expected'); });
+});
+${hookError ? "afterEach(() => { throw new Error('cleanup failed'); });" : ''}
+`,
+    );
+    const report = join(dir, 'replay.json');
+    const args = jest
+      ? [
+          fileURLToPath(new URL('../../jest/node_modules/jest/bin/jest.js', import.meta.url)),
+          '--runInBand',
+          '--no-cache',
+          '--config',
+          '{}',
+          '--json',
+          '--outputFile',
+          report,
+        ]
+      : [
+          fileURLToPath(new URL('../../../node_modules/vitest/vitest.mjs', import.meta.url)),
+          'run',
+          '--globals',
+          '--maxWorkers=1',
+          '--reporter=json',
+          `--outputFile=${report}`,
+        ];
+    const result = spawnSync(process.execPath, args, {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(result.status, result.stdout + result.stderr).toBe(1);
+    const receipt = JSON.parse(readFileSync(report, 'utf8'));
+    expect(receipt.numTotalTests).toBe(1);
+    expect(receipt.numFailedTests).toBe(1);
+    if (jest) expect(receipt.numRuntimeErrorTestSuites).toBe(0);
+    expect(receipt.testResults[0].assertionResults[0].failureMessages).toHaveLength(
+      hookError ? 2 : 1,
+    );
+    const results = join(dir, 'eval-results');
+    const history = await readHistory([results]);
+    expect(history.warnings).toEqual([]);
+    expect(history.runs).toHaveLength(1);
+    expect(history.runs[0]).toMatchObject({ completed: true, cases: [{ outcome: 'fail' }] });
+    const output = join(dir, 'comparison.md');
+    writeFileSync(output, 'Comparison first.\n');
+    expect(
+      await main(['_check-replay', runner, '1', report, results, 'base', output], {
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).toBe(hookError ? 1 : 0);
+    expect(readFileSync(output, 'utf8').includes('Runner failure')).toBe(hookError);
+  },
+);

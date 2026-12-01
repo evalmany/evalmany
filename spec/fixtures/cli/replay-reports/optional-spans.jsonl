@@ -1,0 +1,6 @@
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:00Z","type":"RunStarted","evalName":"probe","dataset":{"id":"cases","hash":"h","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:01Z","type":"CaseStarted","caseId":"A","tags":[]}
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:02Z","type":"TrialStarted","caseId":"A","trial":1}
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:03Z","type":"TrialCompleted","caseId":"A","trial":1,"outcome":"fail","scores":[],"durationMs":0,"spans":[{"name":"tool","spanId":"child","parentSpanId":"absent","startMs":0,"endMs":1}]}
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:04Z","type":"CaseCompleted","caseId":"A","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"recorded","time":"2026-11-02T10:00:05Z","type":"RunCompleted","summary":{"ok":false}}

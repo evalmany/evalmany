@@ -538,6 +538,71 @@ describe('detection', () => {
 });
 
 describe('preserving edits', () => {
+  it.each([false, true])(
+    'preserves a manifest edited during a prompt (force=%s)',
+    async (force) => {
+      const root = scratch();
+      put(root, 'package.json', '{}\n');
+      const edited = '{"description":"saved during prompt"}\n';
+      const result = await run(root, force ? ['--force'] : [], {
+        prompt: async (question, _choices, fallback) => {
+          if (question === 'Install dependencies') put(root, 'package.json', edited);
+          return fallback;
+        },
+      });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('package.json changed since planning; rerun trialkit init');
+      expect(files(root)).toEqual({ 'package.json': edited });
+    },
+  );
+
+  it('rejects every shared write conflict before any removal or replacement', async () => {
+    const rows: {
+      name: string;
+      action: 'create' | 'update' | 'unchanged' | 'remove';
+      before: string | null;
+      current: string | null;
+    }[] = JSON.parse(
+      readFileSync(
+        new URL('../../../spec/fixtures/init/write-conflicts.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    for (const row of rows) {
+      const root = scratch();
+      put(root, 'obsolete', 'old');
+      if (row.current !== null) put(root, 'target', row.current);
+      const before = files(root);
+      await expect(
+        writePlan([
+          {
+            path: join(root, 'obsolete'),
+            display: 'obsolete',
+            action: 'remove',
+            before: 'old',
+            after: '',
+          },
+          {
+            path: join(root, 'output'),
+            display: 'output',
+            action: 'create',
+            before: undefined,
+            after: 'new',
+          },
+          {
+            path: join(root, 'target'),
+            display: 'target',
+            action: row.action,
+            before: row.before ?? undefined,
+            after: row.before ?? 'new',
+          },
+        ]),
+        row.name,
+      ).rejects.toThrow('target changed since planning; rerun trialkit init');
+      expect(files(root), row.name).toEqual(before);
+    }
+  });
+
   it('preserves tabs, CRLF, unrelated values and the absence of a final newline', () => {
     const text = '{\r\n\t"name": "x",\r\n\t"scripts": {\r\n\t\t"test": "run"\r\n\t}\r\n}';
     const result = packageScripts(
@@ -600,7 +665,7 @@ describe('preserving edits', () => {
     expect(updateGitignore('node_modules/')).toBe('node_modules/\neval-results/');
   });
 
-  it('names completed files and removes staged files when a rename fails', async () => {
+  it('refuses an unreadable target and removes staged files before any writes', async () => {
     const root = scratch();
     const first = join(root, 'first');
     const blocked = join(root, 'blocked');
@@ -610,12 +675,12 @@ describe('preserving edits', () => {
         { path: first, display: 'first', action: 'create', before: undefined, after: 'first' },
         { path: blocked, display: 'blocked', action: 'create', before: undefined, after: 'second' },
       ]),
-    ).rejects.toThrow('init write failed for blocked; already written: first');
-    expect(readFileSync(first, 'utf8')).toBe('first');
+    ).rejects.toThrow('init write failed for blocked; nothing written');
+    expect(existsSync(first)).toBe(false);
     expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
   });
 
-  it('reports an already removed workflow if a later rename fails', async () => {
+  it('checks every target before removing a workflow', async () => {
     const root = scratch();
     const workflow = join(root, 'workflow.yml');
     const blocked = join(root, 'blocked');
@@ -626,8 +691,8 @@ describe('preserving edits', () => {
         { path: workflow, display: 'workflow.yml', action: 'remove', before: 'old', after: '' },
         { path: blocked, display: 'blocked', action: 'create', before: undefined, after: 'new' },
       ]),
-    ).rejects.toThrow('already removed: workflow.yml');
-    expect(existsSync(workflow)).toBe(false);
+    ).rejects.toThrow('init write failed for blocked; nothing written');
+    expect(readFileSync(workflow, 'utf8')).toBe('old');
     expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
   });
 
@@ -641,7 +706,7 @@ describe('preserving edits', () => {
         { path: workflow, display: 'workflow.yml', action: 'remove', before: 'planned', after: '' },
         { path: output, display: 'output', action: 'create', before: undefined, after: 'new' },
       ]),
-    ).rejects.toThrow('workflow workflow.yml changed since planning');
+    ).rejects.toThrow('workflow.yml changed since planning; rerun trialkit init');
     expect(readFileSync(workflow, 'utf8')).toBe('edited after planning');
     expect(existsSync(output)).toBe(false);
     expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);

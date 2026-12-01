@@ -172,7 +172,11 @@ def partial_run(run: Mapping[str, Any]) -> dict[str, int] | None:
 
 
 def failure_of(
-    evaluation: Mapping[str, Any], base: HistoryRun, head: HistoryRun, rule: GateRule
+    evaluation: Mapping[str, Any],
+    base: HistoryRun,
+    head: HistoryRun,
+    rule: GateRule,
+    partial_trials: str | None = None,
 ) -> GateReasons | None:
     """Detailed reasons for a failed series; errors are not quality regressions."""
     flips: Sequence[CaseFlip] = evaluation["flips"]
@@ -189,6 +193,7 @@ def failure_of(
         key=names_order,
     )
     rate_fell = rule["rate"] and trial_rate_fell(evaluation["rates"])
+    incomplete_rate = partial_trials if rule["rate"] else None
     coverage = evaluation["coverage"]
     ratio = coverage["ratio"]
     low_coverage = (
@@ -197,6 +202,7 @@ def failure_of(
         else None
     )
     stopped_early = "stoppedBy" in head
+    base_stopped_by = base.get("stoppedBy")
     partial = partial_run(head)
     max_cost = rule.get("maxCost")
     cost = (
@@ -213,7 +219,9 @@ def failure_of(
         or any(check["outcome"] == "error" for check in head["checks"])
         or rate_fell
         or stopped_early
+        or base_stopped_by is not None
         or partial
+        or incomplete_rate is not None
         or cost
         or low_coverage
     )
@@ -226,6 +234,8 @@ def failure_of(
         "trialPassRate": rate_fell,
         "stoppedEarly": stopped_early,
     }
+    if base_stopped_by is not None:
+        result["baseStoppedBy"] = base_stopped_by
     if missing_checks:
         result["missingChecks"] = missing_checks
     if low_coverage is not None:
@@ -234,6 +244,8 @@ def failure_of(
         result["removed"] = list(removed)
     if partial is not None:
         result["partial"] = partial
+    if incomplete_rate is not None:
+        result["partialTrials"] = incomplete_rate
     if cost is not None:
         result["cost"] = cost
     return result  # type: ignore[return-value]

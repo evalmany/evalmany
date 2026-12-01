@@ -200,16 +200,24 @@ export function partialRun({ cases, dataset }: HistoryRun): GateReasons['partial
   return cases.length < dataset.size ? { ran: cases.length, size: dataset.size } : undefined;
 }
 
+function coverageFailure(coverage: Coverage | undefined, minimum: number): GateReasons['coverage'] {
+  if (!coverage || coverage.ratio === null || coverage.accepted || coverage.ratio >= minimum)
+    return undefined;
+  return { ratio: coverage.ratio, minimum };
+}
+
 /** Detailed reasons for a failed series; errors never become quality regressions. */
 export function failureOf(
   flips: readonly CaseFlip[],
   checkFlips: readonly CheckFlip[],
   rates: PassRateChanges,
+  base: HistoryRun,
   head: HistoryRun,
   { rate, maxCost, minCoverage }: GateRule,
   removed: string[] = [],
   missingChecks: string[] = [],
   coverage?: Coverage,
+  partialTrials?: string,
 ): GateReasons | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
   const errored = head.cases
@@ -221,14 +229,10 @@ export function failureOf(
     .map(({ name }) => name)
     .sort(compareNames);
   const trialPassRate = rate && trialRateFell(rates);
-  const lowCoverage =
-    coverage?.ratio !== null &&
-    coverage?.ratio !== undefined &&
-    coverage.ratio < minCoverage &&
-    !coverage.accepted
-      ? { ratio: coverage.ratio, minimum: minCoverage }
-      : undefined;
+  const incompleteRate = rate ? partialTrials : undefined;
+  const lowCoverage = coverageFailure(coverage, minCoverage);
   const stoppedEarly = head.stoppedBy !== undefined;
+  const baseStoppedBy = base.stoppedBy;
   const partial = partialRun(head);
   const cost =
     maxCost !== undefined && failsCostLimit(head.cost, maxCost)
@@ -243,7 +247,9 @@ export function failureOf(
     head.checks.some(({ outcome }) => outcome === 'error') ||
     trialPassRate ||
     stoppedEarly ||
+    baseStoppedBy !== undefined ||
     partial !== undefined ||
+    incompleteRate !== undefined ||
     lowCoverage !== undefined ||
     cost !== undefined;
   return regressed
@@ -253,10 +259,12 @@ export function failureOf(
         checks,
         trialPassRate,
         stoppedEarly,
+        ...(baseStoppedBy !== undefined && { baseStoppedBy }),
         ...(missingChecks.length > 0 && { missingChecks }),
         ...(lowCoverage && { coverage: lowCoverage }),
         ...(removed.length > 0 && { removed }),
         ...(partial !== undefined && { partial }),
+        ...(incompleteRate !== undefined && { partialTrials: incompleteRate }),
         ...(cost !== undefined && { cost }),
       }
     : null;

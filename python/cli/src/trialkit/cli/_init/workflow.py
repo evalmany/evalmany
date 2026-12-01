@@ -185,10 +185,14 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
     workflow_file = _slash(os.path.relpath(path, p.root))
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
     install = _install(pm, p)
-    evals = (
-        "status=0\n          uv run pytest evals || status=$?\n"
-        '          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"'
-    )
+
+    def evals(side: str) -> str:
+        return (
+            "status=0\n          uv run pytest evals "
+            f'--junitxml="$RUNNER_TEMP/{side}-replay.xml" || status=$?\n'
+            '          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"'
+        )
+
     compare = (
         f'uvx {BRAND}@{VERSION} compare "$BASE_RESULTS" eval-results --fail-on-regression'
         ' "${dataset_change[@]}"'
@@ -231,7 +235,7 @@ jobs:
         continue-on-error: true
         working-directory: {_quote(directory)}
         run: |
-          {evals}
+          {evals("head")}
       - uses: {_CHECKOUT}
         with:
           ref: {_expression("github.event.pull_request.base.sha")}
@@ -256,7 +260,7 @@ jobs:
         continue-on-error: true
         working-directory: {_quote(base_dir)}
         run: |
-          {evals}
+          {evals("base")}
       - name: Compare with the base
         if: {_expression("!cancelled()")}
         working-directory: {_quote(directory)}
@@ -286,9 +290,10 @@ jobs:
           else
             {compare} {output}
           fi
-          {check} "$HEAD_EXIT" - eval-results head "$out" || status=1
+          {check} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.xml" eval-results head "$out" || status=1
           if [ "$FIRST" != true ]; then
-            {check} "$BASE_EXIT" - "$BASE_RESULTS" base "$out" || status=1
+            {check} "$BASE_EXIT" "$RUNNER_TEMP/base-replay.xml" \\
+              "$BASE_RESULTS" base "$out" || status=1
           fi
           if [ -f "$out" ]; then {write_summary}; fi
           exit "$status"

@@ -273,6 +273,7 @@ function removalAllowed(
   return (
     series.base === 'completed' &&
     series.head === 'none' &&
+    series.baseStoppedBy === undefined &&
     allowed.has(series.name) &&
     !headNames.has(series.name)
   );
@@ -383,10 +384,7 @@ function compareSeries(
       comparison: result,
       ...(result.failure?.cost && { cost: result.failure.cost }),
       ...(result.failure?.partial && { headPartial: result.failure.partial }),
-      ...(result.failure?.stoppedEarly &&
-        result.head.stoppedBy && {
-          headStoppedBy: result.head.stoppedBy,
-        }),
+      ...runStops(baseLatest, headLatest),
       ...(result.passK && { passK: result.passK }),
       ...(result.pairwise && { pairwise: result.pairwise }),
       ...(result.checksOnlyBase && { checksOnlyBase: result.checksOnlyBase }),
@@ -395,6 +393,13 @@ function compareSeries(
   }
   return result;
 }
+function runStops(base: Latest | undefined, head: Latest | undefined) {
+  return {
+    ...(head?.run.stoppedBy !== undefined && { headStoppedBy: head.run.stoppedBy }),
+    ...(base?.run.stoppedBy !== undefined && { baseStoppedBy: base.run.stoppedBy }),
+  };
+}
+
 /** A series that lacks a completed run on one side: nothing is compared, but the head cost and stop still count. */
 function unpairedSeries(
   { name, key, base, head }: Pairing,
@@ -439,7 +444,7 @@ function unpairedSeries(
       ),
     }),
     ...(cost && { cost }),
-    ...(headLatest?.run.stoppedBy !== undefined && { headStoppedBy: headLatest.run.stoppedBy }),
+    ...runStops(baseLatest, headLatest),
     ...(headPartial && { headPartial }),
   };
 }
@@ -527,6 +532,26 @@ function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
   };
 }
 
+function shortTrialSample(
+  base: HistoryRun,
+  head: HistoryRun,
+  pairs: readonly Pair[],
+): string | undefined {
+  const missing: string[] = [];
+  for (const side of ['base', 'head'] as const) {
+    const requested = (side === 'base' ? base : head).policy.trials;
+    for (const pair of pairs) {
+      const record = pair[side];
+      const observed = countedTrials(record);
+      if (observed < requested)
+        missing.push(
+          `${side} case ${JSON.stringify(record.caseId)}: ${observed} of ${requested} counted trials`,
+        );
+    }
+  }
+  return missing.length > 0 ? `incomplete fixed-trial sample: ${missing.join('; ')}` : undefined;
+}
+
 function compareEval(
   name: string,
   key: string[],
@@ -538,8 +563,10 @@ function compareEval(
   budget: PassKBudget,
 ): EvalComparison {
   const apart = trialRatesApart(base.run.policy, head.run.policy);
+  const partialTrials =
+    apart === undefined ? shortTrialSample(base.run, head.run, counted) : undefined;
   const flips = caseFlips(pairs, gate);
-  const rates = rateChanges(counted, apart);
+  const rates = rateChanges(counted, apart ?? partialTrials);
   const coverage = caseCoverage(base.run, head.run, gate);
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
@@ -557,11 +584,13 @@ function compareEval(
     flips,
     checkFlips,
     rates,
+    base.run,
     head.run,
     gate,
     removedCases(base.run, head.run, gate),
     lostChecks(base.run, head.run),
     coverage,
+    partialTrials,
   );
   return {
     name,
@@ -590,7 +619,7 @@ function compareEval(
     ...((Object.keys(baseMetrics).length > 0 || Object.keys(headMetrics).length > 0) && {
       metrics: changes(baseMetrics, headMetrics),
     }),
-    tags: tagRates(counted, apart, base.run, head.run, inputChanged),
+    tags: tagRates(counted, apart ?? partialTrials, base.run, head.run, inputChanged),
     flips,
     checkFlips,
     ...(checksOnlyBase.length > 0 && { checksOnlyBase }),

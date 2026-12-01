@@ -997,13 +997,15 @@ describe('a head run that stopped early', () => {
     expect(stopped.failed).toBe(true);
   });
 
-  it('is no regression when only the base run stopped early; the output says so', () => {
+  it('fails coverage, not quality, when only the base run stopped early', () => {
     const swapped = compareRuns(budgetedHead.runs, budgetedBase.runs);
     const [result] = swapped.evals;
     expect(result?.base.stoppedBy).toBe('tokenBudget');
     expect(result?.flips.map(({ kind }) => kind)).toEqual(Array(5).fill('change'));
-    expect(result?.failure).toBeNull();
-    expect(swapped.failed).toBe(false);
+    expect(result?.failure?.baseStoppedBy).toBe('tokenBudget');
+    expect(result?.failure?.trialPassRate).toBe(false);
+    expect(swapped.failureCategories).toEqual(['coverage']);
+    expect(swapped.failed).toBe(true);
     expect(renderComparison(swapped)).toContain(
       `Base: run ${budgeted.ids.head}, started 2026-10-03 10:00 UTC, stopped early (tokenBudget)`,
     );

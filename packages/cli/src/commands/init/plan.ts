@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { errorMessage } from '@trialkit/core/util';
 import { BRAND } from './branding.js';
@@ -216,13 +216,25 @@ interface WriteProgress {
   removed: string[];
 }
 
+async function validateFiles(files: readonly FilePlan[], progress: WriteProgress) {
+  for (const file of files) {
+    progress.current = file.display;
+    let present = true;
+    try {
+      await lstat(file.path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      present = false;
+    }
+    const current = present ? await readFile(file.path, 'utf8') : undefined;
+    if (current !== file.before)
+      throw new Error(`${file.display} changed since planning; rerun trialkit init`);
+  }
+}
+
 async function commitFiles(staged: StagedFile[], removals: FilePlan[], progress: WriteProgress) {
   for (const file of removals) {
     progress.current = file.display;
-    if ((await readFile(file.path, 'utf8')) !== file.before)
-      throw new Error(
-        `${file.display.includes('example.eval.test.') ? 'generated file' : 'workflow'} ${file.display} changed since planning; remove it manually`,
-      );
     await unlink(file.path);
     progress.removed.push(file.display);
   }
@@ -261,6 +273,7 @@ export async function writePlan(files: readonly FilePlan[]): Promise<void> {
   const progress: WriteProgress = { current: '', written: [], removed: [] };
   try {
     await stageFiles(files, staged, removals, progress);
+    await validateFiles(files, progress);
     await commitFiles(staged, removals, progress);
   } catch (cause) {
     const left = await cleanupStaged(staged, progress.written);

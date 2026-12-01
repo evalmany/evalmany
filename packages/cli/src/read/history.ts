@@ -73,13 +73,23 @@ interface RunBuilder {
  * skips invalid lines and files with a warning. A run that is in two files (a copy) is read from
  * the first file only. A path that does not exist throws.
  */
-export async function readHistory(paths: readonly string[]): Promise<History> {
+export function readHistory(paths: readonly string[]): Promise<History> {
+  return loadHistory(paths, false);
+}
+
+export function readReplayHistory(path: string): Promise<History> {
+  return loadHistory([path], true);
+}
+
+async function loadHistory(paths: readonly string[], replay: boolean): Promise<History> {
   const warnings: string[] = [];
   const runs: HistoryRun[] = [];
   const files: NonNullable<History['files']> = [];
   for await (const { file, runs: read, problems, status } of readRuns(paths, {
     check: invalidFields,
   })) {
+    if (replay && problems.length > 0)
+      throw new Error('eval recording contains unreadable files or invalid records');
     files.push({ file, ...(status !== undefined && { status }) });
     warnings.push(...fileWarnings(file, problems));
     for (const run of read) {
@@ -88,7 +98,7 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
           (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
         ),
       );
-      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file, warnings)));
+      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file, warnings, replay)));
     }
   }
   return { runs, warnings, files };
@@ -287,7 +297,12 @@ function fileWarnings(file: string, problems: readonly ReadProblem[]): string[] 
   return warnings;
 }
 
-function readRun({ events }: ReadRun, file: string, warnings: string[]): HistoryRun {
+function readRun(
+  { events }: ReadRun,
+  file: string,
+  warnings: string[],
+  replay: boolean,
+): HistoryRun {
   const [first, ...rest] = events;
   const builder: RunBuilder = {
     tags: new Map(),
@@ -319,6 +334,7 @@ function readRun({ events }: ReadRun, file: string, warnings: string[]): History
   const cases = new Map(builder.cases.map((item) => [item.caseId, item]));
   const checks = new Map(builder.checks.map((item) => [item.name, item]));
   if (cases.size !== builder.cases.length || checks.size !== builder.checks.length) {
+    if (replay) throw new Error('eval recording contains duplicate case or set-check results');
     warnings.push(
       `${file}: run ${first.runId}: duplicate case id or set check name; last result kept`,
     );

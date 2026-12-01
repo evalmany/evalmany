@@ -26,5 +26,36 @@
     "allowMissing": true,
     "gate": true,
     "exitCode": 0
+  },
+  {
+    "name": "named dangling base link is unreadable",
+    "base": "dangling-file",
+    "allowMissing": true,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unreadable"
+  },
+  {
+    "name": "named dangling link without absence waiver is unreadable",
+    "base": "dangling-file",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unreadable"
+  },
+  {
+    "name": "discovered dangling base link is unreadable",
+    "base": "dangling-directory",
+    "allowMissing": true,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unreadable"
+  },
+  {
+    "name": "absent named file remains allowed",
+    "base": "missing-file",
+    "allowMissing": true,
+    "gate": true,
+    "exitCode": 0
   }
 ]

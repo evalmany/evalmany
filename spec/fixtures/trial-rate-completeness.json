@@ -2,8 +2,31 @@
   "trials": 3,
   "closeProblem": "set check \"absolute\" has an incomplete trial sample: partial: 1 of 3 trials ran. Run every requested trial.",
   "rows": [
-    { "steps": ["pass", "skip"], "errorRetries": 0, "complete": false },
-    { "steps": ["pass", "error"], "errorRetries": 0, "complete": false },
-    { "steps": ["pass", "error", "pass", "pass"], "errorRetries": 1, "complete": true }
-  ]
+    {
+      "steps": ["pass", "skip"],
+      "errorRetries": 0,
+      "complete": false,
+      "observed": 1,
+      "history": "cli/histories/gate/trial-rate-skip.jsonl"
+    },
+    {
+      "steps": ["pass", "error"],
+      "errorRetries": 0,
+      "complete": false,
+      "observed": 1,
+      "history": "cli/histories/gate/trial-rate-error.jsonl"
+    },
+    {
+      "steps": ["pass", "error", "pass", "pass"],
+      "errorRetries": 1,
+      "complete": true,
+      "observed": 3,
+      "history": "cli/histories/gate/trial-rate-retry.jsonl"
+    }
+  ],
+  "comparison": {
+    "cases": 6,
+    "referenceSteps": ["pass", "fail", "fail"],
+    "referenceHistory": "cli/histories/gate/trial-rate-reference.jsonl"
+  }
 }

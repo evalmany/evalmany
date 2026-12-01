@@ -391,6 +391,10 @@ export interface GateReasons {
   trialPassRate: boolean;
   /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
   stoppedEarly: boolean;
+  /** The selected baseline stopped before completing its requested work. */
+  baseStoppedBy?: StoppedBy;
+  /** Missing counted observations needed by the enabled fixed-trial rate gate. */
+  partialTrials?: string;
   cost?: { limit: number; actual: number | null };
   coverage?: { ratio: number; minimum: number };
 }
@@ -518,6 +522,7 @@ export interface NotCompared {
   checksOnlyHead?: string[];
   /** Why a completed head stopped early, including a series with no base. */
   headStoppedBy?: StoppedBy;
+  baseStoppedBy?: StoppedBy;
   /** Fewer completed case results than dataset size in a head with no completed base. */
   headPartial?: { ran: number; size: number };
   /** A failed head cost limit, including an unknown cost when no head run completed. */

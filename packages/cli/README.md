@@ -2,6 +2,7 @@
 
 `trialkit report` turns recorded eval JSON Lines into HTML, Markdown, or JSON. `trialkit compare` compares a base history with a head history and can gate regressions. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
 With `--fail-on-regression`, an unreadable or nonempty unusable input file fails preparation. `--allow-missing-base` does not waive it. Informational reports remain tolerant.
+A named dangling baseline link is unreadable, not missing; the waiver applies only to an absent directory entry.
 `--out` cannot replace a source file, including a discovered file or a filesystem alias. Choose a separate report path; `eval-results/report.html` is valid.
 Nested projects use workflow identities derived from the full repo-relative path, so matching basenames do not collide. A workflow must record this project's owner before init replaces or removes it. Ambiguous legacy workflows stay for manual review.
 Config selectors remove whole `config` from pairing in both the CLI and `compareRuns`; `config.<field>` remains, and no selector preserves whole-config pairing.
@@ -54,7 +55,9 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--yes`                   | Off                     | Do not ask questions.                                                           |
 
 The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job.
-The workflow checks replay status and native runner reports separately from installation, and refuses interrupted or unrecorded evals while allowing ordinary recorded failures. A runner-failure notice follows the comparison in the comment and artifact. Vitest JSON omits unrelated unhandled errors; the workflow accepts such an error when every test finished and recorded.
+The workflow reconciles native runner failures with recorded eval outcomes; exit 1 without a recorded quality failure (`fail`) blocks preparation and leaves the comparison as diagnostic evidence. A runner-failure notice follows it in the comment and artifact. Vitest JSON cannot expose an additional unhandled error beside an otherwise eligible recorded failure.
+Jest and Vitest replays also fail preparation when a failed test carries a second native failure, such as a teardown hook error. A node:test `hookFailed` diagnostic fails preparation even beside a recorded quality failure. A recorded `xpass` is a native pass with a warning, not a native failure.
+Exit 0 without a recorded eval case blocks preparation. Unreadable history files, invalid records and duplicate results also block preparation; invalid optional trace spans do not.
 The installed head CLI detects the base checkout's runner at replay time and checks its matching report, so a runner change does not reuse the head's reporter flags. Missing or ambiguous runner detection fails preparation and names the project and cause.
 
 The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile applies to the project. A lockfile in the project folder applies. For pnpm, Yarn and Bun, a workspace lockfile also applies when that workspace lists the project in `pnpm-workspace.yaml` `packages` or root `package.json` `workspaces`. Otherwise the head uses a plain install. The base always uses a plain install.
@@ -67,6 +70,7 @@ If a workflow exists at the generated path when CI is disabled or a real model n
 
 Init refuses duplicate keys anywhere in `package.json`, including nested objects, and writes
 nothing. Remove the duplicate; `--force` does not replace an ambiguous manifest.
+Init rechecks every destination before committing files; an intervening edit or create stops all writes and asks you to rerun, even with `--force`.
 
 Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
 
@@ -229,6 +233,7 @@ The summary counts failed series and names the categories. Only quality failures
 1. **Quality regression:** a case covered by `--gate-flips` changes from `pass` to `fail`; a tag on either side covers it. A set check changes from `pass` to `fail`. Unless `--no-gate-rate` is set, the paired case-mean 95% interval is wholly below 0.
 2. **Errors:** any head case or set check ends in `error`, including added cases, changed inputs and errors already present in base. Recorded `errorClass` splits infrastructure errors from misuse. Old histories without it are unclassified; the CLI never guesses from a name or message.
 3. **Coverage:** a covered base verdict has no head result or becomes `skip`, `xfail` or `xpass`; a base check verdict is absent or skipped; the head stops early, is partial or incomplete; a series has base runs but no completed base; a base with verdicts has no head or comparable case; or fewer than 80% of baseline verdict cases compare. Set `--min-coverage` to another finite fraction in `(0, 1]`; each series must meet it.
+   A selected baseline with `stoppedBy` also fails coverage, even with 100% observed verdict coverage; its cause appears as `baseStoppedBy`, and dataset-change or missing-base options do not waive it.
 4. **Cost:** with `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
 
 Each errored case or check shows its recorded class and the first line of its message, clipped to
@@ -279,6 +284,7 @@ case-verdict rates, without a change interval or rate gate. Tag rows use only ca
 both sides. Each series is tested separately, without multiplicity correction. More series
 increase the chance of at least one false alarm. If either run stops cases early with multiple
 trials, the paired interval is unavailable; the other gate rules still apply.
+A short fixed-trial sample also suppresses the interval and names each short side, case and observed/requested count; an enabled rate gate fails for coverage, not a rate regression, while `--no-gate-rate` leaves the verdicts and descriptive counts.
 
 A seeded, deterministic simulation in both languages uses 2,000 comparisons of 50 cases × 3
 trials. Each side draws a case-specific pass probability, 0.05 or 0.95; trials share that probability.

@@ -1,0 +1,22 @@
+{
+  "numTotalTests": 1,
+  "numFailedTests": 1,
+  "numPendingTestSuites": 0,
+  "numRuntimeErrorTestSuites": 0,
+  "wasInterrupted": false,
+  "testResults": [
+    {
+      "status": "failed",
+      "assertionResults": [
+        {
+          "status": "failed",
+          "title": "A",
+          "failureMessages": [
+            "Error: 0/1 trials passed, needs 1; expect(received).toBe(expected) // Object.is equality",
+            "Error: cleanup failed"
+          ]
+        }
+      ]
+    }
+  ]
+}

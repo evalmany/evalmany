@@ -88,10 +88,20 @@ def read_history(paths: Sequence[str]) -> History:
     """Reads the runs from JSON Lines files: each path that is a file, and the `.jsonl` files under
     each directory, recursively. It skips invalid lines and files with a warning. A run that is in
     two files (a copy) is read from the first file only. A path that does not exist raises."""
+    return _load_history(paths, replay=False)
+
+
+def read_replay_history(path: str) -> History:
+    return _load_history([path], replay=True)
+
+
+def _load_history(paths: Sequence[str], *, replay: bool) -> History:
     warnings: list[str] = []
     runs: list[HistoryRun] = []
     files: list[HistoryFile] = []
     for found in read_runs(list(paths), check=invalid_fields):
+        if replay and found.problems:
+            raise ValueError("eval recording contains unreadable files or invalid records")
         files.append({"file": found.file, "status": found.status})
         warnings.extend(_file_warnings(found.file, found.problems))
         for run in found.runs:
@@ -100,7 +110,7 @@ def read_history(paths: Sequence[str]) -> History:
                 for warning in _evidence_warnings(run)
             )
             with in_context(f"{found.file}: run {run.run_id}"):
-                runs.append(_read_run(run, found.file, warnings))
+                runs.append(_read_run(run, found.file, warnings, replay=replay))
     return {"runs": runs, "warnings": warnings, "files": files}
 
 
@@ -139,7 +149,7 @@ def _file_warnings(file: str, problems: Sequence[ReadProblem]) -> list[str]:
     return warnings
 
 
-def _read_run(run: ReadRun, file: str, warnings: list[str]) -> HistoryRun:
+def _read_run(run: ReadRun, file: str, warnings: list[str], *, replay: bool) -> HistoryRun:
     first, *rest = run.events
     builder = _Builder()
     for event in rest:
@@ -151,6 +161,8 @@ def _read_run(run: ReadRun, file: str, warnings: list[str]) -> HistoryRun:
     cases = {item["caseId"]: item for item in builder.cases}
     checks = {item["name"]: item for item in builder.checks}
     if len(cases) != len(builder.cases) or len(checks) != len(builder.checks):
+        if replay:
+            raise ValueError("eval recording contains duplicate case or set-check results")
         warnings.append(
             f"{file}: run {run.run_id}: duplicate case id or set check name; last result kept"
         )

@@ -7,6 +7,7 @@ The rules that both CLIs share have their rows in `spec/fixtures/init/` (`test_i
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -781,7 +782,10 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert by_name["Replay the head evals"]["continue-on-error"] is True
     assert by_name["Replay the base evals"]["continue-on-error"] is True
     assert by_name["Compare with the base"].get("continue-on-error") is None
-    assert "uv run pytest evals || status=$?" in by_name["Replay the head evals"]["run"]
+    assert (
+        'uv run pytest evals --junitxml="$RUNNER_TEMP/head-replay.xml" || status=$?'
+        in by_name["Replay the head evals"]["run"]
+    )
     assert by_name["Install the head"]["run"] == "uv sync"
 
 
@@ -1016,7 +1020,44 @@ def test_the_workflow_of_a_nested_project_works_from_the_project_folder(tmp_path
     )
 
 
-def test_a_failed_rename_names_the_files_that_were_written_and_removes_the_temporary_ones(
+@pytest.mark.parametrize("force", [False, True])
+def test_preserves_a_manifest_edited_during_a_prompt(tmp_path: Path, *, force: bool) -> None:
+    put(tmp_path, "pyproject.toml", '[project]\nname = "demo"\n')
+    edited = '[project]\nname = "demo"\ndescription = "saved during prompt"\n'
+
+    def prompt(question: str, _choices: Sequence[str], fallback: str) -> str:
+        if question == "Install dependencies":
+            put(tmp_path, "pyproject.toml", edited)
+        return fallback
+
+    with pytest.raises(
+        OSError, match=r"pyproject\.toml changed since planning; rerun trialkit init"
+    ):
+        run(tmp_path, *(["--force"] if force else []), prompt=prompt)
+    assert files(tmp_path) == {"pyproject.toml": edited}
+
+
+def test_rejects_shared_write_conflicts_before_any_removal_or_replacement(tmp_path: Path) -> None:
+    fixture = Path(__file__).parents[3] / "spec/fixtures/init/write-conflicts.json"
+    for index, row in enumerate(json.loads(fixture.read_text(encoding="utf-8"))):
+        root = tmp_path / str(index)
+        put(root, "obsolete", "old")
+        if row["current"] is not None:
+            put(root, "target", row["current"])
+        before = files(root)
+        plans = [
+            FilePlan(root / "obsolete", "obsolete", "remove", "old", ""),
+            FilePlan(root / "output", "output", "create", None, "new"),
+            FilePlan(
+                root / "target", "target", row["action"], row["before"], row["before"] or "new"
+            ),
+        ]
+        with pytest.raises(OSError, match="target changed since planning; rerun trialkit init"):
+            write_plan(plans)
+        assert files(root) == before, row["name"]
+
+
+def test_an_unreadable_target_removes_staged_files_before_any_writes(
     tmp_path: Path,
 ) -> None:
     blocked = tmp_path / "blocked"
@@ -1026,14 +1067,14 @@ def test_a_failed_rename_names_the_files_that_were_written_and_removes_the_tempo
         FilePlan(blocked, "blocked", "create", None, "second"),
     ]
 
-    with pytest.raises(OSError, match="init write failed for blocked; already written: first"):
+    with pytest.raises(OSError, match="init write failed for blocked; nothing written"):
         write_plan(rows)
 
-    assert read(tmp_path, "first") == "first"
+    assert not (tmp_path / "first").exists()
     assert temporary_files(tmp_path) == []
 
 
-def test_reports_a_workflow_that_was_removed_when_a_later_rename_fails(tmp_path: Path) -> None:
+def test_checks_every_target_before_removing_a_workflow(tmp_path: Path) -> None:
     put(tmp_path, "workflow.yml", "old")
     blocked = tmp_path / "blocked"
     blocked.mkdir()
@@ -1042,10 +1083,10 @@ def test_reports_a_workflow_that_was_removed_when_a_later_rename_fails(tmp_path:
         FilePlan(blocked, "blocked", "create", None, "new"),
     ]
 
-    with pytest.raises(OSError, match=r"already removed: workflow\.yml"):
+    with pytest.raises(OSError, match="init write failed for blocked; nothing written"):
         write_plan(rows)
 
-    assert not (tmp_path / "workflow.yml").exists()
+    assert read(tmp_path, "workflow.yml") == "old"
     assert temporary_files(tmp_path) == []
 
 
@@ -1056,7 +1097,7 @@ def test_does_not_remove_a_workflow_that_changed_after_planning(tmp_path: Path) 
         FilePlan(tmp_path / "output", "output", "create", None, "new"),
     ]
 
-    with pytest.raises(OSError, match=r"workflow workflow\.yml changed since planning"):
+    with pytest.raises(OSError, match=r"workflow\.yml changed since planning; rerun trialkit init"):
         write_plan(rows)
 
     assert read(tmp_path, "workflow.yml") == "edited after planning"

@@ -347,7 +347,6 @@ export function failureText(
   { flips }: GateRule,
 ): string {
   if (!regression) return '';
-  const { change } = rates.paired;
   const { cases, checks, removed = [], partial, missingChecks = [] } = regression;
   const worse = 'changed from pass to fail';
   // A rule that covers some tags names them. `all` covers every case, so it needs no words.
@@ -367,10 +366,9 @@ export function failureText(
       ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
       : []),
     ...lostCheckReasons(missingChecks),
-    ...(regression.trialPassRate && change
-      ? [
-          `the paired case mean changed by ${signedPoints(change.difference)} pp (95% CI ${signedPoints(change.low)} to ${signedPoints(change.high)})`,
-        ]
+    ...rateReasons(regression, rates),
+    ...(regression.baseStoppedBy !== undefined
+      ? [`the base run stopped early (${regression.baseStoppedBy})`]
       : []),
     ...(regression.stoppedEarly
       ? [`the head run stopped early${head.stoppedBy ? ` (${head.stoppedBy})` : ''}`]
@@ -385,6 +383,19 @@ export function failureText(
       : []),
   ];
   return reasons.join('; ');
+}
+
+function rateReasons(
+  failure: NonNullable<EvalComparison['failure']>,
+  rates: EvalComparison['rates'],
+): string[] {
+  if (failure.partialTrials !== undefined) return [failure.partialTrials];
+  const { change } = rates.paired;
+  return failure.trialPassRate && change
+    ? [
+        `the paired case mean changed by ${signedPoints(change.difference)} pp (95% CI ${signedPoints(change.low)} to ${signedPoints(change.high)})`,
+      ]
+    : [];
 }
 
 function errorReasons(cases: readonly string[], errors: readonly ErrorEvidence[]): string[] {
@@ -707,6 +718,7 @@ export function notComparedText(
     failureCategories: categories,
     head,
     headStoppedBy,
+    baseStoppedBy,
     headPartial,
     headNewestIncomplete,
     allowedRemoval,
@@ -738,8 +750,17 @@ export function notComparedText(
     const reason = failureText(comparison, gate);
     if (reason) problems.push(reason);
   }
-  if (!hasComparison && headStoppedBy !== undefined)
-    problems.push(`head run stopped early (${headStoppedBy})`);
+  if (!hasComparison)
+    problems.push(
+      ...(
+        [
+          ['base', baseStoppedBy],
+          ['head', headStoppedBy],
+        ] as const
+      ).flatMap(([side, cause]) =>
+        cause === undefined ? [] : [`${side} run stopped early (${cause})`],
+      ),
+    );
   if (!hasComparison && headPartial)
     problems.push(`${headPartial.ran} of ${headPartial.size} cases ran in head`);
   const checks = [

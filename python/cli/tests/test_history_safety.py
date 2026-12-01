@@ -20,8 +20,14 @@ ROWS: list[dict[str, Any]] = json.loads(
 def test_input_preparation(
     row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    base = tmp_path / "base"
-    if row["base"] != "missing":
+    base = tmp_path / ("base.jsonl" if row["base"] == "missing-file" else "base")
+    if row["base"].startswith("dangling-"):
+        base.mkdir()
+        link = base / "dangling.jsonl"
+        link.symlink_to(tmp_path / "missing-target.jsonl")
+        if row["base"] == "dangling-file":
+            base = link
+    elif not row["base"].startswith("missing"):
         base.mkdir()
         (base / "bad.jsonl").write_bytes(b"not JSON\n")
         if row["base"] == "mixed":
@@ -47,5 +53,8 @@ def test_input_preparation(
     if row["gate"]:
         args.append("--fail-on-regression")
     assert main(args) == row["exitCode"]
-    if row["gate"] and row["base"] != "missing":
-        assert "unusable" in capsys.readouterr().err
+    output = capsys.readouterr()
+    if row["gate"] and not row["base"].startswith("missing"):
+        assert row.get("inputStatus", "unusable") in output.err
+    if "inputStatus" in row:
+        assert output.out == ""

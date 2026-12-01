@@ -139,18 +139,35 @@ def _reject_ambiguous(path: str, runs: list[HistoryRun], configs: list[ConfigSel
         raise UsageError(ambiguity)
 
 
+def _has_entry(path: str) -> bool:
+    try:
+        Path(path).lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _read_base(path: str) -> History:
+    try:
+        return read_history([path])
+    except OSError as cause:
+        raise OSError(
+            f"{path}: input is unreadable; fix the result file and run compare again"
+        ) from cause
+
+
 def _read_sides(
     args: Arguments,
 ) -> tuple[_Selection, _Selection, list[str], str | None, list[str]]:
     base, head = args.paths
     if not base:
         raise UsageError(f"{base}: no such file or directory")
-    exists = Path(base).exists()
+    exists = _has_entry(base)
     if not exists and not args.allow_missing_base:
         raise UsageError(f"{base}: no such file or directory")
     if not head or not Path(head).exists():
         raise UsageError(f"{head}: no such file or directory")
-    first: History = read_history([base]) if exists else {"runs": [], "warnings": []}
+    first: History = _read_base(base) if exists else {"runs": [], "warnings": []}
     second = first if Path(base).resolve() == Path(head).resolve() else read_history([head])
     for history in [first] if first is second else [first, second]:
         for warning in history["warnings"]:

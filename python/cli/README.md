@@ -10,6 +10,7 @@ uvx trialkit compare base-results eval-results --format markdown --fail-on-regre
 
 Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is needed.
 With `--fail-on-regression`, an unreadable or nonempty unusable input file fails preparation. `--allow-missing-base` does not waive it. Informational reports remain tolerant.
+A named dangling baseline link is unreadable, not missing; the waiver applies only to an absent directory entry.
 `--out` cannot replace a source file, including a discovered file or a filesystem alias. Choose a separate report path inside or outside the results directory.
 Nested projects use workflow identities derived from the full repo-relative path, so matching basenames do not collide. A workflow must record this project's owner before init replaces or removes it. Ambiguous legacy workflows stay for manual review.
 Config selectors remove whole `config` from pairing in both the CLI and comparison model; `config.<field>` remains, and no selector preserves whole-config pairing.
@@ -53,7 +54,9 @@ from a checkout containing `action/action.yml`.
 | `--yes`                   | Off                  | Ask no question.                                               |
 
 The workflow replays the evals of the pull request and of its base commit, compares them with `uvx trialkit@<version> compare --fail-on-regression`, and posts the comparison from a separate job. It installs with uv: the head with `uv sync --locked` when the project has a `uv.lock` (its own, or that of the uv workspace that holds it), and the base always with a plain `uv sync`. It holds no key and pins every action by commit SHA. A real model replays `evals/cassette.json` and records only with `TRIALKIT_RECORD=1` and the key of its provider (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`); recording costs money and replaces the cassette. The eval keeps using `trialkit.judge` with an injected byte transport; no SDK or global patch is needed. A real model with `--no-replay` gets no workflow, because a pull-request job must not hold a key.
-The workflow checks replay status separately from installation. Pytest exits 0 and 1 remain eligible for comparison; interruption, collection and internal errors fail the step. Every started eval must record its completion. A runner-failure notice follows the comparison in the artifact and comment. Vitest JSON omits unrelated unhandled errors; the TypeScript workflow accepts such an error when every test finished and recorded.
+Pytest replay requires a parseable JUnit report with at least one test and zero reported errors. Exit 0 requires at least one recorded eval case and zero reported failures. Exit 1 requires at least one reported failure and a recorded quality failure (`fail`). Setup, teardown and collection errors block preparation. A runner-failure notice follows the diagnostic comparison in the artifact and comment. The same command rejects a Vitest or Jest failed test that carries a second native failure, and a node:test `hookFailed` diagnostic, even beside a recorded quality failure. A recorded `xpass` is a native pass with a warning.
+Unreadable history files, invalid records and duplicate results also block preparation; invalid optional trace spans do not.
+A failing ordinary test in `evals/` can go undetected when an eval also records a quality failure because the workflow checks report totals, not individual test identities.
 Python uses pytest on both sides. TypeScript workflows detect the base checkout's own runner at replay time and fail preparation if it cannot be determined.
 
 For deliberate input changes or case removals, a reviewer reads the coverage line, then adds the PR label `dataset-change`. The generated workflow adds `--allow-dataset-change` only with that label and reruns when it is added or removed. The report still prints coverage and says when the dataset change was accepted. The label never waives lost verdicts or the other comparison gates.
@@ -62,6 +65,7 @@ Init adds to `.gitignore` and `pyproject.toml` and keeps the rest of them. A mis
 
 Init refuses duplicate keys in `pyproject.toml` and writes nothing. Remove the duplicate;
 `--force` does not replace an invalid manifest.
+Init rechecks every destination before committing files; an intervening edit or create stops all writes and asks you to rerun, even with `--force`.
 
 When CI is off or a real model no longer replays, an existing workflow is a conflict too. `--force` removes it only if its generated marker and content hash still match, and an edited or unrecognized workflow stays for you to remove. A second run changes nothing. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md) has the rules that both CLIs share.
 
@@ -121,6 +125,7 @@ Markdown reports build table rows as needed within the 64 KiB output limit inste
 ## Compare
 
 `compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A series with base runs but no completed base fails for coverage, as does a newest incomplete head. It lists cases and series that it cannot compare.
+A selected baseline with `stoppedBy` fails coverage even when every observed verdict compares; `baseStoppedBy` names the cause, and dataset-change or missing-base options cannot waive it.
 
 Per-tag rates use comparable cases tagged on both sides. Tags with no shared cases remain listed.
 
@@ -145,6 +150,7 @@ reduce `--k` or select fewer cases; the command exits 2 without a report or verd
 The [regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) defines gate categories, coverage, exceptions, cost limits and statistical assumptions for both CLIs. The [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) fixes exact output and selection rules.
 
 Read coverage before rates. The summary separates quality regression, errors, coverage and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure` and total `failed`. Markdown comments show the paired rate table; text and JSON also include descriptive pooled rates.
+A short fixed-trial sample suppresses the paired interval and names each short side, case and observed/requested count; an enabled rate gate fails for coverage, not a rate regression, while `--no-gate-rate` keeps descriptive counts without that completeness gate.
 
 Error messages in JSON flip records use the same first-line and path redaction as error evidence,
 on both sides. URL previews omit userinfo and end at Unicode whitespace. Reasons for other

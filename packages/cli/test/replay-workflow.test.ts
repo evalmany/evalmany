@@ -37,23 +37,35 @@ function history(dir: string, side: string, names: string[]) {
   for (const name of names) {
     const events = seed.map((event) => ({
       ...event,
-      runId: side + '-' + name,
+      runId: `${side}-${name}`,
       ...(event['type'] === 'RunStarted' ? { evalName: name } : {}),
     }));
     writeFileSync(
-      join(dir, name + '.jsonl'),
-      events.map((event) => JSON.stringify(event)).join('\n') + '\n',
+      join(dir, `${name}.jsonl`),
+      `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
     );
   }
 }
-function nativeReport(dir: string, name: string, names: string[]) {
-  const source = join(dir, name + '.test.cjs');
-  writeFileSync(source, names.map((id) => "require('node:test')('" + id + "',()=>{});").join('\n'));
+function nativeReport(dir: string, name: string, names: string[], language: string) {
+  if (language === 'python') {
+    const source = join(dir, `${name.replaceAll('-', '_')}.py`);
+    const path = join(dir, `${name}.xml`);
+    writeFileSync(source, names.map((id) => `def test_${id}():\n    pass\n`).join('\n'));
+    const result = spawnSync(
+      python,
+      ['-m', 'pytest', source, '-q', '-p', 'no:xdist', '-p', 'no:asyncio', `--junitxml=${path}`],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    return path;
+  }
+  const source = join(dir, `${name}.test.cjs`);
+  writeFileSync(source, names.map((id) => `require('node:test')('${id}',()=>{});`).join('\n'));
   const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', source], {
     encoding: 'utf8',
   });
   expect(result.status, result.stderr).toBe(0);
-  const path = join(dir, name + '.tap');
+  const path = join(dir, `${name}.tap`);
   writeFileSync(path, result.stdout);
   return path;
 }
@@ -92,8 +104,8 @@ it.each(rows)('$language workflow: $name', (row) => {
   if (!step) throw new Error('missing generated compare step');
   history(join(dir, 'eval-results'), 'head', ['A', 'B']);
   history(join(dir, '.trialkit-base/eval-results'), 'base', ['A']);
-  nativeReport(dir, 'head-replay', ['A', 'B']);
-  const baseReport = nativeReport(dir, 'base-replay', ['A']);
+  nativeReport(dir, 'head-replay', ['A', 'B'], row.language);
+  const baseReport = nativeReport(dir, 'base-replay', ['A'], row.language);
   writeFileSync(
     join(dir, 'base-replay-status.json'),
     JSON.stringify({ runner: 'node-test', report: baseReport, exitCode: row.exit }),

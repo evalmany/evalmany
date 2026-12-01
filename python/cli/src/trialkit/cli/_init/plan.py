@@ -247,15 +247,24 @@ def _stage_files(
             handle.write(file.after.encode("utf-8"))
 
 
+def _validate_files(files: Sequence[FilePlan], progress: _Progress) -> None:
+    for file in files:
+        progress.current = file.display
+        try:
+            file.path.lstat()
+        except FileNotFoundError:
+            current = None
+        else:
+            current = file.path.read_bytes().decode("utf-8")
+        if current != file.before:
+            raise RuntimeError(f"{file.display} changed since planning; rerun trialkit init")
+
+
 def _commit_files(
     staged: Sequence[_Staged], removals: Sequence[FilePlan], progress: _Progress
 ) -> None:
     for file in removals:
         progress.current = file.display
-        if read_text(file.path) != file.before:
-            raise RuntimeError(
-                f"workflow {file.display} changed since planning; remove it manually"
-            )
         file.path.unlink()
         progress.removed.append(file.display)
     for item in staged:
@@ -284,6 +293,7 @@ def write_plan(files: Sequence[FilePlan]) -> None:
     progress = _Progress()
     try:
         _stage_files(files, staged, removals, progress)
+        _validate_files(files, progress)
         _commit_files(staged, removals, progress)
     except BaseException as cause:
         left = _cleanup(staged, progress.written)

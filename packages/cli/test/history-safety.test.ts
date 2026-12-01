@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const rows = JSON.parse(readFileSync(new URL('input-preparation.json', root), 'u
   allowMissing: boolean;
   gate: boolean;
   exitCode: number;
+  inputStatus?: string;
 }[];
 const folders: string[] = [];
 afterEach(() => {
@@ -21,8 +22,13 @@ afterEach(() => {
 it.each(rows)('$name', async (row) => {
   const folder = mkdtempSync(join(tmpdir(), 'trialkit-history-safety-'));
   folders.push(folder);
-  const base = join(folder, 'base');
-  if (row.base !== 'missing') {
+  let base = join(folder, row.base === 'missing-file' ? 'base.jsonl' : 'base');
+  if (row.base.startsWith('dangling-')) {
+    mkdirSync(base);
+    const link = join(base, 'dangling.jsonl');
+    symlinkSync(join(folder, 'missing-target.jsonl'), link, 'file');
+    if (row.base === 'dangling-file') base = link;
+  } else if (!row.base.startsWith('missing')) {
     mkdirSync(base);
     writeFileSync(join(base, 'bad.jsonl'), 'not JSON\n');
     if (row.base === 'mixed') {
@@ -34,6 +40,7 @@ it.each(rows)('$name', async (row) => {
     }
   }
   let stderr = '';
+  let stdout = '';
   const code = await main(
     [
       'compare',
@@ -46,12 +53,16 @@ it.each(rows)('$name', async (row) => {
       ...(row.gate ? ['--fail-on-regression'] : []),
     ],
     {
-      stdout: () => {},
+      stdout: (text) => {
+        stdout += text;
+      },
       stderr: (text) => {
         stderr += text;
       },
     },
   );
   expect(code, stderr).toBe(row.exitCode);
-  if (row.gate && row.base !== 'missing') expect(stderr).toContain('unusable');
+  if (row.gate && !row.base.startsWith('missing'))
+    expect(stderr).toContain(row.inputStatus ?? 'unusable');
+  if (row.inputStatus !== undefined) expect(stdout).toBe('');
 });

@@ -1,0 +1,4 @@
+[
+  { "history": "infrastructure-base.jsonl", "tests": 2, "failed": 1, "accepted": false },
+  { "history": "failed.jsonl", "tests": 1, "failed": 1, "accepted": true }
+]

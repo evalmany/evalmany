@@ -676,10 +676,12 @@ describe('trialkit compare', () => {
       '--no-gate-rate',
     );
     expect(lenient.code).toBe(1);
-    // A base run that stopped early is not a regression.
+    // A stopped base is incomplete evidence, not a quality regression.
     const swapped = await cli('compare', budgeted.head, budgeted.base, '--fail-on-regression');
-    expect(swapped.code).toBe(0);
-    expect(swapped.stdout).toContain('Gate passed.');
+    expect(swapped.code).toBe(1);
+    expect(swapped.stdout).toContain(
+      'Gate failed: coverage. the base run stopped early (tokenBudget).',
+    );
   });
 
   it('runs as the built bin, and exits 1 for a regression', () => {

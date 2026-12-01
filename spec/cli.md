@@ -231,6 +231,9 @@ floor without acceptance.
 For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio,
 not zero coverage, and cannot trigger this floor.
 With `--fail-on-regression`, an `unreadable` or `unusable` input file is a preparation error, even beside usable runs or with `--allow-missing-base`. It is not evidence of absence or a new series. Informational reports remain tolerant; empty files, duplicate runs and omitted optional evidence do not trigger this rule. [Input preparation fixtures](fixtures/cli/input-preparation.json) pin the distinction.
+Grant the missing-path waiver only when the named directory entry is absent: inspect its final link without following it. A dangling `.jsonl` link, whether named directly or discovered in a directory, is unreadable input, not an absent baseline; other access errors propagate.
+A selected baseline with `stoppedBy` fails for coverage even when all observed verdicts compare; keep its stop cause and numeric verdict coverage, and never waive that stop with dataset-change or missing-base options. Ordinary completed baseline quality failures remain comparable. `fixtures/cli/histories/gate/budget-*.jsonl` records a genuine one-of-six token-budget stop and its completed controls.
+`failure.baseStoppedBy` names a paired baseline stop; a `notCompared` series retains the same optional field when it cannot pair.
 
 ### Paired case interval
 
@@ -242,6 +245,7 @@ Pooled case and trial rates remain descriptive; their independent-sample change 
 not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
 table. Every displayed rate gives unique case and counted trial counts together, with singular
 or plural units as needed.
+Before computing that interval, both selected fixed-trial samples must contain the requested observations for every shared decided case. A later skip or exhausted error retry suppresses inference for the whole cohort, without dropping the short cases or changing their verdicts. `rates.paired.reason` names the side, case and observed/requested counts; when the rate gate is enabled, `failure.partialTrials` retains that reason and fails for coverage. Successful retries count when they supply the missing observations. Disabling the rate gate does not make the interval valid.
 
 
 A completed base series with a pass or fail case fails the coverage gate if it has no head run or no
@@ -314,8 +318,8 @@ stderr for JSON output. The same order applies to the completed comparison insid
 6. Baseline coverage below the floor.
 7. Set checks that changed from pass to fail.
 8. Set checks that lost their verdict.
-9. A negative paired case-mean interval.
-10. A stopped head run.
+9. An incomplete fixed-trial sample (base, then head, in base-case order), or a negative paired case-mean interval.
+10. A stopped baseline run, then a stopped head run.
 11. A partial head run.
 12. A failed cost limit.
 

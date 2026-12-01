@@ -1,6 +1,6 @@
 import { appendFile, readFile, stat } from 'node:fs/promises';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
-import { readHistory } from '../read/history.js';
+import { readReplayHistory } from '../read/history.js';
 import type { HistoryRun } from '../read/types.js';
 import { UsageError } from './args.js';
 import type { Io } from './output.js';
@@ -12,12 +12,32 @@ function recordedCounts(runs: readonly HistoryRun[]) {
   let failed = 0;
   for (const run of runs) {
     tests += run.cases.length + Number(run.checks.length > 0);
-    failed += run.cases.filter((item) => ['fail', 'error', 'xpass'].includes(item.outcome)).length;
+    failed += run.cases.filter(
+      (item) => item.outcome === 'fail' || item.outcome === 'error',
+    ).length;
     failed += Number(
       run.checks.some((item) => item.outcome === 'fail' || item.outcome === 'error'),
     );
   }
   return { tests, failed };
+}
+
+function hasQualityFailure(runs: readonly HistoryRun[]): boolean {
+  return runs.some(
+    (run) =>
+      run.cases.some((item) => item.outcome === 'fail') ||
+      run.checks.some((item) => item.outcome === 'fail'),
+  );
+}
+
+function jsonAssertion(test: unknown, runner: string): boolean {
+  if (!isPlainObject(test)) return false;
+  const status = String(test['status']);
+  if ((runner === 'jest' || runner === 'vitest') && status === 'failed') {
+    const failures = test['failureMessages'];
+    return Array.isArray(failures) && failures.length === 1 && typeof failures[0] === 'string';
+  }
+  return ['passed', 'failed', 'pending', 'skipped', 'todo', 'disabled'].includes(status);
 }
 
 function jsonReport(text: string, runner: string, runs: readonly HistoryRun[]): boolean {
@@ -35,13 +55,7 @@ function jsonReport(text: string, runner: string, runs: readonly HistoryRun[]): 
     if (!['passed', 'failed'].includes(String(file['status']))) return false;
     return (
       file['assertionResults'].length > 0 &&
-      file['assertionResults'].every(
-        (test: unknown) =>
-          isPlainObject(test) &&
-          ['passed', 'failed', 'pending', 'skipped', 'todo', 'disabled'].includes(
-            String(test['status']),
-          ),
-      )
+      file['assertionResults'].every((test: unknown) => jsonAssertion(test, runner))
     );
   });
 }
@@ -78,14 +92,22 @@ async function recordedReplay(path: string, exit: string | undefined) {
   return { runner, report };
 }
 
-async function completeReplay(runner: string, report: string, results: string): Promise<boolean> {
-  const history = await readHistory([results]);
+async function completeReplay(
+  runner: string,
+  report: string,
+  results: string,
+  exit: string,
+): Promise<boolean> {
+  const history = await readReplayHistory(results);
   if (
     history.runs.length === 0 ||
     history.runs.some((run) => !run.completed || run.stoppedBy !== undefined)
   )
     throw new Error('eval recording is incomplete');
-  if (runner === 'pytest') return true;
+  if (exit === '0' && !history.runs.some((run) => run.cases.length > 0))
+    throw new Error('runner exit 0 has no recorded eval case');
+  if (exit === '1' && !hasQualityFailure(history.runs))
+    throw new Error('runner exit 1 has no recorded quality failure');
   if ((await stat(report)).size > MAX_REPORT_BYTES) throw new Error('runner report exceeds 64 MiB');
   const text = await readFile(report, 'utf8');
   return runner === 'node-test'
@@ -96,10 +118,14 @@ async function completeReplay(runner: string, report: string, results: string): 
 /** Internal workflow command. The comparison is retained before any runner-failure notice. */
 export async function checkReplay(args: readonly string[], io: Io): Promise<number> {
   const [runner, exit, report, results, side, output] = args;
+  if (runner === 'pytest')
+    throw new UsageError(
+      'pytest replay uses the Python CLI: run uvx trialkit _check-replay pytest',
+    );
   if (
     args.length !== 6 ||
     !runner ||
-    !['vitest', 'jest', 'node-test', 'pytest', 'recorded'].includes(runner) ||
+    !['vitest', 'jest', 'node-test', 'recorded'].includes(runner) ||
     !['head', 'base'].includes(side ?? '') ||
     !report ||
     !results ||
@@ -119,7 +145,7 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
       actualReport = recorded.report;
     }
     if (!/^[01]$/.test(exit ?? '')) throw new Error('runner exit was not 0 or 1');
-    accepted = await completeReplay(actualRunner, actualReport, results);
+    accepted = await completeReplay(actualRunner, actualReport, results, exit ?? '');
   } catch (error) {
     if (runner === 'recorded') detail = ` Cause: ${errorMessage(error)}.`;
     accepted = false;

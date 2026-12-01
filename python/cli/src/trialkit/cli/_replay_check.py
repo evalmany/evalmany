@@ -6,9 +6,10 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 from trialkit.cli._args import UsageError
-from trialkit.cli._history.read import read_history
+from trialkit.cli._history.read import read_replay_history
 from trialkit.cli._history.types import HistoryRun
 
 _MAX_REPORT_BYTES = 64 * 1024 * 1024
@@ -19,11 +20,25 @@ def _counts(runs: list[HistoryRun]) -> tuple[int, int]:
     failed = 0
     for run in runs:
         tests += len(run["cases"]) + int(bool(run["checks"]))
-        failed += len(
-            [case for case in run["cases"] if case["outcome"] in ("fail", "error", "xpass")]
-        )
+        failed += len([case for case in run["cases"] if case["outcome"] in ("fail", "error")])
         failed += int(any(check["outcome"] in ("fail", "error") for check in run["checks"]))
     return tests, failed
+
+
+def _has_quality_failure(runs: list[HistoryRun]) -> bool:
+    return any(case["outcome"] == "fail" for run in runs for case in run["cases"]) or any(
+        check["outcome"] == "fail" for run in runs for check in run["checks"]
+    )
+
+
+def _json_assertion(test: object, runner: str) -> bool:
+    if not isinstance(test, dict):
+        return False
+    status = test.get("status")
+    if runner in ("jest", "vitest") and status == "failed":
+        failures = test.get("failureMessages")
+        return isinstance(failures, list) and len(failures) == 1 and isinstance(failures[0], str)
+    return status in ("passed", "failed", "pending", "skipped", "todo", "disabled")
 
 
 def _json_file(file: object, runner: str) -> bool:
@@ -33,11 +48,7 @@ def _json_file(file: object, runner: str) -> bool:
         return False
     if file.get("status") not in ("passed", "failed") or not file["assertionResults"]:
         return False
-    return all(
-        isinstance(test, dict)
-        and test.get("status") in ("passed", "failed", "pending", "skipped", "todo", "disabled")
-        for test in file["assertionResults"]
-    )
+    return all(_json_assertion(test, runner) for test in file["assertionResults"])
 
 
 def _json_report(text: str, runner: str, runs: list[HistoryRun]) -> bool:
@@ -77,6 +88,25 @@ def _tap_report(text: str, runs: list[HistoryRun]) -> bool:
     )
 
 
+def _pytest_report(text: str, exit_code: str) -> bool:
+    report = ElementTree.fromstring(text)
+    if report.tag not in ("testsuites", "testsuite"):
+        return False
+    suites = (report,) if report.tag == "testsuite" else report
+    ran_tests = False
+    failed = False
+    for suite in suites:
+        if suite.tag != "testsuite" or int(suite.get("errors", "-1")) != 0:
+            return False
+        tests = int(suite.get("tests", "-1"))
+        failures = int(suite.get("failures", "-1"))
+        if tests < 0 or failures < 0:
+            return False
+        ran_tests = ran_tests or tests > 0
+        failed = failed or failures > 0
+    return ran_tests and failed == (exit_code == "1")
+
+
 def check_replay(args: list[str]) -> tuple[int, str]:
     if (
         len(args) != 6
@@ -92,24 +122,28 @@ def check_replay(args: list[str]) -> tuple[int, str]:
     try:
         if exit_code not in ("0", "1"):
             raise ValueError("runner exit was not 0 or 1")
-        history = read_history([results])
+        history = read_replay_history(results)
         if not history["runs"] or any(
             not run["completed"] or "stoppedBy" in run for run in history["runs"]
         ):
             raise ValueError("eval recording is incomplete")
+        if exit_code == "0" and not any(run["cases"] for run in history["runs"]):
+            raise ValueError("runner exit 0 has no recorded eval case")
+        if exit_code == "1" and not _has_quality_failure(history["runs"]):
+            raise ValueError("runner exit 1 has no recorded quality failure")
+        path = Path(report)
+        if path.stat().st_size > _MAX_REPORT_BYTES:
+            raise ValueError("runner report exceeds 64 MiB")
+        text = path.read_text(encoding="utf-8")
         if runner == "pytest":
-            accepted = True
+            accepted = _pytest_report(text, exit_code)
         else:
-            path = Path(report)
-            if path.stat().st_size > _MAX_REPORT_BYTES:
-                raise ValueError("runner report exceeds 64 MiB")
-            text = path.read_text(encoding="utf-8")
             accepted = (
                 _tap_report(text, history["runs"])
                 if runner == "node-test"
                 else _json_report(text, runner, history["runs"])
             )
-    except (OSError, ValueError, TypeError, RecursionError):
+    except (OSError, ValueError, TypeError, RecursionError, ElementTree.ParseError):
         accepted = False
     if accepted:
         return 0, ""

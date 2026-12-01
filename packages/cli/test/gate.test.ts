@@ -172,8 +172,13 @@ describe('the regression rule', () => {
     expect(evaluation?.rates.cases.base?.rate).toBe(evaluation?.rates.cases.head?.rate);
     expect(evaluation?.failure).toBeNull();
     expect(renderComparison(comparison)).toContain('The paired rate rule did not run');
-    // Equal case weights avoid the old pooled false positive even if the recorded policies say fixed.
-    expect(compareRuns([{ ...before, policy: fixed }], [after]).evals[0]?.failure).toBeNull();
+    // Declaring fixed trials cannot supply the observations that early stopping omitted.
+    const short = compareRuns([{ ...before, policy: fixed }], [after]);
+    expect(short.evals[0]?.rates.paired.change).toBeNull();
+    expect(short.evals[0]?.failure?.partialTrials).toContain(
+      'base case "f11": 1 of 5 counted trials',
+    );
+    expect(short.failureCategories).toEqual(['coverage']);
     const flipped = editCases(after, {
       f01: { tags: ['regression'], outcome: 'fail', passes: 0, failures: 5 },
     });
