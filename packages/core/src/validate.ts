@@ -80,6 +80,8 @@ export interface Validated {
   policy: ResolvedPolicy;
   /** The id that the run records for the dataset: its `id`, else the name of the eval. */
   datasetId: string;
+  /** Validated config JSON, materialized once for this run. */
+  configText?: string | undefined;
 }
 
 /**
@@ -95,7 +97,7 @@ export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
 ): Validated {
-  validateRunOptions(options);
+  const checkedConfig = validateRunOptions(options);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
@@ -115,7 +117,7 @@ export function validate<I, O, E>(
   const { trials, verdict, earlyStop, errorRetries } = definition;
   const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
   requireFixedTrials(definition.checks, policy);
-  return { policy, datasetId };
+  return { policy, datasetId, configText: checkedConfig };
 }
 
 /**
@@ -266,18 +268,22 @@ function requireFunction(path: string, value: unknown): void {
 }
 
 /** Synchronous predicates cannot return promises, even from a plain function. */
-export function requirePlainFunction(path: string, value: unknown): void {
+export function requirePlainFunction(
+  path: string,
+  value: unknown,
+  fix = 'use a synchronous predicate',
+): void {
   requireFunction(path, value);
   if (Object.prototype.toString.call(value) === '[object AsyncFunction]') {
-    throw misuse(
-      new TypeError(
-        `${path} must be a plain function, not an async function; use a synchronous predicate`,
-      ),
-    );
+    throw misuse(new TypeError(`${path} must be a plain function, not an async function; ${fix}`));
   }
 }
 
-export function plainResult(path: string, value: unknown): unknown {
+export function plainResult(
+  path: string,
+  value: unknown,
+  fix = 'use a synchronous predicate',
+): unknown {
   if (
     value !== null &&
     (typeof value === 'object' || typeof value === 'function') &&
@@ -286,9 +292,7 @@ export function plainResult(path: string, value: unknown): unknown {
   ) {
     void Promise.resolve(value).catch(() => {});
     throw misuse(
-      new TypeError(
-        `${path} must return a plain value, not an awaitable or thenable; use a synchronous predicate`,
-      ),
+      new TypeError(`${path} must return a plain value, not an awaitable or thenable; ${fix}`),
     );
   }
   return value;
@@ -329,10 +333,14 @@ export function resolveConcurrency(value: number | undefined): number {
   return concurrency;
 }
 
-function validateRunOptions(options: StartRunOptions): void {
+function validateRunOptions(options: StartRunOptions): string | undefined {
+  let config: string | undefined;
   for (const [name, check] of Object.entries(RUN_CHECKS)) {
-    check(options[name as keyof StartRunOptions]);
+    const value = options[name as keyof StartRunOptions];
+    if (name === 'config') config = validateConfig(value);
+    else check(value);
   }
+  return config;
 }
 
 function validateTimeoutMs(name: string, value: unknown): void {
@@ -392,13 +400,19 @@ export function validateLabels(labels: unknown): void {
  * lone surrogate, a number that is not finite and a value that is too deep are refused. The
  * `RunStarted` event holds it, so its levels count from that event.
  */
-function validateConfig(config: unknown): void {
+export function validateConfig(config: unknown): string | undefined {
   if (config == null) return;
   if (!isPlainObject(config)) {
     throw new TypeError(`config must be a JSON object, got ${describeValue(config)}`);
   }
   try {
-    configText(config, CONFIG_LEVELS);
+    const text = configText(config, CONFIG_LEVELS, true);
+    if (!text.startsWith('{')) {
+      throw new TypeError(
+        `config must materialize to a JSON object, got ${text}; return an object from toJSON`,
+      );
+    }
+    return text;
   } catch (error) {
     if (error instanceof NotJson) throw new TypeError(`config must be JSON: ${error.reason}`);
     throw error;
@@ -426,7 +440,11 @@ function validateChecks(checks: unknown): void {
   }
   for (const [index, check] of checks.entries()) {
     requireText(`checks[${index}].name`, check?.name);
-    requireFunction(`checks[${index}].evaluate`, check?.evaluate);
+    requirePlainFunction(
+      `checks[${index}].evaluate`,
+      check?.evaluate,
+      'return a plain ScoreValue from a synchronous check',
+    );
     if (check.where !== undefined) requirePlainFunction(`checks[${index}].where`, check.where);
   }
   requireUniqueNames('check', checks);

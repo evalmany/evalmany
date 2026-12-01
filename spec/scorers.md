@@ -4,6 +4,8 @@ Shared scorer values, verdicts and reasons for both languages, and the scorers t
 
 Python accepts tuples as array sequences only where a TypeScript scorer accepts arrays. In `exact`, a tuple and a list compare element by element, including at nested levels. Other non-JSON container kinds do not become arrays.
 
+`exact`'s `ignoreCase` / `ignore_case` and `trim`, and `includes` and `editDistance` / `edit_distance`'s case flags, require booleans at creation. Strings, containers, numbers and null are refused, not truth-tested. Defaults remain false. `fixtures/scorer-booleans.json` pins invalid settings and opposite true/false verdict controls.
+
 `numeric`, `setMatch` / `set_match`, `includes` and `editDistance` / `edit_distance` use version `3`. They validate the expected value before they select or validate the output. When the scorer uses the case expectation, a missing, null or invalid case reference is misuse (`error`), even when the output is invalid. A valid fixed `expected` option does not require a case expectation and takes precedence over it. With a valid reference, invalid output still fails the trial. `fixtures/scorers.json` pins mixed-fault cases in `referenceChecks` and fixed-reference cases in `fixedExpected`.
 
 An `expected` picker is not called for a missing or null case reference: the message says `case <id> has no expected value`. If the case reference is present but the picker returns null or no value, the message instead says `expected picker returned no value for case <id>`. Both are misuse (`error`). `fixtures/scorers.json` pins explicit null and absent picker results in `emptyExpectedPickers`; an absent `value` constructs `undefined` in TypeScript and `None` in Python.

@@ -10,10 +10,9 @@ from trialkit.core._definitions import ScoreValue
 from trialkit.core._jsontext import (
     CHECK_DATA_LEVELS,
     SCORER_DATA_LEVELS,
-    copy_json,
     describe_value,
     exceeds_doubles,
-    json_problem,
+    snapshot_json,
 )
 from trialkit.core._util import error_message
 
@@ -60,13 +59,13 @@ def _read_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
         or not allows(value)
     ):
         return f"value {describe_value(value)}; it must be {text}"
-    if not isinstance(result.passed, bool):
-        return f"passed {describe_value(result.passed)}; it must be a boolean"
-    if result.reason is not None and not isinstance(result.reason, str):
-        return f"reason {describe_value(result.reason)}; it must be a string"
-    problem = json_problem(result.data, levels)
-    if problem is not None:
-        return f"data {describe_value(result.data)}; it must be JSON: {problem}"
-    return ScoreValue(
-        value=value, passed=result.passed, reason=result.reason, data=copy_json(result.data)
-    )
+    passed, reason, data = result.passed, result.reason, result.data
+    if not isinstance(passed, bool):
+        return f"passed {describe_value(passed)}; it must be a boolean"
+    if reason is not None and not isinstance(reason, str):
+        return f"reason {describe_value(reason)}; it must be a string"
+    try:
+        data = snapshot_json(data, levels)
+    except ValueError as error:
+        return f"data {describe_value(data)}; it must be JSON: {error}"
+    return ScoreValue(value=value, passed=passed, reason=reason, data=data)

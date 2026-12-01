@@ -126,6 +126,52 @@ Core owns trials, timeouts and outcome rules. The runner owns selection, orderin
 
 ### Values and validation
 
+Each started run resolves a case ID to its registered dataset row. Replacement fields cannot change the answer key or marks under the recorded dataset hash.
+
+The fixed-trial safeguard follows the rate evaluator across ESM and CommonJS package instances, not module-local identity.
+
+JSONL file reporters complete each UTF-8 event line before the next event. A short byte write is not a completed line.
+
+Usage aggregation distinguishes an absent contribution from an explicit zero-token call. Only a contributing call can make optional cost and token details unknown.
+
+Usage pickers cannot discard asynchronous results: construction rejects async functions and invocation refuses returned awaitables as misuse.
+
+A decided case verdict does not prove a complete trial-rate sample. A built-in trial-rate gate requires every requested counted observation; skips and exhausted retries make it partial, not a low quality score.
+
+Partial case checks retain the covered runtime skips. Unrelated skips cannot turn deliberate selection into an incomplete run.
+
+Completed verdicts and counts are immutable evidence. Callers and custom checks cannot rewrite a case before later checks or the summary read it.
+
+Scheduling work is not permission to start it later. Every task and scorer dispatch checks the effective deadline and stop state again.
+
+Python set-check callback cancellation is a callback result, not cancellation of finalization. It still writes `CheckCompleted` and `RunCompleted` and closes each reporter.
+
+Synchronous callback contracts reject both async declarations and returned awaitables. TypeScript observes their rejections instead of leaving a dropped promise.
+
+Usage acceptance is one transaction across totals, source attribution and missing-detail flags. Budget counters read only accepted totals.
+
+Validation and recording use the same materialized values. Stateful member access cannot substitute unchecked score or attachment data after validation.
+
+Config hashes cover the checked object snapshot. TypeScript materializes hooks once and refuses a scalar root before reporters or task work start.
+
+Text scorer boolean options reject strings and containers at creation. Valid true/false scoring behavior and recorded scorer versions are unchanged.
+
+Policy counts must fit the finite-double range of the event format. Creation rejects an unencodable Python integer before reporters open or task work starts.
+
+Reporter close hooks are validated at creation, not after evaluation work. An optional asynchronous close remains a valid teardown operation.
+
+History discovery inspects file types before opening directory entries. It ignores pipes and other nonregular targets, while retaining diagnostics for broken or unreadable targets.
+
+Directory walking shares one destination list instead of copying descendant listings or expanding them as call arguments. Final sorting and real-path deduplication remain unchanged.
+
+The JavaScript JSONL file reporter does not require Node globals. Its UTF-8 byte-write contract also holds in Deno.
+
+Requested measurement counts include only eligible `pass`/`fail` cases and obey the same finite-double event boundary as policy fields. Cases ending in `xfail` or `xpass` are excluded, and a check covering only them skips. Overflow is check misuse, not a partial result with invalid numeric data.
+
+The definition and test forms share callback-entry guards. Queued bodies and scorers must recheck the deadline where user code actually starts, not only where the program was scheduled. Python checks again before awaiting returned work: it closes refused native coroutines, cancels and observes refused Tasks/Futures, and leaves other awaitables unawaited.
+
+Config validation takes an independent, bounded snapshot before later user-data inspection. Dataset hashing cannot mutate aliased config containers between validation and recording.
+
 Core validates before work starts or an event is written, so a typo cannot silently change an eval and a reporter never gets an invalid value ([value rules](../spec/values.md#values-in-events)). **Config is data, not state.** A run takes `config`, a JSON object that `RunStarted` records with a hash. The CLI groups, compares and gates by it. trialkit does not store configs: a team keeps its config where it already does.
 
 ### Execution and stopping

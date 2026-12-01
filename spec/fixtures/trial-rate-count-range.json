@@ -1,0 +1,25 @@
+{
+  "cases": 2,
+  "rows": [
+    {
+      "why": "largest finite requested total",
+      "trials": 8.988465674311579e307,
+      "requested": 1.7976931348623157e308,
+      "outcome": "partial"
+    },
+    {
+      "why": "requested total exceeds finite doubles",
+      "trials": 1.7976931348623157e308,
+      "outcome": "error"
+    }
+  ],
+  "excluded": {
+    "trials": 1.7976931348623157e308,
+    "cases": [
+      { "id": "a", "outcome": "xfail", "passes": 0, "failures": 1 },
+      { "id": "b", "outcome": "xpass", "passes": 1, "failures": 0 }
+    ],
+    "outcome": "skip",
+    "reason": "every covered case is xfail or xpass"
+  }
+}

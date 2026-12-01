@@ -1,4 +1,4 @@
-import { evaluateCheck, skippedWhileRunning } from './checks.js';
+import { evaluateCheck, INCOMPLETE_TRIALS, skippedWhileRunning } from './checks.js';
 import { toErrorInfo } from './errors.js';
 import { EventBus } from './events.js';
 import { refusedForFakeTimers } from './fake-timers.js';
@@ -23,15 +23,21 @@ import type {
   SetCheck,
   TrialResult,
 } from './types.js';
-import { UsageTotals } from './usage.js';
+import { UsageTotals, ZERO_USAGE } from './usage.js';
 import {
   plainResult,
   rejectUnknownOptions,
   resolveConcurrency,
   validate,
+  validateConfig,
   validateSignal,
 } from './validate.js';
 import { VERSION } from './version.js';
+
+/** Mutable only while the case runs; never exposed to callers or set checks. */
+type CaseAccumulator = { -readonly [Key in keyof CaseResult]: CaseResult[Key] } & {
+  trials: TrialResult[];
+};
 
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
 export interface Run<I, E> {
@@ -82,6 +88,8 @@ export interface RunSpec<I, E> {
   cases: readonly EvalCase<I, E>[];
   checks: readonly SetCheck[];
   policy: ResolvedPolicy;
+  /** Checked config text, when the definition was validated for this run. */
+  configText?: string | undefined;
   /**
    * The run is the run of a suite in a runner adapter: each trial refuses fake timers, which would
    * stop its time limit, the only one left (see `refusedForFakeTimers`).
@@ -107,9 +115,17 @@ export async function startDefinitionRun<I, O, E>(
   options: StartRunOptions,
   inSuite = false,
 ): Promise<OpenRun<I, E>> {
-  const { policy, datasetId } = validate(definition, options);
+  const { policy, datasetId, configText } = validate(definition, options);
   const { name, dataset, checks } = definition;
-  const spec = { name, datasetId, cases: dataset.cases, checks: checks ?? [], policy, inSuite };
+  const spec = {
+    name,
+    datasetId,
+    cases: dataset.cases,
+    checks: checks ?? [],
+    policy,
+    inSuite,
+    configText,
+  };
   return openRun(spec, options, {
     trial: (input) =>
       runTrial(input, (frame) => {
@@ -148,7 +164,8 @@ export async function openRun<I, E>(
 ): Promise<OpenRun<I, E>> {
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
-  const config = options.config == null ? undefined : await recordedConfig(options.config);
+  const configText = spec.configText ?? validateConfig(options.config);
+  const config = configText === undefined ? undefined : await recordedConfig(configText);
   const usage = new UsageTotals();
   const clock = performance;
   let finished: Promise<RunResult> | undefined;
@@ -183,9 +200,9 @@ export async function openRun<I, E>(
     { signal: caseSignal }: { signal?: AbortSignal } = {},
   ): Promise<CaseRun> {
     // Reserve the id before any trial starts, including while an earlier call is still running.
-    claim(evalCase);
+    const registered = claim(evalCase);
     try {
-      const ran = await runClaimedCase(state, evalCase, caseSignal);
+      const ran = await runClaimedCase(state, registered, caseSignal);
       // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
       if (finished === undefined) recordCase(state, results, ran.result);
       return ran;
@@ -212,20 +229,22 @@ export async function openRun<I, E>(
  * Reserves a dataset case for the run before any asynchronous work starts. Throws for a run that
  * finished, a case that is not in the dataset, and a case that started before.
  */
-function caseClaims<I, E>(state: RunState<I, E>): (evalCase: EvalCase<I, E>) => void {
+function caseClaims<I, E>(state: RunState<I, E>): (evalCase: EvalCase<I, E>) => EvalCase<I, E> {
   const { runId } = state;
-  const datasetIds = new Set(state.spec.cases.map((item) => item.id));
+  const datasetCases = new Map(state.spec.cases.map((item) => [item.id, item]));
   // The ids that `runCase` took, also of the cases that still run: the results have only the ones that ended.
   const startedIds = new Set<string>();
   return (evalCase) => {
     if (state.finished()) throw new Error(`run ${runId} is finished; start a new run`);
-    if (!datasetIds.has(evalCase.id)) {
+    const registered = datasetCases.get(evalCase.id);
+    if (registered === undefined) {
       throw new Error(`case ${describeValue(evalCase.id)} is not in the dataset of run ${runId}`);
     }
     if (startedIds.has(evalCase.id)) {
       throw new Error(`case ${describeValue(evalCase.id)} already started in run ${runId}`);
     }
     startedIds.add(evalCase.id);
+    return registered;
   };
 }
 
@@ -248,7 +267,11 @@ async function runClaimedCase<I, E>(
   ]);
   // The test form learns its input during the trial, so the hash is read again after the trials.
   const inputHash = before ?? (await hashOfText(textOf()));
-  return { ...ran, result: { ...ran.result, ...(inputHash !== undefined && { inputHash }) } };
+  const result = { ...ran.result, ...(inputHash !== undefined && { inputHash }) };
+  for (const trial of result.trials) Object.freeze(trial);
+  Object.freeze(result.trials);
+  Object.freeze(result.tags);
+  return { ...ran, result: Object.freeze(result) };
 }
 
 /** Why the case does not run, or undefined when it runs. A mark that is `null` is not given. */
@@ -351,14 +374,17 @@ function startTrial<I, E>(
 function recordTrial<I, E>(
   state: RunState<I, E>,
   evalCase: EvalCase<I, E>,
-  result: CaseResult,
+  result: CaseAccumulator,
   end: TrialResult | TrialSkipped,
   started: number,
 ): boolean {
   let trial = end;
   let accepted = true;
   try {
-    state.usage.addTrial(trial.usage, trial.usageBy);
+    const usage =
+      trial.usage ??
+      (Object.hasOwn(trial, ZERO_USAGE) ? { inputTokens: 0, outputTokens: 0 } : undefined);
+    state.usage.addTrial(usage, trial.usageBy);
   } catch (error) {
     accepted = false;
     const problem = toErrorInfo(error);
@@ -475,7 +501,13 @@ async function finishRun<I, E>(
   guards.end();
   const cases = spec.cases.flatMap((c) => results.get(c.id) ?? []);
   const checks = spec.checks.map((check) =>
-    evaluateCheck(check, spec.cases, results, state.options.partialChecks ?? 'skip'),
+    evaluateCheck(
+      check,
+      spec.cases,
+      results,
+      state.options.partialChecks ?? 'skip',
+      spec.policy.trials,
+    ),
   );
   for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
   const durationMs = Math.max(0, state.clock.now() - state.started);
@@ -552,7 +584,7 @@ export async function runEval<I, O, E = unknown>(
   return run.finish();
 }
 
-function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {
+function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseAccumulator {
   return {
     caseId: evalCase.id,
     tags: [...(evalCase.tags ?? [])],
@@ -638,6 +670,7 @@ function summarize(
   const ok =
     failed === 0 &&
     extra.stoppedBy === undefined &&
+    !checks.some((check) => Object.hasOwn(check, INCOMPLETE_TRIALS)) &&
     verdicts > 0 &&
     skippedWhileRunning(cases, checks, dataset) === undefined;
   return { cases: caseCounts, checks: checkCounts, ok, durationMs, ...extra };

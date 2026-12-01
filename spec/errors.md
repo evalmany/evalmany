@@ -28,6 +28,8 @@ classified a misuse. Validation of a scorer or check result, and a thrown check 
 Passes, ordinary failures and skips do not have this field. This is additive in schema version 1.
 An exception while core reads or snapshots a returned score is also misuse, in either form and for set checks. A getter, serialization hook or dictionary access cannot turn invalid metadata into a counted quality failure. A `TypeError` raised by the scorer's evaluation itself remains a quality failure.
 
+Python catches `asyncio.CancelledError` raised by a synchronous set-check callback at that callback boundary. It is infrastructure in `evaluate` and misuse in `where`; finalization still emits completion and closes reporters. Caller cancellation, `KeyboardInterrupt` and `SystemExit` are not swallowed.
+
 The trial's `error.name` and `error.message` and the check's `reason` keep their existing text.
 Older histories may lack the class; readers must call them unclassified, not guess from text.
 [error-events.json](fixtures/error-events.json) pins task and check errors in both languages.

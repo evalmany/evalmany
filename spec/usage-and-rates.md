@@ -4,9 +4,15 @@
 
 `usage` sums task and scorer calls. Counts are non-negative finite doubles rounded to integers; `cost` is a non-negative finite USD number and is not rounded. `null`, `undefined` and `None` mean not given for each field. A call with no given field records nothing. Otherwise, missing input/output counts become zero. `cachedInputTokens`, `reasoningTokens` and `cost` remain optional: if a contributing call omits one, it is absent from the aggregate. Zero is known, not missing.
 
+A source or trial with no reported contribution does not make known details unknown. An explicit zero-token contribution still counts, even if the public trial event omits its all-zero usage. `fixtures/usage-presence.json` pins mixed task/scorer sources, no usage and skips.
+
+Usage pickers are synchronous. Declared async functions are refused at construction; returned awaitables are observed and refused as misuse. Await asynchronous work in the task, then return plain usage from the picker.
+
 When a scorer reports usage, `TrialCompleted.usageBy` and `RunCompleted.summary.usageBy` attribute it to `scorers` and include `task` when present. An explicit zero-token scorer call creates attribution even if the trial's all-zero `usage` is omitted. A valid skipped trial has no `TrialCompleted`, but its usage still contributes to the run summary and the token budget. If that contribution overflows the run aggregate, the trial records a misuse error instead of a skip, without the refused usage; its case ends in `error` and later work stops under the same rules as any other usage refusal.
 That error trial retains all recorded diagnostics: attachments (including logs), metrics, trace id and finished spans.
 The duration of a skipped-usage refusal error is clamped to zero if its clock moves backwards. The shared `runStop` clock row pins this nonnegative duration without changing the run's other timestamps.
+
+Each contribution stages the total and all affected source counters, including their missing-detail flags, before committing any of them. The `mixedKnownCost` row of `fixtures/usage-overflow.json` pins a source-cost overflow when the combined cost is unknown; refused tokens do not enter the total or budget counter.
 
 Every cumulative sum must remain a finite double, including input plus output tokens and optional details. Core refuses an overflowing contribution as misuse before changing any total or attribution counter. A trial-to-run overflow makes its case an error, including after a decided verdict, and omits the refused usage. It stops running work and later trials or cases. `stoppedBy: "error"` is set only when that stop cuts work or prevents work from starting, not when the refusal was the last requested work. The completion retains earlier accepted totals. `fixtures/usage-overflow.json` pins calls, trials, task/scorer attribution and the `runStop` boundaries. A complete non-OK history remains readable.
 
@@ -15,6 +21,18 @@ The usage/token-budget parity property generates task and scorer usage, missing 
 ## Rates
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`. `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals. Each rate must have `n > 0`. Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
+
+Built-in trial-rate checks require fixed trials when `trials > 1`, also when a check and run come from different ESM/CommonJS package instances.
+
+Before a built-in trial-rate check runs, each eligible decided case must supply the requested number of passing or failing observations. A later skip or exhausted error retry keeps the case verdict but makes the measurement partial, with observed and requested counts. `partialChecks` / `partial_checks` chooses skip or fail; either makes the run non-OK. A successful retry supplies the missing observation. `fixtures/trial-rate-completeness.json` pins both builders.
+
+The requested trial total must fit a finite double. A built-in trial-rate check whose eligible covered `pass`/`fail` case count times `trials` exceeds that range ends in misuse `error`, with no non-finite count in its data. Use fewer cases or trials. Cases ending in `xfail` or `xpass` are excluded; a check covering only those cases remains `skip`. `fixtures/trial-rate-count-range.json` pins the largest finite total, overflow and this exclusion in both languages.
+
+Runtime skips make a partial case check non-OK only when the skipped case belongs to that check's slice. Missing selected cases alone do not do so. Coverage records the relevant IDs once; summary and adapter diagnostics use their union without calling `where` again.
+
+Completed case identities, verdicts and counts are read-only. TypeScript also freezes each completed case, its trial list and each trial's top-level fields before returning it or calling set checks. A check cannot rewrite the evidence used by a later check or summary. Python case and trial results are frozen dataclasses.
+
+Set-check `evaluate` is synchronous. Async functions fail at declaration. A plain function that returns an awaitable is misuse, with rejection observed in TypeScript. Return a plain score.
 
 `scoreInterval(rate, n)` / `score_interval(rate, n)` accepts any finite `n > 0`, including subnormal counts. Compute Wilson's formula as `denominator = n + z²`, `center = (rate*n + z²/2) / denominator` and `half = z*sqrt(rate*(1-rate)*n + z²/4) / denominator`. Clamp the bounds to `[0, 1]`, with exact endpoints for rates 0 and 1. This operation order avoids squaring a tiny denominator. `fixtures/score-interval-boundaries.json` pins ordinary, subnormal and very large counts.
 

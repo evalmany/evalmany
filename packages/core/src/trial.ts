@@ -136,9 +136,12 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
     scorerCtx: recorder.scorerCtx,
     finishWork: deadline.onSettled,
     get ended() {
+      deadline.expire();
       return over();
     },
     call<CallInput, Output>(task: Task<CallInput, Output>, taskInput: CallInput): Promise<Output> {
+      deadline.expire();
+      if (over()) return Promise.reject(deadline.controller.signal.reason);
       let call: Promise<Output>;
       try {
         call = Promise.resolve(task(taskInput, ctx));
@@ -258,6 +261,7 @@ export async function scoreTask<I, O, E>(
     const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
     const scores = await Promise.all(
       definition.scorers.map(async (scorer) => {
+        if (frame.ended) throw frame.ctx.signal.reason;
         let result: unknown;
         try {
           result = await scorer.score(args);

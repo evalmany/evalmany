@@ -4,6 +4,16 @@ import { describeValue } from './text.js';
 import type { TokenUsage, TrialResult, UsageInput } from './types.js';
 
 type TotalUsage = TokenUsage & { inputTokens: number; outputTokens: number };
+type UsageUpdate = readonly [
+  number,
+  number,
+  number | undefined,
+  number | undefined,
+  number | undefined,
+];
+
+/** Internal presence for an explicit all-zero contribution omitted from the public result. */
+export const ZERO_USAGE = Symbol('zero usage');
 
 const USAGE_FIELDS = [
   'inputTokens',
@@ -28,12 +38,12 @@ export class UsageCounter {
   recorded = false;
 
   add(value: UsageInput | undefined, optional = true): void {
-    if (value === undefined && optional) {
-      this.#missingCost = true;
-      this.#missingCached = true;
-      this.#missingReasoning = true;
-      return;
-    }
+    this.commit(this.prepare(value, optional));
+  }
+
+  /** Stages a contribution without changing totals or missing-field flags. */
+  prepare(value: UsageInput | undefined, optional = true): UsageUpdate | undefined {
+    if (value === undefined && optional) return;
     requireUsageObject(value);
     const inputTokens = value.inputTokens ?? 0;
     const outputTokens = value.outputTokens ?? 0;
@@ -72,6 +82,12 @@ export class UsageCounter {
           );
     const totalCost =
       cost === undefined ? undefined : finiteSum('cost', this.#total.cost ?? 0, cost);
+    return [input, output, cached, reasoning, totalCost];
+  }
+
+  commit(update: UsageUpdate | undefined): void {
+    if (update === undefined) return;
+    const [input, output, cached, reasoning, totalCost] = update;
     this.recorded = true;
     this.#total.inputTokens = input;
     this.#total.outputTokens = output;
@@ -125,21 +141,28 @@ export class UsageTotals {
 
   /** Adds what the task reported (`ctx.addUsage`). */
   addTask(value: UsageInput): void {
-    this.all.add(value, false);
-    this.task.add(value, false);
+    const all = this.all.prepare(value, false);
+    const task = this.task.prepare(value, false);
+    this.all.commit(all);
+    this.task.commit(task);
   }
 
   /** Adds what a scorer reported (`ctx.addUsage` of the scorer context). */
   addScorer(value: UsageInput): void {
-    this.all.add(value, false);
-    this.scorers.add(value, false);
+    const all = this.all.prepare(value, false);
+    const scorers = this.scorers.prepare(value, false);
+    this.all.commit(all);
+    this.scorers.commit(scorers);
   }
 
   /** Adds the usage of a trial to the usage of its run. */
   addTrial(usage: TokenUsage | undefined, by: TrialResult['usageBy']): void {
-    this.all.add(usage);
-    this.task.add(by === undefined ? usage : by.task);
-    if (by?.scorers !== undefined) this.scorers.add(by.scorers);
+    const all = this.all.prepare(usage);
+    const task = this.task.prepare(by === undefined ? usage : by.task);
+    const scorers = this.scorers.prepare(by?.scorers);
+    this.all.commit(all);
+    this.task.commit(task);
+    this.scorers.commit(scorers);
   }
 
   /** The parts as `usageBy` records them: absent until a scorer reported usage. */

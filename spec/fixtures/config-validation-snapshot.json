@@ -1,0 +1,7 @@
+{
+  "config": {
+    "model": { "messages": [{ "role": "system", "content": "initial" }] },
+    "order": [1, 2]
+  },
+  "mutations": ["cycle", "nonFinite", "replace"]
+}

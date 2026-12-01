@@ -109,7 +109,7 @@ class BodyProgram:
         test = EvalTestContext(self, ctx)
         thrown: BaseException | None = None
         try:
-            await call_function(self.body, test)
+            await call_function(self.body, test, _before=ctx._check_dispatch)
         except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
@@ -328,7 +328,13 @@ class EvalTestContext:
         __tracebackhide__ = True
         raised: BaseException | None = None
         try:
-            result = await call_function(scorer.score, case, output, self._ctx._scorer_context())
+            result = await call_function(
+                scorer.score,
+                case,
+                output,
+                self._ctx._scorer_context(),
+                _before=self._ctx._check_dispatch,
+            )
         except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:

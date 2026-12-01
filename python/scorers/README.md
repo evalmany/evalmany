@@ -2,6 +2,8 @@
 
 Deterministic scorers check outputs without a model call. They return named, versioned scores for trialkit runs.
 
+`exact`'s `ignore_case` and `trim`, and the case flags of `includes` and `edit_distance`, require booleans (default `False`). Strings such as `"false"` are rejected when the scorer is created.
+
 ## Install
 
 ```sh

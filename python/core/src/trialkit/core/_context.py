@@ -17,6 +17,7 @@ from trialkit.core._jsontext import (
     describe_value,
     exceeds_doubles,
     json_problem,
+    snapshot_json,
 )
 from trialkit.core._logs import LOG_ATTACHMENT, create_log
 from trialkit.core._results import Attachment, TokenUsage, UsageBy
@@ -61,6 +62,7 @@ class TrialContext:
         "_case_id",
         "_cleanup",
         "_deadline",
+        "_dispatch_clock",
         "_end_callbacks",
         "_ended",
         "_lock",
@@ -94,6 +96,7 @@ class TrialContext:
         self._origin = time.perf_counter() if _origin is None else _origin
         self._deadline: float | None = None
         self._stop: asyncio.Future[tuple[str, str, float]] | None = None
+        self._dispatch_clock: Callable[[], float] | None = None
         self._log_count = 0
         self._log_bytes = 0
         self._attachments: list[Attachment] = []
@@ -111,6 +114,18 @@ class TrialContext:
         # One lock for the state above. `_end` takes it too, so a call that is half done when the
         # trial ends is whole, and the runner reads the state after that without a race.
         self._lock = threading.Lock()
+
+    def _check_dispatch(self) -> None:
+        """Refuse user work that has not started when a stop or deadline cuts the trial."""
+        if (
+            self._ended
+            or (self._stop is not None and self._stop.done())
+            or (
+                self._deadline is not None
+                and (self._dispatch_clock or time.perf_counter)() > self._deadline
+            )
+        ):
+            raise asyncio.CancelledError("the trial stopped before callback dispatch")
 
     @property
     def case_id(self) -> str:
@@ -204,15 +219,14 @@ class TrialContext:
                     "output of each task call"
                 )
             )
-        # The event holds the value, so the check counts its level: `read_runs` reads every line.
-        problem = json_problem(value, ATTACHMENT_LEVELS)
-        if problem is not None:
+        # The event holds the value, so the snapshot counts that level too.
+        try:
+            snapshot = snapshot_json(value, ATTACHMENT_LEVELS)
+        except Exception as error:
             raise misuse(
-                TypeError(
-                    f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
-                )
-            )
-        self._record(name, copy_json(value))
+                TypeError(f"ctx.attach: the value of {describe_value(name)} must be JSON: {error}")
+            ) from error
+        self._record(name, snapshot)
 
     def _record(self, name: str, value: Any) -> None:
         """Records an attachment that passed its checks, and sends its event."""
@@ -323,8 +337,11 @@ class TrialContext:
         )
         with self._lock:
             if not self._ended:
-                self._usage.add(usage)
-                (self._scorer_usage if _scorer else self._task_usage).add(usage)
+                source = self._scorer_usage if _scorer else self._task_usage
+                total = self._usage.prepare(usage)
+                attributed = source.prepare(usage)
+                self._usage.commit(total)
+                source.commit(attributed)
 
     def _usage_by(self) -> UsageBy | None:
         if not self._scorer_usage.recorded:

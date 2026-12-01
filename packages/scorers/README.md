@@ -2,6 +2,8 @@
 
 Deterministic scorers for values, strings, sets, tool calls, and schemas. They make no model calls.
 
+`exact`'s `ignoreCase` and `trim`, and the case flags of `includes` and `editDistance`, require booleans (default `false`). Strings such as `"false"` are rejected when the scorer is created.
+
 ## Install
 
 ```sh

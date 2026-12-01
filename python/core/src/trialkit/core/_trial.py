@@ -44,7 +44,7 @@ class Skipped:
     """
 
     reason: str
-    usage: TokenUsage
+    usage: TokenUsage | None
     usage_by: UsageBy | None = None
     attachments: tuple[Attachment, ...] = ()
     metrics: Mapping[str, float] | None = None
@@ -124,12 +124,16 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     deadline = started + timeout_ms / 1000
     ctx._deadline = deadline if run_deadline is None else min(deadline, run_deadline)
     ctx._stop = stop
+    ctx._dispatch_clock = time.perf_counter
     settled_at: float | None = None
 
     async def execute() -> Executed:
         __tracebackhide__ = True
         nonlocal settled_at
         try:
+            if expire_run is not None:
+                expire_run()
+            ctx._check_dispatch()
             return await program.execute(ctx)
         finally:
             # A sibling can delay the runner's next turn after this program already settled.
@@ -153,7 +157,9 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         ctx._end()
         ctx._cancel_work(task)
         await ctx._wait_for_cleanup()
-    duration_ms = (time.perf_counter() - started) * 1000
+    # A sibling's later loop turn or cleanup cannot extend work that already settled.
+    ended = time.perf_counter() if settled_at is None else settled_at
+    duration_ms = (ended - started) * 1000
 
     outcome: TrialOutcome = "error"
     scores: tuple[Score, ...] = ()
@@ -173,7 +179,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         if isinstance(failure, SkipSignal):
             return Skipped(
                 reason=failure.reason,
-                usage=ctx._usage.snapshot(),
+                usage=ctx._usage.snapshot() if ctx._usage.recorded else None,
                 usage_by=ctx._usage_by(),
                 attachments=tuple(ctx._attachments),
                 metrics=dict(ctx._metrics) if ctx._metrics else None,
@@ -200,6 +206,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         scores=scores,
         duration_ms=duration_ms,
         usage=ctx._usage.snapshot() if ctx._usage.visible() else None,
+        _usage_recorded=ctx._usage.recorded,
         usage_by=ctx._usage_by(),
         metrics=dict(ctx._metrics) if ctx._metrics else None,
         error=error,
@@ -231,10 +238,6 @@ class DefinitionProgram:
         case = replace(self._case, input=_copy_input(self._case.input))
         arguments = (case.input, ctx) if self._checked.task_takes_context else (case.input,)
         output = await call_task(definition.task, arguments, ctx, case.input)
-        if (ctx._stop is not None and ctx._stop.done()) or (
-            ctx._deadline is not None and time.perf_counter() > ctx._deadline
-        ):
-            return Executed(())
         return Executed(await _score_all(definition.scorers, case, output, ctx))
 
     def input_hash(self) -> str | None:
@@ -293,7 +296,7 @@ async def call_task(
     """
     __tracebackhide__ = True
     try:
-        output = await call_function(task, *arguments)
+        output = await call_function(task, *arguments, _before=ctx._check_dispatch)
     except (SkipSignal, asyncio.CancelledError, GeneratorExit):
         raise
     except BaseException:
@@ -344,7 +347,7 @@ async def _score(
     """
     __tracebackhide__ = True
     try:
-        result = await call_function(scorer.score, case, output, ctx)
+        result = await call_function(scorer.score, case, output, ctx, _before=ctx._check_dispatch)
     except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:

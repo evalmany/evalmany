@@ -68,7 +68,10 @@ export async function runBody<I, O>(
 ): Promise<TrialVerdict> {
   const calls = bodyCalls(frame, input);
   const context = bodyContext(frame.ctx, calls);
-  const bodyWork = (): Promise<unknown> => Promise.resolve(input.body(context));
+  const bodyWork = (): Promise<unknown> => {
+    checkDispatch(frame);
+    return Promise.resolve(input.body(context));
+  };
   try {
     let thrown: { error: unknown } | undefined;
     try {
@@ -82,6 +85,11 @@ export async function runBody<I, O>(
   } finally {
     frame.finishWork();
   }
+}
+
+/** Rechecks the effective deadline at the user callback, after any hook or validation work. */
+function checkDispatch(frame: TrialFrame): void {
+  if (frame.ended) throw frame.ctx.signal.reason;
 }
 
 /** The `run` and `score` calls of one trial, the scores that they recorded, and their problems. */
@@ -170,6 +178,7 @@ function bodyCalls<I, O>(
     // A value that is not about infrastructure is a score that does not pass. Anything else ends
     // the trial: in `skip`, or in `error` also when the body catches it.
     const runScorer = async (): Promise<Score> => {
+      checkDispatch(frame);
       let result: unknown;
       try {
         result = await scorer.score({

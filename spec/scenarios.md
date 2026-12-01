@@ -2,6 +2,8 @@
 
 `fixtures/scenarios/` contains scripted runs. Both implementations build an eval from each JSON file and compare the result with its `expected` block (`packages/core/test/scenarios.test.ts`, `python/core/tests/test_scenarios.py`).
 
+`fixtures/registered-case.json` pins started-run case identity. `runCase` / `run_case` resolves the supplied ID to the registered dataset row. Replacement input, expected answers and marks are ignored; equal-by-value copies remain usable.
+
 `fixtures/input-isolation.json` separately pins definition-form trial input copies: after a task mutates copied containers and returns, throws, or leaves a cycle, the next trial receives fresh containers. TypeScript copies plain objects and arrays whose prototype is exactly `Array.prototype`, preserving own property descriptors and copying data values without invoking accessors. Python copies exact built-in `dict`, `list`, and `tuple` values. Everything else is shared by reference and is not traversed: a task that mutates a shared value changes the dataset and what later trials see. The scorer receives the copy used by its own trial.
 
 - `description`: what the scenario pins.
@@ -56,6 +58,10 @@ The harness follows these rules, so that the two languages build the same run:
 - An abort or a case cut off by `finish()` is tested separately: Python records nothing for a cancelled case, and neither run records a case that ends after `finish()`. `adapter-reports.json` pins their case reasons. Scenarios do not pin scheduler-dependent event interleaving or token-budget overshoot; each language tests bounds instead.
 
 ## Guards, late work and late reporters
+
+Core rechecks the effective deadline and stop state at each user callback dispatch, not only when it schedules work. This includes each scorer and queued Python programs and worker callbacks. Python checks both callable invocation and the point where it would await returned work, including an object's async `__call__`. If refused, a native coroutine is closed without executing it; a returned Task or Future is cancelled and its exception observed when done; other awaitables are not awaited. Equality at the deadline remains on time; an earlier stop cause keeps precedence.
+
+`fixtures/test-form-dispatch.json` pins test-body and scorer entry at the effective run deadline. Equality permits entry; a later queued worker, delayed adapter hook or scorer validation step cannot dispatch user work after the cut. Both languages assert entry counts and the original stop cause.
 
 - `fixtures/trial-guard-order.json` pins what a guard (the error limit, the run deadline or the run signal) does to a trial that it aborts. Work that settled before the guard fired keeps its result, with its own error when it failed. Work that had not settled is cut: the trial ends in `error` with the reason of the guard, and the result that comes later is dropped. A row has the `work` (`pass`, `error` or `hang`), the `order` of the events `settle` and `guard`, which happen in one step of the event loop (the trial runner does not resume between them), and the `outcome` and `error` of the trial. Each implementation runs one trial of its own trial runner with work that the test controls.
 - `fixtures/run-deadline.json` pins whole-run settlement with a controlled monotonic clock. Core checks the absolute deadline before new work and when work settles, even if the timer cannot run. Settlement exactly at the deadline is on time; later settlement cuts the trial, sets `stoppedBy: "runTimeout"` and starts no scorer or later task. An earlier abort keeps precedence.

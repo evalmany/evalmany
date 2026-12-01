@@ -75,6 +75,12 @@ def exact(
     Trimming uses ECMAScript whitespace. `output` defaults to the task output; `expected`
     defaults to the case reference. An explicit `expected=None` means JSON null.
     """
+    for option, value in (("ignore_case", ignore_case), ("trim", trim)):
+        if not isinstance(value, bool):
+            raise TypeError(
+                f"{name}: {option} must be a boolean, got {describe_value(value)}; "
+                "pass a boolean, not a string or container"
+            )
     wanted = expected_from(name, expected, lambda value: value)
 
     @scorer(name=name, version="3")
@@ -114,6 +120,11 @@ def includes(
     Default mode `all` scores the fraction found and passes when all occur.
     Mode `any` scores 1 when any occurs, else 0. `ignore_case` defaults to `False`.
     """
+    if not isinstance(ignore_case, bool):
+        raise TypeError(
+            f"{name}: ignore_case must be a boolean, got {describe_value(ignore_case)}; "
+            "pass a boolean, not a string or container"
+        )
     if mode not in ("all", "any"):
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
@@ -216,6 +227,11 @@ def edit_distance(
     After optional lowercasing, strings are limited to 10,000 code points.
     `ignore_case` defaults to `False`.
     """
+    if not isinstance(ignore_case, bool):
+        raise TypeError(
+            f"{name}: ignore_case must be a boolean, got {describe_value(ignore_case)}; "
+            "pass a boolean, not a string or container"
+        )
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: string(name, "expected", value))
 

@@ -47,6 +47,11 @@ export function editDistance<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('editDistance', options, OPTIONS);
   const { name = 'edit-distance', threshold = 0.8, ignoreCase = false, output, expected } = options;
+  if (typeof ignoreCase !== 'boolean') {
+    throw new TypeError(
+      `${name}: ignoreCase must be a boolean, got ${describeValue(ignoreCase)}; pass a boolean, not a string or container`,
+    );
+  }
   assertUnit(name, 'threshold', threshold);
   const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));
   return {

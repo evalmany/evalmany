@@ -25,7 +25,7 @@ from trialkit.core._definitions import (
 )
 from trialkit.core._events import Reporter
 from trialkit.core._hashing import config_hash, dataset_hash
-from trialkit.core._jsontext import describe_value, whole_number
+from trialkit.core._jsontext import CONFIG_LEVELS, describe_value, snapshot_json, whole_number
 from trialkit.core._policy import TrialPolicy, resolve_policy
 from trialkit.core._util import (
     canonical_json,
@@ -286,6 +286,12 @@ def _reporters(value: object) -> tuple[Reporter, ...]:
             raise TypeError(
                 f"reporters[{index}].on_event must be a function, got {_shown(on_event)}"
             )
+        close = getattr(reporter, "close", None)
+        if close is not None and not callable(close):
+            raise TypeError(
+                f"reporters[{index}].close must be a function or None, got {_shown(close)}"
+                "; omit close or pass a callable close function"
+            )
     return tuple(value)
 
 
@@ -328,9 +334,11 @@ def _config(value: object) -> dict[str, Any] | None:
         return None
     if not is_plain_object(value):
         raise TypeError(f"config must be a JSON object, got {describe_value(value)}")
-    config = dict(value)
-    # The hash covers the config, so `config_hash` also refuses a config that no event can hold.
-    # The run hashes the copy that it records when it starts.
+    try:
+        config: dict[str, Any] = snapshot_json(dict(value), CONFIG_LEVELS)
+    except ValueError as error:
+        raise TypeError(f"config must be JSON: {error}") from None
+    # Hash the independent snapshot, never containers still shared with the caller.
     config_hash(config)
     return config
 

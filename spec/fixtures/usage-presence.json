@@ -1,0 +1,11 @@
+{
+  "description": "Only reported usage contributes; an explicit zero without details still makes details unknown.",
+  "known": { "inputTokens": 1, "cachedInputTokens": 1, "reasoningTokens": 1, "cost": 2 },
+  "rows": [
+    { "steps": ["task", "scorer"], "cost": 4, "taskCost": 2, "scorerCost": 2 },
+    { "steps": ["scorer", "task"], "cost": 4, "taskCost": 2, "scorerCost": 2 },
+    { "steps": ["task", "none"], "cost": 2, "taskCost": 2 },
+    { "steps": ["task", "skip"], "cost": 2, "taskCost": 2 },
+    { "steps": ["task", "zero"], "cost": null, "taskCost": null }
+  ]
+}

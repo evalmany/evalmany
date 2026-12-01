@@ -87,8 +87,8 @@ export function decide(
   return undefined;
 }
 
-/** Evaluators of trial-rate checks; the identity survives copying the check object. */
-export const trialRateChecks = new WeakSet<SetCheck['evaluate']>();
+/** Stable evaluator marker: copied checks and ESM/CommonJS instances share the rule. */
+export const trialRateChecks = Symbol.for('trialkit:trial-rate');
 
 /**
  * Refuses a trial-rate check under early stop with more than one trial. A case stops once its
@@ -100,7 +100,7 @@ export function requireFixedTrials(
 ): void {
   if (!(earlyStop && trials > 1)) return;
   for (const [index, check] of (checks ?? []).entries()) {
-    if (trialRateChecks.has(check.evaluate)) {
+    if (Object.getOwnPropertyDescriptor(check.evaluate, trialRateChecks)?.value === true) {
       throw new RangeError(
         `checks[${index}] ${describeValue(check.name)}: over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials ${trials}`,
       );

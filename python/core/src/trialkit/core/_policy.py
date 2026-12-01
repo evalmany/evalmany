@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Literal, TypeGuard
 
 from trialkit.core._definitions import AtLeast, Verdict
-from trialkit.core._jsontext import describe_value, whole_number
+from trialkit.core._jsontext import describe_value, exceeds_doubles, whole_number
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +99,11 @@ def _count(path: str, value: object, minimum: int) -> int:
     count = whole_number(value)
     if count is None or count < minimum:
         raise ValueError(f"{path} must be an integer >= {minimum}, got {describe_value(value)}")
+    if exceeds_doubles(count):
+        raise ValueError(
+            f"{path} must fit a finite double, got {describe_value(value)}; "
+            "use an integer no greater than 1.7976931348623157e308"
+        )
     return count
 
 

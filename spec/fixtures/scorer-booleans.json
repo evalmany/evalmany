@@ -1,0 +1,19 @@
+{
+  "invalid": ["false", [], {}, 1, null],
+  "options": [
+    { "scorer": "exact", "option": "ignoreCase", "pythonOption": "ignore_case", "output": "PAID" },
+    { "scorer": "exact", "option": "trim", "pythonOption": "trim", "output": " paid " },
+    {
+      "scorer": "includes",
+      "option": "ignoreCase",
+      "pythonOption": "ignore_case",
+      "output": "PAID"
+    },
+    {
+      "scorer": "editDistance",
+      "option": "ignoreCase",
+      "pythonOption": "ignore_case",
+      "output": "PAID"
+    }
+  ]
+}

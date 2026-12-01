@@ -1,0 +1,8 @@
+{
+  "trials": 3,
+  "rows": [
+    { "steps": ["pass", "skip"], "errorRetries": 0, "complete": false },
+    { "steps": ["pass", "error"], "errorRetries": 0, "complete": false },
+    { "steps": ["pass", "error", "pass", "pass"], "errorRetries": 1, "complete": true }
+  ]
+}

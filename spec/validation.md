@@ -16,6 +16,10 @@ In a validation group's `checks`, `{"$rateCheck": {"name": "...", "over": "trial
 
 `createSuite` throws when called; `startRun` and `runEval` reject. `createSuite` makes the run checks and also checks the suite name and reserved set-check test id. It checks a supplied suite name before the definition, not after it. The first encountered error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given; required fields and members such as `labels.a` remain required.
 
+Policy counts (`trials`, error retries and the required pass count) must fit a finite double so `RunStarted.policy` is writable. Python refuses an oversized integer before any reporter or task starts; the largest finite double remains accepted.
+
+A reporter's optional close callback must be callable when present and not null. Invalid close values fail at declaration, before reporter events or task work. Omitting close, null and asynchronous close callbacks remain valid.
+
 `rate` checks its non-empty name before `where` and `over`. A bad name raises `TypeError` at construction; `core-messages.json` pins the first error in both languages.
 
 `filter` and check `where` must be synchronous functions. Refuse a known async function when options are created. Refuse any returned promise, thenable or Python awaitable before converting it to truthiness; observe rejected promises and close coroutines. An invalid run filter starts no task. An invalid check selector ends the check in `error` with `errorClass: "misuse"`. Ordinary synchronous truthiness is unchanged. `fixtures/sync-predicates.json` pins these boundaries.

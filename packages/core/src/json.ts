@@ -173,8 +173,8 @@ export function canonicalAt(value: unknown, inside: number): string {
 }
 
 /** Canonical config text, refusing members that JSON.stringify would silently omit. */
-export function configText(value: unknown, inside: number): string {
-  return write(value, inside, true, new Set(), true);
+export function configText(value: unknown, inside: number, preserveOrder = false): string {
+  return write(value, inside, true, new Set(), true, preserveOrder);
 }
 
 /**

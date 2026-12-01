@@ -1,0 +1,7 @@
+{
+  "runTimeoutMs": 50,
+  "rows": [
+    { "elapsedMs": 50, "entries": 1, "stoppedBy": null },
+    { "elapsedMs": 51, "entries": 0, "stoppedBy": "runTimeout" }
+  ]
+}

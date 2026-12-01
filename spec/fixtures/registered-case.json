@@ -1,0 +1,10 @@
+{
+  "description": "A started run resolves a case ID to its registered dataset row, not to replacement fields.",
+  "original": { "id": "a", "input": "input", "expected": "wrong" },
+  "replacements": [
+    { "id": "a", "input": "input", "expected": "right" },
+    { "id": "a", "input": "input", "expected": "wrong", "xfail": "replacement" },
+    { "id": "a", "input": "changed", "expected": "right" },
+    { "id": "a", "input": "input", "expected": "wrong" }
+  ]
+}

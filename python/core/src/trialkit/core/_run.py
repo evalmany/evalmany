@@ -106,7 +106,7 @@ class Run(Generic[InputT, ExpectedT]):
         # ones that ended.
         self._started_ids: set[str] = set()
         self._started = time.perf_counter()
-        self._dataset_ids = {case.id for case in self._definition.dataset.cases}
+        self._dataset_cases = {case.id: case for case in self._definition.dataset.cases}
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
@@ -151,7 +151,7 @@ class Run(Generic[InputT, ExpectedT]):
         """
         if self._finished is not None:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
-        if case.id not in self._dataset_ids:
+        if case.id not in self._dataset_cases:
             raise RuntimeError(
                 f"case {describe_value(case.id)} is not in the dataset of run {self._id}"
             )
@@ -160,6 +160,7 @@ class Run(Generic[InputT, ExpectedT]):
         if case.id in self._started_ids:
             raise RuntimeError(f"case {describe_value(case.id)} already started in run {self._id}")
         self._started_ids.add(case.id)
+        case = self._dataset_cases[case.id]
         try:
             skip_reason = self._skip_reason_for(case)
             if skip_reason is None:
@@ -350,10 +351,12 @@ class Run(Generic[InputT, ExpectedT]):
         return not (self._policy.early_stop and decide(state.passes, counted, self._policy))
 
     def _add_usage(self, usage: TokenUsage | None, by: UsageBy | None) -> None:
-        self._usage.add(usage)
-        self._task_usage.add(usage if by is None else by.task)
-        if by is not None and by.scorers is not None:
-            self._scorer_usage.add(by.scorers)
+        total = self._usage.prepare(usage)
+        task = self._task_usage.prepare(usage if by is None else by.task)
+        scorers = self._scorer_usage.prepare(by.scorers if by is not None else None)
+        self._usage.commit(total)
+        self._task_usage.commit(task)
+        self._scorer_usage.commit(scorers)
 
     def _record_trial(
         self,
@@ -364,7 +367,10 @@ class Run(Generic[InputT, ExpectedT]):
     ) -> bool:
         accepted = True
         try:
-            self._add_usage(trial.usage, trial.usage_by)
+            usage = trial.usage
+            if usage is None and isinstance(trial, TrialResult) and trial._usage_recorded:
+                usage = TokenUsage(0, 0)
+            self._add_usage(usage, trial.usage_by)
         except ValueError as error:
             accepted = False
             if isinstance(trial, Skipped):
@@ -426,6 +432,7 @@ class Run(Generic[InputT, ExpectedT]):
                 definition.dataset.cases,
                 self._results,
                 self._partial_checks,
+                self._policy.trials,
             )
             results.append(await call_in_thread(evaluate))
         checks = tuple(results)
@@ -444,7 +451,9 @@ class Run(Generic[InputT, ExpectedT]):
             if check.data is not None:
                 completed["data"] = check.data
             self._bus.emit(completed)
-        partial = skipped_while_running(cases, checks, definition.dataset.cases) is not None
+        partial = skipped_while_running(cases, checks, definition.dataset.cases) is not None or any(
+            check._incomplete_trials for check in checks
+        )
         summary = self._summarize(cases, checks, partial=partial)
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
         reporter_errors = await self._bus.close(max(self._timeout_ms, 120_000))

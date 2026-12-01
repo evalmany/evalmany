@@ -19,7 +19,7 @@ export interface TrialInput<I, E> {
 export interface TrialSkipped {
   skip: string;
   /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
-  usage: TokenUsage;
+  usage?: TokenUsage;
   usageBy?: TrialResult['usageBy'];
   /** Attachments emitted before the skip, for runner diagnostics. */
   attachments: readonly Attachment[];

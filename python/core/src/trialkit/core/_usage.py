@@ -20,11 +20,12 @@ class UsageCounter:
         self.recorded = False
 
     def add(self, usage: TokenUsage | None) -> None:
+        self.commit(self.prepare(usage))
+
+    def prepare(self, usage: TokenUsage | None) -> TokenUsage | None:
+        """Stage a contribution without changing totals or missing-field flags."""
         if usage is None:
-            self.missing_cost = True
-            self.missing_cached = True
-            self.missing_reasoning = True
-            return
+            return None
         input_tokens = self.input_tokens + (usage.input_tokens or 0)
         output_tokens = self.output_tokens + (usage.output_tokens or 0)
         cached = (
@@ -56,21 +57,26 @@ class UsageCounter:
                         "report smaller usage values"
                     )
                 )
+        return TokenUsage(input_tokens, output_tokens, cached, reasoning, cost)
+
+    def commit(self, usage: TokenUsage | None) -> None:
+        if usage is None:
+            return
         self.recorded = True
-        self.input_tokens = input_tokens
-        self.output_tokens = output_tokens
+        self.input_tokens = usage.input_tokens or 0
+        self.output_tokens = usage.output_tokens or 0
         if usage.cached_input_tokens is None:
             self.missing_cached = True
         else:
-            self.cached_input_tokens = cached
+            self.cached_input_tokens = usage.cached_input_tokens
         if usage.reasoning_tokens is None:
             self.missing_reasoning = True
         else:
-            self.reasoning_tokens = reasoning
+            self.reasoning_tokens = usage.reasoning_tokens
         if usage.cost is None:
             self.missing_cost = True
         else:
-            self.cost = cost
+            self.cost = usage.cost
 
     def snapshot(self) -> TokenUsage:
         return TokenUsage(

@@ -94,6 +94,7 @@ function nonEmptyString(reporter: string, key: string, value: unknown): string {
 export function jsonlFile(options: RunFileOptions): Reporter {
   const openFile = runFileOpener(options, 'jsonlFile', 'jsonl');
   const files = new Map<string, Promise<FileHandle>>();
+  const encoder = new TextEncoder();
 
   // No close(): a shared reporter gets close() from each run. Each run's file closes on its own
   // RunCompleted, or on the write error that disables the reporter for that run.
@@ -102,7 +103,16 @@ export function jsonlFile(options: RunFileOptions): Reporter {
       if (event.type === 'RunStarted') files.set(event.runId, openFile(event));
       const file = files.get(event.runId);
       try {
-        await (await file)?.write(`${JSON.stringify(event)}\n`);
+        const handle = await file;
+        if (handle !== undefined) {
+          const line = encoder.encode(`${JSON.stringify(event)}\n`);
+          let offset = 0;
+          while (offset < line.length) {
+            const { bytesWritten } = await handle.write(line, offset, line.length - offset);
+            if (bytesWritten <= 0) throw new Error('jsonlFile: write made no progress');
+            offset += bytesWritten;
+          }
+        }
       } catch (error) {
         files.delete(event.runId);
         await (await file?.catch(() => undefined))?.close();

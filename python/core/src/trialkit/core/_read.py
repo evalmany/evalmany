@@ -9,6 +9,7 @@ files of `jsonl_file` uses this one.
 from __future__ import annotations
 
 import os
+import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, cast
@@ -222,12 +223,18 @@ def _find_files(paths: Sequence[str | os.PathLike[str]]) -> list[str]:
             # lists a symbolic link to a file as a file (also one that points nowhere), and it does
             # not follow a link to a directory.
             os.stat(text)
-            found.extend(
-                os.path.join(directory, name)
-                for directory, _, names in os.walk(text, onerror=_raise)
-                for name in names
-                if name.endswith(".jsonl")
-            )
+            for directory, _, names in os.walk(text, onerror=_raise):
+                for name in names:
+                    if not name.endswith(".jsonl"):
+                        continue
+                    file = os.path.join(directory, name)
+                    try:
+                        if not stat.S_ISREG(os.stat(file).st_mode):
+                            continue
+                    except OSError:
+                        # Keep an uninspectable target: the reader reports the file problem.
+                        pass
+                    found.append(file)
     files: dict[str, str] = {}
     for file in sorted(found, key=utf16_order):
         files.setdefault(os.path.realpath(file), file)

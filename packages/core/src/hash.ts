@@ -54,12 +54,12 @@ export async function datasetHash(dataset: Dataset<unknown, unknown>): Promise<s
  * What `RunStarted` records for the `config` option of a run: a JSON copy of the config, with its
  * keys in the order of the caller, so that a later change to the caller's object does not change
  * the record, and `configHash`, `sha256:` and the SHA-256 of the canonical JSON of the copy. The
- * order of the keys does not change the hash. `validate` checked that the config is JSON.
+ * order of the keys does not change the hash. `validateConfig` checked and materialized the text.
  */
 export async function recordedConfig(
-  config: Record<string, unknown>,
+  text: string,
 ): Promise<Required<Pick<RunStarted, 'config' | 'configHash'>>> {
-  const copy = JSON.parse(JSON.stringify(config)) as Record<string, unknown>;
+  const copy = JSON.parse(text) as Record<string, unknown>;
   return { config: copy, configHash: `sha256:${await sha256Hex(canonicalText(copy))}` };
 }
 

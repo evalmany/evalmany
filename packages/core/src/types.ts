@@ -225,20 +225,20 @@ export interface TrialResult {
  * A `ctx.skip` after the counted trials decided the verdict keeps the verdict.
  */
 export interface CaseResult {
-  caseId: string;
-  tags: readonly string[];
-  outcome: CaseOutcome;
-  reason?: string;
-  trials: TrialResult[];
-  passes: number;
-  failures: number;
-  errors: number;
+  readonly caseId: string;
+  readonly tags: readonly string[];
+  readonly outcome: CaseOutcome;
+  readonly reason?: string;
+  readonly trials: readonly Readonly<TrialResult>[];
+  readonly passes: number;
+  readonly failures: number;
+  readonly errors: number;
   /**
    * `sha256:` and the SHA-256 of the canonical JSON of the input of the case: the input of the
    * definition form, or the input of the first `run` call in the test form. Set for a case that
    * started and has an input. `trialkit compare` compares a case only when both runs have the same.
    */
-  inputHash?: string;
+  readonly inputHash?: string;
 }
 
 export interface CheckResult {

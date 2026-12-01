@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
-from trialkit.core._errors import error_class, is_misuse, to_error_info
-from trialkit.core._jsontext import describe_value, exceeds_doubles, whole_number
+from trialkit.core._errors import error_class, is_misuse, misuse, to_error_info
+from trialkit.core._jsontext import describe_value, exceeds_doubles, js_number, whole_number
 from trialkit.core._results import CaseResult, CheckResult
 from trialkit.core._score import parse_score
 from trialkit.core._util import (
@@ -177,6 +178,7 @@ def evaluate_check(
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
     partial_checks: PartialChecks,
+    trials: int,
 ) -> CheckResult:
     """Runs one check over the cases that it covers.
 
@@ -186,8 +188,8 @@ def evaluate_check(
     raises any other error fails the check, and the message of the error is its reason.
     """
     try:
-        return _decide(check, cases, results, partial_checks)
-    except Exception as error:
+        return _decide(check, cases, results, partial_checks, trials)
+    except (Exception, asyncio.CancelledError) as error:
         return CheckResult(
             name=check.name,
             outcome="error",
@@ -206,13 +208,29 @@ def skipped_while_running(
     Missing results are runner selections, not runtime skips. Dataset skip marks are deliberate.
     Return the skipped cases and the number of cases with results that could have run.
     """
-    if not any(
-        check.outcome == "skip" and (check.reason or "").startswith("partial:") for check in checks
-    ):
+    ids: set[str] = set()
+    unscoped_partial = False
+    for check in checks:
+        if (
+            check.outcome != "skip"
+            or not (check.reason or "").startswith("partial:")
+            or check._incomplete_trials
+        ):
+            continue
+        # Public check results retain the partial marker without core's coverage bookkeeping.
+        if check._runtime_skips is None:
+            unscoped_partial = True
+            break
+        ids.update(check._runtime_skips)
+    if not unscoped_partial and not ids:
         return None
     marked = {case.id for case in dataset if case.skip is not None}
     counted = [case for case in cases if case.case_id not in marked]
-    skipped = [case for case in counted if case.outcome == "skip"]
+    skipped = [
+        case
+        for case in counted
+        if case.outcome == "skip" and (unscoped_partial or case.case_id in ids)
+    ]
     return (skipped, len(counted)) if skipped else None
 
 
@@ -220,7 +238,7 @@ def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
     """Calls `evaluate`. An error that is no infrastructure problem is the verdict of the check."""
     try:
         result = plain_result(f'check "{check.name}".evaluate', check.evaluate(counted))
-    except Exception as error:
+    except (Exception, asyncio.CancelledError) as error:
         if error_class(error) == "error":
             raise
         return CheckResult(name=check.name, outcome="fail", reason=error_message(error))
@@ -232,6 +250,7 @@ def _decide(
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
     partial_checks: PartialChecks,
+    trials: int,
 ) -> CheckResult:
     name = check.name
     where: CasePredicate | None = getattr(check, "where", None)
@@ -243,7 +262,7 @@ def _decide(
             if case.skip is None
             and (where is None or bool(plain_result(f'check "{name}".where', where(case))))
         ]
-    except Exception as error:
+    except (Exception, asyncio.CancelledError) as error:
         return CheckResult(
             name=name,
             outcome="error",
@@ -265,6 +284,11 @@ def _decide(
             name=name,
             outcome=partial_checks,
             reason=f"partial: {len(ran)} of {len(covered)} cases ran",
+            _runtime_skips=tuple(
+                c.id
+                for c in covered
+                if (r := results.get(c.id)) is not None and r.outcome == "skip"
+            ),
         )
 
     errored = sum(1 for r in ran if r.outcome == "error")
@@ -274,10 +298,31 @@ def _decide(
         )
 
     counted = [r for r in ran if r.outcome in ("pass", "fail")]
-    if not counted:
-        return CheckResult(name=name, outcome="skip", reason="every covered case is xfail or xpass")
+    if counts_trials(check):
+        requested = len(counted) * trials
+        if exceeds_doubles(requested):
+            raise misuse(
+                ValueError(
+                    f"trial-rate requested count for {len(counted)} cases with trials "
+                    f"{describe_value(trials)} exceeds the finite-double range; "
+                    "use fewer cases or trials"
+                )
+            )
+        if any(r.passes + r.failures < trials for r in counted):
+            observed = sum(r.passes + r.failures for r in counted)
+            return CheckResult(
+                name=name,
+                outcome=partial_checks,
+                reason=f"partial: {js_number(observed)} of {js_number(requested)} trials ran",
+                data={"observed": observed, "requested": requested},
+                _incomplete_trials=True,
+            )
 
-    return _evaluate(check, counted)
+    return (
+        _evaluate(check, counted)
+        if counted
+        else CheckResult(name=name, outcome="skip", reason="every covered case is xfail or xpass")
+    )
 
 
 def _check_result(check: SetCheck, result: object) -> CheckResult:

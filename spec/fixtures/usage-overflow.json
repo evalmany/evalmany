@@ -3,6 +3,12 @@
   "amount": 1e308,
   "fields": ["inputTokens", "outputTokens", "cachedInputTokens", "reasoningTokens", "cost"],
   "modes": ["calls", "trials", "attribution"],
+  "mixedKnownCost": {
+    "task": { "inputTokens": 1, "cost": 1e308 },
+    "scorer": { "outputTokens": 1 },
+    "accepted": { "inputTokens": 1, "outputTokens": 1 },
+    "taskCost": 1e308
+  },
   "runStop": [
     {
       "name": "prevents a later case",

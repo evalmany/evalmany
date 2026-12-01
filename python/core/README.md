@@ -93,6 +93,38 @@ Baseline counts must fit finite double-precision numbers. `over="trials"` is ref
 
 Synchronous callback options also refuse callable objects with an async `__call__` method when supplied. A plain callable that returns an awaitable is misuse when called.
 
+`run_case` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
+Built-in trial-rate checks require fixed trials when the requested count exceeds one.
+The JSONL file reporter writes complete event lines. Write failure closes the file and appears in `reporter_errors`.
+Only reported contributions affect usage totals. A task-free or no-usage trial keeps known cost and token details; an explicit zero-token call without details makes those details unknown.
+`with_usage` requires a synchronous picker. Await asynchronous work in the task, then return `TokenUsage` from the picker.
+A built-in trial-rate check needs every requested counted observation, even after a case verdict is decided. Missing observations make the check partial (`partial_checks`), report actual/requested counts and keep the run non-OK.
+A runtime skip outside a check's slice does not make its deliberate selection non-OK. Only skips covered by a partial check count.
+Completed case and trial results are frozen dataclasses. A set check cannot change their verdicts or counts.
+Core checks the effective deadline and stop state at callback dispatch, including queued cases, bodies and scorer workers. Equality at the deadline is on time.
+A synchronous set check that raises `asyncio.CancelledError` ends in `error` and reporters still close. `evaluate` classifies it as infrastructure; `where` classifies it as misuse. Caller cancellation still propagates.
+Set-check `evaluate` and `read_runs`'s `check` are synchronous. Return a plain score or reader reason; async functions and returned awaitables are misuse.
+Usage updates stage the total and every source before committing. A source overflow cannot add refused tokens to the summary or token-budget counter.
+Score data and attachment snapshots read each user field and member once. Validation and recording use that same bounded, cycle-aware snapshot and preserve source key order.
+Config validation, recording and hashing use the same JSON object snapshot. Python does not support JavaScript serialization hooks.
+Text scorer case and trim flags require booleans at creation. Pass `False`, not the string `"false"`.
+
+Policy counts (`trials`, `error_retries` and `AtLeast.n`) must fit a finite double. Larger integers fail before reporters or tasks start; use a count at most `1.7976931348623157e308`.
+
+A reporter's optional `close` must be callable when present and not `None`. Invalid values fail before reporter events or tasks start; absent, `None` and async close callbacks are valid.
+
+History directory discovery ignores nonregular entries such as named pipes and links to them. Broken or unreadable targets still produce file problems.
+
+Directory readers collect paths without passing a whole listing as function arguments. They sort once and read each real file once, including when input directories repeat.
+
+JSONL short-write offsets count UTF-8 bytes, not characters. The JavaScript counterpart supports Node.js, Bun and Deno without Node globals.
+
+A trial-rate check refuses a requested observation total beyond the finite-double range as misuse. Only eligible `pass`/`fail` cases contribute; `xfail`/`xpass` cases are excluded, and a check covering only them skips. Use fewer cases or trials; no non-finite count is written to the history.
+
+Test bodies and scorer callbacks recheck the effective deadline when their async callback or worker starts, and again before awaiting returned work. A refused native coroutine is closed without running it. A refused Task or Future is cancelled and its exception observed when done; other awaitables are not awaited. Work queued on time cannot start after the cut; equality at the deadline is on time.
+
+Config validation deep-snapshots nested containers before dataset hashing. Later source changes cannot alter the recorded config or its hash; cycles and depth limits are checked while copying.
+
 | Policy option         | Default | Meaning                                                             |
 | --------------------- | ------- | ------------------------------------------------------------------- |
 | `trials`              | `1`     | Maximum counted pass/fail trials per case; an integer ≥ 1.          |

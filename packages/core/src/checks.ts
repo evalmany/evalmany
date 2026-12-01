@@ -1,3 +1,4 @@
+import { misuse } from './brands.js';
 import { failureReason, isFailure, isMisuse, toErrorInfo } from './errors.js';
 import { trialRateChecks } from './policy.js';
 import { parseScore } from './score.js';
@@ -11,6 +12,9 @@ import {
   requirePlainFunction,
   requireText,
 } from './validate.js';
+
+export const INCOMPLETE_TRIALS = Symbol('incomplete trials');
+const COVERED_SKIPS = Symbol.for('trialkit:covered-skips');
 
 /** Selects the cases that have the tag. */
 export function tag(name: string): CasePredicate {
@@ -54,7 +58,7 @@ export function rate(options: RateOptions): {
   }
   const check = (evaluate: SetCheck['evaluate']): SetCheck => {
     const made: SetCheck = { name, ...(where && { where }), evaluate };
-    if (over === 'trials') trialRateChecks.add(evaluate);
+    if (over === 'trials') Object.defineProperty(evaluate, trialRateChecks, { value: true });
     return made;
   };
   return {
@@ -128,9 +132,10 @@ export function evaluateCheck(
   cases: readonly EvalCase<unknown, unknown>[],
   results: ReadonlyMap<string, CaseResult>,
   partialChecks: 'skip' | 'fail',
+  trials: number,
 ): CheckResult {
   try {
-    return { name: check.name, ...decideCheck(check, cases, results, partialChecks) };
+    return { name: check.name, ...decideCheck(check, cases, results, partialChecks, trials) };
   } catch (error) {
     return {
       name: check.name,
@@ -146,6 +151,7 @@ function decideCheck(
   cases: readonly EvalCase<unknown, unknown>[],
   results: ReadonlyMap<string, CaseResult>,
   partialChecks: 'skip' | 'fail',
+  trials: number,
 ): Omit<CheckResult, 'name'> {
   // Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
   // A mark that is `null` is not given.
@@ -172,10 +178,16 @@ function decideCheck(
     return result && result.outcome !== 'skip' ? [result] : [];
   });
   if (ran.length < covered.length) {
-    return {
-      outcome: partialChecks,
-      reason: `partial: ${ran.length} of ${covered.length} cases ran`,
-    };
+    const skipped = covered.flatMap((row) =>
+      results.get(row.id)?.outcome === 'skip' ? [row.id] : [],
+    );
+    return Object.assign(
+      {
+        outcome: partialChecks,
+        reason: `partial: ${ran.length} of ${covered.length} cases ran`,
+      },
+      { [COVERED_SKIPS]: skipped },
+    );
   }
 
   const errored = ran.filter((r) => r.outcome === 'error').length;
@@ -184,10 +196,35 @@ function decideCheck(
   const counted = ran.filter((r) => r.outcome === 'pass' || r.outcome === 'fail');
   if (counted.length === 0)
     return { outcome: 'skip', reason: 'every covered case is xfail or xpass' };
+  if (Object.getOwnPropertyDescriptor(check.evaluate, trialRateChecks)?.value === true) {
+    const requested = counted.length * trials;
+    if (!Number.isFinite(requested)) {
+      throw misuse(
+        new RangeError(
+          `trial-rate requested count for ${counted.length} cases with trials ${describeValue(trials)} exceeds the finite-double range; use fewer cases or trials`,
+        ),
+      );
+    }
+    if (counted.some((row) => row.passes + row.failures < trials)) {
+      const observed = counted.reduce((n, row) => n + row.passes + row.failures, 0);
+      return Object.assign(
+        {
+          outcome: partialChecks,
+          reason: `partial: ${observed} of ${requested} trials ran`,
+          data: { observed, requested },
+        },
+        { [INCOMPLETE_TRIALS]: true },
+      );
+    }
+  }
 
   let result: unknown;
   try {
-    result = check.evaluate(counted);
+    result = plainResult(
+      `check "${check.name}".evaluate`,
+      check.evaluate(counted),
+      'return a plain ScoreValue from a synchronous check',
+    );
   } catch (error) {
     if (!isFailure(error)) throw error;
     return { outcome: 'fail', reason: failureReason(error) };
@@ -207,11 +244,31 @@ export function skippedWhileRunning<C extends Pick<CaseResult, 'caseId' | 'outco
   checks: readonly Pick<CheckResult, 'outcome' | 'reason'>[],
   dataset: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[],
 ): { skipped: C[]; counted: number } | undefined {
-  if (!checks.some(({ outcome, reason }) => outcome === 'skip' && reason?.startsWith('partial:')))
-    return undefined;
+  const ids = new Set<string>();
+  let unscopedPartial = false;
+  for (const check of checks) {
+    if (
+      check.outcome !== 'skip' ||
+      !check.reason?.startsWith('partial:') ||
+      Object.getOwnPropertyDescriptor(check, INCOMPLETE_TRIALS)?.value === true
+    )
+      continue;
+    const covered = Object.getOwnPropertyDescriptor(check, COVERED_SKIPS)?.value as
+      | readonly string[]
+      | undefined;
+    // Public check results retain the partial marker even without core's coverage bookkeeping.
+    if (covered === undefined) {
+      unscopedPartial = true;
+      break;
+    }
+    for (const id of covered) ids.add(id);
+  }
+  if (!unscopedPartial && ids.size === 0) return undefined;
   const marked = new Set(dataset.flatMap(({ id, skip }) => (skip == null ? [] : [id])));
   const counted = cases.filter(({ caseId }) => !marked.has(caseId));
-  const skipped = counted.filter(({ outcome }) => outcome === 'skip');
+  const skipped = counted.filter(
+    ({ caseId, outcome }) => outcome === 'skip' && (unscopedPartial || ids.has(caseId)),
+  );
   return skipped.length === 0 ? undefined : { skipped, counted: counted.length };
 }
 

@@ -197,6 +197,67 @@ def copy_json(value: Any) -> Any:
             holders[-1][3].append(built)
 
 
+def snapshot_json(value: Any, inside: int = 0) -> Any:
+    """Read and validate each member once, preserving source order without recursion."""
+    root: list[Any] = [None]
+    # Actions are value, member lookup, and container close. Member lookups stay lazy so the
+    # first problem follows canonical order, while dict placeholders keep insertion order.
+    todo: list[tuple[str, Any, Any, Any, int]] = [("value", value, root, 0, inside)]
+    active: set[int] = set()
+    completed: dict[int, tuple[Any, int]] = {}
+    while todo:
+        action, item, parent, key, depth = todo.pop()
+        if action == "member":
+            todo.append(("value", item[key], parent, key, depth))
+            continue
+        if action == "close":
+            copied = parent[key]
+            if isinstance(item, tuple):
+                copied = tuple(copied)
+                parent[key] = copied
+            active.remove(id(item))
+            completed[id(item)] = copied, depth
+            continue
+        if item is None or isinstance(item, str):
+            parent[key] = item
+            continue
+        if isinstance(item, int | float):
+            problem = _number_problem(item)
+            if problem is not None:
+                raise ValueError(problem)
+            parent[key] = item
+            continue
+        names = _snapshot_names(item, depth, active)
+        if id(item) in completed:
+            copied, first_depth = completed[id(item)]
+            if depth > first_depth and (problem := json_problem(copied, depth)) is not None:
+                raise ValueError(problem)
+            parent[key] = copied
+            continue
+        copied = dict.fromkeys(names) if isinstance(item, dict) else [None] * len(names)
+        parent[key] = copied
+        active.add(id(item))
+        todo.append(("close", item, parent, key, depth))
+        ordered = sorted(names, key=utf16_order) if isinstance(item, dict) else names
+        todo.extend(("member", item, copied, name, depth + 1) for name in reversed(ordered))
+    return root[0]
+
+
+def _snapshot_names(item: Any, depth: int, active: set[int]) -> list[Any]:
+    if not isinstance(item, dict | list | tuple):
+        raise ValueError(f"{json_kind(item)} is not a JSON value")
+    names = list(item) if isinstance(item, dict) else list(range(len(item)))
+    if isinstance(item, dict):
+        for name in names:
+            if not isinstance(name, str):
+                raise ValueError(f"an object key must be a string, not {json_kind(name)}")
+    if id(item) in active:
+        raise ValueError("a value contains a cycle")
+    if depth >= MAX_DEPTH:
+        raise ValueError(TOO_DEEP)
+    return names
+
+
 def json_problem(value: object, inside: int = 0, *, canonical: bool = False) -> str | None:
     """Why `json_text` cannot write the value, or `None` when it can.
 

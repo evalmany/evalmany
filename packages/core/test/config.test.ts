@@ -17,7 +17,7 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
-import { assertValidEvent, nested, rejectedBy, scriptedEval } from './helpers.js';
+import { assertValidEvent, nested, readSpec, rejectedBy, scriptedEval } from './helpers.js';
 
 // The `config` option: the model, the effort and the prompts that a run was given. The run records
 // a copy as `RunStarted.config` and the hash of its canonical JSON as `RunStarted.configHash`.
@@ -288,3 +288,65 @@ describe('a config that is refused', () => {
     expect(declared).toBe(false);
   });
 });
+
+it('rejects a root config hook that materializes a scalar before work', async () => {
+  const reporter = rawReporter();
+  await expect(
+    runEval(definition(), { config: { toJSON: () => 'not an object' }, reporters: [reporter] }),
+  ).rejects.toThrow(/config.*object.*not an object/);
+  expect(reporter.events).toEqual([]);
+});
+
+it('materializes nested config hooks once for validation, recording and hashing', async () => {
+  let reads = 0;
+  const reporter = rawReporter();
+  await runEval(definition(), {
+    config: { nested: { toJSON: () => ++reads } },
+    reporters: [reporter],
+  });
+  const started = onlyStartedIn(reporter.events);
+  expect(reads).toBe(1);
+  expect(started.config).toEqual({ nested: 1 });
+  expect(started.configHash).toBe(hashOf({ nested: 1 }));
+  assertValidEvent(started);
+});
+
+const configIsolation = readSpec<{
+  config: { model: { messages: { role: string; content: unknown }[] }; order: number[] };
+  mutations: ('cycle' | 'nonFinite' | 'replace')[];
+}>('fixtures/config-validation-snapshot.json');
+
+it.each(configIsolation.mutations)(
+  'keeps checked config independent of a later %s mutation',
+  async (mutation) => {
+    const source = structuredClone(configIsolation.config);
+    const message = source.model.messages[0];
+    if (message === undefined) throw new Error('missing message fixture');
+    const reporter = rawReporter();
+    await runEval(
+      {
+        name: 'config snapshot',
+        dataset: {
+          cases: [
+            {
+              id: 'a',
+              input: {
+                toJSON() {
+                  if (mutation === 'cycle') Object.assign(source.model, { cycle: source });
+                  else message.content = mutation === 'nonFinite' ? Infinity : 'changed';
+                  return 'input';
+                },
+              },
+            },
+          ],
+        },
+        task: () => 'ok',
+        scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+      },
+      { config: source, reporters: [reporter] },
+    );
+    const started = onlyStartedIn(reporter.events);
+    expect(started.config).toEqual(configIsolation.config);
+    expect(started.configHash).toBe(hashOf(configIsolation.config));
+  },
+);

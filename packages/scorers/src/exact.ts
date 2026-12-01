@@ -38,6 +38,16 @@ export function exact<O = unknown, E = unknown, X = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('exact', options, OPTIONS);
   const { name = 'exact', ignoreCase = false, trim = false, output, expected } = options;
+  for (const [option, value] of [
+    ['ignoreCase', ignoreCase],
+    ['trim', trim],
+  ] as const) {
+    if (typeof value !== 'boolean') {
+      throw new TypeError(
+        `${name}: ${option} must be a boolean, got ${describeValue(value)}; pass a boolean, not a string or container`,
+      );
+    }
+  }
   const fold = (text: string): string => {
     const trimmed = trim ? trimText(text) : text;
     return ignoreCase ? trimmed.toLowerCase() : trimmed;

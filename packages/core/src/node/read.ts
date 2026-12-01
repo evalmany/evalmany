@@ -9,7 +9,7 @@ import {
 } from '../events.js';
 import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
-import { optionNames, rejectUnknownKeys } from '../validate.js';
+import { optionNames, plainResult, rejectUnknownKeys, requirePlainFunction } from '../validate.js';
 
 /** An event in `ReadRun.events`: every event except `AttachmentAdded`, which can be large. */
 export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
@@ -133,6 +133,12 @@ export function readRuns(
   }
   rejectUnknownKeys('readRuns', options, READ_RUNS_OPTIONS);
   const { attachments, runIds } = options;
+  if (options.check !== undefined)
+    requirePlainFunction(
+      'readRuns: check',
+      options.check,
+      'return a reason string or undefined from a synchronous check',
+    );
   if (
     attachments !== undefined &&
     !(Array.isArray(attachments) && attachments.every((name) => typeof name === 'string'))
@@ -182,7 +188,7 @@ async function findFiles(paths: readonly string[]): Promise<string[]> {
   const found: string[] = [];
   for (const path of paths) {
     if ((await stat(path)).isFile()) found.push(path);
-    else found.push(...(await jsonlFilesUnder(path)));
+    else await jsonlFilesUnder(path, found);
   }
   const files = new Map<string, string>();
   for (const file of found.sort()) {
@@ -197,14 +203,12 @@ async function findFiles(paths: readonly string[]): Promise<string[]> {
  * a file. A directory that is a symlink is not entered, so that a link to a parent cannot loop. A
  * symlink that leads nowhere counts as a file, and the reader says that it cannot read it.
  */
-async function jsonlFilesUnder(directory: string): Promise<string[]> {
-  const files: string[] = [];
+async function jsonlFilesUnder(directory: string, files: string[]): Promise<void> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...(await jsonlFilesUnder(path)));
+    if (entry.isDirectory()) await jsonlFilesUnder(path, files);
     else if (entry.name.endsWith('.jsonl') && (await isFile(entry, path))) files.push(path);
   }
-  return files;
 }
 
 /** True for a file, and for a symlink to a file or to nothing: not for a symlink to a directory. */
@@ -333,7 +337,13 @@ function addLine(
     keepAttachment(runs, event, attachments);
     return undefined;
   }
-  return check?.(event) ?? addEvent(runs, event);
+  const reason = check?.(event);
+  plainResult(
+    'readRuns: check(event)',
+    reason,
+    'return a reason string or undefined from a synchronous check',
+  );
+  return reason ?? addEvent(runs, event);
 }
 
 /** Keeps the attachment of a run that has started and not completed, when its name was asked for. */

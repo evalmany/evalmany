@@ -41,6 +41,11 @@ export function includes<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('includes', options, OPTIONS);
   const { name = 'includes', mode = 'all', ignoreCase = false, output, expected } = options;
+  if (typeof ignoreCase !== 'boolean') {
+    throw new TypeError(
+      `${name}: ignoreCase must be a boolean, got ${describeValue(ignoreCase)}; pass a boolean, not a string or container`,
+    );
+  }
   if (mode !== 'all' && mode !== 'any') {
     throw new TypeError(`${name}: mode must be "all" or "any", got ${describeValue(mode)}`);
   }

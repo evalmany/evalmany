@@ -2,6 +2,16 @@
 
 The JSON Lines files that a reporter writes, and the readers that take them back: `readRuns` in TypeScript and `read_runs` in Python.
 
+File reporters finish each UTF-8 event line before starting the next one. A short byte write is continued; a later write failure disables and closes that run's file and is reported as a reporter error.
+
+The reader's `check` callback is synchronous. Async functions fail when the reader is created. Returned promises and thenables are observed and refused at invocation; they cannot become problem reasons.
+
+Directory discovery ignores nonregular entries, including named pipes and links to them. A target that cannot be inspected, including a broken link, remains a candidate so the reader reports its file problem instead of silently losing it.
+
+Directory walking appends each discovered path to one destination list. It never spreads a descendant listing into a function call. One final sort and real-path deduplication preserve path order and read each physical file once.
+
+The JavaScript file reporter works in Node.js, Bun and Deno without a global Node `Buffer`. UTF-8 short-write offsets count bytes, not string characters.
+
 ## The corpus of odd files
 
 `fixtures/read-runs/expected.json` lists the runs and problems that both readers must produce for each corpus file. The readers check the event envelope and the presence of required fields for known event types, not full schema validity. They keep unknown event types. TypeScript's optional `check` can reject a non-attachment event after these checks.

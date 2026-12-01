@@ -1605,17 +1605,30 @@ class TestDurations:
     async def test_measures_a_trial_and_a_run_with_the_clock_in_milliseconds(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Run start, trial start, the deadline check, work settlement, trial end, and run end.
-        # A clock does not start at 0.
-        readings = iter([10.0, 11.0, 11.125, 11.125, 11.25, 12.5])
-        clock = SimpleNamespace(perf_counter=lambda: next(readings))
+        # Work advances a nonzero clock; internal clock reads do not advance time.
+        clock = SimpleNamespace(now=10.0)
+        clock.perf_counter = lambda: clock.now
         monkeypatch.setattr("trialkit.core._run.time", clock)
         monkeypatch.setattr("trialkit.core._trial.time", clock)
 
         async def task(_: str, ctx: TrialContext) -> str:
+            clock.now = 10.125
             return RIGHT
 
-        result = await run_eval(single_case_eval(task))
+        async def passing(*_: Any) -> ScoreValue:
+            clock.now = 10.25
+            return ScoreValue(1, passed=True)
+
+        def finish_checks(_: Any) -> ScoreValue:
+            clock.now = 12.5
+            return ScoreValue(1, passed=True)
+
+        definition = replace(
+            single_case_eval(task),
+            scorers=[SimpleNamespace(name="clock", version="1", score=passing)],
+            checks=[SimpleNamespace(name="clock", evaluate=finish_checks)],
+        )
+        result = await run_eval(definition)
 
         assert result.cases[0].trials[0].duration_ms == 250.0
         assert result.summary.duration_ms == 2500.0

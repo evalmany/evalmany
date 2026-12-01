@@ -536,16 +536,40 @@ async def _call_in_worker(
 
 
 async def call_function(
-    function: Callable[..., Any], *arguments: Any, _worker: _DaemonWorker | None = None
+    function: Callable[..., Any],
+    *arguments: Any,
+    _worker: _DaemonWorker | None = None,
+    _before: Callable[[], None] | None = None,
 ) -> Any:
     """Run async functions on the loop and plain functions in a daemon worker; await results."""
     __tracebackhide__ = True
     if inspect.iscoroutinefunction(function):
+        if _before is not None:
+            _before()
         result = function(*arguments)
     else:
-        call = functools.partial(function, *arguments)
+
+        def call() -> Any:
+            __tracebackhide__ = True
+            if _before is not None:
+                _before()
+            return function(*arguments)
+
         result = await call_in_thread(call) if _worker is None else await _worker.call(call)
-    return await result if inspect.isawaitable(result) else result
+    # A coroutine body starts when the loop awaits it, after its producing callable returned.
+    if not inspect.isawaitable(result):
+        return result
+    try:
+        if _before is not None:
+            _before()
+    except BaseException:
+        if inspect.iscoroutine(result):
+            result.close()
+        elif isinstance(result, asyncio.Future):
+            result.add_done_callback(retrieve_exception)
+            result.cancel()
+        raise
+    return await result
 
 
 def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argument: Any) -> None:

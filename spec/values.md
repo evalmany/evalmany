@@ -30,6 +30,12 @@ Optional score `reason` and `data` treat `null`, `undefined` and Python `None` a
 
 Core snapshots accepted scorer and set-check `data` while validating it. Reusing or mutating the source value later cannot change an earlier score or reporter event. `fixtures/score-snapshot.json` pins reused trial data and check data with a delayed JSON Lines reporter and later cyclic mutations.
 Snapshots preserve the source object's property order recursively; they do not canonicalize diagnostic data. Validation still uses canonical member order to choose its first problem. `fixtures/score-key-order.json` pins the order seen by reporters and ordinary JSONL output in both languages.
+Python reads score fields and each JSON member once into a bounded, cycle-aware snapshot. It validates and records those same values. Changing dictionary access cannot introduce an unchecked second value; attachment snapshots use the same rule.
+
+TypeScript materializes run config hooks once for validation, recording and hashing. The materialized root must be an object; nested hooks such as `Date.toJSON` remain supported.
+
+Python deep-snapshots config containers during option validation, before dataset hashing can call user code. The snapshot is bounded and cycle-aware; later source mutations cannot change the recorded config or hash. `fixtures/config-validation-snapshot.json` pins nested replacement, non-finite mutation and a new cycle in both languages.
+
 
 ## Values in fixtures
 
