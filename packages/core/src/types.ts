@@ -124,6 +124,23 @@ export interface Scorer<I, O, E = unknown> {
   score(args: ScoreArgs<I, O, E>): ScoreValue | Promise<ScoreValue>;
 }
 
+/**
+ * Checks that a scorer takes every output of the task. `Scorer.score` is a method, so TypeScript
+ * compares its argument in both directions, and a `string` scorer would accept a task that can
+ * return `null`. This type gives `score` as a function property, which TypeScript compares
+ * strictly, and `EvalDefinition.scorers` must also be an array of it. It checks only the output:
+ * a dataset loaded from a file has `unknown` expected values, which typed pickers may still read.
+ * It is `unknown` while the output is `unknown`, as in the test form, where the task is not known.
+ */
+type TakesOutput<O> = NoInfer<
+  unknown extends O
+    ? unknown
+    : Omit<Scorer<unknown, O>, 'score'> & {
+        // biome-ignore lint/suspicious/noExplicitAny: the input and the expected value are not checked here; `unknown` or `never` would also constrain them or the inference of scorer factories.
+        score: (args: ScoreArgs<any, O, any>) => ScoreValue | Promise<ScoreValue>;
+      }
+>;
+
 export type Verdict = 'all' | 'majority' | { atLeast: number };
 
 /**
@@ -173,9 +190,11 @@ export interface EvalDefinition<I, O, E = unknown> extends TrialPolicy {
   task: Task<I, O>;
   /**
    * At least one, with unique names. `NoInfer`: the dataset and the task decide `I`, `O` and `E`,
-   * so a scorer from a factory whose generics default to `unknown` cannot widen them.
+   * so a scorer from a factory whose generics default to `unknown` cannot widen them. Each scorer
+   * must take every output of the task: a `string` scorer for a task that can return `null` is a
+   * type error.
    */
-  scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[];
+  scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[] & readonly TakesOutput<O>[];
   checks?: readonly SetCheck[] | undefined;
 }
 

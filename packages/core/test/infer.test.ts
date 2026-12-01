@@ -94,6 +94,28 @@ describe('defineEval without generic arguments', () => {
     });
   });
 
+  it('rejects a scorer that cannot take every output of the task', () => {
+    const text: Scorer<unknown, string> = exact();
+    defineEval({
+      name: 'capitals',
+      dataset,
+      task: async (country) => (country.length > 4 ? country : null),
+      // @ts-expect-error The task can return null, which the string scorer cannot take.
+      scorers: [text],
+    });
+  });
+
+  it('keeps the output type of the task when a scorer accepts any output', () => {
+    const loose: Scorer<unknown, unknown, unknown> = exact();
+    const definition = defineEval({
+      name: 'capitals',
+      dataset,
+      task: async (country, ctx) => (ctx.trial > 0 ? country.length : null),
+      scorers: [loose],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, number | null, string>>();
+  });
+
   it('rejects an inline scorer that misuses its arguments', () => {
     defineEval({
       name: 'capitals',

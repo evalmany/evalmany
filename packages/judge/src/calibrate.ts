@@ -290,7 +290,9 @@ export async function calibrate<I, O, E>(
       }
     },
   };
-  const run = await runEval(
+  // `O` stays generic here, so core cannot check that the judge takes every output; the judge
+  // and the outputs come from the same labeled items, so the run takes the output as `unknown`.
+  const run = await runEval<I, unknown, E>(
     {
       name: 'calibration',
       dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
