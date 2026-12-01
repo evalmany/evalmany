@@ -209,8 +209,96 @@ class TestUploadJsonl:
         fake = server()
 
         await upload_jsonl([tmp_path], **options(fake))
-
         assert only_run(fake).tags["trialkit.label.model"] == "日本語 🎉"
+
+    @pytest.mark.parametrize(
+        "mutation",
+        json.loads(
+            (
+                Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-invalid-histories.json"
+            ).read_text("utf-8")
+        ),
+        ids=lambda row: row["name"],
+    )
+    @asynctest
+    async def test_validates_history_before_upload_requests(
+        self, tmp_path: Path, mutation: dict[str, Any]
+    ) -> None:
+        source = mutation.get("source", "mlflow/mixed-outcomes.json")
+        fixture = Path(__file__).resolve().parents[3] / "spec/fixtures" / source
+        contents = fixture.read_text("utf-8")
+        events = (
+            [json.loads(line) for line in contents.split("\n") if line]
+            if source.endswith(".jsonl")
+            else json.loads(contents)["events"]
+        )
+        if "remove" in mutation:
+            events = [
+                event
+                for event in events
+                if event["type"] != mutation.get("removeType", "CaseCompleted")
+                or event["caseId"] != mutation["remove"]
+                or ("trial" in mutation and event.get("trial") != mutation["trial"])
+            ]
+        if "duplicate" in mutation:
+            index = next(
+                i
+                for i, event in enumerate(events)
+                if event["type"] == "CaseCompleted" and event["caseId"] == mutation["duplicate"]
+            )
+            events.insert(index, dict(events[index]))
+        if "late" in mutation:
+            index = next(
+                i
+                for i, event in enumerate(events)
+                if event["type"] == "CaseCompleted" and event["caseId"] == mutation["late"]
+            )
+            trial = next(
+                event
+                for event in events
+                if event["type"] == mutation["lateType"] and event["caseId"] == mutation["late"]
+            )
+            events.insert(index + 1, {**trial, "trial": 3, "time": events[index]["time"]})
+        if "replaceTrial" in mutation:
+            for event in events:
+                if (
+                    event["type"] == "TrialCompleted"
+                    and event["caseId"] == mutation["replaceTrial"]
+                ):
+                    event["trial"] = 1
+        if "voteLess" in mutation:
+            events = [
+                event
+                for event in events
+                if event.get("caseId") != mutation["voteLess"]
+                or event["type"] not in ("TrialStarted", "TrialCompleted")
+            ]
+            completed = next(
+                event
+                for event in events
+                if event["type"] == "CaseCompleted" and event["caseId"] == mutation["voteLess"]
+            )
+            completed["passes"] = 0
+        if "field" in mutation:
+            target = next(event for event in events if event["type"] == "RunCompleted")
+            *keys, last = mutation["field"].split(".")
+            for key in keys:
+                target = target[key]
+            target[last] = mutation["value"]
+        file = tmp_path / "inconsistent.jsonl"
+        file.write_text(lines_of(events), "utf-8")
+        fake = server()
+        result = await upload_jsonl([file], **options(fake))
+        if mutation.get("valid"):
+            assert result.skipped == ()
+            assert len(result.runs) == 1
+            assert fake.calls[-1].body["status"] == "FINISHED"
+            assert latest_metrics(only_run(fake))["trials.pass_rate"] == 0.5
+            return
+        assert result.runs == ()
+        assert len(result.skipped) == 1
+        assert mutation["reason"] in result.skipped[0].reason
+        assert fake.calls == []
 
 
 class TestUploadJsonlSkips:

@@ -44,6 +44,7 @@ from trialkit.core import (
     rate,
     run_eval,
 )
+from trialkit.core import _run as run_module
 from trialkit.core._hashing import config_hash, input_hash
 from trialkit.core._version import VERSION
 from trialkit.core.adapter import create_suite, start_run
@@ -1618,6 +1619,58 @@ class TestDurations:
 
         assert result.cases[0].trials[0].duration_ms == 250.0
         assert result.summary.duration_ms == 2500.0
+
+    @asynctest
+    async def test_run_timer_wakes_recheck_the_run_clock(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = 0.0
+        clock = SimpleNamespace(perf_counter=lambda: now)
+        for module in ("_run", "_trial", "_context"):
+            monkeypatch.setattr(f"trialkit.core.{module}.time", clock)
+        loop = asyncio.get_running_loop()
+        call_later = loop.call_later
+        wakes: list[tuple[float, Callable[..., object], tuple[Any, ...], asyncio.TimerHandle]] = []
+
+        def record_wake(
+            delay: float, callback: Callable[..., object], *args: Any, **kwargs: Any
+        ) -> asyncio.TimerHandle:
+            if isinstance(getattr(callback, "__self__", None), run_module.Run):
+                handle = call_later(LOOP_LIMIT_S, callback, *args, **kwargs)
+                wakes.append((delay, callback, args, handle))
+                return handle
+            return call_later(delay, callback, *args, **kwargs)
+
+        monkeypatch.setattr(loop, "call_later", record_wake)
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        definition = single_case_eval(task)
+        run = await start_run(definition, run_timeout_ms=50)
+        try:
+            # A loop-clock wake is not proof that the run's own clock passed its deadline.
+            for elapsed in (0.049, 0.050):
+                now = elapsed
+                _, callback, args, handle = wakes.pop(0)
+                handle.cancel()
+                callback(*args)
+                assert not run._guard.done()
+                assert len(wakes) == 1
+                assert wakes[0][0] > 0
+            now = 0.051
+            _, callback, args, handle = wakes.pop(0)
+            handle.cancel()
+            callback(*args)
+            assert run._guard.done()
+            assert wakes == []
+            case = await run.run_case(definition.dataset.cases[0])
+            assert case.outcome == "skip"
+            result = await run.finish()
+            assert result.summary.stopped_by == "runTimeout"
+            assert result.reporter_errors == ()
+        finally:
+            await run.finish()
 
 
 class TestACaseThatTheRunCutsShort:

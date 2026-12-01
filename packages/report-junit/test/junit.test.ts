@@ -10,7 +10,7 @@ import {
   type TrialkitEvent,
   tag,
 } from '@trialkit/core';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { junitFile } from '../src/index.js';
 
 const tempDirs: string[] = [];
@@ -577,4 +577,56 @@ it('writes bounded, escaped logs to system-out for passing, failing and skipped 
     expect(result).not.toContain('x'.repeat(500));
   }
   expect(testcase(xml, 'skip')).toContain('<skipped');
+});
+
+it('releases a closed case raw log payloads before a following case and run completion', async () => {
+  const events = (
+    await readFile(
+      new URL('../../../spec/fixtures/junit/logs.events.jsonl', import.meta.url),
+      'utf8',
+    )
+  )
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as TrialkitEvent);
+  const dir = await tempDir();
+  const reporter = junitFile({ dir });
+  for (const item of events.slice(0, 3)) await reporter.onEvent(item);
+  const source = events[3];
+  if (source?.type !== 'AttachmentAdded') throw new Error('expected fixture log');
+  const raw = Array.from({ length: 30 }, (_, index) => ({
+    ...source,
+    value: { sequence: index + 1, offsetMs: 2, message: `payload <&> ${'x'.repeat(8000)}` },
+  }));
+  // Observe the existing private log map without exposing reporter state as public API.
+  let logMap: Map<unknown, unknown> | undefined;
+  const set = Map.prototype.set;
+  const capture = vi.spyOn(Map.prototype, 'set').mockImplementation(function (
+    this: Map<unknown, unknown>,
+    key: unknown,
+    value: unknown,
+  ) {
+    if (key === 'pass' && value instanceof Map) logMap = this;
+    return set.call(this, key, value);
+  });
+  try {
+    for (const item of raw) await reporter.onEvent(item);
+  } finally {
+    capture.mockRestore();
+  }
+  expect(logMap?.has('pass')).toBe(true);
+  for (const item of events.slice(4, 7)) await reporter.onEvent(item);
+  expect(logMap?.has('pass')).toBe(false);
+  // A completed case owns a bounded text excerpt, not mutable source log payloads.
+  for (const item of raw) item.value.message = 'mutated after case completion';
+  for (const item of events.slice(7)) await reporter.onEvent(item);
+  const xml = await onlyFile(dir);
+  const first = testcase(xml, 'pass');
+  expect(first).toContain('payload &lt;&amp;&gt;');
+  expect(first).toContain('17 log(s) omitted; see source JSONL');
+  expect(first).toContain('trial 1: #13');
+  expect(first).not.toContain('trial 1: #14');
+  expect(first).not.toContain('mutated after case completion');
+  expect(first).not.toContain('x'.repeat(1000));
+  expect(testcaseNames(xml)).toEqual(['pass', 'fail', 'skip', 'many']);
 });

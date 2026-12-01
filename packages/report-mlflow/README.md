@@ -52,11 +52,13 @@ The reporter, uploader and prompt loader reject option keys they do not declare 
 
 Omit `token` for anonymous requests. A token callback that returns `undefined` instead of a non-empty string fails before any request; it does not select anonymous access.
 
+`host` also rejects bare query and fragment delimiters (`?` and `#`). Use `%3F` or `%23` when that character is part of a legitimate proxy path.
+
 ## MLflow mapping
 
 On `RunStarted`, the reporter creates the MLflow run and logs initial params. On `RunCompleted`, it logs final tags, metrics, judge params, marks the run `FINISHED`, then sends trace assessments. A reporter failure stops reporting that core run, records a reporter error, and never changes its eval outcome.
 
-Python task cancellation also attempts a bounded, best-effort `FAILED` update after run creation. TypeScript has no task-cancellation API; stopping an eval is not a reporter delivery cancellation.
+Python task cancellation and TypeScript reporter-drain expiry remove local run state and attempt a bounded, best-effort `FAILED` update (250 ms or the shorter request timeout). Late successful requests do not resume the abandoned run. Other runs sharing the reporter stay active. An unavailable server can still leave the remote run open.
 
 The reporter ignores trial log attachments. Keep a JSON Lines reporter to retain them locally.
 
@@ -74,6 +76,8 @@ The reporter ignores trial log attachments. Keep a JSON Lines reporter to retain
 | Params        | `dataset.id`, `policy.trials`, `policy.verdict`, `policy.earlyStop`, `policy.errorRetries`, `library.name`, `library.version`.                |
 | Judge params  | For the first score of each scorer with `data.judge`: `judge.<scorer>.model`, `.template`, and `.promptHash`.                                 |
 
+Run-label tags use JavaScript property order in both languages: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
+
 All metrics use step 0 and the `RunCompleted` time.
 
 | Metric                                                                       | Value                                                             |
@@ -84,7 +88,9 @@ All metrics use step 0 and the `RunCompleted` time.
 | `cases.pass_rate`, `trials.pass_rate`                                        | Pass rates and `.low` / `.high` 95% Wilson bounds.                |
 | `tag.<tag>.cases.pass_rate`, `tag.<tag>.trials.pass_rate`                    | The same rates and bounds for each case tag.                      |
 
-Rates omit `error`, `skip`, `xfail`, and `xpass`; a zero-denominator rate is not logged. User-derived key segments replace every character except Unicode letters or digits, `_`, `-`, `.`, and space with `_` (including `/` and `:`). Keys are at most 250 characters. Colliding label or scorer keys are disambiguated with a stable hash; colliding tag keys share one metric group.
+Trial rates are descriptive fractions of observed trials, not equally sampled case rates. With `earlyStop: true` and more than one trial, start tags include `trialkit.trials.sampling=adaptive` and `trialkit.trials.interval=inappropriate for adaptive sampling; descriptive observed-trial fraction only`. The nominal trial Wilson bounds (also within tag groups) are inappropriate for inference under that adaptive schedule. Case metrics remain unchanged. Use fixed trials (`earlyStop: false`) for trial-based inference.
+
+Rates omit `error`, `skip`, `xfail`, and `xpass`; a zero-denominator rate is not logged. User-derived key segments replace every character except Unicode letters or digits, `_`, `-`, `.`, and space with `_` (including `/` and `:`). Keys are at most 250 characters. Label and judge keys are independent of observation order and sibling names: sanitized, shortened and reserved `_h<64 hex digits>` names use a safe prefix plus `_h` and the SHA-256 of the original name's JSON string. Safe ordinary names stay unchanged. This changes previously stored sanitized or shortened label and judge keys. Colliding sanitized case-tag names still share one metric group.
 
 The reporter sends values unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on server settings and version, it truncates a longer value or rejects the whole batch. Not built: config contents and trial metrics. Keep JSONL for these facts.
 
@@ -92,11 +98,17 @@ A trial with `traceId` sends an assessment per score: its scorer name, `LLM_JUDG
 
 Assessment HTTP-status failures do not stop later assessments; a no-reply failure stops the remainder and reports one aggregate infrastructure error. The MLflow run remains `FINISHED` after assessment failures.
 
+Assessment times normalize lowercase `t` and `z` to protobuf's uppercase separators. Numeric timezone offsets and every fractional digit stay unchanged.
+
 ## Upload JSON Lines
 
 `uploadJsonl(paths, options)` recursively reads named files and directories with core `readRuns`, then uses the same mapping. `paths` must be an array of non-empty strings. It sends files and their runs in order, reads a named file once, and does not deduplicate against prior uploads in MLflow.
 
 `UploadResult.runs` contains `{ runId, mlflowRunId }`; `skipped` contains `{ file, reason }`. It skips incomplete runs, duplicate run ids in later files, empty or unreadable files, and a whole file with an invalid event line. Missing paths, invalid options, and failed requests reject; successful uploads before a later failure remain in MLflow.
+
+Before any request for a completed run, the uploader checks mapped field types, matches summary case and check counts to distinct completion events, and matches every case's pass/fail/error counts to its observed trial completions. Each case needs `CaseStarted` unless skipped before starting with no observed trials. Skipped trials may have no completion event. An inconsistent run is skipped with its file and event diagnostic. Early-stopped histories and unknown optional fields remain accepted.
+
+The uploader validates JSONL structure (event order, uniqueness, counts and presence), not verdict policies: it rejects trials after case completion, duplicate completed trial numbers within a case, and pass/fail cases with no counted trial verdict, without recomputing case outcomes.
 
 ## loadPrompt(options)
 
@@ -111,9 +123,15 @@ Assessment HTTP-status failures do not stop later assessments; a no-reply failur
 
 Give exactly one of `alias` and `version`. The function requests the registry's model-version endpoint or alias endpoint, verifies that it is a prompt, and returns `prompts:/<name>/<version>`. Wrong options reject before a request; request failures are infrastructure errors; a registered model that is not a prompt, a missing template, or an invalid chat-template list is a normal `Error`. It never retries or caches. Databricks Unity Catalog prompts are not supported.
 
+An explicit-version response must match that version. A returned prompt name must match the requested name for both version and alias lookups. A mismatch is an infrastructure error, never a usable prompt. An alias records its resolved version without assuming a number before lookup.
+
 Both JSON parse sites reject `NaN`, `Infinity` and `-Infinity`, including nested values. Malformed HTTP JSON is infrastructure; malformed embedded chat text is a normal prompt error.
 
 ## Errors and limits
+
+In Python, an async token callback or transport cannot extend the deadline by suppressing cancellation. The client ignores its late result and preserves caller cancellation.
+
+Python's default HTTP transport rejects a response that ends before its declared body length, even when its prefix is valid JSON. Complete empty, unknown-length and chunked responses retain the same read deadline.
 
 A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path. An error message never includes the token: the client replaces it with `[redacted]` in server text and `fetch` errors, and an error about a wrong token says its kind, not its value. Other server text is shown as it is. Token callback errors propagate. Requests do not retry and follow no redirect: a 3xx reply is an error, so give the final URL as `host`. The timeout also covers the token function. It uses a ref'd timer and applies when a custom `fetch` or token function ignores it: the reporter stops waiting, and cannot stop your function.
 

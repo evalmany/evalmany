@@ -44,6 +44,10 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 
 Event times set span start and end. `CheckCompleted` adds `trialkit.check` on the run with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`. An errored trial and its case get ERROR status and the error message; a skipped open trial ends at `CaseCompleted` with outcome `skip`.
 
+A skipped trial stays `skip` in both outcome attributes, even when earlier trials decided a passing or failing case. The case span keeps that verdict; no score or trial completion is invented.
+
+A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
+
 RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
 
 Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Its attributes are `trialkit.log.sequence`, `trialkit.log.message` and optional JSON text `trialkit.log.data`. Logs before a skip remain on the trial span. No OpenTelemetry logging provider is needed.

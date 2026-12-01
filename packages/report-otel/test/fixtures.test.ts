@@ -97,16 +97,18 @@ async function exported(events: readonly TrialkitEvent[], genAi: boolean): Promi
 }
 
 describe('the shared OpenTelemetry export fixtures', () => {
-  it('are the eleven that the Python tests name', () => {
+  it('names the same fixtures as the Python tests', () => {
     expect(NAMES).toEqual([
       'checks',
       'concurrent',
+      'decided-skip',
       'errors',
       'gen-ai',
       'logs',
       'nanoseconds',
       'outcomes',
       'pass',
+      'prestart-skip',
       'recorded-spans',
       'timestamp-spellings',
       'unfinished',

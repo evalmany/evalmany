@@ -54,6 +54,10 @@ The options are checked when you call the function. An error about `host` or `to
 
 Leave `token=None` for anonymous requests. A token callback that returns `None` instead of a non-empty string fails before any request; it does not select anonymous access.
 
+`host` also rejects bare query and fragment delimiters (`?` and `#`). Use `%3F` or `%23` when that character is part of a legitimate proxy path.
+
+The deadline also holds when an async token callback or transport suppresses cancellation. Late tokens and responses are ignored; caller cancellation still propagates.
+
 ## Transport
 
 `Transport` is a plain or async function from `HttpRequest` to `HttpResponse`. A plain function runs in a daemon thread, so it must stop its own request at the supplied timeout: cancellation cannot stop a blocked Python thread.
@@ -63,9 +67,17 @@ Leave `token=None` for anonymous requests. A token callback that returns `None` 
 
 The default transport follows the proxy settings of `urllib`, makes one connection per request and follows no redirect. Supply a transport for retries, another proxy policy, a session or client certificates.
 
+The default transport rejects a response that ends before its declared `Content-Length`, even if the received prefix is valid JSON. Complete empty, unknown-length and chunked responses remain accepted within the read deadline.
+
 ## What it sends
 
 The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md) defines the tags, params, metrics, names and assessments, and the fixtures of [`spec/mlflow.md`](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md) pin them: the same events give the same requests. Errors, skipped cases and expected-failure cases stay out of the pass rates, and a rate with a zero denominator is omitted.
+
+Label and judge keys depend only on their original names, not observation order or sibling names. Sanitized, shortened and reserved `_h<64 hex digits>` names use a safe prefix plus `_h` and the SHA-256 of the name's ECMAScript JSON string. This changes previously stored sanitized or shortened label and judge keys; ordinary safe names and case-tag grouping stay unchanged.
+
+Run-label tags use JavaScript property order: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
+
+Trial rates describe observed trials, not equally sampled cases. When `early_stop=True` and `trials > 1`, tags include `trialkit.trials.sampling=adaptive` and `trialkit.trials.interval=inappropriate for adaptive sampling; descriptive observed-trial fraction only`. Trial Wilson bounds, including tag-group bounds, are nominal arithmetic and inappropriate for inference under that adaptive schedule. Case metrics stay unchanged; use `early_stop=False` for fixed trial sampling.
 
 Values go out unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on the server and its version, it truncates a longer value or rejects the whole batch. The reporter sends no trial log attachments, expected values, config contents or trial metrics: keep JSON Lines for these.
 
@@ -75,11 +87,17 @@ Values go out unchanged. MLflow limits param values to 6,000 characters and tag 
 
 The application creates and exports its own MLflow trace. Set `ctx.trace_id` to its string id, and the reporter sends one assessment for each score after the run ends; the reason of a scorer is the rationale. Flush the tracing exporter before the task returns, or upload the JSON Lines file after the trace arrives. A trial without a trace id still counts in the metrics and has no assessment. An error trial gets an error assessment, not a failing score. Unity Catalog trace ids (`trace:/…`) are not supported.
 
+Assessment times normalize lowercase `t` and `z` to protobuf's uppercase separators. Numeric timezone offsets and every fractional digit stay unchanged.
+
 ## `upload_jsonl(paths, ...)`
 
 `await upload_jsonl(paths, *, host, token=None, experiment_id=None, experiment_name=None, run_name=None, request_timeout_ms=30_000, transport=None)` sends completed runs with the mapping of the reporter. `paths` is a list or tuple of files and directories (strings or path-like objects). [`read_runs`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files) searches directories recursively for `.jsonl` files, sorts the paths and reads each file once. A given `run_name` names every uploaded run.
 
 `UploadResult.runs` is a tuple of `UploadedRun(run_id, mlflow_run_id)`, and `UploadResult.skipped` is a tuple of `Skipped(file, reason)`. The upload skips an incomplete run, a run that an earlier file already sent, an empty or unusable file, and a whole file that has a bad line (a run could miss that line). It does not look for existing MLflow runs, so uploading a file twice makes two runs.
+
+Before any request for a completed run, the uploader checks mapped field types, matches summary case and check counts to distinct completion events, and matches every case's pass/fail/error counts to its observed trial completions. Each case needs `CaseStarted` unless skipped before starting with no observed trials. Skipped trials may have no completion event. An inconsistent run is skipped with its file and event diagnostic. Early-stopped histories and unknown optional fields remain accepted.
+
+The uploader validates JSONL structure (event order, uniqueness, counts and presence), not verdict policies: it rejects trials after case completion, duplicate completed trial numbers within a case, and pass/fail cases with no counted trial verdict, without recomputing case outcomes.
 
 ## `load_prompt(...)`
 
@@ -89,6 +107,8 @@ The application creates and exports its own MLflow trace. Set `ctx.trace_id` to 
 - Give exactly one of `alias` and `version`. `version` is an integer from 1 to 2^53−1. An alias, such as `production`, resolves to a version at call time; MLflow reserves `latest` for the highest version.
 
 `Prompt` is a dict with `template` (text, or a list of chat messages), `version` (int) and `uri` (`prompts:/<name>/<version>`); placeholders are not filled. Requests and limits match [`loadPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
+
+An explicit-version response must match that version. A returned prompt name must match the requested name for both version and alias lookups. A mismatch raises `InfrastructureError`, never a usable prompt. An alias records its resolved version without assuming a number before lookup.
 
 Both JSON parse sites reject `NaN`, `Infinity` and `-Infinity`, including nested values. Malformed HTTP JSON raises `InfrastructureError`; malformed embedded chat text raises `RuntimeError`.
 
@@ -106,5 +126,7 @@ Use the workspace URL as `host`, without a UI path or an `?o=` query. Authentica
 - `load_prompt` raises `RuntimeError` for a registered model that is not a prompt, and for a missing or invalid template.
 
 Token redaction includes decoded JSON strings, percent-encoded credentials (either hex case), form-encoded spaces and nested transport causes. It leaves unrelated encoded text unchanged and runs before the displayed response is clipped, including when the response is malformed JSON.
+
+TypeScript's reporter-drain timeout provides the same run-scoped abandonment and bounded failure update. A late response cannot resume that run or close another run sharing the reporter.
 
 Cancelling Python delivery after run creation removes local state and attempts a `FAILED` update before re-raising the original cancellation. This best-effort cleanup waits at most 250 ms, or the shorter request timeout. An unavailable server can still leave the remote run open.

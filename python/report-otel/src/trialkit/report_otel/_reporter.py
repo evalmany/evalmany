@@ -149,7 +149,7 @@ class _OtelReporter:
                 },
             )
 
-    def _start_case(self, run: _Run, event: CaseStarted) -> None:
+    def _start_case(self, run: _Run, event: CaseStarted | CaseCompleted) -> None:
         start = event_ns(event["time"])
         span = self._tracer.start_span(
             f"trialkit.case {event['caseId']}",
@@ -217,15 +217,24 @@ class _OtelReporter:
 
     def _complete_case(self, run: _Run, event: CaseCompleted) -> None:
         case = run.cases.get(event["caseId"])
+        if (
+            case is None
+            and event["outcome"] == "skip"
+            and event["passes"] + event["failures"] + event["errors"] == 0
+        ):
+            self._start_case(run, event)
+            case = run.cases[event["caseId"]]
+            if "reason" in event:
+                case.span.set_attribute("trialkit.reason", event["reason"])
         if case is None:
             return
         end = event_ns(event["time"])
         outcome = event["outcome"]
         # A task that calls `ctx.skip` ends its trial without `TrialCompleted`: end that span here.
         for number, trial in list(case.trials.items()):
-            trial.span.set_attribute("trialkit.outcome", outcome)
+            trial.span.set_attribute("trialkit.outcome", "skip")
             if self._gen_ai:
-                fields = {"case_id": event["caseId"], "trial": number, "outcome": outcome}
+                fields = {"case_id": event["caseId"], "trial": number, "outcome": "skip"}
                 trial.span.set_attributes(metadata(run.identity, fields))
             _end_span(trial.span, end)
             del case.trials[number]

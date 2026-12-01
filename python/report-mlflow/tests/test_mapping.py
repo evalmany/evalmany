@@ -6,6 +6,8 @@ two languages; these tests name each rule.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -280,7 +282,13 @@ class TestRunTagsAndParams:
 
         assert tags[3:] == [
             {"key": "trialkit.label.model", "value": "m"},
-            {"key": "trialkit.label.ci_job", "value": "7"},
+            {
+                "key": (
+                    "trialkit.label.ci_job_h"
+                    "db70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679"
+                ),
+                "value": "7",
+            },
         ]
 
     def test_has_the_eval_the_run_id_and_the_dataset_hash_first(self) -> None:
@@ -295,8 +303,20 @@ class TestRunTagsAndParams:
 
         tags = run_tags(started(labels=labels))[3:]
 
-        assert tags[0] == {"key": "trialkit.label.a_b", "value": "1"}
-        assert tags[1] == {"key": "trialkit.label.a_b_08bd8540", "value": "2"}
+        assert tags[0] == {
+            "key": (
+                "trialkit.label.a_b_h"
+                "f5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3"
+            ),
+            "value": "1",
+        }
+        assert tags[1] == {
+            "key": (
+                "trialkit.label.a_b_h"
+                "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e"
+            ),
+            "value": "2",
+        }
         assert run_tags(started(labels=labels))[3:] == tags
 
     def test_shortens_the_key_of_a_label_with_a_long_name_and_keeps_two_long_names_apart(
@@ -376,8 +396,20 @@ class TestJudge:
         params = judge_params({"tone/v2": {"model": "m", "template": "t@1"}})
 
         assert params == [
-            {"key": "judge.tone_v2.model", "value": "m"},
-            {"key": "judge.tone_v2.template", "value": "t@1"},
+            {
+                "key": (
+                    "judge.tone_v2_h"
+                    "445de51665ae4079b82e3a3b6c00d049924a0d2b8f4ea1bf5f6ee1221554f25a.model"
+                ),
+                "value": "m",
+            },
+            {
+                "key": (
+                    "judge.tone_v2_h"
+                    "445de51665ae4079b82e3a3b6c00d049924a0d2b8f4ea1bf5f6ee1221554f25a.template"
+                ),
+                "value": "t@1",
+            },
         ]
 
     def test_keeps_two_scorers_apart_when_their_names_become_the_same_key(self) -> None:
@@ -385,14 +417,34 @@ class TestJudge:
 
         params = judge_params(judges)
 
-        assert params[0] == {"key": "judge.helpful_v1.model", "value": "m"}
-        assert params[1] == {"key": "judge.helpful_v1_6bb5e138.model", "value": "n"}
+        assert params[0] == {
+            "key": (
+                "judge.helpful_v1_h"
+                "3a95f1e455b005ea4b6436520079b4b29526a48832d91f3d2a7ba1c7b326cacb.model"
+            ),
+            "value": "m",
+        }
+        assert params[1] == {
+            "key": (
+                "judge.helpful_v1_h"
+                "e32ccc7903b4ff4c29ada89629d8ef7aee18b0ff797b2732a137059f2aa8c156.model"
+            ),
+            "value": "n",
+        }
         assert judge_params(judges) == params
 
-    def test_counts_a_judge_without_fields_when_it_makes_the_keys_unique(self) -> None:
-        # `a/b` has no field, and still has its key: the next name that gives `a_b` gets a hash.
+    def test_a_judge_without_fields_does_not_change_another_judge_key(self) -> None:
         params = judge_params({"a/b": {}, "a:b": {"model": "m"}})
-        assert params == [{"key": "judge.a_b_08bd8540.model", "value": "m"}]
+        assert params == [
+            {
+                "key": (
+                    "judge.a_b_h"
+                    "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e.model"
+                ),
+                "value": "m",
+            }
+        ]
+        assert params == judge_params({"a:b": {"model": "m"}})
 
     def test_shortens_the_key_of_a_scorer_with_a_long_name_and_keeps_two_long_names_apart(
         self,
@@ -613,3 +665,20 @@ class TestAssessmentsOf:
             {"source_type": "CODE", "source_id": "a@1"},
             {"source_type": "LLM_JUDGE", "source_id": "b@1"},
         ]
+
+
+def test_label_and_judge_keys_stay_stable_when_observations_reverse_or_a_sibling_is_absent() -> (
+    None
+):
+    fixture = Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-dimension-keys.json"
+    rows = json.loads(fixture.read_text("utf-8"))
+    for observed in [rows, list(reversed(rows)), *[[row] for row in rows]]:
+        tags = run_tags(started(labels={row["name"]: row["name"] for row in observed}))
+        params = judge_params({row["name"]: {"model": row["name"]} for row in observed})
+        for row in observed:
+            assert next(tag["key"] for tag in tags if tag["value"] == row["name"]) == (
+                f"trialkit.label.{row['label']}"
+            )
+            assert next(param["key"] for param in params if param["value"] == row["name"]) == (
+                f"judge.{row['judge']}.model"
+            )

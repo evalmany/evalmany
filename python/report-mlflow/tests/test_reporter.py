@@ -390,8 +390,20 @@ class TestTheLabels:
         assert result.reporter_errors == ()
         tags = run_summary(only_run(fake))["tags"]
         assert tags["trialkit.label.git commit"] == "abc"
-        assert tags["trialkit.label.ci_job"] == "7"
-        assert tags["trialkit.label.a_b"] == "x"
+        assert (
+            tags[
+                "trialkit.label.ci_job_h"
+                "db70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679"
+            ]
+            == "7"
+        )
+        assert (
+            tags[
+                "trialkit.label.a_b_h"
+                "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e"
+            ]
+            == "x"
+        )
         assert tags["trialkit.label.naïve"] == "y"
         assert tags["trialkit.label.日本語"] == "z"
 

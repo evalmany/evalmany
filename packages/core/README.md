@@ -224,18 +224,18 @@ The classifier recognizes timeouts, aborts, connection errors, exhausted SDK ret
 
 Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Events for one run begin with `RunStarted`, keep each reporter's order and end with `RunCompleted`; concurrent cases can interleave.
 
-| Export            | Event or contract                                                                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RunStarted`      | Eval, dataset id, hash and size, library version, resolved policy, labels, optional config and config hash.                                                                                  |
-| `CaseStarted`     | Case id and tags.                                                                                                                                                                            |
-| `TrialStarted`    | Case id and trial number.                                                                                                                                                                    |
-| `TrialCompleted`  | `TrialResult` without attachments, plus the case id; optional `errorClass` for error outcomes.                                                                                               |
-| `AttachmentAdded` | Case id, trial, name and value.                                                                                                                                                              |
-| `CaseCompleted`   | Case outcome, optional reason and input hash, and counts.                                                                                                                                    |
-| `CheckCompleted`  | A `CheckResult`, including optional `errorClass` for an error outcome.                                                                                                                       |
-| `RunCompleted`    | The `RunSummary`.                                                                                                                                                                            |
-| `Reporter`        | `onEvent(event)` and optional `close()`. `close()` runs once per run after its last event, unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
-| `SCHEMA_VERSION`  | `1`; bump it only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                     |
+| Export            | Event or contract                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RunStarted`      | Eval, dataset id, hash and size, library version, resolved policy, labels, optional config and config hash.                                                                                                                                                 |
+| `CaseStarted`     | Case id and tags.                                                                                                                                                                                                                                           |
+| `TrialStarted`    | Case id and trial number.                                                                                                                                                                                                                                   |
+| `TrialCompleted`  | `TrialResult` without attachments, plus the case id; optional `errorClass` for error outcomes.                                                                                                                                                              |
+| `AttachmentAdded` | Case id, trial, name and value.                                                                                                                                                                                                                             |
+| `CaseCompleted`   | Case outcome, optional reason and input hash, and counts.                                                                                                                                                                                                   |
+| `CheckCompleted`  | A `CheckResult`, including optional `errorClass` for an error outcome.                                                                                                                                                                                      |
+| `RunCompleted`    | The `RunSummary`.                                                                                                                                                                                                                                           |
+| `Reporter`        | `onEvent(event, signal?)` and optional `close()`. The run-scoped signal aborts when delivery times out. `close()` runs once per run after its last event, unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
+| `SCHEMA_VERSION`  | `1`; bump it only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                                                                                    |
 
 `time` comes from a monotonic clock (`performance.timeOrigin` plus `performance.now()`), so a changed system clock cannot reorder events. The schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
 
@@ -347,6 +347,8 @@ A problem throws a `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<s
 The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun and Deno.
 
 This subpath also holds `runFileOpener`, `withDefaultReporters` and `createEvalMatchers` for adapter authors.
+
+`runFilePath(options, reporter, extension)` validates the same file options and returns a function from `{ evalName, runId }` to the final path, without creating a directory or file. File reporters use it when they must publish a completed draft rather than stream to an open file.
 
 | Export                                        | Contract                                                                                                                  |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |

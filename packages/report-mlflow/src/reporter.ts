@@ -60,6 +60,8 @@ interface RunState {
   cases: CaseRecord[];
   judges: Map<string, Judge>;
   assessments: PendingAssessment[];
+  signal: AbortSignal | undefined;
+  detach: () => void;
 }
 
 interface Settings extends ConnectionSettings {
@@ -89,6 +91,17 @@ export function createReporter(
   const settings = checkOptions(options, who);
   const api = new MlflowApi(settings.base, settings.token, settings.fetch, settings.timeoutMs);
   const runs = new Map<string, RunState>();
+  let cleanupApi: MlflowApi | undefined;
+
+  async function failAbandoned(mlflowRunId: string): Promise<void> {
+    cleanupApi ??= new MlflowApi(
+      settings.base,
+      settings.token,
+      settings.fetch,
+      Math.min(250, settings.timeoutMs),
+    );
+    await cleanupApi.updateRun(mlflowRunId, 'FAILED', Date.now()).catch(() => undefined);
+  }
 
   // One lookup serves every run. A lookup that failed is not kept: the next run tries again.
   let byName: Promise<string> | undefined;
@@ -111,36 +124,65 @@ export function createReporter(
     mlflowRunId: string,
     time: string,
     work: () => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<void> {
     try {
       await work();
     } catch (error) {
+      runs.get(runId)?.detach();
       runs.delete(runId);
-      await api.updateRun(mlflowRunId, 'FAILED', millis(time)).catch(() => undefined);
+      if (!signal?.aborted)
+        await api.updateRun(mlflowRunId, 'FAILED', millis(time)).catch(() => undefined);
       throw error;
     }
   }
 
-  async function start(event: RunStarted): Promise<void> {
-    const tags = new EntryCursor(runTags(event));
-    const mlflowRunId = await api.createRun({
-      experimentId: await experimentId(),
-      name: settings.runName ?? `${event.evalName} ${event.time}`,
-      startTime: millis(event.time),
-      tags,
-    });
-    await guarded(event.runId, mlflowRunId, event.time, () =>
-      api.logBatch(mlflowRunId, { params: new EntryCursor(runParams(event)), tags }),
-    );
-    runs.set(event.runId, {
-      mlflowRunId,
-      source: `${event.library.name}@${event.library.version}`,
-      caseTags: new Map(),
-      cases: [],
-      judges: new Map(),
-      assessments: [],
-    });
-    onRun?.(event.runId, mlflowRunId);
+  async function start(event: RunStarted, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return;
+    let mlflowRunId: string | undefined;
+    const abandon = (): void => {
+      runs.delete(event.runId);
+      if (mlflowRunId !== undefined) void failAbandoned(mlflowRunId);
+    };
+    const detach = (): void => signal?.removeEventListener('abort', abandon);
+    signal?.addEventListener('abort', abandon, { once: true });
+    try {
+      const experiment = await experimentId();
+      if (signal?.aborted) return;
+      const tags = new EntryCursor(await runTags(event));
+      if (signal?.aborted) return;
+      mlflowRunId = await api.createRun({
+        experimentId: experiment,
+        name: settings.runName ?? `${event.evalName} ${event.time}`,
+        startTime: millis(event.time),
+        tags,
+      });
+      if (signal?.aborted) {
+        await failAbandoned(mlflowRunId);
+        return;
+      }
+      const run: RunState = {
+        mlflowRunId,
+        source: `${event.library.name}@${event.library.version}`,
+        caseTags: new Map(),
+        cases: [],
+        judges: new Map(),
+        assessments: [],
+        signal,
+        detach,
+      };
+      runs.set(event.runId, run);
+      await guarded(
+        event.runId,
+        run.mlflowRunId,
+        event.time,
+        () => api.logBatch(run.mlflowRunId, { params: new EntryCursor(runParams(event)), tags }),
+        signal,
+      );
+      if (!signal?.aborted) onRun?.(event.runId, run.mlflowRunId);
+    } finally {
+      if (!runs.has(event.runId)) detach();
+    }
   }
 
   /** Keeps what the run needs from an event. Sends nothing. */
@@ -169,29 +211,50 @@ export function createReporter(
   }
 
   async function finish(run: RunState, event: RunCompleted): Promise<void> {
-    await guarded(event.runId, run.mlflowRunId, event.time, async () => {
-      await api.logBatch(run.mlflowRunId, {
-        metrics: new EntryCursor(runMetrics(run.cases, event)),
-        params: new EntryCursor(judgeParams(run.judges)),
-        tags: new EntryCursor(completionTags(event)),
-      });
-      await api.updateRun(run.mlflowRunId, 'FINISHED', millis(event.time));
-    });
+    try {
+      await guarded(
+        event.runId,
+        run.mlflowRunId,
+        event.time,
+        async () => {
+          await api.logBatch(run.mlflowRunId, {
+            metrics: new EntryCursor(runMetrics(run.cases, event)),
+            params: new EntryCursor(await judgeParams(run.judges)),
+            tags: new EntryCursor(completionTags(event)),
+          });
+          if (!run.signal?.aborted)
+            await api.updateRun(run.mlflowRunId, 'FINISHED', millis(event.time));
+        },
+        run.signal,
+      );
+      if (run.signal?.aborted) {
+        await failAbandoned(run.mlflowRunId);
+        return;
+      }
+    } finally {
+      run.detach();
+    }
     // The assessments come last: the run is complete without them, and the app's tracing has had
     // the whole run to send its traces. An error here leaves the run `FINISHED`.
     await api.createAssessments(run.assessments);
   }
 
   return {
-    async onEvent(event) {
-      if (event.type === 'RunStarted') return start(event);
+    async onEvent(event, signal) {
+      if (event.type === 'RunStarted') return start(event, signal);
       const run = runs.get(event.runId);
       if (run === undefined) return;
       switch (event.type) {
         case 'CaseStarted':
         case 'TrialCompleted':
         case 'CaseCompleted':
-          return guarded(event.runId, run.mlflowRunId, event.time, () => collect(run, event));
+          return guarded(
+            event.runId,
+            run.mlflowRunId,
+            event.time,
+            () => collect(run, event),
+            run.signal,
+          );
         case 'RunCompleted':
           // Events that come after this one find no state, and do nothing.
           runs.delete(event.runId);

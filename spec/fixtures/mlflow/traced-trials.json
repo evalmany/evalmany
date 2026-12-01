@@ -42,7 +42,7 @@
     {
       "schemaVersion": 1,
       "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-      "time": "2026-01-15T09:30:05.873Z",
+      "time": "2026-01-15t09:30:05.873123456z",
       "type": "TrialCompleted",
       "caseId": "refund",
       "trial": 1,
@@ -79,7 +79,7 @@
     {
       "schemaVersion": 1,
       "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-      "time": "2026-01-15T09:30:06.373Z",
+      "time": "2026-01-15t11:30:06.373000001+02:00",
       "type": "TrialCompleted",
       "caseId": "refund",
       "trial": 2,
@@ -537,8 +537,8 @@
         "assessment": {
           "assessment_name": "exact",
           "trace_id": "tr-refund-1",
-          "create_time": "2026-01-15T09:30:05.873Z",
-          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "create_time": "2026-01-15T09:30:05.873123456Z",
+          "last_update_time": "2026-01-15T09:30:05.873123456Z",
           "source": { "source_type": "CODE", "source_id": "exact@1" },
           "feedback": { "value": 1 },
           "metadata": {
@@ -558,8 +558,8 @@
         "assessment": {
           "assessment_name": "politeness",
           "trace_id": "tr-refund-1",
-          "create_time": "2026-01-15T09:30:05.873Z",
-          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "create_time": "2026-01-15T09:30:05.873123456Z",
+          "last_update_time": "2026-01-15T09:30:05.873123456Z",
           "source": { "source_type": "LLM_JUDGE", "source_id": "politeness@rubric@1" },
           "feedback": { "value": 1 },
           "metadata": {
@@ -579,8 +579,8 @@
         "assessment": {
           "assessment_name": "exact",
           "trace_id": "tr-refund-2",
-          "create_time": "2026-01-15T09:30:06.373Z",
-          "last_update_time": "2026-01-15T09:30:06.373Z",
+          "create_time": "2026-01-15T11:30:06.373000001+02:00",
+          "last_update_time": "2026-01-15T11:30:06.373000001+02:00",
           "source": { "source_type": "CODE", "source_id": "exact@1" },
           "feedback": { "value": 1 },
           "metadata": {
@@ -600,8 +600,8 @@
         "assessment": {
           "assessment_name": "politeness",
           "trace_id": "tr-refund-2",
-          "create_time": "2026-01-15T09:30:06.373Z",
-          "last_update_time": "2026-01-15T09:30:06.373Z",
+          "create_time": "2026-01-15T11:30:06.373000001+02:00",
+          "last_update_time": "2026-01-15T11:30:06.373000001+02:00",
           "source": { "source_type": "LLM_JUDGE", "source_id": "politeness@rubric@1" },
           "feedback": { "value": 1 },
           "metadata": {

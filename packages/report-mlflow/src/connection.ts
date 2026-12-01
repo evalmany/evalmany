@@ -97,7 +97,7 @@ function checkHost(host: unknown, who: string): string {
   const url = webUrl(host);
   if (url === undefined) throw refuse('a string that is not an http(s) URL');
   if (url.username || url.password) throw refuse('a URL with a user name or password');
-  if (url.search || url.hash) throw refuse('a URL with a query or a fragment');
+  if (host.includes('?') || host.includes('#')) throw refuse('a URL with a query or a fragment');
   return host.trim().replace(/\/+$/, '');
 }
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   type RunCompleted,
   type RunStarted,
@@ -109,9 +110,9 @@ describe('millis', () => {
 });
 
 describe('runTags and runParams', () => {
-  it('exports a supplied config hash without exporting the config contents', () => {
+  it('exports a supplied config hash without exporting the config contents', async () => {
     expect(
-      runTags(started({ config: { prompt: 'private' }, configHash: 'sha256:abc' })),
+      await runTags(started({ config: { prompt: 'private' }, configHash: 'sha256:abc' })),
     ).toContainEqual({
       key: 'trialkit.config_hash',
       value: 'sha256:abc',
@@ -138,28 +139,34 @@ describe('runTags and runParams', () => {
     });
   });
 
-  it('turn each label into a tag, and refuse no label key', () => {
-    const tags = runTags(started({ labels: { model: 'm', 'ci/job': '7' } }));
+  it('turn each label into a tag, and refuse no label key', async () => {
+    const tags = await runTags(started({ labels: { model: 'm', 'ci/job': '7' } }));
 
     expect(tags.slice(3)).toEqual([
       { key: 'trialkit.label.model', value: 'm' },
-      { key: 'trialkit.label.ci_job', value: '7' },
+      {
+        key: 'trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679',
+        value: '7',
+      },
     ]);
   });
 
-  it('keeps two labels apart when their keys become the same tag', () => {
+  it('keeps two labels apart when their keys become the same tag', async () => {
     const labels = { 'a/b': '1', 'a:b': '2' };
 
-    const tags = runTags(started({ labels })).slice(3);
+    const tags = (await runTags(started({ labels }))).slice(3);
 
-    expect(tags[0]).toEqual({ key: 'trialkit.label.a_b', value: '1' });
-    expect(tags[1]?.key).toMatch(/^trialkit\.label\.a_b_[0-9a-f]{8}$/);
+    expect(tags[0]).toEqual({
+      key: 'trialkit.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3',
+      value: '1',
+    });
+    expect(tags[1]?.key).toMatch(/^trialkit\.label\.a_b_h[0-9a-f]{64}$/);
     // The same labels give the same keys in every run.
-    expect(runTags(started({ labels })).slice(3)).toEqual(tags);
+    expect((await runTags(started({ labels }))).slice(3)).toEqual(tags);
   });
 
-  it('shortens the key of a label with a long name, and keeps two long names apart', () => {
-    const tags = runTags(
+  it('shortens the key of a label with a long name, and keeps two long names apart', async () => {
+    const tags = await runTags(
       started({ labels: { [`${'k'.repeat(300)}1`]: 'x', [`${'k'.repeat(300)}2`]: 'y' } }),
     );
 
@@ -213,35 +220,44 @@ describe('judgeOf', () => {
     },
   );
 
-  it('names each param after the scorer, and makes its name safe for MLflow', () => {
-    const params = judgeParams(new Map([['tone/v2', { model: 'm', template: 't@1' }]]));
+  it('names each param after the scorer, and makes its name safe for MLflow', async () => {
+    const params = await judgeParams(new Map([['tone/v2', { model: 'm', template: 't@1' }]]));
 
     expect(params).toEqual([
-      { key: 'judge.tone_v2.model', value: 'm' },
-      { key: 'judge.tone_v2.template', value: 't@1' },
+      {
+        key: 'judge.tone_v2_h445de51665ae4079b82e3a3b6c00d049924a0d2b8f4ea1bf5f6ee1221554f25a.model',
+        value: 'm',
+      },
+      {
+        key: 'judge.tone_v2_h445de51665ae4079b82e3a3b6c00d049924a0d2b8f4ea1bf5f6ee1221554f25a.template',
+        value: 't@1',
+      },
     ]);
   });
 
-  it('keeps two scorers apart when their names become the same key', () => {
+  it('keeps two scorers apart when their names become the same key', async () => {
     const judges = new Map([
       ['helpful/v1', { model: 'm' }],
       ['helpful:v1', { model: 'n' }],
     ]);
 
-    const params = judgeParams(judges);
+    const params = await judgeParams(judges);
 
-    expect(params[0]).toEqual({ key: 'judge.helpful_v1.model', value: 'm' });
+    expect(params[0]).toEqual({
+      key: 'judge.helpful_v1_h3a95f1e455b005ea4b6436520079b4b29526a48832d91f3d2a7ba1c7b326cacb.model',
+      value: 'm',
+    });
     expect(new Set(params.map(({ key }) => key)).size).toBe(2);
-    expect(judgeParams(judges)).toEqual(params);
+    expect(await judgeParams(judges)).toEqual(params);
   });
 
-  it('shortens the key of a scorer with a long name, and keeps two long names apart', () => {
+  it('shortens the key of a scorer with a long name, and keeps two long names apart', async () => {
     const judges = new Map([
       [`${'a'.repeat(300)}1`, { model: 'm', promptHash: 'h' }],
       [`${'a'.repeat(300)}2`, { model: 'n', promptHash: 'i' }],
     ]);
 
-    const keys = judgeParams(judges).map(({ key }) => key);
+    const keys = (await judgeParams(judges)).map(({ key }) => key);
 
     expect(keys).toHaveLength(4);
     expect(new Set(keys).size).toBe(4);
@@ -380,4 +396,23 @@ describe('assessmentsOf', () => {
     const { trace_id } = assessment?.body.assessment ?? {};
     expect(trace_id).toBe('tr/with slash');
   });
+});
+
+it('keeps each label and judge key stable when observations reverse or a sibling is absent', async () => {
+  const rows = JSON.parse(
+    readFileSync(
+      new URL('../../../spec/fixtures/mlflow-dimension-keys.json', import.meta.url),
+      'utf8',
+    ),
+  ) as { name: string; label: string; judge: string }[];
+  for (const observed of [rows, [...rows].reverse(), ...rows.map((row) => [row])]) {
+    const tags = await runTags(
+      started({ labels: Object.fromEntries(observed.map(({ name }) => [name, name])) }),
+    );
+    const params = await judgeParams(new Map(observed.map(({ name }) => [name, { model: name }])));
+    for (const row of observed) {
+      expect(tags.find(({ value }) => value === row.name)?.key).toBe(`trialkit.label.${row.label}`);
+      expect(params.find(({ value }) => value === row.name)?.key).toBe(`judge.${row.judge}.model`);
+    }
+  }
 });

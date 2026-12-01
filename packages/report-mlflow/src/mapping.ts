@@ -8,7 +8,7 @@ import {
   type TrialCompleted,
   wilson,
 } from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+import { isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Entry, Metric } from './client.js';
 
 /** What the reporter keeps of a case until the run completes. */
@@ -57,6 +57,7 @@ const MAX_KEY = 250;
 const LABEL_ROOM = MAX_KEY - 'trialkit.label.'.length;
 const JUDGE_ROOM = MAX_KEY - 'judge..promptHash'.length;
 const TAG_ROOM = MAX_KEY - 'tag..trials.pass_rate.high'.length;
+const DIMENSION_HASH_SUFFIX = /_h[0-9a-f]{64}$/;
 
 /** The 32-bit FNV-1a hash of the text as 8 hex digits. It tells names apart; it is no secret. */
 function shortHash(text: string): string {
@@ -79,13 +80,7 @@ function cutUnits(text: string, units: number): string {
   return text.slice(0, splitsPair ? units - 1 : units);
 }
 
-/**
- * The part of a key that comes from your data (a label key, a scorer name, a case tag): the name
- * with `safeKey` applied, at most `room` characters long. A name that is too long, or that gives a
- * segment that `taken` already has, ends in `_` and a hash of the original name, so that two names
- * stay two keys, and the same name gives the same key in every run. The first name that gets a
- * segment keeps it. The function adds the segment to `taken`.
- */
+/** Case-tag key segments retain sanitized grouping and bounded short-hash truncation. */
 function keySegment(name: string, room: number, taken: Set<string>): string {
   const safe = safeKey(name);
   let segment = safe;
@@ -102,24 +97,51 @@ function keySegment(name: string, room: number, taken: Set<string>): string {
   return segment;
 }
 
+/** Label and judge dimensions never depend on which names were observed beside them. */
+function dimensionSegment(name: string, room: number): string | Promise<string> {
+  const safe = safeKey(name);
+  if (safe === name && safe.length <= room && !DIMENSION_HASH_SUFFIX.test(safe)) return safe;
+  const prefix = cutUnits(safe, room - 66);
+  return sha256Hex(JSON.stringify(name)).then((hash) => `${prefix}_h${hash}`);
+}
+
 /** Milliseconds since the epoch for an ISO 8601 time. The current time when the text is no time. */
 export function millis(time: string): number {
   const ms = Date.parse(time);
   return Number.isNaN(ms) ? Date.now() : ms;
 }
 
-export function runTags({ evalName, runId, dataset, labels, configHash }: RunStarted): Entry[] {
-  const taken = new Set<string>();
-  return [
+export async function runTags({
+  evalName,
+  runId,
+  dataset,
+  labels,
+  configHash,
+  policy,
+}: RunStarted): Promise<Entry[]> {
+  const tags: Entry[] = [
     { key: 'trialkit.eval', value: evalName },
     { key: 'trialkit.run_id', value: runId },
     { key: 'trialkit.dataset.hash', value: dataset.hash },
     ...(configHash === undefined ? [] : [{ key: 'trialkit.config_hash', value: configHash }]),
-    ...Object.entries(labels).map(([key, value]) => ({
-      key: `trialkit.label.${keySegment(key, LABEL_ROOM, taken)}`,
-      value,
-    })),
   ];
+  for (const [name, value] of Object.entries(labels)) {
+    const segment = dimensionSegment(name, LABEL_ROOM);
+    tags.push({
+      key: `trialkit.label.${typeof segment === 'string' ? segment : await segment}`,
+      value,
+    });
+  }
+  if (policy.earlyStop && policy.trials > 1) {
+    tags.push(
+      { key: 'trialkit.trials.sampling', value: 'adaptive' },
+      {
+        key: 'trialkit.trials.interval',
+        value: 'inappropriate for adaptive sampling; descriptive observed-trial fraction only',
+      },
+    );
+  }
+  return tags;
 }
 
 export function runParams({ dataset, policy, library }: RunStarted): Entry[] {
@@ -162,15 +184,15 @@ export function judgeOf({ data }: Score): Judge | undefined {
 }
 
 /** One param per judge field, so that runs with another template, prompt or judge model show it. */
-export function judgeParams(judges: ReadonlyMap<string, Judge>): Entry[] {
-  const taken = new Set<string>();
-  return [...judges].flatMap(([name, judge]) => {
-    const segment = keySegment(name, JUDGE_ROOM, taken);
-    return Object.entries(judge).map(([field, value]) => ({
-      key: `judge.${segment}.${field}`,
-      value,
-    }));
-  });
+export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<Entry[]> {
+  const params: Entry[] = [];
+  for (const [name, judge] of judges) {
+    const pending = dimensionSegment(name, JUDGE_ROOM);
+    const segment = typeof pending === 'string' ? pending : await pending;
+    for (const [field, value] of Object.entries(judge))
+      params.push({ key: `judge.${segment}.${field}`, value });
+  }
+  return params;
 }
 
 /**
@@ -271,7 +293,8 @@ export function assessmentsOf(
     'trialkit.case_id': trial.caseId,
     'trialkit.trial': String(trial.trial),
   };
-  const common = { trace_id: traceId, create_time: trial.time, last_update_time: trial.time };
+  const time = trial.time.replace('t', 'T').replace('z', 'Z');
+  const common = { trace_id: traceId, create_time: time, last_update_time: time };
 
   if (trial.outcome === 'error') {
     const assessment = {

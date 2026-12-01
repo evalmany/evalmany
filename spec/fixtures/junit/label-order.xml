@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="label order" tests="0" failures="0" errors="0" skipped="0" time="0.010" timestamp="2026-10-31T12:00:00.000Z">
+    <properties>
+      <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
+      <property name="trialkit.run_id" value="run-label-order"/>
+      <property name="trialkit.ok" value="true"/>
+      <property name="label.1" value="one"/>
+      <property name="label.2" value="two"/>
+      <property name="label.tail" value="ordinary"/>
+      <property name="label.01" value="leading zero"/>
+      <property name="label.4294967295" value="not an array index"/>
+    </properties>
+  </testsuite>
+</testsuites>

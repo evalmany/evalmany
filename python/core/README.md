@@ -237,6 +237,14 @@ keeps schema version 1.
 
 JUnit cases use the eval name as `classname`. Set checks use `<eval name> [set checks]` with name `set checks > <check name>`, so a case with that display name keeps a separate identity and outcome.
 
+JUnit label properties use JavaScript property order: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
+
+JUnit identity fields encode XML-forbidden characters as `_xhhhh_` (lowercase hex). A literal encoding escapes its initial underscore as `_x005f_`, so names stay distinct; ordinary names keep their spelling. Diagnostic text still drops forbidden characters.
+
+At JUnit case completion, raw logs and trial records are released. Only the common bounded per-trial excerpt (with omitted counts in event order) and the finished testcase remain until run completion; keep JSONL for full payloads.
+
+JUnit writes and closes a same-directory draft, then atomically publishes it without replacement. A write or close failure leaves no final file, so the path can be retried; a concurrent winner stays unchanged. Publication requires filesystem hard links. A cleanup failure names the remaining draft to remove.
+
 Each reporter has at most the greater of `trial_timeout_ms` and 120 seconds to deliver its events and close after the run. A reporter that does not settle is recorded as an error; a synchronous callback that outlives the limit continues in its daemon thread.
 
 Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events. With `dir`, `jsonl_file` writes `<slug>.<run id>.jsonl`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 characters. The [TypeScript writer](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files) has a separate byte limit. The run id keeps each name unique, so pytest-xdist workers never share a file.

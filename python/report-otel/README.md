@@ -43,6 +43,10 @@ The [spans, attributes and events](https://github.com/lzehrung/trialkit/blob/mai
 
 RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
 
+A skipped trial stays `skip` in both outcome attributes, even when earlier trials decided a passing or failing case. The case span keeps that verdict; no score or trial completion is invented.
+
+A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
+
 In Python:
 
 - The instrumentation scope of the default tracer is `trialkit.report_otel`, the module name. TypeScript uses the package name.

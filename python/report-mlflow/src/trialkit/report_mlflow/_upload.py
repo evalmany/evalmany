@@ -12,6 +12,7 @@ from trialkit.core.util import error_message
 
 from ._api import Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS
+from ._history import history_problem
 from ._http import Transport
 from ._reporter import MlflowReporter, check_options
 
@@ -97,7 +98,10 @@ async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and
             continue
         skipped.extend(Skipped(file, problem.reason) for problem in problems)
         for run in file_runs:
-            if run.complete:
+            problem = history_problem(run.events) if run.complete else None
+            if problem is not None:
+                skipped.append(Skipped(file, f"run {run.run_id}: {problem}"))
+            elif run.complete:
                 await _send(reporter, file, run.events)
             else:
                 reason = f"run {run.run_id} did not finish: it has no RunCompleted event"

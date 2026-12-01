@@ -1,14 +1,15 @@
 import type { Reporter } from '@trialkit/core';
 import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/internal';
-import { type RunFileOptions, runFileOpener } from '@trialkit/core/node';
-import { junitXml, type RunRecord, trialRecord } from './report.js';
+import { type RunFileOptions, runFilePath } from '@trialkit/core/node';
+import { publishXml } from './publish.js';
+import { caseTestCase, junitXml, type RunRecord, trialRecord } from './report.js';
 
 /**
  * Writes one JUnit XML file per run, when the run completes: a test suite per run, a test case per
  * case, and one per set check. Keeps state per run, so one reporter can serve several runs. Node.js.
  */
 export function junitFile(options: RunFileOptions): Reporter {
-  const openFile = runFileOpener(options, 'junitFile', 'xml');
+  const pathOf = runFilePath(options, 'junitFile', 'xml');
   const runs = new Map<string, RunRecord>();
 
   // No close(): a shared reporter gets close() from each run. Each run's file closes on its own
@@ -43,23 +44,21 @@ export function junitFile(options: RunFileOptions): Reporter {
           run.trials.set(event.caseId, trials);
           return;
         }
-        case 'CaseCompleted':
-          run.cases.push(event);
+        case 'CaseCompleted': {
+          run.cases.push(
+            caseTestCase(event, run.trials.get(event.caseId) ?? [], run.logs.get(event.caseId)),
+          );
+          run.trials.delete(event.caseId);
+          run.logs.delete(event.caseId);
           return;
+        }
         case 'CheckCompleted':
           run.checks.push(event);
           return;
         case 'RunCompleted': {
           runs.delete(event.runId);
-          // The XML is built before the file is created: an error while it is built must not leave
-          // an empty file, which would stop the next run with the same `path`.
           const xml = junitXml(run, event);
-          const file = await openFile(run.started);
-          try {
-            await file.writeFile(xml, 'utf8');
-          } finally {
-            await file.close();
-          }
+          await publishXml(pathOf(run.started), xml);
           return;
         }
       }

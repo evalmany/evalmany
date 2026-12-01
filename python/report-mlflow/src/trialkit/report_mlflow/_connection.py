@@ -82,7 +82,7 @@ def _check_host(host: object, who: str) -> str:
         raise _bad_host(who, "a string that is not an http(s) URL")
     if url.username or url.password:
         raise _bad_host(who, "a URL with a user name or password")
-    if url.query or url.fragment:
+    if "?" in text or "#" in text:
         raise _bad_host(who, "a URL with a query or a fragment")
     return text.rstrip("/")
 

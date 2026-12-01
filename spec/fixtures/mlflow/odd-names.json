@@ -1,5 +1,5 @@
 {
-  "description": "Names that MLflow refuses. In a key, each character other than a letter, a digit, an underscore, a hyphen, a dot or a space becomes an underscore. Two names that give one key stay two keys: the first keeps the key, and the others get an underscore and 8 hexadecimal digits of a hash of the original name, over its UTF-16 code units. A name that is too long is cut, so that the key has at most 250 characters, and it ends in the same hash. This holds for label keys, for case tags (in metric names) and for scorer names (in judge params). An assessment keeps the scorer name as it is, and a trace id is encoded in the path.",
+  "description": "Names that MLflow refuses. Label and judge keys use a stable SHA-256 suffix when sanitization or shortening is needed, independent of sibling names or arrival order. Keys have at most 250 UTF-16 units and never split surrogate pairs. Case tags still share sanitized metric groups and keep their existing short-hash truncation. An assessment keeps the scorer name as it is, and a trace id is encoded in the path.",
   "options": { "experimentId": "7" },
   "experiments": [{ "id": "7", "name": "evals" }],
   "events": [
@@ -342,24 +342,39 @@
             "value": "sha256:b1c432941e0ad4bbe2d5568b1f1a72d0a9ed818af3e42e2989bc21e38b171917"
           },
           { "key": "trialkit.label.git commit", "value": "abc" },
-          { "key": "trialkit.label.ci_job", "value": "7" },
-          { "key": "trialkit.label.a_b", "value": "1" },
-          { "key": "trialkit.label.a_b_08bd8540", "value": "2" },
+          {
+            "key": "trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679",
+            "value": "7"
+          },
+          {
+            "key": "trialkit.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+            "value": "1"
+          },
+          {
+            "key": "trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
+            "value": "2"
+          },
           { "key": "trialkit.label.naïve", "value": "y" },
           { "key": "trialkit.label.日本語", "value": "z" },
-          { "key": "trialkit.label.emoji _", "value": "x" },
-          { "key": "trialkit.label.emoji __7f4589d1", "value": "w" },
+          {
+            "key": "trialkit.label.emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96",
+            "value": "x"
+          },
+          {
+            "key": "trialkit.label.emoji __heee47cedf27a3fd86af5fd4351325477566b4008033bb015cada4d8836bf9b58",
+            "value": "w"
+          },
           { "key": "trialkit.label.v1.2-beta_3", "value": "ok" },
           {
-            "key": "trialkit.label.000001002003004005006007008009010011012013014015016017018019020021022023024025026027028029030031032033034035036037038039040041042043044045046047048049050051052053054055056057058059060061062063064065066067068069070071072073074_bcbdc11e",
+            "key": "trialkit.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h367fc6c547a142a847e820f08f3897b006420b1f1b06167c1a2a6f88fb52ccca",
             "value": "astral letter cut"
           },
           {
-            "key": "trialkit.label.00000100200300400500600700800901001101201301401501601701801902002102202302402502602702802903003103203303403503603703803904004104204304404504604704804905005105205305405505605705805906006106206306406506606706806907007107207307𐐀_7d87ca80",
+            "key": "trialkit.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h145dbef7855dcd80b166503be4d6ea4ccbc155e851b9d8517a023011b2de90e4",
             "value": "astral letter kept"
           },
           {
-            "key": "trialkit.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_90264eb5",
+            "key": "trialkit.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_h771f57c127f68c577c523a5296e5d5d1db3d1878479cf8ee4dc0bf9549542a17",
             "value": "long key"
           }
         ]
@@ -602,22 +617,40 @@
           }
         ],
         "params": [
-          { "key": "judge.helpful_v1.model", "value": "m" },
-          { "key": "judge.helpful_v1.template", "value": "rubric@1" },
-          { "key": "judge.helpful_v1.promptHash", "value": "sha256:abc" },
-          { "key": "judge.helpful_v1_6bb5e138.model", "value": "m" },
-          { "key": "judge.helpful_v1_6bb5e138.template", "value": "rubric@1" },
-          { "key": "judge.helpful_v1_6bb5e138.promptHash", "value": "sha256:abc" },
           {
-            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.model",
+            "key": "judge.helpful_v1_h3a95f1e455b005ea4b6436520079b4b29526a48832d91f3d2a7ba1c7b326cacb.model",
             "value": "m"
           },
           {
-            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.template",
+            "key": "judge.helpful_v1_h3a95f1e455b005ea4b6436520079b4b29526a48832d91f3d2a7ba1c7b326cacb.template",
             "value": "rubric@1"
           },
           {
-            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.promptHash",
+            "key": "judge.helpful_v1_h3a95f1e455b005ea4b6436520079b4b29526a48832d91f3d2a7ba1c7b326cacb.promptHash",
+            "value": "sha256:abc"
+          },
+          {
+            "key": "judge.helpful_v1_he32ccc7903b4ff4c29ada89629d8ef7aee18b0ff797b2732a137059f2aa8c156.model",
+            "value": "m"
+          },
+          {
+            "key": "judge.helpful_v1_he32ccc7903b4ff4c29ada89629d8ef7aee18b0ff797b2732a137059f2aa8c156.template",
+            "value": "rubric@1"
+          },
+          {
+            "key": "judge.helpful_v1_he32ccc7903b4ff4c29ada89629d8ef7aee18b0ff797b2732a137059f2aa8c156.promptHash",
+            "value": "sha256:abc"
+          },
+          {
+            "key": "judge.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_h11379b757259209fc5c4c2bb6b400f77eaccc24d187bae1f56016e71f15287b7.model",
+            "value": "m"
+          },
+          {
+            "key": "judge.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_h11379b757259209fc5c4c2bb6b400f77eaccc24d187bae1f56016e71f15287b7.template",
+            "value": "rubric@1"
+          },
+          {
+            "key": "judge.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_h11379b757259209fc5c4c2bb6b400f77eaccc24d187bae1f56016e71f15287b7.promptHash",
             "value": "sha256:abc"
           }
         ],

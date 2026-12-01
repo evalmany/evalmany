@@ -674,6 +674,10 @@ Give the app's tracer provider a local span collector: trialkit registers no glo
 
 To send eval spans through your app's tracer, use the OpenTelemetry reporter. The [TypeScript](../packages/report-otel/README.md#send-to-langfuse) and [Python](../python/report-otel/README.md#send-to-langfuse) references show Langfuse and Arize Phoenix exporter setup. Outcomes and scores remain custom span attributes, not backend evaluation records; keep JSONL for trialkit reports and comparisons.
 
+A skipped trial span stays `skip`, even when earlier trials decided a passing or failing case. Its case span keeps the case verdict.
+
+A case skipped before it starts still gets a zero-duration case span with its reason and no trial span.
+
 ## Level 3: a black-box eval
 
 Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.

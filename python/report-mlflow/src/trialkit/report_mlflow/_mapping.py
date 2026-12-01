@@ -8,6 +8,7 @@ key, the hash and the order are those of UTF-16 code units, as in JavaScript.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import time
@@ -27,7 +28,7 @@ from trialkit.core import (
     pass_rates,
     wilson,
 )
-from trialkit.core.internal import js_number, utf16_order
+from trialkit.core.internal import javascript_items, js_number, json_text, utf16_order
 from trialkit.core.util import is_plain_object
 
 # The name of the assessment of a trial that ended in `error`: no scorer made it.
@@ -144,6 +145,15 @@ def key_segment(name: str, room: int, taken: set[str]) -> str:
     return segment
 
 
+def _dimension_segment(name: str, room: int) -> str:
+    """Label and judge dimensions do not depend on other observed names."""
+    safe = safe_key(name)
+    if safe == name and utf16_length(safe) <= room and re.search(r"_h[0-9a-f]{64}\Z", safe) is None:
+        return safe
+    suffix = "_h" + hashlib.sha256(json_text(name).encode("utf-8")).hexdigest()
+    return _cut(safe, room - len(suffix)) + suffix
+
+
 def millis(text: str) -> int:
     """Milliseconds since the epoch for an RFC 3339 time. The current time when it is no time."""
     match = _RFC_3339.fullmatch(text)
@@ -175,7 +185,6 @@ def _parse(match: re.Match[str]) -> int | None:
 
 
 def run_tags(event: RunStarted) -> list[Entry]:
-    taken: set[str] = set()
     tags: list[Entry] = [
         {"key": "trialkit.eval", "value": event["evalName"]},
         {"key": "trialkit.run_id", "value": event["runId"]},
@@ -183,9 +192,23 @@ def run_tags(event: RunStarted) -> list[Entry]:
     ]
     if (config_hash := event.get("configHash")) is not None:
         tags.append({"key": "trialkit.config_hash", "value": config_hash})
-    for key, value in event["labels"].items():
-        label = key_segment(key, _LABEL_ROOM, taken)
+    for key, value in javascript_items(event["labels"]):
+        label = _dimension_segment(key, _LABEL_ROOM)
         tags.append({"key": f"trialkit.label.{label}", "value": value})
+    policy = event["policy"]
+    if policy["earlyStop"] and policy["trials"] > 1:
+        tags.extend(
+            [
+                {"key": "trialkit.trials.sampling", "value": "adaptive"},
+                {
+                    "key": "trialkit.trials.interval",
+                    "value": (
+                        "inappropriate for adaptive sampling; "
+                        "descriptive observed-trial fraction only"
+                    ),
+                },
+            ]
+        )
     return tags
 
 
@@ -237,10 +260,9 @@ def judge_of(score: ScoreEvent) -> dict[str, str] | None:
 
 def judge_params(judges: Mapping[str, Mapping[str, str]]) -> list[Entry]:
     """One param per judge field, so that runs with another template, prompt or model show it."""
-    taken: set[str] = set()
     params: list[Entry] = []
     for name, judge in judges.items():
-        segment = key_segment(name, _JUDGE_ROOM, taken)
+        segment = _dimension_segment(name, _JUDGE_ROOM)
         params.extend(
             {"key": f"judge.{segment}.{field}", "value": value} for field, value in judge.items()
         )
@@ -340,7 +362,8 @@ def assessments_of(
         "trialkit.case_id": trial["caseId"],
         "trialkit.trial": js_number(trial["trial"]),
     }
-    common = {"trace_id": trace_id, "create_time": trial["time"], "last_update_time": trial["time"]}
+    stamp = trial["time"].replace("t", "T").replace("z", "Z")
+    common = {"trace_id": trace_id, "create_time": stamp, "last_update_time": stamp}
 
     if trial["outcome"] == "error":
         assessment: dict[str, Any] = {

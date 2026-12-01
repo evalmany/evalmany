@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import os
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import IO, Literal
+from typing import Literal
 
 from trialkit.core._events import (
     CaseCompleted,
@@ -22,14 +23,15 @@ from trialkit.core._events import (
     RunCompleted,
     RunStarted,
 )
-from trialkit.core._jsontext import js_number
+from trialkit.core._jsontext import javascript_items, js_number
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
-from trialkit.core._reporters import run_file_opener
+from trialkit.core._reporters import run_file_path
 from trialkit.core._results import Attachment
 from trialkit.core._util import to_fixed
 
 # The characters that XML 1.0 forbids, with the lone surrogates (Python counts code points).
 _FORBIDDEN = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_IDENTITY = re.compile(r"_x[0-9a-fA-F]{4}_|" + _FORBIDDEN.pattern)
 _TEXT_ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\r": "&#13;"}
 _ATTRIBUTE_ESCAPES = {
     **_TEXT_ESCAPES,
@@ -58,14 +60,14 @@ class _Trial:
 
 @dataclass(slots=True)
 class _Run:
-    """The events of one run, collected until `RunCompleted`."""
+    """Open-case events and completed JUnit records, collected until `RunCompleted`."""
 
     started: RunStarted
     # Trials by case id, in the order that they ended.
     trials: dict[str, list[_Trial]] = field(default_factory=dict)
     # The log entries by case id and trial number.
     logs: dict[str, dict[int, list[Attachment]]] = field(default_factory=dict)
-    cases: list[CaseCompleted] = field(default_factory=list)
+    cases: list[_TestCase] = field(default_factory=list)
     checks: list[CheckCompleted] = field(default_factory=list)
 
 
@@ -89,8 +91,8 @@ class _TestCase:
 
 
 class _JunitFile:
-    def __init__(self, open_file: Callable[[RunStarted], IO[str]]) -> None:
-        self._open = open_file
+    def __init__(self, path_of: Callable[[RunStarted], str]) -> None:
+        self._path = path_of
         self._runs: dict[str, _Run] = {}
 
     def on_event(self, event: Event) -> None:
@@ -122,16 +124,19 @@ class _JunitFile:
                 )
             )
         elif event["type"] == "CaseCompleted":
-            run.cases.append(event)
+            run.cases.append(
+                _case_test_case(
+                    event,
+                    run.trials.pop(event["caseId"], []),
+                    run.logs.pop(event["caseId"], None),
+                )
+            )
         elif event["type"] == "CheckCompleted":
             run.checks.append(event)
         elif event["type"] == "RunCompleted":
             del self._runs[run_id]
-            # The XML is built before the file is created: an error while it is built must not
-            # leave an empty file, which would stop the next run with the same `path`.
             xml = _junit_xml(run, event)
-            with self._open(run.started) as file:
-                file.write(xml)
+            _publish_xml(self._path(run.started), xml)
 
 
 def junit_file(
@@ -156,7 +161,57 @@ def junit_file(
     stopped early, or did not pass without a case that failed or errored, adds the test case `run`
     as a `failure`. The text of the file has no character that XML 1.0 forbids.
     """
-    return _JunitFile(run_file_opener("junit_file", dir, path, "xml"))
+    return _JunitFile(run_file_path("junit_file", dir, path, "xml"))
+
+
+def _publish_xml(target: str, xml: str) -> None:
+    parent = os.path.dirname(target) or "."
+    os.makedirs(parent, exist_ok=True)
+    draft = os.path.join(parent, f".trialkit-junit-{uuid.uuid4().hex}.tmp")
+    created = False
+    failure: BaseException | None = None
+    try:
+        with open(draft, "x", encoding="utf-8", newline="\n") as file:
+            created = True
+            try:
+                file.write(xml)
+            except BaseException as error:
+                failure = error
+    except BaseException as error:
+        if not created:
+            raise
+        if failure is None:
+            failure = error
+    if failure is None:
+        try:
+            os.link(draft, target)
+        except FileExistsError as error:
+            failure = FileExistsError(
+                f"junit_file: {target} already exists; delete it, or use dir for one file per run"
+            )
+            failure.__cause__ = error
+        except BaseException as error:
+            failure = error
+    try:
+        os.unlink(draft)
+    except OSError as cleanup:
+        message = f"junit_file: could not remove draft {draft}; remove it before retry: {cleanup}"
+        if failure is not None and not isinstance(failure, Exception):
+            failure.add_note(message)
+            raise failure from failure.__cause__
+        raise OSError(message) from (failure if failure is not None else cleanup)
+    if failure is not None:
+        raise failure
+
+
+def _identity(value: str) -> str:
+    """Preserve illegal identity characters and reserve literal escape spellings."""
+    return _IDENTITY.sub(
+        lambda match: (
+            "_x005f_" + match[0][1:] if match[0].startswith("_") else f"_x{ord(match[0]):04x}_"
+        ),
+        value,
+    )
 
 
 def _escape_text(value: str) -> str:
@@ -189,13 +244,7 @@ def _seconds(milliseconds: float) -> str:
 
 def _junit_xml(run: _Run, completed: RunCompleted) -> str:
     """The JUnit XML document of one run. Each case and each set check is one `testcase`."""
-    cases = [
-        *(
-            _case_test_case(c, run.trials.get(c["caseId"], []), run.logs.get(c["caseId"]))
-            for c in run.cases
-        ),
-        *(_check_test_case(c) for c in run.checks),
-    ]
+    cases = [*run.cases, *(_check_test_case(c) for c in run.checks)]
     summary = completed["summary"]
     stopped_by = summary.get("stoppedBy")
     if stopped_by is not None or not (
@@ -227,7 +276,7 @@ def _junit_xml(run: _Run, completed: RunCompleted) -> str:
             if started.get("configHash") is not None
             else []
         ),
-        *((f"label.{name}", value) for name, value in started["labels"].items()),
+        *((f"label.{name}", value) for name, value in javascript_items(started["labels"])),
     ]
     return "\n".join(
         [
@@ -374,8 +423,8 @@ def _render_test_case(classname: str, case: _TestCase) -> str:
         classname += " [set checks]"
     opening = "    <testcase" + _attributes(
         {
-            "classname": f"{classname} [run verdict]" if case.run_verdict else classname,
-            "name": case.name,
+            "classname": _identity(f"{classname} [run verdict]" if case.run_verdict else classname),
+            "name": _identity(case.name),
             "time": None if case.duration_ms is None else _seconds(case.duration_ms),
         }
     )

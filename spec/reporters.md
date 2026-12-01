@@ -2,20 +2,22 @@
 
 [fixtures/junit/](fixtures/junit/) holds the events that a JUnit reporter reads and the XML that it writes. `junitFile` of `@trialkit/report-junit` and `junit_file` of `trialkit-core` read the same files, and each writes the same bytes.
 
-A case is two files with one name: `<name>.events.jsonl`, one event per line, and `<name>.xml`, the whole file. A test gives the events to a reporter that writes to `path`, in file order, and compares the bytes of the file with the XML. The cases are `attributes`, `causes`, `characters`, `identities`, `logs`, `mixed`, `stopped`, `times` and `verdict`.
+A case is two files with one name: `<name>.events.jsonl`, one event per line, and `<name>.xml`, the whole file. A test gives the events to a reporter that writes to `path`, in file order, and compares the bytes of the file with the XML. The cases are `attributes`, `causes`, `characters`, `identities`, `identity-characters`, `label-order`, `logs`, `mixed`, `stopped`, `times` and `verdict`.
 
 The cases pin these rules:
 
 - A test suite for the run, with a `testcase` for each case, then one for each set check (`set checks > <name>`). Cases use classname `<eval>`; set checks use `<eval> [set checks]`, so their `(classname, name)` identities stay distinct even when their display names match. A set check has no `time`.
+- Label properties follow ECMAScript property order: canonical array-index keys from `0` through `4294967294` numerically, then other keys in insertion order. `01` and `4294967295` are not array indices.
 - `fail` is a `failure` and `error` an `error`. `skip` and `xfail` are `skipped`. `pass` and `xpass` have no child; `xpass` and the logs of a case go to `system-out`.
 - A run that stopped early, or that did not pass with no failed or errored test case, adds the test case `run` as a `failure`, with the class `<eval> [run verdict]`.
 - For a case's `time`, add trial durations in trial order, starting at 0. Use ordinary double-precision addition, not compensated summation. For the suite, use run duration. Convert milliseconds to seconds and format three decimals with `toFixed` rounding. Ties round up: 62.5 ms becomes `0.063`.
 
   Regression example: `[29.03, 61.61, 69.53, 173.52, 22.81]` gives `0.357`, not `0.356`.
 
-- Text and attributes drop the characters that XML 1.0 forbids, including lone surrogates. An attribute writes a tab, a line break and a carriage return as references; text writes a carriage return as a reference.
+- Diagnostic text and attributes drop the characters that XML 1.0 forbids, including lone surrogates. Testcase identity fields instead encode a forbidden code point as `_xhhhh_` with four lowercase hex digits. Escape the initial underscore of a literal `_xhhhh_` (either hex case) as `_x005f_`, so a literal encoding cannot impersonate a forbidden character. Ordinary identity text stays unchanged. An attribute writes a tab, a line break and a carriage return as references; text writes a carriage return as a reference.
 - A trial that did not pass writes its failing scores and its error. A cause chain writes one `caused by` line for each cause, then the stacks, from the innermost cause.
-- The reporter builds the XML at `RunCompleted` and then creates the file, so an error while it builds leaves no file (with `path`, an empty file would stop the next run).
+- At case completion, project its trials and logs to the JUnit testcase and release the case's raw log payloads and trial records. Only the bounded common per-trial excerpt (including omitted counts and insertion order) survives until `RunCompleted`. A later case must not retain an earlier case's raw payloads.
+- The reporter builds the XML at `RunCompleted`, writes and closes a same-directory draft, then atomically publishes it with a hard link that cannot replace an existing destination. A render, write or close error leaves no final file. A failed publication removes its draft; a cleanup error names the remaining draft and keeps the first error as its cause. An unrelated file or concurrent winner stays unchanged. Filesystems without hard-link support report an error, not an unsafe fallback.
 
 ## OpenTelemetry export
 
@@ -29,10 +31,11 @@ A case is two files with one name: `<name>.events.jsonl`, one event per line, an
 - `events`: `{ name, timeNs, attributes }` in the order in which they were added.
 - `status`: `{ code }` with `UNSET`, `OK` or `ERROR`, and a `message` for an error that has one.
 
-The cases are `checks`, `concurrent`, `errors`, `gen-ai`, `logs`, `nanoseconds`, `outcomes`, `pass`, `recorded-spans`, `timestamp-spellings` and `unfinished`. They pin these rules:
+The cases are `checks`, `concurrent`, `decided-skip`, `errors`, `gen-ai`, `logs`, `nanoseconds`, `outcomes`, `pass`, `prestart-skip`, `recorded-spans`, `timestamp-spellings` and `unfinished`. They pin these rules:
 
 - One span for the run (`trialkit.run <eval>`), one for each case (`trialkit.case <id>`) and one for each trial (`trialkit.trial <id> #<n>`). Event times set the start and the end. The run span is a child of the span that is active when the run starts; the others nest as their names say.
-- A trial span ends at its `TrialCompleted`. A trial without one ends at the `CaseCompleted` of its case, with that outcome (a skip). Spans that are open at `RunCompleted` end there, children first. Events of an unknown run, case or trial, and events after `RunCompleted`, do nothing. Runs that share a reporter keep their spans apart.
+- A skipped case with no `CaseStarted` and zero trial counts gets a zero-duration case span at `CaseCompleted`, parented to the active run. Its reason is `trialkit.reason`. No trial span is invented. Orphan non-skip completions and events after run completion stay ignored.
+- A trial span ends at its `TrialCompleted`. A trial without one ends at the `CaseCompleted` of its case with outcome `skip`, even when earlier trials already decided a `pass` or `fail` case verdict. The case keeps its own outcome. Spans that are open at `RunCompleted` end there, children first. Events of an unknown run, case or trial, and events after `RunCompleted`, do nothing. Runs that share a reporter keep their spans apart.
 - A tracer error ends the run for the reporter: core sends it no more events, so no `RunCompleted` comes. The reporter tries to end the open spans of that run with status `ERROR`, children first, forgets the run and rethrows the error. A second tracer error while it ends them is ignored; if a tracer method used during cleanup also fails, later cleanup is best effort. A test in each language pins this: no events file can make a tracer throw.
 - An `error` trial ends with status `ERROR` and its error message, or `trial ended in error`. Its case takes the message of its first trial in error, else its reason, else `case ended in error`. A trial that a retry made good leaves its case `UNSET`.
 - A set check is the event `trialkit.check` of the run span, at its time: `name`, `outcome` and, when it has them, `value` (also 0) and `reason`. Its `data` is not exported. `ok` and `stopped_by` are attributes of the run span.

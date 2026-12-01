@@ -1,0 +1,255 @@
+import type {
+  CaseCompleted,
+  RunCompleted,
+  RunStarted,
+  TrialCompleted,
+  TrialkitEvent,
+} from '@trialkit/core';
+import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+
+const CASE_OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'];
+const CHECK_OUTCOMES = ['pass', 'fail', 'error', 'skip'];
+
+type TrialCounts = Record<TrialCompleted['outcome'], number> & { completed?: Set<number> };
+const CASE_COUNTS = [
+  ['passes', 'pass'],
+  ['failures', 'fail'],
+  ['errors', 'error'],
+] as const;
+
+/** Checks JSONL structure without recomputing verdict policies or requiring a full schedule. */
+export function historyProblem(events: readonly TrialkitEvent[]): string | undefined {
+  const cases = new Map<string, string>();
+  const checks = new Map<string, string>();
+  const started = new Set<string>();
+  const trials = new Map<string, TrialCounts>();
+  try {
+    for (const event of events) {
+      checkEvent(event);
+      switch (event.type) {
+        case 'CaseStarted':
+          started.add(event.caseId);
+          break;
+        case 'TrialStarted':
+        case 'TrialCompleted': {
+          if (cases.has(event.caseId))
+            throw new Error(
+              `${event.type} after CaseCompleted for ${describeValue(event.caseId)}; restore an intact history`,
+            );
+          const counts: TrialCounts = trials.get(event.caseId) ?? { pass: 0, fail: 0, error: 0 };
+          if (event.type === 'TrialCompleted') recordTrial(counts, event);
+          trials.set(event.caseId, counts);
+          break;
+        }
+        case 'CaseCompleted':
+          completion(cases, event.caseId, event.outcome, event.type);
+          reconcileCase(event, started.has(event.caseId), trials.get(event.caseId));
+          break;
+        case 'CheckCompleted':
+          completion(checks, event.name, event.outcome, event.type);
+          break;
+      }
+      if (event.type === 'RunCompleted') {
+        reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
+        reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
+      }
+    }
+  } catch (error) {
+    return errorMessage(error);
+  }
+  return undefined;
+}
+
+function recordTrial(counts: TrialCounts, event: TrialCompleted): void {
+  const completed = counts.completed ?? new Set<number>();
+  if (completed.has(event.trial))
+    throw new Error(
+      `duplicate TrialCompleted trial ${event.trial} for ${describeValue(event.caseId)}; restore an intact history`,
+    );
+  completed.add(event.trial);
+  counts.completed = completed;
+  counts[event.outcome]++;
+}
+
+function reconcileCase(
+  event: CaseCompleted,
+  started: boolean,
+  counts: TrialCounts | undefined,
+): void {
+  if (!started && (event.outcome !== 'skip' || counts !== undefined))
+    throw new Error(
+      `CaseCompleted for ${describeValue(event.caseId)} has no CaseStarted; restore an intact history`,
+    );
+  for (const [field, outcome] of CASE_COUNTS) {
+    const observed = counts?.[outcome] ?? 0;
+    if (event[field] !== observed)
+      throw new Error(
+        `CaseCompleted.${field} for ${describeValue(event.caseId)} is ${event[field]}, but observed ${observed} ${outcome} TrialCompleted events; restore an intact history`,
+      );
+  }
+  if ((event.outcome === 'pass' || event.outcome === 'fail') && event.passes + event.failures === 0)
+    throw new Error(
+      `CaseCompleted for ${describeValue(event.caseId)} has no counted TrialCompleted verdict; restore an intact history`,
+    );
+}
+
+function completion(seen: Map<string, string>, id: string, outcome: string, type: string): void {
+  if (seen.has(id))
+    throw new Error(`duplicate ${type} for ${describeValue(id)}; restore an intact history`);
+  seen.set(id, outcome);
+}
+
+function reconcile(
+  kind: string,
+  summary: Record<string, number>,
+  seen: Map<string, string>,
+  outcomes: string[],
+): void {
+  const counts = new Map<string, number>();
+  for (const outcome of seen.values()) counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
+  for (const outcome of outcomes) {
+    const expected = summary[outcome] ?? 0;
+    const actual = counts.get(outcome) ?? 0;
+    if (expected !== actual)
+      throw new Error(
+        `RunCompleted: summary.${kind}.${outcome} is ${expected}, but observed ${actual} distinct completions; restore an intact history`,
+      );
+  }
+}
+
+function invalid(path: string, value: unknown, expected: string): never {
+  throw new Error(
+    `${path} must be ${expected}, got ${describeValue(value)}; restore an intact history`,
+  );
+}
+
+function object(value: unknown, path: string): Record<string, unknown> {
+  if (!isPlainObject(value)) invalid(path, value, 'an object');
+  return value;
+}
+
+function text(value: unknown, path: string): void {
+  if (typeof value !== 'string') invalid(path, value, 'a string');
+}
+
+function number(value: unknown, path: string, integer = false): void {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    (integer && !Number.isInteger(value))
+  )
+    invalid(path, value, integer ? 'a nonnegative integer' : 'a nonnegative finite number');
+}
+
+function flag(value: unknown, path: string): void {
+  if (typeof value !== 'boolean') invalid(path, value, 'a boolean');
+}
+
+function texts(value: unknown, path: string): void {
+  if (!Array.isArray(value)) invalid(path, value, 'an array of strings');
+  for (const item of value) text(item, path);
+}
+
+function checkOutcome(value: unknown, path: string, allowed: string[]): void {
+  if (typeof value !== 'string' || !allowed.includes(value))
+    invalid(path, value, allowed.join(' | '));
+}
+
+function checkEvent(event: TrialkitEvent): void {
+  const path = event.type;
+  text(event.time, `${path}.time`);
+  switch (event.type) {
+    case 'RunStarted':
+      checkStart(event);
+      return;
+    case 'CaseStarted':
+      text(event.caseId, `${path}.caseId`);
+      texts(event.tags, `${path}.tags`);
+      return;
+    case 'TrialCompleted':
+      checkTrial(event);
+      return;
+    case 'CaseCompleted':
+      text(event.caseId, `${path}.caseId`);
+      checkOutcome(event.outcome, `${path}.outcome`, CASE_OUTCOMES);
+      for (const key of ['passes', 'failures', 'errors'] as const)
+        number(event[key], `${path}.${key}`, true);
+      return;
+    case 'CheckCompleted':
+      text(event.name, `${path}.name`);
+      checkOutcome(event.outcome, `${path}.outcome`, CHECK_OUTCOMES);
+      return;
+    case 'RunCompleted':
+      checkSummary(event);
+      return;
+    case 'TrialStarted':
+      text(event.caseId, `${path}.caseId`);
+      number(event.trial, `${path}.trial`, true);
+      return;
+    case 'AttachmentAdded':
+      return;
+  }
+}
+
+function checkStart(event: RunStarted): void {
+  const path = 'RunStarted';
+  text(event.evalName, `${path}.evalName`);
+  const dataset = object(event.dataset, `${path}.dataset`);
+  for (const key of ['id', 'hash']) text(dataset[key], `${path}.dataset.${key}`);
+  const library = object(event.library, `${path}.library`);
+  for (const key of ['name', 'version']) text(library[key], `${path}.library.${key}`);
+  const policy = object(event.policy, `${path}.policy`);
+  for (const key of ['trials', 'errorRetries']) number(policy[key], `${path}.policy.${key}`, true);
+  flag(policy['earlyStop'], `${path}.policy.earlyStop`);
+  if (isPlainObject(policy['verdict']))
+    number(policy['verdict']['atLeast'], `${path}.policy.verdict.atLeast`, true);
+  else checkOutcome(policy['verdict'], `${path}.policy.verdict`, ['all', 'majority']);
+  for (const [key, value] of Object.entries(object(event.labels, `${path}.labels`)))
+    text(value, `${path}.labels.${key}`);
+  if (event.configHash !== undefined) text(event.configHash, `${path}.configHash`);
+}
+
+function checkTrial(event: TrialCompleted): void {
+  const path = 'TrialCompleted';
+  text(event.caseId, `${path}.caseId`);
+  number(event.trial, `${path}.trial`, true);
+  checkOutcome(event.outcome, `${path}.outcome`, ['pass', 'fail', 'error']);
+  if (!Array.isArray(event.scores)) invalid(`${path}.scores`, event.scores, 'an array');
+  for (const value of event.scores) {
+    const score = object(value, `${path}.scores`);
+    for (const key of ['name', 'version']) text(score[key], `${path}.scores.${key}`);
+    number(score['value'], `${path}.scores.value`);
+    flag(score['pass'], `${path}.scores.pass`);
+    if (score['reason'] !== undefined) text(score['reason'], `${path}.scores.reason`);
+  }
+  if (event.traceId !== undefined) text(event.traceId, `${path}.traceId`);
+  for (let error: unknown = event.error; error !== undefined; ) {
+    const info = object(error, `${path}.error`);
+    for (const key of ['name', 'message']) text(info[key], `${path}.error.${key}`);
+    if (info['stack'] !== undefined) text(info['stack'], `${path}.error.stack`);
+    error = info['cause'];
+  }
+}
+
+function checkSummary(event: RunCompleted): void {
+  const path = 'RunCompleted.summary';
+  const summary = object(event.summary, path);
+  flag(summary['ok'], `${path}.ok`);
+  for (const kind of ['cases', 'checks']) {
+    for (const [key, value] of Object.entries(object(summary[kind], `${path}.${kind}`)))
+      number(value, `${path}.${kind}.${key}`, true);
+  }
+  if (summary['stoppedBy'] !== undefined) text(summary['stoppedBy'], `${path}.stoppedBy`);
+  if (summary['usage'] === undefined) return;
+  const usage = object(summary['usage'], `${path}.usage`);
+  for (const key of [
+    'inputTokens',
+    'outputTokens',
+    'cachedInputTokens',
+    'reasoningTokens',
+    'cost',
+  ]) {
+    if (usage[key] !== undefined) number(usage[key], `${path}.usage.${key}`, key !== 'cost');
+  }
+}

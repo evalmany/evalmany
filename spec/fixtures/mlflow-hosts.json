@@ -1,0 +1,6 @@
+[
+  { "host": "http://mlflow.test/proxy?", "valid": false, "prefix": "/proxy" },
+  { "host": "http://mlflow.test/proxy#", "valid": false, "prefix": "/proxy" },
+  { "host": "http://mlflow.test/proxy%3F", "valid": true, "prefix": "/proxy%3F" },
+  { "host": "http://mlflow.test/proxy%23", "valid": true, "prefix": "/proxy%23" }
+]

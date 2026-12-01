@@ -6,16 +6,22 @@ of a time limit are about a real timer, so they wait for a short time (50 to 200
 
 from __future__ import annotations
 
+import io
+import json
 import subprocess
 import sys
 import textwrap
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
+from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from socket import socket
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from mlflow_fake import Call, FakeMlflow, MlflowHttpServer, latest_metrics
@@ -32,8 +38,14 @@ from mlflow_support import (
 )
 
 from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter, upload_jsonl
-from trialkit.report_mlflow._http import urllib_transport
+from trialkit.report_mlflow import (
+    HttpRequest,
+    HttpResponse,
+    load_prompt,
+    mlflow_reporter,
+    upload_jsonl,
+)
+from trialkit.report_mlflow._http import _read, urllib_transport
 
 
 @pytest.fixture(autouse=True)
@@ -406,3 +418,63 @@ class TestAHungTransportDoesNotKeepTheProcessAlive:
             "no reply within 100 ms"
         )
         assert issubclass(InfrastructureError, Exception)
+
+
+class WireSocket:
+    def __init__(self, wire: bytes) -> None:
+        self.wire = wire
+
+    def makefile(self, *args: Any, **kwargs: Any) -> io.BytesIO:
+        return io.BytesIO(self.wire)
+
+
+def response_of(wire: bytes) -> HTTPResponse:
+    # HTTPResponse only uses makefile here; its socket-only annotation excludes this wire fixture.
+    source = cast("socket", WireSocket(wire))
+    response = HTTPResponse(source)
+    response.begin()
+    return response
+
+
+@asynctest
+async def test_public_request_refuses_a_truncated_body_that_is_valid_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = json.dumps(
+        {
+            "model_version": {
+                "name": "one",
+                "version": "1",
+                "tags": [
+                    {"key": "mlflow.prompt.is_prompt", "value": "true"},
+                    {"key": "mlflow.prompt.text", "value": "hello"},
+                ],
+            }
+        }
+    ).encode()
+    response = response_of(
+        f"HTTP/1.1 200 OK\r\nContent-Length: {len(body) + 6}\r\n\r\n".encode() + body
+    )
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *args: SimpleNamespace(open=lambda *args, **kwargs: response),
+    )
+    with pytest.raises(InfrastructureError, match="IncompleteRead"):
+        await load_prompt(host="http://mlflow.test", name="one", version=1)
+
+
+@pytest.mark.parametrize(
+    ("framing", "body"),
+    [
+        (b"Content-Length: 0\r\n", b""),
+        (b"Content-Length: 2\r\n", b"{}"),
+        (b"", b"{}"),
+        (b"Transfer-Encoding: chunked\r\n", b"2\r\n{}\r\n0\r\n\r\n"),
+    ],
+)
+def test_body_reader_preserves_complete_empty_unknown_and_chunked_bodies(
+    framing: bytes, body: bytes
+) -> None:
+    response = response_of(b"HTTP/1.1 200 OK\r\n" + framing + b"\r\n" + body)
+    assert _read(response, time.monotonic() + 1, 1) == (b"{}" if body else b"")

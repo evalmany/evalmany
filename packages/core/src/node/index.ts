@@ -39,10 +39,9 @@ export function runFileOpener(
   reporter: string,
   extension: string,
 ): (run: { evalName: string; runId: string }) => Promise<FileHandle> {
-  const target = fileTarget(options, reporter);
-  return async ({ evalName, runId }) => {
-    const path =
-      'dir' in target ? join(target.dir, `${slug(evalName)}.${runId}.${extension}`) : target.path;
+  const pathOf = runFilePath(options, reporter, extension);
+  return async (run) => {
+    const path = pathOf(run);
     await mkdir(dirname(path), { recursive: true });
     try {
       return await open(path, 'wx');
@@ -56,6 +55,17 @@ export function runFileOpener(
       );
     }
   };
+}
+
+/** Validates file options and returns each run's path without creating a directory or file. */
+export function runFilePath(
+  options: RunFileOptions,
+  reporter: string,
+  extension: string,
+): (run: { evalName: string; runId: string }) => string {
+  const target = fileTarget(options, reporter);
+  return ({ evalName, runId }) =>
+    'dir' in target ? join(target.dir, `${slug(evalName)}.${runId}.${extension}`) : target.path;
 }
 
 /** The one place that the options name. It never reads a key that is `undefined`. */

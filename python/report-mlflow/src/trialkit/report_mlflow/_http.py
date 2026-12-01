@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from http.client import IncompleteRead
 from typing import IO, Any, TypeAlias
 
 _CHUNK = 64 * 1024
@@ -92,5 +93,8 @@ def _read(reply: Any, deadline: float, timeout: float) -> bytes:
             raise TimeoutError(f"no reply within {round(timeout * 1000)} ms")
         chunk: bytes = reply.read(_CHUNK)
         if not chunk:
+            remaining = getattr(reply, "length", None)
+            if isinstance(remaining, int) and remaining > 0:
+                raise IncompleteRead(b"".join(chunks), remaining)
             return b"".join(chunks)
         chunks.append(chunk)

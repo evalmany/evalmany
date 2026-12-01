@@ -90,7 +90,8 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
 
 export interface Reporter {
-  onEvent(event: TrialkitEvent): void | Promise<void>;
+  /** The optional signal abandons this run's delivery when its drain deadline expires. */
+  onEvent(event: TrialkitEvent, signal?: AbortSignal): void | Promise<void>;
   /** Called once per run after its last event, unless the event queue times out first. */
   close?(): void | Promise<void>;
 }
@@ -99,6 +100,7 @@ interface Queue {
   reporter: Reporter;
   done: Promise<void>;
   failed: boolean;
+  abort: AbortController;
 }
 
 /**
@@ -125,6 +127,7 @@ export class EventBus {
       reporter,
       done: Promise.resolve(),
       failed: false,
+      abort: new AbortController(),
     }));
   }
 
@@ -142,7 +145,7 @@ export class EventBus {
     } as TrialkitEvent;
     for (const queue of this.#queues) {
       queue.done = queue.done
-        .then(() => (queue.failed ? undefined : queue.reporter.onEvent(event)))
+        .then(() => (queue.failed ? undefined : queue.reporter.onEvent(event, queue.abort.signal)))
         .catch((error: unknown) => this.#fail(queue, error));
     }
   }
@@ -159,7 +162,9 @@ export class EventBus {
         const { promise: deadline, resolve } = Promise.withResolvers<void>();
         const timer = this.#startTimer(() => {
           expired = true;
-          this.#fail(queue, new Error(`reporter did not settle within ${timeoutMs} ms`));
+          const error = new Error(`reporter did not settle within ${timeoutMs} ms`);
+          this.#fail(queue, error);
+          queue.abort.abort(error);
           resolve();
         }, timeoutMs);
         try {

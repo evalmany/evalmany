@@ -9,7 +9,7 @@ import type {
   TrialOutcome,
 } from '@trialkit/core';
 import { formatLogs } from '@trialkit/core/internal';
-import { attributes, escapeText, seconds } from './xml.js';
+import { attributes, escapeText, identity, seconds } from './xml.js';
 
 /** What the reporter keeps of a trial: enough for the report, without the score data. */
 export interface TrialRecord {
@@ -21,13 +21,13 @@ export interface TrialRecord {
   error?: ErrorInfo;
 }
 
-/** The events of one run, collected until `RunCompleted`. */
+/** Open-case events and completed JUnit records, collected until `RunCompleted`. */
 export interface RunRecord {
   started: RunStarted;
   /** Trials by case id, in the order they ended. */
   trials: Map<string, TrialRecord[]>;
   logs: Map<string, Map<number, AttachmentAdded[]>>;
-  cases: CaseCompleted[];
+  cases: TestCase[];
   checks: CheckCompleted[];
 }
 
@@ -68,12 +68,7 @@ interface TestCase {
 
 /** The JUnit XML document of one run. Each case and each set check is one `testcase`. */
 export function junitXml(run: RunRecord, completed: RunCompleted): string {
-  const testCases = [
-    ...run.cases.map((c) =>
-      caseTestCase(c, run.trials.get(c.caseId) ?? [], run.logs.get(c.caseId)),
-    ),
-    ...run.checks.map(checkTestCase),
-  ];
+  const testCases = [...run.cases, ...run.checks.map(checkTestCase)];
   if (
     completed.summary.stoppedBy !== undefined ||
     !(completed.summary.ok || testCases.some(({ kind }) => kind === 'failure' || kind === 'error'))
@@ -129,7 +124,7 @@ export function junitXml(run: RunRecord, completed: RunCompleted): string {
   ].join('\n');
 }
 
-function caseTestCase(
+export function caseTestCase(
   c: CaseCompleted,
   trials: TrialRecord[],
   logs: Map<number, AttachmentAdded[]> | undefined,
@@ -220,8 +215,8 @@ function describeError(error: ErrorInfo): string {
 function renderTestCase(classname: string, testCase: TestCase): string {
   const caseClassname = testCase.setCheck ? `${classname} [set checks]` : classname;
   const open = `    <testcase${attributes({
-    classname: testCase.runVerdict ? `${classname} [run verdict]` : caseClassname,
-    name: testCase.name,
+    classname: identity(testCase.runVerdict ? `${classname} [run verdict]` : caseClassname),
+    name: identity(testCase.name),
     time: testCase.durationMs === undefined ? undefined : seconds(testCase.durationMs),
   })}`;
   const children: string[] = [];

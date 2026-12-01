@@ -327,9 +327,13 @@ be reported as a quality regression.
 
 A reporter gets events in order. The run does not wait for it. In TypeScript, reporters share the event-loop thread with trials, so a synchronous `onEvent` that blocks it delays trials while their time limits keep running. In Python, synchronous reporter methods run in daemon worker threads; async methods run on the event loop and must not block it. A reporter that throws gets no more events and adds at most one error to `RunResult.reporterErrors` (`reporter_errors` in Python); it never changes an outcome, so check the reporter errors as well as `summary.ok`. Each run writes its own file, created exclusively, so concurrent runs and pytest-xdist workers never share one. JSON Lines is the complete record; the other reporters carry less.
 
+TypeScript passes a run-scoped delivery signal to `onEvent`; a drain timeout aborts it. MLflow removes that run's local state, ignores late success and attempts a bounded `FAILED` update without closing other runs that share the reporter.
+
 ### Reading histories
 
 The TypeScript and Python readers apply the same file and event rules, so the TypeScript CLI reads a file that Python wrote ([TypeScript](../packages/core/README.md#reading-json-lines-files), [Python](../python/core/README.md#reading-json-lines-files), [shared corpus](../spec/run-files.md#the-corpus-of-odd-files)). Each consumer decides what a problem means: reports and comparisons warn and continue, and the MLflow uploader skips a whole file that has an invalid event line, because a run could miss that line.
+
+MLflow upload also checks mapped field types and reconciles summary counts with distinct case and check completions before creating a remote run. It skips inconsistent runs rather than publishing counts and rates from different evidence.
 
 ### Reports and history
 
@@ -367,6 +371,12 @@ These reporters map the same events to CI test reports and traces ([JUnit](../pa
 
 JUnit set checks use classname `<eval> [set checks]`. Cases keep `<eval>`, so an arbitrary case id cannot overwrite a check with the same display name.
 
+JUnit testcase identities encode XML-forbidden characters and reserve literal escape spellings instead of stripping them. Diagnostic escaping stays unchanged, so distinct case ids cannot merge in CI.
+
+JUnit writes and closes a same-directory draft before publishing it through a no-replace hard link. Failed writes leave no partial final XML; an existing file or concurrent winner stays unchanged.
+
+JUnit projects each completed case to its finished testcase and releases its raw logs and trial records before later cases. It keeps only the common bounded per-trial excerpt, including omitted counts and event order, until the final XML is rendered.
+
 OpenTelemetry accepts RFC 3339 lowercase `t` and `z` and numeric timezone offsets. Event timestamps truncate to milliseconds; recorded relative offsets keep nanosecond precision.
 
 OpenTelemetry exports are subject to the app's SDK limits. Defaults retain only 128 events and 128 span attributes, so accepted logs, checks, scores or labels can be dropped without a reporter error. Configure limits for 1000 trial logs and the app's checks and attributes ([TypeScript](../packages/report-otel/README.md#sdk-limits), [Python](../python/report-otel/README.md#sdk-limits)). The app owns provider flushing; the reporter does not bypass limits.
@@ -375,13 +385,33 @@ OpenTelemetry exports are subject to the app's SDK limits. Defaults retain only 
 
 The live reporter and the uploader use one mapping for open-source MLflow and Databricks ([TypeScript](../packages/report-mlflow/README.md), [Python](../python/report-mlflow/README.md)). Both languages call the REST API without an MLflow SDK or a global tracer provider. The app provides the server, authentication and experiment, and the reporter does not retry (`fetch` and `transport` are hooks for retries or a proxy). The reporter sanitizes user-derived keys to MLflow's limits. **Why:** MLflow rejects a bad key, and one bad key fails a whole batch. Uploading a file twice creates two runs ([§14](#14-open-questions)). Not built: config contents, trial metrics, a run artifact, expected-value assessments, Unity Catalog trace assessments and prompts.
 
+MLflow label and judge dimensions use name-derived SHA-256 suffixes when sanitization or shortening is needed, and reserve that suffix spelling. Their keys stay stable when observation order or sibling names change. Stored sanitized or shortened keys change from the previous first-writer allocation.
+
+JUnit label properties and MLflow run-label tags share JavaScript property order across languages: array-index keys sort numerically before other keys in insertion order.
+
+MLflow trial rates describe observed trials. Under multi-trial early stopping, start tags mark sampling as adaptive and explicitly mark all trial Wilson bounds inappropriate for inference. This does not change case metrics or turn an adaptively weighted trial fraction into an equally sampled rate.
+
 Both clients redact the request token in plain text, decoded JSON strings and percent-encoded forms before clipping server errors. Unrelated encoded text stays unchanged. Nested transport causes use the same redaction.
+
+Python MLflow owns callback tasks separately from request delivery. Deadline expiry or caller cancellation cancels them and ignores their late results, so a callback cannot resume dispatch by swallowing cancellation.
+
+The default Python MLflow transport rejects early EOF with a known remaining response length. A valid JSON prefix is not a complete acknowledgement.
+
+MLflow assessment times normalize RFC 3339 separators for protobuf JSON without rounding fractional seconds or changing timezone offsets.
 
 Anonymous MLflow requests require an omitted token option. A callback that returns no token is a validation error before transport access.
 
+MLflow host validation rejects query and fragment delimiters even when their components are empty. Encoded delimiters remain valid proxy-path characters.
+
 Prompt loading uses strict JSON in both languages. Non-JSON numeric constants in HTTP replies are infrastructure errors; those in embedded chat templates are normal prompt errors.
 
+Prompt responses must match an explicit requested version and any returned name must match the requested prompt. A mismatch is infrastructure, so the loader never returns content with a misleading immutable provenance URI.
+
 MLflow creation and log batches stay within the 1,000,000-byte encoded request limit, including their envelopes. Creation keeps the tag prefix that fits, up to 100 tags; remaining tags go with initial params through bounded log batches. The split enforces entry counts, serializes each entry once and preserves each kind's order in one forward pass.
+
+MLflow uploads reconcile each case's pass/fail/error counts with its observed trial completions before any request, and require a case start unless skipped before starting. Skipped trials can lack completion events; they never supply fabricated votes.
+
+The upload validator checks JSONL structure, not verdict policies: trial events cannot follow their case completion, completed trial numbers are unique within a case, and pass/fail cases need at least one counted trial verdict.
 
 Python MLflow delivery cancellation forgets local state and attempts a terminal `FAILED` update within 250 ms or the shorter request timeout. It then propagates the original cancellation; a server outage can prevent the update.
 

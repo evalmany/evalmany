@@ -11,10 +11,10 @@ import inspect
 import json
 import re
 import urllib.parse
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import UnionType
-from typing import Any, Literal, NoReturn, TypeAlias
+from typing import Any, Literal, NoReturn, TypeAlias, TypeVar
 
 from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread
@@ -46,6 +46,29 @@ _EXISTS = ("RESOURCE_ALREADY_EXISTS", "ALREADY_EXISTS")
 # JavaScript number holds exactly, so that this package and the TypeScript one accept the same.
 _VERSION = re.compile(r"[1-9][0-9]*")
 MAX_VERSION = 2**53 - 1
+
+_T = TypeVar("_T")
+
+
+class _RequestExpired(Exception):
+    """Only the request deadline expired, not a callback's own timeout."""
+
+
+async def _within_deadline(work: Coroutine[Any, Any, _T], deadline: float) -> _T:
+    loop = asyncio.get_running_loop()
+    if loop.time() >= deadline:
+        work.close()
+        raise _RequestExpired
+    task = asyncio.create_task(work)
+    task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    try:
+        done, _ = await asyncio.wait({task}, timeout=max(0, deadline - loop.time()))
+        if not done or loop.time() >= deadline:
+            raise _RequestExpired
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
 
 
 def quote(text: str) -> str:
@@ -231,7 +254,7 @@ class MlflowApi:
         """
         path = f"/api/2.0/mlflow/model-versions/get?name={quote(name)}&version={version}"
         found, token = await self._call("GET", path)
-        return _model_version(found, f"GET {path}", token)
+        return _model_version(found, f"GET {path}", token, name, version)
 
     async def model_version_by_alias(self, name: str, alias: str) -> ModelVersion:
         """The version of a registered model that an alias points to:
@@ -239,7 +262,7 @@ class MlflowApi:
         """
         path = f"/api/2.0/mlflow/registered-models/alias?name={quote(name)}&alias={quote(alias)}"
         found, token = await self._call("GET", path)
-        return _model_version(found, f"GET {path}", token)
+        return _model_version(found, f"GET {path}", token, name)
 
     async def create_assessments(self, items: Sequence[PendingAssessment]) -> None:
         """Sends the assessments one after the other.
@@ -315,31 +338,27 @@ class MlflowApi:
             headers["content-type"] = "application/json"
 
         timeout = self._timeout_ms / 1000
+        deadline = asyncio.get_running_loop().time() + timeout
         token: str | None = None
         try:
-            # The token function and the transport share the time limit. An error of the token
-            # function is its own error, so it is not wrapped.
-            async with asyncio.timeout(timeout) as limit:
-                token = await self._token_value()
-                if token is not None:
-                    headers["authorization"] = f"Bearer {token}"
-                request = HttpRequest(method, self._base + path, headers, body, timeout)
-                failure: tuple[str, BaseException] | None = None
-                try:
-                    reply = await call_in_thread(lambda: self._transport(request))
-                    if inspect.isawaitable(reply):
-                        reply = await reply
-                except Exception as error:
-                    # With a token, the cause is a redacted copy: the original can hold the token.
-                    cause = error if token is None else _redacted_cause(error, token)
-                    failure = (f"mlflow: {method} {path} failed: {error_message(cause)}", cause)
-                if failure is not None:
-                    # Raised after the `except` block, so that the error has no `__context__`: the
-                    # original error is in no chain of the new one.
-                    raise InfrastructureError(failure[0]) from failure[1]
-        except TimeoutError:
-            if not limit.expired():
+            # Each callback has an owned task: swallowing its cancellation cannot resume delivery.
+            token = await _within_deadline(self._token_value(), deadline)
+            if token is not None:
+                headers["authorization"] = f"Bearer {token}"
+            request = HttpRequest(method, self._base + path, headers, body, timeout)
+            failure: tuple[str, BaseException] | None = None
+            try:
+                reply = await _within_deadline(self._response(request), deadline)
+            except _RequestExpired:
                 raise
+            except Exception as error:
+                # With a token, the cause is a redacted copy: the original can hold the token.
+                cause = error if token is None else _redacted_cause(error, token)
+                failure = (f"mlflow: {method} {path} failed: {error_message(cause)}", cause)
+            if failure is not None:
+                # Raise outside `except`, without exposing the original error through context.
+                raise InfrastructureError(failure[0]) from failure[1]
+        except _RequestExpired:
             raise InfrastructureError(
                 f"mlflow: {method} {path} failed: no reply within {self._timeout_ms} ms"
             ) from None
@@ -349,6 +368,10 @@ class MlflowApi:
                 "not an HttpResponse"
             )
         return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"), token)
+
+    async def _response(self, request: HttpRequest) -> Any:
+        reply = await call_in_thread(lambda: self._transport(request))
+        return await reply if inspect.isawaitable(reply) else reply
 
     async def _token_value(self) -> str | None:
         """The token of one request: the value of the function for this request, or the token."""
@@ -540,7 +563,9 @@ def _required(reply: Any, path: Sequence[str], call: str) -> str:
     raise InfrastructureError(f'mlflow: the reply of {call} has no "{".".join(path)}"')
 
 
-def _model_version(reply: Any, call: str, token: str | None) -> ModelVersion:
+def _model_version(
+    reply: Any, call: str, token: str | None, name: str, requested_version: int | None = None
+) -> ModelVersion:
     """The number and the tags of the `model_version` in a reply. Raises without a valid number."""
     text = _required(reply, ("model_version", "version"), call)
     if _VERSION.fullmatch(text) is None or int(text) > MAX_VERSION:
@@ -548,6 +573,23 @@ def _model_version(reply: Any, call: str, token: str | None) -> ModelVersion:
         raise InfrastructureError(
             f"mlflow: the reply of {call} has the version {describe_value(_redact(text, token))}, "
             "which is no version number"
+        )
+    model = _pick(reply, ("model_version",))
+    if is_plain_object(model) and "name" in model and model["name"] != name:
+        actual = model["name"]
+        shown = (
+            describe_value(_redact(actual, token))
+            if isinstance(actual, str)
+            else describe_kind(actual)
+        )
+        raise InfrastructureError(
+            f"mlflow: the reply of {call} returned model_version.name {shown}, "
+            f"expected {describe_value(name)}; check the server or name"
+        )
+    if requested_version is not None and int(text) != requested_version:
+        raise InfrastructureError(
+            f"mlflow: the reply of {call} returned model_version.version {int(text)}, "
+            f"expected {requested_version}; check the server or version"
         )
     listed = _pick(reply, ("model_version", "tags"))
     tags: dict[str, str] = {}

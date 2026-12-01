@@ -126,7 +126,7 @@ class Run(Generic[InputT, ExpectedT]):
         loop = asyncio.get_running_loop()
         self._guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
         self._run_timer = (
-            loop.call_later(options.run_timeout_ms / 1000, self._halt, "runTimeout")
+            loop.call_later(options.run_timeout_ms / 1000, self._wake_run_deadline)
             if options.run_timeout_ms is not None
             else None
         )
@@ -231,6 +231,19 @@ class Run(Generic[InputT, ExpectedT]):
     def _expire_run(self) -> None:
         if self._run_deadline is not None and time.perf_counter() > self._run_deadline:
             self._halt("runTimeout", at=self._run_deadline)
+
+    def _wake_run_deadline(self) -> None:
+        if self._run_deadline is None or self._guard.done() or self._finished is not None:
+            return
+        remaining = self._run_deadline - time.perf_counter()
+        if remaining < 0:
+            self._halt("runTimeout", at=self._run_deadline)
+        else:
+            # A timer wake alone does not establish expiry on the run's clock. Avoid polling at
+            # zero delay when it lands exactly on the (still on-time) millisecond boundary.
+            self._run_timer = self._guard.get_loop().call_later(
+                max(remaining, 0.001), self._wake_run_deadline
+            )
 
     def _guard_cut(self) -> None:
         if self._guard_cause is not None:

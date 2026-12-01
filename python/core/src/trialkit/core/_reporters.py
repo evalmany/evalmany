@@ -42,19 +42,10 @@ def run_file_opener(
     of the run for exclusive creation: `<directory>/<slug>.<run id>.<extension>`, or `path`. A file
     that exists is a `FileExistsError` that tells you to delete it or to use `dir`.
     """
-    if (directory is None) == (path is None):
-        raise TypeError(f"{reporter} needs exactly one of dir or path")
-    name, value = ("dir", directory) if directory is not None else ("path", path)
-    text = os.fspath(value) if isinstance(value, str | os.PathLike) else None
-    if not isinstance(text, str) or text == "":
-        raise TypeError(f"{reporter}: {name} must be a non-empty string")
+    path_of = run_file_path(reporter, directory, path, extension)
 
     def open_file(event: RunStarted) -> IO[str]:
-        if name == "dir":
-            file_name = f"{_slug(event['evalName'])}.{event['runId']}.{extension}"
-            target = os.path.join(text, file_name)
-        else:
-            target = text
+        target = path_of(event)
         parent = os.path.dirname(target)
         if parent:
             os.makedirs(parent, exist_ok=True)
@@ -68,6 +59,29 @@ def run_file_opener(
             ) from error
 
     return open_file
+
+
+def run_file_path(
+    reporter: str,
+    directory: str | os.PathLike[str] | None,
+    path: str | os.PathLike[str] | None,
+    extension: str,
+) -> Callable[[RunStarted], str]:
+    """Validate file options and return a run's path without creating a directory or file."""
+    if (directory is None) == (path is None):
+        raise TypeError(f"{reporter} needs exactly one of dir or path")
+    name, value = ("dir", directory) if directory is not None else ("path", path)
+    text = os.fspath(value) if isinstance(value, str | os.PathLike) else None
+    if not isinstance(text, str) or text == "":
+        raise TypeError(f"{reporter}: {name} must be a non-empty string")
+
+    def path_of(event: RunStarted) -> str:
+        if name == "dir":
+            file_name = f"{_slug(event['evalName'])}.{event['runId']}.{extension}"
+            return os.path.join(text, file_name)
+        return text
+
+    return path_of
 
 
 class _JsonlFile:

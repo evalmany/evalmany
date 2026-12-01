@@ -7,7 +7,9 @@ reporters write the same bytes for the same events.
 from __future__ import annotations
 
 import asyncio
+import builtins
 import json
+import os
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,8 @@ NAMES = [
     "causes",
     "characters",
     "identities",
+    "identity-characters",
+    "label-order",
     "logs",
     "mixed",
     "stopped",
@@ -33,7 +37,7 @@ NAMES = [
 
 def events_of(name: str) -> list[dict[str, Any]]:
     text = (FIXTURES / f"{name}.events.jsonl").read_text("utf-8")
-    return [json.loads(line) for line in text.splitlines()]
+    return [json.loads(line) for line in text.split("\n") if line]
 
 
 def written(path: Path, events: list[dict[str, Any]]) -> bytes:
@@ -88,6 +92,16 @@ def test_keeps_a_case_and_check_with_the_same_display_name_separate(tmp_path: Pa
     assert case.attrib["name"] == check.attrib["name"] == "set checks > quality"
     assert case.find("failure") is None
     assert check.find("failure") is not None
+
+
+def test_keeps_forbidden_identity_characters_and_literal_encodings_distinct(tmp_path: Path) -> None:
+    element = suite(written(tmp_path / "report.xml", events_of("identity-characters")))
+    cases = list(element.iter("testcase"))
+    assert [case.attrib["name"] for case in cases] == ["a", "a_x0001_", "a_x005f_x0001_"]
+    assert [case.find("failure") is not None for case in cases] == [False, True, False]
+    failure = cases[1].find("failure")
+    assert failure is not None
+    assert failure.attrib["message"] == "wrong\u2028answer"
 
 
 class TestTheEvents:
@@ -431,3 +445,132 @@ class TestOptions:
     def test_treats_a_none_option_as_not_given(self, tmp_path: Path) -> None:
         assert junit_file(dir=tmp_path, path=None) is not None
         assert junit_file(dir=None, path=tmp_path / "a.xml") is not None
+
+
+@pytest.mark.parametrize("kind", ["write", "close"])
+def test_failed_publication_leaves_no_file_and_permits_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    path = tmp_path / "report.xml"
+    events = events_of("identities")
+    original_open = builtins.open
+
+    class FaultyFile:
+        def __init__(self, file: Any) -> None:
+            self.file = file
+
+        def __enter__(self) -> FaultyFile:
+            return self
+
+        def write(self, text: str) -> int:
+            if kind == "write":
+                self.file.write(text[:5])
+                raise OSError("injected partial write")
+            return int(self.file.write(text))
+
+        def __exit__(self, *args: object) -> None:
+            self.close()
+
+        def close(self) -> None:
+            self.file.close()
+            if kind == "close":
+                raise OSError("injected close")
+
+    def fault_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        handle = original_open(file, mode, *args, **kwargs)
+        return FaultyFile(handle) if "x" in mode else handle
+
+    with monkeypatch.context() as patch:
+        patch.setattr(builtins, "open", fault_open)
+        with pytest.raises(OSError, match="injected"):
+            written(path, events)
+    assert list(tmp_path.iterdir()) == []
+    suite(written(path, events))
+
+
+def test_publication_preserves_a_concurrent_winner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "report.xml"
+    original_link = os.link
+
+    def winning_link(source: str, target: str) -> None:
+        path.write_text("concurrent winner", "utf-8")
+        original_link(source, target)
+
+    monkeypatch.setattr(os, "link", winning_link)
+    with pytest.raises(FileExistsError, match="already exists"):
+        written(path, events_of("identities"))
+    assert path.read_text("utf-8") == "concurrent winner"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_publication_reports_an_unremoved_draft_and_preserves_the_first_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, interrupt: bool
+) -> None:
+    first = (
+        KeyboardInterrupt("injected publication") if interrupt else OSError("injected publication")
+    )
+    drafts: list[str] = []
+
+    def fail_link(source: str, target: str) -> None:
+        raise first
+
+    def fail_unlink(path: str) -> None:
+        drafts.append(path)
+        raise OSError("injected cleanup")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", fail_link)
+        patch.setattr(os, "unlink", fail_unlink)
+        with pytest.raises(type(first)) as raised:
+            written(tmp_path / "report.xml", events_of("identities"))
+    assert len(drafts) == 1
+    if interrupt:
+        assert raised.value is first
+        assert drafts[0] in " ".join(raised.value.__notes__)
+    else:
+        assert raised.value.__cause__ is first
+        assert drafts[0] in str(raised.value)
+
+
+def test_releases_closed_case_raw_logs_before_following_case_and_run_end(tmp_path: Path) -> None:
+    from trialkit.core._junit import _JunitFile
+
+    events = events_of("logs")
+    reporter = _JunitFile(lambda _: str(tmp_path / "report.xml"))
+    for event in events[:3]:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    raw = [
+        {
+            **events[3],
+            "value": {
+                "sequence": index + 1,
+                "offsetMs": 2,
+                "message": "payload <&> " + "x" * 8000,
+            },
+        }
+        for index in range(30)
+    ]
+    for event in raw:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    run = reporter._runs[events[0]["runId"]]
+    assert "pass" in run.logs
+    for event in events[4:7]:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    assert "pass" not in run.logs
+    assert "pass" not in run.trials
+    for event in raw:
+        event["value"]["message"] = "mutated after case completion"
+    for event in events[7:]:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    cases = list(suite((tmp_path / "report.xml").read_bytes()).iter("testcase"))
+    output = cases[0].findtext("system-out") or ""
+    assert "payload <&>" in output
+    assert "17 log(s) omitted; see source JSONL" in output
+    assert "trial 1: #13" in output
+    assert "trial 1: #14" not in output
+    assert "mutated after case completion" not in output
+    assert "x" * 1000 not in output
+    assert [case.attrib["name"] for case in cases] == ["pass", "fail", "skip", "many"]

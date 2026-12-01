@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -169,9 +170,141 @@ describe('uploadJsonl', () => {
 
     expect(result.runs).toHaveLength(1);
   });
+
+  it('accepts an intact early-stopped history and unknown optional fields', async () => {
+    const fixture = JSON.parse(
+      await readFile(
+        new URL('../../../spec/fixtures/mlflow/budget-stop.json', import.meta.url),
+        'utf8',
+      ),
+    ) as { events: TrialkitEvent[] };
+    const file = join(dir, 'stopped.jsonl');
+    await writeFile(
+      file,
+      `${fixture.events.map((event) => JSON.stringify({ ...event, future: { accepted: true } })).join('\n')}\n`,
+    );
+    const fake = server();
+    const result = await uploadJsonl([file], options(fake));
+    expect(result.skipped).toEqual([]);
+    expect(result.runs).toHaveLength(1);
+    expect(onlyRun(fake).status).toBe('FINISHED');
+  });
 });
 
+interface HistoryMutation {
+  name: string;
+  remove?: string;
+  removeType?: string;
+  trial?: number;
+  source?: string;
+  valid?: boolean;
+  duplicate?: string;
+  late?: string;
+  lateType?: 'TrialStarted' | 'TrialCompleted';
+  replaceTrial?: string;
+  voteLess?: string;
+  field?: string;
+  value?: unknown;
+  reason?: string;
+}
+
+function mutateTrialHistory(
+  events: Record<string, unknown>[],
+  mutation: HistoryMutation,
+): Record<string, unknown>[] {
+  if (mutation.late) {
+    const index = events.findIndex(
+      (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.late,
+    );
+    const trial = events.find(
+      (event) => event['type'] === mutation.lateType && event['caseId'] === mutation.late,
+    );
+    events.splice(index + 1, 0, { ...trial, trial: 3, time: events[index]?.['time'] });
+    return events;
+  }
+  if (mutation.replaceTrial) {
+    const trial = events.find(
+      (event) =>
+        event['type'] === 'TrialCompleted' &&
+        event['caseId'] === mutation.replaceTrial &&
+        event['trial'] === 2,
+    );
+    if (trial) trial['trial'] = 1;
+    return events;
+  }
+  if (!mutation.voteLess) return events;
+  const kept = events.filter(
+    (event) =>
+      event['caseId'] !== mutation.voteLess ||
+      (event['type'] !== 'TrialStarted' && event['type'] !== 'TrialCompleted'),
+  );
+  const completed = kept.find(
+    (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.voteLess,
+  );
+  if (completed) completed['passes'] = 0;
+  return kept;
+}
+
 describe('uploadJsonl skips', () => {
+  it.each(
+    JSON.parse(
+      readFileSync(
+        new URL('../../../spec/fixtures/mlflow-invalid-histories.json', import.meta.url),
+        'utf8',
+      ),
+    ) as HistoryMutation[],
+  )('validates history: $name before uploading', async (mutation) => {
+    const source = mutation.source ?? 'mlflow/mixed-outcomes.json';
+    const contents = await readFile(
+      new URL(`../../../spec/fixtures/${source}`, import.meta.url),
+      'utf8',
+    );
+    let events = (
+      source.endsWith('.jsonl')
+        ? contents
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line))
+        : JSON.parse(contents).events
+    ) as Record<string, unknown>[];
+    if (mutation.remove)
+      events = events.filter(
+        (event) =>
+          event['type'] !== (mutation.removeType ?? 'CaseCompleted') ||
+          event['caseId'] !== mutation.remove ||
+          (mutation.trial !== undefined && event['trial'] !== mutation.trial),
+      );
+    if (mutation.duplicate) {
+      const index = events.findIndex(
+        (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.duplicate,
+      );
+      events.splice(index, 0, { ...events[index] });
+    }
+    events = mutateTrialHistory(events, mutation);
+    if (mutation.field) {
+      const end = events.find((event) => event['type'] === 'RunCompleted');
+      let target = end as Record<string, unknown>;
+      const keys = mutation.field.split('.');
+      for (const key of keys.slice(0, -1)) target = target[key] as Record<string, unknown>;
+      target[keys.at(-1) as string] = mutation.value;
+    }
+    const file = join(dir, 'inconsistent.jsonl');
+    await writeFile(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
+    const fake = server();
+    const result = await uploadJsonl([file], options(fake));
+    if (mutation.valid) {
+      expect(result.skipped).toEqual([]);
+      expect(result.runs).toHaveLength(1);
+      expect(fake.calls.at(-1)?.body).toMatchObject({ status: 'FINISHED' });
+      expect(latestMetrics(onlyRun(fake))['trials.pass_rate']).toBe(0.5);
+      return;
+    }
+    expect(result.runs).toEqual([]);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0]?.reason).toContain(mutation.reason);
+    expect(fake.calls).toEqual([]);
+  });
+
   it('a run that did not finish, and sends nothing for it', async () => {
     const { events } = await record(capitals());
     const partial = join(dir, 'partial.txt');

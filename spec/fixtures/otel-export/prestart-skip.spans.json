@@ -1,0 +1,40 @@
+{
+  "genAi": true,
+  "spans": [
+    {
+      "name": "trialkit.case marked",
+      "parent": ["trialkit.run prestart-skip"],
+      "startNs": "1793448000001000000",
+      "endNs": "1793448000001000000",
+      "attributes": {
+        "trialkit.case_id": "marked",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.reason": "not ready",
+        "trialkit.outcome": "skip",
+        "_dd.ml_obs.metadata": "{\"eval\":\"prestart-skip\",\"run_id\":\"run-prestart-skip\",\"labels\":{},\"case_id\":\"marked\",\"outcome\":\"skip\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run prestart-skip",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000003000000",
+      "attributes": {
+        "trialkit.eval": "prestart-skip",
+        "trialkit.run_id": "run-prestart-skip",
+        "trialkit.dataset.hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.ok": false,
+        "_dd.ml_obs.metadata": "{\"eval\":\"prestart-skip\",\"run_id\":\"run-prestart-skip\",\"labels\":{},\"ok\":false}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

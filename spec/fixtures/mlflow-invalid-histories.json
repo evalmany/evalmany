@@ -1,0 +1,51 @@
+[
+  { "name": "missing completion", "remove": "fail", "reason": "summary.cases.fail" },
+  { "name": "duplicate completion", "duplicate": "pass", "reason": "duplicate CaseCompleted" },
+  {
+    "name": "string count",
+    "field": "summary.cases.fail",
+    "value": "1",
+    "reason": "summary.cases.fail"
+  },
+  { "name": "string boolean", "field": "summary.ok", "value": "false", "reason": "summary.ok" },
+  {
+    "name": "missing passing trial completion",
+    "remove": "pass",
+    "removeType": "TrialCompleted",
+    "trial": 2,
+    "reason": "CaseCompleted.passes"
+  },
+  {
+    "name": "missing case start",
+    "remove": "pass",
+    "removeType": "CaseStarted",
+    "reason": "CaseStarted"
+  },
+  {
+    "name": "late trial start",
+    "late": "pass",
+    "lateType": "TrialStarted",
+    "reason": "TrialStarted after CaseCompleted"
+  },
+  {
+    "name": "late trial completion",
+    "late": "pass",
+    "lateType": "TrialCompleted",
+    "reason": "TrialCompleted after CaseCompleted"
+  },
+  {
+    "name": "duplicate completed trial number",
+    "replaceTrial": "pass",
+    "reason": "duplicate TrialCompleted"
+  },
+  {
+    "name": "vote-less pass",
+    "voteLess": "pass",
+    "reason": "no counted TrialCompleted"
+  },
+  {
+    "name": "valid skipped trials after decided verdicts",
+    "source": "otel-export/decided-skip.events.jsonl",
+    "valid": true
+  }
+]

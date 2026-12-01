@@ -1,0 +1,57 @@
+[
+  {
+    "name": "a/b",
+    "label": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+    "judge": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3"
+  },
+  {
+    "name": "a:b",
+    "label": "a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
+    "judge": "a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e"
+  },
+  {
+    "name": "a_b",
+    "label": "a_b",
+    "judge": "a_b"
+  },
+  {
+    "name": "normal",
+    "label": "normal",
+    "judge": "normal"
+  },
+  {
+    "name": "emoji 🎉",
+    "label": "emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96",
+    "judge": "emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96"
+  },
+  {
+    "name": "emoji 🎊",
+    "label": "emoji __heee47cedf27a3fd86af5fd4351325477566b4008033bb015cada4d8836bf9b58",
+    "judge": "emoji __heee47cedf27a3fd86af5fd4351325477566b4008033bb015cada4d8836bf9b58"
+  },
+  {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_h9b7d4839f91f1a491e967fbf62fc01222aea4cbffbf750efefa977d06d09ae92",
+    "judge": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_h9b7d4839f91f1a491e967fbf62fc01222aea4cbffbf750efefa977d06d09ae92"
+  },
+  {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_hc2f78e5365ee44b6d65335213cdb883abaef015fed2df7a7a08db806803ee461",
+    "judge": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_hc2f78e5365ee44b6d65335213cdb883abaef015fed2df7a7a08db806803ee461"
+  },
+  {
+    "name": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+    "label": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3_h28665cc701cdefe948e2d9eb2e37d7bcf8fcbde489c468cd5116ecba7c21f86b",
+    "judge": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3_h28665cc701cdefe948e2d9eb2e37d7bcf8fcbde489c468cd5116ecba7c21f86b"
+  },
+  {
+    "name": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000𐐀zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "label": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_h79b521cd8d2c9ea22ccef29afa05e4245ec350d97b5f64bc0f8145d1bfd79ca8",
+    "judge": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_h79b521cd8d2c9ea22ccef29afa05e4245ec350d97b5f64bc0f8145d1bfd79ca8"
+  },
+  {
+    "name": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000𐐀zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "label": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000𐐀_h1db423f656abf158070f92817a567a5f2270652d73cd618740913740a65a6a4a",
+    "judge": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_h1db423f656abf158070f92817a567a5f2270652d73cd618740913740a65a6a4a"
+  }
+]

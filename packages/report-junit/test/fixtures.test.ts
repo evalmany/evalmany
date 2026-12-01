@@ -20,12 +20,14 @@ afterAll(() => {
 });
 
 describe('the shared JUnit fixtures', () => {
-  it('are the nine that the Python tests name', () => {
+  it('names the same fixtures as the Python tests', () => {
     expect(NAMES).toEqual([
       'attributes',
       'causes',
       'characters',
       'identities',
+      'identity-characters',
+      'label-order',
       'logs',
       'mixed',
       'stopped',

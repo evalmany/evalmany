@@ -18,6 +18,7 @@ _MODULES = {
     "__init__.py",
     "_api.py",
     "_connection.py",
+    "_history.py",
     "_http.py",
     "_mapping.py",
     "_prompt.py",

@@ -208,7 +208,7 @@ export class MlflowApi {
   async modelVersion(name: string, version: number): Promise<ModelVersion> {
     const path = `/api/2.0/mlflow/model-versions/get?name=${encodeURIComponent(name)}&version=${version}`;
     const { reply, token } = await this.#call('GET', path);
-    return modelVersionOf(reply, `GET ${path}`, token);
+    return modelVersionOf(reply, `GET ${path}`, token, name, version);
   }
 
   /**
@@ -218,7 +218,7 @@ export class MlflowApi {
   async modelVersionByAlias(name: string, alias: string): Promise<ModelVersion> {
     const path = `/api/2.0/mlflow/registered-models/alias?name=${encodeURIComponent(name)}&alias=${encodeURIComponent(alias)}`;
     const { reply, token } = await this.#call('GET', path);
-    return modelVersionOf(reply, `GET ${path}`, token);
+    return modelVersionOf(reply, `GET ${path}`, token, name);
   }
 
   /**
@@ -534,7 +534,13 @@ function required(reply: unknown, path: readonly string[], call: string): string
 }
 
 /** The number and the tags of the `model_version` in a reply. Throws when it has no valid number. */
-function modelVersionOf(reply: unknown, call: string, token: string | undefined): ModelVersion {
+function modelVersionOf(
+  reply: unknown,
+  call: string,
+  token: string | undefined,
+  name: string,
+  requestedVersion?: number,
+): ModelVersion {
   const text = required(reply, ['model_version', 'version'], call);
   const version = /^[1-9]\d*$/.test(text) ? Number(text) : Number.NaN;
   if (!Number.isSafeInteger(version)) {
@@ -543,12 +549,28 @@ function modelVersionOf(reply: unknown, call: string, token: string | undefined)
       `mlflow: the reply of ${call} has the version ${describeValue(redact(text, token))}, which is no version number`,
     );
   }
-  const listed = pick(reply, ['model_version', 'tags']);
+  const actual = pick(reply, ['model_version', 'name']);
+  if (actual !== undefined && actual !== name) {
+    const shown =
+      typeof actual === 'string' ? describeValue(redact(actual, token)) : kindOf(actual);
+    throw infrastructureError(
+      `mlflow: the reply of ${call} returned model_version.name ${shown}, expected ${describeValue(name)}; check the server or name`,
+    );
+  }
+  if (requestedVersion !== undefined && version !== requestedVersion) {
+    throw infrastructureError(
+      `mlflow: the reply of ${call} returned model_version.version ${version}, expected ${requestedVersion}; check the server or version`,
+    );
+  }
+  return { version, tags: modelTags(pick(reply, ['model_version', 'tags'])) };
+}
+
+function modelTags(listed: unknown): Map<string, string> {
   const tags = new Map<string, string>();
   for (const tag of Array.isArray(listed) ? listed : []) {
     if (!isPlainObject(tag)) continue;
     const { key, value } = tag;
     if (typeof key === 'string' && typeof value === 'string') tags.set(key, value);
   }
-  return { version, tags };
+  return tags;
 }

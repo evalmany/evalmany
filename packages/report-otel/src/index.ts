@@ -129,7 +129,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     });
   }
 
-  function startCase(run: RunSpan, event: CaseStarted): void {
+  function startCase(run: RunSpan, event: Pick<CaseStarted, 'caseId' | 'time'>): void {
     const time = new Date(event.time);
     const span = tracer.startSpan(
       `trialkit.case ${event.caseId}`,
@@ -206,18 +206,29 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     evalCase.trials.delete(event.trial);
   }
 
+  function caseForCompletion(run: RunSpan, event: CaseCompleted): CaseSpan | undefined {
+    const existing = run.cases.get(event.caseId);
+    if (existing) return existing;
+    if (event.outcome !== 'skip' || event.passes + event.failures + event.errors !== 0)
+      return undefined;
+    startCase(run, event);
+    const skipped = run.cases.get(event.caseId);
+    if (event.reason !== undefined) skipped?.span.setAttribute('trialkit.reason', event.reason);
+    return skipped;
+  }
+
   function completeCase(run: RunSpan, event: CaseCompleted): void {
-    const evalCase = run.cases.get(event.caseId);
+    const evalCase = caseForCompletion(run, event);
     if (!evalCase) return;
     // A task that calls ctx.skip ends its trial without TrialCompleted: end that span here.
     for (const [trial, recorded] of evalCase.trials) {
-      recorded.span.setAttribute('trialkit.outcome', event.outcome);
+      recorded.span.setAttribute('trialkit.outcome', 'skip');
       if (genAi)
         setMetadata(recorded.span, {
           ...run.identity,
           case_id: event.caseId,
           trial,
-          outcome: event.outcome,
+          outcome: 'skip',
         });
       endSpan(recorded.span, new Date(event.time));
       evalCase.trials.delete(trial);

@@ -351,8 +351,9 @@ describe('the labels', () => {
     const { tags } = runSummary(onlyRun(server));
     expect(tags).toMatchObject({
       'trialkit.label.git commit': 'abc',
-      'trialkit.label.ci_job': '7',
-      'trialkit.label.a_b': 'x',
+      'trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679':
+        '7',
+      'trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e': 'x',
       'trialkit.label.naïve': 'y',
       'trialkit.label.日本語': 'z',
     });

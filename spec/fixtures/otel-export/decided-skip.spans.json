@@ -1,0 +1,157 @@
+{
+  "genAi": true,
+  "spans": [
+    {
+      "name": "trialkit.trial pass #1",
+      "parent": ["trialkit.run decided-skip", "trialkit.case pass"],
+      "startNs": "1793448000012000000",
+      "endNs": "1793448000013000000",
+      "attributes": {
+        "trialkit.case_id": "pass",
+        "trialkit.trial": 1,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "pass",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"pass\",\"trial\":1,\"outcome\":\"pass\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial pass #2",
+      "parent": ["trialkit.run decided-skip", "trialkit.case pass"],
+      "startNs": "1793448000014000000",
+      "endNs": "1793448000015000000",
+      "attributes": {
+        "trialkit.case_id": "pass",
+        "trialkit.trial": 2,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "pass",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"pass\",\"trial\":2,\"outcome\":\"pass\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial pass #3",
+      "parent": ["trialkit.run decided-skip", "trialkit.case pass"],
+      "startNs": "1793448000016000000",
+      "endNs": "1793448000018000000",
+      "attributes": {
+        "trialkit.case_id": "pass",
+        "trialkit.trial": 3,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "skip",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"pass\",\"trial\":3,\"outcome\":\"skip\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case pass",
+      "parent": ["trialkit.run decided-skip"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000018000000",
+      "attributes": {
+        "trialkit.case_id": "pass",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.outcome": "pass",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"pass\",\"outcome\":\"pass\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial fail #1",
+      "parent": ["trialkit.run decided-skip", "trialkit.case fail"],
+      "startNs": "1793448000042000000",
+      "endNs": "1793448000043000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "trialkit.trial": 1,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "fail",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"fail\",\"trial\":1,\"outcome\":\"fail\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial fail #2",
+      "parent": ["trialkit.run decided-skip", "trialkit.case fail"],
+      "startNs": "1793448000044000000",
+      "endNs": "1793448000045000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "trialkit.trial": 2,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "fail",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"fail\",\"trial\":2,\"outcome\":\"fail\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial fail #3",
+      "parent": ["trialkit.run decided-skip", "trialkit.case fail"],
+      "startNs": "1793448000046000000",
+      "endNs": "1793448000048000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "trialkit.trial": 3,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "skip",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"fail\",\"trial\":3,\"outcome\":\"skip\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case fail",
+      "parent": ["trialkit.run decided-skip"],
+      "startNs": "1793448000040000000",
+      "endNs": "1793448000048000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.outcome": "fail",
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"case_id\":\"fail\",\"outcome\":\"fail\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run decided-skip",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000070000000",
+      "attributes": {
+        "trialkit.eval": "decided-skip",
+        "trialkit.run_id": "run-decided-skip",
+        "trialkit.dataset.hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.ok": false,
+        "_dd.ml_obs.metadata": "{\"eval\":\"decided-skip\",\"run_id\":\"run-decided-skip\",\"labels\":{},\"ok\":false}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

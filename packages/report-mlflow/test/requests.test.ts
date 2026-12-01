@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
@@ -997,3 +998,20 @@ it.each([false, true])(
     expect(server.calls).toEqual([]);
   },
 );
+
+it.each(
+  JSON.parse(
+    readFileSync(new URL('../../../spec/fixtures/mlflow-hosts.json', import.meta.url), 'utf8'),
+  ) as { host: string; valid: boolean; prefix: string }[],
+)('checks host delimiters before transport: $host', async (row) => {
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }], prefix: row.prefix });
+  const options = { host: row.host, experimentId: '7', fetch: fake.fetch };
+  if (!row.valid) {
+    expect(() => mlflowReporter(options)).toThrow(/query or a fragment/);
+    expect(fake.calls).toEqual([]);
+  } else {
+    const { result } = await runWith(mlflowReporter(options), tiny());
+    expect(result.reporterErrors).toEqual([]);
+    expect(fake.calls[0]?.url).toBe(`${row.host}/api/2.0/mlflow/runs/create`);
+  }
+});

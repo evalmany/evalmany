@@ -406,6 +406,147 @@
         "infrastructure": true,
         "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has the version \"9007199254740993\", which is no version number"
       }
+    },
+    {
+      "why": "wrong explicit prompt version",
+      "options": {
+        "name": "triage",
+        "version": 1
+      },
+      "reply": {
+        "model_version": {
+          "name": "triage",
+          "version": "2",
+          "tags": [
+            {
+              "key": "mlflow.prompt.is_prompt",
+              "value": "true"
+            },
+            {
+              "key": "mlflow.prompt.text",
+              "value": "resolved"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": {
+          "name": "triage",
+          "version": "1"
+        }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=1 returned model_version.version 2, expected 1; check the server or version"
+      }
+    },
+    {
+      "why": "wrong name for an explicit prompt version",
+      "options": {
+        "name": "triage",
+        "version": 2
+      },
+      "reply": {
+        "model_version": {
+          "name": "other",
+          "version": "2",
+          "tags": [
+            {
+              "key": "mlflow.prompt.is_prompt",
+              "value": "true"
+            },
+            {
+              "key": "mlflow.prompt.text",
+              "value": "resolved"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": {
+          "name": "triage",
+          "version": "2"
+        }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 returned model_version.name \"other\", expected \"triage\"; check the server or name"
+      }
+    },
+    {
+      "why": "wrong name for a prompt alias",
+      "options": {
+        "name": "triage",
+        "alias": "production"
+      },
+      "reply": {
+        "model_version": {
+          "name": "other",
+          "version": "2",
+          "tags": [
+            {
+              "key": "mlflow.prompt.is_prompt",
+              "value": "true"
+            },
+            {
+              "key": "mlflow.prompt.text",
+              "value": "resolved"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": {
+          "name": "triage",
+          "alias": "production"
+        }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/registered-models/alias?name=triage&alias=production returned model_version.name \"other\", expected \"triage\"; check the server or name"
+      }
+    },
+    {
+      "why": "a prompt alias resolves without assuming a version",
+      "options": {
+        "name": "triage",
+        "alias": "production"
+      },
+      "reply": {
+        "model_version": {
+          "name": "triage",
+          "version": "3",
+          "tags": [
+            {
+              "key": "mlflow.prompt.is_prompt",
+              "value": "true"
+            },
+            {
+              "key": "mlflow.prompt.text",
+              "value": "resolved"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": {
+          "name": "triage",
+          "alias": "production"
+        }
+      },
+      "result": {
+        "template": "resolved",
+        "version": 3,
+        "uri": "prompts:/triage/3"
+      }
     }
   ]
 }
