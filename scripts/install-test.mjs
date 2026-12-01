@@ -690,7 +690,14 @@ function deployConsumer(dir, fixture, adapter, runner, cache) {
   // Trust that lock here to avoid registry metadata requests; strict peer checks remain enabled.
   exec(
     `pnpm --filter fixture-${fixture} --offline --trust-lockfile --ignore-scripts --config.package-import-method=copy --config.strict-peer-dependencies=true --config.cache-dir="${cache}" deploy "${dir}"`,
-    { cwd: join(import.meta.dirname, '..'), stdio: 'pipe', encoding: 'utf8' },
+    // A copy-based deploy of the Jest fixture copies the runner's whole dependency tree, which is
+    // as slow as the install on a loaded disk, so it has the same limit.
+    {
+      cwd: join(import.meta.dirname, '..'),
+      stdio: 'pipe',
+      encoding: 'utf8',
+      timeout: CONSUMER_INSTALL_TIMEOUT_MS,
+    },
   );
   for (const name of ['@trialkit/core', adapter, runner]) {
     if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {

@@ -20,7 +20,9 @@ describe('the limit of a child process', () => {
         timeout: 200,
       });
 
-    expect(hang).toThrow(expect.objectContaining({ code: 'ETIMEDOUT' }));
+    expect(hang).toThrow(
+      expect.objectContaining({ code: 'ETIMEDOUT', message: expect.stringContaining('0.2 s') }),
+    );
   });
 
   it('stops a command that runs past it, with the code ETIMEDOUT', () => {
@@ -30,7 +32,12 @@ describe('the limit of a child process', () => {
         timeout: 200,
       });
 
-    expect(hang).toThrow(expect.objectContaining({ code: 'ETIMEDOUT' }));
+    expect(hang).toThrow(
+      expect.objectContaining({
+        code: 'ETIMEDOUT',
+        message: expect.stringMatching(/^".*node.*" -e "setTimeout.* did not finish within 0\.2 s/),
+      }),
+    );
   });
 
   it('passes the arguments and the output of a call that finishes', () => {
