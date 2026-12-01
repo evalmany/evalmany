@@ -204,6 +204,7 @@ Use a trial policy when output can vary between otherwise identical calls.
 
 - Set `trials`, `verdict`, `earlyStop` and `errorRetries` at the top level of `defineEval` or `describeEval`; there is no `policy` key. The [core reference](../packages/core/README.md#trialpolicy) has defaults and validation rules.
 - `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`, counted over `trials`. `earlyStop` stops when the remaining trials cannot change the verdict. `errorRetries` adds trials for infrastructure errors only; errors never count toward `trials`.
+- An early failing verdict says `earlyStop ended the case` when fewer counted trials ran. Set `earlyStop: false` (`early_stop=False` in Python) to run the full counted-trial policy.
 - `ctx.skip(reason)` is not a trial. Before a verdict it skips the case; after a verdict it keeps the verdict. Its tokens still count toward a token budget.
 - A case that needs another bar gets its own eval with a distinct name, not a per-case policy: `describeEval('support-triage-strict', { task, trials: 20, verdict: { atLeast: 16 } }, declare)`. Each eval is its own run and report series. To compare runs, use the same `trials` and `earlyStop: false`: early stop biases multi-trial rates.
 - Use `--k 1,3` with `report` or `compare` to show pass@k and pass^k. pass@k estimates whether any of k trials pass. pass^k estimates whether all k pass. These estimates require fixed trials; for multiple trials, set `earlyStop: false`. The CLI does not gate on them. Use the case verdict to gate at k = `trials`: `'all'` for pass^k or `{ atLeast: 1 }` for pass@k. The [statistics reference](../packages/core/README.md#statistics) lists estimator functions.
@@ -240,6 +241,16 @@ describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 
 - `trialTimeoutMs` limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`. The defaults are in the [run options](../packages/core/README.md#running-and-options).
 - On Node.js 22, `--test-timeout` also applies to each test file, and the adapter cannot change that. Leave the flag out or use a large value ([node:test adapter](../packages/node-test/README.md)).
 
+Core checks the whole-run deadline when work returns, even if blocking code delayed its timer. A cut trial or caller cancellation makes the run not `ok`, even after a decided case verdict. In TypeScript, pass `controller.signal`, not the controller itself. Python options use snake_case; unknown camelCase keywords suggest the Python spelling.
+
+Closing an abandoned eval suite stops active cases before closing reporters. Python waits for bounded async cleanup and for any initializing run to finish its reporters. Later task and body calls do not start. Concurrent calls of one suite test share its in-flight result; later calls replay it. Usage sums fail closed: an overflowing contribution leaves counters unchanged and keeps a complete non-OK history with finite totals.
+Suite closing is the designed run end, not caller cancellation. It adds no `stoppedBy: 'signal'` for the work it cancels.
+Caller cancellation that cuts a running trial records `stoppedBy: 'signal'`, even on trial one with no retries. This is distinct from suite closing, including when cases run concurrently.
+A run-level usage refusal also stops running and later work. Its case ends in `error`; the summary records `stoppedBy: 'error'` only if work was cut or prevented.
+Calling `ctx.skip()` does not bypass usage validation. If the skipped trial's usage overflows the run aggregate, core records a misuse error trial, completes the case in `error`, and stops later work.
+The error trial keeps all recorded diagnostics: attachments and logs, metrics, trace id and spans.
+Its recorded duration stays nonnegative even if the clock moves backwards.
+
 ## Scorers: deterministic first
 
 Use a deterministic scorer when code can decide the rule.
@@ -270,6 +281,8 @@ const maxWords: Scorer<string, { summary: string }> = {
 
 - A scorer has a unique `name`, `version` and `score`. Change the version when its logic changes, so comparison does not mix measurements.
 - In a test form, use `await score(scorer, output, expected?)`. The optional `toPass` matcher needs `await` too: never discard its promise.
+- Core snapshots diagnostic `data` when it accepts a scorer or set-check result, keeping object key order. Reusing a diagnostic object cannot rewrite earlier evidence. Unreadable returned metadata is misuse, not a quality failure.
+- Python scorers return `ScoreValue(value, passed)`, not a TypeScript-style dictionary.
 - `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the expected value before selecting or validating output in both languages. When they use the case expectation, a missing or invalid reference is a dataset `error`, even with invalid output; a valid fixed `expected` option does not require a case expectation. Invalid output with a valid reference is a `fail`.
 
 Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals. Failing reasons print the raw compared score, so they do not appear to meet a missed threshold.
@@ -375,6 +388,8 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 ## Set checks and thresholds
 
 Use a set check when a requirement applies to a slice or to the whole eval.
+
+Case filters and set-check selectors must be synchronous. An async predicate is misuse; core does not treat its promise or coroutine as a match. Effective-count Wilson intervals remain finite and inside `[0, 1]`, even for subnormal sample sizes.
 
 ```ts
 import { rate, tag } from '@trialkit/core';

@@ -49,7 +49,7 @@ from trialkit.core._definitions import (
     Verdict,
     scorer,
 )
-from trialkit.core._errors import misuse
+from trialkit.core._errors import SuiteEnded, misuse
 from trialkit.core._events import Reporter
 from trialkit.core._jsontext import describe_value
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
@@ -72,6 +72,7 @@ from trialkit.core._testform import (
     CaseMarks,
     EvalTestContext,
 )
+from trialkit.core._trial import CaseProgram
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -199,6 +200,8 @@ class _SuiteBase:
         # The first test that runs starts the run. Thus a name filter works, and an invalid
         # definition fails the tests that run.
         self._started = _Once(self._start_run)
+        self._active_cases: set[asyncio.Task[CaseResult]] = set()
+        self._closed = False
 
     async def close(self) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
@@ -230,6 +233,16 @@ class _SuiteBase:
         It returns no line when no test ran, or when `start_run` raised: the tests reported that
         error.
         """
+        self._closed = True
+        active = tuple(self._active_cases)
+        reason = SuiteEnded("the suite ended") if active else None
+        for task in active:
+            task.cancel(reason)
+        await asyncio.gather(*active, return_exceptions=True)
+        # An initializing test owns a run before `_start_run` has assigned `_run`.
+        starting = self._started._pending
+        if starting is not None:
+            await asyncio.gather(asyncio.shield(starting), return_exceptions=True)
         if self._run is None:
             return []
         return problems(
@@ -242,12 +255,27 @@ class _SuiteBase:
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
         self._run = await self._start()
+        if self._closed:
+            await self._run.finish()
         return self._run
+
+    def _case_task(
+        self, run: Run[Any, Any], case: EvalCase[Any, Any], program: CaseProgram | None = None
+    ) -> asyncio.Task[CaseResult]:
+        task = asyncio.create_task(run.run_case(case, program=program))
+        self._active_cases.add(task)
+        task.add_done_callback(self._active_cases.discard)
+        return task
 
     async def _run_checks(self) -> TestReport:
         __tracebackhide__ = True
+        if self._closed:
+            return TestReport("skip", "run aborted")
+        run = await self._started()
+        if self._closed:
+            return TestReport("skip", "run aborted")
         self._checks_started = True
-        return checks_report((await (await self._started()).finish()).checks)
+        return checks_report((await run.finish()).checks)
 
 
 class Suite(_SuiteBase):
@@ -286,13 +314,13 @@ class Suite(_SuiteBase):
             case = self._queue[self._next]
             self._next += 1
             self._active += 1
-            task = asyncio.create_task(run.run_case(case))
+            task = self._case_task(run, case)
             self._pending[case.id] = task
             task.add_done_callback(self._case_ended)
 
     def _case_ended(self, task: asyncio.Task[CaseResult]) -> None:
         self._active -= 1
-        if task.cancelled() or task.exception() is not None:
+        if (task.cancelled() or task.exception() is not None) and not self._closed:
             self._cancel_pending()
 
     def _cancel_pending(self) -> None:
@@ -308,17 +336,20 @@ class Suite(_SuiteBase):
 
     async def close(self) -> list[str]:
         __tracebackhide__ = True
-        self._cancel_pending()
-        await asyncio.gather(*self._pending.values(), return_exceptions=True)
+        self._aborted = True
         return await super().close()
 
     async def _run_case(self, case: EvalCase[Any, Any]) -> TestReport:
         __tracebackhide__ = True
+        if self._closed:
+            return TestReport("skip", "run aborted")
         run = await self._started()
+        if self._closed:
+            return TestReport("skip", "run aborted")
         if self._checks_started:
             raise RuntimeError(_out_of_order(self.name, case.id))
         if self._limit == 1:
-            return case_report(await run.run_case(case), self._needs)
+            return case_report(await self._case_task(run, case), self._needs)
         self._look_ahead(run)
         task = self._pending.get(case.id)
         if task is None:
@@ -351,7 +382,11 @@ class EvalSuite(_SuiteBase):
 
     async def _run_case(self, case: EvalCase[Any, Any], body: Body) -> TestReport:
         __tracebackhide__ = True
+        if self._closed:
+            return TestReport("skip", "run aborted")
         run = await self._started()
+        if self._closed:
+            return TestReport("skip", "run aborted")
         if self._checks_started:
             raise RuntimeError(_out_of_order(self.name, case.id))
         settings = self._settings
@@ -362,7 +397,7 @@ class EvalSuite(_SuiteBase):
             task_takes_context=settings.task_takes_context,
             assertion_errors=settings.assertion_errors,
         )
-        result = await run.run_case(case, program=program)
+        result = await self._case_task(run, case, program)
         return case_report(result, self._needs, test_form=True)
 
 
@@ -609,14 +644,18 @@ class _Once(Generic[T]):
     def __init__(self, function: Callable[[], Awaitable[T]]) -> None:
         self._function = function
         self._replay: Callable[[], T] | None = None
+        self._pending: asyncio.Future[T] | None = None
 
     async def __call__(self) -> T:
         __tracebackhide__ = True
         if self._replay is None:
+            if self._pending is None:
+                self._pending = asyncio.ensure_future(self._function())
             try:
-                self._replay = _returns(await self._function())
+                self._replay = _returns(await self._pending)
             except Exception as error:
-                self._replay = _raises(error)
+                if self._replay is None:
+                    self._replay = _raises(error)
         return self._replay()
 
 

@@ -1,0 +1,5 @@
+{
+  "description": "Score snapshots preserve the source dictionary's key order recursively. Reporters and ordinary JSONL output see z before a, while invalid data validation stays unchanged.",
+  "data": { "z": 1, "a": { "z": 2, "a": 3 } },
+  "json": "{\"z\":1,\"a\":{\"z\":2,\"a\":3}}"
+}

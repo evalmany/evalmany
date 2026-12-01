@@ -1,0 +1,7 @@
+{
+  "description": "Case filters and check selectors are synchronous. Async functions fail at option creation; plain functions returning awaitables fail before truthiness conversion. Refused promises/coroutines are observed or closed, not leaked.",
+  "kinds": ["async", "awaitable", "rejected"],
+  "filterTaskCalls": 0,
+  "whereOutcome": "error",
+  "whereErrorClass": "misuse"
+}

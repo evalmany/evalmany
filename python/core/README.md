@@ -83,6 +83,8 @@ The exported definitions are frozen dataclasses, except protocols and `TrialCont
 | `rate(name, *, where=None, over="cases").not_worse_than(baseline)`                                                      | `baseline` required                                          | Fails only when the whole 95% Newcombe interval of the change from `Rate(passes, n)` is below zero. Counts must be integers with `0 <= passes <= n` and `n >= 1`.                                                                                                                                                                           |
 | `with_usage(task, usage)`                                                                                               | Both required                                                | Wraps a task and adds the `TokenUsage` that the synchronous `usage(output)` returns; the output is unchanged. Async usage functions and awaitable results are misuse.                                                                                                                                                                       |
 
+Core snapshots accepted scorer and set-check `data`, preserving dictionary insertion order; later mutations cannot rewrite it. An unreadable result (for example, a dictionary access that raises) is misuse, not a counted failure. A scorer's own `TypeError` remains a quality failure.
+
 Baseline counts must fit finite double-precision numbers. `over="trials"` is refused when `early_stop=True` and `trials > 1`, because stopping changes case weights. Use fixed trials for trial-rate drift. Case rates suit must-pass slices, but a majority verdict can hide drift. Both interval rules assume independent observations.
 
 `rate` requires a non-empty name and checks it before `where` and `over`.
@@ -98,6 +100,8 @@ Synchronous callback options also refuse callable objects with an async `__call_
 | `early_stop`          | `True`  | Stop when the remaining trials cannot change the verdict.           |
 | `error_retries`       | `0`     | Extra trials for `error` only; errors do not count toward `trials`. |
 | `checks`              | `()`    | Set checks evaluated after the cases.                               |
+
+When early stop ends a failing case before its counted-trial limit, the case reason says `earlyStop ended the case`. Set `early_stop=False` to request all counted trials.
 
 ## Running
 
@@ -120,13 +124,26 @@ Each definition-form trial gets fresh copies of the exact built-in `dict`, `list
 
 Every optional keyword accepts `None` as its default. A guard keeps work that settled before it fired, and it sets `summary.stopped_by` (`"tokenBudget"`, `"runTimeout"`, `"maxErrors"`, `"signal"` or `"error"`) only when it stopped work; the run is then not `ok`. A task that returns after the trial deadline or after the run-time or error-limit guard fires does not start its scorers. Core cancels unfinished async user work at the end of a trial and waits up to 0.25 seconds for cleanup before returning. A task still pending after that grace is cancelled again and its coroutine is closed. Cleanup errors do not end the run. A run with no case verdict is not `ok`, and neither is a run with a check that is partial because a case skipped while running.
 
+Core checks the absolute whole-run deadline before new work and when work settles, even if blocking code delayed its timer. Settlement exactly at the deadline is on time. Later settlement stops the run, sets `stopped_by="runTimeout"` and starts no scorer or later task.
+`filter` and set-check `where` are synchronous. Async functions are refused at creation; returned awaitables are refused before truthiness conversion and coroutines are closed. Use a synchronous predicate.
+
 Caller cancellation during cleanup does not cancel the cleanup again. Core lets cleanup finish within the same grace, then propagates `CancelledError`.
+Pass reporters in a list or tuple, such as `[reporter]`. Python uses asyncio task cancellation, not a `signal` run option.
+Use snake_case options, such as `early_stop` and `trial_timeout_ms`. Unknown camelCase keywords and nearby typos suggest the Python spelling. Return `ScoreValue(value, passed)`, not a dictionary; `pass` is the event field, not the constructor argument.
+
+Caller cancellation that cuts work makes the run not `ok`, including trial one with no retries or a case whose verdict was already decided. It records `stopped_by="signal"` unless an earlier cause stopped work. An abort after all work settled adds no stop flag.
 
 `Run.id`, `await Run.run_case(case)` and `await Run.finish()` are the adapter interface. A case id must belong to the dataset and can start only once. `finish()` is idempotent: it evaluates the checks and closes the reporters, even if one caller cancels its own wait. A case still running at `finish()` starts no new trial, and its result is not recorded. `run_eval` finishes the run even when `filter` raises, then reraises. Cancelling the asyncio task that awaits `run_eval` or `run_case` propagates the cancellation. An interrupted case has no result or `CaseCompleted` event, and its interrupted trial has no `TrialCompleted` event. The run records `signal` unless another stop cause was recorded first.
 
 ## The test form
 
 [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) runs each test body as the trials of a case, through `trialkit.core.adapter`; its README has `run`, `score` and the fixtures. Each trial records the implicit score `assert@1` (`assert` is a reserved score name). Each task call records a `run` attachment with a copy of its input and, if the task returned, its output; the first input gives the case's `input_hash` and must be the same in every trial ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#fixtures)).
+
+
+Concurrent calls of the same suite test join one in-flight execution and get the same report or original error. Later calls replay it. Cancelling one waiter cancels the shared execution and propagates to all waiters.
+
+Suite `close()` cancels active definition cases and test bodies, including serial work. It waits for the trial's bounded cleanup before closing reporters and prevents later task or body calls. A scheduled case or set-check test skips without opening a run after closing. If run initialization has already begun, `close()` joins it, waits for its reporters and returns its problems. `Run.finish()` alone does not cancel active cases.
+Closing is the designed end of the suite, not caller cancellation: it adds no `stopped_by="signal"`, including with concurrency above one. Unfinished cases and trials have no completion events.
 
 ## Trial context
 
@@ -142,6 +159,11 @@ Caller cancellation during cleanup does not cancel the cleanup again. Core lets 
 | `skip(reason)`                                                                                                    | Ends the case as skipped unless its verdict is already decided. The reason must be a string. Usage before the skip still counts.                                                                 |
 
 Task and scorer usage add to the totals; `usage_by` separates them when a scorer reports usage. Context methods are thread-safe and do nothing after the trial ends; `skip` raises a `BaseException`, also after the trial ended. Python has no context signal: cancellation reaches the asyncio task.
+
+Cumulative usage and attribution sums must stay finite. An overflowing contribution is refused atomically as misuse. A trial-to-run overflow makes its case an error, even after a decided verdict, omits the refused usage and retains earlier totals. It stops running and later work. `stopped_by="error"` is set only when work was cut or prevented; a refusal in the last requested work has no stop flag.
+This also applies when a trial reports usage and then calls `ctx.skip()`: refused aggregate usage records a misuse error trial, not a skip, and the case completes in `error`.
+That error trial retains its recorded attachments and logs, metrics, trace id and finished spans.
+Its recorded duration is clamped to zero if the clock moves backwards.
 
 The runner makes the context of a real trial, and the parameters of the `TrialContext` constructor are private. To call a scorer in a test, make a `TestTrialContext` with `trial_context(*, case_id="case", trial=1)` from `trialkit.core.testing`. No run or reporter sees what it records. A test reads back `attachments`, `usage`, `metrics`, `spans`, `case_id` and `trial`.
 
@@ -170,6 +192,8 @@ Python-level replacements of `time.monotonic` or `time.perf_counter`, including 
 Trial outcomes are `pass`, `fail` and `error`; case outcomes add `skip`, `xfail` and `xpass`; check outcomes add `skip`. The [TypeScript outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) have the shared verdict rules. An error is in no pass rate. Infrastructure errors include timeouts, connection errors and HTTP 400–599 responses; `InfrastructureError` brands your own, and `is_infrastructure_error(value)` applies the shared bounded cause-chain rule. That rule also follows `BaseExceptionGroup.exceptions`, including the `ExceptionGroup` of `asyncio.TaskGroup`, under the same depth and value bounds.
 
 The result types are `RunResult`, `CaseResult`, `TrialResult`, `CheckResult`, `RunSummary`, `Score`, `Attachment`, `TokenUsage`, `UsageBy`, `ErrorInfo`, `TrialOutcome`, `CaseOutcome` and `CheckOutcome`. `TrialResult.exception` is `None` for `run_eval` and `start_run`; only adapter runs keep the exception for a traceback, and no event records it. A skipped case keeps the counts of its earlier trials.
+
+A normal `ctx.skip()` has no `TrialCompleted` event and is not an error trial; its accepted usage still counts toward the run total. The exception is aggregate usage overflow: core records a misuse error trial and `TrialCompleted`, increments `errors`, and completes the case in `error` instead of skipping. The refused usage is omitted; `stopped_by="error"` is set only if work was cut or prevented.
 
 `ErrorInfo.stack` contains that error's own traceback, without frames marked hidden by core. Explicit causes have separate `cause` stacks. When there is no explicit cause, an unsuppressed Python exception context is recorded as the cause; `raise ... from None` omits it. JavaScript has no implicit exception context: TypeScript records only an error's explicit `cause`.
 
@@ -270,6 +294,8 @@ Import these from `trialkit.core.util`, not from the package root. They are the 
 | `describe_value(value)`   | Total value description for messages, clipped to 200 characters.                                                      |
 | `error_message(error)`    | Total error message; an empty exception message gives the class name.                                                 |
 | `is_plain_object(value)`  | True for a mapping with string keys.                                                                                  |
+
+`score_interval` returns finite, ordered bounds within `[0, 1]` for every positive finite effective sample size, including subnormal values.
 
 `trialkit.core.internal` holds the helpers that the trialkit packages share: `MAX_CASE_FILE_DEPTH`, `MAX_LOG_BYTES`, `case_row_too_deep`, `case_row`, `js_number`, `json_text`, `javascript_items`, `whole_number`, `utf16_order`, `check_paths`, `validate_spans`, `call_in_thread`, `retrieve_exception`, `nests_too_deep` (scans JSON text for excess depth) and `valid_json_syntax` (checks an entire JSON string without recursion). It is for those packages and has no compatibility promise: a release may change it, and the packages need the same release of core. Its TypeScript counterpart is [`@trialkit/core/internal`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities).
 

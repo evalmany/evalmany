@@ -10,7 +10,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Generic, Literal
 
 from trialkit.core._checks import evaluate_check, skipped_while_running
@@ -23,6 +23,7 @@ from trialkit.core._definitions import (
     OutputT,
     PartialChecks,
 )
+from trialkit.core._errors import SuiteEnded, to_error_info
 from trialkit.core._events import (
     EventBus,
     Reporter,
@@ -47,7 +48,7 @@ from trialkit.core._results import (
 )
 from trialkit.core._trial import CaseProgram, DefinitionProgram, Skipped, run_trial
 from trialkit.core._usage import UsageCounter
-from trialkit.core._util import call_in_thread, plain_result, require_real_timers
+from trialkit.core._util import call_in_thread, hint_keywords, plain_result, require_real_timers
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -114,9 +115,14 @@ class Run(Generic[InputT, ExpectedT]):
         self._stopped_by: StoppedBy | None = None
         self._finished: asyncio.Future[RunResult] | None = None
         self._run_timeout_ms = options.run_timeout_ms
+        self._run_deadline = (
+            self._started + options.run_timeout_ms / 1000
+            if options.run_timeout_ms is not None
+            else None
+        )
         self._max_errors = options.max_errors
         self._error_trials = 0
-        self._guard_cause: Literal["runTimeout", "maxErrors"] | None = None
+        self._guard_cause: Literal["runTimeout", "maxErrors", "error"] | None = None
         loop = asyncio.get_running_loop()
         self._guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
         self._run_timer = (
@@ -178,11 +184,10 @@ class Run(Generic[InputT, ExpectedT]):
                 completed["inputHash"] = result.input_hash
             self._bus.emit(completed)
             return result
-        except asyncio.CancelledError:
-            # The task that awaits `run_case` was cancelled (Ctrl+C, a timeout around the call): the
-            # case has no event and no result, so the run did not run everything. The cancellation
-            # goes on.
-            self._stop("signal")
+        except asyncio.CancelledError as error:
+            # Only the explicit internal reason denotes suite close; caller messages do not.
+            if not (error.args and isinstance(error.args[0], SuiteEnded)):
+                self._stop("signal")
             raise
         except Exception:
             # A callback (`filter`) raised, so the case has no result: the run did not run
@@ -212,12 +217,20 @@ class Run(Generic[InputT, ExpectedT]):
     def _budget_reason(self) -> str:
         return f"token budget of {self._budget} reached"
 
-    def _halt(self, cause: Literal["runTimeout", "maxErrors"]) -> None:
+    def _halt(
+        self, cause: Literal["runTimeout", "maxErrors", "error"], *, at: float | None = None
+    ) -> None:
         if self._guard_cause is not None or self._finished is not None:
             return
         self._guard_cause = cause
         name = "TimeoutError" if cause == "runTimeout" else "AbortError"
-        self._guard.set_result((name, self._guard_reason(), time.perf_counter()))
+        self._guard.set_result(
+            (name, self._guard_reason(), time.perf_counter() if at is None else at)
+        )
+
+    def _expire_run(self) -> None:
+        if self._run_deadline is not None and time.perf_counter() > self._run_deadline:
+            self._halt("runTimeout", at=self._run_deadline)
 
     def _guard_cut(self) -> None:
         if self._guard_cause is not None:
@@ -226,6 +239,8 @@ class Run(Generic[InputT, ExpectedT]):
     def _guard_reason(self) -> str:
         if self._guard_cause == "runTimeout":
             return f"run timed out after {self._run_timeout_ms} ms"
+        if self._guard_cause == "error":
+            return "run stopped after usage overflow"
         return f"error limit of {self._max_errors} reached"
 
     def _skip_reason_for(self, case: EvalCase[InputT, ExpectedT]) -> str | None:
@@ -234,6 +249,7 @@ class Run(Generic[InputT, ExpectedT]):
             return case.skip
         if self._filter is not None and not plain_result("filter", self._filter(case)):
             return "filtered out"
+        self._expire_run()
         if self._guard_cause is not None:
             self._stop(self._guard_cause)
             return self._guard_reason()
@@ -254,6 +270,9 @@ class Run(Generic[InputT, ExpectedT]):
             and not self._budget_reached()
             and self._should_continue(state)
         ):
+            self._expire_run()
+            if self._guard_cause is not None:
+                break
             number = len(state.trials) + 1
             origin = time.perf_counter()
             self._bus.emit(
@@ -270,13 +289,15 @@ class Run(Generic[InputT, ExpectedT]):
                 on_stop=self._guard_cut,
                 origin=origin,
                 retain_exception=self._retain_exceptions,
+                run_deadline=self._run_deadline,
+                expire_run=self._expire_run,
             )
+            if not self._record_trial(case, state, trial, origin):
+                return _case_result(
+                    case, state, "error", _reason_without_verdict(state, wanted=False), program
+                )
             if isinstance(trial, Skipped):
-                # The trial has no result, but its model calls cost tokens, so they count toward
-                # the budget.
-                self._add_usage(trial.usage, trial.usage_by)
                 return _skipped(case, state, trial, self._policy, program)
-            self._record_trial(case, state, trial)
         return self._settle(case, state, program)
 
     def _settle(
@@ -322,17 +343,56 @@ class Run(Generic[InputT, ExpectedT]):
             self._scorer_usage.add(by.scorers)
 
     def _record_trial(
-        self, case: EvalCase[InputT, ExpectedT], state: _CaseState, trial: TrialResult
-    ) -> None:
+        self,
+        case: EvalCase[InputT, ExpectedT],
+        state: _CaseState,
+        trial: TrialResult | Skipped,
+        origin: float,
+    ) -> bool:
+        accepted = True
+        try:
+            self._add_usage(trial.usage, trial.usage_by)
+        except ValueError as error:
+            accepted = False
+            if isinstance(trial, Skipped):
+                trial = TrialResult(
+                    trial=state.started,
+                    outcome="error",
+                    error_class="misuse",
+                    error=to_error_info(error),
+                    scores=(),
+                    duration_ms=max(0.0, (time.perf_counter() - origin) * 1000),
+                    exception=error if self._retain_exceptions else None,
+                    attachments=trial.attachments,
+                    metrics=trial.metrics,
+                    trace_id=trial.trace_id,
+                    spans=trial.spans,
+                )
+            else:
+                trial = replace(
+                    trial,
+                    outcome="error",
+                    error_class="misuse",
+                    error=to_error_info(error),
+                    scores=(),
+                    usage=None,
+                    usage_by=None,
+                    exception=error if self._retain_exceptions else None,
+                )
+            self._halt("error")
+        if isinstance(trial, Skipped):
+            return True
         self._bus.emit({"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)})
         state.trials.append(trial)
-        self._add_usage(trial.usage, trial.usage_by)
         state.passes += trial.outcome == "pass"
         state.failures += trial.outcome == "fail"
         state.errors += trial.outcome == "error"
         self._error_trials += trial.outcome == "error"
         if self._max_errors is not None and self._error_trials >= self._max_errors:
             self._halt("maxErrors")
+        if not accepted and self._should_continue(state):
+            self._guard_cut()
+        return accepted
 
     async def _finish(self) -> RunResult:
         if self._run_timer is not None:
@@ -534,6 +594,7 @@ async def begin_run(
     return run
 
 
+@hint_keywords
 async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurrency`: one keyword for each
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
@@ -683,7 +744,9 @@ def _verdict(
         detail = f"; {failed.name}: {reason}"
     elif last_failed is not None and last_failed.error is not None:
         detail = f"; {last_failed.error.name}: {last_failed.error.message}"
+    early = "; earlyStop ended the case" if policy.early_stop and counted < policy.trials else ""
     return (
         "fail",
-        f"{state.passes} of {counted} trials passed, needs {required_passes(policy)}{detail}",
+        f"{state.passes} of {counted} trials passed, needs {required_passes(policy)}"
+        f"{early}{detail}",
     )

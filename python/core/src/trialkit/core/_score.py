@@ -10,10 +10,12 @@ from trialkit.core._definitions import ScoreValue
 from trialkit.core._jsontext import (
     CHECK_DATA_LEVELS,
     SCORER_DATA_LEVELS,
+    copy_json,
     describe_value,
     exceeds_doubles,
     json_problem,
 )
+from trialkit.core._util import error_message
 
 # The value of a scorer is from 0 to 1, as the event schema says. The value of a set check is any
 # finite number, as the event schema says. The last number is how many levels of its event hold the
@@ -34,8 +36,21 @@ def parse_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
     that fits after `returned`, for example `value 2; it must be from 0 to 1`. A scorer and a set
     check go through this one check, so that no result reaches an event that the schema refuses.
     """
+    try:
+        return _read_score(result, rule)
+    except Exception as error:
+        return (
+            f"an unreadable score ({error_message(error)}); "
+            "return readable value, passed and JSON data"
+        )
+
+
+def _read_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue | str:
     if not isinstance(result, ScoreValue):
-        return f"{describe_value(result)}; it must be a ScoreValue"
+        return (
+            f"{describe_value(result)}; it must be a ScoreValue(value, passed); "
+            "pass is the event field, not the constructor argument"
+        )
     text, allows, levels = _RULES[rule]
     value = result.value
     if (
@@ -52,4 +67,6 @@ def parse_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
     problem = json_problem(result.data, levels)
     if problem is not None:
         return f"data {describe_value(result.data)}; it must be JSON: {problem}"
-    return ScoreValue(value=value, passed=result.passed, reason=result.reason, data=result.data)
+    return ScoreValue(
+        value=value, passed=result.passed, reason=result.reason, data=copy_json(result.data)
+    )

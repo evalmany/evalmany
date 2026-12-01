@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, equals
+from python.core.tests.support import SPEC, MemoryReporter, asynctest, equals
 from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
 from trialkit.core.adapter import create_suite
 
@@ -106,3 +107,63 @@ async def test_concurrent_budget_is_a_bound_and_preserves_early_stop() -> None:
     assert 1 <= len(calls) <= 2
     assert all(trial == 1 for trial in calls)
     assert reporter.events[-1]["summary"]["usage"]["inputTokens"] == len(calls)
+
+
+@pytest.mark.parametrize("action", ["close", "caller"])
+@pytest.mark.parametrize("error_retries", [0, 1])
+@asynctest
+async def test_concurrent_abort_origin(action: str, error_retries: int) -> None:
+    contract = json.loads((SPEC / "fixtures/abort-origin.json").read_text("utf-8"))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    reporter = MemoryReporter()
+    calls: list[str] = []
+    cleaned: list[str] = []
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        calls.append(ctx.case_id)
+        if len(calls) == len(contract["caseIds"]):
+            entered.set()
+        try:
+            await release.wait()
+        finally:
+            for _turn in range(3):
+                await asyncio.sleep(0)
+            cleaned.append(ctx.case_id)
+        return "right"
+
+    suite = create_suite(
+        EvalDefinition(
+            "parallel abort origin",
+            Dataset(
+                cases=[EvalCase(id=id, input=id, expected="right") for id in contract["caseIds"]]
+            ),
+            task,
+            [equals],
+            trials=contract["trials"],
+            error_retries=error_retries,
+        ),
+        concurrency=contract["concurrency"],
+        reporters=[reporter],
+    )
+    owner = asyncio.create_task(suite.tests[0].run())
+    await entered.wait()
+    try:
+        if action == "caller":
+            owner.cancel(contract["reason"])
+            with pytest.raises(asyncio.CancelledError):
+                await owner
+        problems = await suite.close()
+        if action == "caller":
+            assert any("run stopped early by signal" in line for line in problems)
+        else:
+            assert problems == []
+        assert calls == contract["caseIds"]
+        assert sorted(cleaned) == sorted(contract["caseIds"])
+        summary = reporter.events[-1]["summary"]
+        assert summary["ok"] is contract[action]["ok"]
+        assert summary.get("stoppedBy") == contract[action].get("stoppedBy")
+    finally:
+        release.set()
+        await asyncio.gather(owner, return_exceptions=True)
+        await suite.close()

@@ -28,6 +28,9 @@ Core validates event values at the call site. They follow canonical JSON rules e
 
 Optional score `reason` and `data` treat `null`, `undefined` and Python `None` as not given and are omitted from events. Python `ScoreValue` has no separate spelling for a recorded null `data` field.
 
+Core snapshots accepted scorer and set-check `data` while validating it. Reusing or mutating the source value later cannot change an earlier score or reporter event. `fixtures/score-snapshot.json` pins reused trial data and check data with a delayed JSON Lines reporter and later cyclic mutations.
+Snapshots preserve the source object's property order recursively; they do not canonicalize diagnostic data. Validation still uses canonical member order to choose its first problem. `fixtures/score-key-order.json` pins the order seen by reporters and ordinary JSONL output in both languages.
+
 ## Values in fixtures
 
 A value in a fixture is JSON, except for these tags. An object with the single key `$number` stands for a number that JSON cannot write: `{ "$number": "NaN" }`, `"Infinity"` or `"-Infinity"`. One with `$function` stands for a function that does nothing, and `$invalidObject` stands for an object that is not JSON. One with `$nested` stands for a value with many levels: `{ "$nested": { "levels": 501, "of": "arrays" } }` is an array in an array, 501 levels deep, and the innermost array is empty. `"of": "objects"` gives an object in an object instead, each under the key `k`, and the innermost object is empty. The tests turn the tags into values before they use them. A lone surrogate is a JSON escape: `"\ud83d"`.

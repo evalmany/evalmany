@@ -170,19 +170,23 @@ function bodyCalls<I, O>(
     // A value that is not about infrastructure is a score that does not pass. Anything else ends
     // the trial: in `skip`, or in `error` also when the body catches it.
     const runScorer = async (): Promise<Score> => {
+      let result: unknown;
       try {
-        return checkedScore(
-          scorer,
-          await scorer.score({
-            evalCase: scoredCase,
-            output,
-            ctx: frame.scorerCtx,
-            spans: ctx.spans,
-          }),
-        );
+        result = await scorer.score({
+          evalCase: scoredCase,
+          output,
+          ctx: frame.scorerCtx,
+          spans: ctx.spans,
+        });
       } catch (error) {
         if (isFailure(error)) return thrownScore(scorer, error);
         if (!isSkipSignal(error)) problem ??= { error };
+        throw error;
+      }
+      try {
+        return checkedScore(scorer, result);
+      } catch (error) {
+        problem ??= { error };
         throw error;
       }
     };

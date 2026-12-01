@@ -55,13 +55,13 @@ export function scoreInterval(rate: number, n: number): Interval {
 /** Wilson's formula. A rate of 0 or 1 gets its exact limit at that end. */
 function scoreBounds(p: number, n: number): Interval {
   const z2 = Z_95 * Z_95;
-  const denominator = 1 + z2 / n;
-  const center = (p + z2 / (2 * n)) / denominator;
-  const half = (Z_95 * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denominator;
+  const denominator = n + z2;
+  const center = (p * n + z2 / 2) / denominator;
+  const half = (Z_95 * Math.sqrt(p * (1 - p) * n + z2 / 4)) / denominator;
 
   return {
-    low: p === 0 ? 0 : center - half,
-    high: p === 1 ? 1 : center + half,
+    low: p === 0 ? 0 : Math.max(0, center - half),
+    high: p === 1 ? 1 : Math.min(1, center + half),
   };
 }
 

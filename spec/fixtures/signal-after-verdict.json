@@ -1,0 +1,9 @@
+{
+  "description": "Caller cancellation cuts trial two after trial one decided an atLeast verdict. It makes the run non-OK even with no later dataset case and no error retry. TypeScript retains the decided case verdict. Python propagates cancellation and emits no case result.",
+  "trials": 3,
+  "atLeast": 1,
+  "earlyStop": false,
+  "ok": false,
+  "stoppedBy": "signal",
+  "typescriptCase": { "outcome": "pass", "passes": 1, "errors": 1, "failures": 0 }
+}

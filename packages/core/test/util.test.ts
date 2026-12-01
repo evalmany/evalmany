@@ -17,6 +17,7 @@ import {
   trimText,
 } from '../src/util.js';
 import { MAX_TIMER_MS, requireText, validateLabels } from '../src/validate.js';
+import { readSpec } from './helpers.js';
 
 /**
  * A value made in a new vm context. Jest and Vitest `vmThreads` hand such values to a test: their
@@ -40,6 +41,20 @@ describe('@trialkit/core/util', () => {
 });
 
 describe('scoreInterval', () => {
+  it.each(
+    readSpec<{
+      rows: { rate: number; n: number; low: number; high: number }[];
+    }>('fixtures/score-interval-boundaries.json').rows,
+  )('keeps finite probability bounds for rate=$rate n=$n', ({ rate, n, low, high }) => {
+    const interval = scoreInterval(rate, n);
+    expect(Number.isFinite(interval.low) && Number.isFinite(interval.high)).toBe(true);
+    expect(interval.low).toBeGreaterThanOrEqual(0);
+    expect(interval.high).toBeLessThanOrEqual(1);
+    expect(interval.low).toBeLessThanOrEqual(interval.high);
+    expect(interval.low).toBeCloseTo(low, 12);
+    expect(interval.high).toBeCloseTo(high, 12);
+  });
+
   it('uses Wilson for integer counts and widens for an effective sample size', () => {
     expect(scoreInterval(0.5, 10)).toEqual(wilson(5, 10));
     expect(scoreInterval(0.5, 2.5).low).toBeLessThan(scoreInterval(0.5, 10).low);

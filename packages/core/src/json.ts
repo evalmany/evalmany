@@ -177,9 +177,12 @@ export function configText(value: unknown, inside: number): string {
   return write(value, inside, true, new Set(), true);
 }
 
-/** A validated event value as JSON, so its caller can keep a snapshot without serializing twice. */
-export function eventText(value: unknown, inside: number): string {
-  return write(value, inside, false, new Set());
+/**
+ * A validated event value as JSON, so its caller can keep a snapshot without serializing twice.
+ * `preserveOrder` keeps object property order in the text, not in validation's first-problem order.
+ */
+export function eventText(value: unknown, inside: number, preserveOrder = false): string {
+  return write(value, inside, false, new Set(), false, preserveOrder);
 }
 
 /**
@@ -237,6 +240,7 @@ function write(
   strict: boolean,
   active: Set<object>,
   rejectOmitted = false,
+  preserveOrder = false,
 ): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'string') return jsonString(value, strict);
@@ -245,11 +249,15 @@ function write(
     if (active.has(value)) throw new NotJson('a value contains a cycle');
     active.add(value);
     try {
-      if (Array.isArray(value)) return writeArray(value, depth, strict, active, rejectOmitted);
-      if ('toJSON' in value && typeof value.toJSON === 'function') {
-        return write(value.toJSON(), depth, strict, active, rejectOmitted);
+      if (Array.isArray(value)) {
+        return writeArray(value, depth, strict, active, rejectOmitted, preserveOrder);
       }
-      if (isPlainObject(value)) return writeObject(value, depth, strict, active, rejectOmitted);
+      if ('toJSON' in value && typeof value.toJSON === 'function') {
+        return write(value.toJSON(), depth, strict, active, rejectOmitted, preserveOrder);
+      }
+      if (isPlainObject(value)) {
+        return writeObject(value, depth, strict, active, rejectOmitted, preserveOrder);
+      }
     } finally {
       active.delete(value);
     }
@@ -263,12 +271,13 @@ function writeArray(
   strict: boolean,
   active: Set<object>,
   rejectOmitted: boolean,
+  preserveOrder: boolean,
 ): string {
   const inner = enter(depth);
   // Array.from visits holes too, which `map` would skip.
   const members = Array.from(items, (item) => {
     if (isOmitted(item) && !rejectOmitted) return 'null';
-    return write(item, inner, strict, active, rejectOmitted);
+    return write(item, inner, strict, active, rejectOmitted, preserveOrder);
   });
   return `[${members.join(',')}]`;
 }
@@ -279,15 +288,35 @@ function writeObject(
   strict: boolean,
   active: Set<object>,
   rejectOmitted: boolean,
+  preserveOrder: boolean,
 ): string {
   const inner = enter(depth);
-  const members = Object.keys(object)
-    .sort()
-    .flatMap((key) => {
-      const value = object[key];
-      if (isOmitted(value) && !rejectOmitted) return [];
-      return [`${jsonString(key, strict)}:${write(value, inner, strict, active, rejectOmitted)}`];
-    });
+  const keys = Object.keys(object);
+  const ordered = preserveOrder ? new Map<string, string>() : undefined;
+  const members: string[] = [];
+  for (const key of preserveOrder ? keys.toSorted() : keys.sort()) {
+    const value = object[key];
+    if (isOmitted(value) && !rejectOmitted) continue;
+    const member = `${jsonString(key, strict)}:${write(
+      value,
+      inner,
+      strict,
+      active,
+      rejectOmitted,
+      preserveOrder,
+    )}`;
+    if (ordered !== undefined) {
+      ordered.set(key, member);
+      continue;
+    }
+    members.push(member);
+  }
+  if (ordered !== undefined) {
+    for (const key of keys) {
+      const member = ordered.get(key);
+      if (member !== undefined) members.push(member);
+    }
+  }
   return `{${members.join(',')}}`;
 }
 

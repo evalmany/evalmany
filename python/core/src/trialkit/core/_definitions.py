@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeAlias, Ty
 
 from trialkit.core._context import TrialContext
 from trialkit.core._results import CaseResult
+from trialkit.core._util import hint_keywords
 
 InputT = TypeVar("InputT")
 OutputT = TypeVar("OutputT")
@@ -255,3 +256,8 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
         # The `where` of a check and the code that reads `checks` never see `None`.
         if self.checks is None:
             object.__setattr__(self, "checks", ())
+
+
+if not TYPE_CHECKING:
+    # Keep dataclass construction and its static signature; add runtime spelling guidance only.
+    EvalDefinition.__init__ = hint_keywords(EvalDefinition.__init__)

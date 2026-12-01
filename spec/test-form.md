@@ -43,6 +43,11 @@ The fixture's `expected` records trial outcomes and scores, the case verdict and
 
 An error before a case verdict names its cause: `run aborted before the verdict`, `case aborted before the verdict`, or `run finished before the verdict`. Append `; last error: <name>: <message>` only if the last trial ended in `error`; an earlier superseded error is not appended.
 
+Suite `close()` stops active cases in both forms, including a serial definition case. Python cancels each active case and waits for the trial's bounded cleanup before finishing reporters. TypeScript aborts the suite signal. No later task or body starts after closing. `Run.finish()` alone does not cancel an active case.
+Closing is the designed end of the suite, not caller cancellation: it adds no `stoppedBy: "signal"`, including when it waits for concurrent look-ahead cases. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records no interrupted case or trial completion. `fixtures/suite-close.json` pins serial events; `fixtures/abort-origin.json` distinguishes concurrent close from caller cancellation in both languages.
+Python also skips a scheduled case or set-check test before it can open a run once the suite is closed. If a test already began initializing the run, `close()` waits for that initialization and the run's reporters, then returns the finished run's problems.
+A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling a waiter cancels the shared execution and propagates cancellation to its other waiters.
+
 ## Fixtures
 
 - `trial-counts.json`: the trial counts that the test of a case shows: `<passes>/<passes + failures> trials passed`, then `, 1 error` or `, <n> errors` when trials ended in `error`. The message of a failed or errored case adds the verdict, `, needs <k>`. Each row has `passes`, `failures`, `errors`, an optional `needs` and `text`.

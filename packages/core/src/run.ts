@@ -1,4 +1,5 @@
 import { evaluateCheck, skippedWhileRunning } from './checks.js';
+import { toErrorInfo } from './errors.js';
 import { EventBus } from './events.js';
 import { refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
@@ -23,7 +24,13 @@ import type {
   TrialResult,
 } from './types.js';
 import { UsageTotals } from './usage.js';
-import { rejectUnknownOptions, resolveConcurrency, validate, validateSignal } from './validate.js';
+import {
+  plainResult,
+  rejectUnknownOptions,
+  resolveConcurrency,
+  validate,
+  validateSignal,
+} from './validate.js';
 import { VERSION } from './version.js';
 
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
@@ -252,7 +259,7 @@ function skipReasonFor<I, E>(
 ): string | undefined {
   if (evalCase.skip != null) return evalCase.skip;
   const { filter } = state.options;
-  if (filter && !filter(evalCase)) return 'filtered out';
+  if (filter && !plainResult('filter', filter(evalCase))) return 'filtered out';
   return state.guards.blocked(caseSignal);
 }
 
@@ -293,21 +300,23 @@ async function runTrials<I, E>(
   const result = emptyResult(evalCase);
   // After finish() no trial starts: nobody records it, and its model calls would still cost money.
   while (
-    !(state.finished() || signal.aborted || guards.budgetReached()) &&
+    !(state.finished() || signal.aborted || guards.stopCause() !== undefined) &&
     shouldContinue(result, state.spec.policy)
   ) {
     const trial = result.trials.length + 1;
     const origin = { clock: bus.clock, started: bus.clock.now() };
     bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial }, origin.started);
     const end = await startTrial(state, evalCase, trial, signal, origin);
-    if ('skip' in end) return skipped(state, evalCase, result, end);
     if ('stopped' in end) {
       // The runner refused what the trial did: the case ends in `error`, whatever the counted
       // trials decided, because the runner fails the test anyway.
-      recordTrial(state, evalCase, result, end.stopped);
+      recordTrial(state, evalCase, result, end.stopped, origin.started);
       return { result: erroredCase(result) };
     }
-    recordTrial(state, evalCase, result, end);
+    if (!recordTrial(state, evalCase, result, end, origin.started)) {
+      return { result: erroredCase(result) };
+    }
+    if ('skip' in end) return skipped(state, evalCase, result, end);
   }
   return { result: settle(state, evalCase, result, caseSignal) };
 }
@@ -323,24 +332,72 @@ function startTrial<I, E>(
   const refused = state.spec.inSuite === true ? refusedForFakeTimers(trial) : undefined;
   const { timeoutMs, bus, guards } = state;
   const onCut = guards.trialCut;
-  return refused ?? state.form.trial({ evalCase, trial, signal, timeoutMs, bus, origin, onCut });
+  return (
+    refused ??
+    state.form.trial({
+      evalCase,
+      trial,
+      signal,
+      timeoutMs,
+      bus,
+      origin,
+      onCut,
+      expireRun: guards.expire,
+    })
+  );
 }
 
-/** Emits the result of a trial and counts it in the case and in the run. */
+/** Accepts usage and records a completed trial; a valid skip contributes usage but no result. */
 function recordTrial<I, E>(
   state: RunState<I, E>,
   evalCase: EvalCase<I, E>,
   result: CaseResult,
-  trial: TrialResult,
-): void {
+  end: TrialResult | TrialSkipped,
+  started: number,
+): boolean {
+  let trial = end;
+  let accepted = true;
+  try {
+    state.usage.addTrial(trial.usage, trial.usageBy);
+  } catch (error) {
+    accepted = false;
+    const problem = toErrorInfo(error);
+    if ('skip' in trial) {
+      trial = {
+        trial: result.trials.length + 1,
+        outcome: 'error',
+        errorClass: 'misuse',
+        error: problem,
+        scores: [],
+        durationMs: Math.max(0, state.bus.clock.now() - started),
+        attachments: [...trial.attachments],
+        ...(trial.metrics !== undefined && { metrics: trial.metrics }),
+        ...(trial.traceId !== undefined && { traceId: trial.traceId }),
+        ...(trial.spans !== undefined && { spans: trial.spans }),
+      };
+    } else {
+      trial.outcome = 'error';
+      trial.errorClass = 'misuse';
+      trial.error = problem;
+      trial.scores = [];
+      delete trial.usage;
+      delete trial.usageBy;
+    }
+    state.guards.usageOverflow();
+  }
+  if ('skip' in trial) return true;
   const { attachments: _, ...event } = trial;
   state.bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
   result.trials.push(trial);
-  state.usage.addTrial(trial.usage, trial.usageBy);
   result.passes += Number(trial.outcome === 'pass');
   result.failures += Number(trial.outcome === 'fail');
   result.errors += Number(trial.outcome === 'error');
   if (trial.outcome === 'error') state.guards.countError();
+  if (!accepted && shouldContinue(result, state.spec.policy)) {
+    const cause = state.guards.stopCause();
+    if (cause !== undefined) state.guards.stop(cause);
+  }
+  return accepted;
 }
 
 /**
@@ -356,7 +413,6 @@ function skipped<I, E>(
   end: TrialSkipped,
 ): CaseRun {
   const { policy } = state.spec;
-  state.usage.addTrial(end.usage, end.usageBy);
   const verdict = decide(result.passes, result.passes + result.failures, policy);
   const ended: CaseResult =
     verdict === undefined
@@ -549,7 +605,8 @@ function caseVerdict(
   if (verdict === 'pass') return { outcome: 'pass' };
   const last = trials.findLast((trial) => trial.outcome === 'fail');
   const detail = last && failureDetail(last);
-  const head = `${passes} of ${passes + failures} trials passed, needs ${requiredPasses(policy)}`;
+  let head = `${passes} of ${passes + failures} trials passed, needs ${requiredPasses(policy)}`;
+  if (policy.earlyStop && passes + failures < policy.trials) head += '; earlyStop ended the case';
   return { outcome: 'fail', reason: detail ? `${head}; ${detail}` : head };
 }
 

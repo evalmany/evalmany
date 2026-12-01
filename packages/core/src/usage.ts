@@ -51,10 +51,31 @@ export class UsageCounter {
       cost === undefined
     )
       return;
+    const input = finiteSum('inputTokens', this.#total.inputTokens, Math.round(inputTokens));
+    const output = finiteSum('outputTokens', this.#total.outputTokens, Math.round(outputTokens));
+    finiteSum('totalTokens', input, output);
+    const cached =
+      cachedInputTokens === undefined
+        ? undefined
+        : finiteSum(
+            'cachedInputTokens',
+            this.#total.cachedInputTokens ?? 0,
+            Math.round(cachedInputTokens),
+          );
+    const reasoning =
+      reasoningTokens === undefined
+        ? undefined
+        : finiteSum(
+            'reasoningTokens',
+            this.#total.reasoningTokens ?? 0,
+            Math.round(reasoningTokens),
+          );
+    const totalCost =
+      cost === undefined ? undefined : finiteSum('cost', this.#total.cost ?? 0, cost);
     this.recorded = true;
-    this.#total.inputTokens += Math.round(inputTokens);
-    this.#total.outputTokens += Math.round(outputTokens);
-    this.#addDetails(cachedInputTokens, reasoningTokens, cost);
+    this.#total.inputTokens = input;
+    this.#total.outputTokens = output;
+    this.#addDetails(cached, reasoning, totalCost);
   }
 
   /** Accumulates optional values without treating missing details as zero. */
@@ -64,15 +85,11 @@ export class UsageCounter {
     cost: number | undefined,
   ): void {
     if (cachedInputTokens === undefined) this.#missingCached = true;
-    else
-      this.#total.cachedInputTokens =
-        (this.#total.cachedInputTokens ?? 0) + Math.round(cachedInputTokens);
+    else this.#total.cachedInputTokens = cachedInputTokens;
     if (reasoningTokens === undefined) this.#missingReasoning = true;
-    else
-      this.#total.reasoningTokens =
-        (this.#total.reasoningTokens ?? 0) + Math.round(reasoningTokens);
+    else this.#total.reasoningTokens = reasoningTokens;
     if (cost === undefined) this.#missingCost = true;
-    else this.#total.cost = (this.#total.cost ?? 0) + cost;
+    else this.#total.cost = cost;
   }
 
   /** Input and output tokens already rounded by each add, without allocating a snapshot. */
@@ -108,14 +125,14 @@ export class UsageTotals {
 
   /** Adds what the task reported (`ctx.addUsage`). */
   addTask(value: UsageInput): void {
-    this.task.add(value, false);
     this.all.add(value, false);
+    this.task.add(value, false);
   }
 
   /** Adds what a scorer reported (`ctx.addUsage` of the scorer context). */
   addScorer(value: UsageInput): void {
-    this.scorers.add(value, false);
     this.all.add(value, false);
+    this.scorers.add(value, false);
   }
 
   /** Adds the usage of a trial to the usage of its run. */
@@ -182,4 +199,16 @@ function checkUsage(
         new RangeError(`addUsage: ${name} must be finite and >= 0, got ${describeValue(value)}`),
       );
   }
+}
+
+function finiteSum(name: string, current: number, added: number): number {
+  const sum = current + added;
+  if (!Number.isFinite(sum)) {
+    throw misuse(
+      new RangeError(
+        `addUsage: cumulative ${name} must be finite, got ${describeValue(sum)}; report smaller usage values`,
+      ),
+    );
+  }
+  return sum;
 }

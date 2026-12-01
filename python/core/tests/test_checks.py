@@ -317,8 +317,16 @@ class TestTheResultOfASetCheck:
             (ScoreValue("1", passed=True), 'value "1"; it must be a finite number'),  # type: ignore[arg-type]
             (ScoreValue(1, "yes"), 'passed "yes"; it must be a boolean'),  # type: ignore[arg-type]
             (ScoreValue(1, passed=True, reason=5), "reason 5; it must be a string"),  # type: ignore[arg-type]
-            (None, "null; it must be a ScoreValue"),
-            (3, "3; it must be a ScoreValue"),
+            (
+                None,
+                "null; it must be a ScoreValue(value, passed); "
+                "pass is the event field, not the constructor argument",
+            ),
+            (
+                3,
+                "3; it must be a ScoreValue(value, passed); "
+                "pass is the event field, not the constructor argument",
+            ),
         ],
     )
     @asynctest

@@ -4,13 +4,19 @@
 
 `usage` sums task and scorer calls. Counts are non-negative finite doubles rounded to integers; `cost` is a non-negative finite USD number and is not rounded. `null`, `undefined` and `None` mean not given for each field. A call with no given field records nothing. Otherwise, missing input/output counts become zero. `cachedInputTokens`, `reasoningTokens` and `cost` remain optional: if a contributing call omits one, it is absent from the aggregate. Zero is known, not missing.
 
-When a scorer reports usage, `TrialCompleted.usageBy` and `RunCompleted.summary.usageBy` attribute it to `scorers` and include `task` when present. An explicit zero-token scorer call creates attribution even if the trial's all-zero `usage` is omitted. A skipped trial has no `TrialCompleted`, but its usage still contributes to the run summary and the token budget.
+When a scorer reports usage, `TrialCompleted.usageBy` and `RunCompleted.summary.usageBy` attribute it to `scorers` and include `task` when present. An explicit zero-token scorer call creates attribution even if the trial's all-zero `usage` is omitted. A valid skipped trial has no `TrialCompleted`, but its usage still contributes to the run summary and the token budget. If that contribution overflows the run aggregate, the trial records a misuse error instead of a skip, without the refused usage; its case ends in `error` and later work stops under the same rules as any other usage refusal.
+That error trial retains all recorded diagnostics: attachments (including logs), metrics, trace id and finished spans.
+The duration of a skipped-usage refusal error is clamped to zero if its clock moves backwards. The shared `runStop` clock row pins this nonnegative duration without changing the run's other timestamps.
+
+Every cumulative sum must remain a finite double, including input plus output tokens and optional details. Core refuses an overflowing contribution as misuse before changing any total or attribution counter. A trial-to-run overflow makes its case an error, including after a decided verdict, and omits the refused usage. It stops running work and later trials or cases. `stoppedBy: "error"` is set only when that stop cuts work or prevents work from starting, not when the refusal was the last requested work. The completion retains earlier accepted totals. `fixtures/usage-overflow.json` pins calls, trials, task/scorer attribution and the `runStop` boundaries. A complete non-OK history remains readable.
 
 The usage/token-budget parity property generates task and scorer usage, missing and zero cost, and compares trial and summary usage in both languages.
 
 ## Rates
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`. `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals. Each rate must have `n > 0`. Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
+
+`scoreInterval(rate, n)` / `score_interval(rate, n)` accepts any finite `n > 0`, including subnormal counts. Compute Wilson's formula as `denominator = n + z²`, `center = (rate*n + z²/2) / denominator` and `half = z*sqrt(rate*(1-rate)*n + z²/4) / denominator`. Clamp the bounds to `[0, 1]`, with exact endpoints for rates 0 and 1. This operation order avoids squaring a tiny denominator. `fixtures/score-interval-boundaries.json` pins ordinary, subnormal and very large counts.
 
 ## Paired case change
 

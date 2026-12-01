@@ -24,6 +24,7 @@ from trialkit.core import (
     EvalDefinition,
     Event,
     InfrastructureError,
+    RunResult,
     ScoreValue,
     TrialContext,
     is_infrastructure_error,
@@ -548,13 +549,16 @@ class TestCaseTests:
     async def test_has_no_cause_when_a_later_trial_superseded_the_error_and_the_run_finished(
         self, second: str, verdict: str, counts: str
     ) -> None:
-        closing: list[asyncio.Future[list[str]]] = []
+        closing: list[asyncio.Future[RunResult]] = []
 
         async def flaky(text: str, ctx: TrialContext) -> str:
             if ctx.trial == 1:
                 raise ConnectionError("refused in trial 1")
-            # The run finishes while the case still wants a third trial.
-            closing.append(asyncio.ensure_future(suite.close()))
+            # `Run.finish()` stops later trials without cancelling this active case.
+            # Suite.close() instead cancels active work, so it is not the operation under test.
+            current = suite._run
+            assert current is not None
+            closing.append(asyncio.ensure_future(current.finish()))
             if second != "pass":
                 raise TypeError("bad json")
             return RIGHT
@@ -570,6 +574,7 @@ class TestCaseTests:
 
         error = (await execute(suite, "case")).error
         await closing[0]
+        await suite.close()
 
         assert isinstance(error, InfrastructureError)
         assert message_of(error) == f"{counts}; run finished before the verdict"

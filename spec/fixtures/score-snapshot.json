@@ -1,0 +1,5 @@
+{
+  "description": "A reused score dictionary is snapshotted per trial. A later check mutates scorer and check data into cycles before a delayed reporter consumes any events; the history keeps the validated values and completes.",
+  "trialData": [{ "trial": 1 }, { "trial": 2 }],
+  "checkData": { "phase": "checked" }
+}

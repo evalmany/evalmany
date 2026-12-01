@@ -1,0 +1,74 @@
+{
+  "description": "Two finite contributions must not overflow a call, trial or run counter. Refuse the second contribution atomically as misuse. Retain the first contribution and emit a complete non-OK history.",
+  "amount": 1e308,
+  "fields": ["inputTokens", "outputTokens", "cachedInputTokens", "reasoningTokens", "cost"],
+  "modes": ["calls", "trials", "attribution"],
+  "runStop": [
+    {
+      "name": "prevents a later case",
+      "caseIds": ["a", "b", "c"],
+      "trials": 1,
+      "taskCalls": ["a", "b"],
+      "outcomes": ["pass", "error", "skip"],
+      "stoppedBy": "error"
+    },
+    {
+      "name": "last case has no later work",
+      "caseIds": ["a", "b"],
+      "trials": 1,
+      "taskCalls": ["a", "b"],
+      "outcomes": ["pass", "error"]
+    },
+    {
+      "name": "refused usage cannot keep a decided case green",
+      "caseIds": ["b"],
+      "trials": 2,
+      "taskCalls": ["b", "b"],
+      "outcomes": ["error"]
+    },
+    {
+      "name": "prevents an available error retry",
+      "caseIds": ["b"],
+      "trials": 3,
+      "errorRetries": 1,
+      "taskCalls": ["b", "b"],
+      "outcomes": ["error"],
+      "stoppedBy": "error"
+    },
+    {
+      "name": "skipped usage prevents a later case",
+      "caseIds": ["a", "b", "c"],
+      "trials": 1,
+      "skipCase": "b",
+      "taskCalls": ["a", "b"],
+      "outcomes": ["pass", "error", "skip"],
+      "stoppedBy": "error",
+      "diagnostics": {
+        "attachments": [{ "name": "diagnostic", "value": { "phase": "before-skip" } }],
+        "log": { "message": "before skip", "data": { "retained": true } },
+        "metrics": { "latencyMs": 2.5 },
+        "traceId": "skipped-usage-trace",
+        "spans": [
+          {
+            "name": "before-skip",
+            "spanId": "skip-span",
+            "start": 0,
+            "end": 0,
+            "attributes": { "phase": "before-skip" },
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skipped usage with a backwards clock",
+      "caseIds": ["a", "b", "c"],
+      "trials": 1,
+      "skipCase": "b",
+      "taskCalls": ["a", "b"],
+      "outcomes": ["pass", "error", "skip"],
+      "stoppedBy": "error",
+      "clock": { "startedMs": 100, "skippedMs": 90, "durationMs": 0 }
+    }
+  ]
+}

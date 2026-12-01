@@ -141,7 +141,7 @@
       {
         "caseId": "all-fail",
         "outcome": "fail",
-        "reason": "0 of 5 trials passed, needs 16; equals: expected right, got wrong",
+        "reason": "0 of 5 trials passed, needs 16; earlyStop ended the case; equals: expected right, got wrong",
         "passes": 0,
         "failures": 5,
         "errors": 0,

@@ -197,7 +197,11 @@ describe('pairwise reports', () => {
           n: 4,
           candidateShare: 0.5,
           notWorseRate: 2 / 3,
-          notWorseInterval: scoreInterval(2 / 3, 2),
+          // The variance-derived effective count rounds just below the exact count of two.
+          notWorseInterval: {
+            low: expect.closeTo(scoreInterval(2 / 3, 2).low, 12),
+            high: expect.closeTo(scoreInterval(2 / 3, 2).high, 12),
+          },
           orderFlipRate: 1 / 4,
           orderFlips: 1,
           orderReported: 4,

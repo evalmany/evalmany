@@ -70,6 +70,10 @@
       "python": "a list or tuple of"
     },
     {
+      "typescript": "pass an array",
+      "python": "pass a list or tuple"
+    },
+    {
       "typescript": "an object of strings",
       "python": "a dict of strings"
     },
@@ -85,7 +89,7 @@
       "values": ["x", 5, {}, true],
       "error": {
         "kind": "type",
-        "message": "reporters must be an array of reporters, got {value}"
+        "message": "reporters must be an array of reporters, got {value}; pass an array, such as [reporter]"
       }
     },
     {

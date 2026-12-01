@@ -513,20 +513,20 @@
           },
           {
             "key": "cases.pass_rate.low",
-            "value": 0.2076596008020477,
+            "value": 0.20765960080204776,
             "timestamp": 1768469414623,
             "step": 0
           },
           {
             "key": "cases.pass_rate.high",
-            "value": 0.9385080552796037,
+            "value": 0.9385080552796039,
             "timestamp": 1768469414623,
             "step": 0
           },
           { "key": "trials.pass_rate", "value": 0.5, "timestamp": 1768469414623, "step": 0 },
           {
             "key": "trials.pass_rate.low",
-            "value": 0.1876163064826506,
+            "value": 0.18761630648265054,
             "timestamp": 1768469414623,
             "step": 0
           },

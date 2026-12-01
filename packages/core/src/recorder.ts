@@ -143,6 +143,9 @@ export function startRecorder<I, E>(
         attachments,
         usage: usage.all.snapshot(),
         ...(by !== undefined && { usageBy: by }),
+        ...(Object.keys(metrics).length > 0 && { metrics }),
+        ...(traceId !== undefined && { traceId }),
+        ...(spans.length > 0 && { spans: Object.freeze([...spans]) }),
       };
     },
   };

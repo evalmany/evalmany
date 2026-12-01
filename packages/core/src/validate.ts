@@ -2,6 +2,7 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
+import { misuse } from './brands.js';
 import {
   CONFIG_LEVELS,
   canonicalAt,
@@ -34,7 +35,7 @@ const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown)
   labels: validateLabels,
   config: validateConfig,
   filter: (value) => {
-    if (value != null) requireFunction('filter', value);
+    if (value != null) requirePlainFunction('filter', value);
   },
   signal: validateSignal,
   partialChecks: validatePartialChecks,
@@ -264,6 +265,35 @@ function requireFunction(path: string, value: unknown): void {
   }
 }
 
+/** Synchronous predicates cannot return promises, even from a plain function. */
+export function requirePlainFunction(path: string, value: unknown): void {
+  requireFunction(path, value);
+  if (Object.prototype.toString.call(value) === '[object AsyncFunction]') {
+    throw misuse(
+      new TypeError(
+        `${path} must be a plain function, not an async function; use a synchronous predicate`,
+      ),
+    );
+  }
+}
+
+export function plainResult(path: string, value: unknown): unknown {
+  if (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    'then' in value &&
+    typeof value.then === 'function'
+  ) {
+    void Promise.resolve(value).catch(() => {});
+    throw misuse(
+      new TypeError(
+        `${path} must return a plain value, not an awaitable or thenable; use a synchronous predicate`,
+      ),
+    );
+  }
+  return value;
+}
+
 /** Whether the value has the shape of an `AbortSignal`, also one from another realm. */
 function isAbortSignal(value: unknown): boolean {
   if (!isObject(value)) return false;
@@ -276,6 +306,11 @@ export function validateSignal(signal: unknown, name = 'signal'): void {
   if (signal == null) return;
   // An `AbortController` is not one: it has no `aborted`, so nothing would ever stop the run.
   if (!isAbortSignal(signal)) {
+    if (isObject(signal) && 'signal' in signal && isAbortSignal(signal['signal'])) {
+      throw new TypeError(
+        `${name} must be an AbortSignal, got an AbortController; pass controller.signal`,
+      );
+    }
     throw new TypeError(`${name} must be an AbortSignal, got ${describeValue(signal)}`);
   }
 }
@@ -327,7 +362,9 @@ function validatePartialChecks(value: unknown): void {
 function validateReporters(reporters: unknown): void {
   if (reporters == null) return;
   if (!Array.isArray(reporters)) {
-    throw new TypeError(`reporters must be an array of reporters, got ${describeValue(reporters)}`);
+    throw new TypeError(
+      `reporters must be an array of reporters, got ${describeValue(reporters)}; pass an array, such as [reporter]`,
+    );
   }
   for (const [index, reporter] of reporters.entries()) {
     requireFunction(`reporters[${index}].onEvent`, reporter?.onEvent);
@@ -390,7 +427,7 @@ function validateChecks(checks: unknown): void {
   for (const [index, check] of checks.entries()) {
     requireText(`checks[${index}].name`, check?.name);
     requireFunction(`checks[${index}].evaluate`, check?.evaluate);
-    if (check.where !== undefined) requireFunction(`checks[${index}].where`, check.where);
+    if (check.where !== undefined) requirePlainFunction(`checks[${index}].where`, check.where);
   }
   requireUniqueNames('check', checks);
 }

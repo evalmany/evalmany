@@ -278,6 +278,7 @@ def _reporters(value: object) -> tuple[Reporter, ...]:
     if not _is_list(value):
         raise TypeError(
             f"reporters must be a list or tuple of reporters, got {describe_value(value)}"
+            "; pass a list or tuple, such as [reporter]"
         )
     for index, reporter in enumerate(value):
         on_event = getattr(reporter, "on_event", _MISSING)

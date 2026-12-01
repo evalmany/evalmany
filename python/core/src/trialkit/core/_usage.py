@@ -1,5 +1,9 @@
 """Aggregation of usage without treating unknown cost as zero."""
 
+import math
+
+from trialkit.core._errors import misuse
+from trialkit.core._jsontext import describe_value, exceeds_doubles
 from trialkit.core._results import TokenUsage
 
 
@@ -21,21 +25,52 @@ class UsageCounter:
             self.missing_cached = True
             self.missing_reasoning = True
             return
+        input_tokens = self.input_tokens + usage.input_tokens
+        output_tokens = self.output_tokens + usage.output_tokens
+        cached = (
+            None
+            if usage.cached_input_tokens is None
+            else ((self.cached_input_tokens or 0) + usage.cached_input_tokens)
+        )
+        reasoning = (
+            None
+            if usage.reasoning_tokens is None
+            else ((self.reasoning_tokens or 0) + usage.reasoning_tokens)
+        )
+        cost = None if usage.cost is None else (self.cost or 0) + usage.cost
+        for name, value in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+            ("total_tokens", input_tokens + output_tokens),
+            ("cached_input_tokens", cached),
+            ("reasoning_tokens", reasoning),
+            ("cost", cost),
+        ):
+            if value is not None and (
+                exceeds_doubles(value) if isinstance(value, int) else not math.isfinite(value)
+            ):
+                raise misuse(
+                    ValueError(
+                        f"add_usage: cumulative {name} must be finite, "
+                        f"got {describe_value(value)}; "
+                        "report smaller usage values"
+                    )
+                )
         self.recorded = True
-        self.input_tokens += usage.input_tokens
-        self.output_tokens += usage.output_tokens
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
         if usage.cached_input_tokens is None:
             self.missing_cached = True
         else:
-            self.cached_input_tokens = (self.cached_input_tokens or 0) + usage.cached_input_tokens
+            self.cached_input_tokens = cached
         if usage.reasoning_tokens is None:
             self.missing_reasoning = True
         else:
-            self.reasoning_tokens = (self.reasoning_tokens or 0) + usage.reasoning_tokens
+            self.reasoning_tokens = reasoning
         if usage.cost is None:
             self.missing_cost = True
         else:
-            self.cost = (self.cost or 0) + usage.cost
+            self.cost = cost
 
     def snapshot(self) -> TokenUsage:
         return TokenUsage(

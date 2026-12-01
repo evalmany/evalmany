@@ -159,7 +159,12 @@ WRONG_DEFINITIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
 ]
 
 WRONG_OPTIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
-    ({"reporters": 5}, TypeError, "reporters must be a list or tuple of reporters, got 5"),
+    (
+        {"reporters": 5},
+        TypeError,
+        "reporters must be a list or tuple of reporters, got 5"
+        "; pass a list or tuple, such as [reporter]",
+    ),
     (
         {"reporters": [5]},
         TypeError,

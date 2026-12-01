@@ -2,6 +2,9 @@ import { BRAND, hidden, misuse, QUIET_BRAND, read } from './brands.js';
 import { describeValue, errorMessage } from './text.js';
 import type { ErrorInfo } from './types.js';
 
+/** The internal abort reason of a suite's designed end, not caller cancellation. */
+export class SuiteEnded extends Error {}
+
 const MAX_CAUSE_DEPTH = 3;
 const MAX_ERROR_VALUES = 64;
 /** Names used by fetch and common SDKs for timeouts, aborts and connection failures. */

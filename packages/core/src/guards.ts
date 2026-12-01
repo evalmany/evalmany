@@ -1,9 +1,10 @@
+import { SuiteEnded } from './errors.js';
 import type { StartRunOptions } from './options.js';
 import type { RunSummary } from './types.js';
 import type { UsageCounter } from './usage.js';
 
-/** A guard that stops a run: its deadline (`runTimeoutMs`) or its error limit (`maxErrors`). */
-type GuardCause = 'runTimeout' | 'maxErrors';
+/** A guard that stops a run: its deadline, its error limit, or refused cumulative usage. */
+type GuardCause = 'runTimeout' | 'maxErrors' | 'error';
 
 /** What keeps the next trial from starting: a guard, the signal of the run or the token budget. */
 type StopCause = GuardCause | 'signal' | 'tokenBudget';
@@ -21,6 +22,8 @@ export interface Guards {
   /** Records why the run stops, when no cause came first. */
   stop(cause: NonNullable<RunSummary['stoppedBy']>): void;
   budgetReached(): boolean;
+  /** Checks the absolute deadline even when synchronous work kept its timer from running. */
+  expire(): void;
   /**
    * Why a case cannot start now, or undefined: a guard stopped the run, the signal of the run or of
    * the case aborted, or the budget is used up. A cause of the run goes into `stoppedBy`; the signal
@@ -38,6 +41,8 @@ export interface Guards {
   trialCut(): void;
   /** Counts a trial that ended in `error`, and stops the run at `maxErrors`. */
   countError(): void;
+  /** Stops work after a usage refusal; records a cause only where work is actually cut or blocked. */
+  usageOverflow(): void;
   /** Ends the guards when the run finishes: the deadline stops, and no guard stops the run later. */
   end(): void;
 }
@@ -53,11 +58,17 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
   const stop = (by: NonNullable<RunSummary['stoppedBy']>) => {
     stoppedBy ??= by;
   };
-  const guardReason = () =>
-    cause === 'runTimeout'
-      ? `run timed out after ${options.runTimeoutMs} ms`
-      : `error limit of ${options.maxErrors} reached`;
+  const guardReason = () => {
+    if (cause === 'runTimeout') return `run timed out after ${options.runTimeoutMs} ms`;
+    if (cause === 'error') return 'run stopped after usage overflow';
+    return `error limit of ${options.maxErrors} reached`;
+  };
   const budgetReached = () => budget !== undefined && used.totalTokens >= budget;
+  const clock = performance;
+  const deadline = options.runTimeoutMs == null ? undefined : clock.now() + options.runTimeoutMs;
+  const expire = () => {
+    if (deadline !== undefined && clock.now() > deadline) halt('runTimeout');
+  };
   const budgetReason = () => `token budget of ${budget} reached`;
   function halt(next: GuardCause): void {
     if (cause !== undefined || ended || signal.aborted) return;
@@ -83,13 +94,15 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
     },
     stop,
     budgetReached,
+    expire,
     blocked(caseSignal) {
+      expire();
       if (cause !== undefined) {
         stop(cause);
         return guardReason();
       }
       if (signal.aborted) {
-        stop('signal');
+        if (!(signal.reason instanceof SuiteEnded)) stop('signal');
         return 'run aborted';
       }
       if (caseSignal?.aborted) return 'case aborted';
@@ -98,18 +111,23 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
       return budgetReason();
     },
     stopCause() {
+      expire();
       if (cause !== undefined) return cause;
-      if (signal.aborted) return 'signal';
+      if (signal.aborted) return signal.reason instanceof SuiteEnded ? undefined : 'signal';
       return budgetReached() ? 'tokenBudget' : undefined;
     },
     reasonOf: (by) => (by === 'tokenBudget' ? budgetReason() : guardReason()),
     trialCut() {
       if (cause !== undefined) stop(cause);
+      else if (signal.aborted && !(signal.reason instanceof SuiteEnded)) stop('signal');
     },
     countError() {
       if (options.maxErrors == null) return;
       errorTrials++;
       if (errorTrials >= options.maxErrors) halt('maxErrors');
+    },
+    usageOverflow() {
+      halt('error');
     },
     end() {
       ended = true;

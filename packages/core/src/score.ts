@@ -1,5 +1,5 @@
-import { CHECK_DATA_LEVELS, eventProblem, SCORER_DATA_LEVELS } from './json.js';
-import { describeValue } from './text.js';
+import { CHECK_DATA_LEVELS, eventText, NotJson, SCORER_DATA_LEVELS } from './json.js';
+import { describeValue, errorMessage } from './text.js';
 import type { ScoreValue } from './types.js';
 
 // `levels` is how many levels of its event hold the `data` of a score, for the limit of the depth
@@ -28,6 +28,19 @@ export function parseScore(
   result: unknown,
   rule: keyof typeof VALUE_RULES,
 ): { score: ScoreValue } | { problem: string } {
+  try {
+    return readScore(result, rule);
+  } catch (error) {
+    return {
+      problem: `an unreadable score (${errorMessage(error)}); return readable value, pass and JSON data`,
+    };
+  }
+}
+
+function readScore(
+  result: unknown,
+  rule: keyof typeof VALUE_RULES,
+): { score: ScoreValue } | { problem: string } {
   if (typeof result !== 'object' || result === null) {
     return { problem: `${describeValue(result)}; it must be an object with value and pass` };
   }
@@ -42,16 +55,21 @@ export function parseScore(
   if (reason != null && typeof reason !== 'string') {
     return { problem: `reason ${describeValue(reason)}; it must be a string` };
   }
-  const notJson = data == null ? undefined : eventProblem(data, levels);
-  if (notJson !== undefined) {
-    return { problem: `data ${describeValue(data)}; it must be JSON: ${notJson}` };
+  let snapshot: unknown;
+  if (data != null) {
+    try {
+      snapshot = JSON.parse(eventText(data, levels, true)) as unknown;
+    } catch (error) {
+      if (!(error instanceof NotJson)) throw error;
+      return { problem: `data ${describeValue(data)}; it must be JSON: ${error.reason}` };
+    }
   }
   return {
     score: {
       value,
       pass,
       ...(reason != null && { reason }),
-      ...(data != null && { data }),
+      ...(data != null && { data: snapshot }),
     },
   };
 }

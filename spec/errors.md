@@ -26,6 +26,7 @@ when their outcome is `error`. The core writes it where it classifies the error,
 status fields and non-enumerable brands. A deadline or abort is infrastructure unless core has
 classified a misuse. Validation of a scorer or check result, and a thrown check filter, are misuse.
 Passes, ordinary failures and skips do not have this field. This is additive in schema version 1.
+An exception while core reads or snapshots a returned score is also misuse, in either form and for set checks. A getter, serialization hook or dictionary access cannot turn invalid metadata into a counted quality failure. A `TypeError` raised by the scorer's evaluation itself remains a quality failure.
 
 The trial's `error.name` and `error.message` and the check's `reason` keep their existing text.
 Older histories may lack the class; readers must call them unclassified, not guess from text.

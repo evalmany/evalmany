@@ -106,7 +106,8 @@ class TestPolicy:
         result = await run_eval(definition)
         assert result.cases[0].outcome == "fail"
         assert result.cases[0].reason == (
-            "1 of 2 trials passed, needs 3; equals: expected right, got wrong"
+            "1 of 2 trials passed, needs 3; earlyStop ended the case; "
+            "equals: expected right, got wrong"
         )
 
     @asynctest

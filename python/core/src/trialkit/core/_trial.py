@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol
 
@@ -14,8 +14,17 @@ from trialkit.core._definitions import EvalCase, Scorer
 from trialkit.core._errors import SkipSignal, error_class, is_misuse, misuse, to_error_info
 from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
-from trialkit.core._results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
+from trialkit.core._results import (
+    Attachment,
+    ErrorInfo,
+    Score,
+    TokenUsage,
+    TrialOutcome,
+    TrialResult,
+    UsageBy,
+)
 from trialkit.core._score import parse_score
+from trialkit.core._spans import Span
 from trialkit.core._util import (
     call_function,
     call_in_thread,
@@ -37,6 +46,10 @@ class Skipped:
     reason: str
     usage: TokenUsage
     usage_by: UsageBy | None = None
+    attachments: tuple[Attachment, ...] = ()
+    metrics: Mapping[str, float] | None = None
+    trace_id: str | None = None
+    spans: tuple[Span, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +94,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     on_stop: Callable[[], None] | None = None,
     origin: float | None = None,
     retain_exception: bool = False,
+    run_deadline: float | None = None,
+    expire_run: Callable[[], None] | None = None,
 ) -> TrialResult | Skipped:
     """Runs the program of a case once, within the time limit of the trial.
 
@@ -107,7 +122,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     started = time.perf_counter() if origin is None else origin
     ctx = TrialContext(case_id, trial, attach, _origin=started)
     deadline = started + timeout_ms / 1000
-    ctx._deadline = deadline
+    ctx._deadline = deadline if run_deadline is None else min(deadline, run_deadline)
     ctx._stop = stop
     settled_at: float | None = None
 
@@ -119,6 +134,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         finally:
             # A sibling can delay the runner's next turn after this program already settled.
             settled_at = time.perf_counter()
+            if expire_run is not None:
+                expire_run()
 
     task: asyncio.Task[Executed] = asyncio.create_task(execute())
     task.add_done_callback(retrieve_exception)
@@ -154,7 +171,15 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     else:
         failure = task.exception()
         if isinstance(failure, SkipSignal):
-            return Skipped(failure.reason, ctx._usage.snapshot(), ctx._usage_by())
+            return Skipped(
+                reason=failure.reason,
+                usage=ctx._usage.snapshot(),
+                usage_by=ctx._usage_by(),
+                attachments=tuple(ctx._attachments),
+                metrics=dict(ctx._metrics) if ctx._metrics else None,
+                trace_id=ctx.trace_id,
+                spans=ctx.spans,
+            )
         if failure is not None:
             error = await call_in_thread(functools.partial(to_error_info, failure))
             exception = failure

@@ -114,6 +114,16 @@ def test_wilson_rejects_invalid_counts(passes: object, n: object) -> None:
         wilson(passes, n)  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("row", read_spec("fixtures/score-interval-boundaries.json")["rows"])
+def test_score_interval_boundaries(row: dict[str, float]) -> None:
+    interval = score_interval(row["rate"], row["n"])
+    assert math.isfinite(interval.low)
+    assert math.isfinite(interval.high)
+    assert 0 <= interval.low <= interval.high <= 1
+    assert interval.low == pytest.approx(row["low"], abs=1e-12)
+    assert interval.high == pytest.approx(row["high"], abs=1e-12)
+
+
 def test_score_interval_is_wilson_for_a_whole_count() -> None:
     for n in range(1, 40):
         for passes in range(n + 1):

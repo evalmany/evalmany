@@ -1,6 +1,7 @@
 // The part of `createSuite` and `createTestSuite` that does not depend on the form of the eval: the
 // tests, the one run of each test, the order of the cases and the set checks, and close().
 import { misuse } from './brands.js';
+import { SuiteEnded } from './errors.js';
 import type { StartRunOptions } from './options.js';
 import type { OpenRun } from './run.js';
 import { checksReport, problems, type TestReport } from './test-report.js';
@@ -246,7 +247,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     async end() {
       // When the run did not start, the tests reported the error.
       const current = await run?.catch(() => undefined);
-      failure.abort(new Error('the suite ended'));
+      failure.abort(new SuiteEnded('the suite ended'));
       await ahead.settled();
       if (current === undefined) return [];
       return problems(await current.finish(), {

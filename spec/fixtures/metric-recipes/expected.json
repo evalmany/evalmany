@@ -121,9 +121,9 @@
         },
         "n": 5,
         "agreement": 0.8,
-        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
+        "agreementInterval": { "low": 0.3755346297625253, "high": 0.9637758913675698 },
         "kappa": 0.6666666666666666,
-        "kappaInterval": { "low": -0.04077561706245779, "high": 0.9396264856126163 },
+        "kappaInterval": { "low": -0.04077561706245791, "high": 0.9396264856126163 },
         "confusion": {
           "conflicting": {
             "conflicting": 2,
@@ -243,9 +243,9 @@
         },
         "n": 5,
         "agreement": 0.8,
-        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
+        "agreementInterval": { "low": 0.3755346297625253, "high": 0.9637758913675698 },
         "kappa": 0.5454545454545454,
-        "kappaInterval": { "low": -0.4192394778124424, "high": 0.9176724803808405 },
+        "kappaInterval": { "low": -0.4192394778124426, "high": 0.9176724803808405 },
         "confusion": {
           "false": {
             "false": 3,
@@ -316,9 +316,9 @@
         },
         "n": 5,
         "agreement": 0.8,
-        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
+        "agreementInterval": { "low": 0.3755346297625253, "high": 0.9637758913675698 },
         "kappa": 0.5454545454545454,
-        "kappaInterval": { "low": -0.4192394778124424, "high": 0.9176724803808405 },
+        "kappaInterval": { "low": -0.4192394778124426, "high": 0.9176724803808405 },
         "confusion": {
           "false": {
             "false": 3,

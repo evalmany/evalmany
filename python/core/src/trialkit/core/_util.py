@@ -24,9 +24,10 @@ import os
 import threading
 import time
 from collections.abc import Callable, Mapping
+from difflib import get_close_matches
 from fractions import Fraction
 from queue import SimpleQueue
-from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeGuard, TypeVar, cast
 
 from trialkit.core._errors import misuse
 from trialkit.core._jsontext import (
@@ -68,6 +69,46 @@ MAX_CASE_FILE_DEPTH = 64
 _CANCELLATION_GRACE_SECONDS = 0.25
 # A tuple keeps freezegun from replacing these saved function references.
 _REAL_CLOCKS = (time.monotonic, time.perf_counter)
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def hint_keywords(function: Callable[_P, _R]) -> Callable[_P, _R]:
+    """Keep a public signature while explaining unknown Python option names."""
+    names = inspect.signature(function).parameters
+    normalized = {name.replace("_", "").lower(): name for name in names}
+
+    def check(keywords: Mapping[str, object]) -> None:
+        __tracebackhide__ = True
+        for name, value in keywords.items():
+            if name in names:
+                continue
+            matches = get_close_matches(name.replace("_", "").lower(), normalized, n=1, cutoff=0.75)
+            hint = f'; did you mean "{normalized[matches[0]]}"?' if matches else ""
+            raise TypeError(
+                f'{function.__qualname__}: "{name}" is not an option, '
+                f"got {describe_value(value)}{hint}"
+            )
+
+    if inspect.iscoroutinefunction(function):
+        async_function = function
+
+        @functools.wraps(function)
+        async def asynchronous(*args: _P.args, **kwargs: _P.kwargs) -> Any:
+            __tracebackhide__ = True
+            check(kwargs)
+            return await async_function(*args, **kwargs)
+
+        return cast(Callable[_P, _R], asynchronous)
+
+    @functools.wraps(function)
+    def synchronous(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        __tracebackhide__ = True
+        check(kwargs)
+        return function(*args, **kwargs)
+
+    return synchronous
 
 
 _TEXT_WHITESPACE = (

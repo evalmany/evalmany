@@ -77,6 +77,7 @@ function startDeadline(
   timeoutMs: number,
   { clock, started }: TrialInput<unknown, unknown>['origin'],
   onCut: TrialInput<unknown, unknown>['onCut'],
+  expireRun: TrialInput<unknown, unknown>['expireRun'],
 ): Deadline {
   const controller = new AbortController();
   let workSettled = false;
@@ -97,6 +98,7 @@ function startDeadline(
     controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
   };
   const expire = () => {
+    expireRun?.();
     if (clock.now() - started > timeoutMs) timeout();
   };
   const onSettled = () => {
@@ -178,7 +180,7 @@ export async function runTrial<I, E>(
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
   const { trial, timeoutMs, origin } = input;
-  const deadline = startDeadline(input.signal, timeoutMs, origin, input.onCut);
+  const deadline = startDeadline(input.signal, timeoutMs, origin, input.onCut, input.expireRun);
   const { controller, onSettled } = deadline;
   const recorder = startRecorder(input, controller.signal);
   const result: TrialResult = {

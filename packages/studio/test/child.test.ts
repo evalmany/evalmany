@@ -278,6 +278,7 @@ describe('studio child protocol', () => {
     const request = runRequest({ prompt: 'draft', mode: 'hang' });
     if (remaining) request.cases = [...request.cases, { id: 'b', input: 'two' }];
     const child = start(request);
+    // TASK_READY is emitted by the hanging task after TrialStarted, before it can settle.
     await Promise.race([
       child.ready,
       child.completion.then((earlyOutput) => {
@@ -295,21 +296,27 @@ describe('studio child protocol', () => {
         event: expect.objectContaining({ type: 'TrialCompleted', outcome: 'error' }),
       }),
     );
+    expect(
+      output.lines.flatMap((line) =>
+        line.type === 'event' &&
+        ['TrialStarted', 'TrialCompleted', 'RunCompleted'].includes(line.event.type)
+          ? [line.event.type]
+          : [],
+      ),
+    ).toEqual(['TrialStarted', 'TrialCompleted', 'RunCompleted']);
     const lastEvent = output.lines.at(-2);
     if (!(lastEvent?.type === 'event' && lastEvent.event.type === 'RunCompleted')) {
       throw new Error('RunCompleted missing');
     }
     expect(lastEvent.event.summary.ok).toBe(false);
+    expect(lastEvent.event.summary.stoppedBy).toBe('signal');
     if (remaining) {
-      expect(lastEvent.event.summary.stoppedBy).toBe('signal');
       expect(output.lines).toContainEqual(
         expect.objectContaining({
           type: 'event',
           event: expect.objectContaining({ type: 'CaseCompleted', caseId: 'b', outcome: 'skip' }),
         }),
       );
-    } else {
-      expect(lastEvent.event.summary.stoppedBy).toBeUndefined();
     }
     expect((await stored()).calls).toBe(1);
   });

@@ -322,7 +322,7 @@
         "judge": "base",
         "n": 3,
         "agreement": 1,
-        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "agreementInterval": { "low": 0.43850296824495455, "high": 1 },
         "errors": []
       }
     },
@@ -564,7 +564,7 @@
         "judge": "base",
         "n": 5,
         "agreement": 0.8,
-        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
+        "agreementInterval": { "low": 0.3755346297625253, "high": 0.9637758913675698 },
         "errors": [],
         "calls": 15,
         "stability": {
@@ -572,7 +572,7 @@
           "n": 5,
           "stable": 3,
           "rate": 0.6,
-          "interval": { "low": 0.2307242812760128, "high": 0.882379225767352 },
+          "interval": { "low": 0.2307242812760129, "high": 0.8823792257673522 },
           "unstable": [
             { "caseId": "c2", "human": true, "judgeLabels": [true, false, true] },
             { "caseId": "c4", "human": true, "judgeLabels": [false, true, true] }
@@ -622,7 +622,7 @@
         "judge": "labels",
         "n": 3,
         "agreement": 1,
-        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "agreementInterval": { "low": 0.43850296824495455, "high": 1 },
         "errors": [],
         "calls": 6,
         "stability": {
@@ -630,7 +630,7 @@
           "n": 3,
           "stable": 2,
           "rate": 0.6666666666666666,
-          "interval": { "low": 0.2076596008020477, "high": 0.9385080552796037 },
+          "interval": { "low": 0.20765960080204776, "high": 0.9385080552796039 },
           "unstable": [
             { "caseId": "c1", "human": "sufficient", "judgeLabels": ["sufficient", "insufficient"] }
           ],
@@ -651,7 +651,7 @@
         "judge": "base",
         "n": 3,
         "agreement": 1,
-        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "agreementInterval": { "low": 0.43850296824495455, "high": 1 },
         "errors": [],
         "calls": 8,
         "stability": {
@@ -705,7 +705,7 @@
         "judge": null,
         "n": 3,
         "agreement": 1,
-        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "agreementInterval": { "low": 0.43850296824495455, "high": 1 },
         "errors": [],
         "calls": 8,
         "stability": {

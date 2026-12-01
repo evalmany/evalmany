@@ -469,13 +469,13 @@
           },
           {
             "key": "tag.a_.cases.pass_rate.low",
-            "value": 0.2076596008020477,
+            "value": 0.20765960080204776,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
             "key": "tag.a_.cases.pass_rate.high",
-            "value": 0.9385080552796037,
+            "value": 0.9385080552796039,
             "timestamp": 1768469409373,
             "step": 0
           },
@@ -487,13 +487,13 @@
           },
           {
             "key": "tag.a_.trials.pass_rate.low",
-            "value": 0.2076596008020477,
+            "value": 0.20765960080204776,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
             "key": "tag.a_.trials.pass_rate.high",
-            "value": 0.9385080552796037,
+            "value": 0.9385080552796039,
             "timestamp": 1768469409373,
             "step": 0
           },

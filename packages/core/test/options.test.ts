@@ -340,3 +340,12 @@ describe('the option tables of the README', () => {
     );
   });
 });
+
+it('explains an AbortController and a single reporter instead of printing only {}', async () => {
+  await expect(calls.runEval({ signal: new AbortController() })).rejects.toThrow(
+    'signal must be an AbortSignal, got an AbortController; pass controller.signal',
+  );
+  await expect(calls.runEval({ reporters: { onEvent() {} } })).rejects.toThrow(
+    'pass an array, such as [reporter]',
+  );
+});

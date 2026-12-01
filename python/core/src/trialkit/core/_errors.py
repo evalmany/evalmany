@@ -103,6 +103,10 @@ class InfrastructureError(Exception):
     trialkit: ClassVar[str] = "infrastructure"
 
 
+class SuiteEnded(Exception):
+    """The internal reason for a suite's designed end, not caller cancellation."""
+
+
 def is_infrastructure_error(value: object) -> bool:
     """True when the value is an error about infrastructure, and not about the quality of an answer.
 

@@ -1,0 +1,12 @@
+{
+  "description": "Wilson intervals stay finite, ordered and inside [0, 1] at every positive finite effective-count scale. Both cores use the same multiply-through operation order.",
+  "rows": [
+    { "rate": 0.5, "n": 5e-324, "low": 0, "high": 1 },
+    { "rate": 0.5, "n": 1e-200, "low": 0, "high": 1 },
+    { "rate": 0, "n": 1e-200, "low": 0, "high": 1 },
+    { "rate": 1, "n": 1e-200, "low": 0, "high": 1 },
+    { "rate": 0.5, "n": 10, "low": 0.236593090512564, "high": 0.763406909487436 },
+    { "rate": 0.5, "n": 1e308, "low": 0.5, "high": 0.5 },
+    { "rate": 0.5, "n": 1.7976931348623157e308, "low": 0.5, "high": 0.5 }
+  ]
+}

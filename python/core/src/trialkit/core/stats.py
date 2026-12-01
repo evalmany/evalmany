@@ -90,13 +90,13 @@ def _is_finite(value: object) -> bool:
 def _score_bounds(p: float, n: float) -> Interval:
     """Wilson's formula. A rate of 0 or 1 gets its exact limit at that end."""
     z2 = _Z_95 * _Z_95
-    denominator = 1 + z2 / n
-    center = (p + z2 / (2 * n)) / denominator
-    half = _Z_95 * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denominator
+    denominator = n + z2
+    center = (p * n + z2 / 2) / denominator
+    half = _Z_95 * math.sqrt(p * (1 - p) * n + z2 / 4) / denominator
 
     return Interval(
-        low=0.0 if p == 0 else center - half,
-        high=1.0 if p == 1 else center + half,
+        low=0.0 if p == 0 else max(0.0, center - half),
+        high=1.0 if p == 1 else min(1.0, center + half),
     )
 
 

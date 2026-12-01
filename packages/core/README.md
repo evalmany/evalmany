@@ -56,6 +56,8 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `ScoreValue` / `Score`    | `value`, `pass`, optional `reason` and optional JSON `data`; a recorded `Score` adds the scorer's `name` and `version`. A scorer value is 0–1; a set-check value is any finite number.                   |
 | `SetCheck`                | A unique `name`, optional `where` (a `CasePredicate`: `(evalCase) => boolean`; a falsy result excludes the case; default: all non-skipped cases) and `evaluate(results)`. See [Set checks](#set-checks). |
 
+Core snapshots accepted scorer and set-check `data`, preserving object property order; later mutations cannot rewrite it. An unreadable result (a throwing getter or serialization hook) is misuse, not a counted failure. A scorer's own `TypeError` remains a quality failure.
+
 | `EvalCase` field | Default | Meaning                                                                                    |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `expected`       | None    | Value that scorers receive.                                                                |
@@ -84,6 +86,11 @@ Calls and assignments after a trial ends do nothing, except that `skip` still th
 
 `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens` and `cost`. `UsageInput` also takes the AI SDK fields `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens` (a detail must be an object); `UsageBy` has optional `task` and `scorers` totals. A `null` field is absent. `addUsage` treats a non-object, and a non-empty object with no usage field, as misuse; an empty object records nothing.
 
+Cumulative usage and attribution sums must stay finite. An overflowing contribution is refused atomically as misuse. A trial-to-run overflow makes its case an error, even after a decided verdict, omits the refused usage and retains earlier totals. It stops running and later work. `stoppedBy: 'error'` is set only when work was cut or prevented; a refusal in the last requested work has no stop flag.
+This also applies when a trial reports usage and then calls `ctx.skip()`: refused aggregate usage records a misuse error trial, not a skip, and the case completes in `error`.
+That error trial retains its recorded attachments and logs, metrics, trace id and finished spans.
+Its recorded duration is clamped to zero if the clock moves backwards.
+
 A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a trial-relative offset rounded to the nearest microsecond. An entry is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB in total; an invalid or excess entry is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Log data can hold secrets: redact it first.
 
 #### `TrialPolicy`
@@ -96,6 +103,8 @@ A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a tria
 | `verdict`      | `'all'` | Required passes: all, more than half, or `atLeast`. `atLeast` is 1 through `trials`. |
 | `earlyStop`    | `true`  | Stop when the remaining trials cannot change the verdict.                            |
 | `errorRetries` | `0`     | Extra trials after `error` outcomes. Errors do not count toward `trials`.            |
+
+When early stop ends a failing case before its counted-trial limit, the case reason says `earlyStop ended the case`. Set `earlyStop: false` to request all counted trials.
 
 ### Running and options
 
@@ -119,8 +128,19 @@ A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a tria
 | `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                                                         |
 
 In `describeEval`, the `filter` predicate gets a case with its id and marks but no input (`undefined`).
+`filter` and set-check `where` are synchronous. Async functions are refused at creation; a returned promise or thenable is refused before truthiness conversion and its rejection is observed. Use a synchronous predicate.
+Pass `controller.signal`, not an `AbortController`, as `signal`. Pass reporters in an array, such as `[reporter]`.
+Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)`, not a score dictionary. Its unknown-keyword errors suggest close spellings.
 
-A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran: it kept a case or a trial from starting, or a guard (`runTimeoutMs`, `maxErrors`) cut a trial whose work had not settled. Work that settled before the guard fired keeps its result and sets no flag. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
+A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran: it kept a case or a trial from starting, or a guard or caller signal cut a trial whose work had not settled. A caller abort that cuts work makes the run not `ok`, even after a decided case verdict and with no retries left. Work that settled before the abort keeps its result and sets no flag. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
+A caller abort that cuts a running trial records `stoppedBy: 'signal'`, including trial one with no retries. An abort after all work settled adds no stop flag.
+
+Suite `close()` aborts active cases before closing reporters and prevents later task or body calls. Python also waits for bounded async cleanup and for any run whose initialization has begun to finish its reporters. Calling `Run.finish()` alone does not cancel active cases.
+Closing is the designed end of the suite, not caller cancellation: it adds no `stoppedBy: 'signal'`, including with concurrency above one. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases are not recorded.
+Concurrent calls of the same suite test join one in-flight execution and get the same report. Later calls replay it.
+
+Core checks the whole-run deadline before new work and when work settles, even if synchronous work blocked its timer. Settlement exactly at the deadline is on time. Later settlement stops the run, sets `stoppedBy: 'runTimeout'` and starts no scorer or later task.
+
 
 #### The config of a run
 
@@ -139,7 +159,7 @@ A non-infrastructure throw from a task, scorer, set check or test body is a qual
 
 #### When a case stops
 
-A decided verdict stands, whatever ends the case later (error trials, a guard, an abort, `finish()`, `ctx.skip`): with `verdict: 'all'`, `trials: 3` and `earlyStop: false`, a `fail` then an `error` is a `fail`. A runner feature that core refuses is the exception: it ends the case in `error` even after a decided verdict. An open verdict takes its outcome from the cause:
+A decided verdict stands, whatever ends the case later (error trials, a guard, an abort, `finish()`, `ctx.skip`): with `verdict: 'all'`, `trials: 3` and `earlyStop: false`, a `fail` then an `error` is a `fail`. A refused runner feature or cumulative usage are exceptions: they end the case in `error` even after a decided verdict. An open verdict takes its outcome from the cause:
 
 | Cause                                                                                           | Outcome | Reason                                                                                                                                                                                 |
 | ----------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -148,10 +168,10 @@ A decided verdict stands, whatever ends the case later (error trials, a guard, a
 | The run signal aborts                                                                           | `error` | `run aborted before the verdict` (`stoppedBy` is `'signal'`).                                                                                                                          |
 | The signal of `runCase` aborts                                                                  | `error` | `case aborted before the verdict` (no `stoppedBy`).                                                                                                                                    |
 | `finish()` ends the run while the case runs                                                     | `error` | `run finished before the verdict`. Nobody records that result.                                                                                                                         |
-| A trial calls `ctx.skip(reason)` (`pytest.skip(reason)` in pytest)                              | `skip`  | The reason of the call.                                                                                                                                                                |
+| `ctx.skip(reason)` (`pytest.skip(reason)` in pytest), with accepted usage                       | `skip`  | The reason of the call.                                                                                                                                                                |
 
 - `; last error: <name>: <message>` follows an abort or `finish()` reason only when the last recorded trial ended in `error`; an error that a later trial superseded is not in the reason.
-- A `skip` after some trials keeps their counts. The trial that called `ctx.skip` is not counted, has no `TrialCompleted` event and starts no later trial; its tokens count toward `summary.usage` and `tokenBudget`. It never sets `stoppedBy` and is never an `error` trial.
+- A normal `skip` after some trials keeps their counts. Its trial is not counted, has no `TrialCompleted` event and starts no later trial; accepted usage counts toward `summary.usage` and `tokenBudget`. The skip itself does not set `stoppedBy` and is not an error trial. The exception is aggregate usage overflow: core records `TrialCompleted` with outcome `error` and `errorClass: 'misuse'`, increments `errors`, and completes the case in `error` instead of skipping. The refused usage is omitted; `stoppedBy: 'error'` is set only if work was cut or prevented.
 
 ### Set checks
 
@@ -367,6 +387,8 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The roo
 | `misuseError(message, { cause? })` | A `TypeError` that core records as an `error`, for an invalid dataset or option that a scorer finds.                         |
 | `isPlainObject(value)`             | True for object literals, null-prototype objects and their cross-realm equivalents; false for arrays, classes and built-ins. |
 | `scoreInterval(rate, n)`           | The 95% score interval for a rate and effective sample size; used for case-clustered pairwise estimates.                     |
+
+`scoreInterval` returns finite, ordered bounds within `[0, 1]` for every positive finite effective sample size, including subnormal values.
 
 `@trialkit/core/internal` holds helpers that trialkit packages share. It has no compatibility promise and is only for packages using the same release of core.
 

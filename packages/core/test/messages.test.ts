@@ -106,7 +106,8 @@ const optionSites: Site[] = [
     where: 'reporters',
     pass: (value) => ({ reporters: value }),
     error: TypeError,
-    message: (shown) => `reporters must be an array of reporters, got ${shown}`,
+    message: (shown) =>
+      `reporters must be an array of reporters, got ${shown}; pass an array, such as [reporter]`,
   },
   {
     where: 'a reporter',
@@ -158,7 +159,9 @@ describe('an option that holds a value with no good text', () => {
     const controller = new AbortController();
     const thrown = await rejectedBy(() => runEval(definition, { signal: controller as never }));
     expect(thrown).toBeInstanceOf(TypeError);
-    expect((thrown as Error).message).toBe('signal must be an AbortSignal, got {}');
+    expect((thrown as Error).message).toBe(
+      'signal must be an AbortSignal, got an AbortController; pass controller.signal',
+    );
   });
 
   it.each(VALUES)('names the concurrency of runEval when it is %s', async (_, value, shown) => {
