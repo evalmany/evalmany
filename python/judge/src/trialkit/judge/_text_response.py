@@ -14,22 +14,13 @@ from trialkit.core import (
 )
 from trialkit.core.util import error_message
 
+from ._reply import record_reply_usage
+
 
 class TextResponseError(InfrastructureError):
     def __init__(self, message: str, usage: TokenUsage | None) -> None:
         super().__init__(message)
         self.usage = usage
-
-
-def _record_usage(ctx: TrialContext, usage: TokenUsage | None) -> None:
-    if usage is not None:
-        ctx.add_usage(
-            usage.input_tokens,
-            usage.output_tokens,
-            cached_input_tokens=usage.cached_input_tokens,
-            reasoning_tokens=usage.reasoning_tokens,
-            cost=usage.cost,
-        )
 
 
 async def ask_text_model(
@@ -47,11 +38,12 @@ async def ask_text_model(
                 f"{subject} reply unreadable: "
                 "model reply must have string text and a nonempty model"
             )
+        usage = reply.usage
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
         if isinstance(error, TextResponseError):
-            _record_usage(ctx, error.usage)
+            record_reply_usage(ctx, error.usage, subject)
         raise InfrastructureError(f"{subject} model call failed: {error_message(error)}") from error
-    _record_usage(ctx, reply.usage)
+    record_reply_usage(ctx, usage, subject)
     return reply

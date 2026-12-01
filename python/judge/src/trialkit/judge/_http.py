@@ -127,6 +127,9 @@ class Transport:
                 if not chunk:
                     break
                 chunks.append(chunk)
+            # A sized read can return EOF before the declared Content-Length is met.
+            if isinstance(response, http.client.HTTPResponse) and response.length:
+                raise http.client.IncompleteRead(b"".join(chunks), response.length)
         try:
             return loads_strict(b"".join(chunks))
         except (ValueError, RecursionError) as error:

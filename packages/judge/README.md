@@ -774,9 +774,10 @@ The model is called once, with no retry and no cache. A bad option throws a `Typ
 
 ## Decision judge
 
-Decision distributions accept totals from `1 - 0.000001` through `1 + 0.000001`, including both endpoints.
+A decision distribution must include a probability for every level or option. Its total must be from `1 - 0.000001` through `1 + 0.000001`, including both endpoints. A missing probability is an infrastructure error.
+For a score question, the judge reads each required probability once, in level order. It stops at the first invalid entry and records no verdict or probabilities. The judge still records valid usage. The snapshot does not guard against other getter side effects.
 
-Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
+The question and score-level arrays cannot have empty slots. Decision question text, levels and option keys reject lone surrogates. These checks run at construction, with the indexed option path in the error. No client call starts.
 
 
 `decisionJudge` returns a scorer that makes one bounded decision request per trial. `DecisionJudgeOptions` describes its options. It uses a `DecisionClient`, not a text model.
@@ -828,7 +829,7 @@ Decision clients accept HTTP error details from a complete body of at most 64 Ki
 
 ## Model clients
 
-Python's built-in transport treats a truncated HTTP success body as a terminal infrastructure error, not a model verdict. It retains the protocol exception as the cause.
+Python's default transport and `urllib_transport` reject a truncated HTTP success body, including a short `Content-Length` response that contains valid JSON. The protocol exception is the cause of a terminal infrastructure error.
 
 
 `openaiModel({ client, model, id?, api?, maxOutputTokensParam? })` adapts the app's structural OpenAI client. The default `api` is `chat`: it sends the token limit as `max_completion_tokens`, or `max_tokens` with `maxOutputTokensParam: 'max_tokens'`. `api: 'responses'` uses Responses, needs `openai` 4.87.0 or later, always sends `store: false`, and refuses `maxOutputTokensParam`. Both endpoints send supplied temperature, JSON Schema and trial signal. `client` and a nonempty `model` are required.
@@ -840,6 +841,8 @@ Python's built-in transport treats a truncated HTTP success body as a terminal i
 All three adapters leave retries to their SDK, do not stream, keep reply usage, and pass SDK errors on to the judge, which wraps them. A cut, refused, filtered, failed or empty reply is an infrastructure error even when it contains partial text. A `model` or an `id` that is empty or of the wrong type throws a `TypeError` when you create the client. [Model clients](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md) specifies the mappings.
 
 Reply usage preserves unknown counts: a missing input or output count stays absent, while a reported zero stays zero. Trial and run totals still add missing counts as zero.
+
+For a custom text model or decision client, omit `usage` or supply a plain `TokenUsage` record with at least one count or cost. Do not pass wire fields such as `prompt_tokens`. Malformed or unreadable usage is an infrastructure error: the judge returns no score and charges no usage for that reply.
 
 The shared provider fixtures use documented bodies and can be refreshed by a person with `node packages/judge/record-model-replies.mjs --paid chat|responses|anthropic MODEL` after building the package. That command makes a paid call and prints a row; it is never run in CI. Use a bad key or model to capture an authentication or model error, or add `--temperature=0` to probe an OpenAI-compatible model that refuses temperature. Review the printed body for secrets before adding it to a fixture.
 

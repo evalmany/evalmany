@@ -258,7 +258,7 @@ Suite closing is the designed run end, not caller cancellation. It adds no `stop
 Caller cancellation that cuts a running trial records `stoppedBy: 'signal'`, even on trial one with no retries. This is distinct from suite closing, including when cases run concurrently.
 Python scorer-initiated cancellation ends the trial as infrastructure even when caught, and cancels unfinished scorer siblings.
 A run-level usage refusal also stops running and later work. Its case ends in `error`; the summary records `stoppedBy: 'error'` only if work was cut or prevented.
-Usage normalization reads each field once; unreadable fields are misuse and cannot partially charge total or source counters.
+Core reads each usage field once. Unreadable usage passed directly to core is misuse; malformed usage from a judge's model or decision client is infrastructure. Neither can partially charge total or source counters.
 Calling `ctx.skip()` does not bypass usage validation. If the skipped trial's usage overflows the run aggregate, core records a misuse error trial, completes the case in `error`, and stops later work.
 The error trial keeps all recorded diagnostics: attachments and logs, metrics, trace id and spans.
 Its recorded duration stays nonnegative even if the clock moves backwards.

@@ -16,6 +16,7 @@ import pytest
 from python.judge.tests.support import answering, server
 from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval
 from trialkit.judge import ModelClient, ModelRequest, anthropic_model, openai_model, rubric_judge
+from trialkit.judge.http import HttpTransport, urllib_transport
 
 KIB = 1024
 
@@ -175,7 +176,11 @@ def test_a_server_that_sends_no_reason_gives_the_phrase_after_the_retries(
     assert len(seen) == 3
 
 
-def test_truncated_success_is_terminal_infrastructure_not_bad_quality() -> None:
+@pytest.mark.parametrize("framing", ["chunked", "content-length"])
+@pytest.mark.parametrize("transport", [None, urllib_transport], ids=["default", "explicit"])
+def test_truncated_success_is_terminal_infrastructure_not_bad_quality(
+    framing: str, transport: HttpTransport | None
+) -> None:
     calls = 0
 
     class Truncated(BaseHTTPRequestHandler):
@@ -184,32 +189,43 @@ def test_truncated_success_is_terminal_infrastructure_not_bad_quality() -> None:
             calls += 1
             self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(200)
-            self.send_header("Transfer-Encoding", "chunked")
+            if framing == "chunked":
+                self.send_header("Transfer-Encoding", "chunked")
+                payload = b"10\r\n{"
+            else:
+                # The received bytes are a passing verdict, but the HTTP body is not complete.
+                payload = (
+                    b'{"model":"m","choices":[{"finish_reason":"stop",'
+                    b'"message":{"content":"{\\"pass\\":true,\\"reason\\":\\"correct\\"}"}}]}'
+                )
+                self.send_header("Content-Length", str(len(payload) + 8))
             self.end_headers()
-            self.wfile.write(b"10\r\n{")
+            self.wfile.write(payload)
             self.close_connection = True
 
         def log_message(self, *args: Any) -> None:
             pass
 
     with server(Truncated) as url:
-        model = openai_model(base_url=url, api_key="fake", model="m")
-        error = _failure(model)
-        assert isinstance(error.__cause__, http.client.IncompleteRead)
-        assert calls == 1
-
-        async def task(value: str) -> str:
-            return (await model.generate(ModelRequest(messages=[]))).text
-
+        model = openai_model(base_url=url, api_key="fake", model="m", transport=transport)
         result = asyncio.run(
             run_eval(
                 EvalDefinition(
                     name="truncated success",
                     dataset=Dataset(cases=[EvalCase("c", "q")]),
-                    task=task,
+                    task=lambda value: "a",
                     scorers=[rubric_judge(model=model, rubric="Correct.")],
                 )
             )
         )
-        assert result.cases[0].outcome == "error"
-        assert calls == 2
+    case = result.cases[0]
+    trial = case.trials[0]
+    assert case.outcome == "error"
+    assert trial.error_class == "infrastructure"
+    assert trial.scores == ()
+    assert trial.error is not None
+    assert trial.error.cause is not None
+    cause = trial.error.cause.cause
+    assert cause is not None
+    assert cause.name == "IncompleteRead"
+    assert calls == 1

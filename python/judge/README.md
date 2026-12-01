@@ -653,7 +653,7 @@ It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id
 
 ## Decision judge
 
-Decision distributions accept totals from `1 - 0.000001` through `1 + 0.000001`, including both endpoints.
+A decision distribution must include a probability for every level or option. Its total must be from `1 - 0.000001` through `1 + 0.000001`, including both endpoints. A missing probability is an infrastructure error.
 
 Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
 
@@ -697,7 +697,7 @@ Decision clients accept HTTP error details from a complete body of at most 64 Ki
 
 ## Model clients
 
-A truncated HTTP success body raises a terminal `InfrastructureError` with the protocol exception as its cause. The `OSError` connection-retry rule does not retry protocol exceptions.
+The default transport and `urllib_transport` reject a truncated HTTP success body, including a short `Content-Length` response that contains valid JSON. The protocol exception is the cause of a terminal `InfrastructureError`. The `OSError` connection-retry rule does not retry protocol exceptions.
 
 
 The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.
@@ -713,6 +713,8 @@ The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `Model
 | `anthropic_model(*, api_key, model, base_url="https://api.anthropic.com", id=None, request_timeout_ms=120_000, transport=None)`            | `api_key`, `model` required             | Anthropic Messages; adds `/v1/messages` to `base_url`. The default id is `anthropic:<model>`; the token limit is `max_output_tokens`, or 4096. The timeout and transport hook have the same rules as `openai_model`.                                                                                                                                                                                                    |
 
 Reply `TokenUsage` fields default to `None`: a missing input or output count stays unknown, while a reported zero stays zero. This matches TypeScript's absent fields. Trial and run totals still add missing counts as zero.
+
+For a custom text model or decision client, set `usage` to `None` or a `TokenUsage` instance with at least one count or cost. An invalid shape, invalid count or cost, or unreadable field is an infrastructure error. The judge returns no score and charges no usage for that reply. Cancellation and process-control exceptions propagate unchanged when reading usage, as when calling the model.
 
 ```python
 import os

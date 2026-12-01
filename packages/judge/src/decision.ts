@@ -76,20 +76,20 @@ function nonblank(value: unknown, option: string): asserts value is string {
 }
 
 function checkedLevels(levels: unknown, where: string): string[] {
-  if (
-    !Array.isArray(levels) ||
-    levels.length < 2 ||
-    levels.length > 10 ||
-    levels.some((level) => typeof level !== 'string' || level.trim() === '') ||
-    new Set(levels).size !== levels.length
-  )
+  if (!Array.isArray(levels) || levels.length < 2 || levels.length > 10)
     throw new TypeError(
       `decisionJudge: ${where}.levels must have 2 to 10 distinct nonblank strings, got ${describeValue(levels)}`,
     );
-  levels.forEach((level, index) => {
-    checkWellFormed(`decisionJudge: ${where}.levels[${index}]`, level);
-  });
-  return [...levels];
+  const checked: string[] = [];
+  for (let index = 0; index < levels.length; index++) {
+    const level = Object.hasOwn(levels, index) ? levels[index] : undefined;
+    const option = `${where}.levels[${index}]`;
+    nonblank(level, option);
+    if (checked.includes(level))
+      throw new TypeError(`decisionJudge: ${option} must be distinct, got ${describeValue(level)}`);
+    checked.push(level);
+  }
+  return checked;
 }
 
 function checkedOptions(options: unknown, where: string): Record<string, number | null> {
@@ -142,7 +142,12 @@ function questionsOf(raw: readonly DecisionJudgeQuestion[]): Question[] {
     throw new TypeError(
       `decisionJudge: questions must be a nonempty array, got ${describeValue(raw)}`,
     );
-  return raw.map(questionOf);
+  const questions: Question[] = [];
+  for (let index = 0; index < raw.length; index++) {
+    const question = Object.hasOwn(raw, index) ? raw[index] : undefined;
+    questions.push(questionOf(question, index));
+  }
+  return questions;
 }
 
 function requestQuestions(questions: readonly Question[]): DecisionQuestion[] {
@@ -201,8 +206,8 @@ function breakdown(q: Question, answer: Record<string, unknown>, strict: boolean
     // Strict mode accepts yes at probability 0.5, including a tie.
     passed = p >= 0.5;
   } else if (q.kind === 'score') {
-    const ps = distribution as number[];
-    probabilities = [...ps];
+    const ps = distribution as readonly number[];
+    probabilities = ps;
     value = Math.min(1, ps.reduce((sum, p, index) => sum + index * p, 0) / (ps.length - 1));
     const top = Math.max(...ps);
     // Strict mode uses the modal level; ties keep the first (lowest-index) level.

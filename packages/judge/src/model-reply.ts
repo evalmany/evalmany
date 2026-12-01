@@ -5,6 +5,8 @@ import type {
   TokenUsage,
   TrialContext,
 } from '@trialkit/core';
+import { normalizeUsage } from '@trialkit/core/internal';
+import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { DecisionResponseError } from './decision-error.js';
 import { modelCallFailed, replyUnreadable } from './reply.js';
 
@@ -31,10 +33,10 @@ export async function askTextModel(
     )
       throw replyUnreadable(subject, 'model reply must have string text and a nonempty model');
   } catch (cause) {
-    if (cause instanceof TextResponseError && cause.usage) ctx.addUsage(cause.usage);
+    if (cause instanceof TextResponseError) recordReplyUsage(cause, ctx, subject);
     throw modelCallFailed(subject, cause);
   }
-  if (reply.usage) ctx.addUsage(reply.usage);
+  recordReplyUsage(reply, ctx, subject);
   return reply;
 }
 
@@ -61,6 +63,56 @@ const TOKEN_FIELDS = [
   'cachedInputTokens',
   'reasoningTokens',
 ] as const;
+const WIRE_TOKEN_FIELDS = [
+  'prompt_tokens',
+  'completion_tokens',
+  'input_tokens',
+  'output_tokens',
+  'total_tokens',
+  'cached_tokens',
+  'reasoning_tokens',
+  'cache_creation_input_tokens',
+  'cache_read_input_tokens',
+] as const;
+
+/** Validate port data before recording it; core still owns cumulative usage errors. */
+export function recordReplyUsage(
+  source: { readonly usage?: unknown } | null | undefined,
+  ctx: Pick<TrialContext, 'addUsage'>,
+  subject: string,
+): void {
+  const counts = readPortUsage(source, subject);
+  if (counts !== undefined) ctx.addUsage(counts);
+}
+
+function readPortUsage(
+  source: { readonly usage?: unknown } | null | undefined,
+  subject: string,
+): TokenUsage | undefined {
+  try {
+    const raw = source?.usage;
+    if (raw == null) return;
+    if (!isPlainObject(raw))
+      throw new TypeError(`expected a plain usage record, got ${describeValue(raw)}`);
+    for (const field of WIRE_TOKEN_FIELDS) {
+      if (Object.hasOwn(raw, field))
+        throw new TypeError(`${field} is a provider field; report TokenUsage fields instead`);
+    }
+    const normalized = normalizeUsage(raw);
+    if (normalized === undefined)
+      throw new TypeError('report at least one token count or cost, or omit usage');
+    const [inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost] = normalized;
+    const counts: TokenUsage = { inputTokens, outputTokens };
+    if (cachedInputTokens !== undefined) counts.cachedInputTokens = cachedInputTokens;
+    if (reasoningTokens !== undefined) counts.reasoningTokens = reasoningTokens;
+    if (cost !== undefined) counts.cost = cost;
+    return counts;
+  } catch (cause) {
+    // Core prefixes the message with its caller. This boundary is the reply, not addUsage.
+    const detail = errorMessage(cause).replace(/^addUsage: /, '');
+    throw replyUnreadable(subject, `invalid usage: ${detail}`, cause);
+  }
+}
 
 /** Only valid reported fields are present; no report is different from zero usage. */
 export function tokenUsage(

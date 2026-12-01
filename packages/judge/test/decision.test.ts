@@ -191,6 +191,25 @@ describe('validation and errors', () => {
       decisionJudge({ client: model([answer]), questions: [q] } as DecisionJudgeOptions),
     ).toThrow('questions[0]');
   });
+  it('rejects sparse decision levels before calling the client', () => {
+    const levels: string[] = [];
+    levels[1] = 'best';
+    const requests: DecisionRequest[] = [];
+    expect(() =>
+      decisionJudge({
+        client: model([], requests),
+        questions: [{ kind: 'score', text: 'Grade?', levels }],
+      }),
+    ).toThrow('questions[0].levels[0]');
+    expect(requests).toHaveLength(0);
+  });
+  it('rejects sparse decision questions before calling the client', () => {
+    const questions: DecisionJudgeQuestion[] = [];
+    questions[1] = { kind: 'yesNo', text: 'Useful?' };
+    const requests: DecisionRequest[] = [];
+    expect(() => decisionJudge({ client: model([], requests), questions })).toThrow('questions[0]');
+    expect(requests).toHaveLength(0);
+  });
   it('rejects unknown top-level options', () => {
     expect(() =>
       decisionJudge({ client: model([answer]), questions: one, typo: 1 } as DecisionJudgeOptions),
@@ -425,6 +444,107 @@ it('records quality failures separately from invalid-reply errors', async () => 
   }
 });
 
+it('reports sparse decision probabilities as infrastructure and retains usage', async () => {
+  const probabilities: number[] = [];
+  probabilities[1] = 1;
+  const judge = decisionJudge({
+    client: model([{ kind: 'score', name: 'q1', probabilities, confidence: 1 }]),
+    questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'best'] }],
+  });
+  const result = await runEval(
+    defineEval({
+      name: 'sparse decision',
+      dataset: { cases: [{ id: 'a', input: 'x' }] },
+      task: (input) => input,
+      scorers: [judge],
+    }),
+  );
+  expect(result.cases[0]?.outcome).toBe('error');
+  expect(result.cases[0]?.trials[0]).toMatchObject({
+    scores: [],
+    errorClass: 'infrastructure',
+    usageBy: { scorers: { inputTokens: 3, outputTokens: 1 } },
+  });
+});
+
+it('rejects a decision probability snapshot shortened during a read', async () => {
+  const probabilities = [0, 0, 0];
+  Object.defineProperty(probabilities, '1', {
+    get() {
+      probabilities.length = 2;
+      return 1;
+    },
+  });
+  const judge = decisionJudge({
+    client: model([{ kind: 'score', name: 'q1', probabilities }]),
+    questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'middle', 'best'] }],
+  });
+  const result = await runEval(
+    defineEval({
+      name: 'shortened decision distribution',
+      dataset: { cases: [{ id: 'a', input: 'x' }] },
+      task: (input) => input,
+      scorers: [judge],
+    }),
+  );
+  expect(result.cases[0]?.outcome).toBe('error');
+  expect(result.cases[0]?.trials[0]).toMatchObject({
+    scores: [],
+    errorClass: 'infrastructure',
+    usageBy: { scorers: { inputTokens: 3, outputTokens: 1 } },
+  });
+});
+
+it.each(['missing', 'invalid', 'unreadable'] as const)(
+  'reports the %s score probability before reading a later slot',
+  async (problem) => {
+    const probabilities = new Array<number>(2);
+    if (problem === 'invalid') probabilities[0] = -1;
+    if (problem === 'unreadable')
+      Object.defineProperty(probabilities, '0', {
+        get() {
+          throw new Error('unreadable first slot');
+        },
+      });
+    let laterReads = 0;
+    Object.defineProperty(probabilities, '1', {
+      get() {
+        laterReads++;
+        throw new Error('unreadable later slot');
+      },
+    });
+    await expect(
+      score(model([{ kind: 'score', name: 'q1', probabilities }]), {
+        questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'best'] }],
+      }),
+    ).rejects.toMatchObject({
+      name: 'InfrastructureError',
+      message: expect.stringContaining('probabilities[0]'),
+    });
+    expect(laterReads).toBe(0);
+  },
+);
+
+it('uses one decision probability snapshot for grade, confidence and evidence', async () => {
+  const probabilities = [0, 0];
+  let reads = 0;
+  Object.defineProperty(probabilities, '1', {
+    get() {
+      reads++;
+      return reads === 1 ? 1 : 0.25;
+    },
+  });
+  const { result } = await score(model([{ kind: 'score', name: 'q1', probabilities }]), {
+    questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'best'] }],
+  });
+  expect(result).toMatchObject({
+    value: 1,
+    pass: true,
+    data: { confidence: 1, questions: [{ probabilities: [0, 1] }] },
+  });
+  expect(reads).toBe(1);
+});
+
 it('infers a state picker that forwards conversations and recorded spans', async () => {
   const requests: DecisionRequest[] = [];
   const judge = decisionJudge({
@@ -519,9 +639,9 @@ it('rejects non-JSON picker values without calling the client', async () => {
 
 it('classifies malformed client usage as infrastructure, not misuse or failure', async () => {
   const usages: unknown[] = [
-    null,
     false,
     [],
+    {},
     { typo: 1 },
     { inputTokens: -1 },
     { outputTokens: '1' },

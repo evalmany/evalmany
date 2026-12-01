@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from python.judge.tests.support import score_judge
 from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    InfrastructureError,
     ScoreValue,
     TokenUsage,
     TrialContext,
@@ -29,6 +33,96 @@ from trialkit.judge import (
     rubric_v1,
     rubric_v2,
 )
+
+ROOT = Path(__file__).resolve().parents[3]
+CUSTOM_USAGE = json.loads(
+    (ROOT / "spec/fixtures/custom-model-usage.json").read_text(encoding="utf-8")
+)
+
+
+class _UnreadableUsage(TokenUsage):
+    def __getattribute__(self, name: str) -> Any:
+        if name == "output_tokens":
+            raise RuntimeError("usage is not readable")
+        return super().__getattribute__(name)
+
+
+def _token_usage(fields: dict[str, Any]) -> TokenUsage:
+    return TokenUsage(
+        input_tokens=fields.get("inputTokens"),
+        output_tokens=fields.get("outputTokens"),
+        cached_input_tokens=fields.get("cachedInputTokens"),
+        reasoning_tokens=fields.get("reasoningTokens"),
+        cost=fields.get("cost"),
+    )
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        *CUSTOM_USAGE,
+        {"id": "unreadable-count", "raw": _UnreadableUsage(input_tokens=7), "outcome": "error"},
+    ],
+    ids=lambda row: row["id"],
+)
+def test_checks_custom_reply_usage(row: dict[str, Any]) -> None:
+    usage = _token_usage(row["counts"]) if "counts" in row else row.get("raw")
+    model = from_function(
+        "fake:judge",
+        lambda _: ModelReply(text='{"pass":true,"reason":"yes"}', model="fake", usage=usage),
+    )
+    judge = rubric_judge(model=model, rubric="Be correct")
+    definition = EvalDefinition(
+        name="custom usage",
+        dataset=Dataset(cases=[EvalCase("c", "q")]),
+        task=lambda _: "a",
+        scorers=[judge],
+    )
+    result = asyncio.run(run_eval(definition))
+    case = result.cases[0]
+    trial = case.trials[0]
+    recorded = _token_usage(row["recorded"]) if "recorded" in row else None
+    assert case.outcome == row["outcome"]
+    assert (trial.usage_by.scorers if trial.usage_by is not None else None) == recorded
+    assert result.summary.usage == (recorded or TokenUsage(input_tokens=0, output_tokens=0))
+    if case.outcome == "error":
+        assert trial.error_class == "infrastructure"
+        assert trial.error is not None
+        assert trial.error.name == "InfrastructureError"
+        assert trial.scores == ()
+
+
+class _UsageInspectionError(BaseException):
+    pass
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [_UsageInspectionError, asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit],
+)
+def test_unreadable_usage_follows_model_exception_rules(kind: type[BaseException]) -> None:
+    failure = kind("usage is not readable")
+
+    class UnreadableUsage(TokenUsage):
+        def __getattribute__(self, name: str) -> Any:
+            if name == "output_tokens":
+                raise failure
+            return super().__getattribute__(name)
+
+    model = from_function(
+        "fake:judge",
+        lambda _: ModelReply(
+            text='{"pass":true,"reason":"yes"}', model="fake", usage=UnreadableUsage(input_tokens=7)
+        ),
+    )
+    judge = rubric_judge(model=model, rubric="Be correct")
+    expected = InfrastructureError if kind is _UsageInspectionError else kind
+    with pytest.raises(expected) as caught:
+        score_judge(judge)
+    if kind is _UsageInspectionError:
+        assert caught.value.__cause__ is failure
+    else:
+        assert caught.value is failure
 
 
 def test_bad_reply_usage_is_attributed_to_scorers() -> None:

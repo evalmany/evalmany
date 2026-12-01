@@ -1,15 +1,15 @@
-import {
-  type DecisionAnswer,
-  type DecisionClient,
-  type DecisionQuestion,
-  type DecisionReply,
-  infrastructureError,
-  type JsonValue,
-  type TokenUsage,
+import type {
+  DecisionAnswer,
+  DecisionClient,
+  DecisionQuestion,
+  DecisionReply,
+  JsonValue,
+  TokenUsage,
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { DecisionResponseError } from './decision-error.js';
-import { modelCallFailed } from './reply.js';
+import { recordReplyUsage } from './model-reply.js';
+import { modelCallFailed, replyUnreadable } from './reply.js';
 
 export function decisionClientOf(value: unknown, option: string): DecisionClient {
   const client = value as DecisionClient | undefined;
@@ -27,56 +27,65 @@ export function probability(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
-function unreadable(problem: string): never {
-  throw infrastructureError(`decision judge reply unreadable: ${problem}`);
+function unreadable(problem: string, cause?: unknown): never {
+  throw replyUnreadable('decision judge', problem, cause);
 }
 
-/** Check a client's usage before the trial can classify it as caller misuse. */
-function recordUsage(addUsage: (usage: TokenUsage) => void, raw: unknown): void {
-  if (raw === undefined) return;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) unreadable('invalid usage');
-  const usage = raw as Record<string, unknown>;
-  const fields = [
-    'inputTokens',
-    'outputTokens',
-    'cachedInputTokens',
-    'reasoningTokens',
-    'cost',
-  ] as const;
-  if (Object.keys(usage).length && !fields.some((field) => field in usage))
-    unreadable('invalid usage');
-  const snapshot: TokenUsage = {};
-  for (const field of fields) {
-    const value = usage[field];
-    if (value == null) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-      unreadable(`invalid usage ${field}`);
-    snapshot[field] = value;
-  }
-  if (!Number.isFinite((snapshot.inputTokens ?? 0) + (snapshot.outputTokens ?? 0)))
-    unreadable('invalid usage token counts');
-  addUsage(snapshot);
-}
-
-function distributionValues(
-  q: Exclude<DecisionQuestion, { kind: 'yesNo' }>,
+function readScoreDistribution(
+  q: Extract<DecisionQuestion, { kind: 'score' }>,
   probabilities: unknown,
-): unknown[] {
-  if (q.kind === 'score') {
-    if (!Array.isArray(probabilities) || probabilities.length !== q.levels.length)
-      unreadable(`answer ${q.name} has wrong levels`);
-    return probabilities;
+): number[] {
+  const levelCount = q.levels.length;
+  if (!Array.isArray(probabilities) || probabilities.length !== levelCount)
+    unreadable(`answer ${q.name} has wrong levels`);
+  const snapshot = new Array<number>(levelCount);
+  let total = 0;
+  for (let index = 0; index < levelCount; index++) {
+    let value: unknown;
+    try {
+      if (Object.hasOwn(probabilities, index)) value = probabilities[index];
+    } catch (cause) {
+      unreadable(`answer ${q.name} cannot read probabilities[${index}]`, cause);
+    }
+    if (!probability(value))
+      unreadable(
+        `answer ${q.name} has an invalid distribution: probabilities[${index}] must be a finite number in [0, 1], got ${describeValue(value)}`,
+      );
+    snapshot[index] = value;
+    total += value;
   }
-  if (!isPlainObject(probabilities)) unreadable(`answer ${q.name} has wrong options`);
+  checkDistributionTotal(q.name, total);
+  return snapshot;
+}
+
+function validateChoiceDistribution(
+  q: Extract<DecisionQuestion, { kind: 'choice' }>,
+  probabilities: unknown,
+): void {
   if (
+    !isPlainObject(probabilities) ||
     Object.keys(probabilities).length !== q.options.length ||
     q.options.some((label) => !Object.hasOwn(probabilities, label))
   )
     unreadable(`answer ${q.name} has wrong options`);
-  return q.options.map((label) => probabilities[label]);
+  let total = 0;
+  for (const label of q.options) {
+    const value = probabilities[label];
+    if (!probability(value)) unreadable(`answer ${q.name} has an invalid distribution`);
+    total += value;
+  }
+  checkDistributionTotal(q.name, total);
 }
 
-function validateAnswer(q: DecisionQuestion, answer: Record<string, unknown> | undefined): void {
+function checkDistributionTotal(name: string, total: number): void {
+  if (total < 1 - 0.000001 || total > 1 + 0.000001)
+    unreadable(`answer ${name} has an invalid distribution`);
+}
+
+function validateAnswer(
+  q: DecisionQuestion,
+  answer: Record<string, unknown> | undefined,
+): Record<string, unknown> {
   if (!answer) unreadable(`answer ${q.name} has a missing or wrong kind`);
   const { kind, probability: yes, confidence, probabilities } = answer;
   if (kind !== q.kind) unreadable(`answer ${q.name} has a missing or wrong kind`);
@@ -84,13 +93,17 @@ function validateAnswer(q: DecisionQuestion, answer: Record<string, unknown> | u
     unreadable(`answer ${q.name} has an invalid confidence`);
   if (q.kind === 'yesNo') {
     if (!probability(yes)) unreadable(`answer ${q.name} has an invalid probability`);
-    return;
+    return answer;
   }
-  const values = distributionValues(q, probabilities);
-  if (!values.every(probability)) unreadable(`answer ${q.name} has an invalid distribution`);
-  const total = (values as number[]).reduce((sum, p) => sum + p, 0);
-  if (total < 1 - 0.000001 || total > 1 + 0.000001)
-    unreadable(`answer ${q.name} has an invalid distribution`);
+  if (q.kind === 'score')
+    return {
+      kind,
+      name: q.name,
+      confidence,
+      probabilities: readScoreDistribution(q, probabilities),
+    };
+  validateChoiceDistribution(q, probabilities);
+  return answer;
 }
 
 /** The single validation of the provider-neutral reply, before scoring. */
@@ -114,7 +127,11 @@ function validateReply(
     answers.set(name, raw);
   }
   if (answers.size !== questions.length) unreadable('every question must be answered exactly once');
-  for (const q of questions) validateAnswer(q, answers.get(q.name));
+  for (const q of questions) {
+    const answer = answers.get(q.name);
+    const validated = validateAnswer(q, answer);
+    if (validated !== answer) answers.set(q.name, validated);
+  }
   return answers as unknown as ReadonlyMap<string, DecisionAnswer>;
 }
 
@@ -133,14 +150,14 @@ export async function askDecisions(options: {
   signal?: AbortSignal | undefined;
   addUsage: (usage: TokenUsage) => void;
 }): Promise<{ answers: ReadonlyMap<string, DecisionAnswer>; model: string }> {
-  const { client, state, questions, signal, addUsage } = options;
+  const { client, state, questions, signal } = options;
   let reply: DecisionReply;
   try {
     reply = await client.decide({ state, questions: structuredClone(questions) }, signal);
   } catch (error) {
-    if (error instanceof DecisionResponseError) recordUsage(addUsage, error.usage);
+    if (error instanceof DecisionResponseError) recordReplyUsage(error, options, 'decision judge');
     throw modelCallFailed('judge', error);
   }
-  recordUsage(addUsage, reply?.usage);
+  recordReplyUsage(reply, options, 'decision judge');
   return { answers: validateReply(reply, questions), model: reply.model };
 }

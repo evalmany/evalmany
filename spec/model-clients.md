@@ -19,7 +19,7 @@ Free text can contain a lone surrogate. Python escapes it after JSON serializati
 
 Python reports a request deadline as `InfrastructureError("<id>: no reply in <milliseconds> ms")`. Its cause is the last connection error when one occurred, otherwise the timeout. A final non-HTTP `OSError` becomes `InfrastructureError("<id>: <reason>")` with that error as cause. These errors remain infrastructure errors when a judge wraps them.
 
-A protocol error while reading a Python success response, such as a truncated HTTP 200 chunk, is a terminal infrastructure error with the protocol error as its cause. It is not retried: only the specified `OSError` rule enables connection retries.
+The default Python transport and `urllib_transport` reject a truncated HTTP success body, even when the bytes received form complete JSON. This includes a truncated chunk or an EOF before all bytes declared by `Content-Length` arrive. The protocol exception is the cause of a terminal infrastructure error. It is not retried: only the specified `OSError` rule enables connection retries.
 
 ## App-owned HTTP transports
 
@@ -65,14 +65,22 @@ Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infini
 | output       | `completion_tokens`                          | `output_tokens`                          | `output_tokens`                                                            |
 | reasoning    | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | not reported                                                               |
 
-Keep token counts only when they are finite, non-negative whole numbers. Keep `cost` only when it is a finite, non-negative number; fractions are valid. Drop any other value as absent, not as an error. A missing usage field is absent, not zero. For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent. Chat also preserves a reported `cost`.
+Built-in text adapters keep token counts only when they are finite, non-negative whole numbers. They keep `cost` only when it is a finite, non-negative number; fractions are valid. They drop any other wire value as absent, not as an error. A missing usage field is absent, not zero. For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent. Chat also preserves a reported `cost`.
 
 Valid reported usage survives a rejected text envelope, including refusals and unfinished replies. The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error. Missing usage remains unknown. `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
 
 Python `ModelReply.usage` uses `TokenUsage` with `None` for an absent count, matching an omitted TypeScript field. A measured zero stays zero. Trial and run totals still add missing input and output counts as zero. The `missing-input-count` and `measured-zero-input-count` fixture rows distinguish these cases.
+
+A scoring judge checks usage from a custom text or decision client before recording it. An omitted or null value (`None` in Python) means no usage was reported. Otherwise supply `TokenUsage` with at least one count or cost, including an explicit zero. Each supplied count and cost must be a finite, non-negative number. Input plus output must also be finite. An invalid shape, invalid value or unreadable field is an infrastructure error: the judge records no usage for that reply and returns no score. Errors from evidence pickers and from accumulating valid usage still follow [the error rules](errors.md).
+
+Python requires a `TokenUsage` instance. TypeScript requires a plain record, not a `Map` or other container. TypeScript accepts `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens` under the same rules as `ctx.addUsage`. Provider count fields such as `prompt_tokens` and `completion_tokens` are invalid, even when `cost` is present. An empty record or a record with only metadata such as `totalTokens` or `raw` is invalid.
+
+In Python, reading usage follows the model call's exception rules. Cancellation, `GeneratorExit`, `KeyboardInterrupt` and `SystemExit` propagate unchanged; any other exception while reading usage is infrastructure.
 
 ## Fixtures
 
 `fixtures/model-replies.json` has `chat`, `responses` and `anthropic` arrays. Each row has `id`, HTTP `status`, `headers`, `source` (`docs` or `recorded`), and exactly one of provider `body` or `bodyText`. `bodyText` is the raw wire text; a replay sends it without parsing and reserializing it. A loader rejects a row that has both or neither. `sourceUrl` identifies a documentation source; `adapted` describes edits to a documentation example, including deliberately malformed bodies. A row has either `reply` with the expected port fields (`text`, optional `json`, `model`, optional `usage`) or `error`, a substring of the provider reason. `retried`, when present, says whether Python retries the HTTP response. The replay requests a JSON Schema; valid JSON text therefore appears in `json`.
 
 Both implementations replay every row through their actual transport: TypeScript through each tested SDK floor and current major with a fake fetch, and Python through a local HTTP server. No test makes a paid call. A person can run the manual recorder to replace examples with recorded replies; never run it in CI.
+
+`fixtures/custom-model-usage.json` pins scoring-judge usage validation with otherwise valid verdicts. Tests pass `raw` values through as-is and map `counts` fields to the port's `TokenUsage`. `recorded`, when present, is the expected scorer usage.

@@ -100,7 +100,7 @@ export function decisionStepScorer<I, O, E>(
       const answer = answers.get('grade');
       // askDecisions has already checked the name, kind and permitted-level distribution.
       if (answer?.kind !== 'score') throw replyUnreadable('judge', 'grade answer is missing');
-      const probabilities = [...answer.probabilities];
+      const probabilities = answer.probabilities;
       const weighted = Math.min(
         1,
         probabilities.reduce((sum, p, index) => sum + ((grades[index] as number) - 1) * p, 0) / 9,

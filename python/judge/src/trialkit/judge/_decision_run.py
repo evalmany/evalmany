@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from collections.abc import Sequence
 from copy import deepcopy
-from typing import Any, TypeGuard, cast
+from typing import Any, cast
 
 from trialkit.core import (
     DecisionAnswer,
@@ -15,12 +14,12 @@ from trialkit.core import (
     DecisionReply,
     DecisionRequest,
     InfrastructureError,
-    TokenUsage,
     TrialContext,
 )
 from trialkit.core.util import describe_value, error_message
 
 from ._decision_error import DecisionResponseError
+from ._reply import finite_number, record_reply_usage
 
 
 def decision_client_of(value: object, option: str) -> DecisionClient:
@@ -34,46 +33,12 @@ def decision_client_of(value: object, option: str) -> DecisionClient:
     return client
 
 
-def _finite(value: object) -> TypeGuard[int | float]:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return False
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
-
-
 def _probability(value: object) -> bool:
-    return _finite(value) and 0 <= cast(float, value) <= 1
+    return finite_number(value) and 0 <= cast(float, value) <= 1
 
 
 def _unreadable(message: str) -> InfrastructureError:
     return InfrastructureError(f"decision judge reply unreadable: {message}")
-
-
-def _record_usage(ctx: TrialContext, usage: object) -> None:
-    if usage is None:
-        return
-    if not isinstance(usage, TokenUsage):
-        raise _unreadable("invalid usage")
-    values = (
-        usage.input_tokens,
-        usage.output_tokens,
-        usage.cached_input_tokens,
-        usage.reasoning_tokens,
-        usage.cost,
-    )
-    if any(value is not None and (not _finite(value) or value < 0) for value in values):
-        raise _unreadable("invalid usage")
-    if not _finite((usage.input_tokens or 0) + (usage.output_tokens or 0)):
-        raise _unreadable("invalid usage token counts")
-    ctx.add_usage(
-        usage.input_tokens,
-        usage.output_tokens,
-        cached_input_tokens=usage.cached_input_tokens,
-        reasoning_tokens=usage.reasoning_tokens,
-        cost=usage.cost,
-    )
 
 
 def _validate_answer(q: DecisionQuestion, answer: dict[str, Any] | None) -> None:
@@ -145,12 +110,12 @@ async def ask_decisions(
     """Send one bounded request, account its usage and validate every answer."""
     try:
         reply = await client.decide(DecisionRequest(state, deepcopy(questions)))
+        usage = reply.usage if isinstance(reply, DecisionReply) else None
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
         if isinstance(error, DecisionResponseError):
-            _record_usage(ctx, error.usage)
+            record_reply_usage(ctx, error.usage, "decision judge")
         raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
-    if isinstance(reply, DecisionReply):
-        _record_usage(ctx, reply.usage)
+    record_reply_usage(ctx, usage, "decision judge")
     return _validate(reply, questions), reply.model

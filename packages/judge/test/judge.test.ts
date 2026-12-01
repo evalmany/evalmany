@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
+  fromFunction,
   infrastructureError,
   isInfrastructureError,
   type ModelClient,
   runEval,
   type Scorer,
+  type TokenUsage,
 } from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
 import { classifierJudge, rubricJudge, rubricV1 } from '../src/index.js';
@@ -249,6 +252,104 @@ describe('a picker that returns undefined, or throws', () => {
 });
 
 describe('usage', () => {
+  type UsageCase = {
+    id: string;
+    raw?: unknown;
+    counts?: unknown;
+    outcome: 'pass' | 'error';
+    recorded?: TokenUsage;
+  };
+  const fixtures = JSON.parse(
+    readFileSync(
+      new URL('../../../spec/fixtures/custom-model-usage.json', import.meta.url),
+      'utf8',
+    ),
+  ) as UsageCase[];
+  const rows: UsageCase[] = [
+    ...fixtures,
+    { id: 'map-shape', raw: new Map([['inputTokens', 7]]), outcome: 'error' },
+    {
+      id: 'sdk-metadata-without-counts',
+      counts: { inputTokenDetails: { noCacheTokens: 3 } },
+      outcome: 'error',
+    },
+    {
+      id: 'sdk-token-details',
+      counts: {
+        inputTokens: 7,
+        outputTokens: 2,
+        inputTokenDetails: { cacheReadTokens: 3 },
+        outputTokenDetails: { reasoningTokens: 1 },
+      },
+      outcome: 'pass',
+      recorded: { inputTokens: 7, outputTokens: 2, cachedInputTokens: 3, reasoningTokens: 1 },
+    },
+    {
+      id: 'unreadable-detail',
+      counts: {
+        inputTokens: 7,
+        outputTokenDetails: {
+          get reasoningTokens() {
+            throw new Error('usage detail is not readable');
+          },
+        },
+      },
+      outcome: 'error',
+    },
+    {
+      id: 'unreadable-count',
+      counts: {
+        inputTokens: 7,
+        get outputTokens() {
+          throw new Error('usage is not readable');
+        },
+      },
+      outcome: 'error',
+    },
+  ];
+  it.each(rows)('checks custom reply usage: $id', async (row) => {
+    const usage = 'raw' in row ? row.raw : row.counts;
+    const model = fakeModel([
+      { text: verdictText(true), ...(usage === undefined ? {} : { usage: usage as TokenUsage }) },
+    ]);
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const result = await runEval(evalOf([judge], [row.id]));
+    const trial = result.cases[0]?.trials[0];
+    expect(result.cases[0]?.outcome).toBe(row.outcome);
+    expect(trial?.usageBy?.scorers).toEqual(row.recorded);
+    expect(result.summary.usage).toEqual(row.recorded ?? { inputTokens: 0, outputTokens: 0 });
+    if (row.outcome === 'error')
+      expect(trial).toMatchObject({
+        errorClass: 'infrastructure',
+        error: { name: 'InfrastructureError' },
+        scores: [],
+      });
+  });
+
+  it('classifies an unreadable reply usage property as infrastructure', async () => {
+    const cause = new Error('usage property is not readable');
+    const model = fromFunction('fake:judge', () => ({
+      text: verdictText(true),
+      model: 'fake',
+      get usage(): TokenUsage {
+        throw cause;
+      },
+    }));
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const result = await runEval(evalOf([judge], ['unreadable-usage-property']));
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      trials: [
+        {
+          errorClass: 'infrastructure',
+          error: { name: 'InfrastructureError', cause: { message: cause.message } },
+          scores: [],
+        },
+      ],
+    });
+    expect(result.cases[0]?.trials[0]?.usageBy).toBeUndefined();
+  });
+
   it('goes to the trial context, also for a reply that cannot be read', async () => {
     const model = fakeModel([
       { text: verdictText(true), usage: { inputTokens: 120, outputTokens: 30 } },

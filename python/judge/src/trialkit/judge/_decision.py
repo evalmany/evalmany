@@ -21,13 +21,8 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import utf16_order
 from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
-from ._decision_run import (
-    _finite,
-    _probability,
-    ask_decisions,
-    confidence_of,
-    decision_client_of,
-)
+from ._decision_run import _probability, ask_decisions, confidence_of, decision_client_of
+from ._reply import finite_number
 from ._text import check_well_formed
 
 
@@ -100,7 +95,7 @@ def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
         text = question.get("text")
         _nonblank(text, f"{where}.text")
         weight = question.get("weight", 1)
-        if not _finite(weight) or weight <= 0:
+        if not finite_number(weight) or weight <= 0:
             raise TypeError(
                 f"decision_judge: {where}.weight must be positive and finite, got "
                 f"{describe_value(weight)}"

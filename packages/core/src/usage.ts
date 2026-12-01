@@ -166,7 +166,7 @@ function requireUsageObject(value: unknown): asserts value is UsageInput {
 }
 
 /** Reads user fields once before presence, validation, rounding and atomic staging. */
-function normalizeUsage(value: UsageInput | undefined, optional = true): UsageUpdate | undefined {
+export function normalizeUsage(value: unknown, optional = true): UsageUpdate | undefined {
   try {
     return readUsage(value, optional);
   } catch (error) {
@@ -180,7 +180,7 @@ function normalizeUsage(value: UsageInput | undefined, optional = true): UsageUp
   }
 }
 
-function readUsage(value: UsageInput | undefined, optional: boolean): UsageUpdate | undefined {
+function readUsage(value: unknown, optional: boolean): UsageUpdate | undefined {
   if (value === undefined && optional) return;
   requireUsageObject(value);
   const {

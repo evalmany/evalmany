@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TypeGuard
 
-from trialkit.core import InfrastructureError, ModelReply
-from trialkit.core.util import describe_value, trim_text
+from trialkit.core import InfrastructureError, ModelReply, TokenUsage, TrialContext
+from trialkit.core.util import describe_value, error_message, trim_text
 
 # One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
 _FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
@@ -36,6 +38,62 @@ def reply_unreadable(subject: str, detail: str) -> InfrastructureError:
     Raise it with `from` to keep the cause. `subject` names the caller in the message: `judge`.
     """
     return InfrastructureError(f"{subject} reply unreadable: {detail}")
+
+
+def finite_number(value: object) -> TypeGuard[int | float]:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def record_reply_usage(ctx: TrialContext, usage: object, subject: str) -> None:
+    """Validate port data before recording it; core still owns cumulative usage errors."""
+    if usage is None:
+        return
+    try:
+        if not isinstance(usage, TokenUsage):
+            raise TypeError(f"expected TokenUsage or None, got {describe_value(usage)}")
+        input_tokens = usage.input_tokens
+        output_tokens = usage.output_tokens
+        cached_input_tokens = usage.cached_input_tokens
+        reasoning_tokens = usage.reasoning_tokens
+        cost = usage.cost
+        has_usage = False
+        for field, value in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+            ("cached_input_tokens", cached_input_tokens),
+            ("reasoning_tokens", reasoning_tokens),
+            ("cost", cost),
+        ):
+            if value is None:
+                continue
+            has_usage = True
+            if not finite_number(value) or value < 0:
+                raise ValueError(
+                    f"{field} must be a finite, non-negative number, got {describe_value(value)}"
+                )
+        if not has_usage:
+            raise ValueError("report at least one token count or cost, or omit usage")
+        if not finite_number((input_tokens or 0) + (output_tokens or 0)):
+            raise ValueError(
+                "input_tokens plus output_tokens must be finite, got "
+                f"{describe_value(input_tokens)} and {describe_value(output_tokens)}"
+            )
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        raise reply_unreadable(subject, f"invalid usage: {error_message(error)}") from error
+    ctx.add_usage(
+        input_tokens,
+        output_tokens,
+        cached_input_tokens=cached_input_tokens,
+        reasoning_tokens=reasoning_tokens,
+        cost=cost,
+    )
 
 
 def read_object(reply: ModelReply, subject: str) -> dict[str, Any]:

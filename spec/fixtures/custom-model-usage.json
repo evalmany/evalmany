@@ -1,0 +1,56 @@
+[
+  { "id": "absent", "outcome": "pass" },
+  { "id": "null-usage", "raw": null, "outcome": "pass" },
+  { "id": "empty", "counts": {}, "outcome": "error" },
+  {
+    "id": "null-count-and-cost",
+    "counts": { "inputTokens": null, "cost": null },
+    "outcome": "error"
+  },
+  { "id": "total-tokens-only", "raw": { "totalTokens": 7 }, "outcome": "error" },
+  { "id": "raw-only", "raw": { "raw": {} }, "outcome": "error" },
+  {
+    "id": "malformed-metadata-only",
+    "raw": { "totalTokens": "7", "raw": false },
+    "outcome": "error"
+  },
+  {
+    "id": "zero-count",
+    "counts": { "inputTokens": 0 },
+    "outcome": "pass",
+    "recorded": { "inputTokens": 0, "outputTokens": 0 }
+  },
+  {
+    "id": "metered",
+    "counts": { "inputTokens": null, "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 },
+    "outcome": "pass",
+    "recorded": { "inputTokens": 0, "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 }
+  },
+  {
+    "id": "cost-only",
+    "counts": { "cost": 0.25 },
+    "outcome": "pass",
+    "recorded": { "inputTokens": 0, "outputTokens": 0, "cost": 0.25 }
+  },
+  { "id": "false-shape", "raw": false, "outcome": "error" },
+  { "id": "string-shape", "raw": "bad", "outcome": "error" },
+  { "id": "array-shape", "raw": [], "outcome": "error" },
+  { "id": "wire-shape", "raw": { "prompt_tokens": 7 }, "outcome": "error" },
+  {
+    "id": "wire-counts-with-cost",
+    "raw": { "prompt_tokens": 7, "completion_tokens": 2, "cost": 0.25 },
+    "outcome": "error"
+  },
+  {
+    "id": "negative-count",
+    "counts": { "inputTokens": 7, "outputTokens": -1 },
+    "outcome": "error"
+  },
+  { "id": "string-count", "counts": { "inputTokens": 7, "outputTokens": "2" }, "outcome": "error" },
+  { "id": "boolean-cost", "counts": { "inputTokens": 7, "cost": false }, "outcome": "error" },
+  {
+    "id": "overflowing-total",
+    "counts": { "inputTokens": 1e308, "outputTokens": 1e308 },
+    "outcome": "error"
+  }
+]

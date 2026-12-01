@@ -16,6 +16,8 @@ Validate static question text, score-level strings and choice-option keys as wel
 
 The shared decision runner sends a deep copy of the questions to the client and validates the reply against the caller's original questions. Client mutations cannot change the required level count or allowed options, or alter later requests and question identity hashes.
 
+In TypeScript, the runner checks score probabilities in index order, using the question's level count. It reads each required entry once and rejects the first missing, invalid or unreadable entry before recording a verdict or probability evidence. Valid usage is still recorded first. The runner uses only the snapshot for the verdict, confidence and recorded probabilities. It does not defend against other side effects of client getters.
+
 The yes/no value is its probability. The score value is the expected zero-based level index divided by one less than the number of levels. For choice, sum the mass of null-credit options. If it is at least 0.5, the question is not applicable. Otherwise its value is the credit-weighted probability divided by the applicable probability mass. The value of a non-applicable question is null. The overall value is the weighted mean of applicable question values, or 1 if none apply. The verdict passes when the value is at least `threshold`.
 Values are capped at 1 to account for the permitted distribution tolerance and floating-point rounding.
 
