@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping, Sequence
+from typing import cast
 from urllib.parse import parse_qsl, urlsplit
 
 from trialkit.core import InfrastructureError
@@ -20,7 +21,7 @@ from ._cassette import (
     url_problem,
 )
 from ._errors import misuse_error
-from ._json import loads, utf8
+from ._json import copy_plain_json, loads, normalize_numbers, utf8
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
 STREAM_TYPES = {
@@ -68,7 +69,7 @@ def json_response(
         return None
     if isinstance(body, dict) and body.get("error") is not None:
         return None
-    return {"status": status, "body": body}
+    return {"status": status, "body": normalize_numbers(body)}
 
 
 class State:
@@ -94,7 +95,10 @@ class State:
                 f"{self.who}: hint must be non-empty text, got {describe_value(hint)}"
             )
         self.cassette = cassette
-        self.entries = index_cassette(cassette, self.who)
+        self.snapshot = cast(Cassette, copy_plain_json(cassette, self.who))
+        self.positions = index_cassette(self.snapshot, self.who, json_checked=True)
+        self.seed_count = len(self.snapshot)
+        self.published_seeds: set[int] = set()
         self.recording = recording
         self.mode = mode
         self.hint = hint
@@ -141,7 +145,8 @@ class State:
             return None
         with self.lock:
             count = self.served.get(key, 0)
-            entry = self.entries.get(key)
+            position = self.positions.get(key)
+            entry = self.snapshot[position] if position is not None else None
             if entry is not None and count < len(entry["responses"]):
                 self.served[key] = count + 1
                 return entry["responses"][count]
@@ -165,7 +170,7 @@ class State:
             )
         else:
             message = f"No recording matches {target}. "
-            if not self.entries:
+            if not self.positions:
                 message += "The cassette has no recordings. Record the cassette first."
             else:
                 message += (
@@ -178,10 +183,16 @@ class State:
 
     def add(self, request: CassetteRequest, key: str, response: CassetteResponse) -> None:
         with self.lock:
-            entry = self.entries.get(key)
-            if entry is None:
-                entry = {"request": request, "responses": [response]}
-                self.entries[key] = entry
+            position = self.positions.get(key)
+            if position is None:
+                position = len(self.snapshot)
+                entry: CassetteEntry = {"request": request, "responses": [response]}
                 self.cassette.append(entry)
-            else:
-                entry["responses"].append(response)
+                self.snapshot.append(entry)
+                self.positions[key] = position
+                return
+            entry = self.snapshot[position]
+            entry["responses"].append(response)
+            if position < self.seed_count and position not in self.published_seeds:
+                self.cassette[position] = entry
+                self.published_seeds.add(position)

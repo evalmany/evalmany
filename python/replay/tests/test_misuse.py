@@ -14,11 +14,20 @@ from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import cassette_saver, read_cassette, recording_http, replay_http
 
 
-@pytest.mark.parametrize("kind", ["credential", "body"])
-def test_request_refusals_are_misuse(kind: str) -> None:
+@pytest.mark.parametrize("kind", ["credential", "body", "cassette"])
+def test_replay_refusals_are_misuse(kind: str) -> None:
     replay = replay_http([])
 
     def task(_: str) -> str:
+        if kind == "cassette":
+            replay_http(
+                [
+                    {
+                        "request": {"method": "GET", "url": "https://model.test/"},
+                        "responses": [{"status": 200, "body": float("inf")}],
+                    }
+                ]
+            )
         replay(
             HttpRequest(
                 "POST",

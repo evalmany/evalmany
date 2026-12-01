@@ -52,12 +52,12 @@ describe('a cassette that is not a cassette', () => {
     ],
     [
       'has an entry without a request',
-      [entryWith({ request: undefined })],
+      [{ responses: [{ status: 200, body: 'a1' }] }],
       'cassette[0].request must be an object, got undefined',
     ],
     [
       'has a request without a method',
-      [requestWith({ method: undefined })],
+      [entryWith({ request: { url: CHAT } })],
       'cassette[0].request.method must be an HTTP method such as "POST", got undefined',
     ],
     [
@@ -77,7 +77,7 @@ describe('a cassette that is not a cassette', () => {
     ],
     [
       'has a request whose text is not a string',
-      [requestWith({ body: undefined, text: 5 })],
+      [entryWith({ request: { method: 'POST', url: CHAT, text: 5 } })],
       'cassette[0].request.text must be a string, got 5',
     ],
     [
@@ -98,11 +98,11 @@ describe('a cassette that is not a cassette', () => {
     [
       'has a request that is not JSON',
       [requestWith({ body: { n: 1n } })],
-      'cassette[0].request is not JSON',
+      'cassette[0].request.body.n must contain plain JSON data',
     ],
     [
       'has an entry without responses',
-      [entryWith({ responses: undefined })],
+      [{ request: { method: 'GET', url: CHAT } }],
       'cassette[0].responses must be an array with at least one response, got undefined',
     ],
     [
@@ -117,7 +117,7 @@ describe('a cassette that is not a cassette', () => {
     ],
     [
       'has a response without a body',
-      [responseWith({ body: undefined })],
+      [entryWith({ responses: [{ status: 200 }] })],
       'cassette[0].responses[0].body is missing: a response has a JSON body',
     ],
     ['has a response with a status of 199', [responseWith({ status: 199 })], `${STATUS} 199`],
@@ -157,7 +157,7 @@ describe('a cassette that is not a cassette', () => {
   it.each([
     [
       'has no headers',
-      [streamedResponseWith({ headers: undefined })],
+      [entryWith({ responses: [{ status: 200, chunks: [] }] })],
       'cassette[0].responses[0].headers must be an object of header values, got undefined',
     ],
     [

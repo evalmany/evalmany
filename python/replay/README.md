@@ -201,7 +201,7 @@ asyncio.run(example())
 
 Response bodies must contain JSON values. Unsupported values fail serialization before a file is replaced, so the previous cassette remains intact. The 500-level request-key limit does not apply to response JSON or cassette envelopes. Accepted responses remain replayable and writable at the same depth.
 
-TypeScript also validates serialization before a recorder can call upstream or save. Its file writer applies reader validation to the exact output and compares it against an independent pre-hook snapshot, so hooks cannot hide missing or changed response data by mutating the cassette. Documented number normalization still applies.
+Recorder and replay factories accept only plain JSON data: exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles raise misuse `TypeError`s before upstream or save. Each wrapper uses a deep copy. File reads and captured live responses normalize numeric overflow outside a request key to `None`.
 
 Each native replay transport supports synchronous and asynchronous clients. Use `trialkit.replay.httpx2` with `httpx2` clients, and `trialkit.replay.httpx` with `httpx` clients. A recorder's upstream transport must support the client's interface. Closing the client closes that upstream transport. Each wrapper owns its counters. Share one recorder when clients share a cassette. Do not mutate an active cassette.
 
@@ -212,6 +212,8 @@ Each native replay transport supports synchronous and asynchronous clients. Use 
 | `mode`          | `"record"` | Always call upstream. `"auto"` first consumes saved responses once each, then records each further call. A newly recorded response counts as used.                                                                                                                                                                                                                                                |
 | `save`          | `None`     | Called with the changed cassette after each appended response. JSON waits before returning; streams wait at their final read. Async clients await an async callback; sync calls require a sync callback. A failure raises `InfrastructureError` with its cause. A native recorder then fails closed: every later transport attempt raises the same error without upstream access or another save. |
 | `hint`          | `None`     | Non-empty text appended to the 404 message of a miss or used-up responses.                                                                                                                                                                                                                                                                                                                        |
+
+The first append to a seeded request replaces that entry and its response list. The outer cassette stays the same. Read updated entries from that cassette, not from a previously held entry reference.
 
 Names must be lists or tuples of strings; options are checked at creation, and unknown keywords raise `TypeError`. A credential name contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`, after normalization. A request with such a query parameter is refused before upstream access unless `redact_query` names it. Credentials in unmatched headers are not stored. Bodies are not redacted.
 
@@ -249,11 +251,7 @@ TypeScript cancellation before a queue slot commits consumes no saved reply; a c
 
 Malformed request and cassette URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information. Non-ASCII host refusals retain their host-only diagnostic.
 
-Both languages serialize accepted deep responses without recursion at factory, replay, and file-write boundaries. The request-key depth limit does not apply to responses.
-
-TypeScript serves seeded replies from validated parsed data and uses the same request key for appending to the public cassette. Replay and auto hits do not invoke caller conversion hooks again.
-
-All Python factories validate every seeded response body at creation, even for unused requests. Unsupported values, cycles, and non-string object keys raise a misuse `TypeError` with the response field path before upstream or save. Repeated acyclic references remain valid.
+Cassette copies, replay, and file writing handle deep responses without recursion. The request-key depth limit does not apply to responses.
 
 IPv6 keys use WHATWG's compressed lowercase hexadecimal form, including IPv4-mapped addresses. Expanded and compressed inputs match and count as duplicate equivalent entries. Non-default ports remain distinct.
 

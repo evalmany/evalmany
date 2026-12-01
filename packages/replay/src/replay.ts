@@ -60,7 +60,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const hint = checkHint(hintOption, who);
-  const { snapshot: index } = indexCassette(cassette, who);
+  const { index } = indexCassette(cassette, who);
   const served = new Map<string, number>();
 
   const read = orderedRequests(names, redacted, who, ({ request, key }) => {

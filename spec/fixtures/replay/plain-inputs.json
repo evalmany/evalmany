@@ -1,0 +1,8 @@
+[
+  { "shape": "reversed-entries", "path": "cassette" },
+  { "shape": "reversed-responses", "path": "cassette[0].responses" },
+  { "shape": "object-subclass", "path": "cassette[0]" },
+  { "shape": "toJSON", "path": "cassette[0].request" },
+  { "shape": "getter", "path": "cassette[0].responses[0]" },
+  { "shape": "non-finite", "path": "cassette[0].responses[0].body" }
+]

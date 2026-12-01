@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
+from types import FrameType
 from typing import Any
 
 import pytest
@@ -14,12 +16,12 @@ import pytest
 from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import (
     Cassette,
-    CassetteEntry,
     cassette_saver,
     read_cassette,
     recording_http,
     replay_http,
 )
+from trialkit.replay._state import State
 
 
 @pytest.fixture(autouse=True)
@@ -114,14 +116,19 @@ def test_saver_can_snapshot_an_entry_while_its_publication_is_paused(tmp_path: P
     published = Event()
     release = Event()
 
-    class PausedCassette(list[CassetteEntry]):
-        def append(self, entry: CassetteEntry, /) -> None:
-            super().append(entry)
-            if len(self) == 2:
-                published.set()
-                release.wait()
+    rows: Cassette = []
+    paused = False
 
-    rows: Cassette = PausedCassette()
+    def pause_after_publication(frame: FrameType, event: str, _arg: object) -> Any:
+        nonlocal paused
+        if frame.f_code is not State.add.__code__:
+            return None
+        if event == "line" and len(rows) == 2 and not published.is_set():
+            paused = True
+            published.set()
+            release.wait()
+        return pause_after_publication
+
     path = tmp_path / "published.json"
     saver = cassette_saver(path)
     record = recording_http(
@@ -130,10 +137,22 @@ def test_saver_can_snapshot_an_entry_while_its_publication_is_paused(tmp_path: P
         save=saver,
     )
     record(HttpRequest("GET", "https://model.test/one", {}, b""))
+
+    def record_second() -> HttpResponse:
+        # Observe the real list write without supplying a custom cassette container.
+        previous = sys.gettrace()
+        sys.settrace(pause_after_publication)
+        try:
+            return record(HttpRequest("GET", "https://model.test/two", {}, b""))
+        finally:
+            sys.settrace(previous)
+            published.set()
+
     with ThreadPoolExecutor(max_workers=1) as workers:
-        pending = workers.submit(record, HttpRequest("GET", "https://model.test/two", {}, b""))
+        pending = workers.submit(record_second)
         published.wait()
         try:
+            assert paused
             saver(rows)
             assert len(read_cassette(path)) == 2
         finally:

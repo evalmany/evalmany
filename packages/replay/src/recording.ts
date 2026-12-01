@@ -3,12 +3,13 @@ import { optionNames } from '@trialkit/core/internal';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import {
   type Cassette,
-  type CassetteIndex,
+  type CassetteEntry,
   type CassetteRequest,
   type CassetteResponse,
   indexCassette,
   nextResponse,
 } from './cassette.js';
+import { normalizeNumbers } from './json.js';
 import { MAX_DRAIN_MS, MAX_STREAM_BYTES } from './limits.js';
 import {
   checkFunction,
@@ -23,6 +24,12 @@ import { responseFrom } from './response.js';
 type RecordingChunk =
   | { done: true; value?: Uint8Array | undefined }
   | { done: false; value: Uint8Array };
+
+interface RecordingCassette {
+  cassette: Cassette;
+  rows: Cassette;
+  positions: Map<string, { position: number; published: boolean }>;
+}
 
 export interface RecordingOptions {
   /**
@@ -83,10 +90,10 @@ const OPTIONS = optionNames<RecordingOptions>({
  * headers. It records nothing else, so the caller retries an error response as it does in a live
  * run, and an error never replays for ever.
  *
- * A request that the cassette already holds adds its response to the entry of that request, after
- * the responses that the entry has. Give an empty cassette (`[]`) to record from scratch. Do not
- * change the cassette while the wrapper is in use, and give one wrapper to every client that
- * records into the same cassette.
+ * An existing request gets its new response after its old ones. The first append to a seeded
+ * request replaces its entry and response list. Read updated entries from the same cassette.
+ * Give an empty cassette (`[]`) to record from scratch. Do not change the cassette while the
+ * wrapper is in use, and give one wrapper to every client that records into the same cassette.
  */
 export function recordingFetch(
   fetch: typeof globalThis.fetch,
@@ -122,7 +129,12 @@ export function recordingFetch(
             throw saveFailure;
           }
         };
-  const { entries, snapshot } = indexCassette(cassette, who);
+  const { rows, index: snapshot } = indexCassette(cassette, who);
+  const positions: RecordingCassette['positions'] = new Map();
+  for (const key of snapshot.entries.keys()) {
+    positions.set(key, { position: positions.size, published: false });
+  }
+  const state = { cassette, rows, positions };
   const served = mode === 'auto' ? new Map<string, number>() : undefined;
 
   const read = orderedRequests(names, redacted, who, ({ request, key, input, init }) => {
@@ -152,26 +164,34 @@ export function recordingFetch(
     const signal = upstreamInit.signal ?? undefined;
     signal?.throwIfAborted();
     const response = await fetch(upstreamInput, upstreamInit);
-    return recordResponse(response, request, key, entries, cassette, save, signal);
+    return recordResponse(response, request, key, state, save, signal);
   };
 }
 
 /** Adds a response to its entry, and saves the changed cassette. */
 async function addResponse(
-  cassette: Cassette,
-  entries: CassetteIndex['entries'],
+  state: RecordingCassette,
   key: string,
   request: CassetteRequest,
   response: CassetteResponse,
   save: RecordingOptions['save'],
 ): Promise<void> {
-  let entry = entries.get(key);
-  if (entry === undefined) {
-    entry = { request, responses: [] };
-    entries.set(key, entry);
-    cassette.push(entry);
+  const { cassette, rows, positions } = state;
+  const target = positions.get(key);
+  if (target === undefined) {
+    const position = rows.length;
+    const entry = { request, responses: [response] };
+    cassette[position] = entry;
+    rows.push(entry);
+    positions.set(key, { position, published: true });
+  } else {
+    const entry = rows[target.position] as CassetteEntry;
+    entry.responses.push(response);
+    if (!target.published) {
+      cassette[target.position] = entry;
+      target.published = true;
+    }
   }
-  entry.responses.push(response);
   await save?.(cassette);
 }
 
@@ -180,17 +200,16 @@ async function recordResponse(
   response: Response,
   request: CassetteRequest,
   key: string,
-  entries: CassetteIndex['entries'],
-  cassette: Cassette,
+  state: RecordingCassette,
   save: RecordingOptions['save'],
   signal: AbortSignal | undefined,
 ): Promise<Response> {
   if (response.ok && response.body !== null && isTextStream(response.headers.get('content-type'))) {
-    return recordStream(response, request, key, entries, cassette, save, signal);
+    return recordStream(response, request, key, state, save, signal);
   }
   const recorded = await recordable(response);
   if (recorded !== undefined) {
-    await addResponse(cassette, entries, key, request, recorded, save);
+    await addResponse(state, key, request, recorded, save);
   }
   return response;
 }
@@ -203,8 +222,7 @@ function recordStream(
   response: Response,
   request: CassetteRequest,
   key: string,
-  entries: CassetteIndex['entries'],
-  cassette: Cassette,
+  state: RecordingCassette,
   save: RecordingOptions['save'],
   signal: AbortSignal | undefined,
 ): Response {
@@ -215,7 +233,7 @@ function recordStream(
   const captured = streamRecord(response.clone(), capture.signal);
   const recording = captured
     .then(async (recorded) => {
-      await addResponse(cassette, entries, key, request, recorded, save);
+      await addResponse(state, key, request, recorded, save);
     })
     .finally(() => signal?.removeEventListener('abort', abort));
   return responseAfterRecording(response, captured, recording, (reason) => capture.abort(reason));
@@ -368,7 +386,7 @@ async function recordable(response: Response): Promise<CassetteResponse | undefi
   }
   // Some servers send an error with status 200. A recorded error would replay for ever.
   if (carriesError(body)) return undefined;
-  return { status: response.status, body };
+  return { status: response.status, body: normalizeNumbers(body) };
 }
 
 /** True for an SSE or newline-delimited JSON media type. */

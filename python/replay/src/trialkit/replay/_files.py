@@ -13,7 +13,7 @@ from trialkit.core.util import describe_value
 
 from ._cassette import index_cassette
 from ._errors import misuse_error
-from ._json import loads, pretty
+from ._json import loads, normalize_numbers, pretty
 from ._types import Cassette
 
 
@@ -46,8 +46,8 @@ def read_cassette(path: str | os.PathLike[str]) -> Cassette:
             "use a version-1 cassette or record it again"
         )
     entries = value.get("entries")
-    index_cassette(entries, f"read_cassette: {target}")
-    return cast(Cassette, entries)
+    index_cassette(entries, f"read_cassette: {target}", json_checked=True)
+    return cast(Cassette, normalize_numbers(entries))
 
 
 def write_cassette(path: str | os.PathLike[str], cassette: Cassette) -> None:

@@ -67,6 +67,15 @@ def test_bom_and_javascript_numbers_round_trip(tmp_path: Path) -> None:
     )
 
 
+def test_reads_overflowing_response_numbers_as_plain_nulls(tmp_path: Path) -> None:
+    path = tmp_path / "overflow.json"
+    expected = cassette({"huge": None})
+    write_cassette(path, expected)
+    path.write_bytes(path.read_bytes().replace(b'"huge": null', b'"huge": 1e400'))
+
+    assert read_cassette(path) == expected
+
+
 def test_unknown_cassette_fields_are_preserved_but_not_matched(tmp_path: Path) -> None:
     value: Any = cassette()
     value[0]["other"] = {"kept": True}

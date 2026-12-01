@@ -2,6 +2,135 @@ import { isPlainObject, misuseError } from '@trialkit/core/util';
 
 type Container = unknown[] | Record<string, unknown>;
 
+interface CopyFrame {
+  source: object;
+  target: Container;
+  keys: (string | symbol)[];
+  cursor: number;
+}
+
+interface CopyState {
+  who: string;
+  path: string[];
+  frames: CopyFrame[];
+  ancestors: Set<object>;
+}
+
+/** Validate and copy data without running getters or hooks. Copy repeated references separately. */
+export function copyPlainJson(value: unknown, who: string): unknown {
+  const state: CopyState = { who, path: ['cassette'], frames: [], ancestors: new Set() };
+  const { frames, ancestors, path } = state;
+  const result = copyValue(value, state);
+  for (let frame = frames.at(-1); frame !== undefined; frame = frames.at(-1)) {
+    if (frame.cursor === frame.keys.length) {
+      ancestors.delete(frame.source);
+      frames.pop();
+      path.pop();
+    } else {
+      copyMember(frame, state);
+      if (frames.at(-1) === frame) path.pop();
+    }
+  }
+  return result;
+}
+
+function refusePlainJson(state: CopyState, detail: string): never {
+  throw misuseError(
+    `${state.who}: ${state.path.join('')} must contain plain JSON data: ${detail}; use parsed JSON values`,
+  );
+}
+
+function copyValue(item: unknown, state: CopyState): unknown {
+  if (item === null || typeof item === 'boolean' || typeof item === 'string') return item;
+  if (typeof item === 'number' && Number.isFinite(item)) return item;
+  if (typeof item !== 'object')
+    return refusePlainJson(state, 'expected an array, object, or finite JSON scalar');
+  if (state.ancestors.has(item)) return refusePlainJson(state, 'cycles are not allowed');
+  const array = Array.isArray(item);
+  if (!plainPrototype(item, array))
+    return refusePlainJson(state, 'arrays and objects must not have custom prototypes');
+  const keys = Reflect.ownKeys(item);
+  if (array && !indexedKeys(item, keys)) {
+    return refusePlainJson(state, 'arrays must have consecutive indexed data elements only');
+  }
+  const target: Container = array ? [] : {};
+  state.ancestors.add(item);
+  state.frames.push({ source: item, target, keys, cursor: 0 });
+  return target;
+}
+
+function indexedKeys(array: unknown[], keys: (string | symbol)[]): boolean {
+  const length: unknown = Object.getOwnPropertyDescriptor(array, 'length')?.value;
+  return typeof length === 'number' && keys.length === length + 1 && keys.pop() === 'length';
+}
+
+function copyMember(frame: CopyFrame, state: CopyState): void {
+  const position = frame.cursor++;
+  const key = frame.keys[position];
+  const { target } = frame;
+  const array = Array.isArray(target);
+  if (typeof key !== 'string' || (array && key !== String(position))) {
+    refusePlainJson(state, 'arrays need consecutive elements and objects need string keys');
+  }
+  state.path.push(array ? `[${position}]` : `.${key}`);
+  const descriptor = Object.getOwnPropertyDescriptor(frame.source, key);
+  if (!(descriptor?.enumerable && Object.hasOwn(descriptor, 'value'))) {
+    refusePlainJson(state, 'members must be enumerable data properties, not getters or hooks');
+  }
+  const child = copyValue(descriptor.value, state);
+  if (array) target.push(child);
+  else if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value: child,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  } else target[key] = child;
+}
+
+function plainPrototype(value: object, array: boolean): boolean {
+  const prototype: object | null = Object.getPrototypeOf(value);
+  const builtin = array ? Array : Object;
+  if (prototype === builtin.prototype) return true;
+  if (prototype === null) return false;
+  // Plain containers may come from another realm; only its actual built-in prototype qualifies.
+  const prototypeConstructor: unknown = Object.getOwnPropertyDescriptor(
+    prototype,
+    'constructor',
+  )?.value;
+  return (
+    typeof prototypeConstructor === 'function' &&
+    Object.getOwnPropertyDescriptor(prototypeConstructor, 'prototype')?.value === prototype &&
+    Function.prototype.toString.call(prototypeConstructor) ===
+      Function.prototype.toString.call(builtin)
+  );
+}
+
+/** Parsed JSON may contain overflow doubles; normalize them without changing the live bytes. */
+export function normalizeNumbers(value: unknown): unknown {
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  if (!jsonContainer(value)) return value;
+  const pending = [value];
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    normalizeMembers(item, pending);
+  }
+  return value;
+}
+
+function normalizeMembers(item: Record<string, unknown>, pending: Record<string, unknown>[]): void {
+  for (const key in item) {
+    if (!Object.hasOwn(item, key)) continue;
+    const child = item[key];
+    if (typeof child === 'number' && !Number.isFinite(child)) item[key] = null;
+    else if (jsonContainer(child)) pending.push(child);
+  }
+}
+
+function jsonContainer(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 /** Capture enumerable JSON data before any serialization hook can change the source. */
 export function jsonSnapshot(value: unknown): unknown {
   const copies = new Map<object, Container>();

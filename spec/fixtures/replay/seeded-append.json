@@ -1,0 +1,9 @@
+{
+  "url": "https://model.test/replies",
+  "alpha": { "prompt": "alpha" },
+  "bravo": { "prompt": "bravo" },
+  "seed": { "status": 200, "body": "seed" },
+  "live": { "status": 200, "body": "answer-bravo" },
+  "extra": { "label": "bravo" },
+  "cases": [{ "alias": "responses" }, { "alias": "request.body" }]
+}

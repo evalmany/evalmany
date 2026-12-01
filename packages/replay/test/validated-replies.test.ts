@@ -1,75 +1,188 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
-import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+import { expect, it, vi } from 'vitest';
+import {
+  type Cassette,
+  type CassetteEntry,
+  type CassetteResponse,
+  recordingFetch,
+  replayFetch,
+} from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';
 
-it('serves only validated seeded data instead of invoking a hidden root-sensitive hook again', async () => {
-  const body = { answer: 'saved' };
-  const calls: string[] = [];
-  Object.defineProperty(body, 'toJSON', {
-    value: (key: string) => {
-      calls.push(key);
-      return { answer: key === 'body' ? 'saved' : 'changed' };
-    },
-  });
-  const rows: Cassette = [
-    { request: { method: 'GET', url: 'https://model.test/' }, responses: [{ status: 200, body }] },
-  ];
-  const root = mkdtempSync(join(tmpdir(), 'replay-validated-'));
+type Shape =
+  | 'reversed-entries'
+  | 'reversed-responses'
+  | 'object-subclass'
+  | 'toJSON'
+  | 'getter'
+  | 'non-finite';
+
+const refusals = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/replay/plain-inputs.json', import.meta.url), 'utf8'),
+) as { shape: Shape; path: string }[];
+
+class Reversed<T> extends Array<T> {
+  override [Symbol.iterator]() {
+    return this.toReversed().values();
+  }
+}
+
+class SeedEntry {
+  constructor(
+    readonly request: CassetteEntry['request'],
+    readonly responses: CassetteResponse[],
+  ) {}
+}
+
+function invalidCassette(shape: Shape, touched: () => void): Cassette {
+  const request = { method: 'GET', url: 'https://model.test/' };
+  const reply = { status: 200, body: 'seed' };
+  const row = { request, responses: [reply] };
+  switch (shape) {
+    case 'reversed-entries':
+      return new Reversed<CassetteEntry>(row);
+    case 'reversed-responses':
+      return [{ request, responses: new Reversed(reply, { status: 200, body: 'second' }) }];
+    case 'object-subclass':
+      return [new SeedEntry(request, [reply])];
+    case 'toJSON':
+      Object.defineProperty(request, 'toJSON', {
+        value: () => {
+          touched();
+          row.request = { method: request.method, url: request.url };
+          request.url = 'https://model.test/detached';
+          return row.request;
+        },
+      });
+      break;
+    case 'getter':
+      Object.defineProperty(reply, 'body', {
+        enumerable: true,
+        get: () => {
+          touched();
+          return 'seed';
+        },
+      });
+      break;
+    case 'non-finite':
+      return [{ request, responses: [{ status: 200, body: Number.POSITIVE_INFINITY }] }];
+  }
+  return [row];
+}
+
+it.each(refusals)('refuses $shape before invoking any caller code', ({ shape, path }) => {
+  const touched = vi.fn();
+  const upstream = vi.fn(async () => Response.json('live'));
+  const save = vi.fn();
+  for (const factory of [
+    replayFetch,
+    (rows: Cassette) => recordingFetch(upstream, rows, { save }),
+    (rows: Cassette) => recordingFetch(upstream, rows, { mode: 'auto', save }),
+  ]) {
+    expect(() => factory(invalidCassette(shape, touched))).toThrow(
+      expect.objectContaining({
+        name: 'TypeError',
+        message: expect.stringContaining(path),
+      }),
+    );
+  }
+  expect(touched).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});
+
+const fixture = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/replay/seeded-append.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  url: string;
+  alpha: { prompt: string };
+  bravo: { prompt: string };
+  seed: { status: number; body: string };
+  live: { status: number; body: string };
+  extra: { label: string };
+  cases: { alias: 'responses' | 'request.body' }[];
+};
+
+it.each(
+  fixture.cases.flatMap(({ alias }) =>
+    (['record', 'auto'] as const).map((mode) => ({ alias, mode })),
+  ),
+)('isolates aliased $alias in $mode after reopening', async ({ alias, mode }) => {
+  const { url, seed, live, extra } = fixture;
+  const bravo = { request: { method: 'POST', url, body: fixture.bravo }, responses: [seed], extra };
+  const alpha = {
+    request: { method: 'POST', url, body: alias === 'request.body' ? bravo : fixture.alpha },
+    responses: alias === 'responses' ? bravo.responses : [seed],
+  };
+  const cassette: Cassette = [alpha, bravo];
+  const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+  const alphaInit = post(alpha.request.body);
+  const bravoInit = post(bravo.request.body);
+  const root = mkdtempSync(join(tmpdir(), 'replay-seeded-append-'));
   const path = join(root, 'cassette.json');
   try {
-    writeCassette(path, rows);
-    const replay = replayFetch(rows);
-    const auto = recordingFetch(async () => Response.json({ answer: 'live' }), rows, {
-      mode: 'auto',
+    const upstream = vi.fn<typeof fetch>(async (input, init) => {
+      expect(await new Request(input, init).json()).toEqual(fixture.bravo);
+      return Response.json(live.body, { status: live.status });
     });
-    const count = calls.length;
-    for (const fetch of [replay, auto, replayFetch(readCassette(path))]) {
-      expect(await (await fetch('https://model.test/')).json()).toEqual({ answer: 'saved' });
+    const save = vi.fn((changed: Cassette) => {
+      expect(changed).toBe(cassette);
+      writeCassette(path, changed);
+    });
+    const record = recordingFetch(upstream, cassette, { mode, save });
+    expect(cassette[1]).toBe(bravo);
+    if (mode === 'auto') {
+      expect(await (await record(url, bravoInit)).json()).toBe(seed.body);
+      expect(cassette[1]).toBe(bravo);
     }
-    expect(calls).toHaveLength(count);
-    expect(await (await auto('https://model.test/')).json()).toEqual({ answer: 'live' });
-    expect(rows[0]?.responses).toHaveLength(2);
+    expect(await (await record(url, bravoInit)).json()).toBe(live.body);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    const reopened = readCassette(path);
+    const replay = replayFetch(reopened);
+    if (alias === 'request.body') {
+      const altered = await replay(url, post({ ...bravo, responses: [seed, live] }));
+      expect(altered.status, await altered.text()).toBe(404);
+    }
+    expect(await (await replay(url, alphaInit)).json()).toBe(seed.body);
+    const exhausted = await replay(url, alphaInit);
+    expect(exhausted.status, await exhausted.text()).toBe(404);
+    expect(await (await replay(url, bravoInit)).json()).toBe(seed.body);
+    expect(await (await replay(url, bravoInit)).json()).toBe(live.body);
+    expect(reopened.map((entry) => entry.responses.length)).toEqual([1, 2]);
+    expect(reopened[1]).toMatchObject({ extra });
+
+    expect(cassette[0]).toBe(alpha);
+    expect(cassette[1]).not.toBe(bravo);
+    expect(cassette[1]?.responses).not.toBe(bravo.responses);
+    expect(cassette[1]?.responses[0]).not.toBe(seed);
+    expect(cassette[1]?.responses[0]).toEqual(seed);
+    expect(bravo.responses).toEqual([seed]);
+
+    const owned = cassette[1];
+    const replies = owned?.responses;
+    expect(await (await record(url, bravoInit)).json()).toBe(live.body);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(cassette[1]).toBe(owned);
+    expect(cassette[1]?.responses).toBe(replies);
+    expect(replies).toHaveLength(3);
+
+    if (alias === 'request.body') {
+      upstream.mockImplementationOnce(async () => Response.json('answer-alpha'));
+      if (mode === 'auto') expect(await (await record(url, alphaInit)).json()).toBe(seed.body);
+      expect(await (await record(url, alphaInit)).json()).toBe('answer-alpha');
+      const final = replayFetch(readCassette(path));
+      expect(await (await final(url, alphaInit)).json()).toBe(seed.body);
+      expect(await (await final(url, alphaInit)).json()).toBe('answer-alpha');
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-it.each(['record', 'auto'] as const)(
-  'uses the validated seeded request key when %s appends a distinct prompt',
-  async (mode) => {
-    const body = { x: 'alpha' };
-    Object.defineProperty(body, 'toJSON', {
-      value: (key: string) => ({ x: key === 'body' ? 'alpha' : 'bravo' }),
-    });
-    const url = 'https://model.test/';
-    const rows: Cassette = [
-      { request: { method: 'POST', url, body }, responses: [{ status: 200, body: 'seed-alpha' }] },
-    ];
-    const root = mkdtempSync(join(tmpdir(), 'replay-request-key-'));
-    const path = join(root, 'cassette.json');
-    try {
-      const record = recordingFetch(
-        async (input, given) => {
-          expect(await new Request(input, given).json()).toEqual({ x: 'bravo' });
-          return Response.json('answer-bravo');
-        },
-        rows,
-        { mode, save: () => writeCassette(path, rows) },
-      );
-      const init = (x: string): RequestInit => ({ method: 'POST', body: JSON.stringify({ x }) });
-      expect(await (await record(url, init('bravo'))).json()).toBe('answer-bravo');
-      expect(rows).toHaveLength(2);
-      for (const cassette of [rows, readCassette(path)]) {
-        const replay = replayFetch(cassette);
-        expect(await (await replay(url, init('alpha'))).json()).toBe('seed-alpha');
-        expect((await replay(url, init('alpha'))).status).toBe(404);
-        expect(await (await replay(url, init('bravo'))).json()).toBe('answer-bravo');
-      }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  },
-);

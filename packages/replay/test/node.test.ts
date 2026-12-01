@@ -36,15 +36,24 @@ describe('writeCassette and readCassette', () => {
     expect(readCassette(path)).toEqual(cassette);
   });
 
-  // A cassette in memory can hold -0 and Infinity (from 1e400 in a response). `JSON.stringify` writes
-  // them as 0 and null, so a file holds what a replay of the cassette in memory sends.
-  it('write -0 as 0 and Infinity as null, as a replay sends them', () => {
+  it('writes -0 as 0 and non-finite response numbers as null', () => {
     const path = join(dir, 'doubles.json');
     const cassette: Cassette = [entryOf('a', { zero: -0, huge: Number.POSITIVE_INFINITY })];
 
     writeCassette(path, cassette);
 
     expect(readCassette(path)).toEqual([entryOf('a', { zero: 0, huge: null })]);
+  });
+
+  it('reads overflowing response numbers as plain null values', async () => {
+    const path = join(dir, 'overflow.json');
+    const entries = [entryOf('a', { huge: null })];
+    const text = JSON.stringify({ version: 1, entries }).replace('"huge":null', '"huge":1e400');
+    writeFileSync(path, text);
+
+    const cassette = readCassette(path);
+    expect(cassette).toEqual(entries);
+    expect(await (await ask(replayFetch(cassette), 'a')).json()).toEqual({ huge: null });
   });
 
   it('make the missing folders, and replace a file that exists', () => {

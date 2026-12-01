@@ -14,7 +14,7 @@ from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._errors import misuse_error
 from ._json import dumps
-from ._types import CassetteEntry, CassetteRequest
+from ._types import CassetteRequest
 
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
@@ -229,7 +229,7 @@ def _request(value: object, path: str) -> None:
         _headers(value["headers"], f"{path}.headers")
 
 
-def _response(value: object, path: str) -> None:
+def _response(value: object, path: str, *, json_checked: bool) -> None:
     if not isinstance(value, dict):
         raise misuse_error(f"{path} must be an object with a status and a body")
     status = value.get("status")
@@ -244,12 +244,13 @@ def _response(value: object, path: str) -> None:
     if "chunks" not in value:
         if "body" not in value:
             raise misuse_error(f"{path}.body is missing: a response has a JSON body")
-        try:
-            dumps(value["body"])
-        except (TypeError, ValueError, OverflowError) as error:
-            raise misuse_error(
-                f"{path}.body must contain JSON values without cycles; use a parsed JSON body"
-            ) from error
+        if not json_checked:
+            try:
+                dumps(value["body"])
+            except (TypeError, ValueError, OverflowError) as error:
+                raise misuse_error(
+                    f"{path}.body must contain JSON values without cycles; use a parsed JSON body"
+                ) from error
         return
     if "body" in value:
         raise misuse_error(f"{path} has a body and chunks: it can have only one")
@@ -262,29 +263,35 @@ def _response(value: object, path: str) -> None:
             raise misuse_error(f"{path}.chunks[{index}] must be a string")
 
 
-def index_cassette(value: object, who: str) -> dict[str, CassetteEntry]:
+def index_cassette(value: object, who: str, *, json_checked: bool = False) -> dict[str, int]:
     if not isinstance(value, list):
         raise misuse_error(
             f"{who}: the cassette must be an array of entries, got {describe_value(value)}"
         )
-    entries: dict[str, CassetteEntry] = {}
-    for position, entry in enumerate(value):
+    positions: dict[str, int] = {}
+    for position in range(len(value)):
+        entry = value[position]
         path = f"{who}: cassette[{position}]"
         if not isinstance(entry, dict):
             raise misuse_error(f"{path} must be an object with a request and responses")
-        _request(entry.get("request"), f"{path}.request")
+        request = entry.get("request")
+        _request(request, f"{path}.request")
         responses = entry.get("responses")
         if not isinstance(responses, list) or not responses:
             raise misuse_error(f"{path}.responses must be an array with at least one response")
-        for response_position, response in enumerate(responses):
-            _response(response, f"{path}.responses[{response_position}]")
+        for response_position in range(len(responses)):
+            _response(
+                responses[response_position],
+                f"{path}.responses[{response_position}]",
+                json_checked=json_checked,
+            )
         try:
-            key = request_key(normalize(cast(CassetteRequest, entry["request"])))
+            key = request_key(normalize(cast(CassetteRequest, request)))
         except (TypeError, ValueError) as error:
             raise misuse_error(f"{path}.request is not JSON: {error}") from error
-        if key in entries:
+        if key in positions:
             raise misuse_error(
                 f"{path} has the same request as an earlier cassette entry; keep one entry"
             )
-        entries[key] = cast(CassetteEntry, entry)
-    return entries
+        positions[key] = position
+    return positions

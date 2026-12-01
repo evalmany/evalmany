@@ -555,9 +555,7 @@ Malformed replay URLs identify the field and failed rule: absolute URL, valid ho
 
 Deep response bodies accepted by the cassette reader remain replayable and writable without using the language call stack.
 
-TypeScript replay and append use the same validated request key; replay and auto hits do not run caller serialization hooks again.
-
-Both languages validate unused seeded response bodies before a recorder can call upstream or save. Invalid fixture data is setup misuse, not a late replay miss.
+Pass plain JSON data to a recorder or replayer. Both languages reject custom containers, getters, serialization hooks, and non-finite numbers before upstream or save. The wrapper uses its own deep copy.
 
 Expanded and compressed IPv6 addresses share a portable key in both languages, including IPv4-mapped forms and non-default ports.
 
@@ -581,13 +579,15 @@ Python publishes new cassette entries with their first response already present,
 
 An invalid Python `cassette_saver` path is setup misuse. Use a non-empty string or text path object; byte-returning path objects are refused.
 
+The first append to a seeded request replaces that entry and its response list. Read updated entries from the same cassette, not from a previously held entry reference.
+
 A save failure ends a TypeScript or Python native recorder's work. Later calls through it raise the same infrastructure error before matching or upstream access, even when an SDK retries. A stream still delivers its live bytes before EOF reports that save error. Fix the save callback before creating a new recorder.
 
 For Python file saves, pass `save=cassette_saver(path)` from `trialkit.replay`. Share one callback per destination. Its lock covers snapshot creation and replacement; a plain lambda around `write_cassette` does not order overlapping saves.
 
 Re-record old Python cassettes made from literal HTTP(S) path backslashes: their former `%5C` key does not match the new WHATWG slash key.
 
-Cassette writers validate response JSON and replace files atomically. TypeScript validates serialization at wrapper creation. Before writing, it applies reader validation to its exact output and compares it with a pre-hook snapshot, so hooks cannot silently omit or replace data. Invalid response values or a failed write leave the previous recording intact. A request body permits exactly 500 canonical JSON levels; key and file envelopes do not count. Response JSON does not use that limit.
+Cassette writers validate response JSON and replace files atomically. The TypeScript writer applies reader validation to its exact output and compares it with a pre-hook snapshot, so hooks cannot silently omit or replace data. Invalid response values or a failed write leave the previous recording intact. A request body permits exactly 500 canonical JSON levels; key and file envelopes do not count. Response JSON does not use that limit.
 
 ## History and reports
 

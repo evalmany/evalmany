@@ -18,7 +18,7 @@ import {
   indexCassetteData,
   indexCheckedCassette,
 } from '../cassette.js';
-import { jsonSnapshot, sameJson, stringifyJson } from '../json.js';
+import { jsonSnapshot, normalizeNumbers, sameJson, stringifyJson } from '../json.js';
 
 /**
  * Reads a cassette from a JSON file, and checks it. It throws when the file does not exist, when it
@@ -44,7 +44,9 @@ export function readCassette(path: string): Cassette {
   } catch (error) {
     throw new Error(`${who}: ${path} is not valid JSON: ${errorMessage(error)}`, { cause: error });
   }
-  return cassetteFrom(parsed, `${who}: ${path}`);
+  const cassette = cassetteFrom(parsed, `${who}: ${path}`);
+  normalizeNumbers(cassette);
+  return cassette;
 }
 
 /**

@@ -49,7 +49,9 @@ export function replayer(): typeof fetch {
 
 Cassette files use `{ "version": 1, "entries": [...] }`. Response bodies must be JSON values: unsupported values and cycles fail validation before a file is replaced.
 
-TypeScript validates serialization when a recorder or replay wrapper is created, before upstream or save calls. Before writing, it applies the reader's checks to the exact serialized output and compares it with an independent pre-hook snapshot. A hook that omits or changes data raises `TypeError` without replacing the file, even if it mutates the original cassette. Documented number normalization still applies.
+`recordingFetch` and `replayFetch` accept only plain JSON data: ordinary arrays and objects, strings, finite numbers, booleans, and `null`. Subclasses, getters, serialization hooks, sparse arrays, and cycles raise misuse `TypeError`s at creation, before upstream or save. The wrapper uses a deep copy.
+
+Before writing, `writeCassette` applies the reader's checks to the exact serialized output and compares it with an independent pre-hook snapshot. If a hook omits or changes data, the writer raises `TypeError` and leaves the old file in place. Documented number normalization still applies.
 
 Python's [`trialkit-replay`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md) reads and writes the same cassettes. The [shared contract and byte fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md) pin both implementations.
 
@@ -62,6 +64,8 @@ Python's `cassette_saver(path)` provides a serialized file-save callback for ove
 | `mode`         | `'record'` | Recording only: `'record'` always calls the supplied fetch; `'auto'` replays the recorded responses of a request once each, in order, and sends each further call to the network and records it. |
 | `save`         | None       | Recording only: callback with the changed cassette; JSON waits before fetch resolves, streams wait at their final read.                                                                          |
 | `hint`         | None       | Replay only: non-empty text appended to the message of a miss and of a request whose recorded responses are used up.                                                                             |
+
+The first append to a seeded request replaces that entry and its response list. The outer cassette stays the same. Read updated entries from that cassette, not from a previously held entry reference.
 
 ## Matching and responses
 
@@ -90,9 +94,7 @@ Abort before a queue slot commits rejects promptly without consuming a saved rep
 
 Malformed URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information, including values selected for redaction.
 
-Factory validation, replay, and file writing serialize deep responses without recursion. The request's 500-level key limit never limits response bodies.
-
-Seeded replay and auto hits use validated parsed data, not caller serialization hooks. Appending uses the same validated request key and still updates the public cassette.
+Cassette copies, replay, and file writing handle deep responses without recursion. The request's 500-level key limit never limits response bodies.
 
 Python also validates every seeded JSON response at factory creation, including unused entries, before upstream or save. Cycles, unsupported values, and non-string object keys are refused.
 
@@ -114,7 +116,7 @@ Closing a stream early, including at an SDK's `[DONE]` marker, drains and record
 
 Replay gives each request's recorded responses in order, with independent counters per wrapper. A call after the last recorded response gets a 404 like a miss, and its message says that the recorded responses are used up: the run made more identical calls than the recording, and answers that start again would hide that. Record the cassette again for a run with more calls. JSON replies use the recorded status and body with `content-type: application/json`; streams retain status, headers and chunks without timing delays. A pre-aborted signal rejects. A miss returns 404 JSON `{ "error": { "message": "..." } }` with request details, recording advice and optional `hint`. SDKs that throw on 404 produce an infrastructure `error`; plain `fetch` callers must check `response.ok` and throw `infrastructureError` themselves.
 
-JSON is parsed as JavaScript numbers and serialized again: whitespace and numeric spelling can change, large integers lose precision, `-0` becomes `0`, and overflow such as `1e400` serializes as `null`. The same parsing affects request matching and saved cassettes.
+JSON follows JavaScript number spelling: whitespace can change, large integers lose precision, and `-0` becomes `0` on replay. File reads and captured live responses normalize numeric overflow outside a request key, such as `1e400`, to `null`. Live upstream bytes do not change.
 
 Python's native adapters close upstream when an eager JSON read fails or is cancelled, without appending or saving a partial response.
 

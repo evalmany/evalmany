@@ -352,6 +352,10 @@ def test_live_json_and_replayed_json_have_javascript_number_semantics() -> None:
     )
     with httpx.Client(transport=recording_transport(upstream, cassette)) as client:
         assert client.get(URL).content == body
+    assert cassette[0]["responses"][0] == {
+        "status": 200,
+        "body": {"zero": -0.0, "huge": None, "big": float(12345678901234567890)},
+    }
     with httpx.Client(transport=replay_transport(cassette)) as client:
         assert client.get(URL).content == b'{"zero":0,"huge":null,"big":12345678901234567000}'
 

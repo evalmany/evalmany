@@ -16,7 +16,9 @@ The in-memory cassette is the `entries` array. A reader allows one leading U+FEF
 
 A missing file and invalid JSON are file-read errors. Invalid versions, cassette fields, file paths, and changed serialization raise misuse `TypeError`s, so public eval cores record `error` / `misuse` with no quality failure. The shared fixture manifest names the exact exception class in each language; filesystem errors retain their native class where applicable. Unknown cassette fields are permitted and preserved when writing. They do not enter request matching.
 
-TypeScript recorder and replay factories validate serialization at creation, before any upstream or save call. They compare parsed output against an independent snapshot captured before hooks run. The file writer uses the reader's envelope and response validation on its exact parsed output, then compares it with a pre-hook snapshot. Hooks cannot hide a missing response body by mutating the in-memory cassette, or replace response values during serialization.
+Cassettes passed to a recorder or replayer must be plain JSON data: ordinary arrays and objects (exact `list` and `dict` in Python), strings, finite numbers, booleans, and `null`. Subclasses, getters, serialization hooks, sparse arrays, and cycles raise misuse `TypeError`s at creation, before any upstream or save call. Each wrapper uses a deep copy, with separate copies of repeated references.
+
+The TypeScript file writer uses the reader's envelope and response validation on its exact parsed output, then compares it with a pre-hook snapshot. Hooks cannot hide a missing response body by mutating the in-memory cassette, or replace response values during serialization.
 
 ## Entries
 
@@ -49,11 +51,9 @@ TypeScript observes the effective signal while a call waits in its normalization
 
 Malformed URL diagnostics name the request or cassette field and the failed rule: `must be an absolute URL`, `has an invalid host`, or `has an invalid port`. They never echo the raw URL, query, or user information, even when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
 
-TypeScript uses stack-independent JSON serialization at factory, response, and file-write boundaries. It preserves ECMAScript scalar spelling, two-space file formatting, and the independent pre-hook snapshot comparison. Reader-accepted deep responses do not depend on the JavaScript stack size.
+TypeScript uses stack-independent JSON handling for cassette copies, replayed responses, and file writing. It preserves ECMAScript scalar spelling and two-space file formatting. Reader-accepted deep responses do not depend on the JavaScript stack size.
 
-TypeScript serves seeded replies from the validated parsed snapshot and uses its request keys for both replay and appending. It does not invoke caller serialization hooks again during a replay or auto hit. The public recording cassette remains the append target for new replies.
-
-Python factories validate every seeded response JSON body at creation, including unused entries. Unsupported values, cycles, and non-string object keys raise a misuse TypeError naming the response body before upstream or save. Repeated acyclic references and deep valid responses remain accepted.
+Wrappers use the copied cassette for matching and appending. The public recording cassette remains the append target for new replies.
 
 IPv6 keys use WHATWG's compressed lowercase hexadecimal spelling, including IPv4-mapped addresses. Equivalent expanded and compressed inputs share a request and cannot occupy duplicate entries. Non-default ports remain distinct; `fixtures/replay/urls.json` pins these pairs.
 
@@ -84,7 +84,7 @@ If a Python native recorder's eager JSON read fails or is cancelled, it closes t
 
 If inner HTTPX middleware already buffered a stream, the recorder captures its cached decoded bytes without reading the exhausted raw stream or decoding content twice. It retains live headers and bytes. The same stream save boundary applies: bytes remain available before a save failure rejects EOF or close.
 
-JSON numbers follow ECMAScript double semantics. Numeric spelling and whitespace can change on replay; large integers round, `-0` becomes `0`, and overflow such as `1e400` is written as `null`. Stream bytes are preserved after strict incremental UTF-8 decoding and re-encoding, including a BOM and characters split across byte chunks.
+JSON numbers follow ECMAScript double semantics. Numeric spelling and whitespace can change on replay; large integers round and `-0` becomes `0`. When reading a cassette or capturing a live response, numeric overflow outside a request key, such as `1e400`, becomes `null`. Stream bytes are preserved after strict incremental UTF-8 decoding and re-encoding, including a BOM and characters split across byte chunks.
 
 The 500-level limit applies to request-key bodies only, not response JSON or the cassette envelope. A reader-accepted response can be replayed, recorded, and rewritten at the same depth. `fixtures/replay/response-depths.json` specifies nested-array response levels and SHA-256 hashes of the exact rewritten file bytes, including levels beyond Python's parser recursion limit.
 
@@ -105,6 +105,8 @@ A 404 thrown by an SDK or by either HTTPX module's `Response.raise_for_status()`
 Recording `mode` defaults to `record`, which always calls the supplied upstream. `auto` first consumes saved responses, then calls upstream and appends each further recordable response. A new upstream call counts as used immediately, so a repeat in the same run does not replay its first response. Concurrent identical misses each call upstream; responses append in arrival/completion order.
 
 `save` defaults to none. It receives the changed in-memory cassette after each appended response. JSON waits for save before returning; a stream waits at its final read. After successful stream capture, a save failure does not discard unread live bytes: the caller receives them before EOF rejects. Cancel also rejects with that save failure. Capture, decoding, upstream, and limit failures can abort the stream immediately. Async Python calls can await an async save; sync calls require a sync save. Concurrent saves can overlap. A caller supplies one wrapper per cassette and does not mutate the cassette while it is in use.
+
+The first append to a seeded request replaces that entry and its response list. The outer cassette stays the same. Read updated entries from that cassette, not from a previously held entry reference.
 
 Python's `cassette_saver(path)` returns a synchronous file-save callback with an instance-owned lock. Share that callback for one destination. It takes each snapshot after acquiring the lock and holds it through atomic replacement, so an older overlapping save cannot replace a newer snapshot. Arbitrary callbacks still can overlap.
 
@@ -132,3 +134,7 @@ Invalid Python cassette file paths, including cassette_saver paths, raise misuse
 ## Shared fixtures
 
 `fixtures/replay/manifest.json` lists accepted and rejected files, exact reader exception classes, and request/response byte checks. Both package test suites read it. `typescript.json` is written through `recordingFetch` and `writeCassette`; Python replays its JSON and stream bytes. `python.json` is written through `recording_transport` and `write_cassette`; TypeScript reads and replays it. Tests regenerate these cassettes in temporary files and compare their bytes with the committed files. No fixture calls a network or a model.
+
+`fixtures/replay/seeded-append.json` describes two in-memory alias cases: entries that share a response list, and a request body that references another entry. Both languages construct the aliases in memory and test replay after saving and reopening.
+
+`fixtures/replay/plain-inputs.json` names in-memory shapes that both languages refuse at wrapper creation.

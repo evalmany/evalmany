@@ -4,9 +4,96 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, cast
+from collections.abc import Iterable, Iterator
+from typing import Any, NoReturn, cast
 
 from trialkit.core.internal import javascript_items, json_text, valid_json_syntax
+
+from ._errors import misuse_error
+
+
+def copy_plain_json(value: object, who: str) -> object:
+    """Check every member without calling custom containers. Split repeated references."""
+    path = ["cassette"]
+    ancestors: set[int] = set()
+    frames: list[tuple[int, list[object] | dict[str, object], Iterator[tuple[object, object]]]] = []
+
+    def refuse(detail: str) -> NoReturn:
+        raise misuse_error(
+            f"{who}: {''.join(path)} must contain plain JSON data: {detail}; use parsed JSON values"
+        )
+
+    def copy(item: object) -> object:
+        if item is None or type(item) is bool or type(item) is str:
+            return item
+        if type(item) is float or type(item) is int:
+            try:
+                if math.isfinite(item):
+                    return item
+            except OverflowError:
+                pass
+            refuse("numbers must be finite")
+        identity = id(item)
+        if identity in ancestors:
+            refuse("cycles are not allowed")
+        target: list[object] | dict[str, object]
+        children: Iterator[tuple[object, object]]
+        if type(item) is list:
+            target = []
+            children = enumerate(item)
+        elif type(item) is dict:
+            target = {}
+            children = iter(item.items())
+        else:
+            refuse("expected a plain list, dict, or finite JSON scalar")
+        ancestors.add(identity)
+        frames.append((identity, target, children))
+        return target
+
+    result = copy(value)
+    while frames:
+        frame = frames[-1]
+        identity, target, children = frame
+        member = next(children, None)
+        if member is None:
+            ancestors.remove(identity)
+            frames.pop()
+            path.pop()
+            continue
+        key, item = member
+        if isinstance(target, list):
+            path.append(f"[{key}]")
+            target.append(copy(item))
+        else:
+            if type(key) is not str:
+                refuse("object keys must be strings")
+            path.append(f".{key}")
+            target[key] = copy(item)
+        if frames[-1] is frame:
+            path.pop()
+    return result
+
+
+def normalize_numbers(value: Any) -> Any:
+    """Replace overflow doubles in an owned parsed JSON value."""
+    if type(value) is float and not math.isfinite(value):
+        return None
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        members: Iterable[tuple[Any, Any]]
+        if type(item) is list:
+            members = enumerate(item)
+        elif type(item) is dict:
+            members = item.items()
+        else:
+            continue
+        for key, child in members:
+            if type(child) is float and not math.isfinite(child):
+                item[key] = None
+            elif type(child) in (list, dict):
+                pending.append(child)
+    return value
 
 
 def _constant(value: str) -> object:

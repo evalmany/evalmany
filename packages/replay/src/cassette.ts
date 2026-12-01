@@ -9,7 +9,7 @@ import {
   misuseError,
 } from '@trialkit/core/util';
 import { queryKey, REDACTED } from './credentials.js';
-import { jsonSnapshot, sameJson, stringifyJson } from './json.js';
+import { copyPlainJson } from './json.js';
 
 /**
  * A request, as a cassette keeps it. Two requests are the same request when they have the same
@@ -44,8 +44,8 @@ export type CassetteResponse =
       /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
       status: number;
       /**
-       * The body of the response, as `JSON.parse` read it. A replay and `writeCassette` write it
-       * with `JSON.stringify`, so `-0` comes back as `0`, and `Infinity` (from `1e400`) as `null`.
+       * The parsed JSON body. Capture replaces overflowing numbers with `null`;
+       * replay writes `-0` as `0`.
        */
       body: unknown;
     }
@@ -167,49 +167,28 @@ export function normalize(request: CassetteRequest): CassetteRequest {
   return normal;
 }
 
-/**
- * Checks a cassette, and indexes it by request. Throws a `TypeError` that names the part that is
- * wrong, for example `cassette[3].request.url`, when the value is not a cassette. `who` starts the
- * message.
- */
+/** Copy a factory input as plain JSON, then validate its fields and request keys. */
 export function indexCassette(
   cassette: unknown,
   who: string,
-): CassetteIndex & { snapshot: CassetteIndex } {
-  const checked = checkCassetteFields(cassette, who);
-  const expected = jsonSnapshot(checked);
-  indexCheckedCassette(expected as Cassette, who);
-  const text = stringifyJson(checked);
-  const parsed: unknown = JSON.parse(text);
-  const snapshot = indexCassetteData(parsed, who);
-  if (!(sameJson(expected, parsed) && sameJson(expected, checked))) {
-    throw problem(
-      who,
-      'serialization changed cassette data; remove serialization hooks and use parsed JSON values',
-    );
-  }
-  const entries = new Map(
-    Array.from(snapshot.entries.keys(), (key, position) => [
-      key,
-      checked[position] as CassetteEntry,
-    ]),
-  );
-  return { ...snapshot, entries, snapshot };
+): { rows: Cassette; index: CassetteIndex } {
+  const rows = checkCassetteFields(copyPlainJson(cassette, who), who, true);
+  return { rows, index: indexCheckedCassette(rows, who) };
 }
 
 /** Validate and index data, including the parsed output of a cassette reader. */
 export function indexCassetteData(cassette: unknown, who: string): CassetteIndex {
-  return indexCheckedCassette(checkCassetteFields(cassette, who), who);
+  return indexCheckedCassette(checkCassetteFields(cassette, who, true), who);
 }
 
 /** Check fields before any request-key or JSON serialization hook can run. */
-export function checkCassetteFields(cassette: unknown, who: string): Cassette {
+export function checkCassetteFields(cassette: unknown, who: string, jsonChecked = false): Cassette {
   if (!Array.isArray(cassette)) {
     throw problem(who, `the cassette must be an array of entries, got ${describeValue(cassette)}`);
   }
-  // `entries()` visits sparse holes too.
-  for (const [position, value] of (cassette as unknown[]).entries()) {
-    checkEntry(value, `cassette[${position}]`, who);
+  const source = cassette as unknown[];
+  for (let position = 0, length = source.length; position < length; position++) {
+    checkEntry(source[position], `cassette[${position}]`, who, jsonChecked);
   }
   return cassette as Cassette;
 }
@@ -257,7 +236,7 @@ function problem(who: string, text: string): TypeError {
   return misuseError(`${who}: ${text}`);
 }
 
-function checkEntry(value: unknown, path: string, who: string): void {
+function checkEntry(value: unknown, path: string, who: string, jsonChecked: boolean): void {
   if (!isPlainObject(value)) {
     throw problem(
       who,
@@ -266,7 +245,7 @@ function checkEntry(value: unknown, path: string, who: string): void {
   }
   const { request, responses } = value;
   checkRequest(request, `${path}.request`, who);
-  checkResponses(responses, `${path}.responses`, who);
+  checkResponses(responses, `${path}.responses`, who, jsonChecked);
 }
 
 function checkRequest(value: unknown, path: string, who: string): void {
@@ -311,19 +290,22 @@ function checkHeaders(value: unknown, path: string, who: string): void {
   }
 }
 
-function checkResponses(value: unknown, path: string, who: string): void {
-  if (!Array.isArray(value) || value.length === 0) {
+function checkResponses(value: unknown, path: string, who: string, jsonChecked: boolean): void {
+  const length = Array.isArray(value) ? value.length : 0;
+  if (length === 0) {
     throw problem(
       who,
       `${path} must be an array with at least one response, got ${describeValue(value)}`,
     );
   }
-  for (const [position, response] of (value as unknown[]).entries()) {
-    checkResponse(response, `${path}[${position}]`, who);
+  const list = value as unknown[];
+  for (let position = 0; position < length; position++) {
+    const response = list[position];
+    checkResponse(response, `${path}[${position}]`, who, jsonChecked);
   }
 }
 
-function checkResponse(value: unknown, path: string, who: string): void {
+function checkResponse(value: unknown, path: string, who: string, jsonChecked: boolean): void {
   if (!isPlainObject(value)) {
     throw problem(
       who,
@@ -341,7 +323,7 @@ function checkResponse(value: unknown, path: string, who: string): void {
     if (body === undefined) {
       throw problem(who, `${path}.body is missing: a response has a JSON body`);
     }
-    checkResponseBody(body, `${path}.body`, who);
+    if (!jsonChecked) checkResponseBody(body, `${path}.body`, who);
     return;
   }
   if (body !== undefined) {

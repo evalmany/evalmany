@@ -211,7 +211,7 @@ for (const mode of ['record', 'auto', 'replay'] as const) {
                 },
               },
             ),
-      ).toThrow(/serialization|body is missing/);
+      ).toThrow(/plain JSON/);
       expect(calls).toBe(0);
       expect(saves).toBe(0);
       expect(readFileSync(path)).toEqual(previous);
@@ -249,7 +249,7 @@ for (const omitted of [false, true]) {
 
 for (const returned of ['original', 'changed'] as const) {
   for (const mode of ['record', 'replay', 'write'] as const) {
-    it(`${mode} snapshots aliased response data before request-key hooks run, returned=${returned}`, () => {
+    it(`${mode} refuses a hook that mutates aliased response data, returned=${returned}`, () => {
       const { path } = target();
       const previous = readFileSync(path);
       const body = { answer: 'original' };
@@ -269,7 +269,7 @@ for (const returned of ['original', 'changed'] as const) {
         if (mode === 'write') writeCassette(path, cassette);
         else if (mode === 'replay') replayFetch(cassette);
         else recordingFetch(async () => Response.json('unused'), cassette);
-      }).toThrow(/serialization/);
+      }).toThrow(mode === 'write' ? /serialization/ : /plain JSON/);
       expect(readFileSync(path)).toEqual(previous);
     });
   }

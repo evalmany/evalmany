@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';
 
-it.each(['credential', 'body'] as const)(
+it.each(['credential', 'body', 'cassette'] as const)(
   'classifies replay %s refusal as misuse, not quality',
   async (kind) => {
     const replay = replayFetch([]);
@@ -16,6 +16,14 @@ it.each(['credential', 'body'] as const)(
         name: 'replay misuse',
         dataset: { cases: [{ id: 'one', input: '' }] },
         task: async () => {
+          if (kind === 'cassette') {
+            replayFetch([
+              {
+                request: { method: 'GET', url: 'https://model.test/' },
+                responses: [{ status: 200, body: Number.POSITIVE_INFINITY }],
+              },
+            ]);
+          }
           await replay(
             kind === 'credential' ? 'https://model.test/?token=hidden' : 'https://model.test/',
             kind === 'body' ? { method: 'POST', body: new Blob(['x']) } : undefined,
