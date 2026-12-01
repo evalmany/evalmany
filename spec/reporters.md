@@ -45,7 +45,11 @@ The cases are `checks`, `concurrent`, `decided-skip`, `errors`, `gen-ai`, `logs`
 - RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; relative recorded-span offsets keep their nanoseconds.
 - `genAi` adds attributes and changes nothing else: `gen_ai.operation.name` (`unknown`, and `invoke_agent` for a trial), `gen_ai.usage.*_tokens`, `error.type` and the JSON text `_dd.ml_obs.metadata`.
 
-The parity check compares spans from in-memory exporters in the order the spans ended. It compares names, ancestor names, timestamps, attributes, events and status. It excludes generated span and trace IDs.
+The parity check compares spans from in-memory exporters in the order the spans ended. It compares names, ancestor names, timestamps, attributes, events and status. It excludes generated span and trace IDs. If the reporter refuses an attribute key, the check compares the errors instead.
+
+Both reporters replace lone surrogates with U+FFFD in span names, primitive string attributes, string-list elements, event text and status descriptions before calling the tracer. Supplementary Unicode characters stay intact. Source events and JSON-text attributes stay unchanged, including their escaped surrogates. `otel-wire.json` pins the mapped text and real OTLP protobuf serialization in both languages. The fixture includes an ordinary sibling span; one name must not prevent the whole batch from being encoded.
+
+Attribute keys must be lossless UTF-8 text. Refuse an unencodable key instead of repairing it: distinct keys can otherwise become the same U+FFFD spelling. This applies to label keys, scorer-name segments and recorded attribute keys. `otel-wire-keys.json` pins colliding surrogate spellings, a surrogate beside a literal U+FFFD, and distinct valid Unicode keys. Both reporters fail with the offending key and a fix; they do not silently overwrite an attribute.
 
 SDK limits apply to span events, span attributes and event attributes. Default SDKs retain 128 events and 128 span attributes; logs, large check lists, scores and labels can be dropped without a reporter error. The reporter does not bypass these limits, register a provider or flush it. The app owns provider limits and flushing.
 

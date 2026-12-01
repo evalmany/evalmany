@@ -54,9 +54,19 @@ def history_problem(events: Sequence[ReadEvent]) -> str | None:
             if event["type"] == "RunCompleted":
                 _reconcile("cases", event["summary"]["cases"], cases, _CASE_OUTCOMES)
                 _reconcile("checks", event["summary"]["checks"], checks, _CHECK_OUTCOMES)
+                _reconcile_trials(trials, cases)
     except ValueError as error:
         return str(error)
     return None
+
+
+def _reconcile_trials(trials: dict[str, Counter[str]], cases: dict[str, str]) -> None:
+    for case_id, counts in trials.items():
+        if counts and case_id not in cases:
+            raise ValueError(
+                f"RunCompleted: missing CaseCompleted for {describe_value(case_id)} "
+                "with observed TrialCompleted events; restore an intact history"
+            )
 
 
 def _reconcile_case(event: Any, counts: Counter[str] | None, *, started: bool) -> None:

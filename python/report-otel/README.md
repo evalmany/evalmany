@@ -47,6 +47,10 @@ A skipped trial stays `skip` in both outcome attributes, even when earlier trial
 
 A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
 
+Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
+
+Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded attribute key with a `TypeError` that names the key and the fix. It never repairs keys: two distinct keys must not become one attribute.
+
 In Python:
 
 - The instrumentation scope of the default tracer is `trialkit.report_otel`, the module name. TypeScript uses the package name.

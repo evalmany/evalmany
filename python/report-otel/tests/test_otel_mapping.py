@@ -21,11 +21,25 @@ def converted(**attributes: Any) -> dict[str, Any]:
 class TestWhatStaysAnAttribute:
     @pytest.mark.parametrize(
         "value",
-        ["text", "", 3, 2.5, 0, True, False, ["a", "b"], [1, 2.5], [True, False], [], ["\ud83d"]],
+        ["text", "", 3, 2.5, 0, True, False, ["a", "b"], [1, 2.5], [True, False], []],
         ids=repr,
     )
     def test_a_primitive_and_a_list_of_one_kind(self, value: Any) -> None:
         assert converted(key=value) == {"key": value}
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (chr(0xD83D), "�"),
+            (chr(0xDE00), "�"),
+            ("\ud83d\ude00", "😀"),
+            ("😀", "😀"),
+            (["\ud83d", "\ude00", "\ud83d\ude00", "😀"], ["�", "�", "😀", "😀"]),
+        ],
+        ids=repr,
+    )
+    def test_text_matches_javascript_utf8_encoding(self, value: Any, expected: Any) -> None:
+        assert converted(key=value) == {"key": expected}
 
 
 class TestWhatBecomesJsonText:

@@ -54,6 +54,10 @@ Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial
 
 Recorded `TrialCompleted.spans` become trial descendants using recorded parent ids. Missing parents attach to the trial; parents start first and children end first. Offsets are milliseconds from trial start with nanosecond precision: absent start uses trial start, absent end uses the later of trial completion and start, and end before start is clamped. Primitive attributes and homogeneous primitive arrays remain attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
 
+Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
+
+Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded attribute key with a `TypeError` that names the key and the fix. It never repairs keys: two distinct keys must not become one attribute.
+
 Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
 
 ### SDK limits

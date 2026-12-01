@@ -36,7 +36,7 @@
           "timeNs": "1793448000015000000",
           "attributes": {
             "trialkit.log.sequence": 3,
-            "trialkit.log.message": "cut \ud83d",
+            "trialkit.log.message": "cut �",
             "trialkit.log.data": "[\"\\ud83d\"]"
           }
         }

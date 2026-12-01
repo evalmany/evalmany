@@ -5,11 +5,12 @@
 // order they ended: name, ancestor names, start and end, attributes, events and status. Span and
 // trace ids are omitted. Both providers sample every span and use the same caps, so an OTEL_* limit
 // in the environment cannot drop a value on one side only.
+// Generated label keys can contain lone surrogates: both reporters must refuse the same key.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { otelReporter } from '../../packages/report-otel/dist/esm/index.js';
-import { expectSame, okOf } from './check.mjs';
+import { expectSame } from './check.mjs';
 import { runArbitrary, runEvents } from './histories.mjs';
 import { text } from './wire.mjs';
 
@@ -149,7 +150,7 @@ function eventsOf(chosen) {
   return withoutLastTrial(applyOffsets([...first, ...second], chosen.offsets), chosen.dropTrial);
 }
 
-/** The finished spans from the TypeScript reporter. Export errors fail the property. */
+/** The finished spans or the attribute-key refusal. Other export errors fail the property. */
 async function typescriptSpans(events, genAi) {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({
@@ -161,7 +162,11 @@ async function typescriptSpans(events, genAi) {
     const reporter = otelReporter({ tracer: provider.getTracer('parity'), genAi });
     for (const event of events) await reporter.onEvent(event);
     await provider.forceFlush();
-    return project(exporter.getFinishedSpans());
+    return { ok: project(exporter.getFinishedSpans()) };
+  } catch (error) {
+    if (error instanceof TypeError && error.message.startsWith('OpenTelemetry attribute key '))
+      return { err: `${error.name}: ${error.message}` };
+    throw error;
   } finally {
     await provider.shutdown();
   }
@@ -179,7 +184,7 @@ export function otelProperties(oracle) {
         const events = JSON.parse(JSON.stringify(eventsOf(chosen)));
         const ts = await typescriptSpans(events, chosen.genAi);
         const py = await oracle.ask({ op: 'otel', events, genAi: chosen.genAi });
-        expectSame(ts, okOf(py));
+        expectSame(ts, py);
       },
     },
   ];

@@ -425,6 +425,8 @@ JUnit projects each completed case to its finished testcase and releases its raw
 
 OpenTelemetry accepts RFC 3339 lowercase `t` and `z` and numeric timezone offsets. Event timestamps truncate to milliseconds; recorded relative offsets keep nanosecond precision.
 
+Both OpenTelemetry reporters replace lone surrogates in mapped span text before calling the tracer so exporters can encode the batch without changing the recorded events. They refuse unencodable attribute keys so distinct keys cannot merge.
+
 OpenTelemetry exports are subject to the app's SDK limits. Defaults retain only 128 events and 128 span attributes, so accepted logs, checks, scores or labels can be dropped without a reporter error. Configure limits for 1000 trial logs and the app's checks and attributes ([TypeScript](../packages/report-otel/README.md#sdk-limits), [Python](../python/report-otel/README.md#sdk-limits)). The app owns provider flushing; the reporter does not bypass limits.
 
 ### MLflow

@@ -114,9 +114,13 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   function startRun(event: RunStarted): void {
     const parent = context.active();
     const time = new Date(event.time);
+    const evalName = event.evalName.toWellFormed();
     const span = tracer.startSpan(
-      `trialkit.run ${event.evalName}`,
-      { startTime: time, attributes: { ...runAttributes(event), ...operation('unknown') } },
+      `trialkit.run ${evalName}`,
+      {
+        startTime: time,
+        attributes: { ...runAttributes(event, evalName), ...operation('unknown') },
+      },
       parent,
     );
     registered(span, time, () => {
@@ -131,11 +135,12 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
 
   function startCase(run: RunSpan, event: Pick<CaseStarted, 'caseId' | 'time'>): void {
     const time = new Date(event.time);
+    const caseId = event.caseId.toWellFormed();
     const span = tracer.startSpan(
-      `trialkit.case ${event.caseId}`,
+      `trialkit.case ${caseId}`,
       {
         startTime: time,
-        attributes: { 'trialkit.case_id': event.caseId, ...operation('unknown') },
+        attributes: { 'trialkit.case_id': caseId, ...operation('unknown') },
       },
       run.ctx,
     );
@@ -152,12 +157,13 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     const evalCase = run.cases.get(event.caseId);
     if (!evalCase) return;
     const time = new Date(event.time);
+    const caseId = event.caseId.toWellFormed();
     const span = tracer.startSpan(
-      `trialkit.trial ${event.caseId} #${event.trial}`,
+      `trialkit.trial ${caseId} #${event.trial}`,
       {
         startTime: time,
         attributes: {
-          'trialkit.case_id': event.caseId,
+          'trialkit.case_id': caseId,
           'trialkit.trial': event.trial,
           ...operation('invoke_agent'),
         },
@@ -182,7 +188,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       'trialkit.log',
       {
         'trialkit.log.sequence': sequence,
-        'trialkit.log.message': message,
+        'trialkit.log.message': message.toWellFormed(),
         ...(data !== undefined && { 'trialkit.log.data': JSON.stringify(data) }),
       },
       spanTime(trial.start, offsetMs),
@@ -213,7 +219,8 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       return undefined;
     startCase(run, event);
     const skipped = run.cases.get(event.caseId);
-    if (event.reason !== undefined) skipped?.span.setAttribute('trialkit.reason', event.reason);
+    if (event.reason !== undefined)
+      skipped?.span.setAttribute('trialkit.reason', event.reason.toWellFormed());
     return skipped;
   }
 
@@ -252,10 +259,10 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     run.span.addEvent(
       'trialkit.check',
       {
-        'trialkit.check.name': event.name,
+        'trialkit.check.name': event.name.toWellFormed(),
         'trialkit.check.outcome': event.outcome,
         ...(event.value !== undefined && { 'trialkit.check.value': event.value }),
-        ...(event.reason !== undefined && { 'trialkit.check.reason': event.reason }),
+        ...(event.reason !== undefined && { 'trialkit.check.reason': event.reason.toWellFormed() }),
       },
       new Date(event.time),
     );
@@ -343,15 +350,24 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   };
 }
 
-function runAttributes(event: RunStarted): Record<string, Attribute> {
+function attributeKey(key: string): string {
+  if (!key.isWellFormed())
+    throw new TypeError(
+      `OpenTelemetry attribute key ${describeValue(key)} cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys`,
+    );
+  return key;
+}
+
+function runAttributes(event: RunStarted, evalName: string): Record<string, Attribute> {
   const attributes: Record<string, Attribute> = {
-    'trialkit.eval': event.evalName,
-    'trialkit.run_id': event.runId,
-    'trialkit.dataset.hash': event.dataset.hash,
+    'trialkit.eval': evalName,
+    'trialkit.run_id': event.runId.toWellFormed(),
+    'trialkit.dataset.hash': event.dataset.hash.toWellFormed(),
   };
-  if (event.configHash !== undefined) attributes['trialkit.config_hash'] = event.configHash;
+  if (event.configHash !== undefined)
+    attributes['trialkit.config_hash'] = event.configHash.toWellFormed();
   for (const [key, value] of Object.entries(event.labels)) {
-    attributes[`trialkit.label.${key}`] = value;
+    attributes[attributeKey(`trialkit.label.${key}`)] = value.toWellFormed();
   }
   return attributes;
 }
@@ -384,7 +400,7 @@ function recordSpans(
     for (const recorded of spans) {
       const start = recorded.start ?? 0;
       const span = tracer.startSpan(
-        recorded.name,
+        recorded.name.toWellFormed(),
         {
           startTime: spanTime(trial.start, start),
           attributes: recordedAttributes(recorded.attributes),
@@ -424,8 +440,11 @@ function spanTime(origin: number, offset: number): [number, number] {
 
 function recordedAttributes(attributes: RecordedSpan['attributes']): Record<string, Attribute> {
   const recorded: Record<string, Attribute> = Object.create(null);
-  for (const [key, value] of Object.entries(attributes)) {
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+  for (const [rawKey, value] of Object.entries(attributes)) {
+    const key = attributeKey(rawKey);
+    if (typeof value === 'string') {
+      recorded[key] = value.toWellFormed();
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
       recorded[key] = value;
     } else if (
       Array.isArray(value) &&
@@ -434,7 +453,10 @@ function recordedAttributes(attributes: RecordedSpan['attributes']): Record<stri
           value[0] !== null &&
           value.every((item) => typeof item === typeof value[0])))
     ) {
-      recorded[key] = value as string[] | number[] | boolean[];
+      recorded[key] =
+        typeof value[0] === 'string'
+          ? wellFormedStrings(value as string[])
+          : (value as number[] | boolean[]);
     } else {
       recorded[key] = JSON.stringify(value);
     }
@@ -442,8 +464,15 @@ function recordedAttributes(attributes: RecordedSpan['attributes']): Record<stri
   return recorded;
 }
 
+function wellFormedStrings(values: string[]): string[] {
+  return values.some((value) => !value.isWellFormed())
+    ? values.map((value) => value.toWellFormed())
+    : values;
+}
+
 function endSpan(span: OtelSpan, time: Date | undefined, error?: string): void {
-  if (error !== undefined) span.setStatus({ code: SpanStatusCode.ERROR, message: error });
+  if (error !== undefined)
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error.toWellFormed() });
   if (time) span.end(time);
   else span.end();
 }
@@ -455,7 +484,7 @@ interface SpanStatus {
 
 /** The message of a span that ends because the tracer failed. */
 function stopped(error: unknown): string {
-  return `reporter stopped: ${errorMessage(error)}`;
+  return `reporter stopped: ${errorMessage(error)}`.toWellFormed();
 }
 
 /**
@@ -499,14 +528,16 @@ function registered<T>(span: OtelSpan, time: Date, register: () => T): T {
 function recordTrialResult(span: OtelSpan, event: TrialCompleted): void {
   span.setAttribute('trialkit.outcome', event.outcome);
   for (const score of event.scores) {
-    span.setAttribute(`trialkit.score.${score.name}.value`, score.value);
-    span.setAttribute(`trialkit.score.${score.name}.pass`, score.pass);
+    const name = attributeKey(score.name);
+    span.setAttribute(`trialkit.score.${name}.value`, score.value);
+    span.setAttribute(`trialkit.score.${name}.pass`, score.pass);
   }
   if (event.usage?.inputTokens !== undefined)
     span.setAttribute('trialkit.tokens.input', event.usage.inputTokens);
   if (event.usage?.outputTokens !== undefined)
     span.setAttribute('trialkit.tokens.output', event.usage.outputTokens);
-  if (event.traceId !== undefined) span.setAttribute('trialkit.task_trace_id', event.traceId);
+  if (event.traceId !== undefined)
+    span.setAttribute('trialkit.task_trace_id', event.traceId.toWellFormed());
 }
 
 /** Writes the JSON object that Datadog merges into the span's metadata. */
@@ -525,7 +556,7 @@ function recordTrialGenAi(
   if (event.usage?.outputTokens !== undefined)
     span.setAttribute('gen_ai.usage.output_tokens', event.usage.outputTokens);
   if (event.outcome === 'error' && event.error?.name !== undefined)
-    span.setAttribute('error.type', event.error.name);
+    span.setAttribute('error.type', event.error.name.toWellFormed());
   setMetadata(span, {
     ...identity,
     case_id: event.caseId,

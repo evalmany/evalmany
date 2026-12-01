@@ -41,6 +41,7 @@ from ._mapping import (
     run_attributes,
     trial_attributes,
     trial_gen_ai_attributes,
+    wire_text,
 )
 from ._time import epoch_ms, event_ns, offset_ns
 
@@ -133,7 +134,7 @@ class _OtelReporter:
         parent = context_api.get_current()
         start = event_ns(event["time"])
         span = self._tracer.start_span(
-            f"trialkit.run {event['evalName']}",
+            wire_text(f"trialkit.run {event['evalName']}"),
             context=parent,
             start_time=start,
             attributes={**run_attributes(event), **self._operation("unknown")},
@@ -152,10 +153,13 @@ class _OtelReporter:
     def _start_case(self, run: _Run, event: CaseStarted | CaseCompleted) -> None:
         start = event_ns(event["time"])
         span = self._tracer.start_span(
-            f"trialkit.case {event['caseId']}",
+            wire_text(f"trialkit.case {event['caseId']}"),
             context=run.ctx,
             start_time=start,
-            attributes={"trialkit.case_id": event["caseId"], **self._operation("unknown")},
+            attributes={
+                "trialkit.case_id": wire_text(event["caseId"]),
+                **self._operation("unknown"),
+            },
         )
         with _ends_on_error(span, start):
             run.cases[event["caseId"]] = _Case(span, trace.set_span_in_context(span, run.ctx))
@@ -166,11 +170,11 @@ class _OtelReporter:
             return
         start = event_ns(event["time"])
         span = self._tracer.start_span(
-            f"trialkit.trial {event['caseId']} #{event['trial']}",
+            wire_text(f"trialkit.trial {event['caseId']} #{event['trial']}"),
             context=case.ctx,
             start_time=start,
             attributes={
-                "trialkit.case_id": event["caseId"],
+                "trialkit.case_id": wire_text(event["caseId"]),
                 "trialkit.trial": event["trial"],
                 **self._operation("invoke_agent"),
             },
@@ -225,7 +229,7 @@ class _OtelReporter:
             self._start_case(run, event)
             case = run.cases[event["caseId"]]
             if "reason" in event:
-                case.span.set_attribute("trialkit.reason", event["reason"])
+                case.span.set_attribute("trialkit.reason", wire_text(event["reason"]))
         if case is None:
             return
         end = event_ns(event["time"])
@@ -337,7 +341,7 @@ def _record_spans(
             end = completed_ms - trial.start_ms if end is None else end
             parent_id = recorded.get("parentSpanId")
             span = tracer.start_span(
-                recorded["name"],
+                wire_text(recorded["name"]),
                 context=contexts.get(parent_id, trial.ctx) if parent_id else trial.ctx,
                 start_time=offset_ns(trial.start_ms, start),
                 attributes=recorded_attributes(recorded["attributes"]),
@@ -359,13 +363,13 @@ def _record_spans(
 
 def _end_span(span: trace.Span, end: int, error: str | None = None) -> None:
     if error is not None:
-        span.set_status(Status(StatusCode.ERROR, error))
+        span.set_status(Status(StatusCode.ERROR, wire_text(error)))
     span.end(end)
 
 
 def _stopped(error: BaseException) -> str:
     """The message of a span that ends because the tracer failed."""
-    return f"reporter stopped: {error_message(error)}"
+    return wire_text(f"reporter stopped: {error_message(error)}")
 
 
 def _settle(span: trace.Span, end: int, status: Status) -> Exception | None:

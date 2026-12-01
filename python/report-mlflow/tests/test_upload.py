@@ -297,6 +297,7 @@ class TestUploadJsonl:
             return
         assert result.runs == ()
         assert len(result.skipped) == 1
+        assert result.skipped[0].file == str(file)
         assert mutation["reason"] in result.skipped[0].reason
         assert fake.calls == []
 

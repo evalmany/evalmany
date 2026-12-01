@@ -301,6 +301,7 @@ describe('uploadJsonl skips', () => {
     }
     expect(result.runs).toEqual([]);
     expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0]?.file).toBe(file);
     expect(result.skipped[0]?.reason).toContain(mutation.reason);
     expect(fake.calls).toEqual([]);
   });

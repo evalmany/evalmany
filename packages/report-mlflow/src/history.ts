@@ -52,12 +52,22 @@ export function historyProblem(events: readonly TrialkitEvent[]): string | undef
       if (event.type === 'RunCompleted') {
         reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
         reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
+        reconcileTrials(trials, cases);
       }
     }
   } catch (error) {
     return errorMessage(error);
   }
   return undefined;
+}
+
+function reconcileTrials(trials: Map<string, TrialCounts>, cases: Map<string, string>): void {
+  for (const [caseId, counts] of trials) {
+    if (counts.completed?.size && !cases.has(caseId))
+      throw new Error(
+        `RunCompleted: missing CaseCompleted for ${describeValue(caseId)} with observed TrialCompleted events; restore an intact history`,
+      );
+  }
 }
 
 function recordTrial(counts: TrialCounts, event: TrialCompleted): void {

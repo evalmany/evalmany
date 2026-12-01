@@ -7,6 +7,7 @@ import errno
 import json
 import threading
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -69,6 +70,7 @@ def test_custom_transport_receives_the_same_built_model_request(
     monkeypatch.setattr(
         "urllib.request.build_opener", lambda *_: pytest.fail("custom transport must bypass urllib")
     )
+    monkeypatch.setattr("trialkit.judge._http.time", SimpleNamespace(monotonic=lambda: 10.0))
     if kind == "anthropic":
         model = anthropic_model(
             api_key="not-a-key", model="fake", base_url="https://model.test", transport=upstream

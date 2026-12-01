@@ -1,5 +1,12 @@
 [
   { "name": "missing completion", "remove": "fail", "reason": "summary.cases.fail" },
+  {
+    "name": "missing failing case completion with adjusted summary",
+    "remove": "fail",
+    "field": "summary.cases.fail",
+    "value": 0,
+    "reason": "missing CaseCompleted for \"fail\""
+  },
   { "name": "duplicate completion", "duplicate": "pass", "reason": "duplicate CaseCompleted" },
   {
     "name": "string count",

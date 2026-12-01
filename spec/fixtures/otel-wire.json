@@ -1,0 +1,155 @@
+{
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.000Z",
+      "type": "RunStarted",
+      "evalName": "wire \ud83d 😀",
+      "dataset": {
+        "id": "wire",
+        "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "size": 1
+      },
+      "library": { "name": "@trialkit/core", "version": "0.1.0" },
+      "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "labels": { "wire": "label \ude00 😀" }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.010Z",
+      "type": "CaseStarted",
+      "caseId": "case \ud83d 😀",
+      "tags": []
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.020Z",
+      "type": "TrialStarted",
+      "caseId": "case \ud83d 😀",
+      "trial": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.021Z",
+      "type": "AttachmentAdded",
+      "caseId": "case \ud83d 😀",
+      "trial": 1,
+      "name": "trialkit.log.v1",
+      "value": {
+        "sequence": 1,
+        "offsetMs": 1,
+        "message": "event \ud83d 😀",
+        "data": { "text": "log-json \ud83d 😀" }
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.040Z",
+      "type": "TrialCompleted",
+      "caseId": "case \ud83d 😀",
+      "trial": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 20,
+      "traceId": "trace \ude00 😀",
+      "error": { "name": "WireError", "message": "status \ud83d 😀" },
+      "spans": [
+        {
+          "name": "recorded \ud83d 😀",
+          "spanId": "recorded",
+          "status": "ok",
+          "attributes": {
+            "scalar": "scalar \ude00 😀",
+            "strings": ["list-high \ud83d", "list-low \ude00", "list-pair \ud83d\ude00"],
+            "object": { "text": "object-json \ud83d 😀" },
+            "mixed": ["mixed-json \ude00 😀", 1],
+            "escaped": "literal \\ud83d 😀"
+          }
+        },
+        {
+          "name": "ordinary sibling 😀",
+          "spanId": "ordinary",
+          "status": "ok",
+          "attributes": { "text": "ordinary value 😀" }
+        },
+        {
+          "name": "paired \ud83d\ude00",
+          "spanId": "paired",
+          "status": "ok",
+          "attributes": { "text": "paired value \ud83d\ude00" }
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.050Z",
+      "type": "CaseCompleted",
+      "caseId": "case \ud83d 😀",
+      "outcome": "error",
+      "passes": 0,
+      "failures": 0,
+      "errors": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.060Z",
+      "type": "CheckCompleted",
+      "name": "check \ud83d 😀",
+      "outcome": "fail",
+      "reason": "check-reason \ude00 😀"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "wire-text",
+      "time": "2026-10-31T12:00:00.070Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 0, "fail": 0, "error": 1, "skip": 0, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 1, "error": 0, "skip": 0 },
+        "ok": false,
+        "durationMs": 70
+      }
+    }
+  ],
+  "spanCount": 6,
+  "mapped": {
+    "recordedName": "recorded � 😀",
+    "scalar": "scalar � 😀",
+    "strings": ["list-high �", "list-low �", "list-pair 😀"],
+    "logMessage": "event � 😀",
+    "statusMessage": "status � 😀",
+    "taskTraceId": "trace � 😀",
+    "runLabel": "label � 😀"
+  },
+  "wireText": [
+    "trialkit.run wire � 😀",
+    "trialkit.case case � 😀",
+    "trialkit.trial case � 😀 #1",
+    "recorded � 😀",
+    "ordinary sibling 😀",
+    "ordinary value 😀",
+    "paired 😀",
+    "paired value 😀",
+    "label � 😀",
+    "trace � 😀",
+    "scalar � 😀",
+    "list-high �",
+    "list-low �",
+    "list-pair 😀",
+    "event � 😀",
+    "status � 😀",
+    "check � 😀",
+    "check-reason � 😀",
+    "literal \\ud83d 😀",
+    "{\"text\":\"object-json \\ud83d 😀\"}",
+    "[\"mixed-json \\ude00 😀\",1]",
+    "{\"text\":\"log-json \\ud83d 😀\"}"
+  ]
+}
