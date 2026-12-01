@@ -1,5 +1,15 @@
 {
   "description": "Both CLIs read each error from TrialCompleted or CheckCompleted. Class comes only from errorClass, not the name or message. Tests expand synthetic path and file-URL tokens. Redaction cuts at the first separator, retaining only an HTTP(S) scheme and host when applicable.",
+  "flipRedaction": {
+    "name": "flip-redaction",
+    "errorClass": "infrastructure",
+    "message": "failed /private/token-file\nstack private-token",
+    "caseReason": "case failed /private/reason-file\nstack private-reason",
+    "qualityReason": "quality assertion failed: red is not blue",
+    "expectedMessage": "failed [path]",
+    "expectedCaseReason": "case failed [path]",
+    "category": "errors-infrastructure"
+  },
   "cases": [
     {
       "name": "outage",
@@ -138,6 +148,27 @@
       "errorClass": "infrastructure",
       "message": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
       "expectedMessage": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "url-bom-boundary",
+      "errorClass": "infrastructure",
+      "message": "failed https://api.test\uFEFFtoken=private/path",
+      "expectedMessage": "failed https://api.test[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "url-nel-boundary",
+      "errorClass": "infrastructure",
+      "message": "failed https://api.test\u0085token=private/path",
+      "expectedMessage": "failed https://api.test[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "url-userinfo-query",
+      "errorClass": "infrastructure",
+      "message": "failed https://user:password@api.test?token=private",
+      "expectedMessage": "failed https://api.test[path]",
       "category": "errors-infrastructure"
     }
   ]

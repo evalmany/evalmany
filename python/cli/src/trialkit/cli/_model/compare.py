@@ -29,6 +29,8 @@ from trialkit.cli._model.config import (
     select_configs,
 )
 from trialkit.cli._model.failures import (
+    case_for_flip,
+    check_for_flip,
     error_evidence,
     failure_categories,
     total_categories,
@@ -62,6 +64,8 @@ from trialkit.cli._model.usage import changes, metric_means, usage_values
 from trialkit.cli._model.value import ABSENT, Value, difference
 from trialkit.cli._rates import (
     EARLY_STOP,
+    PassKBudget,
+    PassKLimitError,
     compare_pass_k,
     counted_trials,
     estimates,
@@ -152,10 +156,11 @@ def compare_runs(
     _reject_ambiguous_runs(pairings, by)
     evals: list[EvalComparison] = []
     not_compared: list[NotCompared] = []
+    budget = PassKBudget()
     for pairing in pairings:
         try:
-            result = _compare_series(pairing, rule, options.k)
-        except (UnsafeCountError, FisherLimitError) as error:
+            result = _compare_series(pairing, rule, options.k, budget)
+        except (UnsafeCountError, FisherLimitError, PassKLimitError) as error:
             if error.context is None:
                 error.context = eval_text(pairing.name, pairing.key)
             raise
@@ -258,7 +263,9 @@ def _ambiguous_runs_message(
     )
 
 
-def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) -> dict[str, Any]:
+def _compare_series(
+    pairing: _Pairing, rule: GateRule, k: Sequence[int] | None, budget: PassKBudget
+) -> dict[str, Any]:
     """The comparison of one series, or why it cannot be compared."""
     base_latest = _latest_completed(pairing.base)
     head_latest = _latest_head(pairing.head)
@@ -269,7 +276,7 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
             f'cannot compare eval "{pairing.name}": base and head chose the same run id '
             f"{base_latest.run['runId']}; choose two different runs"
         )
-    result = _compare_eval(pairing, base_latest, head_latest, rule, k)
+    result = _compare_eval(pairing, base_latest, head_latest, rule, (k, budget))
     cases = result["cases"]
     # Each pair that both runs have is counted, or it is not: a series with no counted pair has
     # nothing to compare.
@@ -433,8 +440,13 @@ def _pair_cases(base: HistoryRun, head: HistoryRun) -> _CasePairs:
 
 
 def _compare_eval(
-    pairing: _Pairing, base: _Latest, head: _Latest, rule: GateRule, k: Sequence[int] | None
+    pairing: _Pairing,
+    base: _Latest,
+    head: _Latest,
+    rule: GateRule,
+    work: tuple[Sequence[int] | None, PassKBudget],
 ) -> dict[str, Any]:
+    k, budget = work
     cases = _pair_cases(base.run, head.run)
     apart = trial_rates_apart(base.run["policy"], head.run["policy"])
     fixed = not (stops_early(base.run["policy"]) or stops_early(head.run["policy"]))
@@ -465,7 +477,7 @@ def _compare_eval(
     }
     if k is not None:
         result["passK"] = [
-            compare_pass_k(cases.pairs, base.run["policy"], head.run["policy"], value)
+            compare_pass_k(cases.pairs, base.run["policy"], head.run["policy"], value, budget)
             for value in k
         ]
     if "pairwise" in base.run or "pairwise" in head.run:
@@ -545,20 +557,18 @@ def _tag_rates(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
 ) -> list[dict[str, Any]]:
     """A tag compares only the cases tagged on both sides."""
-    tags = dict.fromkeys(tag for base, head in pairs for tag in [*base["tags"], *head["tags"]])
+    groups: dict[str, list[tuple[CaseRecord, CaseRecord]]] = {}
+    for base, head in pairs:
+        before = set(base["tags"])
+        after = set(head["tags"])
+        for tag in before:
+            group = groups.setdefault(tag, [])
+            if tag in after:
+                group.append((base, head))
+        for tag in after:
+            groups.setdefault(tag, [])
     return [
-        {
-            "tag": tag,
-            **_rate_changes(
-                [
-                    (base, head)
-                    for base, head in pairs
-                    if tag in base["tags"] and tag in head["tags"]
-                ],
-                apart,
-            ),
-        }
-        for tag in sorted(tags, key=names_order)
+        {"tag": tag, **_rate_changes(groups[tag], apart)} for tag in sorted(groups, key=names_order)
     ]
 
 
@@ -575,8 +585,8 @@ def _case_flips(
         flip: dict[str, Any] = {
             "caseId": base["caseId"],
             "kind": case_flip_kind(base, head, rule),
-            "base": base,
-            "head": head,
+            "base": case_for_flip(base),
+            "head": case_for_flip(head),
         }
         if fixed and base["outcome"] == "pass" and head["outcome"] == "fail":
             flip["pValue"] = fall_p_value(base, head)
@@ -597,8 +607,8 @@ def _set_check_flips(base: HistoryRun, head: HistoryRun) -> list[dict[str, Any]]
             {
                 "name": after["name"],
                 "kind": change_kind(before["outcome"], after["outcome"]),
-                "base": before,
-                "head": after,
+                "base": check_for_flip(before),
+                "head": check_for_flip(after),
             }
         )
     flips.sort(key=lambda flip: (_FLIP_ORDER[flip["kind"]], names_order(flip["name"])))

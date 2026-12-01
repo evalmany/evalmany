@@ -69,6 +69,36 @@ def test_flip_note_follows_gate_coverage(
     assert "An untagged flipped case" not in captured.out
 
 
+@pytest.mark.parametrize("allow", [False, True])
+def test_incomplete_base_fails_beside_comparison(
+    capsys: pytest.CaptureFixture[str], *, allow: bool
+) -> None:
+    base = str(ROOT / "histories/gate/incomplete-base.jsonl")
+    head = str(ROOT / "histories/gate/head-configured.jsonl")
+    result = compare_runs(read_history([base])["runs"], read_history([head])["runs"])
+    assert [item["name"] for item in result["evals"]] == ["A"]
+    (missing,) = result["notCompared"]
+    assert (missing["name"], missing["base"], missing["head"]) == ("B", "incomplete", "completed")
+    assert missing["failureCategories"] == ["coverage"]
+    assert result["failed"] is True
+    code = main(
+        [
+            "compare",
+            base,
+            head,
+            "--format",
+            "json",
+            "--fail-on-regression",
+            "--no-gate-rate",
+            "--allow-dataset-change",
+            *(["--allow-missing-base"] if allow else []),
+        ]
+    )
+    output = capsys.readouterr()
+    assert code == 1, output.err
+    assert json.loads(output.out)["notCompared"][0]["failureCategories"] == ["coverage"]
+
+
 @pytest.mark.parametrize("selector", ["cohort=selected", 'cohort="selected"'])
 @pytest.mark.parametrize("completed", [True, False])
 def test_model_selects_head_configs_without_allowing_hidden_removals(

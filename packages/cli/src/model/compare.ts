@@ -6,6 +6,8 @@ import {
   countedTrials,
   EARLY_STOP,
   estimates,
+  PassKBudget,
+  PassKLimitError,
   passKs,
   stopsEarly,
 } from '../rates.js';
@@ -21,6 +23,8 @@ import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences, configSelectors, selectConfigs } from './config.js';
 import { addCounts, UnsafeCount } from './counts.js';
 import {
+  caseForFlip,
+  checkForFlip,
   errorEvidence,
   failureCategories,
   totalCategories,
@@ -189,9 +193,10 @@ export function compareRuns(
   rejectAmbiguousRuns(pairings, by);
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
+  const budget = new PassKBudget();
   for (const pairing of pairings) {
     try {
-      const result = compareSeries(pairing, gate, k);
+      const result = compareSeries(pairing, gate, k, budget);
       if ('failure' in result) evals.push(result);
       else {
         if (removalAllowed(result, allowedNames, headNames)) {
@@ -202,7 +207,11 @@ export function compareRuns(
         notCompared.push(result);
       }
     } catch (error) {
-      if (error instanceof UnsafeCount || error instanceof FisherLimitError)
+      if (
+        error instanceof UnsafeCount ||
+        error instanceof FisherLimitError ||
+        error instanceof PassKLimitError
+      )
         error.context ??= evalText(pairing.name, pairing.key);
       throw error;
     }
@@ -317,6 +326,7 @@ function compareSeries(
   pairing: Pairing,
   gate: GateRule,
   k: readonly number[] | undefined,
+  budget: PassKBudget,
 ): EvalComparison | NotCompared {
   const { name, key, base, head } = pairing;
   const baseLatest = latestCompleted(base);
@@ -328,7 +338,7 @@ function compareSeries(
     );
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
-  const result = compareEval(name, key, baseLatest, headLatest, cases, gate, k);
+  const result = compareEval(name, key, baseLatest, headLatest, cases, gate, k, budget);
   if (cases.counted.length === 0) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
@@ -498,6 +508,7 @@ function compareEval(
   { pairs, counted, uncounted, inputChanged, onlyBase, onlyHead }: CasePairs,
   gate: GateRule,
   k: readonly number[] | undefined,
+  budget: PassKBudget,
 ): EvalComparison {
   const apart = trialRatesApart(base.run.policy, head.run.policy);
   const fixed = !(stopsEarly(base.run.policy) || stopsEarly(head.run.policy));
@@ -538,7 +549,7 @@ function compareEval(
     cases: { compared: pairs.length, uncounted, inputChanged, onlyBase, onlyHead },
     rates,
     ...(k !== undefined && {
-      passK: k.map((value) => comparePassK(pairs, base.run.policy, head.run.policy, value)),
+      passK: k.map((value) => comparePassK(pairs, base.run.policy, head.run.policy, value, budget)),
     }),
     ...((base.run.pairwise || head.run.pairwise) && {
       pairwise: comparePairwise(
@@ -589,14 +600,23 @@ function rateChanges(pairs: readonly Pair[], apart: string | undefined): PassRat
 
 /** A tag compares only cases with that tag on both sides; changed tags cannot change the case set. */
 function tagRates(pairs: readonly Pair[], apart: string | undefined): TagRates[] {
-  const tags = new Set(pairs.flatMap(({ base, head }) => [...base.tags, ...head.tags]));
-  return [...tags].sort(compareNames).map((tag) => ({
-    tag,
-    ...rateChanges(
-      pairs.filter(({ base, head }) => base.tags.includes(tag) && head.tags.includes(tag)),
-      apart,
-    ),
-  }));
+  const groups = new Map<string, Pair[]>();
+  for (const pair of pairs) {
+    const before = new Set(pair.base.tags);
+    const after = new Set(pair.head.tags);
+    for (const tag of before) {
+      let group = groups.get(tag);
+      if (!group) {
+        group = [];
+        groups.set(tag, group);
+      }
+      if (after.has(tag)) group.push(pair);
+    }
+    for (const tag of after) if (!groups.has(tag)) groups.set(tag, []);
+  }
+  return [...groups]
+    .sort(([left], [right]) => compareNames(left, right))
+    .map(([tag, group]) => ({ tag, ...rateChanges(group, apart) }));
 }
 
 /**
@@ -612,8 +632,8 @@ function caseFlips(pairs: readonly Pair[], gate: GateRule, fixed: boolean): Case
       return {
         caseId: base.caseId,
         kind: caseFlipKind(base, head, gate),
-        base,
-        head,
+        base: caseForFlip(base),
+        head: caseForFlip(head),
         ...(tested && { pValue: fallPValue(base, head) }),
       };
     })
@@ -628,7 +648,14 @@ function setCheckFlips(base: HistoryRun, head: HistoryRun): CheckFlip[] {
     .flatMap(([name, after]): CheckFlip[] => {
       const before = baseChecks.get(name);
       if (!before || before.outcome === after.outcome) return [];
-      return [{ name, kind: changeKind(before.outcome, after.outcome), base: before, head: after }];
+      return [
+        {
+          name,
+          kind: changeKind(before.outcome, after.outcome),
+          base: checkForFlip(before),
+          head: checkForFlip(after),
+        },
+      ];
     })
     .sort((a, b) => FLIP_ORDER[a.kind] - FLIP_ORDER[b.kind] || compareNames(a.name, b.name));
 }

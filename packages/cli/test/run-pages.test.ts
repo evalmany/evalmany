@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@trialkit/core';
@@ -161,6 +162,57 @@ it('replaces an oversized HTML summary with a bounded notice', () => {
   expect(new TextEncoder().encode(page).byteLength).toBeLessThanOrEqual(10 * 1024 * 1024);
   expect(page).toContain('Report exceeds 10 MiB');
   expect(page).toContain('source JSONL');
+});
+
+it('stops formatting HTML cases when the page must be omitted', () => {
+  const original = history.runs[0];
+  const firstCase = original?.cases[0];
+  if (!(original && firstCase)) throw new Error('missing case');
+  let formatted = 0;
+  const reason = 'x'.repeat(4000);
+  const cases = Array.from({ length: 4000 }, (_, index) => ({
+    ...firstCase,
+    caseId: `case-${index}`,
+    get reason() {
+      formatted++;
+      return reason;
+    },
+  }));
+  const run = { ...original, cases };
+  const trials: TrialRecordsByRun = new Map([[run.runId, new Map()]]);
+  const model = summarizeHistory([run]);
+  formatted = 0;
+  const page = renderReport(model, 'html', trials);
+  expect(page).toContain('Report exceeds 10 MiB');
+  expect(formatted).toBeLessThan(6000);
+});
+
+it('does not construct omitted HTML summary rows', () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('../../../spec/fixtures/cli/large-render.json', import.meta.url), 'utf8'),
+  ) as { htmlSeriesRows: number; htmlSeriesNameChars: number };
+  const model = summary();
+  const evaluation = model.evals[0];
+  const template = evaluation?.series[0];
+  const original = template?.runs[0];
+  if (!(evaluation && template && original)) throw new Error('missing series');
+  let built = 0;
+  const run = {
+    ...original,
+    get meanTrialMs() {
+      built++;
+      return original.meanTrialMs;
+    },
+  };
+  const name = 's'.repeat(fixture.htmlSeriesNameChars);
+  evaluation.series = Array.from({ length: fixture.htmlSeriesRows }, (_, index) => ({
+    ...template,
+    name: `${name}${index}`,
+    runs: [run],
+  }));
+  const page = renderReport(model, 'html');
+  expect(page).toContain('Report exceeds 10 MiB');
+  expect(built).toBeLessThan(fixture.htmlSeriesRows / 2);
 });
 
 describe('readTrials', () => {

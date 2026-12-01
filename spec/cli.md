@@ -49,6 +49,9 @@ If an aggregate cannot be represented exactly, the command stops with exit 2 and
 `trialkit <command>: <series or run>: <what> exceeds 2^53 - 1: <a> + <b> + ...` to stderr. It does
 not emit a regression verdict. Each operand in the message uses ordinary ECMAScript number text.
 `fixtures/cli/safe-counts.json` pins the predicate, exact sums and error messages in both languages.
+The pass@k product-work limit also stops the command with exit 2 and no report or verdict, as
+specified in [Usage, cost and rates](usage-and-rates.md#passk-and-passk).
+
 
 A trial number (`trial` of `TrialCompleted` and of a log attachment) follows the same rule with a
 minimum of 1; a log attachment whose trial number is not a safe integer counts as malformed.
@@ -78,6 +81,9 @@ Text table column widths and padding count UTF-16 code units, not Unicode code p
 clusters or terminal cells. A supplementary character such as `😀` counts as two. The `tables` rows
 in [format-rules.json](fixtures/cli/format-rules.json) contain headers, alignments, rows and exact
 output. Columns have two spaces between them; trailing whitespace on each output line is removed.
+The shared `fixtures/cli/large-render.json` case exercises large text tables and Markdown case
+details in both languages; TypeScript also renders them in a small-stack child process.
+
 
 When `report` or `compare` writes UTF-8 output, replace each unpaired UTF-16 surrogate with U+FFFD.
 A valid surrogate pair is encoded as its Unicode character. This applies to stdout, stderr and
@@ -142,6 +148,10 @@ evidence; rule 4 cuts what is left.
    blank line and `N report line(s) omitted; see source JSONL.`, where N is the number of lines
    not kept.
 
+The report constructs table rows only as they are emitted or measured against the output budget.
+It counts remaining omitted lines without formatting their rows. A measured row may not fit.
+HTML stops formatting rows when the page must use the 10 MiB fallback notice.
+
 **Recorded text.** A recorded text longer than 300 characters (code points, not UTF-16 units)
 shows its first 300 characters and `…`: the reason of a flip; the name, id and value of a span;
 and the message and data of a log. A value that is not text shows as its JSON (`JSON.stringify`:
@@ -176,9 +186,10 @@ the run. The `fixtures/read-runs/cli-duplicate-results.json` rows pin this rule.
 
 ## Comparison gate
 
-For each series, the base uses its latest completed run. The head uses its newest run by start
-time: when that run is incomplete, the series is not compared and fails the gate for coverage,
-even when an older head run completed.
+For each series, the base uses its latest completed run. If it has base runs but none completed,
+the series is not compared and fails the gate for coverage. A genuinely absent base series remains
+informational. The head uses its newest run by start time: when that run is incomplete, the series
+is not compared and fails the gate for coverage, even when an older head run completed.
 The cost gate separately uses the latest completed head run. If a series has head runs but none
 completed, its cost is unknown. An incomplete newest head still fails for coverage.
 
@@ -259,6 +270,9 @@ The shared `gate-filtered-head-is-not-removed` fixture pins this rule for the co
 The shared [coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, its
 boundary, lost verdicts, dataset-change acceptance, and the fact that disabling the rate rule
 does not disable coverage. Both languages read the same cases through their model and CLI.
+The shared `histories/gate/incomplete-base.jsonl` fixture pins an incomplete base beside a
+completed comparison, including with `--allow-missing-base`.
+
 
 ### Failure categories and error evidence
 
@@ -313,7 +327,14 @@ The only exception is an `http://` or `https://` URL at that separator: keep its
 host only, then append `[path]`. Keep nothing after the cut, including paths, queries, fragments
 or adjacent fields. Other schemes, including `file:`, use the ordinary separator cut.
 Both languages use explicit ASCII letters for HTTP(S) schemes and their boundary, without Unicode
-case folding.
+case folding. The host ends at a slash, backslash, semicolon, question mark, number sign, or
+Unicode whitespace: U+0009–U+000D, U+001C–U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A,
+U+2028–U+2029, U+202F, U+205F, U+3000 and U+FEFF. Userinfo is removed from the host.
+The same rule applies to `error.message` and the case reason of every errored case in
+`flips`, and to the reason of every errored check in `checkFlips`, on both sides. It also
+applies inside a `notCompared` comparison. Other outcome reasons remain unchanged. Building a
+comparison does not modify its input histories.
+
 Never show stacks. Text and Markdown show `<class>: <message>`. Escape Markdown as ordinary
 text. Case error details remain visible when no cases compare. The flip p-value explanation
 says “A flip that no --gate-flips tag covers does not fail the gate.” only when a pass-to-fail

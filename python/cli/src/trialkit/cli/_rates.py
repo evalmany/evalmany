@@ -97,11 +97,43 @@ def counted_trials(record: CaseRecord) -> int:
     return add_counts(f"counted trials of case {case_id}", record["passes"], record["failures"])
 
 
+_MAX_PASS_K_TERMS = 1_000_000
+
+
+class PassKLimitError(Exception):
+    """The requested pass-k products exceed the CLI work limit."""
+
+    def __init__(self, k: int, case_id: str, limit: int) -> None:
+        self.context: str | None = None
+        super().__init__(
+            f"--k {k} exceeds the {limit} product-iteration limit at case {json_text(case_id)}; "
+            "reduce --k or select fewer cases"
+        )
+
+
+class PassKBudget:
+    """Reserve the actual product iterations for one report or comparison."""
+
+    def __init__(self, limit: int = _MAX_PASS_K_TERMS) -> None:
+        self.limit = limit
+        self.remaining = limit
+
+    def reserve(self, records: Sequence[CaseRecord], k: int) -> None:
+        for record in records:
+            n = counted_trials(record)
+            for good in (n - record["passes"], record["passes"]):
+                if good < k:
+                    continue
+                if k > self.remaining:
+                    raise PassKLimitError(k, record["caseId"], self.limit)
+                self.remaining -= k
+
+
 def _enough_trials(record: CaseRecord, k: int) -> bool:
     return counted_trials(record) >= k
 
 
-def _case_pass_k(record: CaseRecord, k: int, *, early: bool) -> dict[str, Any]:
+def _case_pass_k(record: CaseRecord, k: int, *, early: bool, budget: PassKBudget) -> dict[str, Any]:
     case_id = record["caseId"]
     if early:
         return {"caseId": case_id, **_unavailable(EARLY_STOP)}
@@ -109,13 +141,15 @@ def _case_pass_k(record: CaseRecord, k: int, *, early: bool) -> dict[str, Any]:
         return {"caseId": case_id, **_unavailable(f"case outcome is {record['outcome']}")}
     if not _enough_trials(record, k):
         return {"caseId": case_id, **_unavailable("fewer than k counted trials")}
+    budget.reserve([record], k)
     return {"caseId": case_id, **_pass_k_values(record, k)}
 
 
-def summarize_pass_k(run: HistoryRun, k: int) -> dict[str, Any]:
+def summarize_pass_k(run: HistoryRun, k: int, budget: PassKBudget | None = None) -> dict[str, Any]:
     """The latest completed run's per-case estimates and their case-ordered mean."""
     early = stops_early(run["policy"])
-    cases = [_case_pass_k(record, k, early=early) for record in run["cases"]]
+    work = budget if budget is not None else PassKBudget()
+    cases = [_case_pass_k(record, k, early=early, budget=work) for record in run["cases"]]
     if early:
         return {
             "k": k,
@@ -150,10 +184,12 @@ def compare_pass_k(
     base_policy: RunPolicy,
     head_policy: RunPolicy,
     k: int,
+    budget: PassKBudget | None = None,
 ) -> dict[str, Any]:
     """Compares means over the same verdict cases, leaving out a pair when either side has too few
     trials."""
     early = stops_early(base_policy) or stops_early(head_policy)
+    work = budget if budget is not None else PassKBudget()
     cases: list[dict[str, Any]] = []
     included = excluded = 0
     base_at = base_hat = head_at = head_hat = 0.0
@@ -172,6 +208,7 @@ def compare_pass_k(
             reason = "fewer than k counted trials on at least one side"
             cases.append(_unavailable_pair(case_id, reason))
             continue
+        work.reserve([base, head], k)
         before = _pass_k_values(base, k)
         after = _pass_k_values(head, k)
         cases.append(

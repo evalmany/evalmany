@@ -11,7 +11,7 @@ fit is counted in a closing line.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from trialkit.cli._format import percent
@@ -21,10 +21,12 @@ from trialkit.cli._model.summary import summary_runs
 from trialkit.cli._model.types import EvalSummary, HistorySummary, SeriesRun
 from trialkit.cli._render.document import (
     Block,
+    Bullets,
     Heading,
     Paragraph,
     Span,
     Table,
+    _markdown_row,
     escape_markdown,
     write_markdown,
 )
@@ -55,68 +57,105 @@ def render_report(summary: HistorySummary, on_warning: Callable[[str], None]) ->
 
 def _markdown(summary: HistorySummary, trials: TrialRecordsByRun) -> str:
     """The report of a summary, with the evidence of `trials` (see `read_trials`)."""
-    evals = [
-        _EvalPart(item, eval_rows(item, summary["mark"], summary.get("k", [])))
-        for item in summary["evals"]
-    ]
-    lines = _block_lines(
+    evals = summary["evals"]
+    lines = _ReportLines()
+    _append_blocks(
+        lines,
         [
             Heading(1, "trialkit report"),
             Paragraph(" ".join(overview_text(summary))),
             *([] if evals else [Paragraph("No runs to report.")]),
-        ]
+        ],
     )
-    lines.extend(_table_lines(evals, lines))
-    for part in evals:
-        title = [Heading(3, f"Details: {part.item['name']}")] if len(evals) > 1 else []
-        lines.extend(_block_lines([*title, *_detail_blocks(part.rows)]))
+    _append_tables(lines, summary)
+    for item in evals:
+        rows = eval_rows(item, summary["mark"], summary.get("k", []))
+        _append_blocks(lines, _detail_blocks(rows, item["name"] if len(evals) > 1 else None))
         if "k" in summary:
-            lines.extend(_block_lines(_case_estimate_blocks(part.item)))
+            _append_case_estimates(lines, item)
     budget = TraceBudget()
-    budget.remaining = max(0, budget.remaining - _size(lines))
-    for part in evals:
-        lines.extend(_trace_lines(part.item, trials, budget))
+    budget.remaining = max(0, budget.remaining - lines.bytes)
+    for item in evals:
+        for line in _trace_lines(item, trials, budget):
+            lines.add(line)
     if budget.omitted_sources > 0:
-        lines.extend([f"{budget.omitted_sources} source line(s) omitted; see source JSONL.", ""])
+        lines.add(f"{budget.omitted_sources} source line(s) omitted; see source JSONL.")
+        lines.add("")
     if budget.omitted_spans > 0 or budget.omitted_logs > 0:
-        lines.extend(
-            [
-                f"{budget.omitted_spans} span(s) and {budget.omitted_logs} log(s) omitted; "
-                "see source JSONL.",
-                "",
-            ]
+        lines.add(
+            f"{budget.omitted_spans} span(s) and {budget.omitted_logs} log(s) omitted; "
+            "see source JSONL."
         )
-    return _bounded_report(lines)
+        lines.add("")
+    return lines.finish()
 
 
-def _size(lines: Sequence[str]) -> int:
-    """The bytes of the lines, each with its line end."""
-    return utf8_length("\n".join(lines) + "\n")
+def _append_case_estimates(lines: _ReportLines, item: EvalSummary) -> None:
+    count = sum(
+        len(estimate["cases"]) for series in item["series"] for estimate in series.get("passK", [])
+    )
+    if not count:
+        return
+    _append_blocks(lines, [Paragraph("Per-case estimates of the latest completed run:")])
+    lines.add(_markdown_row(["Series", "Case", "k", "pass@k", "pass^k"]))
+    lines.add(_markdown_row([":--", ":--", "--:", "--:", "--:"]))
+    for series in item["series"]:
+        for estimate in series.get("passK", []):
+            cases = estimate["cases"]
+            for index, case in enumerate(cases):
+                if lines.overflow:
+                    lines.skip(len(cases) - index)
+                    break
+                lines.add(
+                    _markdown_row(
+                        [
+                            series["name"],
+                            case["caseId"],
+                            str(estimate["k"]),
+                            _case_estimate(case["passAtK"], case),
+                            _case_estimate(case["passHatK"], case),
+                        ]
+                    )
+                )
+    lines.add("")
 
 
-def _case_estimate_blocks(item: EvalSummary) -> list[Block]:
-    rows = [
-        [
-            series["name"],
-            case["caseId"],
-            str(estimate["k"]),
-            _case_estimate(case["passAtK"], case),
-            _case_estimate(case["passHatK"], case),
-        ]
-        for series in item["series"]
-        for estimate in series.get("passK", [])
-        for case in estimate["cases"]
-    ]
-    if not rows:
-        return []
-    return [
-        Paragraph("Per-case estimates of the latest completed run:"),
-        Table(
-            header=["Series", "Case", "k", "pass@k", "pass^k"],
-            align=["left", "left", "right", "right", "right"],
-            rows=rows,
-        ),
-    ]
+def _append_blocks(lines: _ReportLines, blocks: Iterable[Block]) -> None:
+    first = True
+    for block in blocks:
+        if not first:
+            lines.add("")
+        first = False
+        if lines.overflow:
+            count = (
+                2 + len(block.rows)
+                if isinstance(block, Table)
+                else max(1, len(block.items))
+                if isinstance(block, Bullets)
+                else 1
+            )
+            lines.skip(count)
+        elif isinstance(block, Table):
+            lines.add(_markdown_row(block.header))
+            lines.add(
+                _markdown_row(["--:" if align == "right" else ":--" for align in block.align])
+            )
+            iterator = iter(block.rows)
+            for row_index in range(len(block.rows)):
+                if lines.overflow:
+                    lines.skip(len(block.rows) - row_index)
+                    break
+                lines.add(_markdown_row(next(iterator)))
+        elif isinstance(block, Bullets) and block.items:
+            for item in block.items:
+                if lines.overflow:
+                    lines.skip(1)
+                else:
+                    lines.add(_block_lines([Bullets([item])])[0])
+        else:
+            lines.add(_block_lines([block])[0])
+    if not first:
+        lines.add("")
 
 
 def _case_estimate(value: float | None, case: dict[str, object]) -> str:
@@ -132,22 +171,32 @@ def _block_lines(blocks: Sequence[Block]) -> list[str]:
     return write_markdown(blocks).split("\n") if blocks else []
 
 
-def _detail_blocks(rows: EvalRows) -> list[Block]:
+def _detail_blocks(rows: EvalRows, name: str | None) -> Iterator[Block]:
     """The rows of an eval after its table, which the size limit can cut."""
-    blocks: list[Block] = [
-        Paragraph(Span(TREND_NOTE, "em")),
-        *(Paragraph(text) for text in rows.warnings),
-    ]
-    blocks.extend(table for table in (rows.usage, rows.metrics) if table is not None)
-    if rows.pairwise is not None:
-        blocks.extend([Paragraph(f"Pairwise verdicts. {PAIRWISE_NOTE}"), rows.pairwise])
-    if isinstance(rows.flips, str):
-        blocks.append(Paragraph(rows.flips))
+    if name is not None:
+        yield Heading(3, f"Details: {name}")
+    yield Paragraph(Span(TREND_NOTE, "em"))
+    for warning in rows.warnings:
+        yield Paragraph(warning)
+    usage, metrics = rows.usage, rows.metrics
+    if usage is not None:
+        yield usage
+    if metrics is not None:
+        yield metrics
+    pairwise = rows.pairwise
+    if pairwise is not None:
+        yield Paragraph(f"Pairwise verdicts. {PAIRWISE_NOTE}")
+        yield pairwise
+    flips = rows.flips
+    if isinstance(flips, str):
+        yield Paragraph(flips)
     else:
-        blocks.extend([_lead("Flips", _FLIPS_NOTE), rows.flips])
-    if rows.incomplete is not None:
-        blocks.extend([_lead("Incomplete runs", _INCOMPLETE_NOTE), rows.incomplete])
-    return blocks
+        yield _lead("Flips", _FLIPS_NOTE)
+        yield flips
+    incomplete = rows.incomplete
+    if incomplete is not None:
+        yield _lead("Incomplete runs", _INCOMPLETE_NOTE)
+        yield incomplete
 
 
 def _lead(subject: str, rest: str) -> Block:
@@ -155,60 +204,115 @@ def _lead(subject: str, rest: str) -> Block:
     return Paragraph([Span(subject, "strong"), rest])
 
 
-def _table_lines(evals: Sequence[_EvalPart], prefix: Sequence[str]) -> list[str]:
-    """The table of each eval. Give every eval a share when the tables alone would exceed the
-    report limit."""
-    tables = [_block_lines([Heading(2, part.item["name"]), part.rows.latest]) for part in evals]
-    available = max(0, MARKDOWN_BYTES - _size(prefix) - 256)
-    sizes = [_size(table) for table in tables]
-    if sum(sizes) <= available:
-        return [line for table in tables for line in table]
-    lines: list[str] = []
+def _append_tables(output: _ReportLines, summary: HistorySummary) -> None:
+    """Give each eval its table share without retaining omitted formatted rows."""
+    evals = summary["evals"]
+
+    def part_of(item: EvalSummary) -> _EvalPart:
+        return _EvalPart(item, eval_rows(item, summary["mark"], summary.get("k", [])))
+
+    available = max(0, MARKDOWN_BYTES - output.bytes - 256)
+    total = 0
+    for item in evals:
+        total += _table_size(part_of(item), available)
+        if total > available:
+            break
+    if total <= available:
+        for item in evals:
+            for line in _table_lines(part_of(item)):
+                output.add(line)
+        return
     remaining = available
-    for index, table in enumerate(tables):
-        selected = _select_table_lines(table, remaining // (len(tables) - index), sizes[index])
-        lines.extend(selected)
-        remaining -= _size(selected)
-    return lines
+    for index, item in enumerate(evals):
+        part = part_of(item)
+        share = remaining // (len(evals) - index)
+        reserve = 80 if _table_size(part, share) > share else 0
+        used = selected = 0
+        shortened = False
+        for original in _table_lines(part):
+            line = original
+            if selected == 0 and utf8_length(line) + 1 > share - 320:
+                line = f"{bounded(line, max(4, min(1024, share - 320)))}…"
+                shortened = True
+            size = utf8_length(line) + 1
+            if used + size > share - reserve:
+                break
+            output.add(line)
+            selected += 1
+            used += size
+        total_lines = len(part.rows.latest.rows) + 5
+        if selected < total_lines:
+            notice = f"{total_lines - selected} table line(s) omitted; see source JSONL."
+            output.add(notice)
+            output.add("")
+            used += utf8_length(notice) + 2
+        if shortened:
+            notice = "Part of the eval name omitted; see source JSONL."
+            output.add(notice)
+            output.add("")
+            used += utf8_length(notice) + 2
+        remaining -= used
 
 
-def _select_table_lines(table: Sequence[str], share: int, total_size: int) -> list[str]:
-    """Keep as many complete table lines as fit within this eval's share."""
-    selected: list[str] = []
-    used = 0
-    reserve = 80 if total_size > share else 0
-    shortened = False
-    for index, original in enumerate(table):
-        line = original
-        if index == 0 and utf8_length(f"{line}\n") > share - 320:
-            line = f"{bounded(line, max(4, min(1024, share - 320)))}…"
-            shortened = True
-        size = utf8_length(f"{line}\n")
-        if used + size > share - reserve:
-            break
-        selected.append(line)
-        used += size
-    if len(selected) < len(table):
-        left_out = len(table) - len(selected)
-        selected.extend([f"{left_out} table line(s) omitted; see source JSONL.", ""])
-    if shortened:
-        selected.extend(["Part of the eval name omitted; see source JSONL.", ""])
-    return selected
+def _table_lines(part: _EvalPart) -> Iterator[str]:
+    yield f"### {escape_markdown(part.item['name'])}"
+    yield ""
+    yield _markdown_row(part.rows.latest.header)
+    yield _markdown_row(["--:" if align == "right" else ":--" for align in part.rows.latest.align])
+    for row in part.rows.latest.rows:
+        yield _markdown_row(row)
+    yield ""
 
 
-def _bounded_report(lines: Sequence[str]) -> str:
-    report = _text(lines)
-    if utf8_length(report) <= MARKDOWN_BYTES:
-        return report
-    kept: list[str] = []
-    used = 0
-    for line in lines:
-        size = utf8_length(f"{line}\n")
-        if used + size > MARKDOWN_BYTES - 160:
-            break
-        kept.append(line)
-        used += size
-    return f"{_text(kept)}\n{len(lines) - len(kept)} report line(s) omitted; see source JSONL.\n"
+def _table_size(part: _EvalPart, limit: int) -> int:
+    size = 0
+    for line in _table_lines(part):
+        size += utf8_length(line) + 1
+        if size > limit:
+            return limit + 1
+    return size
+
+
+class _ReportLines:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.bytes = 0
+        self.count = 0
+        self.overflow = False
+        self.tail: str | None = None
+
+    def add(self, line: str) -> None:
+        self.count += 1
+        if self.overflow:
+            return
+        previous = self.bytes
+        size = utf8_length(line) + 1
+        self.bytes = min(MARKDOWN_BYTES + 1, previous + size)
+        trimmed = trim_text("\0" + line)[1:]
+        if trimmed and previous + utf8_length(trimmed) + 1 > MARKDOWN_BYTES:
+            self.overflow = True
+        if previous + size <= MARKDOWN_BYTES:
+            self.lines.append(line)
+        elif not self.overflow and trimmed:
+            self.tail = trimmed
+
+    def skip(self, count: int) -> None:
+        self.count += count
+
+    def finish(self) -> str:
+        if not self.overflow:
+            return _text(self.lines if self.tail is None else [*self.lines, self.tail])
+        kept: list[str] = []
+        used = 0
+        for line in self.lines:
+            size = utf8_length(line) + 1
+            if used + size > MARKDOWN_BYTES - 160:
+                break
+            kept.append(line)
+            used += size
+        return (
+            f"{_text(kept)}\n{self.count - len(kept)} report line(s) omitted; see source JSONL.\n"
+        )
 
 
 def _text(lines: Sequence[str]) -> str:

@@ -19,7 +19,7 @@ from trialkit.cli._model.types import (
     SeriesSummary,
     SummaryOptions,
 )
-from trialkit.cli._rates import counted_trials, summarize_pass_k
+from trialkit.cli._rates import PassKBudget, counted_trials, summarize_pass_k
 from trialkit.cli._time import iso_string, parse_time
 from trialkit.cli._util import SEPARATOR, names_order, start_order
 from trialkit.core.internal import json_text
@@ -53,8 +53,9 @@ def summarize_history(
         if options.eval_name is not None and run["evalName"] != options.eval_name:
             continue
         evals.setdefault(run["evalName"], []).append(run)
+    budget = PassKBudget()
     summaries = [
-        {"name": name, "series": _summarize_eval(name, eval_runs, by, mark, options)}
+        {"name": name, "series": _summarize_eval(name, eval_runs, (by, mark), options, budget)}
         for name, eval_runs in evals.items()
     ]
     result: dict[str, Any] = {
@@ -74,21 +75,26 @@ def summarize_history(
 def _summarize_eval(
     name: str,
     runs: Sequence[HistoryRun],
-    by: Sequence[str],
-    mark: Sequence[str],
+    grouping: tuple[Sequence[str], Sequence[str]],
     options: SummaryOptions,
+    budget: PassKBudget,
 ) -> list[SeriesSummary]:
+    by, mark = grouping
     series: list[SeriesSummary] = []
     for group in group_series(runs, lambda run: run, by):
         with in_context(eval_text(name, group.key)):
-            series.append(_summarize_series(group.key, group.items, mark, options))
+            series.append(_summarize_series(group.key, group.items, mark, options, budget))
     return sorted(
         (item for item in series if item["runs"]), key=lambda item: names_order(item["name"])
     )
 
 
 def _summarize_series(
-    key: list[str], runs: Sequence[HistoryRun], mark: Sequence[str], options: SummaryOptions
+    key: list[str],
+    runs: Sequence[HistoryRun],
+    mark: Sequence[str],
+    options: SummaryOptions,
+    budget: PassKBudget,
 ) -> SeriesSummary:
     since, last, k = options.since, options.last, options.k
     everything = _mark_changes(sorted(runs, key=start_order), mark)
@@ -111,7 +117,7 @@ def _summarize_series(
     if latest is not None and "pairwise" in latest:
         series["pairwise"] = latest["pairwise"]
     if k is not None and latest is not None:
-        series["passK"] = [summarize_pass_k(latest, value) for value in k]
+        series["passK"] = [summarize_pass_k(latest, value, budget) for value in k]
     return cast("SeriesSummary", series)
 
 

@@ -1291,7 +1291,7 @@ describe('several completed runs that no label tells apart', () => {
         key: ['-'],
         base: 'incomplete',
         head: 'completed',
-        failureCategories: [],
+        failureCategories: ['coverage'],
         errors: [],
         coverage: coverage(0, 0, { added: 4 }),
       },

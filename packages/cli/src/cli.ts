@@ -8,6 +8,7 @@ import type { Io } from './commands/output.js';
 import { report } from './commands/report.js';
 import { UnsafeCount } from './model/counts.js';
 import { FisherLimitError } from './model/stats.js';
+import { PassKLimitError } from './rates.js';
 import { VERSION } from './version.js';
 
 const processIo: Io = {
@@ -47,7 +48,11 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
 }
 
 function commandError(error: unknown, argv: readonly string[], io: Io): number {
-  if (error instanceof UnsafeCount || error instanceof FisherLimitError) {
+  if (
+    error instanceof UnsafeCount ||
+    error instanceof FisherLimitError ||
+    error instanceof PassKLimitError
+  ) {
     const context = error.context ? `${error.context}: ` : '';
     io.stderr(`trialkit ${argv[0]}: ${context}${error.message}\n`);
     return 2;

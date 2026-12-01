@@ -322,11 +322,13 @@ The TypeScript and Python readers apply the same file and event rules, so the Ty
 
 A dataset hash or trial-policy change marks a run as not comparable to the previous completed run in its series, so use the same `trials` and `earlyStop: false` for comparable rates. A report never invents evidence: missing evidence says not recorded, and a trial without completion keeps its logs and gets no verdict ([CLI reference](../packages/cli/README.md#report)).
 
+Reports construct table rows as needed for their output limits, without formatting every omitted row.
+
 ### Comparing runs
 
 Comparison pairs runs and cases by identity before it computes changes ([reference](../packages/cli/README.md#compare)).
 
-- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`. `compare` pairs the latest completed base run with the newest head run. An incomplete newest head fails the gate for coverage. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models, and an older successful head must not hide an incomplete newer run.
+- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`. `compare` pairs the latest completed base run with the newest head run. Base attempts with no completed run and an incomplete newest head fail the gate for coverage. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models, and incomplete preparation must not hide behind another successful run.
 - A case is left out only when both runs have an input hash for it and the hashes differ, so the first comparison after an upgrade, and a case that did not start, still count for the gate.
 - Rates count only cases that passed or failed on both sides. **Why:** rates over different case sets make a new hard case look like a regression.
 
@@ -335,8 +337,16 @@ Comparison pairs runs and cases by identity before it computes changes ([referen
 The [regression rule](../packages/cli/README.md#the-regression-rule) owns the gate conditions and exceptions. Tag cases that must keep passing. Ordinary flips remain evidence rather than an automatic veto: nondeterministic output can flip without a code change.
 
 The rate estimate gives each unique case equal weight. Repeated deterministic trials do not create new independent cases. The [rate contract](../spec/usage-and-rates.md#paired-case-change) defines the paired interval and its limits.
+Per-tag comparisons use the intersection of each case's tags, in base-case order.
+
+The CLI also bounds pass@k product work before it computes each eligible case. Over-budget
+requests exit without a report or verdict.
 
 Coverage is independent of measured quality. A comparison over a small retained subset must not hide lost evidence. Dataset-change acceptance therefore remains explicit and visible in the report.
+
+Comparison error evidence and errored flip records use the same bounded, path-redacted messages
+in every format. URL host boundaries use the same Unicode whitespace rule in both languages.
+Quality-failure reasons stay unchanged.
 
 ### JUnit and OpenTelemetry
 

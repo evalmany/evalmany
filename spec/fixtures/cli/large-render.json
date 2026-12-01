@@ -1,0 +1,12 @@
+{
+  "tableRows": 40000,
+  "caseRows": 40000,
+  "seriesRows": 4000,
+  "htmlSeriesRows": 1000,
+  "htmlSeriesNameChars": 12000,
+  "maxSeriesRowsBuilt": 2000,
+  "tableHeader": "Value",
+  "detailHeading": "Per-case estimates of the latest completed run:",
+  "omission": "report line(s) omitted; see source JSONL.",
+  "omittedTailLines": 3
+}

@@ -7,7 +7,7 @@ stays a list of parts where `escape_markdown` would join the text of the parts i
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -22,7 +22,6 @@ from trialkit.cli._format import (
     rate_text,
 )
 from trialkit.cli._history.types import CASE_OUTCOMES, HistoryRun
-from trialkit.cli._model.summary import summary_runs
 from trialkit.cli._model.types import EvalSummary, HistorySummary, SeriesRun, SeriesSummary
 from trialkit.cli._model.usage import judge_share_text, metric_means, series_usage
 from trialkit.cli._rates import series_early_stop_warning
@@ -52,35 +51,53 @@ class EvalRows:
     # The latest completed run of each series, the runs and the trend of the series, and its
     # changes.
     latest: Table
-    # `<series>: <warning>` for each series whose trial pass rate early stop can bias.
-    warnings: list[str]
-    # The usage totals of the completed runs of each series, in the columns that a series knows.
-    usage: Table | None
-    # The metric means of each series that recorded a metric.
-    metrics: Table | None
-    # Pairwise verdicts of the latest completed run of each series.
-    pairwise: Table | None
-    # The flips of each series since its previous completed run, or why there is no flip.
-    flips: Table | str
-    # The runs that did not complete.
-    incomplete: Table | None
+    warnings: Iterable[str]
+    series: Sequence[SeriesSummary]
+
+    @property
+    def usage(self) -> Table | None:
+        return _usage_table(self.series)
+
+    @property
+    def metrics(self) -> Table | None:
+        return _metric_table(self.series)
+
+    @property
+    def pairwise(self) -> Table | None:
+        return _pairwise_table(self.series)
+
+    @property
+    def flips(self) -> Table | str:
+        return _flips_table(self.series)
+
+    @property
+    def incomplete(self) -> Table | None:
+        return _incomplete_table(self.series)
 
 
 def eval_rows(item: EvalSummary, mark: Sequence[str], k: Sequence[int]) -> EvalRows:
     series = item["series"]
     return EvalRows(
         latest=_latest_table(series, mark, k),
-        warnings=[
+        warnings=(
             f"{one['name']}: {warning}"
             for one in series
             if (warning := series_early_stop_warning(one["runs"])) is not None
-        ],
-        usage=_usage_table(series),
-        metrics=_metric_table(series),
-        pairwise=_pairwise_table(series),
-        flips=_flips_table(series),
-        incomplete=_incomplete_table(series),
+        ),
+        series=series,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _Rows:
+    length: int
+    build: Callable[[], Iterator[Sequence[Inline]]]
+
+    def __len__(self) -> int:
+        return self.length
+
+    def __iter__(self) -> Iterator[Sequence[Inline]]:
+        return self.build()
 
 
 def _align(side: Align, count: int) -> list[Align]:
@@ -88,9 +105,21 @@ def _align(side: Align, count: int) -> list[Align]:
 
 
 def _latest_table(series: Sequence[SeriesSummary], mark: Sequence[str], k: Sequence[int]) -> Table:
-    changes = [_changes_text([run for run in item["runs"] if run["completed"]]) for item in series]
-    # The column is there when a series of the eval has a change in the window.
-    change_column = any(text != "" for text in changes)
+    change_column = any(
+        run["completed"] and (run["datasetChanged"] or run["policyChanges"] or run["labelChanges"])
+        for item in series
+        for run in item["runs"]
+    )
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            text = (
+                _changes_text([run for run in item["runs"] if run["completed"]])
+                if change_column
+                else ""
+            )
+            yield [*_latest_cells(item, mark, k), *([text or _ABSENT] if change_column else [])]
+
     pass_k_headers = [name for value in k for name in (f"pass@{value}", f"pass^{value}")]
     return Table(
         header=[
@@ -119,10 +148,7 @@ def _latest_table(series: Sequence[SeriesSummary], mark: Sequence[str], k: Seque
             "right",
             *_align("left", 2 if change_column else 1),
         ],
-        rows=[
-            [*_latest_cells(item, mark, k), *([text or _ABSENT] if change_column else [])]
-            for item, text in zip(series, changes, strict=True)
-        ],
+        rows=_Rows(len(series), rows),
     )
 
 
@@ -251,39 +277,40 @@ def _change_texts(run: SeriesRun) -> list[str]:
     ]
 
 
+def _usage_values(item: SeriesSummary) -> tuple[float | str | None, ...]:
+    usage = series_usage(item)
+    tokens = usage["tokens"] or {}
+    context = eval_text(item["runs"][0]["evalName"] if item["runs"] else "", item["key"])
+    return (
+        tokens.get("input"),
+        tokens.get("output"),
+        tokens.get("cached"),
+        tokens.get("reasoning"),
+        usage["cost"],
+        judge_share_text(usage, context),
+    )
+
+
 def _usage_table(series: Sequence[SeriesSummary]) -> Table | None:
-    usages = [(item, series_usage(item)) for item in series]
-
-    def tokens(name: str) -> list[float | str | None]:
-        return [(usage["tokens"] or {}).get(name) for _, usage in usages]
-
-    columns: list[tuple[str, list[float | str | None]]] = [
-        ("Tokens in", tokens("input")),
-        ("Tokens out", tokens("output")),
-        ("Cached", tokens("cached")),
-        ("Reasoning", tokens("reasoning")),
-        ("Cost (USD)", [usage["cost"] for _, usage in usages]),
-        (
-            "Judge share",
-            [
-                judge_share_text(
-                    usage,
-                    eval_text(item["runs"][0]["evalName"] if item["runs"] else "", item["key"]),
-                )
-                for item, usage in usages
-            ],
-        ),
-    ]
-    known = [column for column in columns if any(value is not None for value in column[1])]
+    headings = ("Tokens in", "Tokens out", "Cached", "Reasoning", "Cost (USD)", "Judge share")
+    present = [False] * len(headings)
+    for item in series:
+        for index, value in enumerate(_usage_values(item)):
+            if value is not None:
+                present[index] = True
+    known = [index for index, found in enumerate(present) if found]
     if not known:
         return None
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            values = _usage_values(item)
+            yield [item["name"], *(_usage_cell(values[index]) for index in known)]
+
     return Table(
-        header=["Series", *(heading for heading, _ in known)],
+        header=["Series", *(headings[index] for index in known)],
         align=["left", *_align("right", len(known))],
-        rows=[
-            [item["name"], *(_usage_cell(values[row]) for _, values in known)]
-            for row, (item, _) in enumerate(usages)
-        ],
+        rows=_Rows(len(series), rows),
     )
 
 
@@ -293,89 +320,121 @@ def _usage_cell(value: float | str | None) -> str:
     return value if isinstance(value, str) else number_text(value)
 
 
+def _has_metrics(runs: Sequence[SeriesRun]) -> bool:
+    return any(
+        run["completed"] and any(samples for samples in run["metrics"].values()) for run in runs
+    )
+
+
 def _metric_table(series: Sequence[SeriesSummary]) -> Table | None:
-    rows: list[Sequence[Inline]] = []
-    for item in series:
-        means = js_items(metric_means([run for run in item["runs"] if run["completed"]]))
-        if means:
-            rows.append(
-                [item["name"], "; ".join(f"{name}: {number_text(mean)}" for name, mean in means)]
-            )
-    if not rows:
+    count = sum(_has_metrics(item["runs"]) for item in series)
+    if not count:
         return None
-    return Table(header=["Series", "Metric means"], align=["left", "left"], rows=rows)
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            if not _has_metrics(item["runs"]):
+                continue
+            means = js_items(metric_means([run for run in item["runs"] if run["completed"]]))
+            yield [item["name"], "; ".join(f"{name}: {number_text(mean)}" for name, mean in means)]
+
+    return Table(header=["Series", "Metric means"], align=["left", "left"], rows=_Rows(count, rows))
 
 
 def _pairwise_table(series: Sequence[SeriesSummary]) -> Table | None:
-    rows: list[Sequence[Inline]] = [
-        [item["name"], f"{result['name']}@{result['version']}", *pairwise_cells(result)]
-        for item in series
-        for result in item.get("pairwise", [])
-    ]
-    if not rows:
+    count = sum(len(item.get("pairwise", [])) for item in series)
+    if not count:
         return None
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            for result in item.get("pairwise", []):
+                yield [
+                    item["name"],
+                    f"{result['name']}@{result['version']}",
+                    *pairwise_cells(result),
+                ]
+
     return Table(
         header=["Series", "Scorer", *PAIRWISE_HEADERS],
         align=["left", "left", *_align("right", len(PAIRWISE_HEADERS))],
-        rows=rows,
+        rows=_Rows(count, rows),
     )
 
 
 def _flips_table(series: Sequence[SeriesSummary]) -> Table | str:
     """At most 20 flips of each series, and one more row that counts the rest."""
-    compared = [(item["name"], found) for item in series if (found := item["flips"]) is not None]
-    if not compared:
+    if not any(item["flips"] is not None for item in series):
         return "No series has two completed runs to compare."
-    rows: list[Sequence[Inline]] = []
-    for name, flips in compared:
-        cases = flips["cases"]
-        rows.extend(
-            [
-                name,
-                flip["caseId"],
-                case_text(flip["previous"]),
-                case_text(flip["latest"]),
-                short_text(flip["latest"].get("reason", "")),
-            ]
-            for flip in cases[:MAX_FLIP_ROWS]
-        )
-        if len(cases) > MAX_FLIP_ROWS:
-            rows.append([name, f"… {len(cases) - MAX_FLIP_ROWS} more", "", "", ""])
-    if not rows:
+    count = sum(
+        min(len(flips["cases"]), MAX_FLIP_ROWS) + (len(flips["cases"]) > MAX_FLIP_ROWS)
+        for item in series
+        if (flips := item["flips"]) is not None
+    )
+    if not count:
         return "No flips since the previous completed run of each series."
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            flips = item["flips"]
+            if flips is None:
+                continue
+            cases = flips["cases"]
+            for flip in cases[:MAX_FLIP_ROWS]:
+                yield [
+                    item["name"],
+                    flip["caseId"],
+                    case_text(flip["previous"]),
+                    case_text(flip["latest"]),
+                    short_text(flip["latest"].get("reason", "")),
+                ]
+            if len(cases) > MAX_FLIP_ROWS:
+                yield [item["name"], f"… {len(cases) - MAX_FLIP_ROWS} more", "", "", ""]
+
     return Table(
         header=["Series", "Case", "Previous", "Latest", "Reason (latest)"],
         align=_align("left", 5),
-        rows=rows,
+        rows=_Rows(count, rows),
     )
 
 
 def _incomplete_table(series: Sequence[SeriesSummary]) -> Table | None:
-    rows: list[Sequence[Inline]] = [
-        [
-            item["name"],
-            time_text(run["time"]),
-            run["runId"],
-            f"{len(run['cases'])} of {run['dataset']['size']}",
-        ]
-        for item in series
-        for run in item["runs"]
-        if not run["completed"]
-    ]
-    if not rows:
+    count = sum(not run["completed"] for item in series for run in item["runs"])
+    if not count:
         return None
+
+    def rows() -> Iterator[Sequence[Inline]]:
+        for item in series:
+            for run in item["runs"]:
+                if not run["completed"]:
+                    yield [
+                        item["name"],
+                        time_text(run["time"]),
+                        run["runId"],
+                        f"{len(run['cases'])} of {run['dataset']['size']}",
+                    ]
+
     return Table(
         header=["Series", "Started (UTC)", "Run", "Completed cases"],
         align=["left", "left", "left", "right"],
-        rows=rows,
+        rows=_Rows(count, rows),
     )
 
 
 def overview_text(summary: HistorySummary) -> list[str]:
     """One sentence each: what the report covers, how runs make series, and the window."""
-    runs = summary_runs(summary)
-    incomplete = sum(1 for run in runs if not run["completed"])
-    count = f"{plural(len(summary['evals']), 'eval')}, {plural(len(runs), 'run')}"
+    runs = (run for item in summary["evals"] for series in item["series"] for run in series["runs"])
+    run_count = incomplete = 0
+    first: int | None = None
+    last: int | None = None
+    for run in runs:
+        run_count += 1
+        incomplete += not run["completed"]
+        start = parse_time(run["time"])
+        if start is not None:
+            first = start if first is None else min(first, start)
+            last = start if last is None else max(last, start)
+    count = f"{plural(len(summary['evals']), 'eval')}, {plural(run_count, 'run')}"
     if incomplete > 0:
         count += f" ({incomplete} incomplete)"
     window = [
@@ -391,17 +450,13 @@ def overview_text(summary: HistorySummary) -> list[str]:
         ),
     ]
     by = summary["by"]
+    date_range = (
+        f", from {time_text(iso_string(first))} to {time_text(iso_string(last))} UTC"
+        if first is not None and last is not None
+        else ""
+    )
     return [
-        f"{count}{_range_text(runs)}.",
+        f"{count}{date_range}.",
         f"Series by {' · '.join(by)}." if by else "One series per eval.",
         *([f"Window: {', '.join(window)}."] if window else []),
     ]
-
-
-def _range_text(runs: Sequence[SeriesRun]) -> str:
-    """`, from 2026-11-01 10:00 to 2026-11-02 10:00 UTC`: the first and the last start time."""
-    starts = [start for run in runs if (start := parse_time(run["time"])) is not None]
-    if not starts:
-        return ""
-    first, last = time_text(iso_string(min(starts))), time_text(iso_string(max(starts)))
-    return f", from {first} to {last} UTC"

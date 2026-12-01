@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +32,9 @@ function seriesOf(summary: HistorySummary): Record<string, SeriesSummary> {
 }
 
 const counts = (bins: readonly { count: number }[]) => bins.map((bin) => bin.count);
+const largeRender = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/cli/large-render.json', import.meta.url), 'utf8'),
+) as { seriesRows: number; maxSeriesRowsBuilt: number };
 describe('bounded Markdown reports', () => {
   it('keeps every eval table before source and trace evidence', () => {
     const template = runOf(history, ids.a1);
@@ -92,6 +96,85 @@ describe('bounded Markdown reports', () => {
     expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
     expect(markdown).toContain('| Series |');
     expect(markdown).toContain('omitted');
+  });
+
+  it('does not format omitted per-case estimate rows', () => {
+    const template = runOf(history, ids.a1);
+    const first = template.cases[0];
+    if (!first) throw new Error('missing case');
+    const cases = Array.from({ length: 4000 }, (_, index) => ({
+      ...first,
+      caseId: `case-${index}`,
+    }));
+    const summary = summarizeHistory([{ ...template, cases }], { k: [1] });
+    const estimates = summary.evals[0]?.series[0]?.passK?.[0]?.cases;
+    if (!estimates) throw new Error('missing estimates');
+    let formatted = 0;
+    for (const estimate of estimates) {
+      const caseId = estimate.caseId;
+      Object.defineProperty(estimate, 'caseId', {
+        get: () => {
+          formatted++;
+          return caseId;
+        },
+      });
+    }
+    const markdown = renderReport(summary, 'markdown');
+    expect(markdown).toContain('report line(s) omitted; see source JSONL.');
+    const shown = markdown.match(/^\| .* \| case-\d+ \| 1 \|/gm)?.length ?? 0;
+    expect(markdown).toContain(`${cases.length - shown + 3} report line(s) omitted;`);
+    expect(formatted).toBeLessThan(2000);
+  });
+
+  it('does not construct omitted latest-series rows', () => {
+    const summary = summarizeHistory([runOf(history, ids.a1)]);
+    const evaluation = summary.evals[0];
+    const template = evaluation?.series[0];
+    const original = template?.runs[0];
+    if (!(evaluation && template && original)) throw new Error('missing series');
+    let built = 0;
+    let incompleteBuilt = 0;
+    let flipBuilt = 0;
+    const run = {
+      ...original,
+      get meanTrialMs() {
+        built++;
+        return original.meanTrialMs;
+      },
+    };
+    const originalCase = original.cases[0];
+    if (!originalCase) throw new Error('missing case');
+    const incomplete = {
+      ...original,
+      completed: false,
+      get cases() {
+        incompleteBuilt++;
+        return original.cases;
+      },
+    };
+    const latestCase = {
+      ...originalCase,
+      get reason() {
+        flipBuilt++;
+        return originalCase.reason ?? '';
+      },
+    };
+    evaluation.series = Array.from({ length: largeRender.seriesRows }, (_, index) => ({
+      ...template,
+      name: `model-${index}`,
+      runs: [run, incomplete],
+      flips: {
+        previousRunId: 'before',
+        latestRunId: 'after',
+        cases: [{ caseId: originalCase.caseId, previous: originalCase, latest: latestCase }],
+      },
+    }));
+    const markdown = renderReport(summary, 'markdown');
+    expect(markdown).toContain('table line(s) omitted; see source JSONL.');
+    expect(markdown).toContain(`model-0`);
+    expect(built).toBeLessThan(largeRender.maxSeriesRowsBuilt);
+    expect(incompleteBuilt).toBe(0);
+    expect(flipBuilt).toBe(0);
   });
 
   it('escapes an incomplete run id instead of allowing Markdown links', () => {

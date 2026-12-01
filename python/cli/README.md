@@ -43,6 +43,9 @@ For deliberate input changes or case removals, a reviewer reads the coverage lin
 
 Init adds to `.gitignore` and `pyproject.toml` and keeps the rest of them. A missing `eval-results/` line or a missing requirement is an update, written without `--force`; a requirement that the file already has stays as it is. A generated file that differs (the eval or the workflow) is a conflict, and one conflict blocks every write: init writes nothing and exits 1. `--force` replaces such a file. A `pyproject.toml` that init cannot edit (for example `dependency-groups` as an inline table) is a conflict that `--force` does not replace.
 
+Init refuses duplicate keys in `pyproject.toml` and writes nothing. Remove the duplicate;
+`--force` does not replace an invalid manifest.
+
 When CI is off or a real model no longer replays, an existing workflow is a conflict too. `--force` removes it only if its generated marker and content hash still match, and an edited or unrecognized workflow stays for you to remove. A second run changes nothing. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md) has the rules that both CLIs share.
 
 ## Record a history
@@ -87,6 +90,8 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 `report` requires `--format markdown` or `--format json`; use `npx trialkit report` for HTML.
 
+Markdown reports build table rows as needed within the 64 KiB output limit instead of formatting every omitted row.
+
 - `--by <names>`: series labels, `config` or `config.<path>`, comma-separated; default `model,prompt`. `--by=` uses one series per eval.
 - `--mark <labels>`: labels whose changes are marked; default `prompt` when not in `--by`. `--mark=` marks none.
 - `--eval <name>`: select one eval; default all.
@@ -98,7 +103,9 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 ## Compare
 
-`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A newest incomplete head fails for coverage, not quality. It lists cases and series that it cannot compare.
+`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A series with base runs but no completed base fails for coverage, as does a newest incomplete head. It lists cases and series that it cannot compare.
+
+Per-tag rates use comparable cases tagged on both sides. Tags with no shared cases remain listed.
 
 - `--by <names>`: series labels, `config` or `config.<path>`; default `model`. `--by=` pairs by eval only.
 - `--base-config <match>`, `--head-config <match>`: repeatable config hash prefix or `<field>=<value>` selectors; default all.
@@ -115,10 +122,17 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--allow-missing-base`: allow a missing base path or absent base eval, with a notice; default off.
 - `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
 
+Pass@k calculations allow at most 1,000,000 product iterations per command. Above the limit,
+reduce `--k` or select fewer cases; the command exits 2 without a report or verdict.
+
 The [regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) defines gate categories, coverage, exceptions, cost limits and statistical assumptions for both CLIs. The [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) fixes exact output and selection rules.
 
 Read coverage before rates. The summary separates quality regression, errors, coverage and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure` and total `failed`. Markdown comments show the paired rate table; text and JSON also include descriptive pooled rates.
 
+Error messages in JSON flip records use the same first-line and path redaction as error evidence,
+on both sides. URL previews omit userinfo and end at Unicode whitespace. Reasons for other
+outcomes stay unchanged.
+
 The CLI reports a count above `2^53 - 1` as an invalid line. A count sum above that limit stops the command with exit 2 and names the run or series. This distribution has no public comparison library API; the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines comparison-model rules.
 
-All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, failed gate or operational error; exit 2 means invalid arguments, an unsafe count sum or a comparison that exceeds the Fisher computation limit.
+All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, failed gate or operational error; exit 2 means invalid arguments, an unsafe count sum, or a Fisher or pass@k calculation above its computation limit.

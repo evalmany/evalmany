@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compareRuns, readHistory, renderComparison } from '../src/index.js';
+import { escapeMarkdown } from '../src/render/document.js';
 import { cli, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
 
@@ -13,10 +14,13 @@ interface ErrorRow {
   expectedMessage: string;
   category: string;
   tagged?: boolean;
+  caseReason?: string;
+  qualityReason?: string;
+  expectedCaseReason?: string;
 }
 const rows = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/cli/error-reasons.json', import.meta.url), 'utf8'),
-) as { cases: ErrorRow[] };
+) as { cases: ErrorRow[]; flipRedaction: ErrorRow };
 for (const row of rows.cases) {
   for (const [token, path] of [
     ['{unc-path}', String.raw`\\server\private\cases.json`],
@@ -41,9 +45,27 @@ function trialFields(row: ErrorRow): Record<string, unknown> {
 }
 
 function caseIds(side: 'base' | 'head', mode: string): string[] {
-  if (mode === 'all-error') return ['problem'];
+  if (mode.startsWith('all-error')) return ['problem'];
   if (mode === 'added' && side === 'base') return ['control'];
   return ['control', 'problem'];
+}
+
+function erroredCase(
+  caseId: string,
+  side: 'base' | 'head',
+  kind: 'case' | 'check',
+  mode: string,
+): boolean {
+  return (
+    kind === 'case' &&
+    caseId === 'problem' &&
+    (mode.includes('improvement') ? side === 'base' : side === 'head' || mode === 'repeated')
+  );
+}
+
+function caseReason(row: ErrorRow, errored: boolean): Record<string, unknown> {
+  const reason = errored ? row.caseReason : row.qualityReason;
+  return reason === undefined ? {} : { reason };
 }
 
 function caseEvents(
@@ -54,9 +76,10 @@ function caseEvents(
   kind: 'case' | 'check',
   mode: string,
 ): Record<string, unknown>[] {
-  const errored =
-    kind === 'case' && caseId === 'problem' && (side === 'head' || mode === 'repeated');
-  const outcome = errored ? 'error' : 'pass';
+  const errored = erroredCase(caseId, side, kind, mode);
+  const skipped = kind === 'check' && mode.startsWith('all-error') && side === 'head';
+  let outcome = errored ? 'error' : 'pass';
+  if (skipped) outcome = 'skip';
   const tags = kind === 'case' && row.tagged && caseId === 'problem' ? ['regression'] : [];
   const changed = mode === 'changed-input' && side === 'head' && caseId === 'problem';
   return [
@@ -67,7 +90,7 @@ function caseEvents(
       type: 'TrialCompleted',
       caseId,
       trial: 1,
-      outcome,
+      outcome: errored ? 'error' : 'pass',
       scores: [],
       durationMs: 0,
       ...(errored ? trialFields(row) : {}),
@@ -77,9 +100,10 @@ function caseEvents(
       type: 'CaseCompleted',
       caseId,
       outcome,
-      passes: errored ? 0 : 3,
+      passes: errored || skipped ? 0 : 3,
       failures: 0,
       errors: errored ? 1 : 0,
+      ...caseReason(row, errored),
       inputHash: `sha256:${(changed ? 'b' : 'a').repeat(64)}`,
     },
   ];
@@ -94,7 +118,9 @@ function checkEvents(
 ): Record<string, unknown>[] {
   if (kind !== 'check') return [];
   if (mode === 'added' && side === 'base') return [];
-  const errored = side === 'head' || mode === 'repeated';
+  const errored = mode.includes('improvement')
+    ? side === 'base'
+    : side === 'head' || mode === 'repeated';
   return [
     {
       ...common,
@@ -103,6 +129,7 @@ function checkEvents(
       outcome: errored ? 'error' : 'pass',
       ...(errored && row.errorClass !== undefined ? { errorClass: row.errorClass } : {}),
       ...(errored && row.message !== undefined ? { reason: row.message } : {}),
+      ...(!errored && row.qualityReason !== undefined ? { reason: row.qualityReason } : {}),
     },
   ];
 }
@@ -125,7 +152,7 @@ async function history(
       dataset: {
         id: 'cases',
         hash: `sha256:${'a'.repeat(64)}`,
-        size: mode === 'all-error' ? 1 : 2,
+        size: mode.startsWith('all-error') ? 1 : 2,
       },
       policy: { trials: 3, verdict: 'all', earlyStop: false, errorRetries: 0 },
       library: { name: '@trialkit/core', version: '0.1.0' },
@@ -153,7 +180,62 @@ async function compare(row: ErrorRow, kind: 'case' | 'check', mode = 'paired') {
   };
 }
 
+async function expectRedactedOutputs(base: string, head: string): Promise<void> {
+  for (const format of ['text', 'markdown', 'json'] as const) {
+    const result = await cli('compare', base, head, '--format', format, '--no-gate-rate');
+    expect(result.stdout).not.toContain('/private/');
+    expect(result.stdout).not.toContain('private-token');
+    expect(result.stdout).not.toContain('private-reason');
+    expect(result.stderr).not.toContain('/private/');
+  }
+}
+
+function expectHumanErrors(model: Parameters<typeof renderComparison>[0], row: ErrorRow): void {
+  for (const format of ['text', 'markdown'] as const) {
+    const output = renderComparison(model, format);
+    expect(output).toContain(
+      format === 'markdown' ? escapeMarkdown(row.expectedMessage) : row.expectedMessage,
+    );
+    expect(output).toContain(`errors (${row.errorClass ?? 'unclassified'})`);
+    expect(output).not.toMatch(/\bregression\b/i);
+    expect(output).not.toContain('private');
+    expect(output).not.toContain('stack');
+    expect(output).not.toContain('(1 cases,');
+    if (row.name === 'markdown' && format === 'markdown')
+      expect(output).toContain('\\<unavailable\\> \\| \\*\\*retry\\*\\* \\[link\\] \\& \\`code\\`');
+  }
+}
+
 describe('compare gate reasons', () => {
+  for (const kind of ['case', 'check'] as const) {
+    it.each(['paired', 'all-error', 'improvement', 'all-error-improvement'])(
+      `redacts ${kind} flips throughout the serialized comparison: %s`,
+      async (mode) => {
+        const row = rows.flipRedaction;
+        const base = await history(row, 'base', kind, mode);
+        const head = await history(row, 'head', kind, mode);
+        const before = await readHistory([base]);
+        const after = await readHistory([head]);
+        const original = JSON.stringify([before.runs, after.runs]);
+        const model = compareRuns(before.runs, after.runs, { minCoverage: 0.5, gateRate: false });
+        expect(JSON.stringify([before.runs, after.runs])).toBe(original);
+        const series = JSON.parse(JSON.stringify(model));
+        const compared = series.evals[0] ?? series.notCompared[0].comparison;
+        const flip = kind === 'case' ? compared.flips[0] : compared.checkFlips[0];
+        const errorSide = mode.includes('improvement') ? 'base' : 'head';
+        const otherSide = errorSide === 'base' ? 'head' : 'base';
+        if (kind === 'case') {
+          expect(flip[errorSide].error.message).toBe(row.expectedMessage);
+          expect(flip[errorSide].reason).toBe(row.expectedCaseReason);
+        } else {
+          expect(flip[errorSide].reason).toBe(row.expectedMessage);
+        }
+        expect(flip[otherSide].reason).toBe(row.qualityReason);
+        await expectRedactedOutputs(base, head);
+      },
+    );
+  }
+
   for (const kind of ['case', 'check'] as const) {
     it.each(rows.cases)(
       `shows the recorded ${kind} error class and bounded message: $name`,
@@ -173,18 +255,7 @@ describe('compare gate reasons', () => {
         ]);
         expect(series?.failure?.cases).toEqual([]);
         expect(series?.failure?.checks).toEqual([]);
-        for (const format of ['text', 'markdown'] as const) {
-          const output = renderComparison(model, format);
-          expect(output).toContain(`errors (${row.errorClass ?? 'unclassified'})`);
-          expect(output).not.toMatch(/\bregression\b/i);
-          expect(output).not.toContain('private');
-          expect(output).not.toContain('stack');
-          expect(output).not.toContain('(1 cases,');
-          if (row.name === 'markdown' && format === 'markdown')
-            expect(output).toContain(
-              '\\<unavailable\\> \\| \\*\\*retry\\*\\* \\[link\\] \\& \\`code\\`',
-            );
-        }
+        expectHumanErrors(model, row);
         const json = await cli(
           'compare',
           base,

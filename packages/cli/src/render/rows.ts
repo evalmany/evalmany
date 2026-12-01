@@ -1,7 +1,6 @@
 import { sep } from 'node:path';
 import { percent, plural } from '@trialkit/core/internal';
 import { caseText, commitText, evalText, policyValueText, rateText, timeText } from '../format.js';
-import { summaryRuns } from '../model/summary.js';
 import type {
   EvalSummary,
   HistorySummary,
@@ -31,7 +30,7 @@ export interface EvalRows {
   /** The latest completed run of each series, the runs and the trend of the series, and its changes. */
   latest: Table;
   /** `<series>: <warning>` for each series whose trial pass rate early stop can bias. */
-  warnings: string[];
+  warnings: Iterable<string>;
   /** The usage totals of the completed runs of each series, in the columns that a series knows. */
   usage: Table | undefined;
   /** The metric means of each series that recorded a metric. */
@@ -51,16 +50,37 @@ export function evalRows(
 ): EvalRows {
   return {
     latest: latestTable(series, mark, k),
-    warnings: series.flatMap(({ name, runs }) => {
-      const warning = seriesEarlyStopWarning(runs);
-      return warning ? [`${name}: ${warning}`] : [];
-    }),
-    usage: usageTable(series),
-    metrics: metricTable(series),
-    pairwise: pairwiseTable(series),
-    flips: flipsTable(series),
-    incomplete: incompleteTable(series),
+    warnings: {
+      *[Symbol.iterator]() {
+        for (const { name, runs } of series) {
+          const warning = seriesEarlyStopWarning(runs);
+          if (warning) yield `${name}: ${warning}`;
+        }
+      },
+    },
+    get usage() {
+      return usageTable(series);
+    },
+    get metrics() {
+      return metricTable(series);
+    },
+    get pairwise() {
+      return pairwiseTable(series);
+    },
+    get flips() {
+      return flipsTable(series);
+    },
+    get incomplete() {
+      return incompleteTable(series);
+    },
   };
+}
+
+function lazyRows(
+  length: number,
+  iterate: () => IterableIterator<readonly Inline[]>,
+): Table['rows'] {
+  return { length, [Symbol.iterator]: iterate };
 }
 
 function latestTable(
@@ -68,9 +88,13 @@ function latestTable(
   mark: readonly string[],
   k: readonly number[],
 ): Table {
-  const changes = series.map(({ runs }) => changesText(runs.filter((run) => run.completed)));
-  // The column is there when a series of the eval has a change in the window.
-  const changeColumn = changes.some((text) => text !== '');
+  const changeColumn = series.some(({ runs }) =>
+    runs.some(
+      (run) =>
+        run.completed &&
+        (run.datasetChanged || run.policyChanges.length > 0 || run.labelChanges.length > 0),
+    ),
+  );
   const left = (count: number): Align[] => Array.from({ length: count }, () => 'left');
   return {
     type: 'table',
@@ -100,10 +124,12 @@ function latestTable(
       'right',
       ...left(changeColumn ? 2 : 1),
     ],
-    rows: series.map((item, index) => [
-      ...latestCells(item, mark, k),
-      ...(changeColumn ? [changes[index] || '–'] : []),
-    ]),
+    rows: lazyRows(series.length, function* () {
+      for (const item of series) {
+        const change = changeColumn ? changesText(item.runs.filter((run) => run.completed)) : '';
+        yield [...latestCells(item, mark, k), ...(changeColumn ? [change || '–'] : [])];
+      }
+    }),
   };
 }
 
@@ -228,12 +254,16 @@ function changesText(runs: readonly SeriesRun[]): string {
 }
 
 function usageTable(series: readonly SeriesSummary[]): Table | undefined {
-  const usages = series.map((item) => ({
+  type Usage = {
+    name: string;
+    usage: Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'>;
+    context: string;
+  };
+  const usageOf = (item: SeriesSummary): Usage => ({
     name: item.name,
     usage: seriesUsage(item),
     context: evalText(item.runs[0]?.evalName ?? '', item.key),
-  }));
-  type Usage = (typeof usages)[number];
+  });
   const columns = [
     { heading: 'Tokens in', value: ({ usage }: Usage) => usage.tokens?.input ?? null },
     { heading: 'Tokens out', value: ({ usage }: Usage) => usage.tokens?.output ?? null },
@@ -244,99 +274,140 @@ function usageTable(series: readonly SeriesSummary[]): Table | undefined {
       heading: 'Judge share',
       value: ({ usage, context }: Usage) => judgeShareText(usage, context),
     },
-  ].filter((column) => usages.some((item) => column.value(item) !== null));
-  if (columns.length === 0) return undefined;
+  ];
+  const present = columns.map(() => false);
+  for (const seriesItem of series) {
+    const item = usageOf(seriesItem);
+    columns.forEach((column, index) => {
+      if (!present[index] && column.value(item) !== null) present[index] = true;
+    });
+  }
+  const known = columns.filter((_, index) => present[index]);
+  if (known.length === 0) return undefined;
   return {
     type: 'table',
-    header: ['Series', ...columns.map(({ heading }) => heading)],
-    align: ['left', ...columns.map((): Align => 'right')],
-    rows: usages.map((item) => [
-      seriesSpan(item.name),
-      ...columns.map((column) => {
-        const value = column.value(item);
-        if (value === null) return 'unknown';
-        return typeof value === 'number' ? numberText(value) : value;
-      }),
-    ]),
+    header: ['Series', ...known.map(({ heading }) => heading)],
+    align: ['left', ...known.map((): Align => 'right')],
+    rows: lazyRows(series.length, function* () {
+      for (const seriesItem of series) {
+        const item = usageOf(seriesItem);
+        yield [
+          seriesSpan(item.name),
+          ...known.map((column) => {
+            const value = column.value(item);
+            if (value === null) return 'unknown';
+            return typeof value === 'number' ? numberText(value) : value;
+          }),
+        ];
+      }
+    }),
   };
 }
 
+function hasMetrics(runs: readonly SeriesRun[]): boolean {
+  return runs.some(
+    (run) =>
+      run.completed && Object.values(run.metrics ?? {}).some((samples) => samples.length > 0),
+  );
+}
+
 function metricTable(series: readonly SeriesSummary[]): Table | undefined {
-  const rows = series.flatMap(({ name, runs }) => {
-    const means = Object.entries(metricMeans(runs.filter((run) => run.completed)));
-    if (means.length === 0) return [];
-    const text = means.map(([metric, value]) => `${metric}: ${numberText(value)}`).join('; ');
-    return [[seriesSpan(name), text]];
-  });
-  if (rows.length === 0) return undefined;
-  return { type: 'table', header: ['Series', 'Metric means'], align: ['left', 'left'], rows };
+  const count = series.reduce((total, item) => total + Number(hasMetrics(item.runs)), 0);
+  if (count === 0) return undefined;
+  return {
+    type: 'table',
+    header: ['Series', 'Metric means'],
+    align: ['left', 'left'],
+    rows: lazyRows(count, function* () {
+      for (const { name, runs } of series) {
+        if (!hasMetrics(runs)) continue;
+        const means = Object.entries(metricMeans(runs.filter((run) => run.completed)));
+        yield [
+          seriesSpan(name),
+          means.map(([metric, value]) => `${metric}: ${numberText(value)}`).join('; '),
+        ];
+      }
+    }),
+  };
 }
 
 function pairwiseTable(series: readonly SeriesSummary[]): Table | undefined {
-  const rows = series.flatMap(({ name, pairwise }) => {
-    return (pairwise ?? []).map((item) => [
-      seriesSpan(name),
-      `${item.name}@${item.version}`,
-      ...pairwiseCells(item),
-    ]);
-  });
-  if (rows.length === 0) return undefined;
+  const count = series.reduce((total, item) => total + (item.pairwise?.length ?? 0), 0);
+  if (count === 0) return undefined;
   return {
     type: 'table',
     header: ['Series', 'Scorer', ...PAIRWISE_HEADERS],
     align: ['left', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
-    rows,
+    rows: lazyRows(count, function* () {
+      for (const { name, pairwise } of series) {
+        for (const item of pairwise ?? [])
+          yield [seriesSpan(name), `${item.name}@${item.version}`, ...pairwiseCells(item)];
+      }
+    }),
   };
 }
 
 /** At most 20 flips of each series, and one more row that counts the rest. */
 function flipsTable(series: readonly SeriesSummary[]): Table | string {
-  const compared = series.filter(({ flips }) => flips !== null);
-  if (compared.length === 0) return 'No series has two completed runs to compare.';
+  if (!series.some(({ flips }) => flips !== null))
+    return 'No series has two completed runs to compare.';
   const outcome = (record: CaseRecord): Span => ({
     text: caseText(record),
     mark: { outcome: record.outcome },
   });
-  const rows = compared.flatMap(({ name, flips }) => {
-    const cases = flips?.cases ?? [];
-    const shown: Inline[][] = cases
-      .slice(0, MAX_FLIP_ROWS)
-      .map((flip) => [
-        seriesSpan(name),
-        flip.caseId,
-        outcome(flip.previous),
-        outcome(flip.latest),
-        shortText(flip.latest.reason ?? ''),
-      ]);
-    const more = cases.length - shown.length;
-    return more > 0 ? [...shown, [seriesSpan(name), `… ${more} more`, '', '', '']] : shown;
-  });
-  if (rows.length === 0) return 'No flips since the previous completed run of each series.';
+  const count = series.reduce((total, { flips }) => {
+    const length = flips?.cases.length ?? 0;
+    return total + Math.min(length, MAX_FLIP_ROWS) + Number(length > MAX_FLIP_ROWS);
+  }, 0);
+  if (count === 0) return 'No flips since the previous completed run of each series.';
   return {
     type: 'table',
     header: ['Series', 'Case', 'Previous', 'Latest', 'Reason (latest)'],
     align: ['left', 'left', 'left', 'left', 'left'],
-    rows,
+    rows: lazyRows(count, function* () {
+      for (const { name, flips } of series) {
+        const cases = flips?.cases ?? [];
+        for (let index = 0; index < Math.min(cases.length, MAX_FLIP_ROWS); index++) {
+          const flip = cases[index];
+          if (flip)
+            yield [
+              seriesSpan(name),
+              flip.caseId,
+              outcome(flip.previous),
+              outcome(flip.latest),
+              shortText(flip.latest.reason ?? ''),
+            ];
+        }
+        if (cases.length > MAX_FLIP_ROWS)
+          yield [seriesSpan(name), `… ${cases.length - MAX_FLIP_ROWS} more`, '', '', ''];
+      }
+    }),
   };
 }
 
 function incompleteTable(series: readonly SeriesSummary[]): Table | undefined {
-  const rows = series.flatMap(({ name, runs }) =>
-    runs
-      .filter((run) => !run.completed)
-      .map((run): Inline[] => [
-        seriesSpan(name),
-        { text: timeText(run.time), mark: { run: run.runId } },
-        run.runId,
-        `${run.cases.length} of ${run.dataset.size}`,
-      ]),
+  const count = series.reduce(
+    (total, { runs }) => total + runs.reduce((sum, run) => sum + Number(!run.completed), 0),
+    0,
   );
-  if (rows.length === 0) return undefined;
+  if (count === 0) return undefined;
   return {
     type: 'table',
     header: ['Series', 'Started (UTC)', 'Run', 'Completed cases'],
     align: ['left', 'left', 'left', 'right'],
-    rows,
+    rows: lazyRows(count, function* () {
+      for (const { name, runs } of series) {
+        for (const run of runs) {
+          if (!run.completed)
+            yield [
+              seriesSpan(name),
+              { text: timeText(run.time), mark: { run: run.runId } },
+              run.runId,
+              `${run.cases.length} of ${run.dataset.size}`,
+            ];
+        }
+      }
+    }),
   };
 }
 
@@ -375,20 +446,42 @@ export function labelChangeText({ label: name, latest }: LabelChange): string {
 /** One sentence each: what the report covers, how runs make series, and the window. */
 export function overviewText(summary: HistorySummary): string[] {
   const { evals, by, since, last } = summary;
-  const runs = summaryRuns(summary);
-  const incomplete = runs.filter((run) => !run.completed).length;
-  const times = runs.map((run) => Date.parse(run.time));
+  const { count, incomplete, minimum, maximum } = runOverview(evals);
   const range =
-    times.length === 0
+    count === 0
       ? ''
-      : `, from ${timeText(new Date(Math.min(...times)).toISOString())} to ${timeText(new Date(Math.max(...times)).toISOString())} UTC`;
+      : `, from ${timeText(new Date(minimum).toISOString())} to ${timeText(new Date(maximum).toISOString())} UTC`;
   const window = [
     since === null ? '' : `runs that started at or after ${timeText(since)} UTC`,
     last === null ? '' : `the latest ${plural(last, 'run')} per series`,
   ].filter(Boolean);
   return [
-    `${plural(evals.length, 'eval')}, ${plural(runs.length, 'run')}${incomplete > 0 ? ` (${incomplete} incomplete)` : ''}${range}.`,
+    `${plural(evals.length, 'eval')}, ${plural(count, 'run')}${incomplete > 0 ? ` (${incomplete} incomplete)` : ''}${range}.`,
     by.length === 0 ? 'One series per eval.' : `Series by ${by.join(' · ')}.`,
     ...(window.length > 0 ? [`Window: ${window.join(', ')}.`] : []),
   ];
+}
+
+function runOverview(evals: readonly EvalSummary[]): {
+  count: number;
+  incomplete: number;
+  minimum: number;
+  maximum: number;
+} {
+  let count = 0;
+  let incomplete = 0;
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  for (const { series } of evals) {
+    for (const { runs } of series) {
+      for (const run of runs) {
+        count++;
+        if (!run.completed) incomplete++;
+        const time = Date.parse(run.time);
+        minimum = Math.min(minimum, time);
+        maximum = Math.max(maximum, time);
+      }
+    }
+  }
+  return { count, incomplete, minimum, maximum };
 }

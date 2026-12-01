@@ -19,6 +19,10 @@ The CLI comparison uses one observation per comparable case. For case i, let
 `d_i = h_i - b_i`. Its point estimate is `sum(d_i) / n`, with equal case weights.
 Report the two case means, unique cases, and counted trials on each side. Pooled trial rates
 remain descriptive, without an independent-sample interval for their change.
+Per-tag rates use only comparable cases that have the tag on both sides. Duplicate tags on one
+case count once. A tag present on either side is still listed when it has no shared cases. Accumulate
+the paired moments in base-case order. The shared `cli/tag-rates.json` cases pin these rules.
+
 
 Use the moment extension of the Agresti–Min **Wald+2 paired interval**:
 `N = n + 2`, `m = sum(d_i) / N`,
@@ -99,6 +103,14 @@ are biased. A comparison uses only cases eligible on both sides and refuses both
 policy has early stop with more than one trial. It reports per-case values and their means; a pair
 without verdicts on both sides or with too few trials on either side has no estimates. It does not
 gate on these estimates or assign an interval to their mean.
+
+The CLI limits one report or comparison to 1,000,000 product iterations across all requested
+`k` values, eligible cases, series and sides. Before computing a case, count `k` iterations
+for `allPass(n - c)` when `n - c >= k`, and `k` for `allPass(c)` when `c >= k`.
+Count neither shortcut. A comparison reserves the work of both sides before computing either.
+Unavailable estimates and early-stop cases use no product iterations. Above the limit, exit 2
+without a report or verdict. Name `--k`, its value, the case, the limit, and how to reduce the work.
+The shared `cli/pass-k-budget.json` cases pin the product counts and the boundary.
 
 In JSON, unavailable estimates have `status: "not computed"`, a reason, and null values.
 The CLI includes `trials` with each available pass@k or pass^k estimate, per case and in its

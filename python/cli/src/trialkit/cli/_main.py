@@ -20,6 +20,7 @@ from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import Comparison
 from trialkit.cli._model.value import hash_value, show_apart
 from trialkit.cli._output import _utf8_text, _write
+from trialkit.cli._rates import PassKLimitError
 from trialkit.cli._util import names_order
 from trialkit.cli._version import VERSION
 
@@ -267,7 +268,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
         return _dispatch(arguments)
-    except (UnsafeCountError, FisherLimitError) as error:
+    except (UnsafeCountError, FisherLimitError, PassKLimitError) as error:
         context = f"{error.context}: " if error.context else ""
         _stderr(f"trialkit {arguments[0]}: {context}{error}\n")
         return 2

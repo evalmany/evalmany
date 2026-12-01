@@ -1,0 +1,40 @@
+{
+  "limit": 1000000,
+  "cases": [
+    {
+      "name": "one-product-at-limit",
+      "passes": 1000000,
+      "failures": 0,
+      "k": 1000000,
+      "terms": 1000000
+    },
+    {
+      "name": "one-product-over-limit",
+      "passes": 1000001,
+      "failures": 0,
+      "k": 1000001,
+      "terms": 1000001
+    },
+    {
+      "name": "two-products-at-limit",
+      "passes": 500000,
+      "failures": 500000,
+      "k": 500000,
+      "terms": 1000000
+    },
+    {
+      "name": "two-products-over-limit",
+      "passes": 500001,
+      "failures": 500001,
+      "k": 500001,
+      "terms": 1000002
+    },
+    {
+      "name": "both-products-shortcut",
+      "passes": 1000000,
+      "failures": 1000000,
+      "k": 1000001,
+      "terms": 0
+    }
+  ]
+}

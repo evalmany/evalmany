@@ -1,7 +1,7 @@
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { evalText } from '../format.js';
-import { countedTrials, passKs, summarizePassK } from '../rates.js';
+import { countedTrials, PassKBudget, passKs, summarizePassK } from '../rates.js';
 import type { HistoryRun } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
@@ -25,6 +25,7 @@ interface Settings {
   since: Date | undefined;
   last: number | undefined;
   k: number[] | undefined;
+  budget: PassKBudget;
 }
 
 const DEFAULT_BY = ['model', 'prompt'];
@@ -92,6 +93,7 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last, k }: SummaryOption
     since,
     last,
     k: k === undefined ? undefined : passKs(k, 'summarizeHistory'),
+    budget: new PassKBudget(),
   };
 }
 
@@ -111,7 +113,7 @@ function summarizeEval(
 function summarizeSeries(
   key: string[],
   runs: readonly HistoryRun[],
-  { mark, since, last, k }: Settings,
+  { mark, since, last, k, budget }: Settings,
 ): SeriesSummary {
   const all = markChanges([...runs].sort(byStartTime), mark);
   const recent =
@@ -129,7 +131,7 @@ function summarizeSeries(
     ...(latest?.pairwise && { pairwise: latest.pairwise }),
     ...(k !== undefined &&
       latest !== undefined && {
-        passK: k.map((value) => summarizePassK(latest, value)),
+        passK: k.map((value) => summarizePassK(latest, value, budget)),
       }),
   };
 }

@@ -9,6 +9,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -773,6 +776,102 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert by_name["Compare with the base"].get("continue-on-error") is None
     assert by_name["Replay the head evals"]["run"] == "uv run pytest evals"
     assert by_name["Install the head"]["run"] == "uv sync"
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
+    tmp_path: Path, *, accept: bool
+) -> None:
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("the generated workflow requires bash")
+    assert run(tmp_path, "--yes").code == 0
+    compare = steps(load_workflow(read(tmp_path, WORKFLOW)), "compare")
+    step = next(item for item in compare if item.get("name") == "Compare with the base")
+    fixture = Path(__file__).resolve().parents[3] / "spec/fixtures/cli/histories/gate"
+    head = tmp_path / "eval-results"
+    base = tmp_path / ".trialkit-base" / "eval-results"
+    head.mkdir()
+    base.parent.mkdir(parents=True)
+    (head / "head.jsonl").write_bytes((fixture / "head-configured.jsonl").read_bytes())
+    evals = base.parent / "evals"
+    evals.mkdir()
+    baseline = str(fixture / "incomplete-base.jsonl")
+    (evals / "test_partial.py").write_text(
+        "from pathlib import Path\n"
+        "def test_partial_replay():\n"
+        "    Path('eval-results').mkdir()\n"
+        "    Path('eval-results/base.jsonl').write_bytes(\n"
+        f"        Path({baseline!r}).read_bytes())\n"
+        "    assert False, 'synthetic replay failed after writing results'\n",
+        encoding="utf-8",
+    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    launcher = bin_dir / "uvx"
+    launcher.write_bytes(
+        b"#!/bin/sh\nshift\n"
+        b'exec "$TRIALKIT_TEST_PYTHON" -c \'import sys; from trialkit.cli import main; '
+        b'sys.exit(main(sys.argv[1:]))\' "$@"\n'
+    )
+    launcher.chmod(0o755)
+    uv = bin_dir / "uv"
+    uv.write_bytes(
+        b"#!/bin/sh\nshift\nshift\n"
+        b'exec "$TRIALKIT_TEST_PYTHON" -m pytest evals/test_partial.py -q -p no:xdist\n'
+    )
+    uv.chmod(0o755)
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    env = {
+        **os.environ,
+        "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+        "TRIALKIT_TEST_PYTHON": Path(sys.executable).as_posix(),
+        "BASE": "success",
+        "FIRST": "false",
+        "BASE_RESULTS": base.as_posix(),
+        "ALLOW_DATASET_CHANGE": str(accept).lower(),
+        "RUNNER_TEMP": tmp_path.as_posix(),
+        "GITHUB_STEP_SUMMARY": summary.as_posix(),
+    }
+    for key in (
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "DATABRICKS_TOKEN",
+        "MLFLOW_TRACKING_TOKEN",
+        "TRIALKIT_LIVE",
+        "TRIALKIT_RECORD",
+        "TYPESAFE_API_KEY",
+    ):
+        env.pop(key, None)
+    replay = next(item for item in compare if item.get("name") == "Replay the base evals")
+    failed_replay = subprocess.run(
+        [bash, "--noprofile", "--norc", "-c", replay["run"]],
+        cwd=base.parent,
+        env=env,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    assert failed_replay.returncode == 1, failed_replay.stderr
+    assert "synthetic replay failed after writing results" in failed_replay.stdout
+    result = subprocess.run(
+        [bash, "--noprofile", "--norc", "-c", step["run"]],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 1, result.stderr
+    artifact = (tmp_path / "comparison.md").read_text(encoding="utf-8")
+    assert "coverage" in artifact.lower()
+    assert "no run in base completed" in artifact
+    assert "no run in base completed" in summary.read_text(encoding="utf-8")
 
 
 def installs(text: str) -> tuple[str, str]:

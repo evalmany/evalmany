@@ -97,6 +97,41 @@ export function countedTrials({ caseId, passes, failures }: CaseRecord): number 
   return addCounts(`counted trials of case ${JSON.stringify(caseId)}`, passes, failures);
 }
 
+const MAX_PASS_K_TERMS = 1_000_000;
+
+/** The requested pass-k products exceed the CLI work limit. */
+export class PassKLimitError extends Error {
+  context?: string;
+
+  constructor(k: number, caseId: string, limit: number) {
+    super(
+      `--k ${k} exceeds the ${limit} product-iteration limit at case ${JSON.stringify(caseId)}; ` +
+        'reduce --k or select fewer cases',
+    );
+    this.name = 'PassKLimitError';
+  }
+}
+
+/** Reserve the actual product iterations for one report or comparison. */
+export class PassKBudget {
+  remaining: number;
+
+  constructor(readonly limit = MAX_PASS_K_TERMS) {
+    this.remaining = limit;
+  }
+
+  reserve(records: readonly CaseRecord[], k: number): void {
+    for (const record of records) {
+      const n = countedTrials(record);
+      for (const good of [n - record.passes, record.passes]) {
+        if (good < k) continue;
+        if (k > this.remaining) throw new PassKLimitError(k, record.caseId, this.limit);
+        this.remaining -= k;
+      }
+    }
+  }
+}
+
 function enoughTrials(record: CaseRecord, k: number): boolean {
   return countedTrials(record) >= k;
 }
@@ -114,7 +149,7 @@ function passKValues(
   };
 }
 
-function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
+function casePassK(record: CaseRecord, k: number, early: boolean, budget: PassKBudget): PassKCase {
   if (early) return { caseId: record.caseId, ...unavailable(EARLY_STOP) };
   if (!isVerdict(record)) {
     return { caseId: record.caseId, ...unavailable(`case outcome is ${record.outcome}`) };
@@ -122,13 +157,18 @@ function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
   if (!enoughTrials(record, k)) {
     return { caseId: record.caseId, ...unavailable('fewer than k counted trials') };
   }
+  budget.reserve([record], k);
   return { caseId: record.caseId, ...passKValues(record, k) };
 }
 
 /** The latest completed run's per-case estimates and their case-ordered mean. */
-export function summarizePassK(run: HistoryRun, k: number): PassKSummary {
+export function summarizePassK(
+  run: HistoryRun,
+  k: number,
+  budget = new PassKBudget(),
+): PassKSummary {
   const early = stopsEarly(run.policy);
-  const cases = run.cases.map((record) => casePassK(record, k, early));
+  const cases = run.cases.map((record) => casePassK(record, k, early, budget));
   if (early) return { k, included: null, excluded: null, ...unavailable(EARLY_STOP), cases };
   let included = 0;
   let excluded = 0;
@@ -160,6 +200,7 @@ export function comparePassK(
   basePolicy: RunPolicy,
   headPolicy: RunPolicy,
   k: number,
+  budget = new PassKBudget(),
 ): PassKComparison {
   const early = stopsEarly(basePolicy) || stopsEarly(headPolicy);
   const cases: PassKCaseComparison[] = [];
@@ -188,6 +229,7 @@ export function comparePassK(
       cases.push(unavailablePair(caseId, reason));
       continue;
     }
+    budget.reserve([base, head], k);
     const before = passKValues(base, k);
     const after = passKValues(head, k);
     cases.push({

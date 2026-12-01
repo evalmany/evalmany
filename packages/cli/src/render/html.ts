@@ -1,4 +1,4 @@
-import { type Html, html, percent, plural, raw } from '@trialkit/core/internal';
+import { type Html, percent, plural, raw } from '@trialkit/core/internal';
 import { commitText, intervalText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
@@ -7,6 +7,7 @@ import type { RateEstimate, TrialRecordsByRun } from '../read/types.js';
 import { compareNames, label } from '../util.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
 import { type Inline, type Span, spans, type Table } from './document.js';
+import { HtmlLimitError, html, htmlList } from './html-budget.js';
 import { HTML_BYTES } from './limits.js';
 import { PAIRWISE_NOTE } from './pairwise.js';
 import {
@@ -51,25 +52,33 @@ interface EvalPart {
  * A page shows when its link targets it (CSS `:target`), so the file needs no script and no other file.
  */
 export function renderHtml(summary: HistorySummary, trials?: TrialRecordsByRun): string {
+  try {
+    return renderHtmlPage(summary, trials);
+  } catch (error) {
+    if (error instanceof HtmlLimitError)
+      return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>trialkit report</title></head><body><h1>trialkit report</h1><p>Report exceeds 10 MiB and was omitted; use --last or --eval and see source JSONL.</p></body></html>\n';
+    throw error;
+  }
+}
+
+function renderHtmlPage(summary: HistorySummary, trials?: TrialRecordsByRun): string {
+  checkHtmlLowerBound(summary);
   // A series has the same color in each eval.
   const names = [
     ...new Set(summary.evals.flatMap((e) => e.series.map((series) => series.name))),
   ].sort(compareNames);
   const colors = new Map(names.map((name, index) => [name, index]));
-  const evals = summary.evals.map(
-    (evalSummary): EvalPart => ({
-      evalSummary,
-      rows: evalRows(evalSummary, summary.mark, summary.k),
-      items: evalSummary.series.map((series) => ({
-        series,
-        colorIndex: colors.get(series.name) ?? 0,
-      })),
-    }),
-  );
   const anchors = pageAnchors(summary, trials);
   const context: Context = { anchors, colors };
   const budget = traceBudget();
-  const page = html`<!doctype html>
+  const parts: string[] = [];
+  let bytes = 0;
+  const append = (part: Html): void => {
+    bytes += Buffer.byteLength(part.text, 'utf8');
+    if (bytes > HTML_BYTES) throw new HtmlLimitError();
+    parts.push(part.text);
+  };
+  append(html`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -83,25 +92,60 @@ export function renderHtml(summary: HistorySummary, trials?: TrialRecordsByRun):
 <div class="report">
 <header>
 <h1>trialkit report</h1>
-${overviewText(summary).map((sentence) => html`<p class="muted">${sentence}</p>`)}
+${htmlList(overviewText(summary), (sentence) => html`<p class="muted">${sentence}</p>`)}
 ${
   summary.evals.length > 1 &&
-  html`<nav><ul>${summary.evals.map((e, index) => html`<li><a href="#eval-${index}">${e.name}</a></li>`)}</ul></nav>`
+  html`<nav><ul>${htmlList(summary.evals, (e, index) => html`<li><a href="#eval-${index}">${e.name}</a></li>`)}</ul></nav>`
 }
 </header>
 ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
-${evals.map((part, index) => evalSection(part, index, summary.mark, context))}
-</div>
-${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, context, trials, budget))}
+`);
+  const chartItems = (item: EvalSummary): ChartSeries[] =>
+    item.series.map((series) => ({ series, colorIndex: colors.get(series.name) ?? 0 }));
+  for (const [index, evalSummary] of summary.evals.entries()) {
+    const part: EvalPart = {
+      evalSummary,
+      rows: evalRows(evalSummary, summary.mark, summary.k),
+      items: chartItems(evalSummary),
+    };
+    append(evalSection(part, index, summary.mark, context));
+  }
+  append(raw('\n</div>\n'));
+  if (trials) {
+    for (const [index, evalSummary] of summary.evals.entries()) {
+      append(
+        runPages(
+          index,
+          evalSummary.name,
+          chartItems(evalSummary),
+          context,
+          trials,
+          budget,
+          HTML_BYTES - bytes,
+        ),
+      );
+    }
+  }
+  append(html`
 ${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.</p>`}
 </main>
 </body>
 </html>
-`;
-  if (new TextEncoder().encode(page.text).byteLength > HTML_BYTES) {
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>trialkit report</title></head><body><h1>trialkit report</h1><p>Report exceeds 10 MiB and was omitted; use --last or --eval and see source JSONL.</p></body></html>\n';
+`);
+  return parts.join('');
+}
+
+/** Each eval, series legend and run table row has at least nine markup bytes. */
+function checkHtmlLowerBound(summary: HistorySummary): void {
+  let minimum = 0;
+  for (const { series } of summary.evals) {
+    minimum += 9;
+    for (const item of series) {
+      minimum += 9 * (1 + item.runs.length);
+      if (minimum > HTML_BYTES) throw new HtmlLimitError();
+    }
+    if (minimum > HTML_BYTES) throw new HtmlLimitError();
   }
-  return page.text;
 }
 
 /**
@@ -123,10 +167,11 @@ function evalSection(
 <h2>${evalSummary.name}</h2>
 ${datasets(items)}
 <h3>Trial pass rate over time</h3>
-${rows.warnings.map((warning) => html`<p class="flag">${warning}</p>`)}
+${htmlList(rows.warnings, (warning) => html`<p class="flag">${warning}</p>`)}
 <figure>
 ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
-<ul class="legend">${items.map(
+<ul class="legend">${htmlList(
+    items,
     ({ series, colorIndex }) =>
       html`<li>${seriesLabel(series.name, colorIndex)} <span class="muted">(${plural(series.runs.filter((run) => run.completed).length, 'run')})</span></li>`,
   )}</ul>
@@ -169,8 +214,8 @@ ${tableHtml(rows.incomplete, context)}`
 function tableHtml({ header, align, rows }: Table, context: Context): Html {
   const num = (column: number) => align[column] === 'right' && raw(' class="num"');
   return html`<div class="scroll"><table>
-<thead><tr>${header.map((cell, column) => html`<th${num(column)}>${cell}</th>`)}</tr></thead>
-<tbody>${rows.map((cells) => html`<tr>${cells.map((cell, column) => html`<td${num(column)}>${inlineHtml(cell, context)}</td>`)}</tr>\n`)}</tbody>
+<thead><tr>${htmlList(header, (cell, column) => html`<th${num(column)}>${cell}</th>`)}</tr></thead>
+<tbody>${htmlList(rows, (cells) => html`<tr>${htmlList(cells, (cell, column) => html`<td${num(column)}>${inlineHtml(cell, context)}</td>`)}</tr>\n`)}</tbody>
 </table></div>`;
 }
 
@@ -209,23 +254,44 @@ function runPages(
   context: Context,
   trials: TrialRecordsByRun,
   budget: TraceBudget,
+  limit: number,
 ): Html {
-  return html`${items.flatMap((item) => {
+  const parts: string[] = [];
+  let bytes = 0;
+  for (const item of items) {
     const latest =
       item.series.passK && item.series.runs.findLast((candidate) => candidate.completed);
-    return item.series.runs.map((run) => {
+    for (const run of item.series.runs) {
       const anchor = context.anchors.get(run.runId);
-      return (
-        anchor !== undefined &&
-        html`<section class="run-page" id="${anchor}">
+      if (anchor === undefined) continue;
+      const start = html`<section class="run-page" id="${anchor}">
 <p><a href="#eval-${evalIndex}">← Back to the report</a></p>
 ${runHeader(evalName, item, run, budget, context)}
 <h3>Cases</h3>
-${caseList(run.cases, trials.get(run.runId), budget, run.runId === latest?.runId ? item.series.passK : undefined)}
-</section>`
+`;
+      const end = '\n</section>';
+      const available = htmlSpace(
+        limit - bytes - Buffer.byteLength(start.text, 'utf8') - Buffer.byteLength(end, 'utf8'),
       );
-    });
-  })}`;
+      const cases = caseList(
+        run.cases,
+        trials.get(run.runId),
+        budget,
+        run.runId === latest?.runId ? item.series.passK : undefined,
+        available,
+      );
+      const section = `${start.text}${cases.text}${end}`;
+      bytes += Buffer.byteLength(section, 'utf8');
+      htmlSpace(limit - bytes);
+      parts.push(section);
+    }
+  }
+  return raw(parts.join(''));
+}
+
+function htmlSpace(remaining: number): number {
+  if (remaining < 0) throw new HtmlLimitError();
+  return remaining;
 }
 
 /** What the page says about the run: eval, series, start, id, outcomes, usage, flags, labels and config. */
@@ -245,7 +311,7 @@ function runHeader(
 <p>${inlineHtml(outcomesText(run), context)}</p>
 <p class="muted">${usageText(run)}</p>
 ${flags.text !== '' && html`<p>${flags}</p>`}
-<p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>
+<p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${htmlList(labels, ([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>
 ${configDetails(run, budget)}`;
 }
 
@@ -260,18 +326,15 @@ function datasets(items: readonly ChartSeries[]): Html {
   for (const { series } of items) {
     for (const { dataset } of series.runs) found.set(`${dataset.id} ${dataset.hash}`, dataset);
   }
-  const list = [...found.values()].map(
-    ({ id, hash, size }) =>
-      html`<code title="${hash}">${id} ${hash.replace(/^sha256:/, '').slice(0, 8)}</code> (${plural(size, 'case')})`,
-  );
-  return html`<p class="muted">${list.length === 1 ? 'Dataset' : 'Datasets'}: ${list.map((item, i) => html`${i > 0 && ', '}${item}`)}.</p>`;
+  return html`<p class="muted">${found.size === 1 ? 'Dataset' : 'Datasets'}: ${htmlList(found.values(), ({ id, hash, size }, i) => html`${i > 0 && ', '}<code title="${hash}">${id} ${hash.replace(/^sha256:/, '').slice(0, 8)}</code> (${plural(size, 'case')})`)}.</p>`;
 }
 
 /** Each run in the window, per series and oldest first, with the values of the marked labels. */
 function runList(items: readonly ChartSeries[], mark: readonly string[], anchors: Anchors): Html {
   const total = items.reduce((sum, { series }) => sum + series.runs.length, 0);
-  const rows = items.flatMap(({ series, colorIndex }) =>
-    series.runs.map(
+  const rows = htmlList(items, ({ series, colorIndex }) =>
+    htmlList(
+      series.runs,
       (
         run,
         index,
@@ -288,7 +351,7 @@ function runList(items: readonly ChartSeries[], mark: readonly string[], anchors
   return html`<details${total <= OPEN_RUN_LIST && raw(' open')}>
 <summary>All ${plural(total, 'run')} in the window</summary>
 <div class="scroll"><table>
-<thead><tr><th>Series</th>${mark.map((name) => html`<th>${name}</th>`)}<th>Started (UTC)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">Case pass rate (95% CI)</th><th class="num">Error trials</th><th>Commit</th><th>Notes</th></tr></thead>
+<thead><tr><th>Series</th>${htmlList(mark, (name) => html`<th>${name}</th>`)}<th>Started (UTC)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">Case pass rate (95% CI)</th><th class="num">Error trials</th><th>Commit</th><th>Notes</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
 </details>`;
@@ -297,13 +360,14 @@ function runList(items: readonly ChartSeries[], mark: readonly string[], anchors
 /** Incomplete, and the changes since the previous completed run: one per line. */
 function notes(run: SeriesRun): Html {
   const flags = [...(run.completed ? [] : ['incomplete']), ...breakTexts(run)];
-  return html`${flags.map((text) => html`<span class="flag">${text}</span><br>`)}${run.labelChanges.map(
+  return html`${htmlList(flags, (text) => html`<span class="flag">${text}</span><br>`)}${htmlList(
+    run.labelChanges,
     (change) => html`<span class="muted">${labelChangeText(change)}</span><br>`,
   )}`;
 }
 
 function labelCells(run: SeriesRun, mark: readonly string[]): Html {
-  return html`${mark.map((name) => html`<td><code>${label(run.labels, name) || '-'}</code></td>`)}`;
+  return html`${htmlList(mark, (name) => html`<td><code>${label(run.labels, name) || '-'}</code></td>`)}`;
 }
 
 function commitCell(run: SeriesRun): Html {
@@ -312,8 +376,11 @@ function commitCell(run: SeriesRun): Html {
 }
 
 function consistencyPanels(items: readonly ChartSeries[]): Html {
-  const scale = Math.max(0, ...items.map(({ series }) => maxShare(series.caseConsistency)));
-  return html`<div class="panels">${items.map(({ series, colorIndex }) => {
+  const scale = items.reduce(
+    (maximum, { series }) => Math.max(maximum, maxShare(series.caseConsistency)),
+    0,
+  );
+  return html`<div class="panels">${htmlList(items, ({ series, colorIndex }) => {
     const cases = series.caseConsistency.reduce((sum, bin) => sum + bin.count, 0);
     const runs = series.runs.filter((run) => run.completed).length;
     return panel(
@@ -338,14 +405,14 @@ function scorePanels(items: readonly ChartSeries[]): Html {
     ),
   ].sort(compareNames);
   if (scorers.length === 0) return html`<p class="muted">No scores.</p>`;
-  return html`${scorers.map((scorer) => {
+  return html`${htmlList(scorers, (scorer) => {
     const charts = items.flatMap(({ series, colorIndex }) => {
       const distribution = series.scoreDistributions.find((d) => d.scorer === scorer);
       return distribution ? [{ series, colorIndex, bins: distribution.bins }] : [];
     });
-    const scale = Math.max(0, ...charts.map(({ bins }) => maxShare(bins)));
+    const scale = charts.reduce((maximum, { bins }) => Math.max(maximum, maxShare(bins)), 0);
     return html`<h4><code>${scorer}</code></h4>
-<div class="panels">${charts.map(({ series, colorIndex, bins }) =>
+<div class="panels">${htmlList(charts, ({ series, colorIndex, bins }) =>
       panel(
         seriesLabel(series.name, colorIndex),
         plural(

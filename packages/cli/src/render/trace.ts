@@ -1,7 +1,8 @@
 import type { Span } from '@trialkit/core';
-import { type Html, html, type LogEntry } from '@trialkit/core/internal';
+import type { Html, LogEntry } from '@trialkit/core/internal';
 import type { TrialRecord } from '../read/types.js';
 import { escapeMarkdown } from './document.js';
+import { html, htmlList } from './html-budget.js';
 import {
   clip,
   HTML_BYTES,
@@ -97,8 +98,8 @@ function spanRow({ span, depth }: Row, ordinal: number): Html {
   const remaining = Object.keys(span.attributes).filter((key) => !keys.includes(key));
   return html`<details class="trace-step" id="trace-${ordinal}" style="margin-left:${Math.min(depth, 20) * 12}px"><summary>${kind(span)} ${shortText(span.name)} · ${span.status}</summary>
 <div>Name: ${renderValue(span.name)}</div><div>Span id: ${renderValue(span.spanId)} · Parent: ${span.parentSpanId === undefined ? 'none' : renderValue(span.parentSpanId)}</div><div>${times(span)}</div>
-${keys.map((key) => html`<div>${key}: ${Object.hasOwn(span.attributes, key) ? renderValue(span.attributes[key]) : 'Not recorded'}</div>`)}
-${remaining.length > 0 && html`<details><summary>Other attributes</summary>${remaining.map((key) => html`<div>${renderValue(key)}: ${renderValue(span.attributes[key])}</div>`)}</details>`}</details>`;
+${htmlList(keys, (key) => html`<div>${key}: ${Object.hasOwn(span.attributes, key) ? renderValue(span.attributes[key]) : 'Not recorded'}</div>`)}
+${remaining.length > 0 && html`<details><summary>Other attributes</summary>${htmlList(remaining, (key) => html`<div>${renderValue(key)}: ${renderValue(span.attributes[key])}</div>`)}</details>`}</details>`;
 }
 
 function take(fragment: Html, budget: TraceBudget, local: { remaining: number }): boolean {

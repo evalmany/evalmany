@@ -51,17 +51,47 @@ function valueEnd(text: string, start: number): number {
   return position;
 }
 
+/** JSON.parse checks syntax; this walk checks every object without recursive descent. */
+function rejectDuplicateKeys(text: string): void {
+  const stack: (Set<string> | null)[] = [];
+  let position = 0;
+  while (position < text.length) {
+    const character = text[position];
+    if (character === '"') {
+      const end = stringEnd(text, position);
+      if (text[whitespace(text, end)] === ':') checkKey(text, position, end, stack.at(-1));
+      position = end;
+      continue;
+    }
+    if (character === '{') stack.push(new Set());
+    else if (character === '[') stack.push(null);
+    else if (character === '}' || character === ']') stack.pop();
+    position++;
+  }
+}
+
+function checkKey(
+  text: string,
+  start: number,
+  end: number,
+  keys: Set<string> | null | undefined,
+): void {
+  if (!keys) return;
+  const key: string = JSON.parse(text.slice(start, end));
+  if (keys.has(key))
+    throw new Error(
+      `package.json contains duplicate key ${JSON.stringify(key)}; remove the duplicate`,
+    );
+  keys.add(key);
+}
+
 function objectRange(text: string, start: number): ObjectRange {
   const end = valueEnd(text, start);
   const members: Member[] = [];
-  const keys = new Set<string>();
   let position = whitespace(text, start + 1);
   while (position < end - 1) {
     const keyEnd = stringEnd(text, position);
     const key: string = JSON.parse(text.slice(position, keyEnd));
-    if (keys.has(key))
-      throw new Error(`package.json contains duplicate key ${JSON.stringify(key)}`);
-    keys.add(key);
     const valueStart = whitespace(text, whitespace(text, keyEnd) + 1);
     const endValue = valueEnd(text, valueStart);
     members.push({ key, start: valueStart, end: endValue });
@@ -155,6 +185,7 @@ export function packageScripts(
   const parsed: unknown = JSON.parse(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     throw new Error('package.json must contain an object');
+  rejectDuplicateKeys(text);
   const root = objectRange(text, whitespace(text, 0));
   const member = root.members.find((item) => item.key === 'scripts');
   if (!member) return { text: addScripts(text, root, scripts), conflicts: [] };

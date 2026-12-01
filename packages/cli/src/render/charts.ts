@@ -1,7 +1,8 @@
-import { type Html, html, percent } from '@trialkit/core/internal';
+import { type Html, percent } from '@trialkit/core/internal';
 import { rateText, timeText } from '../format.js';
 import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { RateEstimate } from '../read/types.js';
+import { html, htmlList } from './html-budget.js';
 import { breaksComparison, changeTexts } from './rows.js';
 
 /** The number of series colors in the style sheet (`.c0` to `.c9`). */
@@ -54,14 +55,23 @@ export function trendChart(items: readonly ChartSeries[], label: string): Html {
       run.completed && run.trialPassRate ? [{ run, rate: run.trialPassRate }] : [],
     ),
   }));
-  const times = plotted.flatMap(({ runs }) => runs.map(({ run }) => Date.parse(run.time)));
-  if (times.length === 0) {
-    return html`<p class="muted">No completed run has a counted trial.</p>`;
+  let minimum = Number.POSITIVE_INFINITY;
+  let maximum = Number.NEGATIVE_INFINITY;
+  let lowest = Number.POSITIVE_INFINITY;
+  let count = 0;
+  for (const { runs } of plotted) {
+    for (const { run, rate } of runs) {
+      const time = Date.parse(run.time);
+      minimum = Math.min(minimum, time);
+      maximum = Math.max(maximum, time);
+      lowest = Math.min(lowest, rate.low);
+      count++;
+    }
   }
-  const lowest = Math.min(...plotted.flatMap(({ runs }) => runs.map(({ rate }) => rate.low)));
+  if (count === 0) return html`<p class="muted">No completed run has a counted trial.</p>`;
   // In tenths, so that the labels are exact: 0.3 * 100 is not 30 in floating point.
   const floor = Math.max(0, Math.floor(lowest * 10 + 1e-9) - 1);
-  const scales = trendScales(Math.min(...times), Math.max(...times), floor);
+  const scales = trendScales(minimum, maximum, floor);
   // Series whose runs started at the same time are shifted a little, so the whiskers do not overlap.
   const step = Math.min(4, 24 / plotted.length);
   const lines = plotted.map(({ series, colorIndex, runs }, index) => {
@@ -75,8 +85,8 @@ export function trendChart(items: readonly ChartSeries[], label: string): Html {
   });
   return html`<svg class="trend" viewBox="0 0 ${TREND.width} ${TREND.height}" role="img" aria-label="${label}">
 ${yAxis(floor, scales.y)}
-${xTicks(Math.min(...times), Math.max(...times), scales.x)}
-${lines.map(({ name, colorIndex, points }) => seriesMarks(points, name, colorIndex, scales.y))}
+${xTicks(minimum, maximum, scales.x)}
+${htmlList(lines, ({ name, colorIndex, points }) => seriesMarks(points, name, colorIndex, scales.y))}
 ${labelMarks(lines.flatMap(({ points }) => points))}
 </svg>`;
 }
@@ -138,25 +148,25 @@ function seriesMarks(
     if (segment && !breaksComparison(point.run)) segment.push(point);
     else segments.push([point]);
   }
-  const verticals = points.flatMap((point) => {
+  const verticals = htmlList(points, (point) => {
     const kind = [
       ...(breaksComparison(point.run) ? ['change'] : []),
       ...(point.run.labelChanges.length > 0 ? ['label-change'] : []),
     ];
-    return kind.map(
+    return htmlList(
+      kind,
       (className) =>
         html`<line class="${className}" x1="${round(point.x)}" x2="${round(point.x)}" y1="${TREND.top}" y2="${TREND.height - TREND.bottom}"/>`,
     );
   });
   return html`<g class="${seriesClass(colorIndex)}">
 ${verticals}
-${segments
-  .filter((segment) => segment.length > 1)
-  .map(
-    (segment) =>
-      html`<polyline class="line" points="${segment.map((p) => `${round(p.x)},${round(y(p.rate.rate))}`).join(' ')}"/>`,
-  )}
-${points.map((point) => pointMark(point, name, y))}
+${htmlList(
+  segments.filter((segment) => segment.length > 1),
+  (segment) =>
+    html`<polyline class="line" points="${segment.map((p) => `${round(p.x)},${round(y(p.rate.rate))}`).join(' ')}"/>`,
+)}
+${htmlList(points, (point) => pointMark(point, name, y))}
 </g>`;
 }
 
@@ -190,7 +200,7 @@ function labelMarks(points: readonly TrendPoint[]): Html {
       placed.push({ x, text });
     }
   }
-  return html`<g class="mark-labels">${placed.map(({ x, text }) => {
+  return html`<g class="mark-labels">${htmlList(placed, ({ x, text }) => {
     // Rotated to run down the line, on its right side.
     const textX = round(x + 12);
     const textY = TREND.top + 2;
@@ -246,7 +256,7 @@ ${bars}
 /** The largest share of one bin in the histogram. */
 export function maxShare(bins: readonly HistogramBin[]): number {
   const total = bins.reduce((sum, bin) => sum + bin.count, 0);
-  return total === 0 ? 0 : Math.max(...bins.map((bin) => bin.count)) / total;
+  return total === 0 ? 0 : bins.reduce((maximum, bin) => Math.max(maximum, bin.count), 0) / total;
 }
 
 function round(value: number): number {

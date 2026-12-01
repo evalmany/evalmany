@@ -1,4 +1,4 @@
-import { type Html, html, percent, plural } from '@trialkit/core/internal';
+import { type Html, percent, plural } from '@trialkit/core/internal';
 import { caseText, judgeTemplateText, shortHashes } from '../format.js';
 import type { PassKCase, PassKSummary } from '../model/types.js';
 import {
@@ -10,7 +10,8 @@ import {
   type TrialScore,
 } from '../read/types.js';
 import { compareNames } from '../util.js';
-import { clip } from './limits.js';
+import { HtmlLimitError, html, htmlList } from './html-budget.js';
+import { clip, HTML_BYTES } from './limits.js';
 import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
 
 /**
@@ -23,7 +24,10 @@ export function caseList(
   trials: ReadonlyMap<string, readonly TrialRecord[]> | undefined,
   budget: TraceBudget = traceBudget(),
   passK?: readonly PassKSummary[],
+  limit = HTML_BYTES,
 ): Html {
+  if (cases.length * '<article class="case">\n<h4><code></code></h4></article>'.length > limit)
+    throw new HtmlLimitError();
   const sorted = [...cases].sort((a, b) => compareNames(a.caseId, b.caseId));
   const completed = new Set(cases.map((record) => record.caseId));
   const incomplete = [...(trials ?? [])].filter(([id]) => !completed.has(id));
@@ -40,7 +44,20 @@ export function caseList(
   }
   if (sorted.length === 0 && incomplete.length === 0)
     return html`<p class="muted">No case completed.</p>`;
-  return html`${sorted.map((record) => caseSection(record, trials?.get(record.caseId) ?? [], budget, estimates?.get(record.caseId)))}${incomplete.map(([id, records]) => html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${records.map((record) => trialPanel(record, budget))}</div></article>`)}`;
+  const complete = htmlList(
+    sorted,
+    (record) =>
+      caseSection(record, trials?.get(record.caseId) ?? [], budget, estimates?.get(record.caseId)),
+    limit,
+  );
+  const remaining = limit - Buffer.byteLength(complete.text, 'utf8');
+  const unfinished = htmlList(
+    incomplete,
+    ([id, records]) =>
+      html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${htmlList(records, (record) => trialPanel(record, budget), remaining)}</div></article>`,
+    remaining,
+  );
+  return html`${complete}${unfinished}`;
 }
 
 function caseSection(
@@ -50,13 +67,13 @@ function caseSection(
   passK?: readonly { k: number; value: PassKCase }[],
 ): Html {
   return html`<article class="case">
-<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK?.map(({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : `${percent(value.passAtK)} (1 case, ${value.trials} trials)`} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : `${percent(value.passHatK)} (1 case, ${value.trials} trials)`}</p>`)}
-${record.tags.length > 0 && html`<p class="muted">Tags: ${record.tags.map((tag) => html`<code>${tag}</code> `)}</p>`}
+<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK && htmlList(passK, ({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : `${percent(value.passAtK)} (1 case, ${value.trials} trials)`} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : `${percent(value.passHatK)} (1 case, ${value.trials} trials)`}</p>`)}
+${record.tags.length > 0 && html`<p class="muted">Tags: ${htmlList(record.tags, (tag) => html`<code>${tag}</code> `)}</p>`}
 ${record.reason !== undefined && html`<div class="muted">${clipped(record.reason, budget)}</div>`}
 ${
   trials.length === 0
     ? html`<p class="muted">No trial ran.</p>`
-    : html`<div class="panels">${trials.map((trial) => trialPanel(trial, budget))}</div>`
+    : html`<div class="panels">${htmlList(trials, (trial) => trialPanel(trial, budget))}</div>`
 }
 </article>`;
 }
@@ -67,7 +84,7 @@ function trialPanel(record: TrialRecord, budget: TraceBudget): Html {
 <div class="panel-title">Trial ${trial} ${outcome === undefined ? 'No trial completion recorded' : html`<span class="o-${outcome}">${outcome}</span>`}</div>
 <dl class="fields">
 ${callFields(run, budget)}
-${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${scores.map((score) => scoreItem(score, budget))}</ul></dd>`}
+${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${htmlList(scores, (score) => scoreItem(score, budget))}</ul></dd>`}
 ${error !== undefined && html`<dt>Error</dt><dd class="o-error">${clipped(error, budget)}</dd>`}
 </dl>
 ${traceHtml(record, budget)}

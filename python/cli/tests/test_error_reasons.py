@@ -14,9 +14,12 @@ from trialkit.cli._history.read import read_history
 from trialkit.cli._model.compare import compare_runs
 from trialkit.cli._model.types import CompareOptions, Comparison
 from trialkit.cli._render.comparison import render_comparison
+from trialkit.cli._render.document import escape_markdown
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
-ROWS = json.loads((ROOT / "error-reasons.json").read_text(encoding="utf-8"))["cases"]
+ERROR_CASES = json.loads((ROOT / "error-reasons.json").read_text(encoding="utf-8"))
+ROWS = ERROR_CASES["cases"]
+FLIP = ERROR_CASES["flipRedaction"]
 for _row in ROWS:
     for _token, _path in (
         ("{unc-path}", r"\\server\private\cases.json"),
@@ -41,16 +44,20 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
             "dataset": {
                 "id": "cases",
                 "hash": "sha256:" + "a" * 64,
-                "size": 1 if mode == "all-error" else 2,
+                "size": 1 if mode.startswith("all-error") else 2,
             },
             "policy": {"trials": 3, "verdict": "all", "earlyStop": False, "errorRetries": 0},
             "library": {"name": "trialkit-core", "version": "0.1.0"},
         }
     ]
-    for case_id in ["problem"] if mode == "all-error" else ["control", "problem"]:
+    for case_id in ["problem"] if mode.startswith("all-error") else ["control", "problem"]:
         if mode == "added" and side == "base" and case_id == "problem":
             continue
-        errored = kind == "case" and case_id == "problem" and (side == "head" or mode == "repeated")
+        error_side = "base" if "improvement" in mode else "head"
+        errored = (
+            kind == "case" and case_id == "problem" and (side == error_side or mode == "repeated")
+        )
+        skipped = kind == "check" and mode.startswith("all-error") and side == "head"
         tags = (
             ["regression"] if kind == "case" and row.get("tagged") and case_id == "problem" else []
         )
@@ -77,10 +84,16 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
                     **common,
                     "type": "CaseCompleted",
                     "caseId": case_id,
-                    "outcome": "error" if errored else "pass",
-                    "passes": 0 if errored else 3,
+                    "outcome": "error" if errored else "skip" if skipped else "pass",
+                    "passes": 0 if errored or skipped else 3,
                     "failures": 0,
                     "errors": 1 if errored else 0,
+                    **({"reason": row["caseReason"]} if errored and "caseReason" in row else {}),
+                    **(
+                        {"reason": row["qualityReason"]}
+                        if not errored and "qualityReason" in row
+                        else {}
+                    ),
                     "inputHash": "sha256:"
                     + (
                         "b"
@@ -92,7 +105,7 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
             ]
         )
     if kind == "check" and not (mode == "added" and side == "base"):
-        errored = side == "head" or mode == "repeated"
+        errored = side == ("base" if "improvement" in mode else "head") or mode == "repeated"
         events.append(
             {
                 **common,
@@ -101,6 +114,11 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
                 "outcome": "error" if errored else "pass",
                 **(classification if errored else {}),
                 **({"reason": row["message"]} if errored and "message" in row else {}),
+                **(
+                    {"reason": row["qualityReason"]}
+                    if not errored and "qualityReason" in row
+                    else {}
+                ),
             }
         )
     events.append(
@@ -129,6 +147,38 @@ def compare(
 
 
 @pytest.mark.parametrize("kind", ["case", "check"])
+@pytest.mark.parametrize("mode", ["paired", "all-error", "improvement", "all-error-improvement"])
+def test_redacts_flip_records_everywhere(
+    kind: str, mode: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = history(tmp_path / "base.jsonl", FLIP, "base", kind, mode)
+    head = history(tmp_path / "head.jsonl", FLIP, "head", kind, mode)
+    before, after = read_history([base]), read_history([head])
+    original = json.dumps([before["runs"], after["runs"]])
+    model = compare_runs(
+        before["runs"], after["runs"], CompareOptions(min_coverage=0.5, gate_rate=False)
+    )
+    assert json.dumps([before["runs"], after["runs"]]) == original
+    series = model["evals"][0] if model["evals"] else model["notCompared"][0]["comparison"]
+    flip: Any = series["flips"][0] if kind == "case" else series["checkFlips"][0]
+    error_side = "base" if "improvement" in mode else "head"
+    other_side = "head" if error_side == "base" else "base"
+    if kind == "case":
+        assert flip[error_side]["error"]["message"] == FLIP["expectedMessage"]
+        assert flip[error_side]["reason"] == FLIP["expectedCaseReason"]
+    else:
+        assert flip[error_side]["reason"] == FLIP["expectedMessage"]
+    assert flip[other_side]["reason"] == FLIP["qualityReason"]
+    for fmt in ("text", "markdown", "json"):
+        main(["compare", base, head, "--format", fmt, "--no-gate-rate"])
+        output = capsys.readouterr()
+        assert "/private/" not in output.out
+        assert "private-token" not in output.out
+        assert "private-reason" not in output.out
+        assert "/private/" not in output.err
+
+
+@pytest.mark.parametrize("kind", ["case", "check"])
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: row["name"])
 def test_recorded_error_categories(
     row: dict[str, Any], kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -152,6 +202,12 @@ def test_recorded_error_categories(
     for format in ("text", "markdown"):
         output = render_comparison(model, format)
         assert f"errors ({row.get('errorClass', 'unclassified')})" in output
+        expected = (
+            escape_markdown(row["expectedMessage"])
+            if format == "markdown"
+            else row["expectedMessage"]
+        )
+        assert expected in output
         assert re.search(r"\bregression\b", output, re.IGNORECASE) is None
         assert "private" not in output
         assert "stack" not in output

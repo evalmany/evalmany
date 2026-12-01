@@ -1,4 +1,4 @@
-import type { HistoryRun } from '../read/types.js';
+import type { CaseRecord, CheckRecord, HistoryRun } from '../read/types.js';
 import { compareNames } from '../util.js';
 import type { ErrorEvidence, FailureCategory, GateReasons, NotCompared } from './types.js';
 
@@ -40,10 +40,19 @@ export function errorEvidence(head: HistoryRun | undefined): ErrorEvidence[] {
   ];
 }
 
+const HOST_WHITESPACE = [9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 0x85, 0xa0, 0x1680]
+  .map((value) => `\\u${value.toString(16).padStart(4, '0')}`)
+  .join('');
+const ERROR_PATH = new RegExp(
+  String.raw`(?<![A-Za-z0-9+.-])([Hh][Tt][Tt][Pp][Ss]?:\/\/)([^/\\;?#` +
+    HOST_WHITESPACE +
+    String.raw`\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+)|[\\/]`,
+);
+
 /** Cut at the first separator; HTTP(S) keeps only its scheme and host. */
 function shortErrorMessage(message: string | undefined): string {
   const first = (message ?? '').split(/[\r\n\u2028\u2029]/, 1)[0] ?? '';
-  const cut = /(?<![A-Za-z0-9+.-])([Hh][Tt][Tt][Pp][Ss]?:\/\/)([^/\\\s;?#]+)|[\\/]/.exec(first);
+  const cut = ERROR_PATH.exec(first);
   let safe = first;
   if (cut) {
     const scheme = cut[1] ?? '';
@@ -53,6 +62,25 @@ function shortErrorMessage(message: string | undefined): string {
   }
   const chars = Array.from(safe || 'message not recorded');
   return chars.length > 200 ? `${chars.slice(0, 200).join('')}…` : chars.join('');
+}
+
+/** Copy only error-bearing flip fields; never change the input history. */
+export function caseForFlip(record: CaseRecord): CaseRecord {
+  const reason = record.outcome === 'error' && record.reason !== undefined;
+  const message = record.error?.message;
+  if (!reason && message === undefined) return record;
+  return {
+    ...record,
+    ...(reason && { reason: shortErrorMessage(record.reason) }),
+    ...(message !== undefined && {
+      error: { ...record.error, message: shortErrorMessage(message) },
+    }),
+  };
+}
+
+export function checkForFlip(record: CheckRecord): CheckRecord {
+  if (record.outcome !== 'error' || record.reason === undefined) return record;
+  return { ...record, reason: shortErrorMessage(record.reason) };
 }
 
 export function failureCategories(
@@ -80,6 +108,7 @@ export function failureCategories(
 export function unpairedCategories(series: NotCompared): FailureCategory[] {
   const categories = new Set(failureCategories(series.comparison?.failure ?? null, series.errors));
   if (
+    series.base === 'incomplete' ||
     series.head === 'incomplete' ||
     series.headStoppedBy !== undefined ||
     series.headPartial !== undefined ||

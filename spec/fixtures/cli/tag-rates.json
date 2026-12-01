@@ -1,0 +1,32 @@
+{
+  "pairs": [
+    {
+      "caseId": "a",
+      "baseTags": ["shared", "base-only", "shared"],
+      "headTags": ["shared", "head-only"],
+      "basePasses": 3,
+      "headPasses": 2
+    },
+    {
+      "caseId": "b",
+      "baseTags": ["shared"],
+      "headTags": ["shared", "moved"],
+      "basePasses": 0,
+      "headPasses": 1
+    },
+    {
+      "caseId": "c",
+      "baseTags": ["moved"],
+      "headTags": ["different"],
+      "basePasses": 1,
+      "headPasses": 1
+    }
+  ],
+  "expected": [
+    { "tag": "base-only", "cases": 0 },
+    { "tag": "different", "cases": 0 },
+    { "tag": "head-only", "cases": 0 },
+    { "tag": "moved", "cases": 0 },
+    { "tag": "shared", "cases": 2, "baseTrials": 6, "headTrials": 6, "base": 0.5, "head": 0.5 }
+  ]
+}

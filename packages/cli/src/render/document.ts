@@ -15,7 +15,7 @@ export interface Table {
   type: 'table';
   header: readonly string[];
   align: readonly Align[];
-  rows: readonly (readonly Inline[])[];
+  rows: Iterable<readonly Inline[]> & { readonly length: number };
 }
 
 export type Align = 'left' | 'right';
@@ -68,17 +68,19 @@ function markdownBlock(block: Block): string {
       return markdownInline(block.text);
     case 'list':
       return block.items.map((item) => `- ${markdownInline(item)}`).join('\n');
-    case 'table':
-      return [
+    case 'table': {
+      const lines = [
         markdownRow(block.header),
         markdownRow(block.align.map((align) => (align === 'right' ? '--:' : ':--'))),
-        ...block.rows.map(markdownRow),
-      ].join('\n');
+      ];
+      for (const row of block.rows) lines.push(markdownRow(row));
+      return lines.join('\n');
+    }
   }
 }
 
 /** A table row. The alignment row passes `---` cells, which have nothing to escape. */
-function markdownRow(cells: readonly Inline[]): string {
+export function markdownRow(cells: readonly Inline[]): string {
   return `| ${cells.map(markdownInline).join(' | ')} |`;
 }
 
@@ -123,7 +125,7 @@ function textBlock(block: Block): string {
       return textTable(
         block.header,
         block.align,
-        block.rows.map((row) => row.map(plain)),
+        Array.from(block.rows, (row) => row.map(plain)),
       );
   }
 }
@@ -134,9 +136,13 @@ function textTable(
   align: readonly Align[],
   rows: readonly (readonly string[])[],
 ): string {
-  const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...rows.map((row) => row[column]?.length ?? 0)),
-  );
+  const widths = header.map((cell) => cell.length);
+  for (const row of rows) {
+    for (let column = 0; column < widths.length; column++) {
+      const width = row[column]?.length ?? 0;
+      if (width > (widths[column] ?? 0)) widths[column] = width;
+    }
+  }
   const line = (cells: readonly string[]) =>
     cells
       .map((cell, column) => {

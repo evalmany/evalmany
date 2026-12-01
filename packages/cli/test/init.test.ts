@@ -565,6 +565,29 @@ describe('preserving edits', () => {
     },
   );
 
+  it.each([
+    '{"name":"example","devDependencies":{"vitest":"^4","vitest":"^5"}}',
+    '{"name":"example","nested":[{"a":1,"a":2}]}',
+    '{"name":"example","nested":{"a":1,"\\u0061":2}}',
+    `{"name":"example","nested":${'{"x":'.repeat(5000)}{"a":1,"a":2}${'}'.repeat(5000)}}`,
+  ])('refuses nested duplicate manifest keys even with --force', async (text) => {
+    for (const force of [false, true]) {
+      const root = scratch();
+      put(root, 'package.json', text);
+      const result = await run(root, ['--yes', ...(force ? ['--force'] : [])]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('duplicate key');
+      expect(files(root)).toEqual({ 'package.json': text });
+    }
+  });
+
+  it('edits a deeply nested manifest without a recursive scan', () => {
+    const text = `{"nested":${'{"x":'.repeat(5000)}0${'}'.repeat(5000)}}`;
+    expect(JSON.parse(packageScripts(text, { eval: 'test' }, false).text).scripts.eval).toBe(
+      'test',
+    );
+  });
+
   it('implements the shared gitignore rows and retains final newline style', () => {
     const rows: { text: string; ignored: boolean }[] = JSON.parse(
       readFileSync(new URL('../../../spec/fixtures/init/gitignore.json', import.meta.url), 'utf8'),

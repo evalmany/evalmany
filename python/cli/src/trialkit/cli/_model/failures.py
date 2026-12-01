@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from trialkit.cli._history.types import HistoryRun
+from trialkit.cli._history.types import CaseRecord, CheckRecord, HistoryRun
 from trialkit.cli._model.types import (
     ErrorEvidence,
     EvalComparison,
@@ -27,7 +27,12 @@ FAILURE_CATEGORIES: tuple[FailureCategory, ...] = (
 
 def _short_error_message(message: str | None) -> str:
     first = re.split(r"[\r\n\u2028\u2029]", message or "", maxsplit=1)[0]
-    cut = re.search(r"(?<![A-Za-z0-9+.-])([Hh][Tt][Tt][Pp][Ss]?://)([^/\\\s;?#]+)|[\\/]", first)
+    cut = re.search(
+        r"(?<![A-Za-z0-9+.-])([Hh][Tt][Tt][Pp][Ss]?://)"
+        r"([^/\\;?#\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a"
+        r"\u2028\u2029\u202f\u205f\u3000\ufeff]+)|[\\/]",
+        first,
+    )
     safe = first
     if cut is not None:
         scheme = cut[1] or ""
@@ -36,6 +41,28 @@ def _short_error_message(message: str | None) -> str:
         safe = first[: cut.start()] + scheme + host + "[path]"
     safe = safe or "message not recorded"
     return safe[:200] + "…" if len(safe) > 200 else safe
+
+
+def case_for_flip(record: CaseRecord) -> CaseRecord:
+    """Copy error-bearing fields without changing the input history."""
+    detail = record.get("error")
+    message = detail.get("message") if detail else None
+    reason = record.get("reason") if record["outcome"] == "error" else None
+    if message is None and reason is None:
+        return record
+    safe: CaseRecord = {**record}
+    if message is not None and detail is not None:
+        safe["error"] = {**detail, "message": _short_error_message(message)}
+    if reason is not None:
+        safe["reason"] = _short_error_message(reason)
+    return safe
+
+
+def check_for_flip(record: CheckRecord) -> CheckRecord:
+    reason = record.get("reason")
+    if record["outcome"] != "error" or reason is None:
+        return record
+    return {**record, "reason": _short_error_message(reason)}
 
 
 def error_evidence(head: HistoryRun | None) -> list[ErrorEvidence]:
@@ -98,7 +125,8 @@ def unpaired_categories(series: NotCompared) -> list[FailureCategory]:
     )
     coverage = series["coverage"]
     if (
-        series["head"] == "incomplete"
+        series["base"] == "incomplete"
+        or series["head"] == "incomplete"
         or "headStoppedBy" in series
         or "headPartial" in series
         or series.get("noComparableCases")

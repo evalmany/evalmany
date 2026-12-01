@@ -8,9 +8,9 @@ says, so the TypeScript command line writes the same bytes.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 
 from trialkit.cli._util import utf16_length
 
@@ -39,6 +39,11 @@ class Span:
 Inline = str | Span | Sequence[str | Span]
 
 
+class TableRows(Protocol):
+    def __len__(self) -> int: ...
+    def __iter__(self) -> Iterator[Sequence[Inline]]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Heading:
     level: Literal[1, 2, 3]
@@ -59,7 +64,7 @@ class Bullets:
 class Table:
     header: Sequence[str]
     align: Sequence[Align]
-    rows: Sequence[Sequence[Inline]]
+    rows: TableRows
 
 
 Block = Heading | Paragraph | Bullets | Table

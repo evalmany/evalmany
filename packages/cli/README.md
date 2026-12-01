@@ -48,6 +48,9 @@ Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/gui
 
 If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.
 
+Init refuses duplicate keys anywhere in `package.json`, including nested objects, and writes
+nothing. Remove the duplicate; `--force` does not replace an ambiguous manifest.
+
 Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
 
 ## Cases from trace exports
@@ -106,6 +109,8 @@ A report groups runs by eval and series, shows pass-rate trends, score and consi
 
 HTML previews recorded values at 300 characters and includes at most 4 KiB per value. Trace and log fragments use at most 256 KiB per trial; evidence shares a 10 MiB report budget. If the complete HTML would exceed 10 MiB, it is replaced by a notice to filter the history and consult the source JSONL. Both formats show at most 20 flips per series, and the reason of a flip cut at 300 characters. Markdown puts eval tables before details and evidence, shows at most 20 spans and 20 logs per trial, and is capped at 64 KiB. It omits table rows, shortens very long eval names, and omits source lines and evidence when they do not fit. HTML and Markdown validate selected-run logs and warn about malformed logs and sequence gaps; JSON reads the summary only. Capture is opt-in; redact before recording. A collapsed value is not redacted.
 
+Reports build table rows as needed within the output limits instead of formatting every omitted row.
+
 | Option              | Default                                             | Meaning                                                                                                       |
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>` that define a series. `--by=` makes one series per eval. |
@@ -155,7 +160,10 @@ npx trialkit compare main-results pr-results --by= --fail-on-regression
 npx trialkit compare main-results pr-results --k 1,3
 ```
 
-Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed base run and the newest head run. An incomplete newest head fails for coverage, even when an older run completed. It compares shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. When no case is comparable, it still shows the run and outcome evidence without comparable rates. A config change is information, not a comparability warning.
+Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed base run and the newest head run. A series with base runs but no completed base fails for coverage. An incomplete newest head also fails for coverage, even when an older run completed. It compares shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. When no case is comparable, it still shows the run and outcome evidence without comparable rates. A config change is information, not a comparability warning.
+
+Per-tag rates use comparable cases tagged on both sides. Tags with no cases tagged on both sides
+remain listed with no shared cases.
 
 A changed case is a `regression` only for a covered pass-to-fail change. An `errored` case fails separately for errors, whatever its tags or prior outcome. Other pass-to-fail changes are `flipped`; fail or error to pass is an `improvement`; other changes are `change`. A change in dataset hash, policy, scorer version, judge template, prompt hash, settings hash, prompt source or model warns; a change in config or labels only informs. The prompt source of a judge is `built-in` or `override` (`@trialkit/judge`: a `metricJudge` with a `prompt`), and a history that records none is `built-in`. It has its own line, `judge <scorer> prompt source: built-in → override`, so an override that has the text of the built-in prompt is still a change. Long or multiline config text displays as a short hash.
 
@@ -187,12 +195,15 @@ and left out, and the change in percentage points. If either policy has early st
 sides and the change are `not computed: earlyStop is enabled with trials > 1; stopping depends on
 the outcomes`. The estimates have no interval and do not affect the regression gate.
 
+The CLI permits at most 1,000,000 product iterations across all requested estimates. Above that
+limit it exits 2 without a report or verdict; reduce `--k` or select fewer cases.
+
 Pairwise comparisons match the scorer's name and version, then use cases scored on both sides
 with the same input. They show each side's counts, win and not-worse rates, order flips, and the
 change. They count cases left out. If no scored case matches, they show each available full-run
 summary with no change. Pairwise results do not affect the gate.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable gate rule failed. It does not prove that no quality regression occurred. Exit code 1 means the base has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum or a Fisher test above the computation limit. The command writes output before code 1 for a comparison or cost gate. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
+Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable gate rule failed. It does not prove that no quality regression occurred. Exit code 1 means the base has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum, or a Fisher or pass@k calculation above its computation limit. The command writes output before code 1 for a comparison or cost gate. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
 ### The regression rule
 
@@ -200,15 +211,19 @@ The summary counts failed series and names the categories. Only quality failures
 
 1. **Quality regression:** a case covered by `--gate-flips` changes from `pass` to `fail`; a tag on either side covers it. A set check changes from `pass` to `fail`. Unless `--no-gate-rate` is set, the paired case-mean 95% interval is wholly below 0.
 2. **Errors:** any head case or set check ends in `error`, including added cases, changed inputs and errors already present in base. Recorded `errorClass` splits infrastructure errors from misuse. Old histories without it are unclassified; the CLI never guesses from a name or message.
-3. **Coverage:** a covered base verdict has no head result or becomes `skip`, `xfail` or `xpass`; a base check verdict is absent or skipped; the head stops early, is partial or incomplete; a base with verdicts has no head or comparable case; or fewer than 80% of baseline verdict cases compare. Set `--min-coverage` to another finite fraction in `(0, 1]`; each series must meet it.
+3. **Coverage:** a covered base verdict has no head result or becomes `skip`, `xfail` or `xpass`; a base check verdict is absent or skipped; the head stops early, is partial or incomplete; a series has base runs but no completed base; a base with verdicts has no head or comparable case; or fewer than 80% of baseline verdict cases compare. Set `--min-coverage` to another finite fraction in `(0, 1]`; each series must meet it.
 4. **Cost:** with `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
 
 Each errored case or check shows its recorded class and the first line of its message, clipped to
 200 characters. At the first `/` or `\`, the CLI cuts and appends `[path]`. For an HTTP(S) URL
-at that separator, it keeps only the scheme and host before `[path]`. Nothing after the cut
-is retained, including URL paths or adjacent fields. The comment never includes a stack.
+at that separator, it keeps only the scheme and host before `[path]`. Unicode whitespace ends the
+host, and userinfo is removed. Nothing after the cut is retained, including URL paths or adjacent
+fields. The comment never includes a stack.
 Missing messages say `message not recorded`. An outage or replay miss is an error, not a quality
 regression. It can also reduce baseline coverage.
+
+JSON applies the same clipping to errored case and check records on either side of a flip,
+including flips in a series with no comparable cases. Reasons for other outcomes stay unchanged.
 
 `--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other pass-to-fail changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; a new head-only series is informational unless it has errors, incomplete coverage or a failed cost limit. A removed eval can be permitted with `--allow-removed <eval>` only when it has no runs in the unfiltered head history. This does not waive incomplete runs, zero comparable cases or any other rule. With no compared series, the command exits 1 unless `--allow-missing-base` allowed a missing base or every selected series is an allowed removal.
 

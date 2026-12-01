@@ -96,6 +96,47 @@ describe('shared CLI fixtures', () => {
     }
   });
 
+  it.each([false, true])(
+    'fails an incomplete base beside a comparison, allow missing: %s',
+    async (allow) => {
+      const basePath = fileURLToPath(new URL('histories/gate/incomplete-base.jsonl', root));
+      const headPath = fileURLToPath(new URL('histories/gate/head-configured.jsonl', root));
+      const base = await readHistory([basePath]);
+      const head = await readHistory([headPath]);
+      const result = compareRuns(base.runs, head.runs);
+      expect(result.evals.map(({ name }) => name)).toEqual(['A']);
+      expect(result.notCompared).toMatchObject([
+        { name: 'B', base: 'incomplete', head: 'completed', failureCategories: ['coverage'] },
+      ]);
+      expect(result.failed).toBe(true);
+      let stdout = '';
+      let stderr = '';
+      const code = await main(
+        [
+          'compare',
+          basePath,
+          headPath,
+          '--format',
+          'json',
+          '--fail-on-regression',
+          '--no-gate-rate',
+          '--allow-dataset-change',
+          ...(allow ? ['--allow-missing-base'] : []),
+        ],
+        {
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: (text) => {
+            stderr += text;
+          },
+        },
+      );
+      expect(code, stderr).toBe(1);
+      expect(JSON.parse(stdout).notCompared[0].failureCategories).toEqual(['coverage']);
+    },
+  );
+
   it('selects head configs inside the public API without allowing hidden removals', async () => {
     const [base, head] = await Promise.all([
       readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),

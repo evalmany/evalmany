@@ -1,6 +1,7 @@
-import { type Html, html } from '@trialkit/core/internal';
+import type { Html } from '@trialkit/core/internal';
 import { shortHashes } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
+import { html, htmlList } from './html-budget.js';
 import { clipped, valueText } from './run-cases.js';
 import type { TraceBudget } from './trace.js';
 
@@ -25,7 +26,7 @@ export function configDetails(
 ${
   fields.length === 0
     ? html`<p class="muted">The config has no field.</p>`
-    : html`<dl class="fields">${fields.map(([name, value]) => html`<dt><code>${name}</code></dt><dd class="io">${clipped(valueText(value), budget)}</dd>`)}</dl>`
+    : html`<dl class="fields">${htmlList(fields, ([name, value]) => html`<dt><code>${name}</code></dt><dd class="io">${clipped(valueText(value), budget)}</dd>`)}</dl>`
 }
 </details>`;
 }
