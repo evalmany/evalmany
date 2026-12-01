@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '..', '..');
+const { test: rootTest } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+const testCommands = rootTest.slice(rootTest.indexOf('"') + 1, -1).split(' && ');
+const pytestCommands = testCommands.filter((command) => command.startsWith('uv run pytest '));
 
 /** The pytest safety net, read only from its own TOML section. */
 function pytestTimeout(text) {
@@ -38,22 +41,24 @@ describe('the lint gate', () => {
 // This repository has no psutil, so it started 32 workers on a 32-thread machine, the same load
 // as the 31 Vitest workers that starved child processes. The cap matches the Vitest one.
 describe('the pytest worker cap', () => {
-  it.each(['package.json', 'examples/metric-recipes/package.json'])(
-    '%s runs pytest with at most 8 xdist workers',
-    (file) => {
-      const { test } = JSON.parse(readFileSync(join(root, file), 'utf8')).scripts;
-      const pytest = test.slice(test.indexOf('pytest'));
-      expect(pytest).toMatch(/\s-n auto\b/);
-      expect(pytest).toMatch(/\s--maxprocesses=8\b/);
-    },
-  );
+  it('runs root pytest with at most 8 xdist workers', () => {
+    const pytest = pytestCommands.join(' && ');
+    expect(pytest).toMatch(/\s-n auto\b/);
+    expect(pytest).toMatch(/\s--maxprocesses=8\b/);
+  });
+
+  it('runs metric-recipes pytest with at most 8 xdist workers', () => {
+    const { test } = JSON.parse(
+      readFileSync(join(root, 'examples/metric-recipes/package.json'), 'utf8'),
+    ).scripts;
+    const pytest = test.slice(test.indexOf('pytest'));
+    expect(pytest).toMatch(/\s-n auto\b/);
+    expect(pytest).toMatch(/\s--maxprocesses=8\b/);
+  });
 
   it('runs nested pytest sessions in a serial lane without omitting their files', () => {
-    const { test } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-    const commands = test.split('&&').map((command) => command.trim());
-    const pytest = commands.filter((command) => command.startsWith('uv run pytest '));
-    expect(pytest).toHaveLength(2);
-    const [parallel, serial] = pytest;
+    expect(pytestCommands).toHaveLength(2);
+    const [parallel, serial] = pytestCommands;
     for (const path of [
       'python/pytest/tests',
       'python/core/tests/test_boundary_regressions.py',
@@ -70,12 +75,11 @@ describe('the pytest worker cap', () => {
 
 describe('example runner limits', () => {
   it('runs examples serially so their worker caps do not multiply', () => {
-    const { test } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-    const example = test.split('&&').find((command) => command.includes('./examples/*'));
-    expect(example).toMatch(/--workspace-concurrency=1\b/);
-    expect(example.replace('--workspace-concurrency=1', '')).not.toMatch(
-      /--workspace-concurrency=1\b/,
-    );
+    const args = testCommands.find((command) => command.startsWith('pnpm --filter=')).split(' ');
+    expect(args).toContain('--filter=./examples/*');
+    expect(args.filter((arg) => arg === '--workspace-concurrency=1')).toEqual([
+      '--workspace-concurrency=1',
+    ]);
   });
 
   it('caps every example Vitest test command', () => {

@@ -73,6 +73,7 @@ TypeScript workflows detect the base checkout's runner at replay time and use th
 There is no task orchestrator: the root scripts run the pnpm and uv workspaces directly.
 
 The examples run one at a time because each caps its own workers; parallel examples would multiply those caps.
+All lanes of the root `pnpm check` and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
 The pytest plugin tests and the other tests that start pytest run serially in a separate session.
 
 - The lowest-runtime jobs also test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).

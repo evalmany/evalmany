@@ -33,34 +33,15 @@ export function sdkRows(groups) {
   });
 }
 
-/** Strip credentials even when a contributor invokes the gate from a live-call shell. */
-export function offlineEnv(env) {
-  const clean = { ...env };
-  for (const key of [
-    'OPENAI_API_KEY',
-    'ANTHROPIC_API_KEY',
-    'OPENROUTER_API_KEY',
-    'DATABRICKS_TOKEN',
-    'MLFLOW_TRACKING_TOKEN',
-    'TRIALKIT_LIVE',
-    'TRIALKIT_RECORD',
-    'TYPESAFE_API_KEY',
-  ]) {
-    delete clean[key];
-  }
-  return clean;
-}
-
 export function runReplaySdks({
   sync = false,
   run = execFile,
   env = process.env,
   log = console.log,
 } = {}) {
-  const clean = offlineEnv(env);
   const metadata = run('uv', ['run', '--offline', '--no-sync', 'python', '-c', METADATA], {
     cwd: root,
-    env: clean,
+    env,
     encoding: 'utf8',
   });
   const rows = sdkRows(JSON.parse(metadata));
@@ -69,7 +50,7 @@ export function runReplaySdks({
     if (sync) {
       run('uv', ['sync', '--locked', '--all-packages', '--group', group], {
         cwd: root,
-        env: clean,
+        env,
         stdio: 'inherit',
       });
     }
@@ -93,7 +74,7 @@ export function runReplaySdks({
     try {
       run('uv', args, {
         cwd: root,
-        env: { ...clean, TRIALKIT_REPLAY_SDK_GROUP: group },
+        env: { ...env, TRIALKIT_REPLAY_SDK_GROUP: group },
         stdio: 'inherit',
       });
     } catch (error) {

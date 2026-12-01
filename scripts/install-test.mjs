@@ -32,7 +32,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exec, execFile } from './child-process.mjs';
 import { clip, compile, describeToolFailure, findCompilers } from './compilers.mjs';
@@ -914,7 +914,17 @@ export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
     problems.push(stopped);
     return '✗';
   }
-  const expected = diagnostics.filter((diagnostic) => isEsmFromCommonJs(diagnostic, esmOnly));
+  const file = resolve(dir, 'entries.ts');
+  const lines =
+    setting.type === 'commonjs' &&
+    esmOnly.length > 0 &&
+    diagnostics.some(({ code }) => code === 'TS1479') &&
+    existsSync(file)
+      ? readFileSync(file, 'utf8').split(/\r?\n/)
+      : [];
+  const expected = diagnostics.filter((diagnostic) =>
+    isEsmFromCommonJs(diagnostic, esmOnly, dir, file, lines),
+  );
   const unexpected = diagnostics.filter((diagnostic) => !expected.includes(diagnostic));
   if (unexpected.length > 0) {
     const shown = unexpected.slice(0, 8).map((d) => `    ${d.at ?? ''} ${d.code}: ${clip(d.text)}`);
@@ -926,13 +936,21 @@ export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
 }
 
 /**
- * TypeScript reports TS1479 for an `import` of an ESM-only package from a CommonJS app, unless the
- * compiler can model `require` of ESM (TypeScript 5.8, with `module: nodenext`). The package
- * resolved, and the message tells the app to write `import()`. Any other error is a failure.
+ * TypeScript reports TS1479 when a CommonJS app imports an ESM-only package, unless the compiler
+ * can model `require` of ESM (TypeScript 5.8, with `module: nodenext`). Admit that diagnostic only
+ * for the generated import it names, and only for that import's exact specifier. A name such as
+ * `trialkit` does not exempt `@trialkit/core`, another file, or an ESM app.
  */
-function isEsmFromCommonJs(diagnostic, esmOnly) {
+function isEsmFromCommonJs({ at, code, text }, esmOnly, dir, file, lines) {
+  if (code !== 'TS1479' || at === undefined || lines.length === 0) return false;
+  const location = /^(.*)\((\d+),\d+\)$/.exec(at);
+  if (!location || relative(file, resolve(dir, location[1])) !== '') return false;
+  const line = lines[Number(location[2]) - 1] ?? '';
+  const specifier = /^\s*import\s+.*\bfrom\s+(['"])([^'"]+)\1;\s*$/.exec(line)?.[2];
   return (
-    diagnostic.code === 'TS1479' && esmOnly.some((specifier) => diagnostic.text.includes(specifier))
+    specifier !== undefined &&
+    esmOnly.includes(specifier) &&
+    (text.includes(`import("${specifier}")`) || text.includes(`import('${specifier}')`))
   );
 }
 

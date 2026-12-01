@@ -47,17 +47,23 @@ describe('the initialized packed consumer', () => {
 });
 
 describe('a cell of the table of compilers', () => {
-  const SETTING = { name: 'node16, CommonJS app' };
+  const SETTING = { name: 'node16, CommonJS app', type: 'commonjs' };
+  // Line 2 is the Vitest import. Line 3 is the dual core import. The cell admits TS1479 only there.
+  const ENTRIES = [
+    "import { describeEval } from '@trialkit/node-test';",
+    "import { describeEval as describeEvalVitest } from '@trialkit/vitest';",
+    "import { defineEval } from '@trialkit/core';",
+  ].join('\n');
   const ESM_ERROR =
     'entries.ts(2,1): error TS1479: The current file is a CommonJS module and cannot import an ECMAScript module. Consider writing a dynamic \'import("@trialkit/vitest")\' call.';
 
   /** The cell for a compiler that is a script: `source` plays the part of `tsc`. */
-  function run(source, esmOnly = [], timeoutMs = undefined) {
+  function run(source, esmOnly = [], timeoutMs = undefined, setting = SETTING) {
     const dir = scratch('install-test-');
-    writeFiles(dir, { 'tsc.mjs': source });
+    writeFiles(dir, { 'tsc.mjs': source, 'entries.ts': `${ENTRIES}\n` });
     const compiler = { name: 'typescript', label: 'TypeScript 9.9.9', bin: join(dir, 'tsc.mjs') };
     const problems = [];
-    const result = cell(compiler, SETTING, dir, esmOnly, problems, timeoutMs);
+    const result = cell(compiler, setting, dir, esmOnly, problems, timeoutMs);
     return { result, problems, compiler, dir };
   }
 
@@ -105,6 +111,40 @@ describe('a cell of the table of compilers', () => {
     const other = run(source, ['@trialkit/jest']);
     expect(other.result).toBe('✗');
     expect(other.problems).toHaveLength(1);
+  });
+
+  it('admits TS1479 only for the exact CommonJS import of an ESM-only package', () => {
+    const esmOnly = ['trialkit', '@trialkit/studio', '@trialkit/vitest'];
+    const source = (location, specifier) =>
+      `console.log(${JSON.stringify(
+        `${location}: error TS1479: Consider writing a dynamic 'import("${specifier}")' call.`,
+      )}); process.exitCode = 2;`;
+
+    expect(run(source('entries.ts(2,1)', '@trialkit/vitest'), esmOnly)).toMatchObject({
+      result: '✓ (1 × TS1479)',
+      problems: [],
+    });
+
+    const core = run(source('entries.ts(3,1)', '@trialkit/core'), esmOnly);
+    expect(core.result).toBe('\u2717');
+    expect(core.problems).toHaveLength(1);
+    expect(core.problems[0]).toContain('@trialkit/core');
+
+    const unrelated = run(source('notes.ts(2,1)', '@trialkit/vitest'), esmOnly);
+    expect(unrelated.result).toBe('\u2717');
+    expect(unrelated.problems[0]).toContain('notes.ts(2,1)');
+
+    const sameBasename = run(source('other/entries.ts(2,1)', '@trialkit/vitest'), esmOnly);
+    expect(sameBasename.result).toBe('✗');
+    expect(sameBasename.problems[0]).toContain('other/entries.ts(2,1)');
+
+    const esmApp = run(source('entries.ts(2,1)', '@trialkit/vitest'), esmOnly, undefined, {
+      ...SETTING,
+      type: 'module',
+      name: 'node16, ESM app',
+    });
+    expect(esmApp.result).toBe('\u2717');
+    expect(esmApp.problems[0]).toContain('entries.ts(2,1)');
   });
 
   // tsc ends with the exit code 1 or 2 when it finds errors. A compiler that ends in another way has

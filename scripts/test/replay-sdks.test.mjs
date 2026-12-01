@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineEnv, runReplaySdks, sdkRows } from '../replay-sdks.mjs';
+import { runReplaySdks, sdkRows } from '../replay-sdks.mjs';
 
 const groups = {
   'replay-httpx': ['httpx==0.28.1', 'openai==2.54.0', 'anthropic==0.125.0'],
@@ -57,16 +57,5 @@ describe('the offline replay SDK gate', () => {
       'pnpm sync:replay-sdks',
     );
     expect(calls).toHaveLength(2);
-  });
-
-  it('removes live credentials without changing the caller environment', () => {
-    const env = {
-      OPENAI_API_KEY: 'must-not-leak',
-      ANTHROPIC_API_KEY: 'must-not-leak',
-      TRIALKIT_RECORD: '1',
-      PATH: 'tools',
-    };
-    expect(offlineEnv(env)).toEqual({ PATH: 'tools' });
-    expect(env.TRIALKIT_RECORD).toBe('1');
   });
 });
