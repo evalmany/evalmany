@@ -45,10 +45,10 @@ def numeric(
             )
     wanted = expected_from(name, expected, lambda value: finite(name, "expected", value))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        actual = finite(name, "output", pick(raw, output))
         want = wanted(case)
+        actual = finite(name, "output", pick(raw, output))
         difference = abs(actual - want)
         passed = difference <= tolerance
         value = int(passed) if scale is None else max(0, 1 - difference / scale)
@@ -110,10 +110,10 @@ def set_match(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _to_set(name, "expected", value))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        actual = _to_set(name, "output", pick(raw, output))
         want = wanted(case)
+        actual = _to_set(name, "output", pick(raw, output))
         extra = [item for item in actual if item not in want]
         missing = [item for item in want if item not in actual]
         hits = len(actual) - len(extra)
@@ -129,10 +129,12 @@ def set_match(
                 "recall": len(want),
             }
             value = (2 * hits if metric == "f1" else hits) / denominators[metric]
+        passed = value >= threshold
+        displayed = to_fixed(value, 3) if passed else js_number(value)
         reason = (
-            f"{metric} {to_fixed(value, 3)}; expected {len(want)} items, got {len(actual)}; "
+            f"{metric} {displayed}; expected {len(want)} items, got {len(actual)}; "
             f"missing {_listed(missing)}; extra {_listed(extra)}"
         )
-        return ScoreValue(value, value >= threshold, reason)
+        return ScoreValue(value, passed, reason)
 
     return compare

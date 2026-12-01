@@ -248,7 +248,7 @@ describe('editDistance', () => {
     expect(() => editDistance({ threshold: Number.NaN })).toThrow(RangeError);
   });
 
-  it('says what it compared, and the similarity with three decimals', async () => {
+  it('says what it compared, and the passing similarity with three decimals', async () => {
     const result = await scoreOf(editDistance({ threshold: 0.5 }), 'kitten', 'sitting');
     expect(result.reason).toBe(
       'expected "sitting" (similarity at least 0.5), got "kitten"; similarity 0.571, distance 3',

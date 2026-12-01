@@ -53,9 +53,12 @@ export function expectedFrom<T>(
   }
   return (evalCase) => {
     const { expected } = evalCase;
-    const value = isPicker(option) && expected != null ? option(expected) : expected;
-    if (value == null) {
+    if (expected == null) {
       throw misuseError(`${name}: case ${evalCase.id} has no expected value`);
+    }
+    const value = isPicker(option) ? option(expected) : expected;
+    if (value == null) {
+      throw misuseError(`${name}: expected picker returned no value for case ${evalCase.id}`);
     }
     try {
       return check(value);

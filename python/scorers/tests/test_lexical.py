@@ -37,11 +37,37 @@ def test_shared_scores(kind: str) -> None:
         else:
             judge = membership()
         result = score(judge, row["output"], row["expected"])
-        assert judge.version == "1"
+        assert judge.version == "2"
         assert result.value == pytest.approx(row["value"], abs=1e-14), row["why"]
         assert result.passed is row["pass"], row["why"]
         assert result.reason is not None
         assert "expected" in result.reason
+
+
+@pytest.mark.parametrize("row", FIXTURE["referenceLimits"], ids=lambda row: row["why"])
+def test_missing_reference_precedes_text_limits(row: dict[str, Any]) -> None:
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="membership-reference-first",
+                dataset=Dataset(
+                    cases=[
+                        EvalCase[str, Any]("bare", "q"),
+                        EvalCase("null", "q", None),
+                        EvalCase("present", "q", "a"),
+                    ]
+                ),
+                task=lambda _: row["text"] * row["count"],
+                scorers=[membership()],
+            )
+        )
+    )
+    assert [item.outcome for item in result.cases] == ["error", "error", "fail"]
+    for item in result.cases[:2]:
+        assert f"membership: case {item.case_id} has no expected value" in (item.reason or "")
+        assert item.trials[0].error is not None
+        assert item.trials[0].error.name == "TypeError"
+    assert row["error"] in (result.cases[2].reason or "")
 
 
 @pytest.mark.parametrize("factory", FACTORIES)
@@ -68,7 +94,7 @@ def test_reference_validation(factory: Factory) -> None:
             score(factory(), "cat", expected)
     with pytest.raises(TypeError, match="no expected value"):
         score(factory(), "cat")
-    with pytest.raises(TypeError, match="no expected value"):
+    with pytest.raises(TypeError, match="expected picker returned no value for case case-1"):
         score(factory(expected=lambda _: None), "cat", "cat")
     with pytest.raises(TypeError, match="output must be a string"):
         score(factory(), 1, "cat")

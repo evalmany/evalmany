@@ -21,6 +21,7 @@ from trialkit.core.util import canonical_json, sha256_hex
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "traces"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))
+SCORE_BELOW: list[dict[str, Any]] = json.loads((FOLDER / "score-below.json").read_text("utf-8"))
 
 
 @pytest.mark.parametrize("file", list(EXPECTED))
@@ -304,6 +305,23 @@ def test_filter_and_redact_before_hashing() -> None:
     )
 
 
+@pytest.mark.parametrize("row", SCORE_BELOW, ids=lambda row: row["why"])
+def test_shared_score_below(row: dict[str, Any]) -> None:
+    source = read_traces([FOLDER / "otel.jsonl"]).traces[0]
+    trace = replace(source, scores={"quality": float(row["score"])} if "score" in row else {})
+    calls = 0
+
+    def redact(content: TraceContent) -> TraceContent:
+        nonlocal calls
+        calls += 1
+        return {**content, "scores": {}}
+
+    result = cases_from_traces([trace], redact=redact, where={"score_below": {"quality": 1}})
+    assert result.matched == row["matched"]
+    assert len(result.cases) == row["matched"]
+    assert calls == row["matched"]
+
+
 def test_selects_original_scores_before_redactor_removes_them() -> None:
     traces = read_traces([FOLDER / "otel.jsonl"]).traces
     calls = 0
@@ -432,6 +450,38 @@ def test_options_redaction_and_exclusive_evidence(tmp_path: Path) -> None:
     assert path.read_text("utf-8") == canonical_json(result.evidence[0]) + "\n"
     with pytest.raises(FileExistsError):
         write_trace_evidence(path, result.evidence)
+
+
+def test_rejected_redactor_values_are_not_copied_into_errors() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    marker = "redact-private-marker"
+    invalid: list[tuple[str, Any]] = [
+        ("input", {"token": marker, "bad": object()}),
+        ("output", {"token": marker, "bad": object()}),
+        ("redact", marker),
+        ("traceId", {"token": marker}),
+        ("spanId", {"token": marker}),
+        ("start", {"token": marker}),
+        ("file", f"private/{marker}"),
+        ("service", {"token": marker}),
+        ("scores", marker),
+        ("scores", {marker: marker}),
+        ("spans", [{**traces[0].spans[0], "end": marker}]),
+    ]
+    field = ""
+    value: Any = None
+
+    def redact(content: TraceContent) -> TraceContent:
+        return cast(TraceContent, value if field == "redact" else {**content, field: value})
+
+    for field, value in invalid:
+        with pytest.raises(TypeError) as caught:
+            cases_from_traces(traces, redact=redact)
+        message = str(caught.value)
+        assert ("redact" if field == "redact" else f"redact.{field}") in message
+        assert marker not in message
+        assert type(value).__name__ in message
+        assert getattr(caught.value, "trialkit", None) == "misuse"
 
 
 def test_invalid_redactor_fields_are_misuse_and_local_paths_are_refused() -> None:

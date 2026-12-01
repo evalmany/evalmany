@@ -51,10 +51,10 @@ export function numeric<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => finite(name, 'expected', value));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const actual = finite(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);
+      const actual = finite(name, 'output', pickOutput(raw, output));
       const d = Math.abs(actual - want);
       const pass = d <= tolerance;
       const value = scale === undefined ? Number(pass) : Math.max(0, 1 - d / scale);

@@ -45,7 +45,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
       const actual = pickOutput(raw, output);
       const want = wanted(evalCase);

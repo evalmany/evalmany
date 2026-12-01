@@ -270,6 +270,11 @@ const maxWords: Scorer<string, { summary: string }> = {
 
 - A scorer has a unique `name`, `version` and `score`. Change the version when its logic changes, so comparison does not mix measurements.
 - In a test form, use `await score(scorer, output, expected?)`. The optional `toPass` matcher needs `await` too: never discard its promise.
+- `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the expected value before selecting or validating output in both languages. When they use the case expectation, a missing or invalid reference is a dataset `error`, even with invalid output; a valid fixed `expected` option does not require a case expectation. Invalid output with a valid reference is a `fail`.
+
+Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals. Failing reasons print the raw compared score, so they do not appear to meet a missed threshold.
+
+An `expected` picker that returns no value reports `expected picker returned no value for case <id>`, not a missing case reference.
 
 The [scorers reference](../packages/scorers/README.md) lists every scorer, option and default. For a whole-string pattern, an exact match without surrounding whitespace, or a JSON check, see the recipes for [TypeScript](../packages/scorers/README.md#whole-string-and-json-checks) and [Python](../python/scorers/README.md#whole-string-and-json-checks).
 
@@ -588,6 +593,8 @@ The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../pyt
 ## Draft cases from production traces
 
 Use `trialkit cases from-traces --error` to select traces that have an error span from an OTLP/JSON, Phoenix or Langfuse export. Without a filter, every trace matches, up to the default limit of 50. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
+
+The library's score filter also excludes missing or non-finite scores in hand-built traces. If a redactor returns invalid data, validation errors name the field and received type without copying its value.
 
 The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
 

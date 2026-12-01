@@ -296,7 +296,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="5")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans

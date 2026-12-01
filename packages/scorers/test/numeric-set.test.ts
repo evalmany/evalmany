@@ -129,10 +129,10 @@ describe('setMatch', () => {
       'f1 1.000; expected 2 items, got 2; missing none; extra none',
     );
     expect((await scoreOf(setMatch(), ['a', 'b', 'x'], ['a', 'b'])).reason).toBe(
-      'f1 0.800; expected 2 items, got 3; missing none; extra "x"',
+      'f1 0.8; expected 2 items, got 3; missing none; extra "x"',
     );
     expect((await scoreOf(setMatch({ metric: 'recall' }), [1], [1, 2.5])).reason).toBe(
-      'recall 0.500; expected 2 items, got 1; missing 2.5; extra none',
+      'recall 0.5; expected 2 items, got 1; missing 2.5; extra none',
     );
   });
 
@@ -140,10 +140,10 @@ describe('setMatch', () => {
     const items = (count: number) => Array.from({ length: count }, (_, i) => `m${i}`);
     const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
     expect((await scoreOf(setMatch(), [], items(10))).reason).toBe(
-      `f1 0.000; expected 10 items, got 0; missing ${quoted(items(10))}; extra none`,
+      `f1 0; expected 10 items, got 0; missing ${quoted(items(10))}; extra none`,
     );
     expect((await scoreOf(setMatch(), [], items(11))).reason).toBe(
-      `f1 0.000; expected 11 items, got 0; missing ${quoted(items(10))}, and 1 more; extra none`,
+      `f1 0; expected 11 items, got 0; missing ${quoted(items(10))}, and 1 more; extra none`,
     );
   });
 

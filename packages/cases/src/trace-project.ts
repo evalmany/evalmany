@@ -4,7 +4,6 @@ import { rejectUnknownKeys, validateSpans } from '@trialkit/core/internal';
 import {
   canonicalJson,
   describeValue,
-  errorMessage,
   isPlainObject,
   misuseError,
   sha256Hex,
@@ -264,7 +263,14 @@ function matches(trace: Trace, where: TraceWhere): boolean {
       return false;
   }
   for (const [name, threshold] of Object.entries(where.scoreBelow ?? {})) {
-    if (!(Object.hasOwn(trace.scores, name) && (trace.scores[name] as number) < threshold))
+    const score = trace.scores[name];
+    if (
+      !(
+        Object.hasOwn(trace.scores, name) &&
+        Number.isFinite(score) &&
+        (score as number) < threshold
+      )
+    )
       return false;
   }
   return true;
@@ -286,7 +292,7 @@ function pick(trace: Trace, picker: string | ((trace: Trace) => unknown)): Picke
 
 function checkContent(value: unknown): TraceContent {
   if (!isPlainObject(value)) {
-    throw misuseError(`casesFromTraces: redact must return an object, got ${describeValue(value)}`);
+    throw misuseError(`casesFromTraces: redact must return an object, got ${typeof value}`);
   }
   const input = Object.hasOwn(value, 'input') ? value['input'] : undefined;
   const output = value['output'];
@@ -294,7 +300,7 @@ function checkContent(value: unknown): TraceContent {
     throw misuseError('casesFromTraces: redact.input must be JSON, got undefined');
   checkedJson(input, 'input');
   if (output !== undefined) checkedJson(output, 'output');
-  const spans = validateSpans(value['spans'], 'casesFromTraces: redact.spans');
+  const spans = checkedSpans(value['spans']);
   const traceId = checkedText(value['traceId'], 'traceId');
   const spanId = checkedText(value['spanId'], 'spanId');
   const start = checkedText(value['start'], 'start');
@@ -306,7 +312,7 @@ function checkContent(value: unknown): TraceContent {
     win32.basename(file) !== file
   ) {
     throw misuseError(
-      `casesFromTraces: redact.file must be a base name, got ${describeValue(file)}`,
+      `casesFromTraces: redact.file must be a base name, got ${typeof file}; remove directories`,
     );
   }
   const rawService = value['service'];
@@ -325,10 +331,20 @@ function checkContent(value: unknown): TraceContent {
   };
 }
 
+function checkedSpans(value: unknown): readonly Span[] {
+  try {
+    return validateSpans(value, 'casesFromTraces: redact.spans');
+  } catch {
+    throw misuseError(
+      `casesFromTraces: redact.spans must be an array of valid spans, got ${typeof value}`,
+    );
+  }
+}
+
 function checkedText(value: unknown, name: string): string {
   if (typeof value !== 'string' || trimText(value) === '') {
     throw misuseError(
-      `casesFromTraces: redact.${name} must be a nonblank string, got ${describeValue(value)}`,
+      `casesFromTraces: redact.${name} must be a nonblank string, got ${typeof value}`,
     );
   }
   checkedJson(value, name);
@@ -337,14 +353,12 @@ function checkedText(value: unknown, name: string): string {
 
 function checkedScores(value: unknown): Readonly<Record<string, number>> {
   if (!isPlainObject(value))
-    throw misuseError(
-      `casesFromTraces: redact.scores must be an object, got ${describeValue(value)}`,
-    );
+    throw misuseError(`casesFromTraces: redact.scores must be an object, got ${typeof value}`);
   const entries = Object.entries(value);
   for (const [name, score] of entries) {
     if (trimText(name) === '' || typeof score !== 'number' || !Number.isFinite(score)) {
       throw misuseError(
-        `casesFromTraces: redact.scores.${name} must be finite with a nonblank name, got ${describeValue(score)}`,
+        `casesFromTraces: redact.scores must have nonblank names and finite numbers, got ${typeof value} with ${typeof score} score`,
       );
     }
   }
@@ -356,10 +370,9 @@ function checkedScores(value: unknown): Readonly<Record<string, number>> {
 function checkedJson(value: unknown, name: string): void {
   try {
     canonicalJson(value);
-  } catch (error) {
+  } catch {
     throw misuseError(
-      `casesFromTraces: redact.${name} must be JSON, got ${describeValue(value)}: ${errorMessage(error)}`,
-      { cause: error },
+      `casesFromTraces: redact.${name} must be JSON, got ${typeof value}; remove non-JSON values`,
     );
   }
 }

@@ -26,6 +26,7 @@ const fixture = readFixture<{
   rouge: Row[];
   bleu: Row[];
   membership: Row[];
+  referenceLimits: { why: string; text: string; count: number; error: string }[];
 }>('lexical.json');
 
 describe('shared lexical contract', () => {
@@ -40,12 +41,35 @@ describe('shared lexical contract', () => {
       if (kind === 'rouge') scorer = rouge({ variant: row.variant, stem: row.stem });
       if (kind === 'bleu') scorer = bleu({ weights: row.weights });
       const result = await scoreOf(scorer, row.output, row.expected);
-      expect(scorer.version).toBe('1');
+      expect(scorer.version).toBe('2');
       expect(result.value).toBeCloseTo(row.value, 14);
       expect(result.pass).toBe(row.pass);
       expect(result.reason).toContain('expected');
     });
   }
+
+  it.each(fixture.referenceLimits)('$why', async (row) => {
+    const result = await runEval(
+      defineEval({
+        name: 'membership-reference-first',
+        dataset: {
+          cases: [
+            { id: 'bare', input: 'q' },
+            { id: 'null', input: 'q', expected: null },
+            { id: 'present', input: 'q', expected: 'a' },
+          ],
+        },
+        task: () => row.text.repeat(row.count),
+        scorers: [membership()],
+      }),
+    );
+    expect(result.cases.map((item) => item.outcome)).toEqual(['error', 'error', 'fail']);
+    for (const item of result.cases.slice(0, 2)) {
+      expect(item.reason).toContain(`membership: case ${item.caseId} has no expected value`);
+      expect(item.trials[0]?.error?.name).toBe('TypeError');
+    }
+    expect(result.cases[2]?.reason).toContain(row.error);
+  });
 });
 
 for (const factory of [rouge, bleu, membership]) {
@@ -72,7 +96,7 @@ for (const factory of [rouge, bleu, membership]) {
       }
       await expect(scoreOf(factory(), 'cat')).rejects.toThrow('no expected value');
       await expect(scoreOf(factory({ expected: () => undefined }), 'cat', 'cat')).rejects.toThrow(
-        'no expected value',
+        'expected picker returned no value for case case-1',
       );
       await expect(scoreOf(factory(), 1, 'cat')).rejects.toThrow('output must be a string');
     });

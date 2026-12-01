@@ -149,7 +149,9 @@ describe('exact', () => {
 
   it('throws when the expected function returns nothing', async () => {
     const scorer = exact({ expected: (expected: { text?: string }) => expected.text });
-    await expect(scoreOf(scorer, 'x', {})).rejects.toThrow('case case-1 has no expected value');
+    await expect(scoreOf(scorer, 'x', {})).rejects.toThrow(
+      'expected picker returned no value for case case-1',
+    );
   });
 
   it('throws a TypeError for an object that is not plain JSON, on either side and nested', async () => {
@@ -214,6 +216,6 @@ describe('exact', () => {
   });
 
   it('has the name and version', () => {
-    expect(exact()).toMatchObject({ name: 'exact', version: '2' });
+    expect(exact()).toMatchObject({ name: 'exact', version: '3' });
   });
 });

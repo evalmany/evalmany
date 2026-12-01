@@ -44,14 +44,18 @@ definition = EvalDefinition(
 ```
 
 - Every factory option is keyword-only. `output` picks what to score from the task output (default: all of it). `expected` is a fixed value, or a picker that gets the case's expected value (default: that value).
-- A bad option or constant `expected` raises `TypeError` or `ValueError` when you create the scorer (`exact` checks its values when it scores). A case with no expected value, or one that the scorer refuses, is an `error`; an output that the scorer refuses fails the score. `exact(expected=None)` compares with null, but `EvalCase.expected=None` means no reference.
+- A bad option or constant `expected` raises `TypeError` or `ValueError` when you create the scorer (`exact` checks its values when it scores). When the scorer uses the case expectation, a missing or rejected reference is an `error`; an output that the scorer refuses fails the score. `numeric`, `set_match`, `includes`, `edit_distance` and `membership` check the reference before selecting or validating output. A valid fixed `expected` option takes precedence over the case expectation and does not require one. `exact(expected=None)` compares with null, but `EvalCase.expected=None` means no reference.
 - The twin is [`@trialkit/scorers`](https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md); [`spec/scorers.md`](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md) pins the shared fixtures. Python differs in `snake_case` names (`in_order`), a compiled `re.Pattern` for `regex`, a validator function for `schema`, and `ValueError` where TypeScript throws `RangeError`.
 
 ## Scorers
 
-Every factory returns version `2`, except `tool_calls` at `4`, `tool_policy` at `3`, `loop_check` at `1`, and `rouge`, `bleu`, `membership` at `1`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
+Every factory returns version `2`, except `exact`, `numeric`, `set_match`, `includes` and `edit_distance` at `3`, `tool_calls` at `5`, `tool_policy` at `3`, and `loop_check` at `1`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
+
+Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals. Failing reasons print the raw compared score, so they cannot round up to a missed threshold.
+
+If an `expected` picker returns `None` for a present case reference, the error says `expected picker returned no value for case <id>`. A missing case reference still says `case <id> has no expected value`, and the picker is not called.
 
 | Scorer          | Options and defaults                                                                                                  | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

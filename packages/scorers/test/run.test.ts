@@ -47,8 +47,8 @@ describe('scorers under runEval', () => {
     const close = result.cases.find((c) => c.caseId === 'close');
     const trial = close?.trials[0];
     expect(trial?.scores.map((s) => [s.name, s.version])).toEqual([
-      ['numeric', '2'],
-      ['set-match', '2'],
+      ['numeric', '3'],
+      ['set-match', '3'],
     ]);
     expect(trial?.scores[0]).toMatchObject({ value: 1, pass: true });
     // jaccard of [2,3,7] and [2,3,5]: intersection 2, union 4.
@@ -118,7 +118,9 @@ describe('scorers under runEval', () => {
       ],
     });
     expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
-    expect(result.cases[0]?.reason).toContain('numeric: case partial has no expected value');
+    expect(result.cases[0]?.reason).toContain(
+      'numeric: expected picker returned no value for case partial',
+    );
   });
 
   it('ends a case in error when the expected value is of the wrong kind, as a mistake of the dataset', async () => {

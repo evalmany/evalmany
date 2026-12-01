@@ -77,7 +77,7 @@ def exact(
     """
     wanted = expected_from(name, expected, lambda value: value)
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual, want = pick(raw, output), wanted(case)
         passed = _same(actual, want, trim=trim, ignore_case=ignore_case, name=name)
@@ -118,10 +118,10 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        text = string(name, "output", pick(raw, output))
         needles = wanted(case)
+        text = string(name, "output", pick(raw, output))
         haystack = text.lower() if ignore_case else text
         found = [word for word in needles if (word.lower() if ignore_case else word) in haystack]
         passed = len(found) == len(needles) if mode == "all" else bool(found)
@@ -219,10 +219,10 @@ def edit_distance(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: string(name, "expected", value))
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        actual = string(name, "output", pick(raw, output))
         want = wanted(case)
+        actual = string(name, "output", pick(raw, output))
         a, b = (actual.lower(), want.lower()) if ignore_case else (actual, want)
         longest = max(len(a), len(b))
         if longest > 10_000:
@@ -232,10 +232,12 @@ def edit_distance(
             )
         distance = _distance(a, b)
         value = 1 - distance / longest if longest else 1
+        passed = value >= threshold
+        displayed = to_fixed(value, 3) if passed else js_number(value)
         reason = (
             f"expected {describe_value(want)} (similarity at least {js_number(threshold)}), "
-            f"got {describe_value(actual)}; similarity {to_fixed(value, 3)}, distance {distance}"
+            f"got {describe_value(actual)}; similarity {displayed}, distance {distance}"
         )
-        return ScoreValue(value, value >= threshold, reason)
+        return ScoreValue(value, passed, reason)
 
     return compare

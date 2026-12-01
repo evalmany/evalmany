@@ -1,4 +1,18 @@
 {
+  "referenceLimits": [
+    {
+      "why": "missing reference precedes the code-point limit",
+      "text": "x",
+      "count": 10001,
+      "error": "lexical: text exceeds 10000 code points"
+    },
+    {
+      "why": "missing reference precedes the token limit",
+      "text": "a ",
+      "count": 1001,
+      "error": "lexical: text exceeds 1000 tokens"
+    }
+  ],
   "tokens": [
     {
       "why": "article words use fixed ASCII boundaries before whitespace collapse",

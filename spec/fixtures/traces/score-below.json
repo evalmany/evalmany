@@ -1,0 +1,9 @@
+[
+  { "why": "NaN is not below a threshold", "score": "NaN", "matched": 0 },
+  { "why": "positive infinity is not below a threshold", "score": "Infinity", "matched": 0 },
+  { "why": "negative infinity is not below a threshold", "score": "-Infinity", "matched": 0 },
+  { "why": "a missing score does not match", "matched": 0 },
+  { "why": "a finite score below the threshold matches", "score": 0.5, "matched": 1 },
+  { "why": "a score at the threshold does not match", "score": 1, "matched": 0 },
+  { "why": "a score above the threshold does not match", "score": 2, "matched": 0 }
+]

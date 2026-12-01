@@ -1,10 +1,23 @@
-import type { Scorer } from '@trialkit/core';
+import { defineEval, runEval, type Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
-import { editDistance, exact, numeric, schema, setMatch, toolCalls } from '../src/index.js';
+import {
+  bleu,
+  editDistance,
+  exact,
+  includes,
+  membership,
+  numeric,
+  rouge,
+  schema,
+  setMatch,
+  toolCalls,
+} from '../src/index.js';
 import { caseOf, readFixture, scoreCase, scoreOf } from './helpers.js';
 
 const fixture = readFixture<{
+  versions: Record<string, string>;
+  fixedExpected: { scorer: string; expected: unknown; output: unknown }[];
   cases: {
     why: string;
     scorer: string;
@@ -16,6 +29,17 @@ const fixture = readFixture<{
     pass?: boolean;
     reason?: string;
   }[];
+  referenceChecks: { scorer: string; output: unknown; expected: unknown }[];
+  emptyExpectedPickers: { why: string; value?: unknown }[];
+  reasonChecks: {
+    scorer: string;
+    label: string;
+    options: { threshold: number };
+    kind: 'set' | 'text' | 'tokens';
+    matching: number;
+    missing: number;
+    extra: number;
+  }[];
   toolCallLimits: {
     why: string;
     options: Record<string, unknown>;
@@ -24,11 +48,44 @@ const fixture = readFixture<{
   }[];
 }>('scorers.json');
 const factories: Record<
-  'exact' | 'numeric' | 'setMatch' | 'editDistance',
+  | 'exact'
+  | 'numeric'
+  | 'setMatch'
+  | 'editDistance'
+  | 'includes'
+  | 'rouge'
+  | 'bleu'
+  | 'membership'
+  | 'toolCalls',
   (options?: Record<string, unknown>) => Scorer<unknown, unknown, unknown>
-> = { exact, numeric, setMatch, editDistance };
+> = { exact, numeric, setMatch, editDistance, includes, rouge, bleu, membership, toolCalls };
 
 describe('shared scorer contract', () => {
+  it.each(Object.entries(fixture.versions))('%s records version %s', (name, version) => {
+    expect(factories[name as keyof typeof factories]().version).toBe(version);
+  });
+
+  it.each(fixture.fixedExpected)(
+    '$scorer uses fixed expected without a case reference',
+    async (row) => {
+      const result = await runEval(
+        defineEval({
+          name: 'fixed-expected',
+          dataset: {
+            cases: [
+              { id: 'bare', input: 'q' },
+              { id: 'null', input: 'q', expected: null },
+              { id: 'ignored', input: 'q', expected: { ignored: true } },
+            ],
+          },
+          task: () => row.output,
+          scorers: [factories[row.scorer as keyof typeof factories]({ expected: row.expected })],
+        }),
+      );
+      expect(result.cases.map((item) => item.outcome)).toEqual(['pass', 'pass', 'pass']);
+    },
+  );
+
   for (const row of fixture.cases) {
     it(row.why, async () => {
       const factory = factories[row.scorer as keyof typeof factories];
@@ -38,6 +95,87 @@ describe('shared scorer contract', () => {
       } else {
         expect(await result).toEqual({ value: row.value, pass: row.pass, reason: row.reason });
       }
+    });
+  }
+
+  it.each(fixture.referenceChecks)(
+    '$scorer checks the reference before invalid output',
+    async (row) => {
+      let selections = 0;
+      const scorer = factories[row.scorer as keyof typeof factories]({
+        output: (output: unknown) => {
+          selections++;
+          return output;
+        },
+      });
+      const result = await runEval(
+        defineEval({
+          name: 'reference-first',
+          dataset: {
+            cases: [
+              { id: 'bare', input: 'q' },
+              { id: 'null', input: 'q', expected: null },
+              { id: 'present', input: 'q', expected: row.expected },
+            ],
+          },
+          task: () => row.output,
+          scorers: [scorer],
+        }),
+      );
+      expect(result.cases.map((item) => item.outcome)).toEqual(['error', 'error', 'fail']);
+      for (const item of result.cases.slice(0, 2)) {
+        expect(item.reason).toContain(`${scorer.name}: case ${item.caseId} has no expected value`);
+        expect(item).toMatchObject({ failures: 0, errors: 1 });
+      }
+      expect(result.cases[2]).toMatchObject({ failures: 1, errors: 0 });
+      expect(selections).toBe(1);
+    },
+  );
+
+  it.each(fixture.reasonChecks)('$scorer reports the raw failing score', async (row) => {
+    let output: unknown;
+    let expected: unknown;
+    if (row.kind === 'set') {
+      output = Array.from({ length: row.matching + row.extra }, (_, index) => index);
+      expected = [
+        ...Array.from({ length: row.matching }, (_, index) => index),
+        ...Array.from({ length: row.missing }, (_, index) => -index - 1),
+      ];
+    } else {
+      const separator = row.kind === 'tokens' ? ' ' : '';
+      output = `a${separator}`.repeat(row.matching) + `b${separator}`.repeat(row.extra);
+      expected = `a${separator}`.repeat(row.matching) + `c${separator}`.repeat(row.missing);
+    }
+    const scorer = factories[row.scorer as keyof typeof factories](row.options);
+    const result = await scoreOf(scorer, output, expected);
+    expect(result.pass).toBe(false);
+    expect(result.value).toBeLessThan(row.options.threshold);
+    expect(result.reason).not.toContain('0.800');
+    expect(result.reason).toContain(`${result.value}`);
+    const passing = await scoreOf(
+      factories[row.scorer as keyof typeof factories]({
+        ...row.options,
+        threshold: result.value,
+      }),
+      output,
+      expected,
+    );
+    expect(passing.pass).toBe(true);
+    expect(passing.value).toBe(result.value);
+    expect(passing.reason).toContain(`${row.label} 0.800`);
+  });
+
+  for (const [name, factory] of Object.entries(factories)) {
+    it.each(fixture.emptyExpectedPickers)(`${name}: $why`, async (row) => {
+      const scorer = factory({ expected: () => row.value });
+      const error = await scoreCase(scorer, 'kept', caseOf({ reference: 'kept' }, 'c')).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(isMisuse(error)).toBe(true);
+      expect((error as Error).message).toBe(
+        `${scorer.name}: expected picker returned no value for case c`,
+      );
     });
   }
 });

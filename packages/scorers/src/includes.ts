@@ -47,10 +47,10 @@ export function includes<O = unknown, E = unknown>(
   const needles = expectedFrom(name, expected, (value) => toNeedles(name, value));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const text = requireString(name, 'output', pickOutput(raw, output));
       const want = needles(evalCase);
+      const text = requireString(name, 'output', pickOutput(raw, output));
       const haystack = ignoreCase ? text.toLowerCase() : text;
       const found = want.filter((needle) =>
         haystack.includes(ignoreCase ? needle.toLowerCase() : needle),

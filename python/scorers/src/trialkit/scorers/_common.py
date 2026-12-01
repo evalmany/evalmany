@@ -56,10 +56,14 @@ def expected_from(
 
     def wanted(case: EvalCase[Any, Any]) -> T:
         value = case.expected
-        if value is not None and callable(option):
-            value = option(value)
         if value is None:
             raise misuse(TypeError(f"{name}: case {case.id} has no expected value"))
+        if callable(option):
+            value = option(value)
+            if value is None:
+                raise misuse(
+                    TypeError(f"{name}: expected picker returned no value for case {case.id}")
+                )
         try:
             return check(value)
         except (TypeError, ValueError) as error:

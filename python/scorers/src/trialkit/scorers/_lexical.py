@@ -449,7 +449,7 @@ def rouge(  # noqa: PLR0913 - Public scorer options are keyword-only.
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _reference(name, value, stem=stem))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         actual = string(name, "output", pick(raw, output))
@@ -459,11 +459,13 @@ def rouge(  # noqa: PLR0913 - Public scorer options are keyword-only.
             value = _rouge_l(reference, prediction)
         else:
             value = _rouge_n(reference, prediction, 1 if variant == "rouge1" else 2)
+        passed = value >= threshold
+        displayed = to_fixed(value, 3) if passed else js_number(value)
         reason = (
             f"expected {describe_value(want)} ({variant} at least {js_number(threshold)}), "
-            f"got {describe_value(actual)}; {variant} {to_fixed(value, 3)}"
+            f"got {describe_value(actual)}; {variant} {displayed}"
         )
-        return ScoreValue(value, value >= threshold, reason)
+        return ScoreValue(value, passed, reason)
 
     return compare
 
@@ -559,7 +561,7 @@ def bleu(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _strings(name, value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         actual = string(name, "output", pick(raw, output))
@@ -567,11 +569,13 @@ def bleu(
         hypothesis = bleu_tokens(actual)
         tokenized = [bleu_tokens(reference) for reference in references]
         value = sentence_bleu(hypothesis, tokenized, chosen)
+        passed = value >= threshold
+        displayed = to_fixed(value, 3) if passed else js_number(value)
         reason = (
             f"expected {describe_value(references)} (bleu at least {js_number(threshold)}), "
-            f"got {describe_value(actual)}; bleu {to_fixed(value, 3)}"
+            f"got {describe_value(actual)}; bleu {displayed}"
         )
-        return ScoreValue(value, value >= threshold, reason)
+        return ScoreValue(value, passed, reason)
 
     return compare
 
@@ -586,11 +590,11 @@ def membership(
     _validate_options(name, output)
     wanted = expected_from(name, expected, lambda value: _strings(name, value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
-        actual = string(name, "output", pick(raw, output))
         references = wanted(case)
+        actual = string(name, "output", pick(raw, output))
         bleu_tokens(actual)
         normalized = normalize_membership(actual)
         matched = bool(actual) and any(

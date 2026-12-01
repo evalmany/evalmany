@@ -40,6 +40,11 @@ const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8'
   string,
   { traces: number; problems: { line?: number; traceId?: string; reason: string }[] }
 >;
+const scoreBelow = JSON.parse(await readFile(join(folder, 'score-below.json'), 'utf8')) as {
+  why: string;
+  score?: number | string;
+  matched: number;
+}[];
 const temporary: string[] = [];
 async function scratch(): Promise<string> {
   const path = await mkdtemp(join(tmpdir(), 'trialkit-traces-'));
@@ -323,6 +328,26 @@ describe('trace fixtures', () => {
     ).toBe(0);
   });
 
+  it.each(scoreBelow)('shared score-below: $why', async (row) => {
+    const source = (await readTraces([join(folder, 'otel.jsonl')])).traces[0];
+    if (source === undefined) throw new Error('fixture has no trace');
+    const trace = {
+      ...source,
+      scores: row.score === undefined ? {} : { quality: Number(row.score) },
+    };
+    let calls = 0;
+    const result = await casesFromTraces([trace], {
+      where: { scoreBelow: { quality: 1 } },
+      redact: (content) => {
+        calls++;
+        return { ...content, scores: {} };
+      },
+    });
+    expect(result.matched).toBe(row.matched);
+    expect(result.cases).toHaveLength(row.matched);
+    expect(calls).toBe(row.matched);
+  });
+
   it('selects on the original scores before a redactor removes them', async () => {
     const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
     let calls = 0;
@@ -447,6 +472,39 @@ describe('trace fixtures', () => {
     await expect(
       casesFromTraces(traces, { redact: null, where: { error: null } as never }),
     ).rejects.toThrow('where.error');
+  });
+
+  it('does not copy rejected redactor values into errors', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const marker = 'redact-private-marker';
+    const invalid: Array<[string, unknown]> = [
+      ['input', { token: marker, bad: 1n }],
+      ['output', { token: marker, bad: 1n }],
+      ['redact', marker],
+      ['traceId', { token: marker }],
+      ['spanId', { token: marker }],
+      ['start', { token: marker }],
+      ['file', `private/${marker}`],
+      ['service', { token: marker }],
+      ['scores', marker],
+      ['scores', { [marker]: marker }],
+      ['spans', [{ ...traces[0]?.spans[0], end: marker }]],
+    ];
+    for (const [field, value] of invalid) {
+      const error = await casesFromTraces(traces, {
+        redact: (content) =>
+          (field === 'redact' ? value : { ...content, [field]: value }) as TraceContent,
+      }).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toBeInstanceOf(TypeError);
+      const message = (error as TypeError).message;
+      expect(message).toContain(field === 'redact' ? 'redact' : `redact.${field}`);
+      expect(message).not.toContain(marker);
+      expect(message).toContain(typeof value);
+      expect(Reflect.get(error as TypeError, Symbol.for('trialkit'))).toBe('misuse');
+    }
   });
 
   it('reports malformed redactor fields as misuse and never accepts local paths', async () => {

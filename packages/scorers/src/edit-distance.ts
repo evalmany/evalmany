@@ -51,10 +51,10 @@ export function editDistance<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const actual = requireString(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);
+      const actual = requireString(name, 'output', pickOutput(raw, output));
       const a = Array.from(ignoreCase ? actual.toLowerCase() : actual);
       const b = Array.from(ignoreCase ? want.toLowerCase() : want);
       const longest = Math.max(a.length, b.length);
@@ -65,12 +65,13 @@ export function editDistance<O = unknown, E = unknown>(
       }
       const distance = levenshtein(a, b);
       const value = longest === 0 ? 1 : 1 - distance / longest;
+      const pass = value >= threshold;
       return {
         value,
-        pass: value >= threshold,
+        pass,
         reason:
           `expected ${describeValue(want)} (similarity at least ${threshold}), got ${describeValue(actual)}; ` +
-          `similarity ${value.toFixed(3)}, distance ${distance}`,
+          `similarity ${pass ? value.toFixed(3) : value}, distance ${distance}`,
       };
     },
   };

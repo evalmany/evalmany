@@ -499,7 +499,7 @@ export function rouge<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => referenceText(name, value, stem));
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
       const actual = requireString(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);
@@ -508,12 +508,13 @@ export function rouge<O = unknown, E = unknown>(
         variant === 'rougeL'
           ? rougeL(want.tokens, prediction)
           : rougeN(want.tokens, prediction, variant === 'rouge1' ? 1 : 2);
+      const pass = value >= threshold;
       return {
         value,
-        pass: value >= threshold,
+        pass,
         reason:
           `expected ${describeValue(want.text)} (${variant} at least ${threshold}), got ${describeValue(actual)}; ` +
-          `${variant} ${value.toFixed(3)}`,
+          `${variant} ${pass ? value.toFixed(3) : value}`,
       };
     },
   };
@@ -650,19 +651,20 @@ export function bleu<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => stringsOf(name, value));
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
       const actual = requireString(name, 'output', pickOutput(raw, output));
       const references = wanted(evalCase);
       const hypothesis = bleuTokens(actual);
       const tokenized = references.map((reference) => bleuTokens(reference));
       const value = sentenceBleu(hypothesis, tokenized, weights);
+      const pass = value >= threshold;
       return {
         value,
-        pass: value >= threshold,
+        pass,
         reason:
           `expected ${describeValue(references)} (bleu at least ${threshold}), got ${describeValue(actual)}; ` +
-          `bleu ${value.toFixed(3)}`,
+          `bleu ${pass ? value.toFixed(3) : value}`,
       };
     },
   };
@@ -704,11 +706,11 @@ export function membership<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => stringsOf(name, value));
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
+      const references = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
       bleuTokens(actual);
-      const references = wanted(evalCase);
       const normalized = normalizeMembership(actual);
       const matched =
         actual.length > 0 &&

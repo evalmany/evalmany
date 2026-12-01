@@ -63,19 +63,20 @@ export function setMatch<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => toSet(name, 'expected', value));
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw }) {
-      const actual = toSet(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);
+      const actual = toSet(name, 'output', pickOutput(raw, output));
       const extra = [...actual].filter((item) => !want.has(item));
       const missing = [...want].filter((item) => !actual.has(item));
       const hits = actual.size - extra.length;
       const value = setValue(METRICS[metric], hits, actual.size, want.size);
+      const pass = value >= threshold;
       return {
         value,
-        pass: value >= threshold,
+        pass,
         reason:
-          `${metric} ${value.toFixed(3)}; expected ${want.size} items, got ${actual.size}; ` +
+          `${metric} ${pass ? value.toFixed(3) : value}; expected ${want.size} items, got ${actual.size}; ` +
           `missing ${listed(missing)}; extra ${listed(extra)}`,
       };
     },

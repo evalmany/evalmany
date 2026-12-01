@@ -14,7 +14,7 @@ from trialkit.cases._write import _create_with
 from trialkit.core import EvalCase, Span, cases_from_rows
 from trialkit.core.adapter import misuse
 from trialkit.core.internal import case_row, validate_spans
-from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
+from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 
 class TraceContent(TypedDict):
@@ -264,7 +264,8 @@ def _matches(trace: Trace, where: TraceWhere) -> bool:
         ):
             return False
     for name, threshold in where.get("score_below", {}).items():
-        if name not in trace.scores or trace.scores[name] >= threshold:
+        score = trace.scores.get(name)
+        if score is None or not _finite_score(score) or score >= threshold:
             return False
     return True
 
@@ -284,7 +285,7 @@ def _check_content(value: object) -> TraceContent:
     if not isinstance(value, dict):
         raise misuse(
             TypeError(
-                f"cases_from_traces: redact must return an object, got {describe_value(value)}"
+                f"cases_from_traces: redact must return an object, got {type(value).__name__}"
             )
         )
     if "input" not in value:
@@ -292,7 +293,7 @@ def _check_content(value: object) -> TraceContent:
     _checked_json(value["input"], "input")
     if "output" in value:
         _checked_json(value["output"], "output")
-    spans = validate_spans(value.get("spans"), "cases_from_traces: redact.spans")
+    spans = _checked_spans(value.get("spans"))
     result: TraceContent = {
         "input": value["input"],
         "spans": spans,
@@ -310,7 +311,8 @@ def _check_content(value: object) -> TraceContent:
     ):
         raise misuse(
             TypeError(
-                f"cases_from_traces: redact.file must be a base name, got {describe_value(file)}"
+                f"cases_from_traces: redact.file must be a base name, "
+                f"got {type(file).__name__}; remove directories"
             )
         )
     if "service" in value:
@@ -320,12 +322,24 @@ def _check_content(value: object) -> TraceContent:
     return result
 
 
+def _checked_spans(value: object) -> tuple[Span, ...]:
+    try:
+        return validate_spans(value, "cases_from_traces: redact.spans")
+    except (TypeError, ValueError):
+        raise misuse(
+            TypeError(
+                "cases_from_traces: redact.spans must be an array of valid spans, "
+                f"got {type(value).__name__}"
+            )
+        ) from None
+
+
 def _checked_text(value: object, name: str) -> str:
     if not isinstance(value, str) or not trim_text(value):
         raise misuse(
             TypeError(
                 f"cases_from_traces: redact.{name} must be a nonblank string, "
-                f"got {describe_value(value)}"
+                f"got {type(value).__name__}"
             )
         )
     _checked_json(value, name)
@@ -336,7 +350,7 @@ def _checked_scores(value: object) -> dict[str, float]:
     if not isinstance(value, Mapping):
         raise misuse(
             TypeError(
-                f"cases_from_traces: redact.scores must be an object, got {describe_value(value)}"
+                f"cases_from_traces: redact.scores must be an object, got {type(value).__name__}"
             )
         )
     result: dict[str, float] = {}
@@ -344,8 +358,8 @@ def _checked_scores(value: object) -> dict[str, float]:
         if not isinstance(name, str) or not trim_text(name) or not _finite_score(score):
             raise misuse(
                 TypeError(
-                    f"cases_from_traces: redact.scores.{name} must be finite with a nonblank name, "
-                    f"got {describe_value(score)}"
+                    "cases_from_traces: redact.scores must have nonblank names and finite numbers, "
+                    f"got {type(value).__name__} with {type(score).__name__} score"
                 )
             )
         result[name] = score
@@ -365,13 +379,13 @@ def _finite_score(value: Any) -> bool:
 def _checked_json(value: object, name: str) -> None:
     try:
         canonical_json(value)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError):
         raise misuse(
             TypeError(
-                f"cases_from_traces: redact.{name} must be JSON, got "
-                f"{describe_value(value)}: {error_message(error)}"
+                f"cases_from_traces: redact.{name} must be JSON, got {type(value).__name__}; "
+                "remove non-JSON values"
             )
-        ) from error
+        ) from None
 
 
 def write_trace_evidence(path: str | os.PathLike[str], evidence: Sequence[TraceEvidence]) -> None:

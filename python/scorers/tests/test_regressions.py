@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from collections.abc import Callable, Iterator
 from typing import Any, Literal, Self
@@ -9,9 +10,21 @@ from typing import Any, Literal, Self
 import pytest
 
 from python.scorers.tests.support import context, read_fixture, score_case
-from trialkit.core import EvalCase, Scorer
+from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
 from trialkit.core._errors import is_misuse
-from trialkit.scorers import edit_distance, exact, numeric, schema, set_match, tool_calls
+from trialkit.core.internal import js_number
+from trialkit.scorers import (
+    bleu,
+    edit_distance,
+    exact,
+    includes,
+    membership,
+    numeric,
+    rouge,
+    schema,
+    set_match,
+    tool_calls,
+)
 from trialkit.scorers._text import _distance
 
 FIXTURE = read_fixture("scorers.json")
@@ -20,6 +33,11 @@ FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {
     "numeric": numeric,
     "setMatch": set_match,
     "editDistance": edit_distance,
+    "includes": includes,
+    "rouge": rouge,
+    "bleu": bleu,
+    "membership": membership,
+    "toolCalls": tool_calls,
 }
 
 
@@ -41,6 +59,108 @@ def test_shared_scorer_contract(row: dict[str, Any]) -> None:
         assert {"value": result.value, "pass": result.passed, "reason": result.reason} == {
             key: row[key] for key in ("value", "pass", "reason")
         }
+
+
+@pytest.mark.parametrize("row", FIXTURE["referenceChecks"], ids=lambda row: row["scorer"])
+def test_shared_scorer_reference_before_invalid_output(row: dict[str, Any]) -> None:
+    selections = 0
+
+    def select(output: Any) -> Any:
+        nonlocal selections
+        selections += 1
+        return output
+
+    scorer = FACTORIES[row["scorer"]](output=select)
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="reference-first",
+                dataset=Dataset(
+                    cases=[
+                        EvalCase[Any, Any]("bare", "q"),
+                        EvalCase("null", "q", None),
+                        EvalCase("present", "q", row["expected"]),
+                    ]
+                ),
+                task=lambda _: row["output"],
+                scorers=[scorer],
+            )
+        )
+    )
+    assert [item.outcome for item in result.cases] == ["error", "error", "fail"]
+    for item in result.cases[:2]:
+        assert f"{scorer.name}: case {item.case_id} has no expected value" in (item.reason or "")
+        assert (item.failures, item.errors) == (0, 1)
+    assert (result.cases[2].failures, result.cases[2].errors) == (1, 0)
+    assert selections == 1
+
+
+@pytest.mark.parametrize("row", FIXTURE["fixedExpected"], ids=lambda row: row["scorer"])
+def test_shared_scorer_fixed_expected_without_case_reference(row: dict[str, Any]) -> None:
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="fixed-expected",
+                dataset=Dataset(
+                    cases=[
+                        EvalCase[Any, Any]("bare", "q"),
+                        EvalCase("null", "q", None),
+                        EvalCase("ignored", "q", {"ignored": True}),
+                    ]
+                ),
+                task=lambda _: row["output"],
+                scorers=[FACTORIES[row["scorer"]](expected=row["expected"])],
+            )
+        )
+    )
+    assert [item.outcome for item in result.cases] == ["pass", "pass", "pass"]
+
+
+@pytest.mark.parametrize(("name", "version"), FIXTURE["versions"].items())
+def test_shared_scorer_version(name: str, version: str) -> None:
+    assert FACTORIES[name]().version == version
+
+
+@pytest.mark.parametrize("row", FIXTURE["reasonChecks"], ids=lambda row: row["scorer"])
+def test_shared_scorer_reason_reports_raw_failing_score(row: dict[str, Any]) -> None:
+    output: Any
+    expected: Any
+    if row["kind"] == "set":
+        output = list(range(row["matching"] + row["extra"]))
+        expected = [
+            *range(row["matching"]),
+            *(-index - 1 for index in range(row["missing"])),
+        ]
+    else:
+        separator = " " if row["kind"] == "tokens" else ""
+        output = f"a{separator}" * row["matching"] + f"b{separator}" * row["extra"]
+        expected = f"a{separator}" * row["matching"] + f"c{separator}" * row["missing"]
+    scorer = FACTORIES[row["scorer"]](**row["options"])
+    result = score_case(scorer, EvalCase("c", "q", expected), output, context())
+    assert result.passed is False
+    assert result.value < row["options"]["threshold"]
+    assert "0.800" not in (result.reason or "")
+    assert js_number(result.value) in (result.reason or "")
+    passing = score_case(
+        FACTORIES[row["scorer"]](**{**row["options"], "threshold": result.value}),
+        EvalCase("c", "q", expected),
+        output,
+        context(),
+    )
+    assert passing.passed is True
+    assert passing.value == result.value
+    assert f"{row['label']} 0.800" in (passing.reason or "")
+
+
+@pytest.mark.parametrize("name", list(FACTORIES))
+@pytest.mark.parametrize("row", FIXTURE["emptyExpectedPickers"], ids=lambda row: row["why"])
+def test_shared_scorer_empty_expected_picker(name: str, row: dict[str, Any]) -> None:
+    scorer = FACTORIES[name](expected=lambda _: row.get("value"))
+    case: EvalCase[Any, Any] = EvalCase("c", "q", {"reference": "kept"})
+    with pytest.raises(TypeError) as caught:
+        score_case(scorer, case, "kept", context())
+    assert is_misuse(caught.value)
+    assert str(caught.value) == f"{scorer.name}: expected picker returned no value for case c"
 
 
 @pytest.mark.parametrize(
