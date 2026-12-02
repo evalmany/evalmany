@@ -120,7 +120,7 @@ export function retrievalTurns(
       turnId: turn.id,
       request: conversationText(turns.slice(0, index)),
       answer: turn.content,
-      sources: turn.retrievedContexts as readonly string[],
+      sources: (turn.retrievedContexts as readonly string[]).slice(),
     };
     return given ? { ...evidence, reference: referenceOf(fn, references, turn.id) } : evidence;
   });
@@ -176,7 +176,7 @@ export function toolDecisions(conversation: Conversation, spans: readonly Span[]
     return {
       turnId: turn.id,
       request: conversationText(turns.slice(0, index)),
-      tools: turn.availableTools,
+      tools: structuredClone(turn.availableTools),
       spans: mappedSpans(fn, recorded, turn, mapping),
     };
   });

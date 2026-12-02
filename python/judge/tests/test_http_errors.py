@@ -229,3 +229,49 @@ def test_truncated_success_is_terminal_infrastructure_not_bad_quality(
     assert cause is not None
     assert cause.name == "IncompleteRead"
     assert calls == 1
+
+
+@pytest.mark.parametrize(
+    "declared_length", ["5", "99999999999999999999"], ids=["short", "oversized"]
+)
+@pytest.mark.parametrize("transport", [None, urllib_transport], ids=["default", "explicit"])
+def test_truncated_error_body_does_not_suppress_retry(
+    transport: HttpTransport | None, declared_length: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+    delays: list[float] = []
+
+    async def no_wait(delay: float) -> None:
+        delays.append(delay)
+
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+
+    class TruncatedError(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            nonlocal calls
+            calls += 1
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if calls == 1:
+                self.send_response(503)
+                self.send_header("Content-Length", declared_length)
+                self.send_header("retry-after-ms", "125")
+                payload = b"{"
+            else:
+                payload = (
+                    b'{"model":"m","choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}'
+                )
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            self.close_connection = True
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    with server(TruncatedError) as url:
+        model = openai_model(base_url=url, api_key="fake", model="m", transport=transport)
+        reply = asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert reply.text == "ok"
+    assert calls == 2
+    assert delays == [0.125]

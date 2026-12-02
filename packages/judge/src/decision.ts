@@ -77,13 +77,15 @@ function nonblank(value: unknown, option: string): asserts value is string {
 }
 
 function checkedLevels(levels: unknown, where: string): string[] {
-  if (!Array.isArray(levels) || levels.length < 2 || levels.length > 10)
+  const items = Array.isArray(levels) ? levels : undefined;
+  const count = items?.length ?? 0;
+  if (items === undefined || count < 2 || count > 10)
     throw new TypeError(
       `decisionJudge: ${where}.levels must have 2 to 10 distinct nonblank strings, got ${describeValue(levels)}`,
     );
   const checked: string[] = [];
-  for (let index = 0; index < levels.length; index++) {
-    const level = Object.hasOwn(levels, index) ? levels[index] : undefined;
+  for (let index = 0; index < count; index++) {
+    const level = Object.hasOwn(items, index) ? items[index] : undefined;
     const option = `${where}.levels[${index}]`;
     nonblank(level, option);
     if (checked.includes(level))
@@ -94,20 +96,19 @@ function checkedLevels(levels: unknown, where: string): string[] {
 }
 
 function checkedOptions(options: unknown, where: string): Record<string, number | null> {
+  const entries = isPlainObject(options) ? Object.entries(options) : undefined;
   if (
-    !isPlainObject(options) ||
-    Object.keys(options).length < 2 ||
-    Object.entries(options).some(
+    entries === undefined ||
+    entries.length < 2 ||
+    entries.some(
       ([label, credit]) => label.trim() === '' || (credit !== null && !probability(credit)),
     )
   )
     throw new TypeError(
-      `decisionJudge: ${where}.options must map at least 2 nonblank labels to credits in [0, 1] or null, got ${describeValue(options)}`,
+      `decisionJudge: ${where}.options must map at least 2 nonblank labels to credits in [0, 1] or null, got ${describeValue(entries ?? options)}`,
     );
-  for (const label of Object.keys(options))
-    checkWellFormed(`decisionJudge: ${where}.options`, label);
-  // The check above validates every credit; the copy detaches caller-owned options.
-  return Object.fromEntries(Object.entries(options)) as Record<string, number | null>;
+  for (const [label] of entries) checkWellFormed(`decisionJudge: ${where}.options`, label);
+  return Object.fromEntries(entries) as Record<string, number | null>;
 }
 
 function questionOf(question: unknown, index: number): Question {
@@ -139,12 +140,13 @@ function questionOf(question: unknown, index: number): Question {
 }
 
 function questionsOf(raw: readonly DecisionJudgeQuestion[]): Question[] {
-  if (!Array.isArray(raw) || raw.length === 0)
+  const count = Array.isArray(raw) ? raw.length : 0;
+  if (count === 0)
     throw new TypeError(
       `decisionJudge: questions must be a nonempty array, got ${describeValue(raw)}`,
     );
   const questions: Question[] = [];
-  for (let index = 0; index < raw.length; index++) {
+  for (let index = 0; index < count; index++) {
     const question = Object.hasOwn(raw, index) ? raw[index] : undefined;
     questions.push(questionOf(question, index));
   }

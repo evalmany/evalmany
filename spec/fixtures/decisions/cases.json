@@ -9,6 +9,17 @@
     }
   ],
   "questionsHash": "sha256:e11f00b59d981f33aaf6b1f11936cb8fdd03976783bcd3b21985db70e4f35aa2",
+  "choiceCreditRead": {
+    "first": 0,
+    "later": 2,
+    "invalidFirst": [2, 1],
+    "answer": { "kind": "choice", "name": "q1", "probabilities": { "bad": 0, "good": 1 } }
+  },
+  "unreadableReply": {
+    "fields": ["model", "answers"],
+    "inputTokens": 3,
+    "message": "cannot decode decision reply"
+  },
   "cases": [
     {
       "id": "weighted",

@@ -9,10 +9,13 @@ A decision client answers bounded questions about JSON state. `DecisionRequest` 
 State serialization rejects undefined array items and object properties, as well as other non-JSON values; it never silently omits them.
 
 Each trial makes one decision request. Every question must have exactly one answer with the matching name and kind. A probability and a supplied confidence, including null, must be finite and in [0, 1]. A distribution must have exactly the labels or indices of its question and sum to 1 within 0.000001 inclusive. An invalid reply, refusal, or client exception is an infrastructure error, not a quality failure. Validate reply usage before passing it to the trial: invalid usage is an infrastructure error. Record valid usage before validating the answers, including when a provider response has a refusal or malformed answer.
+If reading the reply model or answers raises an exception, preserve that exception as the cause of a new infrastructure error, even if the exception already reports infrastructure. The reply produces no score and valid usage still counts.
 
 Validate the accumulated total against the inclusive bounds `1 - 0.000001` and `1 + 0.000001`, without subtracting 1 from the observed total. `fixtures/decisions/cases.json` pins both endpoints and controls outside them for score and choice answers.
 
 Validate static question text, score-level strings and choice-option keys as well-formed Unicode at construction, before any client invocation. Diagnostics name the indexed `questions` option path and rejected value. Question SHA-256 computation may remain lazy.
+In TypeScript, the original array lengths set the required question and score-level slots. If a slot disappears during validation, reject the definition before calling the client.
+Read each choice credit once, and use those same captured values for validation and diagnostics. Reject repeated labels rather than overwriting their credits. Use only validated credits for grading and identity.
 
 The shared decision runner sends a deep copy of the questions to the client and validates the reply against the caller's original questions. Client mutations cannot change the required level count or allowed options, or alter later requests and question identity hashes.
 

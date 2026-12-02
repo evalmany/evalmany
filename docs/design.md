@@ -237,6 +237,7 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 `DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Built-in metrics have versioned decision question sets ([contract](../spec/decisions.md#built-in-metric-questions)). A hybrid extract-then-decide mode is not offered: text-metric templates ask for a verdict in one call, not an extract/decide pipeline.
 
 JavaScript SDK adapters leave transport retries to the SDK. SDK-free clients own the transport boundary, so the app can supply a fake or a replay without changing judge policy. Preserve known usage on refusals, but never score a partial answer. The [client contract](../spec/model-clients.md) and [decision contract](../spec/decisions.md) define request, retry and reply rules.
+An unreadable decision reply is a provider error: it keeps its cause and known usage but produces no score.
 
 ## 10. Runner adapters
 

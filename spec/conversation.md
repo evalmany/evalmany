@@ -37,6 +37,8 @@ Use `input.conversation` for the seed prefix and `output.conversation` for the c
 - `toolDecisions` returns one object for each assistant turn, also one that calls no tool, in order: `turnId`, `request` (as above), `tools` (the `availableTools` of the turn) and `spans`, the spans that the turn and the results of its calls map through `spanIds`, in the order of the given spans. A span keeps its `parentSpanId` only when the parent is one of these spans. The metric reads `request` and `tools`; the trial that grades the decision records `spans`, and a calibration item has them as `spans`.
 - A result has no other key, and no metric reads `turnId`. The evidence of a decision has the same text for any other decision that has the same prefix: no snapshot of an earlier turn is pooled, and no later turn is shown.
 
+Each result owns its source list or tool menu, including nested tool schemas. Editing one result does not change the input or another result, even when turns share the same source list or tool menu.
+
 Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<value>` is the `describeValue` text. When no safe conversation value is available, the message ends after the rule. They check in this order, and the first problem is the message.
 
 - `retrievalTurns`:
@@ -58,3 +60,4 @@ Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<v
      - a result whose `spanIds` name no span of its call.
 
 `fixtures/conversation-projection.json` has the whole message of each refusal. It has `conversation`, `spans` and `references` as the base input, and what the functions return for it: `retrievalTurns`, `referencedRetrievalTurns` (with `references`) and `toolDecisions`. `variants` are further valid inputs: each row has `fn`, the inputs that differ from the base (a `references` key, also `null`, passes `references`) and the `expected` result. `invalid` rows have `fn`, `edits` of the base input, `references: true` when `retrievalTurns` gets the references, and the whole `error`. An edit has a `path` (object keys and array indexes) and `set` with a value, or `delete`, which removes a key or an array element.
+`sharedSnapshots` gives the base turn indexes and nested schema for the case that shares evidence across input turns and then edits one projected row.

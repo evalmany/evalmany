@@ -664,6 +664,7 @@ Ownership validation grows linearly with turns, calls and mapped span IDs; mater
 - `toolDecisions` returns one `ToolDecision` for each assistant turn, also one that calls no tool: `turnId`, `request`, `tools` (its own `availableTools` snapshot) and `spans` (the spans that the turn and the results of its calls map through `spanIds`, in record order).
 
 A decision shows its prefix only: no earlier snapshot is pooled, and no later turn is shown. An invalid conversation or span list, a missing menu or span mapping, and a missing reference are misuse. [Conversation projection](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-projection) has every rule and message.
+Each result owns its source list or tool menu and nested schemas. Editing one result does not change another result or the conversation.
 
 ```ts
 import { calibrate, metricJudge, retrievalTurns, toolDecisions } from '@trialkit/judge';
@@ -791,8 +792,9 @@ The generator measures the whole structured reply before checking its fields and
 
 A decision distribution must include a probability for every level or option. Its total must be from `1 - 0.000001` through `1 + 0.000001`, including both endpoints. A missing probability is an infrastructure error.
 The judge grades and records only the probability and confidence values that passed validation. For a score question it reads each required probability once, in level order. It stops at the first invalid entry and records no verdict or probabilities. Valid usage still counts.
+An unreadable reply model or answer is an infrastructure error. It produces no score, keeps the read error as its cause and retains valid reported usage.
 
-The question and score-level arrays cannot have empty slots. Decision question text, levels and option keys reject lone surrogates. These checks run at construction, with the indexed option path in the error. No client call starts.
+The question and score-level arrays cannot have empty slots, even if a slot disappears during validation. Decision question text, levels and option keys reject lone surrogates. These checks run at construction, with the indexed option path in the error. No client call starts. The judge reads choice credits once and uses those values to report invalid settings or grade valid ones.
 
 
 `decisionJudge` returns a scorer that makes one bounded decision request per trial. `DecisionJudgeOptions` describes its options. It uses a `DecisionClient`, not a text model.

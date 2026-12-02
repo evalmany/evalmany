@@ -10,6 +10,7 @@ import {
   type DecisionRequest,
   defineEval,
   fromDecisionFunction,
+  infrastructureError,
   isInfrastructureError,
   jsonlSink,
   runEval,
@@ -37,6 +38,13 @@ interface Row {
 interface Fixture {
   questions: DecisionJudgeQuestion[];
   questionsHash: string;
+  choiceCreditRead: {
+    first: number;
+    later: number;
+    invalidFirst: [number, number];
+    answer: DecisionAnswer;
+  };
+  unreadableReply: { fields: ('model' | 'answers')[]; inputTokens: number; message: string };
   cases: Row[];
   emptyApplicable: {
     questions: DecisionJudgeQuestion[];
@@ -150,6 +158,44 @@ describe('shared decision scoring contract', () => {
     const replies: DecisionAnswer[] = [answer, { kind: 'yesNo', name: 'q2', probability: 0.2 }];
     expect((await score(model(replies), { questions })).result.value).toBeCloseTo(0.5);
   });
+  it('grades and records the choice credit read during validation', async () => {
+    const { first, later, answer: choiceAnswer } = fixture.choiceCreditRead;
+    let reads = 0;
+    const options = {
+      bad: 0,
+      get good() {
+        return reads++ === 0 ? first : later;
+      },
+    };
+    const { result } = await score(model([choiceAnswer]), {
+      questions: [{ kind: 'choice', text: 'Which outcome?', options }],
+    });
+    expect(result).toMatchObject({
+      pass: false,
+      value: first,
+      data: { questions: [{ value: first }] },
+    });
+    expect(reads).toBe(1);
+  });
+  it('reports the invalid choice credit without rereading it', () => {
+    const [invalid, valid] = fixture.choiceCreditRead.invalidFirst;
+    let reads = 0;
+    const options = {
+      bad: 0,
+      get good() {
+        return reads++ === 0 ? invalid : valid;
+      },
+    };
+    const requests: DecisionRequest[] = [];
+    expect(() =>
+      decisionJudge({
+        client: model([], requests),
+        questions: [{ kind: 'choice', text: 'Which outcome?', options }],
+      }),
+    ).toThrow(/got .*good.*2/);
+    expect(reads).toBe(1);
+    expect(requests).toHaveLength(0);
+  });
 });
 
 describe('validation and errors', () => {
@@ -208,6 +254,38 @@ describe('validation and errors', () => {
     questions[1] = { kind: 'yesNo', text: 'Useful?' };
     const requests: DecisionRequest[] = [];
     expect(() => decisionJudge({ client: model([], requests), questions })).toThrow('questions[0]');
+    expect(requests).toHaveLength(0);
+  });
+  it('rejects a question array shortened during a read before calling the client', () => {
+    const first = { kind: 'yesNo', text: 'Useful?' } as const;
+    const questions: DecisionJudgeQuestion[] = [first, { kind: 'yesNo', text: 'Clear?' }];
+    Object.defineProperty(questions, '0', {
+      get() {
+        questions.length = 1;
+        return first;
+      },
+    });
+    const requests: DecisionRequest[] = [];
+    expect(() =>
+      decisionJudge({ client: model([answer], requests), questions, strict: true }),
+    ).toThrow('questions[1]');
+    expect(requests).toHaveLength(0);
+  });
+  it('rejects a score level array shortened during a read before calling the client', () => {
+    const levels = ['worst', 'best'];
+    Object.defineProperty(levels, '0', {
+      get() {
+        levels.length = 1;
+        return 'worst';
+      },
+    });
+    const requests: DecisionRequest[] = [];
+    expect(() =>
+      decisionJudge({
+        client: model([], requests),
+        questions: [{ kind: 'score', text: 'Grade?', levels }],
+      }),
+    ).toThrow('questions[0].levels[1]');
     expect(requests).toHaveLength(0);
   });
   it('rejects unknown top-level options', () => {
@@ -475,6 +553,47 @@ it('records quality failures separately from invalid-reply errors', async () => 
     expect(result.summary.usage.inputTokens).toBe(3);
   }
 });
+
+const unreadableCases = fixture.unreadableReply.fields.flatMap((field) =>
+  ['plain', 'infrastructure', 'transient status'].map((kind) => ({ field, kind })),
+);
+it.each(unreadableCases)(
+  'reports unreadable decision $field ($kind) as infrastructure',
+  async ({ field, kind }) => {
+    const { inputTokens, message } = fixture.unreadableReply;
+    const cause = kind === 'infrastructure' ? infrastructureError(message) : new Error(message);
+    if (kind === 'transient status') {
+      let reads = 0;
+      Object.defineProperty(cause, 'status', {
+        get() {
+          return reads++ === 0 ? 503 : undefined;
+        },
+      });
+    }
+    const reply: DecisionReply = { model: 'snapshot', answers: [answer], usage: { inputTokens } };
+    Object.defineProperty(reply, field, {
+      get() {
+        throw cause;
+      },
+    });
+    const client = fromDecisionFunction('fake:model', () => reply);
+    const result = await runEval(
+      defineEval({
+        name: 'unreadable decision',
+        dataset: { cases: [{ id: 'a', input: 'x' }] },
+        task: (input) => input,
+        scorers: [decisionJudge({ client, questions: one })],
+      }),
+    );
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.trials[0]).toMatchObject({
+      scores: [],
+      errorClass: 'infrastructure',
+      error: { name: 'InfrastructureError', cause: { message } },
+      usageBy: { scorers: { inputTokens } },
+    });
+  },
+);
 
 it('reports sparse decision probabilities as infrastructure and retains usage', async () => {
   const probabilities: number[] = [];

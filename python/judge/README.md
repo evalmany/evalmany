@@ -449,6 +449,7 @@ Ownership validation grows linearly with turns, calls and mapped span IDs; mater
 | `tool_decisions(conversation, spans)`            | One `ToolDecision` (a `dict`) for each assistant turn, also one without a call: `turnId`, `request`, `tools` (its `availableTools`) and `spans` (the spans that the turn and the results of its calls map through `spanIds`, in record order).                        |
 
 `references` maps a turn ID to the factual reference answer of that turn, not a human label. The ranking and coverage metrics read it. No earlier snapshot is pooled and no later turn is shown: the evidence of a decision depends on its prefix alone. A conversation, `references` or `spans` that break a rule are misuse, and the [conversation projection contract](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-projection) has every message.
+Each result owns its source list or tool menu and nested schemas. Editing one result does not change another result or the conversation.
 
 `tool_appropriateness_v1` grades the `spans` of its trial, not the `spans` key of the evidence. The task records `decision["spans"]` with `ctx.span`, and `calibrate` replays them from `LabeledOutput(..., spans=decision["spans"])`.
 
@@ -667,8 +668,9 @@ It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id
 
 A decision distribution must include a probability for every level or option. Its total must be from `1 - 0.000001` through `1 + 0.000001`, including both endpoints. A missing probability is an infrastructure error.
 The judge grades and records only the probability and confidence values that passed validation. Valid usage still counts for a malformed answer.
+An unreadable reply model or answer is an infrastructure error. It produces no score, keeps the read error as its cause and retains valid reported usage.
 
-Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
+Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts. The judge reads choice credits once and uses those values to report invalid settings or grade valid ones. Repeated labels are invalid.
 
 
 `decision_judge` scores one bounded request per trial, through a `DecisionClient`.
@@ -711,6 +713,7 @@ Decision clients accept HTTP error details from a complete body of at most 64 Ki
 ## Model clients
 
 The default transport and `urllib_transport` reject a truncated HTTP success body, including a short `Content-Length` response that contains valid JSON. The protocol exception is the cause of a terminal `InfrastructureError`. The `OSError` connection-retry rule does not retry protocol exceptions.
+An unreadable HTTP error body does not discard the status or retry headers. The client still applies its HTTP retry policy.
 
 
 The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.

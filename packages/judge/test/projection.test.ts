@@ -56,6 +56,11 @@ interface Fixture extends Input {
   retrievalTurns: RetrievalTurn[];
   referencedRetrievalTurns: ReferencedRetrievalTurn[];
   toolDecisions: ToolDecision[];
+  sharedSnapshots: {
+    sourceTurn: number;
+    targetTurn: number;
+    schema: { properties: { id: { type: string } } };
+  };
   variants: Variant[];
   invalid: Refused[];
 }
@@ -94,6 +99,19 @@ function edited(edits: Edit[]): Input {
   return copy;
 }
 
+function aliasedConversation(): Conversation {
+  const { sourceTurn, targetTurn, schema } = fixture.sharedSnapshots;
+  const input = structuredClone(conversation);
+  const source = input.turns[sourceTurn];
+  const target = input.turns[targetTurn];
+  const tool = source?.availableTools?.[0];
+  if (!(source && target && tool)) throw new Error('expected both fixture turns and a tool');
+  Reflect.set(tool, 'inputSchema', structuredClone(schema));
+  Reflect.set(target, 'availableTools', source.availableTools);
+  Reflect.set(target, 'retrievedContexts', source.retrievedContexts);
+  return input;
+}
+
 const withName = (message: string, fn: Name) => message.replaceAll('{fn}', fn);
 
 /** What `make` throws. Fails when it does not throw an `Error`. */
@@ -113,6 +131,16 @@ describe('retrievalTurns', () => {
   it('has the evidence of each turn that has a snapshot: its prefix, answer and own sources', () => {
     expect(retrievalTurns(conversation)).toEqual(fixture.retrievalTurns);
     expect(fixture.retrievalTurns.map(({ turnId }) => turnId)).toEqual(['a1', 'a2']);
+  });
+
+  it('keeps shared source snapshots independent in each result', () => {
+    const input = aliasedConversation();
+    const [first, second] = retrievalTurns(input);
+    if (!(first && second)) throw new Error('expected two retrieval turns');
+    const initial = first.sources[0];
+    Reflect.set(first.sources, 0, 'edited');
+    expect(second.sources[0]).toBe(initial);
+    expect(input.turns[fixture.sharedSnapshots.sourceTurn]?.retrievedContexts?.[0]).toBe(initial);
   });
 
   it('adds the reference of each turn when it gets references', () => {
@@ -163,6 +191,20 @@ describe('toolDecisions', () => {
   it('has the evidence of each assistant turn: its prefix, its menu and the spans that it maps', () => {
     expect(toolDecisions(conversation, spans)).toEqual(fixture.toolDecisions);
     expect(fixture.toolDecisions.map(({ turnId }) => turnId)).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('keeps shared tool snapshots independent in each result', () => {
+    const input = aliasedConversation();
+    const [first, second] = toolDecisions(input, spans);
+    const { sourceTurn, schema } = fixture.sharedSnapshots;
+    const firstTool = first?.tools[0];
+    const secondTool = second?.tools[0];
+    const sourceTool = input.turns[sourceTurn]?.availableTools?.[0];
+    if (!(firstTool && secondTool && sourceTool)) throw new Error('expected three tools');
+    const changed = firstTool.inputSchema as typeof schema;
+    changed.properties.id.type = 'number';
+    expect(secondTool.inputSchema).toEqual(schema);
+    expect(sourceTool.inputSchema).toEqual(schema);
   });
 
   it.each(['absent', 'null'] as const)('counts only recorded span fields (%s)', (optional) => {

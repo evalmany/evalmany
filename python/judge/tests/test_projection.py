@@ -92,6 +92,37 @@ def test_the_inputs_are_not_changed() -> None:
     assert spans == BASE["spans"]
 
 
+def _aliased_conversation() -> Conversation:
+    row = FIXTURE["sharedSnapshots"]
+    conversation: Conversation = copy.deepcopy(BASE["conversation"])
+    source = conversation["turns"][row["sourceTurn"]]
+    target = conversation["turns"][row["targetTurn"]]
+    source["availableTools"][0]["inputSchema"] = copy.deepcopy(row["schema"])
+    target["availableTools"] = source["availableTools"]
+    target["retrievedContexts"] = source["retrievedContexts"]
+    return conversation
+
+
+def test_shared_source_snapshots_are_independent_in_each_result() -> None:
+    conversation = _aliased_conversation()
+    first, second = retrieval_turns(conversation)
+    initial = first["sources"][0]
+    first["sources"][0] = "edited"
+    assert second["sources"][0] == initial
+    source = conversation["turns"][FIXTURE["sharedSnapshots"]["sourceTurn"]]
+    assert source["retrievedContexts"][0] == initial
+
+
+def test_shared_tool_snapshots_are_independent_in_each_result() -> None:
+    conversation = _aliased_conversation()
+    first, second, _ = tool_decisions(conversation, BASE["spans"])
+    first["tools"][0]["inputSchema"]["properties"]["id"]["type"] = "number"
+    row = FIXTURE["sharedSnapshots"]
+    source = conversation["turns"][row["sourceTurn"]]
+    assert second["tools"][0]["inputSchema"] == row["schema"]
+    assert source["availableTools"][0]["inputSchema"] == row["schema"]
+
+
 def test_a_tuple_of_spans_and_any_mapping_of_references_are_valid() -> None:
     references = MappingProxyType(BASE["references"])
     assert retrieval_turns(BASE["conversation"], references) == FIXTURE["referencedRetrievalTurns"]

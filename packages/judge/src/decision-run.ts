@@ -26,8 +26,16 @@ export function probability(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+class ReplyProblem extends Error {
+  readonly #owned = true;
+
+  static is(value: unknown): value is ReplyProblem {
+    return typeof value === 'object' && value !== null && #owned in value;
+  }
+}
+
 function unreadable(problem: string, cause?: unknown): never {
-  throw replyUnreadable('decision judge', problem, cause);
+  throw new ReplyProblem(problem, { cause });
 }
 
 function readScoreDistribution(
@@ -168,5 +176,10 @@ export async function askDecisions(options: {
     throw modelCallFailed('judge', error);
   }
   recordReplyUsage(reply, options, 'decision judge');
-  return validateReply(reply, questions);
+  try {
+    return validateReply(reply, questions);
+  } catch (cause) {
+    if (ReplyProblem.is(cause)) throw replyUnreadable('decision judge', cause.message, cause.cause);
+    throw replyUnreadable('decision judge', 'cannot read model or answers', cause);
+  }
 }

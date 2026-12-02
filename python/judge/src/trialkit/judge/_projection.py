@@ -15,13 +15,14 @@ from trialkit.core.internal import validate_spans
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
 from ._conversation import (
+    _MAX_CONVERSATION_DEPTH,
     Conversation,
     ConversationProblem,
     _Tool,
     checked_conversation_turns,
     conversation_text,
 )
-from ._snapshot import NO_SNAPSHOT, raise_refusal, snapshot_spans
+from ._snapshot import NO_SNAPSHOT, JsonSnapshot, raise_refusal, snapshot_spans
 
 # What a message shows as `undefined`: a key that is not there, as in TypeScript.
 _MISSING: Any = object()
@@ -116,7 +117,7 @@ def retrieval_turns(
             "turnId": turn["id"],
             "request": conversation_text(turns[:index]),
             "answer": turn["content"],
-            "sources": turn["retrievedContexts"],
+            "sources": list(turn["retrievedContexts"]),
         }
         if references is not None:
             evidence["reference"] = _reference_of(fn, references, turn["id"])
@@ -170,7 +171,9 @@ def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[To
             {
                 "turnId": turn["id"],
                 "request": conversation_text(turns[:index]),
-                "tools": turn["availableTools"],
+                "tools": JsonSnapshot().read(
+                    turn["availableTools"], "availableTools", _MAX_CONVERSATION_DEPTH
+                ),
                 "spans": _mapped_spans(fn, recorded, turn, mappings[turn["id"]]),
             }
         )

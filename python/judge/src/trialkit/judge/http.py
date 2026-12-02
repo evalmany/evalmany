@@ -6,6 +6,7 @@ request, returns its bytes, and must not follow redirects or add retries.
 
 from __future__ import annotations
 
+import http.client
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
@@ -77,4 +78,11 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
                 name: value for name, value in headers.items() if name.lower() != "content-type"
             }
             headers["Content-Type"] = ", ".join(content_types)
-        return HttpResponse(response.status, headers, response.read())
+        status = response.status
+        try:
+            body = response.read()
+        except (OSError, http.client.HTTPException, OverflowError):
+            if 200 <= status <= 299:
+                raise
+            body = b""
+        return HttpResponse(status, headers, body)

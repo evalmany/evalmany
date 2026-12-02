@@ -7,7 +7,7 @@ import io
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Awaitable, Coroutine, Iterator
+from collections.abc import Awaitable, Coroutine, Iterator, Mapping
 from email.message import Message
 from pathlib import Path
 from types import MappingProxyType
@@ -449,6 +449,41 @@ def test_run_records_usage_and_separates_failure_from_error(
     assert result.summary.usage.input_tokens == 3
 
 
+@pytest.mark.parametrize("field", FIXTURE["unreadableReply"]["fields"])
+@pytest.mark.parametrize("cause_type", [ValueError, InfrastructureError])
+def test_unreadable_decision_reply_is_infrastructure_and_keeps_usage(
+    field: str, cause_type: type[Exception]
+) -> None:
+    row = FIXTURE["unreadableReply"]
+    cause = cause_type(row["message"])
+
+    class Reply(DecisionReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name == field:
+                raise cause
+            return super().__getattribute__(name)
+
+    usage = TokenUsage(input_tokens=row["inputTokens"])
+    reply = Reply("snapshot", [ANSWER], usage=usage)
+    model = from_decision_function("fake:model", lambda _: reply)
+    definition = EvalDefinition(
+        name="unreadable decision",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    case = asyncio.run(run_eval(definition)).cases[0]
+    assert case.outcome == "error"
+    trial = case.trials[0]
+    assert trial.error_class == "infrastructure"
+    assert trial.scores == ()
+    assert trial.error is not None
+    assert trial.error.cause is not None
+    assert trial.error.cause.message == str(cause)
+    assert trial.usage is not None
+    assert trial.usage.input_tokens == usage.input_tokens
+
+
 def test_calibration_identity() -> None:
     judge = decision_judge(client=client([ANSWER]), questions=ONE)
     report = asyncio.run(
@@ -491,6 +526,63 @@ def test_choice_options_accept_a_mapping_and_snapshot_it() -> None:
     )
     options["yes"] = 0
     assert score(judge).value == 1
+
+
+class _ChangingCredits(Mapping[str, float | None]):
+    def __init__(self, first: float, later: float, *, repeat: bool = False) -> None:
+        self.first = first
+        self.later = later
+        self.repeat = repeat
+        self.reads = 0
+
+    def __getitem__(self, key: str) -> float:
+        if key == "bad":
+            return 0
+        if key == "good":
+            self.reads += 1
+            return self.first if self.reads == 1 else self.later
+        raise KeyError(key)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(("bad", "good", "good") if self.repeat else ("bad", "good"))
+
+    def __len__(self) -> int:
+        return 2
+
+
+def test_grades_and_records_the_choice_credit_read_during_validation() -> None:
+    row = FIXTURE["choiceCreditRead"]
+    options = _ChangingCredits(row["first"], row["later"])
+    result = score(
+        decision_judge(
+            client=client([row["answer"]]),
+            questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
+        )
+    )
+    assert result.passed is False
+    assert result.value == row["first"]
+    assert cast(Any, result.data)["questions"][0]["value"] == row["first"]
+    assert options.reads == 1
+
+
+def test_reports_the_invalid_choice_credit_without_rereading_it() -> None:
+    options = _ChangingCredits(*FIXTURE["choiceCreditRead"]["invalidFirst"])
+    with pytest.raises(TypeError, match=r"got .*good.*2"):
+        decision_judge(
+            client=client([]),
+            questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
+        )
+    assert options.reads == 1
+
+
+@pytest.mark.parametrize("first", [0, 2], ids=["valid", "invalid"])
+def test_rejects_a_repeated_choice_label_without_overwriting_its_credit(first: int) -> None:
+    options = _ChangingCredits(first, 1, repeat=True)
+    with pytest.raises(TypeError, match=r"questions\[0\]\.options"):
+        decision_judge(
+            client=client([]),
+            questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
+        )
 
 
 @pytest.mark.parametrize(

@@ -66,6 +66,34 @@ def _nonblank(value: object, option: str) -> None:
     check_well_formed(f"decision_judge: {option}", value)
 
 
+def _choice_options(options: object, where: str) -> dict[str, float | None]:
+    entries = (
+        [(label, credit) for label, credit in options.items()]
+        if isinstance(options, Mapping)
+        else None
+    )
+    if entries is not None and len(entries) >= 2:
+        checked: dict[str, float | None] = {}
+        for label, credit in entries:
+            if (
+                not isinstance(label, str)
+                or not trim_text(label)
+                or (credit is not None and not _probability(credit))
+                or label in checked
+            ):
+                break
+            checked[label] = credit
+        else:
+            for label in checked:
+                check_well_formed(f"decision_judge: {where}.options", label)
+            return {label: checked[label] for label in sorted(checked, key=utf16_order)}
+    shown = describe_value(entries if entries is not None else options)
+    raise TypeError(
+        f"decision_judge: {where}.options must map at least 2 distinct nonblank labels "
+        f"to credits in [0, 1] or null, got {shown}"
+    )
+
+
 def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
     if not isinstance(raw, list | tuple) or not raw:
         raise TypeError(
@@ -122,24 +150,7 @@ def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
                 check_well_formed(f"decision_judge: {where}.levels[{level_index}]", level)
             item["levels"] = list(levels)
         if kind == "choice":
-            options = question.get("options")
-            if (
-                not isinstance(options, Mapping)
-                or len(options) < 2
-                or any(
-                    not isinstance(label, str)
-                    or not trim_text(label)
-                    or (credit is not None and not _probability(credit))
-                    for label, credit in options.items()
-                )
-            ):
-                raise TypeError(
-                    f"decision_judge: {where}.options must map at least 2 nonblank labels "
-                    f"to credits in [0, 1] or null, got {describe_value(options)}"
-                )
-            for label in options:
-                check_well_formed(f"decision_judge: {where}.options", label)
-            item["options"] = {label: options[label] for label in sorted(options, key=utf16_order)}
+            item["options"] = _choice_options(question.get("options"), where)
         result.append(item)
     return result
 

@@ -65,6 +65,11 @@
       }
     ]
   },
+  "sharedSnapshots": {
+    "sourceTurn": 1,
+    "targetTurn": 4,
+    "schema": { "properties": { "id": { "type": "string" } } }
+  },
   "spans": [
     {
       "name": "outside",

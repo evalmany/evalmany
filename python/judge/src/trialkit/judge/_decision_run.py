@@ -36,8 +36,12 @@ def _probability(value: object) -> bool:
     return finite_number(value) and 0 <= cast(float, value) <= 1
 
 
-def _unreadable(message: str) -> InfrastructureError:
-    return InfrastructureError(f"decision judge reply unreadable: {message}")
+class _ReplyProblem(Exception):
+    """A validation refusal, not an exception raised while reading the reply."""
+
+
+def _unreadable(message: str) -> _ReplyProblem:
+    return _ReplyProblem(f"decision judge reply unreadable: {message}")
 
 
 def _check_distribution(name: str, values: Iterable[float]) -> None:
@@ -139,4 +143,13 @@ async def ask_decisions(
             record_reply_usage(ctx, error.usage, "decision judge")
         raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
     record_reply_usage(ctx, usage, "decision judge")
-    return _validate(reply, questions)
+    try:
+        return _validate(reply, questions)
+    except _ReplyProblem as problem:
+        raise InfrastructureError(str(problem)) from None
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        raise InfrastructureError(
+            "decision judge reply unreadable: cannot read model or answers"
+        ) from error
