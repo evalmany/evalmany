@@ -19,6 +19,81 @@ URLS = json.loads(
 CASES = URLS["cases"]
 
 
+@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+def test_invalid_query_octets_do_not_consume_a_genuine_reply(backend: str, tmp_path: Path) -> None:
+    http = importlib.import_module(backend)
+    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    row = URLS["queryUtf8"]
+    rows: Cassette = []
+    path = tmp_path / "query.json"
+
+    def upstream(request: Any) -> Any:
+        assert request.url.query == b"cursor=%EF%BF%BD"
+        return http.Response(200, json="genuine")
+
+    mock = http.MockTransport(upstream)
+    with http.Client(transport=adapter.recording_transport(mock, rows), trust_env=False) as client:
+        for url in row["invalid"]:
+            with pytest.raises(TypeError, match="query must be UTF-8"):
+                client.get(url)
+        assert client.get(row["url"]).json() == "genuine"
+    assert rows[0]["request"]["url"] == row["canonical"]
+    write_cassette(path, rows)
+    seed = read_cassette(path)
+    for transport in (
+        adapter.replay_transport(seed),
+        adapter.recording_transport(
+            http.MockTransport(lambda _: pytest.fail("auto should serve the genuine seed")),
+            seed,
+            mode="auto",
+        ),
+    ):
+        with http.Client(transport=transport, trust_env=False) as client:
+            for url in reversed(row["invalid"]):
+                with pytest.raises(TypeError, match="query must be UTF-8"):
+                    client.get(url)
+            assert client.get(row["url"]).json() == "genuine"
+
+
+def test_ambiguous_old_query_keys_are_refused_at_every_cassette_boundary(tmp_path: Path) -> None:
+    rows: Cassette = [
+        {
+            "request": {"method": "GET", "url": URLS["queryUtf8"]["url"]},
+            "responses": [{"status": 200, "body": "old"}],
+        }
+    ]
+    path = tmp_path / "old-query.json"
+    path.write_text(json.dumps({"version": 1, "entries": rows}), "utf-8")
+    for operation in (
+        lambda: read_cassette(path),
+        lambda: write_cassette(path, rows),
+        lambda: replay_http(rows),
+        lambda: recording_http(lambda _: pytest.fail("unexpected upstream"), rows, mode="auto"),
+    ):
+        with pytest.raises(TypeError, match=r"request\.url .*re-record from an empty cassette"):
+            operation()
+
+
+@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+def test_scoped_ipv6_does_not_reach_native_upstream(backend: str) -> None:
+    http = importlib.import_module(backend)
+    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    base = "http://[fe80::1]/v1"
+    rows: Cassette = [
+        {"request": {"method": "GET", "url": base}, "responses": [{"status": 200, "body": "seed"}]}
+    ]
+    mock = http.MockTransport(lambda _: pytest.fail("scoped IPv6 reached upstream"))
+    with http.Client(
+        transport=adapter.recording_transport(mock, rows, mode="auto"), trust_env=False
+    ) as client:
+        for row in URLS["invalidReasons"]:
+            if row["name"].startswith("scoped-ipv6-"):
+                with pytest.raises(TypeError, match="invalid host"):
+                    client.get(row["url"])
+        assert client.get(base).json() == "seed"
+    assert len(rows[0]["responses"]) == 1
+
+
 @pytest.mark.parametrize("backend", ["stdlib", "httpx", "httpx2"])
 @pytest.mark.parametrize("row", CASES, ids=lambda row: row["url"])
 def test_shared_url_normalization_and_selection(backend: str, row: dict[str, Any]) -> None:

@@ -20,6 +20,7 @@ _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 _NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21}
+_LEGACY_REPLACEMENT_ESCAPE = "%EF%BF%BD"
 _Slot = TypeVar("_Slot")
 
 
@@ -94,6 +95,8 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         if parts.hostname is not None:
             host = host.lower()
             if ":" in parts.hostname:
+                if "%" in host:
+                    return None
                 host = f"[{IPv6Address(host).compressed}]"
             else:
                 if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
@@ -110,10 +113,15 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         path = quote(path, safe="/%:@!$&'()*+,;=-._~[]^|")
         params = [
             (name, "REDACTED" if query_key(name) in redacted else value)
-            for name, value in parse_qsl(parts.query, keep_blank_values=True)
+            for name, value in parse_qsl(parts.query, keep_blank_values=True, errors="strict")
         ]
         params.sort(key=lambda pair: utf16_order(pair[0]))
-        query = urlencode(params, safe="*", encoding="utf-8", errors="replace").replace("~", "%7E")
+        # Distinguish genuine U+FFFD from old keys that may have merged invalid query octets.
+        query = (
+            urlencode(params, safe="*")
+            .replace("~", "%7E")
+            .replace(_LEGACY_REPLACEMENT_ESCAPE, "%ef%bf%bd")
+        )
         return urlunsplit((scheme, netloc, path, query, ""))
     except (ValueError, UnicodeError):
         return None
@@ -128,6 +136,9 @@ def url_problem(text: object) -> str:
     scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", clean)
     if scheme is None:
         return "must be an absolute URL"
+    target_url, query_marker, _ = clean.partition("?")
+    if query_marker and "#" not in target_url and canonical_url(target_url) is not None:
+        return "query must be UTF-8"
     target = clean[len(scheme[0]) :].replace("\\", "/").lstrip("/")
     authority = re.split(r"[/#?]", target, maxsplit=1)[0]
     host_port = authority.rpartition("@")[2]
@@ -242,6 +253,15 @@ def _request(value: object, path: str) -> str:
     canonical = canonical_url(url) if isinstance(url, str) else None
     if canonical is None:
         raise misuse_error(f"{path}.url {url_problem(url)}")
+    if (
+        isinstance(url, str)
+        and _LEGACY_REPLACEMENT_ESCAPE in url
+        and _LEGACY_REPLACEMENT_ESCAPE in url.partition("#")[0].partition("?")[2]
+    ):
+        raise misuse_error(
+            f"{path}.url may have a merged query key; "
+            "set this cassette aside and re-record from an empty cassette"
+        )
     if "body" in value and "text" in value:
         raise misuse_error(f"{path} has a body and a text: it can have only one of them")
     if "text" in value:

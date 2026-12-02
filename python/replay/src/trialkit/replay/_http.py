@@ -39,7 +39,7 @@ def _response(recorded: CassetteResponse) -> HttpResponse:
         stream = cast(_StreamResponse, recorded)
         return HttpResponse(
             int(stream["status"]),
-            stream["headers"],
+            stream["headers"].copy(),
             b"".join(utf8(chunk) for chunk in stream["chunks"]),
         )
     return HttpResponse(

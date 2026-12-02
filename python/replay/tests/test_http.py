@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import MutableMapping
 from enum import StrEnum
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
@@ -225,6 +226,34 @@ def test_protocol_stream_fixture_replays_text_bytes() -> None:
     replayed = replay_http(cassette)(request)
     assert replayed.body == body
     assert replayed.headers == {"content-type": "text/event-stream"}
+
+
+def test_auto_stream_reply_headers_cannot_change_the_saved_seed(tmp_path: Path) -> None:
+    rows: Cassette = [
+        {
+            "request": {"method": "GET", "url": URL},
+            "responses": [
+                {
+                    "status": 200,
+                    "headers": {"content-type": "text/event-stream"},
+                    "chunks": ["data: seed\n\n"],
+                }
+            ],
+        }
+    ]
+    path = tmp_path / "recording.json"
+    live = HttpResponse(200, {"content-type": "application/json"}, b"2")
+    auto = recording_http(lambda _: live, rows, mode="auto", save=cassette_saver(path))
+    request = HttpRequest("GET", URL, {}, b"")
+    seeded = auto(request)
+    assert isinstance(seeded.headers, MutableMapping)
+    seeded.headers["content-type"] = "application/json"
+    assert auto(request) is live
+    replay = replay_http(read_cassette(path))
+    reopened = replay(request)
+    assert reopened.body == b"data: seed\n\n"
+    assert reopened.headers == {"content-type": "text/event-stream"}
+    assert replay(request).body == b"2"
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])

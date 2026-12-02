@@ -95,6 +95,12 @@
       "canonical": "http://[2001:db8::1]:8000/v1",
       "equivalent": [],
       "different": ["http://[2001:db8::1]/v1"]
+    },
+    {
+      "url": "https://model.test/history/%EF%BF%BD?z=%25FF&a=%C3%A9&a=%F0%9F%A7%AA",
+      "canonical": "https://model.test/history/%EF%BF%BD?a=%C3%A9&a=%F0%9F%A7%AA&z=%25FF",
+      "equivalent": [],
+      "different": ["https://model.test/history/%EF%BF%BD?a=%F0%9F%A7%AA&a=%C3%A9&z=%25FF"]
     }
   ],
   "nonAsciiHosts": [
@@ -183,6 +189,11 @@
       "different": ["https://bad.test/v1"]
     }
   ],
+  "queryUtf8": {
+    "url": "https://model.test/history?cursor=%EF%BF%BD",
+    "canonical": "https://model.test/history?cursor=%ef%bf%bd",
+    "invalid": ["https://model.test/history?cursor=%FE", "https://model.test/history?cursor=%FF"]
+  },
   "invalidReasons": [
     {
       "name": "relative",
@@ -218,6 +229,26 @@
       "name": "ipv6-port",
       "url": "https://[::1]:bad/v1?token=private-url-marker",
       "reason": "has an invalid port"
+    },
+    {
+      "name": "scoped-ipv6-numeric",
+      "url": "http://[fe80::1%2512]/v1",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "scoped-ipv6-named",
+      "url": "http://[fe80::1%25eth0]/v1",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "query-invalid-name",
+      "url": "https://model.test/v1?private-url-marker%FF=value",
+      "reason": "query must be UTF-8"
+    },
+    {
+      "name": "query-invalid-redacted-value",
+      "url": "https://model.test/v1?token=private-url-marker%FF",
+      "reason": "query must be UTF-8"
     }
   ],
   "invalid": [

@@ -117,7 +117,7 @@ function checkedSignal(given: RequestInit['signal'], source: Request | undefined
 }
 
 /** Observe caller abort and recorder shutdown without linking their signals. */
-function listenForAbort(
+export function listenForAbort(
   signal: AbortSignal | undefined,
   stop: AbortSignal | undefined,
   cancel: (reason: unknown) => void,

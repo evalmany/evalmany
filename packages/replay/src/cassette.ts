@@ -12,6 +12,8 @@ import { queryKey, REDACTED } from './credentials.js';
 import { isHeaderByteString, isHeaderToken } from './headers.js';
 import { copyPlainJson } from './json.js';
 
+const LEGACY_REPLACEMENT_ESCAPE = '%EF%BF%BD';
+
 /**
  * A request, as a cassette keeps it. Two requests are the same request when they have the same
  * method, the same URL, the same body, and the same value for each header that the `matchHeaders`
@@ -81,33 +83,52 @@ export function nextResponse(slot: SeedSlot | undefined): CassetteResponse | und
 }
 
 /**
- * The URL as a request is compared by it, or `undefined` when the text is not an absolute URL. The
- * value of each query parameter that `redacted` names (by `queryKey`) is `REDACTED`.
+ * The URL as a request is compared by it, or `undefined` for an invalid URL or non-UTF-8 query.
+ * The value of each query parameter that `redacted` names (by `queryKey`) is `REDACTED`.
  */
 export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return undefined;
-  }
+  const url = parseUrl(text);
+  if (url === undefined || !isUtf8Query(url.search)) return undefined;
   url.hash = '';
   url.username = '';
   url.password = '';
+  const source = new URLSearchParams(url.search);
+  let params = source;
   if (redacted !== undefined && redacted.size > 0) {
-    const params = [...url.searchParams];
-    url.search = '';
-    for (const [name, value] of params) {
-      url.searchParams.append(name, redacted.has(queryKey(name)) ? REDACTED : value);
+    params = new URLSearchParams();
+    for (const [name, value] of source) {
+      params.append(name, redacted.has(queryKey(name)) ? REDACTED : value);
     }
   }
-  url.searchParams.sort();
+  params.sort();
+  // Distinguish genuine U+FFFD from old keys that may have merged invalid query octets.
+  url.search = params.toString().replaceAll(LEGACY_REPLACEMENT_ESCAPE, '%ef%bf%bd');
   return url.href;
+}
+
+function parseUrl(text: string): URL | undefined {
+  try {
+    return new URL(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function isUtf8Query(search: string): boolean {
+  if (!/%[89a-f][0-9a-f]/i.test(search)) return true;
+  try {
+    // Form decoding treats a percent sign without two hex digits as literal data.
+    decodeURIComponent(search.replace(/%(?![0-9a-f]{2})/gi, '%25'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Diagnose a rejected URL without copying any URL value into the error. */
 export function urlProblem(text: unknown): string {
   if (typeof text !== 'string') return 'must be an absolute URL';
+  if (parseUrl(text) !== undefined) return 'query must be UTF-8';
   const noLineBreaks = text.replace(/[\t\r\n]/g, '');
   let start = 0;
   let end = noLineBreaks.length;
@@ -124,7 +145,7 @@ export function urlProblem(text: unknown): string {
   if (colon >= 0) {
     // Keep a bracketed IPv6 host intact when removing its port.
     const host = hostPort.slice(0, colon + (bracketed ? 1 : 0));
-    if (canonicalUrl(`${scheme}//${host}/`) !== undefined) return 'has an invalid port';
+    if (parseUrl(`${scheme}//${host}/`) !== undefined) return 'has an invalid port';
   }
   return 'has an invalid host';
 }
@@ -265,6 +286,16 @@ function checkRequest(value: unknown, path: string, who: string, jsonChecked: bo
   const canonical = typeof url === 'string' ? canonicalUrl(url) : undefined;
   if (canonical === undefined) {
     throw problem(who, `${path}.url ${urlProblem(url)}`);
+  }
+  if (
+    typeof url === 'string' &&
+    url.includes(LEGACY_REPLACEMENT_ESCAPE) &&
+    new URL(url).search.includes(LEGACY_REPLACEMENT_ESCAPE)
+  ) {
+    throw problem(
+      who,
+      `${path}.url may have a merged query key; set this cassette aside and re-record from an empty cassette`,
+    );
   }
   if (body !== undefined && text !== undefined) {
     throw problem(who, `${path} has a body and a text: it can have only one of them`);

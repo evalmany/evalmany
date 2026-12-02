@@ -150,6 +150,31 @@ it('releases a pending native body cancel at close', async () => {
   }
 });
 
+it('releases a live body cancel after request abort despite an earlier listener', async () => {
+  const abort = new AbortController();
+  abort.signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+  const cancel = vi.fn();
+  const live = new Response(new ReadableStream<Uint8Array>({ cancel }), {
+    headers: { 'content-type': fixture.contentType },
+  });
+  const rows: Cassette = [];
+  const save = vi.fn();
+  const record = recordingFetch(async () => live, rows, { save });
+  const response = await record(fixture.url, { signal: abort.signal });
+  expect(response).toBe(live);
+  abort.abort();
+  const cancelled = response.body?.cancel().then(() => 'cancelled');
+  try {
+    expect(await Promise.race([cancelled, nextTurn('pending')])).toBe('cancelled');
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(rows).toEqual([]);
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    await record.close();
+    await cancelled;
+  }
+});
+
 it('bounds the unfinished-capture error and omits every query value', async () => {
   const record = recordingFetch(
     async () =>

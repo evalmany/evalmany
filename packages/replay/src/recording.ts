@@ -19,7 +19,7 @@ import {
   recordingMode,
   redactedNames,
 } from './options.js';
-import { orderedRequests, type ReadRequest } from './request.js';
+import { listenForAbort, orderedRequests, type ReadRequest } from './request.js';
 import { responseFrom } from './response.js';
 
 type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
@@ -349,13 +349,13 @@ async function captureText(
   state: RecordingCassette,
 ): Promise<string[] | undefined> {
   const { signal } = capture;
-  const abort = () => discardCapture(capture);
-  signal?.addEventListener('abort', abort, { once: true });
+  let detachAbort: (() => void) | undefined;
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBom });
   const chunks: string[] = [];
   let size = 0;
   let complete = false;
   try {
+    detachAbort = listenForAbort(signal, undefined, () => discardCapture(capture));
     do {
       const next = await reader.read();
       if (capture.discarded || signal?.aborted) return undefined;
@@ -374,7 +374,7 @@ async function captureText(
     } while (!complete);
     return chunks;
   } finally {
-    signal?.removeEventListener('abort', abort);
+    detachAbort?.();
     if (capture.reader !== undefined && !complete) cancelRead(reader);
     capture.reader = undefined;
     reader.releaseLock();

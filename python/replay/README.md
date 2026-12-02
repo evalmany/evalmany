@@ -203,6 +203,8 @@ File helpers take a non-empty string or a path object with non-empty string file
 
 Use `trialkit.replay.httpx2` with httpx2, and `trialkit.replay.httpx` with httpx. The upstream transport must support the client's sync or async interface. Client contexts enter and exit the upstream transport context. Explicit close calls the upstream transport's close method. The stdlib adapters use the same matching, modes, and counters but transfer complete bodies; a non-empty streaming response becomes one text chunk. Model clients retain their own status checks, retry policies, and deadlines.
 
+Each replayed stdlib stream reply has its own header mapping. Changing it does not change the cassette or a later save.
+
 | Option          | Default    | Meaning                                                                                                                                             |
 | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `match_headers` | `()`       | Case-insensitive header names to store and match.                                                                                                   |
@@ -219,13 +221,15 @@ Use the same matching options for recording and replay. Name lists or tuples mus
 
 Methods compare in uppercase. URLs omit credentials, fragments, and default ports, and sort query names without reordering repeated values. Non-default ports, including `0`, remain distinct. Bodies must be buffered UTF-8; multipart is refused before upstream access. JSON keys ignore whitespace and object-key order up to 500 body containers; deeper bodies match as exact text. No body matches only no body.
 
+Query names and values must be UTF-8 after percent-decoding, even when a value would be redacted. The wrappers and file helpers refuse older cassettes with `%EF%BF%BD` in a saved query. The old key can merge replies from different requests. Set the cassette aside and re-record from `[]`. A live request with genuine U+FFFD still matches.
+
 Cassettes from older Fetch recordings can contain split response queues for JSON requests with literal lone surrogates. Replay refuses those ambiguous text keys. Set the old cassette aside and [re-record from an empty cassette](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys).
 
 Use ASCII or valid WHATWG punycode hostnames. Python refuses hosts that are non-ASCII after percent-decoding, raw or escaped, in requests and cassettes. The error names only the host and gives the punycode hint, never the URL, path, or query. Native httpx2 and httpx may supply already encoded ASCII names; stdlib transports see the raw host. Malformed URL errors name the invalid field and rule, not the input.
 
 Literal HTTP(S) authority/path backslashes now normalize to `/`. Older cassettes stored a path backslash as `%5C`, which remains a different key. Re-record the affected requests instead of treating `%5C` as `/`. Query backslashes remain data.
 
-Literal `^` and `%5E` in the path are distinct. Older Python cassettes could use `%5E` for either; re-record affected requests from an empty cassette. A bracketed IPv6 host needs a colon before a port.
+Literal `^` and `%5E` in the path are distinct. Older Python cassettes could use `%5E` for either; re-record affected requests from an empty cassette. A bracketed IPv6 host needs a colon before a port. Use an unscoped IPv6 host in requests and cassettes; Fetch cannot represent scoped hosts.
 
 Native transports map selected header octets to Latin-1 code points and join repeated values with `, ` in wire order. In a stdlib `HttpRequest.headers` mapping, precombine each selected name and `content-type` to one string. Multiple case variants raise misuse `TypeError` before upstream access or replay; unselected names other than `content-type` do not affect matching.
 

@@ -487,6 +487,8 @@ Use ASCII or WHATWG punycode hostnames in Python. Re-record older Python cassett
 
 If a Fetch cassette has a legacy text key for a JSON request with a literal lone surrogate, [set it aside and re-record from an empty cassette](../spec/replay.md#request-keys). The old queues do not preserve the combined reply order.
 
+If a cassette is refused for a merged query key, set it aside and re-record from `[]`. The old key cannot distinguish invalid query octets from the genuine replacement character. Send UTF-8 query names and values and use unscoped IPv6 hosts for portable recordings.
+
 See [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a quality regression and a provider outage.
 
 ## History and reports
