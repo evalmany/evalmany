@@ -31,4 +31,4 @@ Python `EvalDefinition` and `run_eval` refuse unknown keywords. CamelCase spelli
 Case marks are validated before the dataset is hashed. If both a metadata mark and an input contain invalid JSON, the invalid mark is reported first; direct dataset hashing still reports fields in hash order.
 After a case's id and marks, validation rejects unknown case fields before hashing its input or expected value.
 
-A case mark, `skip` or `xfail`, must be a non-empty string, and a field of a case that is `null` is accepted as not given: `validation.json` has a group for each. The groups for a `config` with two problems and for an integer that is not a double pin the same first problem and the same reason in both languages (see [Values that are not JSON](values.md#values-that-are-not-json)).
+`validation.json` pins non-empty reason strings for `skip` and `xfail`. The [case rules](cases.md) distinguish an absent optional field from a null or missing `input`. See [Hashes](hashes.md) for the resulting identity. The config and number groups pin the first problem in each language; see the [value rules](values.md#values-that-are-not-json).

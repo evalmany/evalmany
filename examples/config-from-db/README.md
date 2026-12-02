@@ -17,19 +17,22 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `pnpm test`                                | Replay `cassette.json`. The gate on `production`, the unit tests, and the recorded promotion check. No network and no key.          | Nothing                                  |
 | `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `trialkit compare`. Exit code 0: promote (the script prints the update). 1: do not. | Nothing                                  |
-| `pnpm promote candidate --live`            | The real model. Use it after you edit a row: a replay knows only the recorded configs. A new sample can differ from the recording.  | About 0.07 cent                          |
+| `pnpm promote candidate --live`            | Sample both configs from the real model. A new sample can differ from the recording.                                                | About 0.07 cent                          |
 | `OPENROUTER_API_KEY=sk-or-... pnpm record` | Live run. Replaces `cassette.json` and adds one run of each config to `history/`.                                                   | About 0.07 cent                          |
 | `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                    | About 0.04 cent per run (no SDK retries) |
 | `pnpm report`                              | `trialkit report history --by config,configName`. `--format markdown` prints a table.                                               | Nothing                                  |
 
 ## The promotion check
 
-This excerpt compares the committed recordings. It exits 1, so the promotion script keeps `production`.
+From the repository root, compare the two saved runs below. The gate exits 1 for two tagged flips, so the promotion script keeps `production`. The Fisher p-values describe the flips; they do not decide the gate.
 
-```text
-$ trialkit compare history history --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --fail-on-regression
-trialkit compare
-================
+<!-- report:start config-from-db-promotion -->
+
+<!-- Written by pnpm docs:reports from examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl and examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl. Do not edit it: change the history. -->
+
+The output of `trialkit compare examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --format markdown --fail-on-regression`:
+
+### trialkit compare
 
 Total coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
@@ -37,41 +40,39 @@ Total coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 ad
 
 1 eval compared; 1 series failed the gate: quality regression. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
-ticket-category
----------------
+#### ticket-category
 
 Coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
 Gate failed: quality regression. 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login).
 
-- Base: run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5, started 2026-11-02 05:03 UTC, the latest completed of 2 runs
-- Head: run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04, started 2026-11-02 05:03 UTC, the latest completed of 2 runs
+- Base: run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5, started 2026-11-02 05:03 UTC
+- Head: run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04, started 2026-11-02 05:03 UTC
 - Config that differs: effort: medium → low · systemPrompt: sha256:70d45ff02609… → sha256:5765b13da035…
 - Labels that differ: configName production → candidate
 
 2 cases changed outcome (outcome, passed / counted trials), gate failures first:
 
-Case               Base        Head        Kind
------------------  ----------  ----------  ----------------------
-crash-and-charge   pass (3/3)  fail (0/3)  regression (p = 0.050)
-feature-and-login  pass (2/3)  fail (0/3)  regression (p = 0.200)
+| Case              | Base       | Head       | Kind                   |
+| :---------------- | :--------- | :--------- | :--------------------- |
+| crash-and-charge  | pass (3/3) | fail (0/3) | regression (p = 0.050) |
+| feature-and-login | pass (2/3) | fail (0/3) | regression (p = 0.200) |
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
+p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.
 
-…
-trialkit: gate failed in 1 eval: quality regression:
-- ticket-category: quality regression; 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login)
-```
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-`…` cuts the rate tables. The paired mean falls by 23.8 pp, but its interval is -50.3 to +13.3 pp, so only the tagged cases fail the gate. A recording keeps its runs in `history/`; other modes use a temporary folder. On `history/`, the command above gives the same decision as replaying the promotion check.
+| Scope          |                       Base |                       Head |           Change (95% CI) |
+| :------------- | -------------------------: | -------------------------: | ------------------------: |
+| All cases      | 95.2% (7 cases, 21 trials) | 71.4% (7 cases, 21 trials) | -23.8 pp (-50.3 to +13.3) |
+| Tag plain      | 100.0% (3 cases, 9 trials) | 100.0% (3 cases, 9 trials) |   0.0 pp (-39.2 to +39.2) |
+| Tag regression | 91.7% (4 cases, 12 trials) | 50.0% (4 cases, 12 trials) | -41.7 pp (-73.8 to +18.2) |
 
-```sh
-trialkit compare history history --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --fail-on-regression
-```
+<!-- report:end -->
 
-- `triage.eval.test.ts` runs the row `production`, the row that the app reads: a failing case fails the test. An edited row, prompt, ticket, or `src/classify.ts` is a new request: replay answers 404, and the trial ends in `error`. The label `configName` is the row, and `model` is `replay:<model>` on a replay.
-- `--by config` pairs the two runs. `--base-config` and `--head-config` take a hash (full, or the digits a report shows) or `field=value`, for example `effort=low`. A config difference is the change under test, so it stays comparable. [The regression rule](../../packages/cli/README.md#the-regression-rule) defines the gate. The script exits with the code of `trialkit compare`, or with 2 for a bad argument or a `trialkit` call that cannot run (no verdict). It prints the update when the candidate passes, and never writes the database: the deploy step applies it.
-- A file in the pull request, an MLflow alias, or a gateway route can take the place of the database: pass the active config as `config` and compare it with the candidate. See [Gate a config change](../../docs/guide.md#gate-a-config-change).
+- `triage.eval.test.ts` evaluates the `production` row. `pnpm promote candidate` evaluates both rows, then prints the update when the candidate passes. It never writes the database. The deploy step applies the update.
+- Use the [config selectors](../../packages/cli/README.md#compare) to choose which runs to compare. The [regression rule](../../packages/cli/README.md#the-regression-rule) treats a config change as the change under test, not a regression by itself.
+- A file, MLflow alias or gateway route can take the place of the database. See [Gate a config change](../../docs/guide.md#gate-a-config-change).
 
 ## The studio
 
@@ -96,10 +97,12 @@ export default studio({
 ```
 
 - Open the address that `pnpm studio` prints. A full run makes 21 SDK calls: 3 trials for each of 7 tickets. The SDK can send more than 21 provider requests if it retries. The page estimates saved trial attempts, not provider requests. Runs go to `eval-studio/`, which Git ignores.
-- A save writes `db.json`, refuses a stale write (the row or the table changed since the page loaded it), and never writes `production`. The stand-in checks and writes in one synchronous step; a real database needs one transaction (or an `UPDATE … WHERE revision = ?`). After a save, `pnpm test` fails until you [record again](#record-again). `git checkout db.json` undoes the save.
+- A save writes `db.json`, rejects stale edits and never writes `production`. Use one transaction or a revision check in a real database. A config field used in the model request or new ticket text can miss the cassette. Changing only `expected` or tags can reuse the replies. See [Record again](#record-again).
 - The studio does not promote. After a save, `pnpm promote candidate --live` runs both configs, and `trialkit compare` decides.
 
 ## The result
+
+Run this report command from the repository root.
 
 <!-- report:start config-from-db -->
 
@@ -128,11 +131,11 @@ No flips since the previous completed run of each series.
 
 ## Record again
 
-A changed row of `db.json` (a config or a ticket), prompt, or `src/classify.ts` gets `404 No recording matches POST …`, and `pnpm test` fails with cases in `error`.
+Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-replies). Keep earlier runs as baselines; score-only changes can reuse the same cassette.
 
-1. Run `pnpm record` with `OPENROUTER_API_KEY` set. It replaces `cassette.json` and adds one run of each config to `history/`. Record twice, as here: `history/` then holds two runs of each config, and the cassette holds the second. When the tickets or the check changed, delete `history/` first. `withoutStacks` in `promote.ts` drops error stacks: `pnpm check:docs` fails for a history that names a folder of the recording machine.
-2. At the repository root, run `pnpm format` (`writeCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report above).
-3. Read the diff, update the numbers in this file, and commit. Do not edit the cassette. `promote.test.ts` expects the recorded decision, a candidate that does not pass. When you change the candidate so that it passes, record again and update that test and the numbers here.
+1. To refresh the live sample, run `pnpm record` with `OPENROUTER_API_KEY` set. It replaces `cassette.json` and adds one run per config to `history/`. The published sample keeps two runs per config. `withoutStacks` removes local stack paths.
+2. At the repository root, run `pnpm format` and, after `pnpm build`, `pnpm docs:reports`. To show another pair, select its files and configs in `scripts/reports.mjs`.
+3. Review the new evidence before you change the promotion expectation in `promote.test.ts`. Do not edit a cassette to change a verdict.
 
 ## Files
 

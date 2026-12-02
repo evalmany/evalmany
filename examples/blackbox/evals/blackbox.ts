@@ -107,13 +107,19 @@ async function callRoute(baseUrl: string, note: string, ctx: TrialContext): Prom
   const url = endpoint(baseUrl, 'route');
   // The request goes on the trial first, so that a trial that cannot connect has it too.
   ctx.attach('request', { method: 'POST', url, body: { note } });
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ note }),
-    signal: ctx.signal,
-  });
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ note }),
+      signal: ctx.signal,
+    });
+    text = await response.text();
+  } catch (cause) {
+    throw infrastructureError(`POST ${url}: request or body read failed`, { cause });
+  }
   const requestId = response.headers.get('x-request-id');
   // The id is the key to the service's own log line. With a tracing backend, put its trace id here.
   if (requestId) ctx.traceId = requestId;

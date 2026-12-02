@@ -36,7 +36,7 @@ describeEval(
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. Use the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and [declaration rules](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). Bad options, an empty dataset, an invalid `declare` callback or a duplicate eval name and full label map in the collecting file throw during declaration. With default process isolation, a duplicate fails the file even if a filter excludes its tests.
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
 ## node:test behavior
 

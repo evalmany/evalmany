@@ -6,9 +6,9 @@ Pitfalls of shared fixtures, schemas, templates and behavior. The rules of [AGEN
 
 - **Pitfall:** JSON Lines readers split U+2028 or U+2029 inside a string. **Do this:** Split only at `\n`, `\r\n` and `\r`; test both readers with those characters in a value.
 - **Pitfall:** Readers disagree on blank lines such as U+FEFF or U+0085. **Do this:** Treat only spaces and tabs as blank; pin the rule in `spec/fixtures/read-runs/`.
-- **Pitfall:** Folder readers disagree on symlinks, order or repeated files. **Do this:** Follow [Folders that a reader reads](run-files.md#folders-that-a-reader-reads): UTF-16 path order, one read per real path. Test symlinks in generated folders.
+- **Pitfall:** Folder readers disagree on links or duplicate runs. **Do this:** Follow [Folders that a reader reads](run-files.md#folders-that-a-reader-reads), with both symbolic and hard-link fixtures.
 - **Pitfall:** Python integers exceed doubles or serialize to different digits. **Do this:** Use ECMAScript double text; reject values outside its finite range with a `TypeError` naming the place. Pin integer literals in fixtures.
-- **Pitfall:** Optional null marks change the case or hash. **Do this:** Treat null optional fields as absent in both languages; test shared null rows.
+- **Pitfall:** A missing input and a null input hash alike. **Do this:** Follow the [required versus optional case fields](cases.md) in both languages. Keep the shared null rows.
 - **Pitfall:** A value with two problems gives a different first error. **Do this:** Walk in text order with UTF-16 sorted keys, and check a key when its member is reached; pin both problem orders.
 - **Pitfall:** A shared scenario pins scheduler-dependent event order or token overshoot. **Do this:** Pin `peak`, dataset-ordered results and each case's events; test scheduler-dependent bounds in each language.
 - **Pitfall:** YAML and TOML parsers disagree on scalar types or recurse too deeply. **Do this:** Use YAML 1.2 core schema, reject non-JSON values and enforce the 64-level case-file limit; map Python `RecursionError` to the same refusal. Pin these in `spec/fixtures/read-case-files/`.
@@ -19,7 +19,7 @@ Pitfalls of shared fixtures, schemas, templates and behavior. The rules of [AGEN
 - **Pitfall:** Reserializing hand-written JSON fixtures rewrites number literals. **Do this:** Edit fixtures as text and check that only intended rows changed.
 - **Pitfall:** A YAML writer tested only with its own reader: the `yaml` library wrote NEL and DEL raw inside double quotes, and the Python reader read NEL as a line break and refused DEL, so a TypeScript draft was lost in Python. **Do this:** Escape what another reader refuses (`escapeUnsafe` in `packages/cases/src/write.ts`); test text with NEL, DEL, the other C1 controls, LS, PS and a byte order mark in both writers, and read a file of each writer with the other reader when you change a writer.
 - **Pitfall:** A provider rejects a default request field such as `temperature: 0`. **Do this:** Send provider-specific fields only when the user sets them.
-- **Pitfall:** A judge sends structured `expected` data that nobody chose to a paid model. **Do this:** Send only named data; default to nothing for non-text.
+- **Pitfall:** A rubric judge discloses a structured reference nobody selected. **Do this:** Keep the [default reference rule](judge-templates/README.md#placeholders) and test a string, a structured value with a picker, and an unselected structured value.
 - **Pitfall:** A backend rejects user data used as a key. **Do this:** Sanitize keys to its character set and test odd characters.
 - **Pitfall:** A fake accepts what the backend refuses. **Do this:** Enforce real limits and key rules; check a real run by hand when possible.
 - **Pitfall:** One fallback reason describes several causes. **Do this:** Give each cause its own `<cause> before the verdict` reason and test it with a case that has a passed trial.

@@ -21,6 +21,10 @@ const x = 1 < 2;
 
 A caption with [a folder](examples/minimal):
 
+\`\`\`sh
+npx vitest run evals --reporter=verbose
+\`\`\`
+
 \`\`\`text
  ✓ passed
 \`\`\`
@@ -57,7 +61,7 @@ test('the landing page reads each part of the README by its shape', () => {
     'A caption with <a href="RESOLVED(README.md,examples/minimal)">a folder</a>:',
   );
   assert.equal(page.output, ' ✓ passed');
-  assert.equal(page.outputTitle, '');
+  assert.equal(page.outputTitle, 'npx vitest run evals --reporter=verbose');
   assert.deepEqual(page.why, [
     { title: 'First reason', text: 'The <code>first</code> text.' },
     {
@@ -72,14 +76,6 @@ test('the landing page reads each part of the README by its shape', () => {
   );
 });
 
-test('the output title is the first code span of the caption', () => {
-  const page = readLanding(
-    readme.replace('A caption with [a folder](examples/minimal):', 'Run with `npx vitest run`.'),
-    resolve,
-  );
-  assert.equal(page.outputTitle, 'npx vitest run');
-});
-
 test('the site description is the tagline', () => {
   assert.equal(taglineOf(readme), 'The tagline.');
 });
@@ -92,6 +88,10 @@ test('a README that lacks a part fails with a message that names it', () => {
   assert.throws(change('**The tagline.**\n\n'), /needs a bold tagline after the title/);
   assert.throws(change('> Pre-release: nothing is public yet.\n\n'), /needs a pre-release note/);
   assert.throws(change('```sh\nnpm install trialkit\n```\n\n'), /needs a ```sh block/);
+  assert.throws(
+    change('```sh\nnpx vitest run evals --reporter=verbose\n```\n\n'),
+    /needs a ```sh block with the example command/,
+  );
   assert.throws(change('## Why trialkit', '## Elsewhere'), /needs a "## Why trialkit" section/);
   assert.throws(change('## Start here', '## Elsewhere'), /needs a "## Start here" section/);
   assert.throws(change('**First reason.** '), /needs a bold lead-in in each "Why trialkit" item/);

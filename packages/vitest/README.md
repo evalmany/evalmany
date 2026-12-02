@@ -52,7 +52,7 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 
 Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
-A duplicate eval name and full label map in the collecting file throws during declaration, including when one declaration comes from a helper.
+Give each eval in a collecting file a different name or full set of labels, even when it comes from a helper. See the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
 `evalSuite` runs a reusable `defineEval` definition. Jest and `node:test` share the test form. With `--reporter=verbose`, Vitest prints trial counts for every case; the default reporter prints them only for failing cases.
 
@@ -82,11 +82,11 @@ A duplicate eval name and full label map in the collecting file throws during de
 
 In `describeEval`, `filter` receives a case with its id and marks, but its input is `undefined`.
 
-Invalid options, unknown keys, duplicate eval name and value-equal labels in one file, no tests, `it.for([])`, and async declaration callbacks throw at declaration. Label key order, display name, and config do not distinguish duplicates. Both forms copy `labels` at declaration.
+Invalid options, unknown keys, no tests, `it.for([])`, and async declaration callbacks throw at declaration.
 
 ### One trial policy for each block
 
-Each block has its own policy, run and report series. Errors do not count toward `trials`; `errorRetries` adds attempts. `atLeast` cannot exceed `trials`. Early stop ends the case when the remaining trials cannot change its verdict.
+Each block has its own policy, run and report series. See the [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) for counted trials, retries and early stop.
 
 ## The tests
 
@@ -97,7 +97,7 @@ Each block has its own policy, run and report series. Errors do not count toward
 | `it.for(rows)(name, body)` | One case per row; `$key` or `$a.b` expands fields, row marks apply, and the body receives `(row, ctx)`.                              |
 | `it.only`, `it.skip`       | Runner selection; excluded cases can make checks partial.                                                                            |
 
-`it.for` uses the full expanded name as the case id. Strings keep their text. Other fields use JSON in object key order, without clipping. Missing fields, cycles, and values without JSON text fail with the row and field path.
+See the [name expansion rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) for `it.for`.
 
 Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run` and `score`.
 

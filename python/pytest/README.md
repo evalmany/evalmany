@@ -57,14 +57,11 @@ test_capital_cities.py::set checks PASSED
 
 ## The test form: `describe_eval`
 
-`describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
-Both forms copy `labels` and capture `config` with its hash. Fresh sessions use the recorded identity of the suite registration.
-
-Each marked scope must own a case before user deselection; cases in a separately marked nested class do not count for its outer scope.
+`describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. Each marked module or class owns one eval. A separately marked nested class has its own cases. Do not mark a function or put two marks on one scope. Give each eval in one file a different name or set of labels. See the [collection and identity contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md).
 
 pytest counts `set checks` as a test. In the example, the header says `collected 3 items` and the summary says `3 passed`. See [Differences from TypeScript](#differences-from-typescript) for runner differences.
 
-Run `uvx trialkit report eval-results --format markdown` without Node.js ([Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md)). HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
+After you [install the Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md), run `trialkit report eval-results --format markdown`. HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
 
 - `name` is the eval name and the dataset id. `task` is a plain or async function of `(input)` or `(input, ctx)`.
 - Policy, as in [`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions): `trials=1`, `verdict="all"` (`"majority"`, or `AtLeast(n)` from `trialkit.core`), `early_stop=True`, `error_retries=0`, `checks=()`. Check names must be unique, and checks add a `set checks` test.
@@ -77,7 +74,7 @@ Run `uvx trialkit report eval-results --format markdown` without Node.js ([Pytho
 
 Each test function is a case. Its id is its node id relative to the marked module or class. The dataset hash covers ids and marks, not test bodies or parameter values.
 
-Collection validates the full inventory of a visited scope once. Errors in a case name the native test item, including when it is not selected. If a case's metadata cannot be read, its eval does not run. By default, pytest stops before running tests after a collection error. Use `--continue-on-collection-errors` to run unrelated tests. An explicit `pytest.exit()` still stops the session. An unvisited file is not an empty eval.
+Fix a collection error even if the failing test was not selected. Use `--continue-on-collection-errors` to run unrelated tests; an explicit `pytest.exit()` still stops the session. See the [inventory rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md).
 
 A parameter that is an `EvalCase` supplies the `id`, `tags`, `metadata`, `skip` and `xfail` of its case; read its `input` and `expected` in the body. An explicit `ids=` or `pytest.param(..., id=...)` wins, and pytest escapes ids by its own rules.
 

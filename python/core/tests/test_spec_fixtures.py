@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import errno
 import functools
 import json
 import os
@@ -500,7 +501,8 @@ _CLEAN_RUN_ID = b"00000000-0000-4000-8000-000000000001"
 
 
 def make_folder(folder: Path, case: dict[str, Any]) -> None:
-    """Write the files and links. Only local hosts may skip missing symlink privileges."""
+    """Write the files and links. CI must be able to create both kinds of link."""
+    ci = os.environ.get("CI", "").lower() not in {"", "0", "false"}
     for name, run_id in case["files"].items():
         file = folder.joinpath(*name.split("/"))
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -512,9 +514,19 @@ def make_folder(folder: Path, case: dict[str, Any]) -> None:
         try:
             os.symlink(goal, link, target_is_directory=goal.is_dir())
         except OSError as error:
-            if os.environ.get("CI", "").lower() not in {"", "0", "false"}:
+            if ci:
                 raise
             pytest.skip(f"this host cannot make a symbolic link: {error}")
+    for name, target in case.get("hardLinks", {}).items():
+        link = folder.joinpath(*name.split("/"))
+        link.parent.mkdir(parents=True, exist_ok=True)
+        goal = folder.joinpath(*target.split("/"))
+        try:
+            os.link(goal, link)
+        except OSError as error:
+            if ci or error.errno not in {errno.EPERM, errno.EACCES, errno.ENOSYS, errno.ENOTSUP}:
+                raise
+            pytest.skip(f"this host cannot make a hard link: {error}")
 
 
 def test_a_folder_symlink_capability_failure_fails_ci(
@@ -534,6 +546,7 @@ def test_a_folder_symlink_capability_failure_fails_ci(
 
 def test_the_fixture_of_folders_has_its_cases() -> None:
     assert len(_FOLDERS) >= 12
+    assert any("hardLinks" in case for case in _FOLDERS)
 
 
 @pytest.mark.parametrize("case", _FOLDERS, ids=lambda case: case["why"][:60])

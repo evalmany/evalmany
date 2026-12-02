@@ -2,11 +2,13 @@
 
 A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCases`, `read_cases`), a YAML or TOML file (`@trialkit/cases`, `trialkit.cases`), or rows that an app already has (`casesFromRows`, `cases_from_rows`). All three use one set of case rules.
 
+`input` is required: a missing field is invalid, and `input: null` is a value. Null optional fields are absent. See [Hashes](hashes.md) for their effect on dataset identity.
+
 ## Cases from a file
 
 `readCases(path)` in `@trialkit/core/node` and `read_cases(path)` in `trialkit.core` synchronously read one UTF-8 `.jsonl` or `.csv` file and return an ordered list of `EvalCase` values; a file with no cases fails. A dataset can use the list as its `cases`. The loader does not set a dataset id or change the dataset hash: the same cases have the same hash inline and from a file. The file extension chooses the format; there is no format option.
 
-- JSON Lines has one case object per non-blank line. It requires `id` and `input` and allows `expected`, `tags`, `metadata`, `skip` and `xfail`. A `null` optional field is absent; `input: null` is a value. An id is a non-empty string, unique in the file. The JSON Lines rules of [the corpus of odd files](run-files.md#the-corpus-of-odd-files) for line ends, blank lines, BOM, UTF-8 replacement, 500 levels and numbers apply unchanged. The [JSON validity rule of the hash](values.md#values-that-are-not-json) also applies to each case, so a number that is not a finite double fails at its line.
+- JSON Lines has one case object per non-blank line. It requires `id` and `input` and allows `expected`, `tags`, `metadata`, `skip` and `xfail`. An id is a non-empty string, unique in the file. Follow the [run-file rules](run-files.md#the-corpus-of-odd-files) for line ends, blank lines, BOM, UTF-8 replacement, depth and numbers. Case values must also pass the [JSON validity rule of the hash](values.md#values-that-are-not-json).
 - CSV follows RFC 4180 quoting: commas and line ends inside a quoted field are data; `""` is a quote. The first row names columns `id` and `input`, with optional `expected` and `tags`. Other columns become string-valued `metadata`. `input` is a string, including an empty cell; an empty `expected` is absent. Split non-empty `tags` on `;`; an empty cell gives no tags. UTF-8 may start with a BOM. A row must have as many fields as its header, and a duplicate header name is invalid. The readers impose no fixed CSV field-size limit; the returned cases still occupy memory.
 - A bad line or row raises a `TypeError` with `<path>:<physical line>: <reason>`. The line is where a CSV row starts, even if a quoted cell spans several lines. Duplicate ids use the same dataset validator reason (`dataset "<path>" has two cases with id "<id>"`); a missing or empty id names `dataset.cases[<index>].id`. The corpus uses `{file}` in a reason for the path of the file.
 - An unsupported extension raises `TypeError`; an unreadable file reports `<path>: cannot read the file`, with the operating-system error retained as its cause. `fixtures/read-cases/errors.json` pins extension and unreadable-file messages separately from corpus contents.
@@ -14,7 +16,7 @@ A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCa
 
 ## Cases from rows
 
-`casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file. They use the case-file rules and return cases in row order. A null optional field is absent; null `input` remains a value. Each case is a new object. The reader validates and keeps its own tags and metadata. Input and expected values are shared with the row. The call does not change `rows`, even when it throws.
+`casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file. They use the case-file rules and return new cases in row order. The reader validates and keeps its own tags and metadata. Input and expected values are shared with the row. The call does not change `rows`, even when it throws.
 
 TypeScript infers input and expected types from structurally known readonly row arrays without generic arguments. Null and undefined optional expectations are absent from the inferred expected type. An unknown source still returns unknown input/expected types unless the caller supplies type parameters; those assertions do not add runtime type validation.
 
@@ -39,7 +41,7 @@ Registered cases have read-only tags and metadata. In Python those are a tuple a
 
 ## YAML and TOML case files
 
-`readYamlCases(path)` and `readTomlCases(path)` in `@trialkit/cases`, and `read_yaml_cases(path)` and `read_toml_cases(path)` in `trialkit.cases`, read one UTF-8 file into ordered cases. A document has exactly one top-level `cases` key. Its value is a non-empty array of the same case objects that a JSON Lines row accepts: `id`, `input`, optional `expected`, `tags`, `metadata`, `skip`, and `xfail`. Unknown top-level and case keys fail. Optional fields with `null` are absent.
+`readYamlCases(path)` and `readTomlCases(path)` in `@trialkit/cases`, and `read_yaml_cases(path)` and `read_toml_cases(path)` in `trialkit.cases`, read one UTF-8 file into ordered cases. A document has one top-level `cases` key with a non-empty list of case objects, using the same fields as JSON Lines. Unknown top-level and case keys fail.
 
 YAML uses the 1.2 core schema. A `%YAML` directive must name 1.2. `no` and `on` are strings, `010` is decimal 10, and aliases are refused. A bare timestamp starts with an ASCII year (four digits), month and day (one or two digits each), separated by `-`, then ends or continues with `T`, `t`, space or tab. Quote it to keep it as a string. Explicit tags, binary values, sets, non-string mapping keys, non-finite numbers, integers not exactly representable as doubles, and multiple documents fail. A recognized start of a second document takes precedence over duplicate mapping keys; a syntax error in the first document can still be reported first. In a single document a repeated mapping key is refused at the repeat. Keys repeat when they resolve to the same value: `1` and `0x1`, `true` and `True`, `null` and `~`, escaped and literal characters, and `1` and `1.0` each match. `1` and `true` are different; `.nan` equals nothing, including another `.nan`.
 

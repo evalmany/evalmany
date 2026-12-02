@@ -29,29 +29,13 @@ On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract dr
 
 ## Pull-request eval gate
 
-The Linux Node.js 26 job verifies that each checkout matches the SHA named in the PR comment before replay. Support-triage records the commit and branch in its history. The job then runs `trialkit compare --fail-on-regression`. Baseline preparation must succeed. A base run must exist, and at least one series must compare. The [regression rule](packages/cli/README.md#the-regression-rule) defines the quality, error, coverage and enabled cost conditions.
+The Linux Node.js 26 job verifies the two checkout SHAs before replay. Support-triage records the commit and branch in its history. The required job compares them with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment on each push. A missing comparison replaces it with a "Not compared" notice. Fork pull requests do not run this job.
 
-Workflows written by `trialkit init` fail when replay fails, and put **Replay failed — comparison is diagnostic.** before any comparison in the artifact and comment. Review `trialkit init --dry-run` and the workflow diff before updating an existing workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) to accept deliberate input edits or removals.
-Generated workflows check replay execution separately from comparison. Runner interruption and incomplete recording fail preparation, even when another series compares. Ordinary recorded failures remain inputs to the quality gate.
-The gate also rejects unreadable or nonempty unusable result files. A warning about missing optional evidence does not fail preparation.
-Write comparison output to a separate path. Both CLIs refuse an `--out` file that aliases source JSONL, including a hard link.
-Generated workflow names include the project-path digest, and init checks the recorded owner before replacement or removal.
-Config promotion uses the same pairing normalization in commands and comparison models: a selector removes whole-config pairing, not selected config fields.
-After a TypeScript runner change, init must leave one generated example in discovery. An edited old variant blocks automatic migration.
-CLI metric means must not overflow for finite samples; an unrepresentable known delta must fail explicitly rather than become an unknown value.
-Reports and comparisons distinguish known input edits from same-input outcome flips.
-Score distributions aggregate raw names and versions separately. Preserve readable `name@version` labels unless a collision needs component escaping.
-Empty tag cohorts remain visible in JSON, not human rate tables; they are not zero-rate measurements. Cases with known input changes contribute no tags.
-Fisher flip explanations must state exchangeable trials under the null, not claim that a flip is chance or noise.
-Fisher work is comparison-wide and reserved before enumeration; test exhaustion with small injected limits.
-Generated PR workflows check out the exact head and base SHAs reported in their comment.
-Step summaries have a separate 1 MiB UTF-8 budget. The repository gate budgets the comparison and head report together, and keeps both full files in the artifact when available.
-Cost failure evidence must distinguish unequal binary64 operands even when their normal displays round alike.
-Score histograms allow only binary64-scale boundary snapping, not a fixed decimal tolerance.
-TypeScript replay commands use a script-argument separator only with npm; pnpm, Yarn and Bun forward the report options directly.
-TypeScript workflows detect the base checkout's runner at replay time and use that runner's report parser; unknown or ambiguous detection fails preparation with its cause.
+The job keeps the complete comparison and the head report, when available, in the artifact. Download it when the job summary is truncated.
+
+This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `trialkit init`. Review `trialkit init --dry-run` before updating such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
 
 ## Checks
 

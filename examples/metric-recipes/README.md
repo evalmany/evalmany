@@ -11,11 +11,10 @@ The MCP recipes `mcp-use`, `mcp-turn-use` and `mcp-task-completion` each have 12
 From the repository root, after `pnpm install`, `uv sync` and `pnpm build`. Git ignores `eval-results/`: keep the module, the freezes and the reports there.
 
 1. **Key.** Make an OpenRouter key for this run only, with a credit limit of USD 1. Set `OPENROUTER_API_KEY` in the shell that runs the commands (PowerShell: `$env:OPENROUTER_API_KEY = 'sk-or-...'`). The modules below read it; no package of the repository reads it.
-2. **Model module.** Copy [the model module](model-module.md) to `eval-results/judge.mjs` and `eval-results/judge.py`. It exports `model` and `settings`.
+2. **Model module.** Run `mkdir -p eval-results` in a POSIX shell. Copy the [model module](model-module.md) for your language to `eval-results/judge.mjs` or `eval-results/judge.py`. It exports `model` and `settings`.
 3. **Commands.** Run development, read the report, then run holdout. The report paths must be new, and the freeze and the report are two files. Run one language or both.
 
    ```sh
-   mkdir eval-results
    node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/metrics-freeze.json eval-results/metrics-development.json
    uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/metrics-freeze-py.json eval-results/metrics-development-py.json
 

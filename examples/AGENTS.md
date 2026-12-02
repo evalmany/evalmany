@@ -4,13 +4,11 @@ Update rules and pitfalls of the example apps. The rules of [AGENTS.md](../AGENT
 
 ## A recording
 
-A change to the prompt, a model, the rubric, a judge template or a ticket of an example makes a request that its cassette does not hold: replay answers 404 and `pnpm test` fails. A person re-records with `pnpm record` (paid):
+Follow the [guide's replay repair rule](../docs/guide.md#record-and-replay-model-replies). A person starts any paid recording, using the command in the example's README. Keep earlier baselines unless you mean to replace the published sample. Update generated reports, recorded costs and promotion expectations when their evidence changes.
 
-- `support-triage`: `evals/cassettes/`.
-- `minimal`: `cassette.json`.
-- `compare-models`: twice, with `--set routing` for that set. Then update the cost table and the numbers of the routing section in its README by hand.
-- `config-from-db`: twice, after you delete `history/` when the tickets or the check changed. Then update the numbers in its README and the expected decision in its `promote.test.ts`. A save in the studio rewrites its `db.json`: run `git checkout db.json` unless you mean to record again.
-- `agent`: `pnpm record:fake` writes `cassette.json` from a local scripted server and costs nothing. After an intended tool change, `pnpm test -u` rewrites `__snapshots__/mcp.test.ts.snap`: read its diff first.
+- `support-triage` writes `evals/cassettes/`; `minimal` appends misses to `cassette.json`. The comparison examples document how to refresh their live histories.
+- A Studio save changes `config-from-db/db.json`. Keep the change only if you intended it.
+- `agent`: `pnpm record:fake` writes `cassette.json` from a local scripted server and costs nothing. After an intended tool change, `pnpm test -u` rewrites `__snapshots__/mcp.test.ts.snap`: review the diff.
 
 The focused examples need no paid recording: `replay` records a local fake HTTP backend (`pnpm record` rewrites its committed `cassettes/chat.json`, and its test fails when that file is stale), `history` generates real runs of deterministic rules, `generate-cases` uses a fake model, and `blackbox` calls a local service. The paid calibration commands of `metric-recipes` stay person-run.
 

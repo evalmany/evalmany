@@ -15,6 +15,7 @@
 // node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
 // offline, in scratch node_modules that do not link back into the workspace.
 // Packed-peer resolution may use the registry; each pnpm consumer starts with an empty metadata cache.
+// A separate scratch app follows the README's npm commands without using the locked consumers.
 // Each child process has a time limit (`child-process.mjs`), and a `tsc` that fails without naming an
 // error fails its cell. `test/install-test.test.mjs` feeds each rule a bad input.
 import {
@@ -39,8 +40,10 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript-5.4';
 import { parse } from 'yaml';
-import { exec, execFile, formatChildFailure } from './child-process.mjs';
+import { readLanding } from '../site/scripts/landing.mjs';
+import { CHILD_TIMEOUT_MS, exec, execFile, formatChildFailure } from './child-process.mjs';
 import { clip, compile, describeToolFailure, findCompilers } from './compilers.mjs';
+import { codeBlocks } from './doc-code-blocks.mjs';
 import { moduleName } from './module-references.mjs';
 
 const requireHere = createRequire(import.meta.url);
@@ -427,7 +430,7 @@ function installConsumers(root, tarballs, manifests, problems) {
       ),
     ]),
   );
-  return CONSUMERS.map(({ manager, fixture, runner, adapter }) => {
+  const consumers = CONSUMERS.map(({ manager, fixture, runner, adapter }) => {
     const label = `${manager} ${runner} packed consumer`;
     const dir = join(root, 'consumer', `${manager}-${runner}`);
     try {
@@ -442,6 +445,8 @@ function installConsumers(root, tarballs, manifests, problems) {
       return `${label}: ✗`;
     }
   });
+  consumers.push(vitestQuickstartLine(join(root, 'quickstart', 'app'), packed, problems));
+  return consumers;
 }
 
 /** Refuse any deployed link into the workspace before a package manager can change its target. */
@@ -646,14 +651,148 @@ function checkDistinctNodeRuns(results) {
   if (ids.size !== 2) throw new Error('the two packed node:test runs have the same run ID');
 }
 
-/** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */
-function runInitConsumer(dir, manager, runner, runIds) {
+function vitestQuickstartLine(dir, packed, problems) {
+  const label = 'Vitest README quickstart';
+  try {
+    const quickstart = readVitestQuickstart();
+    installVitestQuickstart(dir, quickstart.install, packed);
+    runVitestQuickstart(dir, quickstart);
+    return `${label}: install ✓, first eval ✓, first report ✓, CI selection ✓`;
+  } catch (error) {
+    problems.push(`${label} failed:\n${formatChildFailure(error)}`);
+    return `${label}: ✗`;
+  }
+}
+
+/** Read the checked-in procedure, not a separate copy of its eval or command arguments. */
+function readVitestQuickstart() {
+  const read = (doc) => readFileSync(join(import.meta.dirname, '..', doc), 'utf8');
+  const readme = read('README.md');
+  const guide = read('docs/guide.md');
+  const source = codeBlocks(readme, ['ts'])[0]?.code;
+  const file = /^\/\/ ((?:[\w-]+\/)*[\w.-]+\.test\.ts)\n/.exec(source ?? '')?.[1];
+  if (!file || source !== codeBlocks(guide, ['ts'])[0]?.code)
+    throw new Error('the README and guide must show the same Vitest starter and its test path');
+
+  const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
+  const install = commands.find((line) => /^npm install .*\bTRIALKIT_DIST\b/.test(line));
+  if (!install) throw new Error('the README must show how to install the packed Vitest packages');
+  const { outputTitle: run } = readLanding(readme, (_file, url) => url);
+  const guideRun = codeBlocks(guide, ['sh']).find(({ code }) => code.startsWith('npx vitest run '));
+  if (run !== guideRun?.code)
+    throw new Error('the README and guide must show the same Vitest run command');
+  const reportPattern = /^npx trialkit report eval-results --out (eval-results\/[\w.-]+\.html)$/;
+  const report = commands.find((line) => reportPattern.test(line));
+  if (!report) throw new Error('the README must show how to report eval-results as HTML');
+  return { file, source, install, run, report, reportPath: reportPattern.exec(report)[1] };
+}
+
+function runPublishedCommand(dir, command, overrides, timeout = CHILD_TIMEOUT_MS) {
+  const settings = { NO_COLOR: '1', npm_config_prefix: dir, ...overrides };
+  const envKey = (name) => name.toLowerCase().replaceAll('-', '_');
+  const keys = new Set(Object.keys(settings).map(envKey));
+  const inherited = Object.entries(process.env).filter(([name]) => !keys.has(envKey(name)));
+  return execFile('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', command], {
+    cwd: dir,
+    stdio: 'pipe',
+    encoding: 'utf8',
+    env: { ...Object.fromEntries(inherited), ...settings },
+    timeout,
+  });
+}
+
+function installVitestQuickstart(dir, install, packed) {
+  writeFiles(dir, {
+    'package.json': { private: true, name: 'consumer-npm-vitest', type: 'module' },
+  });
+  // A space makes the published shell quotes necessary even on a host with a short temp path.
+  const dist = join(dir, '.packed tarballs');
+  mkdirSync(dist);
+  const archives = new Map();
+  for (const name of ['@trialkit/core', '@trialkit/vitest', CLI]) {
+    const tarball = packed.get(name);
+    if (!tarball) throw new Error(`the packed ${name} is missing`);
+    const copied = join(dist, basename(tarball));
+    copyFileSync(tarball, copied);
+    archives.set(name, copied);
+  }
+  runPublishedCommand(
+    dir,
+    install,
+    {
+      TRIALKIT_DIST: dist.replaceAll('\\', '/'),
+      npm_config_audit: 'false',
+      npm_config_fund: 'false',
+      npm_config_ignore_scripts: 'true',
+      npm_config_legacy_peer_deps: 'false',
+      npm_config_prefer_online: 'true',
+      npm_config_strict_peer_deps: 'true',
+    },
+    CONSUMER_INSTALL_TIMEOUT_MS,
+  );
+  checkVitestInstall(dir, archives);
+}
+
+function checkVitestInstall(dir, archives) {
+  const { devDependencies = {} } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  for (const [name, archive] of archives) {
+    const specifier = devDependencies[name];
+    if (!specifier?.startsWith('file:') || resolve(dir, specifier.slice(5)) !== archive)
+      throw new Error(`the README's install did not add ${name} from ${basename(archive)}`);
+  }
+  for (const name of [...archives.keys(), 'vitest']) {
+    if (!(devDependencies[name] && existsSync(join(dir, 'node_modules', name, 'package.json'))))
+      throw new Error(`the README's install did not install ${name} in the app`);
+  }
+  for (const name of ['vitest', CLI]) {
+    const bin = process.platform === 'win32' ? `${name}.cmd` : name;
+    if (!existsSync(join(dir, 'node_modules', '.bin', bin)))
+      throw new Error(`the README's install did not add the local ${name} executable`);
+  }
+}
+
+function runVitestQuickstart(dir, quickstart) {
+  const results = join(dir, 'eval-results');
+  writeFiles(dir, { [quickstart.file]: `${quickstart.source}\n` });
+  // npx must use the executables installed above, not fetch new ones.
+  const local = { npm_config_offline: 'true', npm_config_yes: 'false' };
+  const output = runPublishedCommand(dir, quickstart.run, local);
+  checkInitTranscripts(results, 'vitest', ['classify']);
+  if (![/\bclassify\b(?!\.)/, /\bdouble-charge\b/, /\b3\/3\b/].every((fact) => fact.test(output)))
+    throw new Error(
+      `the published Vitest command did not show classify, double-charge and 3/3:\n${output}`,
+    );
+  runPublishedCommand(dir, quickstart.report, local);
+  if (!/\bclassify\b/.test(readFileSync(join(dir, quickstart.reportPath), 'utf8')))
+    throw new Error('the first report must include classify');
+  rmSync(results, { recursive: true });
+
   const cli = join(dir, 'node_modules', CLI, 'dist', 'esm', 'bin.js');
-  checkMissingCasesPeer(dir, cli);
-  // The earlier contract-only configs select files at the project root, not generated evals.
-  for (const file of ['vitest.config.mjs', 'jest.config.cjs'])
-    rmSync(join(dir, file), { force: true });
-  rmSync(join(dir, 'eval-results'), { recursive: true, force: true });
+  initializeConsumer(dir, cli, 'vitest', 'npm');
+  // Add a failing root test after init so it cannot determine the syntax of the example.
+  writeFiles(dir, {
+    'unrelated.test.mjs':
+      "import { test } from 'vitest';\ntest('outside evals', () => { throw new Error('not an eval'); });\n",
+  });
+  const names = ['classify', 'example'];
+  runPublishedCommand(dir, quickstart.run, local);
+  checkInitTranscripts(results, 'vitest', names);
+  rmSync(results, { recursive: true });
+  runGeneratedReplay(dir, cli, 'vitest');
+  checkInitTranscripts(results, 'vitest', names);
+}
+
+/** Keep the generated workflow inside the app, even under an enclosing checkout. */
+export function initializeConsumer(dir, cli, runner, manager) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')),
+  );
+  execFile('git', ['init', '--quiet', '--template='], {
+    cwd: dir,
+    stdio: 'pipe',
+    encoding: 'utf8',
+    env: { ...env, GIT_CONFIG_GLOBAL: join(dir, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1' },
+  });
   execFile(
     process.execPath,
     [
@@ -676,6 +815,17 @@ function runInitConsumer(dir, manager, runner, runIds) {
       encoding: 'utf8',
     },
   );
+}
+
+/** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */
+function runInitConsumer(dir, manager, runner, runIds) {
+  const cli = join(dir, 'node_modules', CLI, 'dist', 'esm', 'bin.js');
+  checkMissingCasesPeer(dir, cli);
+  // The earlier contract-only configs select files at the project root, not generated evals.
+  for (const file of ['vitest.config.mjs', 'jest.config.cjs'])
+    rmSync(join(dir, file), { force: true });
+  rmSync(join(dir, 'eval-results'), { recursive: true, force: true });
+  initializeConsumer(dir, cli, runner, manager);
   const app = { cwd: dir, stdio: 'pipe', encoding: 'utf8' };
   const results = join(dir, 'eval-results');
   exec(`${manager} run eval`, app);
@@ -819,7 +969,11 @@ function runCommonjsInit(dir, cli, runner, manager, runIds) {
 
 /** A passing command is insufficient: the generated eval must complete all three trials. */
 export function checkInitEvents(results, runner) {
-  return checkTranscript(results, runner, 'example', 'double-charge', 3, 'pass');
+  return checkInitTranscripts(results, runner, ['example'])[0];
+}
+
+function checkInitTranscripts(results, runner, names) {
+  return checkTranscripts(results, runner, names, 'double-charge', 3, 'pass');
 }
 
 function consumerCommand(dir, runner, file, reporter) {
@@ -921,25 +1075,21 @@ export function checkConsumerReport(report, runner, verdict, suite, printed) {
 }
 
 export function checkConsumerEvents(results, runner, verdict) {
-  return checkTranscript(results, runner, `packed ${verdict}`, 'case', 1, verdict);
+  return checkTranscripts(results, runner, [`packed ${verdict}`], 'case', 1, verdict)[0];
 }
 
 /** This verifier knows the whole scratch fixture, not the lifecycle of arbitrary evals. */
-function checkTranscript(results, runner, evalName, caseId, trials, outcome) {
+function checkTranscripts(results, runner, evalNames, caseId, trials, outcome) {
   const files = existsSync(results) ? readdirSync(results) : [];
-  if (files.length !== 1 || !files[0].endsWith('.jsonl')) {
-    throw new Error(`${runner} ${evalName} wrote ${JSON.stringify(files)}, expected one run`);
+  if (files.length !== evalNames.length || files.some((file) => !file.endsWith('.jsonl'))) {
+    const count = evalNames.length === 1 ? 'one run' : `${evalNames.length} runs`;
+    throw new Error(
+      `${runner} ${evalNames.join(', ')} wrote ${JSON.stringify(files)}, expected ${count}`,
+    );
   }
-  const events = readFileSync(join(results, files[0]), 'utf8')
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => JSON.parse(line));
-  const { runId } = events[0];
+  const remaining = new Set(evalNames);
   const pass = outcome === 'pass';
-  const expected = [
-    { type: 'RunStarted', evalName },
-    { type: 'CaseStarted', caseId },
-  ];
+  const expected = [{ type: 'RunStarted' }, { type: 'CaseStarted', caseId }];
   for (let trial = 1; trial <= trials; trial++) {
     expected.push(
       { type: 'TrialStarted', caseId, trial },
@@ -957,31 +1107,39 @@ function checkTranscript(results, runner, evalName, caseId, trials, outcome) {
     },
     { type: 'RunCompleted' },
   );
-  const transcript = events.filter(({ type }) => type !== 'AttachmentAdded');
-  const last = events.at(-1);
-  if (
-    typeof runId !== 'string' ||
-    runId === '' ||
-    events.some((event) => event.runId !== runId) ||
-    events[0].type !== 'RunStarted' ||
-    last.type !== 'RunCompleted' ||
-    transcript.length !== expected.length ||
-    expected.some((step, index) =>
-      Object.entries(step).some(([field, value]) => transcript[index][field] !== value),
-    ) ||
-    last.summary?.ok !== pass ||
-    !isDeepStrictEqual(last.summary.cases, {
-      pass: Number(pass),
-      fail: Number(!pass),
-      error: 0,
-      skip: 0,
-      xfail: 0,
-      xpass: 0,
-    })
-  ) {
-    throw new Error(`${runner} ${evalName} emitted an unexpected transcript in ${files[0]}`);
-  }
-  return runId;
+  return files.map((file) => {
+    const events = readFileSync(join(results, file), 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line));
+    const { runId, evalName } = events[0];
+    const transcript = events.filter(({ type }) => type !== 'AttachmentAdded');
+    const last = events.at(-1);
+    if (
+      !remaining.delete(evalName) ||
+      typeof runId !== 'string' ||
+      runId === '' ||
+      events.some((event) => event.runId !== runId) ||
+      events[0].type !== 'RunStarted' ||
+      last.type !== 'RunCompleted' ||
+      transcript.length !== expected.length ||
+      expected.some((step, index) =>
+        Object.entries(step).some(([field, value]) => transcript[index][field] !== value),
+      ) ||
+      last.summary?.ok !== pass ||
+      !isDeepStrictEqual(last.summary.cases, {
+        pass: Number(pass),
+        fail: Number(!pass),
+        error: 0,
+        skip: 0,
+        xfail: 0,
+        xpass: 0,
+      })
+    ) {
+      throw new Error(`${runner} ${evalName} emitted an unexpected transcript in ${file}`);
+    }
+    return runId;
+  });
 }
 
 /** `npm install` of the tarballs, then the types of Node.js that every app has. */

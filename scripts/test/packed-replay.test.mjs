@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   mkdirSync,
@@ -12,8 +11,8 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { formatChildFailure } from '../child-process.mjs';
-import { checkInitEvents, runGeneratedReplay } from '../install-test.mjs';
-import { scratchFolders, writeFiles } from './helpers.mjs';
+import { checkInitEvents, initializeConsumer, runGeneratedReplay } from '../install-test.mjs';
+import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const scratch = scratchFolders();
@@ -40,8 +39,14 @@ it.each([false, true])('keeps the runner failure even if the receipt is present:
   expect(diagnostic).toContain(receipt ? 'Runner failure' : 'matching exit_code');
 });
 
-it('checks the generated pnpm replay status and requires a fresh native report', () => {
-  const dir = realpathSync.native(scratch('trialkit-init-replay-'));
+it('keeps init in the scratch app and requires a fresh native pnpm report', () => {
+  const repo = realpathSync.native(scratch('trialkit-init-replay-'));
+  const dir = join(repo, 'app');
+  const { git } = scratchGit(repo);
+  git('init', '--quiet', '--template=');
+  const status = () =>
+    git('status', '--porcelain=v1', '--untracked-files=all', '--', '.', ':(exclude)app');
+  const before = status();
   const cli = join(root, 'packages/cli/dist/esm/bin.js');
   const adapter = join(root, 'packages/vitest');
   const vitest = realpathSync.native(join(adapter, 'node_modules/vitest'));
@@ -52,28 +57,11 @@ it('checks the generated pnpm replay status and requires a fresh native report',
     'node_modules/.bin/vitest': `#!/bin/sh\nexec "${process.execPath.replaceAll('\\', '/')}" "${bin.replaceAll('\\', '/')}" "$@"\n`,
   });
   chmodSync(join(dir, 'node_modules/.bin/vitest'), 0o755);
-  mkdirSync(join(dir, '.git'));
   mkdirSync(join(dir, 'node_modules/@trialkit'));
   symlinkSync(adapter, join(dir, 'node_modules/@trialkit/vitest'), 'junction');
   symlinkSync(vitest, join(dir, 'node_modules/vitest'), 'junction');
-  execFileSync(
-    process.execPath,
-    [
-      cli,
-      'init',
-      '--yes',
-      '--runner',
-      'vitest',
-      '--model',
-      'fake',
-      '--no-replay',
-      '--pm',
-      'pnpm',
-      '--ci',
-      'github',
-    ],
-    { cwd: dir, stdio: 'pipe' },
-  );
+  initializeConsumer(dir, cli, 'vitest', 'pnpm');
+  expect(status()).toBe(before);
 
   const path = join(dir, '.github/workflows/trialkit.yml');
   const workflow = readFileSync(path, 'utf8');

@@ -1,18 +1,17 @@
 # trialkit
 
-Run the trialkit CLI without Node.js. Install the `trialkit` Python distribution or run it with `uvx trialkit`.
+Run reports and gate regressions without Node.js. Install the `trialkit` Python distribution in your project environment. Before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release). After release, `uvx trialkit` can run the published CLI without a local install.
 
 ```sh
-uvx trialkit init --yes
-uvx trialkit report eval-results --format markdown
-uvx trialkit compare base-results eval-results --format markdown --fail-on-regression
+trialkit report eval-results --format markdown
+trialkit compare base-results eval-results --format markdown --fail-on-regression
 ```
 
 Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is needed.
 
 ## Init
 
-`trialkit init` sets up evals in a pytest project: an example eval, the development dependencies in `pyproject.toml`, an `eval-results/` ignore rule and a GitHub pull-request workflow. The default fake model runs offline, with no key.
+`trialkit init` sets up evals in a pytest project: an example eval, the development dependencies in `pyproject.toml`, an `eval-results/` ignore rule and a GitHub pull-request workflow. The default fake model runs offline, with no key. After release, use:
 
 ```sh
 uvx trialkit init --yes --install
@@ -37,19 +36,15 @@ from a checkout containing `action/action.yml`.
 | `--force`                 | Off                  | Replace conflicting generated files.                           |
 | `--yes`                   | Off                  | Ask no question.                                               |
 
-The workflow replays the evals of the pull request and of its base commit, applies the regression gate, and posts the comparison from a separate job. It installs with uv: the head with `uv sync --locked` when the project has a `uv.lock` (its own, or that of the uv workspace that holds it), and the base always with a plain `uv sync`. It holds no key and pins every action by commit SHA. A real model replays `evals/cassette.json` and records only with `TRIALKIT_RECORD=1` and the key of its provider (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`); recording costs money and replaces the cassette. The eval keeps using `trialkit.judge` with an injected byte transport; no SDK or global patch is needed. A real model with `--no-replay` gets no workflow, because a pull-request job must not hold a key.
+The generated workflow replays the exact head and base commits, compares their histories and posts the result from a separate job without a key. Running it unchanged requires a published release: `uv sync` resolves dependencies on both checkouts, and versioned `uvx` runs the replay check, comparison and summary.
 
-Pytest replay requires parseable JUnit suite totals with zero errors. Exit 0 requires a recorded eval case, a positive JUnit test count and no JUnit failures. Exit 1 requires a reported failure and a recorded quality failure (`fail`); it does not use the JUnit test count. Setup, teardown and collection errors block replay.
+Keep ordinary tests outside `evals/`. Pytest writes a native JUnit report, not trialkit's JUnit export. Its totals cannot distinguish an ordinary test failure alongside a recorded eval failure. See the [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) for the exact replay checks.
 
-The artifact and comment put **Replay failed — comparison is diagnostic.** before any comparison when replay fails. If the workflow does not publish and upload a comparison, the comment says `Not compared`; it does not reuse an earlier artifact. To update an existing workflow, inspect `trialkit init --dry-run` and review the workflow diff before updating the file.
-The workflow publishes a comparison once the CLI confirms the write, even when the gate fails. A successful exit without confirmation fails the step and uploads nothing, even if replay failed.
-Unreadable history files, invalid records and duplicate results also block preparation; invalid optional trace spans do not.
-A failing ordinary test in `evals/` can go undetected when an eval also records a quality failure because the workflow checks report totals, not individual test identities.
-Python uses pytest on both sides. TypeScript workflows detect the base checkout's own runner at replay time and fail preparation if it cannot be determined.
-The comment names the exact head and base commits evaluated, not a merge ref. If the job
-summary is truncated, download the full comparison artifact.
+**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
-For deliberate input changes or case removals, a reviewer reads the coverage line, then adds the PR label `dataset-change`. The generated workflow adds `--allow-dataset-change` only with that label and reruns when it is added or removed. The report still prints coverage and says when the dataset change was accepted. The label never waives lost verdicts or the other comparison gates.
+Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals.
+
+To record a real model, set `TRIALKIT_RECORD=1` and its provider key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). This costs money and replaces `evals/cassette.json`. The eval uses `trialkit.judge` with an injected byte transport. A real model with `--no-replay` gets no workflow because a pull-request job must not have a key.
 
 Init adds to `.gitignore` and `pyproject.toml` and keeps the rest of them. A missing `eval-results/` line or a missing requirement is an update, written without `--force`; a requirement that the file already has stays as it is. A generated file that differs (the eval or the workflow) is a conflict, and one conflict blocks every write: init writes nothing and exits 1. `--force` replaces such a file. A `pyproject.toml` that init cannot edit (for example `dependency-groups` as an inline table) is a conflict that `--force` does not replace.
 

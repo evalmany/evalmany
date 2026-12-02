@@ -658,9 +658,15 @@ describe('trial-outcomes.json', () => {
     marks?: { xfail?: string };
     trials: Step[][];
     expected: {
-      trials: { outcome: string; scores: unknown[]; error?: string }[];
+      trials: {
+        outcome: string;
+        scores: unknown[];
+        error?: string;
+        errorClass?: TrialResult['errorClass'] | null;
+      }[];
       case: { outcome: string; reason?: string; passes: number; failures: number; errors: number };
       inputHash?: string;
+      runOk?: boolean;
       counts: string;
       report?: unknown;
       error?: Refusal;
@@ -786,18 +792,23 @@ describe('trial-outcomes.json', () => {
       if (row.marks) evalIt('case', row.marks, bodyOf(row));
       else evalIt('case', bodyOf(row));
     });
-    const trials = events.flatMap((event) =>
-      event.type === 'TrialCompleted'
-        ? [
-            {
-              outcome: event.outcome,
-              scores: event.scores,
-              ...(event.error && { error: `${event.error.name}: ${event.error.message}` }),
-            },
-          ]
-        : [],
-    );
-    expect(trials).toEqual(row.expected.trials);
+    const trials = events.filter((event) => event.type === 'TrialCompleted');
+    expect(
+      trials.map((event) => ({
+        outcome: event.outcome,
+        scores: event.scores,
+        ...(event.error && { error: `${event.error.name}: ${event.error.message}` }),
+      })),
+    ).toEqual(row.expected.trials.map(({ errorClass: _recordedClass, ...trial }) => trial));
+    for (const [index, { errorClass }] of row.expected.trials.entries()) {
+      if (errorClass !== undefined) expect(trials[index]?.errorClass ?? null).toBe(errorClass);
+    }
+    if (row.expected.runOk !== undefined) {
+      const terminal = events.at(-1);
+      expect(terminal?.type === 'RunCompleted' ? terminal.summary.ok : undefined).toBe(
+        row.expected.runOk,
+      );
+    }
     const completed = events.find((event) => event.type === 'CaseCompleted');
     if (completed?.type !== 'CaseCompleted') throw new Error('the case has no CaseCompleted event');
     const { outcome, reason, passes, failures, errors, inputHash } = completed;

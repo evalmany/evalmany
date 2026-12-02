@@ -163,10 +163,10 @@ TypeScript measures deadlines with `performance.now()`, so a frozen clock (for e
 
 | Subject | Outcome rule                                                                                                                                                                                                                                                           |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trial   | `pass` when every score passes; `fail` when a score fails or code throws a non-infrastructure value; `error` for infrastructure, a timeout, an abort or trialkit misuse.                                                                                               |
+| Trial   | `pass` when every score passes; `fail` for a failed score or ordinary uncaught exception; `error` for infrastructure, timeout, abort or trialkit misuse.                                                                                                               |
 | Case    | `pass` or `fail` when counted trials decide the policy; `error` when no verdict can be reached, including an interrupted, undecided case; `skip` for a mark, filter, budget, `ctx.skip` or a case that never started; `xfail` and `xpass` transform a decided verdict. |
 
-A non-infrastructure throw from a task, scorer, set check or test body is a quality `fail`; an infrastructure signal or a misuse error is an `error`, never a pass or a fail. A case that skips later keeps its trial counts. `RunSummary.ok` is false for a failure, an error, an early stop, a run with no case verdict, or a partial check that a case caused by skipping while it ran. [Set checks](#set-checks) lists the outcome rules of a check.
+Use the [classification rules](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md) for task, scorer, set-check and test-body errors. A case that skips later keeps its trial counts. `RunSummary.ok` is false for a failure, an error, an early stop, a run with no case verdict, or a partial check that a case caused by skipping while it ran. [Set checks](#set-checks) lists the outcome rules of a check.
 
 #### When a case stops
 
@@ -266,7 +266,7 @@ Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Event
 
 Each reporter receives its own event evidence, detached from the results and from other deliveries.
 
-A reporter runs beside the trials, on the same thread: an `onEvent` that blocks it (a synchronous call) delays the trials, and their time limits keep running. After the run finishes, a reporter gets `trialTimeoutMs` (120 s when that is shorter) to finish its queued events and `close()`; `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors` and changes no outcome: check `reporterErrors` as well as `summary.ok`.
+A synchronous `onEvent` can block trials while their time limits keep running. At the end of the run, each reporter gets its own [drain deadline](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters), separate from `runTimeoutMs`. Check `reporterErrors` as well as `summary.ok`.
 An optional reporter `close` must be a function when present and not null; core refuses it before work starts.
 
 | Export or option                                                   | Default                                    | Contract                                                                                                    |
@@ -385,7 +385,7 @@ This subpath also holds `runFileOpener`, `withDefaultReporters` and `createEvalM
 
 A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut at a UTF-8 character boundary to at most 200 bytes. The run id already makes the name unique.
 
-`jsonlFile` works in Node.js, Bun and Deno without a global Node `Buffer`. It finishes short UTF-8 writes by byte offset. After its drain deadline, it closes the run's file when outstanding I/O returns without starting a new write. A terminal record already written stays in the file. If writing and closing both fail, `reporterErrors` keeps the write error.
+`jsonlFile` works in Node.js, Bun and Deno without a global Node `Buffer`. A drain timeout can leave an incomplete file. See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for write and cleanup rules.
 
 #### Cases from a file
 
@@ -393,8 +393,7 @@ A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with e
 
 #### Reading JSON Lines files
 
-`readRuns(paths, options?)` returns an `AsyncIterable<FileRuns>`. It takes non-empty file paths, scans `.jsonl` files below named directories at any depth, reads each physical file once, and reports bad lines in `problems` instead of stopping. A named path that does not exist throws when the iteration starts. The [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) has the line, schema and duplicate-run rules.
-Files sort in UTF-16 path order. Discovery ignores nonregular entries such as named pipes and links to them; broken or unreadable targets still produce problems.
+`readRuns(paths, options?)` returns an `AsyncIterable<FileRuns>`. It takes non-empty file paths or directories and reports bad lines in `problems`. A named path that does not exist throws when the iteration starts. The [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) defines discovery, resolved paths and duplicate runs.
 
 `FileRuns` has `file`, fresh `runs` and `problems`. A `ReadRun` has `runId`, raw `events` beginning with the `RunStarted` tag, selected `attachments` and `complete`. A `ReadProblem` has `reason` and an optional one-based `line`.
 
@@ -495,7 +494,7 @@ Within a test-form trial, recorded scores follow the order of the `score` calls,
 
 Both forms declare one runner test per case, then one `set checks` test if the eval has checks. Declare suites at the top level of a test file in case order. `declare` runs immediately. Stock adapters record JSON Lines in `eval-results/` when `reporters` is omitted; pass `reporters: []` to turn that off.
 
-**For adapter authors.** Make one `createSuiteScopes()` lookup for the collecting context. Pass its returned scope to `suite.testsFor(scope)` to declare the tests in order. Give the lookup the runner's actual file, or `undefined` if the runner has no file. All fileless suites from the same lookup share one scope and still check for duplicate eval names with equal labels. `testsFor` requires a scope. Enumerating the same suite in the same scope is safe; a suite cannot move to another scope.
+**For adapter authors.** Make one `createSuiteScopes()` lookup for the collecting context. Pass the collecting file (or `undefined` for a fileless runner) to that lookup and give its scope to `suite.testsFor(scope)`. See the [registration contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports) for duplicate identities.
 
 Call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. `close()` aborts a trial that still runs (a test that the runner abandoned). Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
 
@@ -516,7 +515,7 @@ Call `select()` before a test starts when the runner knows its selection, await 
 
 A runner hook that throws ends the case in `error` without retrying; a body error that passes through a hook keeps its ordinary classification.
 
-In `it.for`, the full expanded name is the case id. A string field is unchanged; other fields use the event writer's JSON in object key order. Missing fields and values without JSON text fail at declaration.
+`it.for` uses the full expanded name as the case id. See the [expansion rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md).
 
 `caller` is the adapter function that the app called (`evalSuite`, `describeEval`): a failure that has no frame in the app's code gets that call's frames, so the runner points at it.
 

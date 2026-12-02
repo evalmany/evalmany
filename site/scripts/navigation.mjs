@@ -7,8 +7,8 @@ export const sidebar = [
     items: [
       { slug: 'before-the-first-release', label: 'Install' },
       { slug: 'guide', label: 'First eval' },
+      { slug: 'reports-and-ci', label: 'First report' },
       { slug: 'guide/gate-a-pull-request', label: 'CI gate' },
-      { slug: 'guide/history-and-reports', label: 'Reports' },
     ],
   },
   {

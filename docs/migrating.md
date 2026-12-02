@@ -4,25 +4,27 @@ Move the eval into the test runner that already tests your app: the task calls t
 
 ## From OpenAI Evals
 
-Use this when your evals run on OpenAI Evals. OpenAI lists [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) for its dashboard, API and eval graders, and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If access is still available, [export what you need](#export-before-the-shutdown) before the shutdown.
+Start with a saved OpenAI Evals export. OpenAI lists [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If your account still has read access, [save the records you need](#export-before-the-shutdown).
 
 OpenAI defines the left column in its [graders guide](https://developers.openai.com/api/docs/guides/graders) and [Evals API reference](https://developers.openai.com/api/reference/resources/evals). The right column is in the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 
-| OpenAI Evals                                                      | trialkit                                                                                         |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Eval, data source and criteria                                    | A `describeEval` test, or `defineEval` plus `evalSuite` when a script also runs it               |
-| JSONL item: `{ "item": { ... } }`                                 | A case with an `id`, an `input` and an `expected` value: convert the file once, then `readCases` |
-| `input_messages`, model and sampling parameters                   | The application function called by `task`                                                        |
-| `string_check` with `eq`                                          | `exact`                                                                                          |
-| `string_check` with `like` or `ilike`                             | `includes`; add `ignoreCase: true` for `ilike`                                                   |
-| `string_check` with `ne`                                          | `expect(...).not.toBe(...)`                                                                      |
-| `text_similarity`: `fuzzy_match`                                  | `editDistance`; its `threshold` is the `pass_threshold`                                          |
-| `text_similarity`: `bleu`, `gleu`, `meteor`, `rouge_*`, `cosine`  | No equivalent: write a scorer                                                                    |
-| `label_model`: `labels`, `passing_labels`                         | `classifierJudge`: `choices` gives each label a score, and `passLabel` replaces `passing_labels` |
-| `score_model`: `range`, `pass_threshold`                          | `rubricJudge` for a yes or no; `classifierJudge` with a few scored labels for a scale            |
-| Grader prompts with `{{ item.x }}` and `{{ sample.output_text }}` | The judge's `rubric`, and its `input`, `expected` and `output` pickers                           |
-| `python`: `grade(sample, item)`                                   | A scorer that you write: `{ name, version, score }` (Python: `@scorer`)                          |
-| Dashboard and `report_url`                                        | JSON Lines, `trialkit report` and `trialkit compare`                                             |
+| OpenAI Evals                                                          | trialkit                                                                                                                   |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Eval, data source and criteria                                        | A `describeEval` test, or `defineEval` plus `evalSuite` when a script also runs it                                         |
+| JSONL item: `{ "item": { ... } }`                                     | A case with an `id`, an `input` and an `expected` value: convert the file once, then `readCases`                           |
+| `input_messages`, model and sampling parameters                       | The application function called by `task`                                                                                  |
+| `string_check` with `eq`                                              | `exact`                                                                                                                    |
+| `string_check` with `like` or `ilike`                                 | `includes`; add `ignoreCase: true` for `ilike`                                                                             |
+| `string_check` with `ne`                                              | `expect(...).not.toBe(...)`                                                                                                |
+| `text_similarity`: `fuzzy_match`                                      | `editDistance`; its `threshold` is the `pass_threshold`                                                                    |
+| `text_similarity`: sentence `bleu`                                    | `bleu`                                                                                                                     |
+| `text_similarity`: ROUGE-1, ROUGE-2 or ROUGE-L                        | `rouge({ variant: 'rouge1' })` in TypeScript or `rouge(variant="rouge1")` in Python; choose `rouge1`, `rouge2` or `rougeL` |
+| `text_similarity`: `gleu`, `meteor`, `cosine` or other ROUGE variants | Write a scorer                                                                                                             |
+| `label_model`: `labels`, `passing_labels`                             | `classifierJudge`: `choices` gives each label a score, and `passLabel` replaces `passing_labels`                           |
+| `score_model`: `range`, `pass_threshold`                              | `rubricJudge` for a yes or no; `classifierJudge` with a few scored labels for a scale                                      |
+| Grader prompts with `{{ item.x }}` and `{{ sample.output_text }}`     | The judge's `rubric`, and its `input`, `expected` and `output` pickers                                                     |
+| `python`: `grade(sample, item)`                                       | A scorer that you write: `{ name, version, score }` (Python: `@scorer`)                                                    |
+| Dashboard and `report_url`                                            | JSON Lines, `trialkit report` and `trialkit compare`                                                                       |
 
 The test calls the application and scores its output (`client` is the OpenAI client of your app, here pointed at OpenRouter):
 
@@ -60,11 +62,11 @@ describeEval(
 );
 ```
 
-A trial ends in `error` for an outage or an unreadable judge reply; a wrong answer, an assertion, a parser error or a scorer failure is `fail` ([Errors and failures](guide.md#errors-and-failures)). Calibrate a replacement judge on human-labeled outputs. A replaced grader scores differently from OpenAI's, so treat its first run as a new baseline.
+Check tokenization and thresholds on saved outputs before you replace a text scorer. Calibrate replacement judges on human-labeled outputs. Treat the first trialkit run as a new baseline; do not assume that scores match the previous grader.
 
 ### Export before the shutdown
 
-OpenAI's [guide to promptfoo](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) recreates each eval by hand and needs no export. Before the shutdown, save the JSON from the read endpoints of the [Evals API](https://developers.openai.com/api/reference/resources/evals):
+Convert the saved case data below. If your account still has read access, these [Evals API](https://developers.openai.com/api/reference/resources/evals) endpoints return the records you need:
 
 - `GET /v1/evals` and `GET /v1/evals/{eval_id}`: each eval's data schema and `testing_criteria`, which are your graders.
 - `GET /v1/evals/{eval_id}/runs` and `GET /v1/evals/{eval_id}/runs/{run_id}`: the prompt template, the model, the sampling parameters, the usage and the counts of each run.

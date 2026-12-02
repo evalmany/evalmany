@@ -264,19 +264,9 @@ An optional reporter `close` must be callable when present and not `None`; async
 
 With `dir`, a writer names each file `<slug>.<run id>.<extension>`. The run id keeps each name unique, even across pytest-xdist workers. The slug replaces runs of characters other than Unicode letters, numbers, `_`, `.` and `-` with `-` and stops within 200 UTF-8 bytes and 100 characters. Explicit `path` values are not slugged.
 
-After its drain deadline, the JSONL writer closes the run's file when outstanding I/O returns. It starts no write or flush after abandonment, even if an open just returned. A terminal record already written stays in the file. If writing and closing both fail, `reporter_errors` keeps the write error.
+See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for JSONL delivery and error handling. JUnit needs filesystem hard links to publish without replacing an existing file. Use JSONL for full logs and check data. The [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) defines XML identity, output and publication.
 
-JUnit cases use the eval name as `classname`. Set checks use `<eval name> [set checks]` with name `set checks > <check name>`, so a case with that display name keeps a separate identity and outcome.
-
-JUnit label properties use JavaScript property order: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
-
-JUnit identity fields encode XML-forbidden characters as `_xhhhh_` (lowercase hex). An underscore before `x` and four ASCII hex digits becomes `_x005f_`, even without a closing underscore, so names stay distinct. Other name text stays unchanged. Diagnostic text still drops forbidden characters.
-
-JUnit retains only the testcase and its bounded per-trial log excerpt after a case or set check completes. Failure and error elements include the check value when present. Keep JSONL for full log payloads and check data.
-
-JUnit writes and closes a same-directory draft, then atomically publishes it without replacement. A write or close failure leaves no final file, so the path can be retried; a concurrent winner stays unchanged. Publication requires filesystem hard links. A cleanup failure names the remaining draft to remove.
-
-Each reporter has at most the greater of `trial_timeout_ms` and 120 seconds to deliver its events and close after the run. A reporter that does not settle is recorded as an error; a synchronous callback that outlives the limit continues in its daemon thread.
+Each reporter gets its own [drain deadline](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters) after the run. Check `reporter_errors` even when the run passed. A synchronous callback that outlives the deadline continues in its daemon thread.
 
 Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events.
 
@@ -312,8 +302,7 @@ A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<sou
 
 ## Reading JSON Lines files
 
-`read_runs(paths, *, attachments=None, run_ids=None, check=None)` returns an iterator of `FileRuns(file, runs, problems)`. `paths` is a list or tuple of files or directories; a directory is searched recursively for `.jsonl`, and a directory symlink found there is not followed. Files sort by UTF-16 path order, and each real path is read once. A named path that does not exist raises `FileNotFoundError`. The synchronous `check(event)` returns why an event cannot be used, or `None`: the reader leaves that event out and reports the reason with its line, as the `check` option of `readRuns` does. Async functions and awaitable results are misuse.
-Discovery ignores nonregular entries such as named pipes and links to them; broken or unreadable targets still produce problems.
+`read_runs(paths, *, attachments=None, run_ids=None, check=None)` returns an iterator of `FileRuns(file, runs, problems)`. `paths` is a list or tuple of files or directories. A named path that does not exist raises `FileNotFoundError`. Give `check` a synchronous function that returns a reason to reject an event, or `None` to keep it. See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for directory discovery, resolved paths and event validation.
 
 A `ReadRun` has `run_id`, raw `events` beginning with the `RunStarted` tag, selected `attachments` and `complete`. `run_ids` is a list of non-empty run ids (`None` selects all, an empty list none); unselected runs are omitted silently, before the event fields are checked. Invalid JSON or a missing run id still becomes a line problem. A `ReadProblem(reason, line=None)` explains omitted content; an unreadable file becomes a problem without a line.
 

@@ -26,29 +26,24 @@ npm run eval:report
 The command prints the dependency installation command. Pass `--install` to run it; otherwise install those packages before running the eval. It detects the package manager and runner, and asks questions when both input and output are terminals unless `--yes` is set. An explicit flag answers that question.
 Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in CommonJS projects. For Jest, init assumes that an existing Jest config handles TypeScript. With no config, it selects a runnable JavaScript extension and explains why. ESM Jest scripts enable Node.js VM modules.
 
-| Option                    | Default                 | Meaning                                                                         |
-| ------------------------- | ----------------------- | ------------------------------------------------------------------------------- |
-| `--dir <path>`            | Current folder          | Project to initialize.                                                          |
-| `--runner <name>`         | Detected, else `vitest` | `vitest`, `jest`, `node-test` or `pytest`. For pytest, use `uvx trialkit init`. |
-| `--model <name>`          | `fake`                  | `fake`, `openai`, or `ai-sdk`.                                                  |
-| `--replay`, `--no-replay` | Replay                  | Record or replay real model calls.                                              |
-| `--pm <name>`             | Detected, else `npm`    | `npm`, `pnpm`, `yarn`, or `bun`.                                                |
-| `--ci <name>`             | `github`                | `github` or `none`.                                                             |
-| `--install`               | Off                     | Install the named development dependencies.                                     |
-| `--dry-run`               | Off                     | Show the file plan and diffs without writing or installing.                     |
-| `--force`                 | Off                     | Replace conflicting generated files or scripts.                                 |
-| `--yes`                   | Off                     | Do not ask questions.                                                           |
+| Option                    | Default                 | Meaning                                                                                                                                                |
+| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--dir <path>`            | Current folder          | Project to initialize.                                                                                                                                 |
+| `--runner <name>`         | Detected, else `vitest` | `vitest`, `jest`, `node-test` or `pytest`. For pytest, use the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#init). |
+| `--model <name>`          | `fake`                  | `fake`, `openai`, or `ai-sdk`.                                                                                                                         |
+| `--replay`, `--no-replay` | Replay                  | Record or replay real model calls.                                                                                                                     |
+| `--pm <name>`             | Detected, else `npm`    | `npm`, `pnpm`, `yarn`, or `bun`.                                                                                                                       |
+| `--ci <name>`             | `github`                | `github` or `none`.                                                                                                                                    |
+| `--install`               | Off                     | Install the named development dependencies.                                                                                                            |
+| `--dry-run`               | Off                     | Show the file plan and diffs without writing or installing.                                                                                            |
+| `--force`                 | Off                     | Replace conflicting generated files or scripts.                                                                                                        |
+| `--yes`                   | Off                     | Do not ask questions.                                                                                                                                  |
 
-The workflow replays the exact head and base commits named in the comment, not the default merge ref. It compares without a key and posts the comment from a separate job.
-Exit 1 without a recorded quality failure (`fail`) blocks replay. The artifact and comment put **Replay failed — comparison is diagnostic.** before any comparison when replay fails. If the workflow does not publish and upload a comparison, the comment says `Not compared`; it does not reuse an earlier artifact. To update an existing workflow, inspect `trialkit init --dry-run` and review the workflow diff before updating the file.
-The workflow publishes a comparison once the CLI confirms the write, even when the gate fails. A successful exit without confirmation fails the step and uploads nothing, even if replay failed.
-Jest and Vitest replays also fail preparation when a failed test carries a second native failure, such as a teardown hook error. A node:test `hookFailed` diagnostic fails preparation even beside a recorded quality failure. A recorded `xpass` is a native pass with a warning, not a native failure.
-Run ordinary tests outside the generated eval selection: native totals cannot tell an ordinary pass from an unrecorded eval. Vitest JSON cannot expose an additional unhandled error beside an otherwise eligible recorded failure.
-Exit 0 without a recorded eval case blocks preparation. Unreadable history files, invalid records and duplicate results also block preparation; invalid optional trace spans do not.
-The installed head CLI detects the base checkout's runner at replay time and checks its matching report, so a runner change does not reuse the head's reporter flags. Missing or ambiguous runner detection fails preparation and names the project and cause.
-If the job summary is truncated, download the full comparison artifact.
+The workflow replays the exact head and base commits named in the comment, not the default merge ref. It compares without a key and posts from a separate job. Use a published release before running the workflow unchanged.
 
-The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile applies to the project. A lockfile in the project folder applies. For pnpm, Yarn and Bun, a workspace lockfile also applies when that workspace lists the project in `pnpm-workspace.yaml` `packages` or root `package.json` `workspaces`. Otherwise the head uses a plain install. The base always uses a plain install.
+Keep ordinary tests outside the generated eval selection. Native totals cannot identify every test, and Vitest JSON can omit an unhandled error. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines the replay checks, base-runner detection and install rules.
+
+**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
 For a real model, record the cassette first with `TRIALKIT_RECORD=1` and the provider key. This costs money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; a key alone does not enable live calls. A real model with `--no-replay` gets no workflow because pull-request jobs must not have a key.
 

@@ -71,7 +71,10 @@ declare module '*/evaluation.ts' {
 }
 
 declare module '*/judges.ts' {
-  export const summary: import('@trialkit/core').Scorer<unknown, { summary: string }>;
+  export const summary: import('@trialkit/core').Scorer<
+    { ticket: string; internalNote: string },
+    { summary: string }
+  >;
 }
 
 /** The app's OpenAI SDK client, or any client with the same `chat.completions.create`. */

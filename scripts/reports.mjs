@@ -29,6 +29,20 @@ export const REPORTS = {
   'compare-models': { history: 'examples/compare-models/history/compare-classify', by: 'model' },
   'compare-models-routing': { history: 'examples/compare-models/history/routing', by: 'model' },
   'config-from-db': { history: 'examples/config-from-db/history', by: 'config,configName' },
+  'compare-models-live': {
+    command: 'compare',
+    base: 'examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl',
+    head: 'examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl',
+    by: '',
+  },
+  'config-from-db-promotion': {
+    command: 'compare',
+    base: 'examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl',
+    head: 'examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl',
+    by: 'config',
+    baseConfig: 'sha256:e45aace9b6d9',
+    headConfig: 'sha256:3224dc6fbb33',
+  },
   'pr-regression': {
     command: 'compare',
     base: 'examples/history/outcomes/base',
@@ -59,12 +73,23 @@ const HEADING = /^(#{1,6})[ \t]/;
 
 /** The arguments of `trialkit` that make the report `name` in `format` (`html` or `markdown`). */
 export function reportArgs(name, format) {
-  const { command = 'report', history, base, head, by } = REPORTS[name];
+  const { command = 'report', history, base, head, by, baseConfig, headConfig } = REPORTS[name];
+  const byArgs = by === '' ? ['--by='] : ['--by', by];
   if (command === 'compare') {
     if (format === 'html') throw new Error(`the comparison "${name}" has no HTML format`);
-    return ['compare', base, head, '--by', by, '--format', format, '--fail-on-regression'];
+    return [
+      'compare',
+      base,
+      head,
+      ...byArgs,
+      ...(baseConfig === undefined ? [] : ['--base-config', baseConfig]),
+      ...(headConfig === undefined ? [] : ['--head-config', headConfig]),
+      '--format',
+      format,
+      '--fail-on-regression',
+    ];
   }
-  return ['report', history, '--by', by, ...(format === 'html' ? [] : ['--format', format])];
+  return ['report', history, ...byArgs, ...(format === 'html' ? [] : ['--format', format])];
 }
 
 /**

@@ -119,7 +119,7 @@ test('a block gets a box around its text and a frame after it, and nothing else 
   );
 });
 
-test('comparison comments keep their text box but get no HTML link or iframe', () => {
+test('comparisons keep their text box but get no HTML link or iframe', () => {
   assert.ok(
     pages.has('guide/what-a-reviewer-sees-on-a-pull-request.md'),
     'the reviewer outcome summary has a stable page',
@@ -127,6 +127,10 @@ test('comparison comments keep their text box but get no HTML link or iframe', (
   const page = pages.get('evidence/pr-outcomes.md');
   assert.ok(page, 'the full comments have an evidence page');
   assert.deepEqual(framedReports(page), []);
+  const destinations = new Map([
+    ['compare-models-live', 'examples/compare-models.md'],
+    ['config-from-db-promotion', 'examples/config-from-db.md'],
+  ]);
   for (const name of comparisons) {
     const source = `<!-- report:start ${name} -->\ncomment\n<!-- report:end -->\n`;
     const rendered = applyEdits(source, blockEdits(source, 'doc.md'));
@@ -134,8 +138,10 @@ test('comparison comments keep their text box but get no HTML link or iframe', (
       rendered,
       `<!-- report:start ${name} -->\n<div class="report-text">\ncomment\n</div>\n<!-- report:end -->\n`,
     );
-    assert.ok(page.includes(`report:start ${name}`), `${name} is shown on the page`);
-    assert.ok(!page.includes(reportUrl(name)), `${name} has no nonexistent HTML link`);
+    const destination = destinations.get(name) ?? 'evidence/pr-outcomes.md';
+    const actual = pages.get(destination);
+    assert.ok(actual?.includes(`<!-- report:start ${name} -->`), `${destination} shows ${name}`);
+    assert.ok(!actual.includes(reportUrl(name)), `${name} has no nonexistent HTML link`);
   }
 });
 

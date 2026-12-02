@@ -12,7 +12,7 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 | `pnpm compare --live`                                                                                                              | Live models. Prints the result and keeps no record.                                                                                          | About 1.3 cents (`routing`: 3) |
 | `OPENROUTER_API_KEY=sk-or-... pnpm record`                                                                                         | Live run. Replaces both cassettes of the set and adds one run under `history/<set>/`.                                                        | About 1.3 cents (`routing`: 3) |
 | `pnpm report`                                                                                                                      | `trialkit report history --by model` writes `trialkit-report.html`. `--format markdown` prints a table.                                      | Nothing                        |
-| `pnpm exec trialkit compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | Latest run of each model, case by case. `--by=` pairs by eval name, so each directory holds one model.                                       | Nothing                        |
+| `pnpm exec trialkit compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | Compare the latest replays, by eval name. This selects different runs from the live pair below.                                              | Nothing                        |
 
 ```text
 $ pnpm compare
@@ -23,6 +23,8 @@ compare-classify [model=replay:inclusionai/ling-3.0-flash, env=local]: 12 pass (
 The run ids change in each run. The label `replay:` keeps a replayed run apart from a real one.
 
 ## The result
+
+Run each report command shown below from the repository root with `trialkit` available.
 
 The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
 
@@ -71,9 +73,62 @@ The table and observations below describe the November 2 live runs. Costs come f
 | `inclusionai/ling-3.0-flash` | $0.0062         | $0.0014    | $0.0049     | None                         | Run 2: `sarcasm-crash` (2 of 3 trials passed) |
 
 - Both task models think before they answer, and a thinking token is billed as output: 78% (GLM) and 91% (Ling) of the task-call output tokens in the recording are thinking tokens. The 36 judge calls cost 2.5 to 3.5 times the 36 task calls.
-- Compare the November 2 second runs with `trialkit compare --by=`: GLM `22dda106` as base and Ling `228174ab` as head. Ling is +2.8 pp (approximate 95% interval −15.0 to +19.8 pp; 12 paired cases, 36 trials per model). Only `invite-greyed` changes case verdict; the prompt rule is `account`, which GLM missed in 5 of 6 trials across both runs and Ling got in all 6. `sarcasm-crash` also changes trial pass count: the judge failed one Ling summary for adding the word "recent".
+- The live comparison below uses the second November 2 run of each model. Only `invite-greyed` changes verdict. The paired interval uses cases, not independent trials, and includes zero.
 - The `provider` field of each reply names who answered: six providers for GLM (OpenInference served the three trials of `invite-greyed`), DeepInfra for Ling, and Azure for the judge. Nothing pins a provider, so the comparison measures what OpenRouter routed. Pin one with `only` and `allow_fallbacks` ([provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)).
-- A case in `error` (a stale cassette answers 404) fails `pnpm test`. A wrong recorded answer leaves the test green. The example writes no `eval-results/`, so the pull-request comparison of [check.yml](../../.github/workflows/check.yml) skips it. For the shape of a comparison script, see [History and reports](../../docs/guide.md#history-and-reports).
+- A replay miss fails `pnpm test`. A wrong recorded answer is a result, not a test failure. This example does not write `eval-results/` for the repository's PR comparison. See [History and reports](../../docs/guide.md#history-and-reports).
+
+<!-- report:start compare-models-live -->
+
+<!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl and examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl. Do not edit it: change the history. -->
+
+The output of `trialkit compare examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl --by= --format markdown --fail-on-regression`:
+
+### trialkit compare
+
+Total coverage: 12 of 12 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- compare-classify: 12 of 12 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+1 eval compared; gate passed. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+#### compare-classify
+
+Coverage: 12 of 12 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+Gate passed. The paired case interval can miss smaller regressions.
+
+- Base: run 22dda106-96fa-4aae-a9d9-7a511a9088a0, started 2026-11-02 03:29 UTC
+- Head: run 228174ab-dead-47ac-9b6a-153dab3347f0, started 2026-11-02 03:29 UTC
+- Labels that differ: model z-ai/glm-5.3-flash → inclusionai/ling-3.0-flash
+
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
+
+| Case          | Base       | Head       | Kind        |
+| :------------ | :--------- | :--------- | :---------- |
+| invite-greyed | fail (1/3) | pass (3/3) | improvement |
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+| Scope            |                        Base |                        Head |           Change (95% CI) |
+| :--------------- | --------------------------: | --------------------------: | ------------------------: |
+| All cases        | 94.4% (12 cases, 36 trials) | 97.2% (12 cases, 36 trials) |  +2.8 pp (-15.0 to +19.8) |
+| Tag ambiguous    |   77.8% (3 cases, 9 trials) |  100.0% (3 cases, 9 trials) | +22.2 pp (-32.3 to +59.0) |
+| Tag non-english  |  100.0% (2 cases, 6 trials) |  100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
+| Tag plain        |  100.0% (3 cases, 9 trials) |  100.0% (3 cases, 9 trials) |   0.0 pp (-39.2 to +39.2) |
+| Tag sarcasm      |  100.0% (2 cases, 6 trials) |   83.3% (2 cases, 6 trials) | -16.7 pp (-59.3 to +42.7) |
+| Tag two-problems |  100.0% (2 cases, 6 trials) |  100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
+
+Usage (head minus base):
+
+| Name             |    Base |    Head |  Change |
+| :--------------- | ------: | ------: | ------: |
+| cost USD         | unknown | unknown | unknown |
+| tokens cached    | unknown | unknown | unknown |
+| tokens input     |   27332 |   27274 |     -58 |
+| tokens output    |    4189 |    4254 |      65 |
+| tokens reasoning | unknown | unknown | unknown |
+
+<!-- report:end -->
 
 ## Routing
 
@@ -120,11 +175,11 @@ The table pools both November 2 runs per model: 30 trials per tag, 60 in all. Th
 
 ## Record again
 
-A changed prompt, schema, ticket, question, rubric, judge, or model gets `404 No recording matches POST …`, and `pnpm test` fails with a case in `error`.
+Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-replies). To refresh the published live sample on purpose:
 
-1. Run `pnpm record` or `pnpm record --set routing` with `OPENROUTER_API_KEY` set. That replaces both cassettes of the set and adds one run to each folder of `history/<set>/`. Record twice, as here: both runs are in `history/<set>/`, and the cassettes hold the second run. When the eval changed, delete the old runs first. `withoutStacks` in `compare-models.ts` drops error stacks, because their frames name the folders of the machine.
-2. At the repository root, run `pnpm format` (`writeCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report blocks above).
-3. Update the cost table and the numbers of the routing section by hand. Read the diff and commit it.
+1. Run `pnpm record` or `pnpm record --set routing` with `OPENROUTER_API_KEY` set. Each run replaces both cassettes of the set and adds history under `history/<set>/`. The published sample retains two live runs per model. `withoutStacks` removes local stack paths.
+2. At the repository root, run `pnpm format` and, after `pnpm build`, `pnpm docs:reports`. To change which live pair the comparison shows, select its files in `scripts/reports.mjs`.
+3. Update the cost table and routing observations only when their sources change. Review the diff before committing.
 
 A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model), and OpenRouter billed $0.013 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model): OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result: do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time, and the router can pick other models.
 

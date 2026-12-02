@@ -130,11 +130,11 @@ Labels: `model`, `prompt` (`triage@<version>+<six hex characters of the hash of 
 
 ## Record again
 
-A changed prompt, model list, judge model, rubric, or ticket is a new request: replay answers 404 and the trial ends in `error`. A change of a scorer, a set check, the trial policy, or a label needs no new recording. See [Record and replay](../../docs/guide.md#record-and-replay-model-replies).
+Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-replies). Increasing the trial count can use up replies to an unchanged request.
 
-1. Run `pnpm record` with the provider key set. `pnpm record -t glm` records one model and leaves the other cassettes. The black-box eval replays these cassettes.
+1. To make a new recording, run `pnpm record` with the provider key set. Each selected model starts with an empty cassette. Use `pnpm record -t glm` to replace one model's cassette and leave the others. The black-box eval uses the same cassettes.
 2. Run `pnpm format` at the repository root: `writeCassette` writes short arrays on many lines, and the formatter puts them on one line.
-3. Read the diff and commit it. Do not edit a cassette. A case that fails in a recording is a result: fix the prompt or the dataset, or record again.
+3. Review the diff for secrets and unintended changes. A wrong recorded answer is a result; do not edit the cassette to make the case pass.
 
 ## The evals environment
 

@@ -437,7 +437,16 @@ async def test_a_body_gives_the_trials_the_case_and_the_test_of_the_fixture(
             **({"error": f"{e['error']['name']}: {e['error']['message']}"} if "error" in e else {}),
         }
         for e in completed
-    ] == expected["trials"]
+    ] == [
+        {key: value for key, value in trial.items() if key != "errorClass"}
+        for trial in expected["trials"]
+    ]
+    for actual, trial in zip(completed, expected["trials"], strict=True):
+        if "errorClass" in trial:
+            assert actual.get("errorClass") == trial["errorClass"]
+    if "runOk" in expected:
+        (terminal,) = [e for e in reporter.events if e["type"] == "RunCompleted"]
+        assert terminal["summary"]["ok"] is expected["runOk"]
     (case,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
     assert {
         "outcome": case["outcome"],

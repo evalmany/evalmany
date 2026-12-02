@@ -54,23 +54,23 @@ Without questions (no terminal, or `--yes`), init uses the options, detection an
 
 Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.
 
-| Action      | Meaning                                                                        |
-| ----------- | ------------------------------------------------------------------------------ |
-| `create`    | The file does not exist. Init writes it                                        |
-| `unchanged` | The file holds the text that init would write                                  |
-| `update`    | The file differs. Init writes the new text                                     |
-| `conflict`  | The file differs, and init does not replace it                                 |
-| `remove`    | Init deletes a generated workflow that this run does not want to write anymore |
+| Action      | Meaning                                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `create`    | The file does not exist. Init writes it                                                                                |
+| `unchanged` | The file holds the text that init would write                                                                          |
+| `update`    | The file differs. Init writes the new text                                                                             |
+| `conflict`  | The file differs, and init does not replace it                                                                         |
+| `remove`    | With `--force`, remove an intact owned workflow that init no longer needs, or a recognized obsolete TypeScript example |
 
 There are two kinds of file:
 
 - A **generated** file is written whole: the example eval and the workflow. A text that differs is a `conflict`. With `--force` it is an `update`.
 - An **additive** file is edited: `.gitignore` and the manifest. Init adds what is missing and keeps everything else. A file that lacks an addition is an `update`, with or without `--force`. A manifest that holds a different value where init wants to put one is a `conflict`, which `--force` replaces (for example `scripts.eval` in `package.json`). [Per ecosystem](#per-ecosystem) says which manifest structures init cannot edit.
 
-A row has a path, an action and, for a conflict, a detail that says why. The rows come in this order: the eval, the workflow (or its removal), `.gitignore`, the manifest. A path is relative to the Git root (the nearest folder at or above the project folder that has `.git`; the project folder when there is none), with `/` as the separator.
+A row has a path, an action and, for a conflict, a detail that says why. The rows list the example eval, any obsolete TypeScript examples, the workflow (or its removal), `.gitignore`, then the manifest. Paths are relative to the Git root, or to the project folder if there is no Git root. The separator is `/`.
 
 One conflict stops everything: nothing is written, nothing is removed, and the exit code is 1. A second run after a successful run gives `unchanged` for every row and exit code 0. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
-When the TypeScript runner or syntax changes the example extension, the plan includes other `example.eval.test.*` variants. `--force` removes an old variant only if its bytes match a current generated template. An edited or unrecognized variant is a manual conflict and blocks all writes. The runner must discover exactly one generated example after migration.
+When the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants. A variant is recognized only if its bytes match a current generated template for its extension. An edited or unrecognized variant is a manual conflict even with `--force`. After migration, the runner must discover exactly one generated example.
 
 ## Output
 
@@ -103,6 +103,7 @@ Init changes nothing until it has the new text of every file. It writes in this 
 
 1. Init stages each new text in its target folder, creating missing folders as needed. It creates the temporary file `.<name>.<random>.tmp` exclusively, then writes and closes it.
 2. Before changing destinations, init checks that each file still has the planned UTF-8 bytes, or that its path has no entry if the file was absent. A directory or dangling link is an entry. A conflict stops all destination changes, even with `--force`.
+   Both CLIs report a changed file as `<path> changed since planning; rerun trialkit init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
 3. Init rechecks each removal and update just before unlinking or replacing it. It processes removals before writes. For a create, init hard-links the closed draft to the destination without replacing any entry that appeared. If the filesystem does not support the hard link, init fails instead of falling back to a replacing or partial write.
 
 Init cleans up only drafts it created that a rename did not consume. It reports failures, including a leftover draft, and exits 1 without installing. A file that changed since planning must be reviewed before rerunning. The error names the failed path and what was already written or removed. Init does not roll back earlier changes, and the update and removal checks are not atomic with the mutations.
@@ -148,7 +149,7 @@ When init writes no workflow and a file exists at the path of the workflow, init
 | `edited`       | `conflict` (manual) | `conflict` (manual) |
 | `unrecognized` | `conflict` (manual) | `conflict` (manual) |
 
-An intact file owned by this project is the text that init wrote, so init may delete it. Other files require a manual decision. `--force` can replace an edited workflow only when its recorded owner matches this project. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
+This table applies only to a workflow owned by this project. Missing or different ownership is a manual conflict. An edited workflow can be replaced when generating a new one, but only with `--force` and matching ownership. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
 
 ### Content
 

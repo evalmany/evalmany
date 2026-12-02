@@ -821,7 +821,7 @@
       }
     },
     {
-      "why": "errorRetries retries only an error about infrastructure: a body that throws another error is a counted fail",
+      "why": "an ordinary throw is a counted fail and does not use an error retry",
       "policy": { "trials": 1, "errorRetries": 1 },
       "trials": [[{ "throw": "no items" }], [{ "run": "x" }]],
       "expected": {
@@ -842,6 +842,57 @@
         },
         "counts": "0/1 trials passed",
         "error": { "kind": "failure", "message": "0/1 trials passed, needs 1; no items" }
+      }
+    },
+    {
+      "why": "a refused score uses one misuse retry but does not count as a verdict",
+      "policy": { "trials": 1, "errorRetries": 1 },
+      "trials": [[{ "score": { "name": "scored", "value": 2, "pass": true } }], []],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "errorClass": "misuse",
+            "scores": [],
+            "error": "TypeError: scorer \"scored\" returned value 2; it must be from 0 to 1"
+          },
+          {
+            "outcome": "pass",
+            "errorClass": null,
+            "scores": [{ "name": "assert", "version": "1", "value": 1, "pass": true }]
+          }
+        ],
+        "case": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 1 },
+        "runOk": true,
+        "counts": "1/1 trials passed, 1 error",
+        "report": { "status": "pass" }
+      }
+    },
+    {
+      "why": "without a retry the refused score leaves the case in error",
+      "trials": [[{ "score": { "name": "scored", "value": 2, "pass": true } }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "errorClass": "misuse",
+            "scores": [],
+            "error": "TypeError: scorer \"scored\" returned value 2; it must be from 0 to 1"
+          }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: scorer \"scored\" returned value 2; it must be from 0 to 1",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "runOk": false,
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: scorer \"scored\" returned value 2; it must be from 0 to 1"
+        }
       }
     },
     {

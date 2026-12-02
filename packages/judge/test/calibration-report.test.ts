@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { fromFunction, type Scorer } from '@trialkit/core';
+import { fromFunction, type ModelRequest, type Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
   type CalibrationReport,
@@ -304,16 +304,28 @@ it('executes the guide calibration example and passes its stated evidence gates'
     if (code === undefined) throw new Error('missing guide code fence');
     return stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, ''));
   });
+  const requests: ModelRequest[] = [];
   const report = (await runInNewContext(
     `(async () => { ${sources.join('\n')}\n return report; })()`,
     {
-      fromFunction,
+      fromFunction: (id: string, generate: Parameters<typeof fromFunction>[1]) =>
+        fromFunction(id, (request, signal) => {
+          requests.push(request);
+          return generate(request, signal);
+        }),
       rubricJudge,
       calibrate,
       expect,
     },
   )) as CalibrationReport;
   expect(report.n).toBe(10);
+  expect(requests).toHaveLength(10);
+  const prompts = requests.map(
+    ({ messages }) => messages.find(({ role }) => role === 'user')?.content,
+  );
+  expect(prompts[0]).toMatch(/<input>\s*I was charged twice\.\s*<\/input>/);
+  expect(prompts[0]).toMatch(/<output>\s*Charged twice\.\s*<\/output>/);
+  expect(prompts.join('\n')).not.toMatch(/private calibration (note|trace)/);
   expect(report.agreementInterval.low).toBeCloseTo(0.7224672001371107);
   expect(report.kappaInterval.low).toBeCloseTo(0.4449344002742215);
 });

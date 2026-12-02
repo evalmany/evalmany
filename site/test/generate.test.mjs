@@ -138,7 +138,7 @@ test('the comparison and the DeepEval checklist are made from docs/comparison.js
 });
 
 test('the home page has the words of the README', () => {
-  const { landing } = generateHere();
+  const { landing, pages } = generateHere();
   assert.ok(landing.tagline.length > 0);
   // Each bullet of the README's "Why trialkit" list is one point of the home page.
   const why =
@@ -148,8 +148,13 @@ test('the home page has the words of the README', () => {
   assert.ok(landing.why.length > 0);
   assert.ok(landing.install.startsWith('git clone'));
   assert.match(landing.install, /^pnpm install && pnpm build$/m);
-  assert.match(landing.install, /^pnpm test\s+# offline:/m);
+  assert.match(
+    landing.install,
+    /^node \.\.\/\.\.\/scripts\/run-offline\.mjs "pnpm test"\s+# offline:/m,
+  );
   assert.doesNotMatch(landing.install, /\bcorepack\b/);
+  assert.ok(landing.prerelease.includes(`href="${siteUrl('before-the-first-release')}"`));
+  assert.ok(pages.has('before-the-first-release.md'));
   for (const setup of [
     'Node.js 22.23.4–24',
     '<code>corepack enable pnpm</code>',
@@ -162,25 +167,6 @@ test('the home page has the words of the README', () => {
     assert.ok(landing.caption.includes(note), `the landing page retains ${note}`);
   }
   assert.ok(landing.example.code.includes('describeEval'));
-});
-
-test('install, reports and the example stay on the site', () => {
-  const { pages, landing } = generateHere();
-  assert.equal(landing.outputTitle, 'npx vitest run --reporter=verbose');
-  assert.ok(landing.prerelease.includes(siteUrl('before-the-first-release')));
-  assert.equal(landing.prerelease.includes('github.com'), false);
-  const guide = pages.get('guide/index.md');
-  assert.ok(guide.includes(`](${siteUrl('requirements-and-install')})`));
-  assert.match(
-    pages.get('requirements-and-install.md'),
-    /`npm install --save-dev @trialkit\/core @trialkit\/vitest vitest`/,
-  );
-  assert.ok(pages.has('before-the-first-release.md'));
-  assert.match(
-    pages.get('reports-and-ci.md'),
-    /^npx trialkit report eval-results --out eval-results\/report\.html$/m,
-  );
-  assert.ok(landing.start.some((item) => item.includes(siteUrl('examples/minimal'))));
 });
 
 test('navigation targets exist, quickstarts come first, and evidence is separate from procedures', () => {
@@ -263,6 +249,10 @@ function smallRepository(root, source) {
     '```ts',
     '// example.test.ts',
     'run();',
+    '```',
+    '',
+    '```sh',
+    'npx vitest run evals',
     '```',
     '',
     '```text',

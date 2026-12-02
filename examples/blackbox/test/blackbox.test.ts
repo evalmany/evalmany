@@ -1,7 +1,10 @@
 // What a trial records, and how a case ends: a wrong answer fails, a bad response is an error, and a
 // setup that fails skips every case and fails the run. The service under test is local. No key.
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { runEval } from '@trialkit/core';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { defineEval, infrastructureError, runEval, type TrialContext } from '@trialkit/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { blackboxEval, connect, notes, runOptions, SETUP_TIMEOUT_MS } from '../evals/blackbox.ts';
 import { routeNote } from '../src/route.ts';
@@ -111,6 +114,26 @@ describe('a service that answers', () => {
     expect(evalCase?.trials[0]?.error).toBeUndefined();
     expect(evalCase?.trials[0]?.scores.find((score) => score.name === 'queue')).toMatchObject({
       pass: false,
+    });
+  });
+
+  test('records infrastructure when a healthy service sends an unreadable body', async () => {
+    const url = await fakeService((req, res) => {
+      if (req.url === '/health') {
+        res.end('{"status":"ok"}');
+        return;
+      }
+      res.writeHead(200, { 'content-encoding': 'gzip' });
+      res.end('not a gzip stream');
+    });
+    const result = await run(url);
+    const testCase = result.cases.find(({ caseId }) => caseId === 'double-charge');
+    expect(testCase?.outcome).toBe('error');
+    expect(testCase?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'infrastructure',
+      scores: [],
+      error: { message: expect.stringContaining('request or body read failed') },
     });
   });
 
@@ -232,4 +255,79 @@ describe('connect', () => {
       expect(() => connect(value)).toThrow(value);
     },
   );
+});
+
+describe('the guide HTTP task', () => {
+  const guide = readFileSync(new URL('../../../docs/guide.md', import.meta.url), 'utf8');
+  const section = guide.split('## Level 3: a black-box eval')[1] ?? '';
+  const code = /```ts\n([\s\S]*?)```/.exec(section)?.[1];
+  if (code === undefined) throw new Error('missing guide black-box code fence');
+  const source = stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, ''));
+
+  test.each([
+    ['request rejection', () => Promise.reject(new Error('PRIVATE_REQUEST')), 'error'],
+    [
+      'body read rejection',
+      () => {
+        const response = new Response();
+        vi.spyOn(response, 'text').mockRejectedValue(new Error('PRIVATE_READ'));
+        return response;
+      },
+      'error',
+    ],
+    ['HTTP 502', () => new Response('PRIVATE_REPLY', { status: 502 }), 'error'],
+    ['invalid JSON', () => new Response('{"error":PRIVATE_REPLY}'), 'error'],
+    ['invalid shape', () => Response.json({ error: 'PRIVATE_REPLY' }), 'error'],
+    [
+      'wrong category',
+      () => Response.json({ category: 'wrong', priority: 2, summary: 'PRIVATE_REPLY' }),
+      'fail',
+    ],
+    [
+      'correct category',
+      () => Response.json({ category: 'billing', priority: 2, summary: 'PRIVATE_REPLY' }),
+      'pass',
+    ],
+  ] as const)('classifies %s before scoring', async (_, reply, outcome) => {
+    const url = 'https://service.test/triage?token=PRIVATE_TOKEN';
+    const ticket = 'PRIVATE_TICKET';
+    const fetch = vi.fn(async (_url: string, _options: RequestInit) => reply());
+    const callTriage = runInNewContext(`${source}\ncallTriage`, {
+      fetch,
+      infrastructureError,
+    }) as (url: string, ticket: string, ctx: TrialContext) => Promise<{ category: string }>;
+    const result = await runEval(
+      defineEval({
+        name: 'guide black-box task',
+        dataset: { cases: [{ id: 'refund', input: ticket }] },
+        task: (input, ctx) => callTriage(url, input, ctx),
+        scorers: [
+          {
+            name: 'category',
+            version: '1',
+            score: ({ output }) => {
+              const pass = output.category === 'billing';
+              return { value: Number(pass), pass };
+            },
+          },
+        ],
+      }),
+    );
+    const [recorded] = result.cases;
+    expect(recorded?.outcome).toBe(outcome);
+    const trial = recorded?.trials[0];
+    expect(trial?.errorClass).toBe(outcome === 'error' ? 'infrastructure' : undefined);
+    // Core can record task inputs and outputs itself. Check what the task adds as diagnostics.
+    const diagnostics = trial?.attachments.filter(({ name }) => name !== 'run');
+    expect(diagnostics?.[0]).toMatchObject({
+      name: 'request',
+      value: { method: 'POST', path: '/triage' },
+    });
+    expect(JSON.stringify({ diagnostics, error: trial?.error })).not.toContain('PRIVATE_');
+    expect(fetch).toHaveBeenCalledOnce();
+    const [requested, options] = fetch.mock.calls[0] ?? [];
+    expect(requested).toBe(url);
+    expect(options).toMatchObject({ method: 'POST', body: JSON.stringify({ ticket }) });
+    expect(new Headers(options?.headers).get('content-type')).toBe('application/json');
+  });
 });

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, stat, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,7 @@ interface Row {
   why: string;
   files: Record<string, string>;
   links?: Record<string, string>;
+  hardLinks?: Record<string, string>;
   paths: string[];
   expected: { file: string; runs: string[]; problems: Problem[] }[];
   windowsExpected?: Row['expected'];
@@ -33,26 +34,33 @@ const cleanRun = readFileSync(
 );
 const CLEAN_RUN_ID = '00000000-0000-4000-8000-000000000001';
 
-/** The error codes of a machine that does not let a test make a symlink. Any other error is a bug. */
-const NO_SYMLINK = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'];
+/** Capability errors on local hosts. Other errors, and all link errors in CI, fail the test. */
+const NO_LINK = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'];
 
-/** True when this machine lets a test make a symlink: Windows asks for a privilege. */
-async function symlinksWork(): Promise<boolean> {
+async function linksWork(kind: 'symbolic' | 'hard'): Promise<boolean> {
   const dir = await tempDir('trialkit-link-');
+  const target = join(dir, 'link');
   try {
-    await symlink(dir, join(dir, 'link'), 'dir');
+    if (kind === 'symbolic') {
+      await symlink(dir, target, 'dir');
+    } else {
+      const source = join(dir, 'source');
+      await writeFile(source, '');
+      await link(source, target);
+    }
     return true;
   } catch (error) {
-    if (!NO_SYMLINK.includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    if (!NO_LINK.includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    const notice = `this machine cannot make a ${kind} link`;
+    if (!['', '0', 'false'].includes((process.env['CI'] ?? '').toLowerCase()))
+      throw new Error(notice, { cause: error });
+    console.warn(notice);
     return false;
   }
 }
-const canSymlink = await symlinksWork();
-// A developer's machine may refuse symlinks, and the rules for them are skipped there. CI must test
-// them: a runner that refuses symlinks fails here, so that the rules never go untested in silence.
-if (!(canSymlink || ['', '0', 'false'].includes(process.env['CI'] ?? ''))) {
-  throw new Error('this machine cannot make a symlink, and the symlink rules would go untested');
-}
+
+const canSymlink = await linksWork('symbolic');
+const canHardLink = await linksWork('hard');
 
 /** Makes the folder of the row, reads it with its paths, and gives what the reader found. */
 async function readFolder(row: Row) {
@@ -69,6 +77,10 @@ async function readFolder(row: Row) {
       () => false,
     );
     await symlink(to, join(folder, path), isFolder ? 'dir' : 'file');
+  }
+  for (const [path, target] of Object.entries(row.hardLinks ?? {})) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await link(join(folder, target), join(folder, path));
   }
   const found: { file: string; runs: string[]; problems: Problem[] }[] = [];
   const paths = row.paths.map((path) => (path === '' ? folder : `${folder}${sep}${path}`));
@@ -113,26 +125,17 @@ async function check(row: Row): Promise<void> {
 }
 
 describe('read-folders.json', () => {
-  it('has rows, and a row for the rules about symlinks', () => {
+  it('has rows for symlinks and hard links', () => {
     expect(cases.length).toBeGreaterThanOrEqual(10);
     expect(cases.filter((row) => row.links !== undefined).length).toBeGreaterThanOrEqual(5);
+    expect(cases.some((row) => row.hardLinks !== undefined)).toBe(true);
   });
 
-  it.each(cases.filter((row) => row.links === undefined).map((row) => [row.why, row] as const))(
-    'reads a folder: %s',
-    async (_, row) => {
-      await check(row);
-    },
-  );
-
-  describe.skipIf(!canSymlink)('with symlinks', () => {
-    it.each(cases.filter((row) => row.links !== undefined).map((row) => [row.why, row] as const))(
-      'reads a folder: %s',
-      async (_, row) => {
-        await check(row);
-      },
-    );
-  });
+  for (const row of cases) {
+    const unsupported =
+      (row.links !== undefined && !canSymlink) || (row.hardLinks !== undefined && !canHardLink);
+    it.skipIf(unsupported)(`reads a folder: ${row.why}`, () => check(row));
+  }
 });
 
 it.skipIf(process.platform !== 'win32')(

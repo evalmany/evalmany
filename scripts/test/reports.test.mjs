@@ -218,6 +218,32 @@ describe('reportArgs', () => {
     ]);
     expect(() => reportArgs('pr-regression', 'html')).toThrow('has no HTML format');
   });
+
+  it('pins the named live and config histories instead of selecting a newer run', () => {
+    expect(reportArgs('compare-models-live', 'markdown')).toEqual([
+      'compare',
+      'examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl',
+      'examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl',
+      '--by=',
+      '--format',
+      'markdown',
+      '--fail-on-regression',
+    ]);
+    expect(reportArgs('config-from-db-promotion', 'markdown')).toEqual([
+      'compare',
+      'examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl',
+      'examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl',
+      '--by',
+      'config',
+      '--base-config',
+      'sha256:e45aace9b6d9',
+      '--head-config',
+      'sha256:3224dc6fbb33',
+      '--format',
+      'markdown',
+      '--fail-on-regression',
+    ]);
+  });
 });
 
 describe('runReport comparisons', () => {
@@ -259,6 +285,24 @@ describe('runReport comparisons', () => {
     expect(markdown).not.toContain('Descriptive pooled pass rates');
     expect(markdown).toContain('Paired mean case trial pass rate');
     expect(markdown).toMatch(/\(\d cases, \d trials\)/);
+  });
+
+  it('reports the paired live interval with cases and trials on each side', () => {
+    const markdown = runReport('compare-models-live');
+    expect(markdown).toContain(
+      '94.4% (12 cases, 36 trials) | 97.2% (12 cases, 36 trials) | +2.8 pp (-15.0 to +19.8)',
+    );
+  });
+
+  it('keeps the blocked promotion and explains why Fisher p-values are descriptive', () => {
+    const markdown = runReport('config-from-db-promotion');
+    expect(markdown).toContain(
+      'Gate failed: quality regression. 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login).',
+    );
+    expect(markdown).toContain(
+      'conditional on fixed counts and exchangeable trials under the null',
+    );
+    expect(markdown).toContain('Descriptive only, not a gate');
   });
 
   it('writes a completed comparison to the requested output file', () => {

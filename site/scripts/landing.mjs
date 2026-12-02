@@ -8,7 +8,7 @@
 //   > Pre-release: ...            (a block quote)
 //   ```sh                          (the install command)
 //   ```ts                          (the example; a first line `// file.ts` names the file)
-//   A caption paragraph (optional; its first code span titles the output), then ```text
+//   A caption paragraph (optional), then ```sh (the example command), then ```text (its output)
 //   ## Why trialkit                (a list of `**Title.** text`)
 //   ## Start here                  (a list)
 import { parse, toText } from './markdown.mjs';
@@ -101,14 +101,18 @@ export function readLanding(source, resolve) {
   const html = (children) => inlineHtml(children, (url) => resolve(FILE, url));
   const head = headOf(nodes);
   const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'a pre-release note');
-  const install = indexFrom(nodes, note, isCode('sh'), 'a ```sh block with the install command');
-  const example = indexFrom(nodes, install, isCode('ts'), 'a ```ts block with the example');
+  const example = indexFrom(nodes, note, isCode('ts'), 'a ```ts block with the example');
+  const install = indexFrom(
+    nodes.slice(0, example),
+    note,
+    isCode('sh'),
+    'a ```sh block with the install command',
+  );
   const output = indexFrom(nodes, example, isCode('text'), 'a ```text block with its output');
-  const [caption] = nodes.slice(example + 1, output);
-  const outputTitle =
-    caption?.type === 'paragraph'
-      ? (caption.children.find((node) => node.type === 'inlineCode')?.value ?? '')
-      : '';
+  const between = nodes.slice(example + 1, output);
+  const [caption] = between;
+  const run = between.find(isCode('sh'));
+  if (!run) throw fail('a ```sh block with the example command');
   return {
     tagline: head.tagline,
     intro: html(head.intro.children),
@@ -117,7 +121,7 @@ export function readLanding(source, resolve) {
     example: exampleOf(nodes[example].value),
     caption: caption?.type === 'paragraph' ? html(caption.children) : '',
     output: nodes[output].value,
-    outputTitle,
+    outputTitle: run.value,
     why: itemsOf(nodes, 'Why trialkit').map((item) => {
       const [lead, ...rest] = item.children[0]?.children ?? [];
       if (lead?.type !== 'strong') throw fail('a bold lead-in in each "Why trialkit" item');

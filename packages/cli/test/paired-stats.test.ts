@@ -147,9 +147,10 @@ function hardCases(runs: readonly HistoryRun[], model: string): Map<string, Coun
   return byId;
 }
 
+const points = (value: number) => `${value < 0 ? '−' : '+'}${(Math.abs(value) * 100).toFixed(1)}`;
+
 function expectPairedProse(prose: string, paired: PairedRateChange | undefined): void {
   if (!paired?.change) throw new Error('the named histories must have a paired interval');
-  const points = (value: number) => `${value < 0 ? '−' : '+'}${(Math.abs(value) * 100).toFixed(1)}`;
   expect(paired.headTrials).toBe(paired.baseTrials);
   expect(prose).toContain(`${paired.cases} paired cases`);
   expect(prose).toContain(`${paired.baseTrials} trials per model`);
@@ -161,15 +162,29 @@ it('describes paired intervals from the named compare-models histories', async (
   const example = new URL('../../../examples/compare-models/', import.meta.url);
   const readme = readFileSync(new URL('README.md', example), 'utf8');
   const [classification = '', routing = ''] = readme.split('\n## Routing\n', 2);
-  const afterReport = (section: string) => section.split('<!-- report:end -->')[1] ?? '';
+  const live =
+    classification
+      .split('<!-- report:start compare-models-live -->')[1]
+      ?.split('<!-- report:end -->')[0] ?? '';
   const history = await readHistory([fileURLToPath(new URL('history/compare-classify/', example))]);
   const base = history.runs.find(({ runId }) => runId.startsWith('22dda106'));
   const head = history.runs.find(({ runId }) => runId.startsWith('228174ab'));
   if (!(base && head)) throw new Error('missing the named November 2 classification runs');
-  const prose = afterReport(classification);
-  for (const run of [base, head]) expect(prose).toContain(run.runId.slice(0, 8));
+  for (const run of [base, head]) expect(live).toContain(run.runId.slice(0, 8));
   const compared = compareRuns([base], [head], { by: [] }).evals[0];
-  expectPairedProse(prose, compared?.rates.paired);
+  const paired = compared?.rates.paired;
+  if (!paired?.change) throw new Error('the named histories must have a paired interval');
+  expect(paired.headTrials).toBe(paired.baseTrials);
+  const allCases = live
+    .split('\n')
+    .find((line) => /^\|\s*All cases\s*\|/.test(line))
+    ?.split('|');
+  expect(allCases?.[2]).toContain(`(${paired.cases} cases, ${paired.baseTrials} trials)`);
+  expect(allCases?.[3]).toContain(`(${paired.cases} cases, ${paired.headTrials} trials)`);
+  const { difference, low, high } = paired.change;
+  expect(allCases?.[4]?.trim().replaceAll('-', '−')).toBe(
+    `${points(difference)} pp (${points(low)} to ${points(high)})`,
+  );
   expect(compared?.flips.map(({ caseId }) => caseId)).toEqual(['invite-greyed']);
 
   const recorded = await readHistory([fileURLToPath(new URL('history/routing/', example))]);
@@ -177,7 +192,7 @@ it('describes paired intervals from the named compare-models histories', async (
   const router = hardCases(recorded.runs, 'typesafe/jev-router');
   expect([...router.keys()].sort()).toEqual([...glm.keys()].sort());
   expectPairedProse(
-    afterReport(routing),
+    routing.split('<!-- report:end -->')[1] ?? '',
     pairedChange(
       [...glm].map(([id, baseCounts]) => {
         const headCounts = router.get(id);

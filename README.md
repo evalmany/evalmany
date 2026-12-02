@@ -2,21 +2,25 @@
 
 **Run LLM evals as regression tests in the Vitest or pytest suite you already run. Gate pull requests.**
 
-trialkit runs each eval case as repeated trials with a pass rule in your existing test suite. Use scorers, LLM judges and decision-model judges to check answers, then gate pull requests on regressions. Vitest and pytest are the first-release paths; Jest and `node:test` adapters are also available.
+trialkit runs repeated trials and records the results in the test runner you already use. Score each answer, then compare runs before you merge a change.
 
 > Pre-release: not published to npm or PyPI yet. Run the recorded example from a clone below, or [install built packages in your app](#before-the-first-release).
 > Node.js 22.23.4–24: run `corepack enable pnpm`.
 > Node.js 25 or later: run `npm install --global pnpm@12.16.1`.
 
+Try the recorded SDK example from a clone:
+
 ```sh
 git clone https://github.com/lzehrung/trialkit && cd trialkit
 pnpm install && pnpm build
 cd examples/minimal
-pnpm test  # offline: replays recorded replies; no API key
+node ../../scripts/run-offline.mjs "pnpm test"  # offline: replays recorded replies; no API key
 ```
 
+In your own app, [install the packages](#requirements-and-install) and add this standalone eval:
+
 ```ts
-// classify.eval.test.ts
+// evals/classify.eval.test.ts
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 
@@ -40,10 +44,14 @@ describeEval(
 );
 ```
 
-Run with `npx vitest run --reporter=verbose`: the default reporter shows trial counts for failing cases only. A majority decides the case; `earlyStop: false` runs all three trials. `labels` identify comparison series, and the `regression` tag marks a case that must keep passing. Use run mode, not watch mode, to avoid repeating evals on each save. Add the results folder, `eval-results/`, to `.gitignore`.
+Run this from your app, not the clone example. Use run mode, not watch mode. `earlyStop: false` runs all three trials. `labels` name the series, and `regression` marks a case that must keep passing. Add `eval-results/` to `.gitignore`.
+
+```sh
+npx vitest run evals --reporter=verbose
+```
 
 ```text
- ✓ classify.eval.test.ts > classify > double-charge 9ms
+ ✓ evals/classify.eval.test.ts > classify > double-charge
 
    ❯ trials
      ↳ 3/3 trials passed
@@ -67,13 +75,13 @@ The first-release paths are Vitest and pytest. `pnpm check` installs a packed Vi
 
 Jest, `node:test` and reporters are also available; `pnpm check` also installs packed Jest and `node:test` apps. Install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md) for those runners. For reports and the pull-request gate, install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4 or later), or `trialkit` with pip (Python 3.11 or later). [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example. Python scorers and judges are separate installs: `trialkit-scorers` and `trialkit-judge`. [Packages](#packages) lists the peers.
 
-Custom JavaScript adapters use [`Suite.testsFor(scope)`](packages/core/README.md#runner-adapters) with a required scope from `createSuiteScopes()`. Duplicate checks apply both within a collecting file and when a runner has no file.
+Writing your own adapter? See [Runner adapters](packages/core/README.md#runner-adapters).
 
 npm installs into the nearest folder that already has a `package.json`. [Check that folder](packages/cli/README.md#install) before you install. Building from a clone needs pnpm: [Before the first release](#before-the-first-release).
 
 ## Before the first release
 
-The registries do not have the packages yet. Build them from a clone and install the files (POSIX shell). Node.js 22.23.4 to 24 includes Corepack (`corepack enable pnpm`). On Node.js 25 or later, install pnpm 12.16.1 (`npm install --global pnpm@12.16.1`). The build also needs [uv](https://docs.astral.sh/uv/).
+[Set up Node.js and pnpm](CONTRIBUTING.md#development) before you build the packages from a clone. The build also needs [uv](https://docs.astral.sh/uv/). Run these commands in a POSIX shell:
 
 ```sh
 git clone https://github.com/lzehrung/trialkit && cd trialkit
@@ -83,42 +91,39 @@ pnpm --filter "./packages/*" pack --pack-destination "$TRIALKIT_DIST"
 uv build --all-packages --out-dir "$TRIALKIT_DIST"
 ```
 
-In your project, install the tarballs you use (add `trialkit-0.1.0.tgz` for reports) and the wheels. A folder with no `package.json` needs one first: [Install](packages/cli/README.md#install).
+Switch to your app. Use the tarballs for Vitest or the wheels in your active Python environment. A Node.js project with no `package.json` needs one first: [Install](packages/cli/README.md#install).
 
 ```sh
-npm install --save-dev "$TRIALKIT_DIST"/trialkit-core-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-vitest-0.1.0.tgz vitest
-pip install --find-links "$TRIALKIT_DIST" pytest-trialkit
+# Vitest and the npm CLI
+npm install --save-dev "$TRIALKIT_DIST"/trialkit-core-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-vitest-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-0.1.0.tgz vitest
+
+# pytest and the Python CLI
+python -m pip install "$TRIALKIT_DIST"/trialkit_core-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/pytest_trialkit-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/trialkit-0.1.0-py3-none-any.whl
 ```
 
 The [examples](examples) run in the clone, after `pnpm install && pnpm build` for TypeScript or `uv sync` for Python. Each README names its first commands.
 
 ## Start here
 
-- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The [guide](docs/guide.md) explains scoring and trial policies.
-- Required CI: [replay model replies](docs/guide.md#record-and-replay-model-replies), then [gate a pull request](docs/guide.md#gate-a-pull-request).
-- [Read the first report](#reports-and-ci), then explore [examples](examples) or the [migration notes](docs/migrating.md).
+- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). Write one in your app with the [guide](docs/guide.md).
+- [Read the first report](#reports-and-ci), then [compare runs](docs/guide.md#history-and-reports).
+- [Gate a pull request](docs/guide.md#gate-a-pull-request) with recorded replies. See the [examples](examples) or [migration notes](docs/migrating.md) for more.
 
 ## Reports and CI
 
-`npx trialkit init` writes a GitHub workflow that replays the evals on a pull request and on its base, runs `compare`, and posts the result as a comment ([what it writes](packages/cli/README.md#init)).
-
-A run writes `eval-results/`. Add that folder to `.gitignore`. The first report reads that folder:
+After your first eval, read `eval-results/` with the CLI installed in your app:
 
 ```sh
 npx trialkit report eval-results --out eval-results/report.html
+# Or, in the Python environment where you installed the wheels:
+trialkit report eval-results --format markdown
 ```
 
-Keep the HTML private: it contains case inputs and outputs. To compare runs, first save the baseline JSONL files from `eval-results/` in `eval-history/`. Run the eval again, then compare:
+In a synced Python clone, use `uv run --no-sync trialkit report eval-results --format markdown`. Keep HTML reports private: they include case inputs and outputs.
 
-```sh
-npx trialkit compare eval-history eval-results --fail-on-regression
-```
-
-`compare` pairs runs by the `model` label. See [the regression rule](packages/cli/README.md#the-regression-rule) and [how to gate a pull request](docs/guide.md#gate-a-pull-request).
-
-See [what a reviewer sees on a pull request](docs/guide.md#what-a-reviewer-sees-on-a-pull-request): a quality regression, a provider outage and a replay miss, with the next step for each.
-
-Without Node.js, use `uvx trialkit report eval-results --format markdown` and `uvx trialkit compare eval-history eval-results --fail-on-regression`. The Python CLI writes Markdown and JSON; HTML needs the npm CLI.
+- Save a baseline and [compare runs](docs/guide.md#history-and-reports) when you need trends or a gate.
+- `npx trialkit init` (TypeScript) or `trialkit init` (Python) writes a GitHub workflow. Use a published release before you run it unchanged. See [Gate a pull request](docs/guide.md#gate-a-pull-request).
+- See [what a reviewer sees](docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a quality regression, a provider outage and a replay miss.
 
 ## Packages
 

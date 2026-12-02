@@ -31,7 +31,7 @@ BLACKBOX_URL=http://127.0.0.1:8787 pnpm blackbox
 ```
 
 - Setup calls `GET /health` once, with a limit of 10 seconds. When that fails, every case skips and `partialChecks: 'fail'` fails the run. The test `setup: <target> is ready` throws the same reason, because Vitest does not print a skip reason.
-- A status other than 2xx, a body that is not JSON, or a body that is not a route ends the trial in `error`: `fetch` does not throw for an HTTP status, so the task throws `infrastructureError`. A wrong queue, urgency, or title fails a scorer (`queue`, `urgency`, `title`). The trial limit is 20 seconds, so a service that does not answer skips instead of timing the trial out.
+- A non-2xx status, unreadable body or invalid response shape is infrastructure. A valid response with the wrong queue, urgency or title fails a scorer. If the health check passes but the POST hangs, the 20-second trial deadline applies; this is not a setup skip.
 - Each trial stores the request and the response, and `traceId` is the `x-request-id` header. The set check `regressions` requires every case tagged `regression` to pass. The service is deterministic (`trials: 1`). The suite writes `eval-results/note-router.<run id>.jsonl` (Git ignores the folder), and `pnpm report` reads it after a build of the repository.
 
 ## Files

@@ -98,6 +98,26 @@ describe('blackboxEval', () => {
     expect(evalCase?.trials[0]?.traceId).toBeTruthy();
   });
 
+  it('records infrastructure when a healthy service sends an unreadable body', async () => {
+    const url = await fakeService((req, res) => {
+      if (req.url === '/health') {
+        res.end('{"status":"ok"}');
+        return;
+      }
+      res.writeHead(200, { 'content-encoding': 'gzip' });
+      res.end('not a gzip stream');
+    });
+    const result = await runEval(blackboxEval(connect(url)), DOUBLE_CHARGE);
+    const testCase = result.cases.find(({ caseId }) => caseId === 'double-charge');
+    expect(testCase?.outcome).toBe('error');
+    expect(testCase?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'infrastructure',
+      scores: [],
+      error: { message: expect.stringContaining('request or body read failed') },
+    });
+  });
+
   it('ends the case in `error` when a service that answers 200 sends no triage', async () => {
     const url = await fakeService((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
