@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": { "method": "POST", "url": "https://model.test/", "text": "a=�" },
+      "responses": [{ "status": 200, "body": "not JSON" }]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://model.test/",
+        "text": "{\"a\":\"�\",\"b\":\"\\ud800\"}"
+      },
+      "responses": [{ "status": 200, "body": "not canonical JSON" }]
+    }
+  ]
+}

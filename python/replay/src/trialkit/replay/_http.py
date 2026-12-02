@@ -27,7 +27,7 @@ def _request(state: State, request: HttpRequest) -> tuple[CassetteRequest, str]:
                 f"{state.who}: repeated header {describe_value(lower)}; "
                 "precombine its values into one mapping entry"
             )
-        values[lower] = request.headers[name]
+        values[lower] = str.__str__(request.headers[name])
     selected = {name: values[name] for name in state.header_names if name in values}
     return state.request(
         request.method, request.url, selected, request.body, content_type=values.get("content-type")
@@ -92,20 +92,21 @@ class HttpRecorder:
         if eligible is None:
             return response
         kind, content_type = eligible
-        recorded: CassetteResponse | None = None
-        if kind == "json":
-            try:
-                recorded = json_response(response.status, response.body.decode("utf-8"))
-            except ValueError:
-                return response
-        elif kind == "stream":
+        if kind == "stream":
             check_stream_bytes(len(response.body))
+        recorded: CassetteResponse | None
+        try:
             text = response.body.decode("utf-8")
-            recorded = {
-                "status": response.status,
-                "headers": {"content-type": content_type},
-                "chunks": [text],
-            }
+            if kind == "json":
+                recorded = json_response(response.status, text)
+            else:
+                recorded = {
+                    "status": int.__int__(response.status),
+                    "headers": {"content-type": content_type},
+                    "chunks": [text] if text else [],
+                }
+        except ValueError:
+            return response
         if recorded is not None:
             self.state.add(value, key, recorded)
             if self.save is not None:

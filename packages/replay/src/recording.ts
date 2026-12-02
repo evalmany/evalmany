@@ -370,7 +370,7 @@ async function captureText(
       }
       const text = decodeChunk(decoder, next.value, !complete, state);
       if (text === undefined) return undefined;
-      if (!complete || text !== '') chunks.push(text);
+      if (text !== '') chunks.push(text);
     } while (!complete);
     return chunks;
   } finally {
@@ -387,8 +387,11 @@ function decodeChunk(
   stream: boolean,
   state: RecordingCassette,
 ): string | undefined {
+  // A default-stream tee can share a chunk with the caller. Copy it now; a buffer
+  // that the live branch already transferred must fail capture, not decode as empty.
+  const owned = bytes === undefined ? undefined : new Uint8Array(bytes);
   try {
-    return decoder.decode(bytes, { stream });
+    return decoder.decode(owned, { stream });
   } catch (cause) {
     keepFailure(state, 'response is not UTF-8', cause);
     return undefined;

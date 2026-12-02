@@ -13,6 +13,7 @@ from trialkit.core.internal import utf16_order
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._errors import misuse_error
+from ._json import loads
 from ._types import CassetteEntry, CassetteRequest
 
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
@@ -56,6 +57,16 @@ def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]:
     return tuple(result)
 
 
+def _authority_host(authority: str) -> str:
+    host_port = authority.rpartition("@")[2]
+    if not host_port.startswith("["):
+        return host_port.partition(":")[0]
+    host, bracket, suffix = host_port[1:].partition("]")
+    if not bracket or (suffix and not suffix.startswith(":")):
+        raise ValueError("invalid bracketed host")
+    return host
+
+
 def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
     try:
         if text.partition(":")[0].lower() in _DEFAULT_PORTS:
@@ -64,9 +75,7 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         # Inspect the original host before urlsplit rejects or lowercases Unicode.
         target = text.partition(":")[2].replace("\t", "").replace("\r", "").replace("\n", "")
         authority = re.split(r"[/#?]", target[2:], maxsplit=1)[0] if target.startswith("//") else ""
-        host = authority.rpartition("@")[2]
-        host = host[1:].partition("]")[0] if host.startswith("[") else host.partition(":")[0]
-        host = unquote(host, errors="replace")
+        host = unquote(_authority_host(authority), errors="replace")
         if not host.isascii():
             raise misuse(
                 TypeError(
@@ -98,7 +107,7 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         path = parts.path
         if scheme in _DEFAULT_PORTS:
             path = _path(path or "/")
-        path = quote(path, safe="/%:@!$&'()*+,;=-._~[]|")
+        path = quote(path, safe="/%:@!$&'()*+,;=-._~[]^|")
         params = [
             (name, "REDACTED" if query_key(name) in redacted else value)
             for name, value in parse_qsl(parts.query, keep_blank_values=True)
@@ -235,11 +244,28 @@ def _request(value: object, path: str) -> str:
         raise misuse_error(f"{path}.url {url_problem(url)}")
     if "body" in value and "text" in value:
         raise misuse_error(f"{path} has a body and a text: it can have only one of them")
-    if "text" in value and not isinstance(value["text"], str):
-        raise misuse_error(f"{path}.text must be a string, got {describe_value(value['text'])}")
+    if "text" in value:
+        text = value["text"]
+        if not isinstance(text, str):
+            raise misuse_error(f"{path}.text must be a string, got {describe_value(text)}")
+        if _legacy_fetch_text(text):
+            raise misuse_error(
+                f"{path}.text may be an old Fetch key; "
+                "set this cassette aside and re-record from an empty cassette"
+            )
     if "headers" in value:
         _headers(value["headers"], f"{path}.headers")
     return canonical
+
+
+def _legacy_fetch_text(text: str) -> bool:
+    if "\ufffd" not in text:
+        return False
+    try:
+        canonical_json(loads(text))
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _response(value: object, path: str) -> None:

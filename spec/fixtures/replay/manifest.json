@@ -4,7 +4,8 @@
     "typescript.json",
     "python.json",
     "extra-fields.json",
-    "stream-identity.json"
+    "stream-identity.json",
+    "replacement-text-key.json"
   ],
   "invalid": [
     {
@@ -110,6 +111,11 @@
         "python": "TypeError"
       },
       "problem": "body and a text"
+    },
+    {
+      "file": "legacy-fetch-text-key.json",
+      "error": { "typescript": "TypeError", "python": "TypeError" },
+      "problem": "set this cassette aside and re-record from an empty cassette"
     },
     {
       "file": "request-overflow.json",

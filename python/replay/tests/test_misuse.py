@@ -12,12 +12,47 @@ from python.core.tests.support import equals
 from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
 from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import (
+    Cassette,
     cassette_saver,
     read_cassette,
     recording_http,
     replay_http,
     write_cassette,
 )
+
+
+@pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
+def test_stdlib_invalid_utf8_does_not_change_the_trial(media: str) -> None:
+    calls: list[HttpRequest] = []
+    cassette: Cassette = []
+    live = HttpResponse(200, {"content-type": media}, b"\xff")
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        calls.append(request)
+        return live
+
+    record = recording_http(upstream, cassette, save=lambda _: pytest.fail("unexpected save"))
+
+    def task(_: str) -> str:
+        response = record(HttpRequest("GET", "https://model.test/", {}, b""))
+        assert response is live
+        return response.body.hex()
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid response capture",
+                dataset=Dataset(cases=[EvalCase("one", "", expected="ff")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    case = result.cases[0]
+    assert case.trials[0].outcome == "pass"
+    assert case.failures == case.errors == 0
+    assert len(calls) == 1
+    assert cassette == []
 
 
 @pytest.mark.parametrize("kind", ["credential", "body", "cassette"])

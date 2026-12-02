@@ -124,7 +124,7 @@ it('releases completed replay timeout signals and contexts before their deadline
   expect(child.status, `${child.error ?? ''}${child.stderr}`).toBe(0);
 });
 
-it('rejects a cancelled queued slot before its predecessor finishes without consuming a reply', async () => {
+it.each([false, true])('cancels queued abort promptly (sealed=%s)', async (sealed) => {
   const start = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const body = new ReadableStream<Uint8Array>({
@@ -140,6 +140,13 @@ it('rejects a cancelled queued slot before its predecessor finishes without cons
   const first = replay(request);
   await start.promise;
   const controller = new AbortController();
+  controller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+  if (sealed) {
+    // Node can compose a sealed signal if its native dependent set already exists.
+    AbortSignal.any([controller.signal]);
+    Object.seal(controller.signal);
+    expect(() => AbortSignal.any([controller.signal])).not.toThrow();
+  }
   const reason = new Error('cancelled queue');
   const cancelled = replay(url, { method: 'POST', body: 'one', signal: controller.signal });
   controller.abort(reason);

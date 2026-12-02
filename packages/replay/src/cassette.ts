@@ -272,8 +272,24 @@ function checkRequest(value: unknown, path: string, who: string, jsonChecked: bo
   if (text !== undefined && typeof text !== 'string') {
     throw problem(who, `${path}.text must be a string, got ${describeValue(text)}`);
   }
+  if (typeof text === 'string' && isLegacyFetchText(text)) {
+    throw problem(
+      who,
+      `${path}.text may be an old Fetch key; set this cassette aside and re-record from an empty cassette`,
+    );
+  }
   if (headers !== undefined) checkHeaders(headers, `${path}.headers`, who);
   return canonical;
+}
+
+function isLegacyFetchText(text: string): boolean {
+  if (!text.includes('\ufffd')) return false;
+  try {
+    canonicalJson(JSON.parse(text));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function requireEnumerable(value: object, key: string, path: string, who: string, required = true) {

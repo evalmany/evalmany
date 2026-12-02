@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from io import BytesIO
 from itertools import chain
-from types import ModuleType
+from types import ModuleType, TracebackType
 from typing import Any, cast
 
 from trialkit.core import InfrastructureError
@@ -31,6 +31,7 @@ from ._state import (
 from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
 
 Save = Callable[[Cassette], Awaitable[None] | None]
+_Exit = tuple[type[BaseException] | None, BaseException | None, TracebackType | None]
 _DIAGNOSTIC_CHARS = 256
 
 
@@ -157,7 +158,7 @@ class _Body:
     def _text(self, content: bytes) -> None:
         try:
             text = self.decoder.decode(content, final=False)
-            if self.kind == "stream":
+            if text and self.kind == "stream":
                 self.chunks.append(text)
         except UnicodeError as error:
             self._discard("response is not UTF-8", error)
@@ -178,7 +179,7 @@ class _Body:
             self._discard("invalid JSON response", error)
             return None
         return {
-            "status": response.status_code,
+            "status": int.__int__(response.status_code),
             "headers": {"content-type": content_type},
             "chunks": self.chunks,
         }
@@ -537,6 +538,14 @@ class Transport:
             await self._save_async()
         return response
 
+    def enter(self) -> None:
+        if isinstance(self.inner, self.client.BaseTransport):
+            self.inner.__enter__()
+
+    async def aenter(self) -> None:
+        if isinstance(self.inner, self.client.AsyncBaseTransport):
+            await self.inner.__aenter__()
+
     def _finish_close(self, active: BaseException | None, cleanup: BaseException | None) -> None:
         failure = self.failure
         if active is not None and not isinstance(active, Exception):
@@ -556,20 +565,26 @@ class Transport:
             self._keep_failure("upstream transport close failed", cleanup, shutdown=True)
         self._check_failure()
 
-    def close(self, active: BaseException | None = None) -> None:
+    def close(self, context: _Exit | None = None) -> None:
         cleanup = None
         if isinstance(self.inner, self.client.BaseTransport):
             try:
-                self.inner.close()
+                if context is None:
+                    self.inner.close()
+                else:
+                    self.inner.__exit__(*context)
             except BaseException as error:
                 cleanup = error
-        self._finish_close(active, cleanup)
+        self._finish_close(context[1] if context else None, cleanup)
 
-    async def aclose(self, active: BaseException | None = None) -> None:
+    async def aclose(self, context: _Exit | None = None) -> None:
         cleanup = None
         if isinstance(self.inner, self.client.AsyncBaseTransport):
             try:
-                await self.inner.aclose()
+                if context is None:
+                    await self.inner.aclose()
+                else:
+                    await self.inner.__aexit__(*context)
             except BaseException as error:
                 cleanup = error
-        self._finish_close(active, cleanup)
+        self._finish_close(context[1] if context else None, cleanup)

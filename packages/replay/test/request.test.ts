@@ -72,6 +72,26 @@ describe('the body of a request', () => {
     expect(await isSameRequest(post('a=\ud800'), post('a=b'))).toBe(false);
   });
 
+  it('uses one answer queue for wire-identical JSON from direct and native Request bodies', async () => {
+    const init = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"a":"\ud800"}',
+    };
+    const upstream = numberedFetch();
+    const rows: Cassette = [];
+    const record = recordingFetch(upstream, rows);
+    expect(await (await record(CHAT, init)).json()).toEqual({ reply: 1 });
+    expect(await (await record(new Request(CHAT, init))).json()).toEqual({ reply: 2 });
+    await record.close();
+    expect(upstream.calls.map((call) => call.body)).toEqual(['{"a":"�"}', '{"a":"�"}']);
+    expect(rows.map((entry) => entry.request.body)).toEqual([{ a: '�' }]);
+    const replay = replayFetch(rows);
+    expect(await (await replay(new Request(CHAT, init))).json()).toEqual({ reply: 1 });
+    expect(await (await replay(CHAT, init)).json()).toEqual({ reply: 2 });
+    expect(await isSameRequest(post(init.body), post('{"a":"\\ud800"}'))).toBe(false);
+  });
+
   it('is a text when the JSON has a lone surrogate or is nested deeper than 500 levels', async () => {
     const deep = `${'['.repeat(600)}${']'.repeat(600)}`;
 

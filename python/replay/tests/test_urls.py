@@ -11,7 +11,7 @@ import pytest
 
 from trialkit.core.util import describe_value
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http
+from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
 URLS = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/urls.json").read_text("utf-8")
@@ -82,6 +82,55 @@ def test_invalid_normalized_urls_fail_before_upstream(url: str) -> None:
         record(HttpRequest("GET", url, {}, b""))
     with pytest.raises(TypeError):
         replay_http([])(HttpRequest("GET", url, {}, b""))
+
+
+@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+def test_literal_and_escaped_native_paths_replay_in_reverse_order(
+    backend: str, tmp_path: Path
+) -> None:
+    http = importlib.import_module(backend)
+    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    row = next(row for row in CASES if row["url"].endswith("/a^b"))
+    urls = [row["url"], *row["different"]]
+    paths = ["/a^b", "/a%5Eb"]
+    rows: Cassette = []
+    path = tmp_path / "paths.json"
+
+    def upstream(request: Any) -> Any:
+        return http.Response(200, json=request.url.raw_path.decode("ascii"))
+
+    with http.Client(
+        transport=adapter.recording_transport(http.MockTransport(upstream), rows),
+        trust_env=False,
+    ) as client:
+        assert [client.get(url).json() for url in urls] == paths
+    write_cassette(path, rows)
+    with http.Client(
+        transport=adapter.replay_transport(read_cassette(path)), trust_env=False
+    ) as client:
+        assert [client.get(url).json() for url in reversed(urls)] == paths[::-1]
+
+
+def test_malformed_bracket_authority_does_not_consume_a_valid_seed() -> None:
+    row = next(row for row in CASES if row["url"].endswith("]:8000/v1"))
+    malformed = next(url for url in URLS["invalid"] if url.endswith("]8000/v1"))
+    for mode in ("auto", "replay"):
+        rows: Cassette = [
+            {
+                "request": {"method": "GET", "url": url},
+                "responses": [{"status": 200, "body": index}],
+            }
+            for index, url in enumerate([row["url"], *row["different"]])
+        ]
+        transport = (
+            replay_http(rows)
+            if mode == "replay"
+            else recording_http(lambda _: pytest.fail("unexpected upstream"), rows, mode="auto")
+        )
+        with pytest.raises(TypeError, match="invalid host"):
+            transport(HttpRequest("GET", malformed, {}, b""))
+        for index, url in enumerate([row["url"], *row["different"]]):
+            assert json.loads(transport(HttpRequest("GET", url, {}, b"")).body) == index
 
 
 # Native clients encode raw Unicode to punycode before the transport receives it.

@@ -8,13 +8,14 @@
     {
       "name": "split",
       "hexChunks": ["646174613a20", "c3", "a90a0a", "646174613a205b444f4e455d0a0a"],
-      "textChunks": ["data: ", "", "é\n\n", "data: [DONE]\n\n"]
+      "textChunks": ["data: ", "é\n\n", "data: [DONE]\n\n"]
     },
     {
       "name": "split-with-bom",
       "hexChunks": ["efbbbf646174613a20", "c3", "a90a0a", "646174613a205b444f4e455d0a0a"],
-      "textChunks": ["\ufeffdata: ", "", "é\n\n", "data: [DONE]\n\n"]
+      "textChunks": ["\ufeffdata: ", "é\n\n", "data: [DONE]\n\n"]
     },
+    { "name": "empty", "hexChunks": [], "emptyChunkCount": 256, "textChunks": [] },
     { "name": "truncated", "hexChunks": ["646174613a206f6b0a0a", "c3"], "textChunks": null }
   ]
 }

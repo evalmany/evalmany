@@ -83,6 +83,18 @@
       "canonical": "https://xn--ab-y8l.test/v1",
       "equivalent": ["https://XN--AB-Y8L.TEST/v1"],
       "different": ["https://ab.test/v1"]
+    },
+    {
+      "url": "https://model.test/a^b",
+      "canonical": "https://model.test/a^b",
+      "equivalent": [],
+      "different": ["https://model.test/a%5Eb"]
+    },
+    {
+      "url": "http://[2001:db8::1]:8000/v1",
+      "canonical": "http://[2001:db8::1]:8000/v1",
+      "equivalent": [],
+      "different": ["http://[2001:db8::1]/v1"]
     }
   ],
   "nonAsciiHosts": [
@@ -214,6 +226,7 @@
     "https://model.123/v1",
     "https://%2Fmodel.test/v1",
     "https://%GGmodel.test/v1",
-    "https://%CD%B8.test/v1"
+    "https://%CD%B8.test/v1",
+    "http://[2001:db8::1]8000/v1"
   ]
 }

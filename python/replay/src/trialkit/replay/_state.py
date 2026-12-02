@@ -92,7 +92,7 @@ def json_response(status: int, text: str) -> CassetteResponse | None:
     body = loads(text.removeprefix("\ufeff"))
     if isinstance(body, dict) and body.get("error") is not None:
         return None
-    return {"status": status, "body": normalize_numbers(body)}
+    return {"status": int.__int__(status), "body": normalize_numbers(body)}
 
 
 @dataclass(slots=True)

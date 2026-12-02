@@ -9,7 +9,12 @@ const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/utf8.json', import.meta.url), 'utf8'),
 ) as {
   cases: { name: string; hex: string; record: boolean }[];
-  streams: { name: string; hexChunks: string[]; textChunks: string[] | null }[];
+  streams: {
+    name: string;
+    hexChunks: string[];
+    emptyChunkCount?: number;
+    textChunks: string[] | null;
+  }[];
 };
 for (const row of fixture.cases) {
   it(`strictly decodes recorded JSON: ${row.name}`, async () => {
@@ -66,6 +71,7 @@ it.each(fixture.streams)('strictly decodes a stream with $name UTF-8', async (ro
   const wire = Buffer.concat(chunks);
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      for (let i = 0; i < (row.emptyChunkCount ?? 0); i++) controller.enqueue(new Uint8Array());
       for (const chunk of chunks) controller.enqueue(chunk);
       controller.close();
     },

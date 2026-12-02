@@ -81,7 +81,11 @@ describe('the shared cassette format', () => {
     expect((caught as Error).message).toContain(row.problem);
   });
 
-  it.each(manifest.invalid.filter(({ file }) => file.startsWith('stream-header-')))(
+  it.each(
+    manifest.invalid.filter(
+      ({ file }) => file.startsWith('stream-header-') || file === 'legacy-fetch-text-key.json',
+    ),
+  )(
     'refuses $file before upstream, saving, or replacing the previous file',
     ({ file, problem }) => {
       const { entries } = JSON.parse(readFileSync(join(directory, file), 'utf8')) as {

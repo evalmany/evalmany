@@ -480,7 +480,9 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 
 Use `trialkit.replay.httpx2` for current OpenAI and Anthropic SDKs, `trialkit.replay.httpx` for older SDKs, or `recording_http` / `replay_http` for a `trialkit.judge` byte transport. For file saves, share one Python `cassette_saver(path)` per path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
 
-Use ASCII or WHATWG punycode hostnames in Python. Re-record old Python cassettes made from literal HTTP(S) path backslashes: the old `%5C` key does not match the slash key. If an old HTTPX cassette used non-ASCII values in selected headers, [replace it with a fresh recording](../spec/replay.md#matching-options-and-credentials). The [cassette contract](../spec/replay.md) owns the byte, stream and shutdown rules.
+Use ASCII or WHATWG punycode hostnames in Python. Re-record older Python cassettes made from literal HTTP(S) path backslashes or containing either form of a caret (`^` or `%5E`) in a request path. The older keys may miss or select the wrong reply. If an old HTTPX cassette used non-ASCII values in selected headers, [replace it with a fresh recording](../spec/replay.md#matching-options-and-credentials). The [cassette contract](../spec/replay.md) owns the byte, stream and shutdown rules.
+
+If a Fetch cassette has a legacy text key for a JSON request with a literal lone surrogate, [set it aside and re-record from an empty cassette](../spec/replay.md#request-keys). The old queues do not preserve the combined reply order.
 
 See [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a quality regression and a provider outage.
 

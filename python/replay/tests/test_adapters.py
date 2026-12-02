@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from http import HTTPStatus
 from pathlib import Path
 from traceback import walk_tb
 from types import ModuleType
@@ -14,7 +15,7 @@ import pytest
 from python.replay.tests.support import FAMILIES, native_backend
 from trialkit.core import InfrastructureError
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, recording_http, replay_http
+from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures/replay"
 HOSTS = json.loads((FIXTURES / "hosts.json").read_bytes())
@@ -24,6 +25,92 @@ MEDIA = json.loads((FIXTURES / "response-media.json").read_bytes())
 @pytest.fixture(params=FAMILIES)
 def backend(request: pytest.FixtureRequest) -> tuple[ModuleType, ModuleType]:
     return native_backend(str(request.param))
+
+
+@pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
+def test_native_enum_status_round_trips_as_an_integer(
+    backend: tuple[ModuleType, ModuleType], media: str, tmp_path: Path
+) -> None:
+    http, adapter = backend
+    url = "https://model.test/"
+    path = tmp_path / "cassette.json"
+    rows: Cassette = []
+    response = http.Response(HTTPStatus.OK, headers={"content-type": media}, content=b"42")
+    transport = adapter.recording_transport(
+        http.MockTransport(lambda _: response), rows, save=cassette_saver(path)
+    )
+    with http.Client(transport=transport) as client:
+        assert client.get(url) is response
+    assert response.status_code is HTTPStatus.OK
+    assert type(rows[0]["responses"][0]["status"]) is int
+    for cassette in (rows, read_cassette(path)):
+        with http.Client(transport=adapter.replay_transport(cassette)) as client:
+            assert client.get(url).content == b"42"
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_native_transport_context_delegates_entry_and_exit(
+    backend: tuple[ModuleType, ModuleType], *, asynchronous: bool
+) -> None:
+    http, adapter = backend
+    base = http.AsyncBaseTransport if asynchronous else http.BaseTransport
+    events: list[object] = []
+    marker = ValueError("unwind client context")
+
+    class Inner(base):  # type: ignore[valid-type, misc]  # native base comes from the test backend
+        def __enter__(self) -> Inner:
+            events.append("enter")
+            return self
+
+        async def __aenter__(self) -> Inner:
+            return self.__enter__()
+
+        def __exit__(self, *exc: object) -> None:
+            assert exc[0] is ValueError
+            assert exc[2] is not None
+            events.extend(("exit", exc[1]))
+
+        async def __aexit__(self, *exc: object) -> None:
+            self.__exit__(*exc)
+
+        def close(self) -> None:
+            events.append("explicit close")
+
+        async def aclose(self) -> None:
+            self.close()
+
+        def handle_request(self, request: Any) -> Any:
+            assert events == ["enter"]
+            events.append("send")
+            return http.Response(200, json="ok")
+
+        async def handle_async_request(self, request: Any) -> Any:
+            return self.handle_request(request)
+
+    async def run() -> None:
+        async with http.AsyncClient(transport=adapter.recording_transport(Inner(), [])) as client:
+            assert (await client.get("https://model.test/")).json() == "ok"
+            raise marker
+
+    def send() -> None:
+        if asynchronous:
+            asyncio.run(run())
+            return
+        with http.Client(transport=adapter.recording_transport(Inner(), [])) as client:
+            assert client.get("https://model.test/").json() == "ok"
+            raise marker
+
+    with pytest.raises(ValueError, match="unwind client context") as caught:
+        send()
+    assert caught.value is marker
+    assert events == ["enter", "send", "exit", marker]
+
+    transport = adapter.recording_transport(Inner(), [])
+    if asynchronous:
+        asyncio.run(transport.aclose())
+    else:
+        transport.close()
+    assert events[-1] == "explicit close"
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

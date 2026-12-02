@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from enum import StrEnum
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,26 @@ from trialkit.replay._state import State
 
 URL = "https://model.test/v1/chat/completions"
 REPLY = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"billing"}}]}'
+
+
+@pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
+def test_stdlib_live_metadata_subtypes_round_trip_as_plain_json(media: str, tmp_path: Path) -> None:
+    class Tenant(StrEnum):
+        NORTH = "north"
+
+    path = tmp_path / "cassette.json"
+    rows: Cassette = []
+    response = HttpResponse(HTTPStatus.OK, {"content-type": media}, b"42")
+    record = recording_http(
+        lambda _: response, rows, save=cassette_saver(path), match_headers=["x-tenant"]
+    )
+    request = HttpRequest("GET", URL, {"x-tenant": Tenant.NORTH}, b"")
+    assert record(request) is response
+    assert response.status is HTTPStatus.OK
+    assert type(rows[0]["request"]["headers"]["x-tenant"]) is str
+    assert type(rows[0]["responses"][0]["status"]) is int
+    assert replay_http(rows, match_headers=["x-tenant"])(request).body == b"42"
+    assert replay_http(read_cassette(path), match_headers=["x-tenant"])(request).body == b"42"
 
 
 @pytest.mark.parametrize("mode", ["record", "auto"])

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": { "method": "POST", "url": "https://model.test/", "text": "{\"a\":\"�\"}" },
+      "responses": [{ "status": 200, "body": "first" }]
+    },
+    {
+      "request": { "method": "POST", "url": "https://model.test/", "body": { "a": "�" } },
+      "responses": [{ "status": 200, "body": "second" }]
+    }
+  ]
+}

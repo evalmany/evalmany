@@ -38,6 +38,85 @@ it.each(['credential', 'body', 'cassette'] as const)(
   },
 );
 
+it.each(['record', 'auto', 'replay'] as const)(
+  'classifies a consumed Request body as %s misuse without consuming a seed',
+  async (mode) => {
+    const url = 'https://model.test/';
+    const rows = [
+      { request: { method: 'POST', url, text: 'a' }, responses: [{ status: 200, body: 'seed' }] },
+    ];
+    const upstream = vi.fn<typeof globalThis.fetch>(async () => Response.json('live'));
+    const fetch = mode === 'replay' ? replayFetch(rows) : recordingFetch(upstream, rows, { mode });
+    const used = new Request(url, { method: 'POST', body: 'a' });
+    await used.text();
+    let refusal: unknown;
+    const result = await runEval(
+      defineEval({
+        name: 'Fetch preflight misuse',
+        dataset: { cases: [{ id: 'one', input: '' }] },
+        task: async () => {
+          try {
+            await fetch(used);
+          } catch (error) {
+            refusal = error;
+            throw error;
+          }
+          return '';
+        },
+        scorers: [{ name: 'ok', version: '1', score: () => ({ value: 1, pass: true }) }],
+      }),
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.trials[0]?.errorClass).toBe('misuse');
+    expect(refusal).toHaveProperty('cause', expect.any(TypeError));
+    expect(upstream).not.toHaveBeenCalled();
+    expect(await (await fetch(url, { method: 'POST', body: 'a' })).json()).toBe(
+      mode === 'record' ? 'live' : 'seed',
+    );
+  },
+);
+
+it.each(['record', 'auto', 'replay'] as const)(
+  'uses native header validation and getter ordering in %s before consuming a seed',
+  async (mode) => {
+    const url = 'https://model.test/';
+    const rows = [{ request: { method: 'GET', url }, responses: [{ status: 200, body: 'seed' }] }];
+    const upstream = vi.fn<typeof globalThis.fetch>(async () => Response.json('live'));
+    const fetch = mode === 'replay' ? replayFetch(rows) : recordingFetch(upstream, rows, { mode });
+    const appError = new TypeError('app header iterator');
+    const late = vi.fn(() => {
+      throw appError;
+    });
+    const invalid = [
+      { 'not a token': 'x' },
+      { [Symbol.iterator]: () => 3 },
+      [
+        ['first', '\u0100'],
+        ['later', { toString: late }],
+      ],
+    ] as NonNullable<RequestInit['headers']>[];
+    for (const headers of invalid) {
+      let native: unknown;
+      try {
+        new Headers(headers);
+      } catch (error) {
+        native = error;
+      }
+      expect(native).toBeInstanceOf(TypeError);
+      await expect(fetch(url, { headers })).rejects.toStrictEqual(native);
+    }
+    expect(late).not.toHaveBeenCalled();
+    const headers = {
+      [Symbol.iterator]() {
+        throw appError;
+      },
+    } as unknown as NonNullable<RequestInit['headers']>;
+    await expect(fetch(url, { headers })).rejects.toBe(appError);
+    expect(upstream).not.toHaveBeenCalled();
+    expect(await (await fetch(url)).json()).toBe(mode === 'record' ? 'live' : 'seed');
+  },
+);
+
 it('does not brand an arbitrary upstream TypeError as misuse', async () => {
   const record = recordingFetch(async () => {
     throw new TypeError('app task error');

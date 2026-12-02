@@ -123,7 +123,9 @@ function listenForAbort(
   cancel: (reason: unknown) => void,
 ): (() => void) | undefined {
   if (signal === undefined && stop === undefined) return undefined;
+  const watched = dependentSignal(signal);
   const detach = () => {
+    watched?.removeEventListener('abort', forward);
     signal?.removeEventListener('abort', forward);
     stop?.removeEventListener('abort', forward);
   };
@@ -133,10 +135,23 @@ function listenForAbort(
     detach();
     cancel(aborted.reason);
   };
+  // Node's dependency also retains a timeout source until its last listener is removed.
   signal?.addEventListener('abort', forward);
+  watched?.addEventListener('abort', forward);
   stop?.addEventListener('abort', forward);
   forward();
   return detach;
+}
+
+function dependentSignal(signal: AbortSignal | undefined): AbortSignal | undefined {
+  if (!(signal instanceof AbortSignal) || typeof AbortSignal.any !== 'function') return undefined;
+  try {
+    return AbortSignal.any([signal]);
+  } catch (error) {
+    // Node cannot attach a new dependent set to some sealed signals.
+    if (!(error instanceof TypeError) || Object.isExtensible(signal)) throw error;
+    return undefined;
+  }
 }
 
 /** Check the native Undici layout, or the key marked on an already repaired clone. */
@@ -176,10 +191,24 @@ function droppedDispatcher(
   return undefined;
 }
 
+function cloneRequest(source: Request, who: string): Request {
+  const { clone } = source;
+  const unusable = source.bodyUsed || source.body?.locked;
+  try {
+    return clone.call(source);
+  } catch (cause) {
+    if (!unusable) throw cause;
+    throw misuseError(
+      `${who}: the Request body is already used or locked. Pass an unread Request or a replacement init.body.`,
+      { cause },
+    );
+  }
+}
+
 /** Keep the request-scoped dispatcher on Undici versions whose clone drops it. */
 function cloneForForwarding(source: Request | undefined): Request | undefined {
   if (source === undefined) return undefined;
-  const clone = source.clone();
+  const clone = cloneRequest(source, 'recordingFetch');
   const keys = Object.getOwnPropertySymbols(source);
   for (const key of keys) {
     const field = droppedDispatcher(key, source, clone);
@@ -313,7 +342,7 @@ async function bufferedRequestText(
   stop: AbortSignal | undefined,
   who: string,
 ): Promise<string> {
-  const reader = source.clone().body?.getReader();
+  const reader = cloneRequest(source, who).body?.getReader();
   if (reader === undefined) return '';
   let finished = false;
   const cancel = (reason?: unknown) => {
@@ -360,7 +389,7 @@ async function bufferedRequestText(
 
 /** The text of a body that `init.body` holds. */
 function textOf(body: unknown, who: string): string {
-  if (typeof body === 'string') return body;
+  if (typeof body === 'string') return body.toWellFormed();
   const kind = Object.prototype.toString.call(body).slice(8, -1);
   if (kind === 'URLSearchParams') return String(body);
   if (ArrayBuffer.isView(body)) {
@@ -397,8 +426,7 @@ function keyWithBody(request: CassetteRequest, text: string): string {
     body = JSON.parse(text);
     fragment = canonicalJson(body);
   } catch {
-    // `fetch` sends a lone surrogate as U+FFFD, and the key cannot hold a lone surrogate.
-    request.text = text.toWellFormed();
+    request.text = text;
     return requestKey(request, undefined);
   }
   const key = requestKey(request, fragment);

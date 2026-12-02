@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { isInfrastructureError } from '@trialkit/core';
 import { expect, it, vi } from 'vitest';
-import { type Cassette, recordingFetch } from '../src/index.js';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+import { readCassette, writeCassette } from '../src/node/index.js';
+import { tempFolder } from './helpers.js';
 
 const fixture = JSON.parse(
   readFileSync(
@@ -105,6 +107,75 @@ it('returns the original response when it cannot be cloned for capture', async (
     reader.releaseLock();
   }
 });
+
+it.each(['default', 'bytes'] as const)(
+  'never saves a different answer when live %s chunks transfer to a byte stream',
+  async (kind) => {
+    const path = `${tempFolder('replay-transfer-')}/cassette.json`;
+    const url = 'https://model.test/';
+    const release = Promise.withResolvers<void>();
+    const first = Promise.withResolvers<void>();
+    const start = async (
+      source: ReadableStreamDefaultController<Uint8Array> | ReadableByteStreamController,
+    ) => {
+      source.enqueue(new Uint8Array([49]));
+      await release.promise;
+      source.enqueue(new Uint8Array([50]));
+      source.close();
+    };
+    const stream =
+      kind === 'bytes'
+        ? new ReadableStream({ type: 'bytes', start })
+        : new ReadableStream<Uint8Array>({ start });
+    const upstreamResponse = new Response(stream, {
+      headers: { 'content-type': 'application/json' },
+    });
+    const upstream = vi.fn<typeof fetch>(async () => upstreamResponse);
+    const rows: Cassette = [];
+    const save = vi.fn((cassette: Cassette) => writeCassette(path, cassette));
+    const record = recordingFetch(upstream, rows, { save });
+    const live = await record(url);
+    expect(live).toBe(upstreamResponse);
+    const reader = live.body?.getReader();
+    if (reader === undefined) throw new Error('missing upstream body');
+    await nextTurn();
+    const bridge = new ReadableStream({
+      type: 'bytes',
+      async start(output) {
+        const head = await reader.read();
+        if (head.done) throw new Error('missing first chunk');
+        output.enqueue(head.value);
+        const pending = reader.read();
+        first.resolve();
+        const tail = await pending;
+        if (tail.done) throw new Error('missing second chunk');
+        output.enqueue(tail.value); // Native enqueue transfers the backing buffer.
+        expect(await reader.read()).toMatchObject({ done: true });
+        output.close();
+      },
+    });
+    await first.promise;
+    release.resolve();
+    expect(await new Response(bridge).json()).toBe(12);
+    await nextTurn();
+    const failure = await record.close().then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    if (kind === 'default' && failure !== undefined) {
+      expect(isInfrastructureError(failure)).toBe(true);
+      expect(failure).toHaveProperty('message', expect.stringMatching(/cannot capture response/));
+      expect(save).not.toHaveBeenCalled();
+      expect(rows).toEqual([]);
+      await expect(record(url)).rejects.toBe(failure);
+      expect(upstream).toHaveBeenCalledOnce();
+    } else {
+      expect(failure).toBeUndefined();
+      expect(save).toHaveBeenCalledOnce();
+      expect(await (await replayFetch(readCassette(path))(url)).json()).toBe(12);
+    }
+  },
+);
 
 it.each(['application/json', 'text/event-stream'])(
   'reports a %s save failure despite a later request abort',

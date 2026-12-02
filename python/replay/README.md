@@ -201,7 +201,7 @@ asyncio.run(example())
 
 File helpers take a non-empty string or a path object with non-empty string filesystem form. Byte paths are refused. Factories accept only plain JSON data: exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles are refused before upstream or save. Wrappers use deep copies. Captured responses and file reads normalize numeric overflow outside a request key to `None`. Request-key depth limits do not apply to responses or the file envelope.
 
-Use `trialkit.replay.httpx2` with httpx2, and `trialkit.replay.httpx` with httpx. The upstream transport must support the client's sync or async interface. Closing the client closes the transport. The stdlib adapters use the same matching, modes, and counters but transfer complete bodies; a streaming response becomes one text chunk. Model clients retain their own status checks, retry policies, and deadlines.
+Use `trialkit.replay.httpx2` with httpx2, and `trialkit.replay.httpx` with httpx. The upstream transport must support the client's sync or async interface. Client contexts enter and exit the upstream transport context. Explicit close calls the upstream transport's close method. The stdlib adapters use the same matching, modes, and counters but transfer complete bodies; a non-empty streaming response becomes one text chunk. Model clients retain their own status checks, retry policies, and deadlines.
 
 | Option          | Default    | Meaning                                                                                                                                             |
 | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -219,9 +219,13 @@ Use the same matching options for recording and replay. Name lists or tuples mus
 
 Methods compare in uppercase. URLs omit credentials, fragments, and default ports, and sort query names without reordering repeated values. Non-default ports, including `0`, remain distinct. Bodies must be buffered UTF-8; multipart is refused before upstream access. JSON keys ignore whitespace and object-key order up to 500 body containers; deeper bodies match as exact text. No body matches only no body.
 
+Cassettes from older Fetch recordings can contain split response queues for JSON requests with literal lone surrogates. Replay refuses those ambiguous text keys. Set the old cassette aside and [re-record from an empty cassette](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys).
+
 Use ASCII or valid WHATWG punycode hostnames. Python refuses hosts that are non-ASCII after percent-decoding, raw or escaped, in requests and cassettes. The error names only the host and gives the punycode hint, never the URL, path, or query. Native httpx2 and httpx may supply already encoded ASCII names; stdlib transports see the raw host. Malformed URL errors name the invalid field and rule, not the input.
 
 Literal HTTP(S) authority/path backslashes now normalize to `/`. Older cassettes stored a path backslash as `%5C`, which remains a different key. Re-record the affected requests instead of treating `%5C` as `/`. Query backslashes remain data.
+
+Literal `^` and `%5E` in the path are distinct. Older Python cassettes could use `%5E` for either; re-record affected requests from an empty cassette. A bracketed IPv6 host needs a colon before a port.
 
 Native transports map selected header octets to Latin-1 code points and join repeated values with `, ` in wire order. In a stdlib `HttpRequest.headers` mapping, precombine each selected name and `content-type` to one string. Multiple case variants raise misuse `TypeError` before upstream access or replay; unselected names other than `content-type` do not affect matching.
 
@@ -243,7 +247,7 @@ Async shutdown awaits the inner transport in the caller's task. A cancelled clos
 
 An ordinary transport shutdown failure does not replace an earlier failure. At most one additional shutdown diagnostic appears as a bounded note.
 
-`recording_http` has no close step and does not retain save errors across calls. A save failure raises immediately as infrastructure; the stdlib model client does not retry it. Invalid JSON passes through without recording.
+`recording_http` has no close step and does not retain save errors across calls. A save failure raises immediately as infrastructure; the stdlib model client does not retry it. Invalid UTF-8 and invalid JSON pass through without recording.
 
 Bad options, cassettes, paths, credential names, and request bodies produce misuse `TypeError`s; evals report `error`, not a quality failure. Unknown keywords name the option, not its value. Exceptions from supplied upstream requests keep their own classification.
 

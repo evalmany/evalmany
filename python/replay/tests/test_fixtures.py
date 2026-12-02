@@ -73,10 +73,14 @@ def test_rejects_shared_invalid_cassettes_with_exact_class(row: dict[str, Any]) 
 
 @pytest.mark.parametrize(
     "row",
-    [row for row in MANIFEST["invalid"] if row["file"].startswith("stream-header-")],
+    [
+        row
+        for row in MANIFEST["invalid"]
+        if row["file"].startswith("stream-header-") or row["file"] == "legacy-fetch-text-key.json"
+    ],
     ids=lambda row: row["file"],
 )
-def test_invalid_stream_headers_are_misuse_before_upstream_or_replacement(
+def test_invalid_seed_is_misuse_before_upstream_or_replacement(
     row: dict[str, Any], tmp_path: Path
 ) -> None:
     entries = json.loads((FIXTURES / row["file"]).read_bytes())["entries"]

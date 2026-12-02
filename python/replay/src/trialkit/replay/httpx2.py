@@ -40,13 +40,21 @@ class _Transport(httpx2.BaseTransport, httpx2.AsyncBaseTransport):
     async def aclose(self) -> None:
         await self.core.aclose()
 
+    def __enter__(self) -> _Transport:
+        self.core.enter()
+        return self
+
+    async def __aenter__(self) -> _Transport:
+        await self.core.aenter()
+        return self
+
     def __exit__(
         self,
         exc_type: type[BaseException] | None = None,
         exc_value: BaseException | None = None,
         traceback: TracebackType | None = None,
     ) -> None:
-        self.core.close(exc_value)
+        self.core.close((exc_type, exc_value, traceback))
 
     async def __aexit__(
         self,
@@ -54,7 +62,7 @@ class _Transport(httpx2.BaseTransport, httpx2.AsyncBaseTransport):
         exc_value: BaseException | None = None,
         traceback: TracebackType | None = None,
     ) -> None:
-        await self.core.aclose(exc_value)
+        await self.core.aclose((exc_type, exc_value, traceback))
 
 
 @validate_keywords

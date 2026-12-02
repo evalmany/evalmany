@@ -39,6 +39,7 @@ STREAMS = {
             )
         ),
         pytest.param("text/event-stream", STREAMS["split"], id="split"),
+        pytest.param("text/event-stream", STREAMS["empty"], id="empty"),
         pytest.param("text/event-stream", STREAMS["truncated"], id="truncated"),
     ],
 )
@@ -48,7 +49,8 @@ def test_streams_replay_exact_bytes_and_save_before_delivery(
 ) -> None:
     cassette: Cassette = []
     saved: list[int] = []
-    chunks = [bytes.fromhex(chunk) for chunk in row["hexChunks"]]
+    chunks = [b""] * row.get("emptyChunkCount", 0)
+    chunks.extend(bytes.fromhex(chunk) for chunk in row["hexChunks"])
     text_chunks = row["textChunks"]
     stream = ByteChunks(chunks)
     upstream = httpx.MockTransport(
