@@ -1,19 +1,23 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as child from '../child-process.mjs';
 import {
   actionPinProblems,
-  entriesImportingPeer,
+  attw,
+  entryPeerReferences,
   packedFilesProblems,
+  pack as packPackage,
   peerRangeProblems,
   pythonRules,
+  readPythonProjects,
   relativeLinks,
   rules,
   scanImports,
   typecheckWorkspaceProblems,
 } from '../verify-packages.mjs';
-import { scratchFolders, writeFiles } from './helpers.mjs';
+import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 
 // Each rule of `verify-packages.mjs` gets a package that breaks it. A rule that stops matching
 // would otherwise show only when a real violation landed.
@@ -23,6 +27,43 @@ const NODE_FLOOR = JSON.parse(readFileSync(new URL('../../package.json', import.
   .engines.node;
 
 const scratch = scratchFolders();
+
+it.each(['', 'working on package exports\n'])(
+  'keeps the child timeout with output %j',
+  (stdout) => {
+    const { dir, pkg } = validPackage();
+    const failure = (command) =>
+      Object.assign(new Error(`${command} did not finish within 2 s`), {
+        command,
+        timeoutMs: 2_000,
+        code: 'ETIMEDOUT',
+        stdout,
+        stderr: '',
+      });
+    const packChild = vi.spyOn(child, 'exec');
+    const attwChild = vi.spyOn(child, 'execFile');
+    try {
+      packChild.mockImplementationOnce(() => {
+        throw failure('pnpm pack');
+      });
+      attwChild.mockImplementationOnce(() => {
+        throw failure('node attw');
+      });
+      const destination = join(dir, 'packs');
+      const { problem } = packPackage(dir, pkg, destination);
+      const [attwProblem] = attw(pkg, join(destination, 'thing.tgz'));
+      expect(problem).toContain('pnpm pack did not finish within 2 s');
+      expect(attwProblem).toContain('node attw did not finish within 2 s');
+      if (stdout) {
+        expect(problem).toContain(stdout.trim());
+        expect(attwProblem).toContain(stdout.trim());
+      }
+    } finally {
+      packChild.mockRestore();
+      attwChild.mockRestore();
+    }
+  },
+);
 
 describe('workspace typecheck coverage', () => {
   it('requires each package, example and site to declare a typecheck script', () => {
@@ -76,7 +117,10 @@ function validPackage() {
 }
 
 /** The problems that all the rules find in the package. */
-const problemsOf = (pkg, dir) => rules.flatMap((rule) => rule(pkg, dir, scanImports(dir)));
+function problemsOf(pkg, dir) {
+  const scanned = scanImports(dir);
+  return rules.flatMap((rule) => rule(pkg, dir, scanned));
+}
 
 describe('the package rules', () => {
   it('find nothing in a package that follows the policy', () => {
@@ -188,20 +232,46 @@ describe('the package rules', () => {
     expect(problemsOf(pkg, dir)).toEqual(['README.md: missing']);
   });
 
-  it('find a module that dist imports and the package does not declare as a peer', () => {
+  it.each([
+    ['esm/index.js', "import 'left-pad';\nexport const a = 1;\n"],
+    ['cjs/index.js', "exports.load = () => module.require('left-pad');\n"],
+  ])('rejects an undeclared peer reference in %s', (file, source) => {
     const { pkg, dir } = validPackage();
-    writeFiles(dir, { 'dist/esm/index.js': "import 'left-pad';\nexport const a = 1;\n" });
+    writeFiles(dir, { [`dist/${file}`]: source });
 
     expect(problemsOf(pkg, dir)).toEqual([
-      'dist imports left-pad, which is not a peer (in esm/index.js)',
+      `dist imports left-pad, which is not a peer (in ${file})`,
     ]);
   });
 
-  it('find a declaration file that references the types of a peer', () => {
+  it('counts CommonJS lookups but not calls on locally shadowed module objects', () => {
     const { pkg, dir } = validPackage();
     writeFiles(dir, {
-      'dist/esm/index.d.ts': "import type { Foo } from 'vitest';\nexport type A = Foo;\n",
+      'dist/cjs/index.js': [
+        "module.exports = () => module.require('real-peer');",
+        "exports.resolve = () => require.resolve('resolved-peer/part');",
+        "exports.fromParam = (module) => module.require('from-param');",
+        "exports.fromBinding = ({ module }) => module.require('from-binding');",
+        "{ const module = {}; module.require('from-block'); }",
+      ].join('\n'),
+      'dist/esm/index.mjs': "export const color = (module) => module.require('color');\n",
     });
+    expect(problemsOf(pkg, dir)).toEqual([
+      'dist imports real-peer, which is not a peer (in cjs/index.js)',
+      'dist imports resolved-peer, which is not a peer (in cjs/index.js)',
+    ]);
+  });
+
+  it.each([
+    ['type import', "import type { Foo } from 'vitest';\nexport type A = Foo;\n"],
+    ['module augmentation', "export {};\ndeclare module 'vitest' { interface Matchers {} }\n"],
+    [
+      'nested ambient augmentation',
+      "declare module 'host' { module 'vitest' { interface Matchers {} } }\n",
+    ],
+  ])('rejects a %s of a peer in a declaration file', (_kind, source) => {
+    const { pkg, dir } = validPackage();
+    writeFiles(dir, { 'dist/esm/index.d.ts': source });
 
     const problems = problemsOf(
       { ...pkg, peerDependencies: { ...pkg.peerDependencies, vitest: '^5.0.0' } },
@@ -211,6 +281,14 @@ describe('the package rules', () => {
     expect(problems).toEqual(['esm/index.d.ts imports vitest']);
   });
 
+  it('does not count a standalone ambient module as a peer reference', () => {
+    const { pkg, dir } = validPackage();
+    writeFiles(dir, {
+      'dist/esm/index.d.ts': "declare module 'vitest' { export interface Matchers {} }\n",
+    });
+    expect(problemsOf(pkg, dir)).toEqual([]);
+  });
+
   it.each([
     [
       'a built-in module',
@@ -218,6 +296,7 @@ describe('the package rules', () => {
       'export declare const clock: import("perf_hooks").Performance;\n',
       'perf_hooks',
     ],
+    ['a built-in augmentation', "export {};\ndeclare module 'node:fs' {}\n", 'node:fs'],
     ['a NodeJS type', 'export declare const timer: NodeJS.Timeout;\n', 'NodeJS.Timeout'],
     [
       'a NodeJS type after a URL on the same line',
@@ -332,7 +411,8 @@ describe('the package rules', () => {
 });
 
 describe('the peer ranges', () => {
-  const problem = (range) => peerRangeProblems({ peerDependencies: { thing: range } });
+  const problem = (range) =>
+    peerRangeProblems({ version: '0.1.0', peerDependencies: { thing: range } });
 
   it.each([
     '^1.0.0',
@@ -342,10 +422,31 @@ describe('the peer ranges', () => {
     '>=1 <3 || >=4 <5',
     '~1.2.3',
     '1.x',
+    '0.x',
+    '=0.x',
+    '= 0.0',
+    '0.x <0.8',
+    '<0.8 0.x',
+    '<= 0.8 >= 0',
+    '>=0 <1',
+    '^0',
+    'v0.x',
+    '0+build',
+    '0 - 5',
+    '0.0.0 - 0.8',
+    '1.2 - 3.4',
+    '>=0.91.1 <1.0.0 || ^1.0.0',
     'workspace:^',
   ])('accept %s', (range) => {
     expect(problem(range)).toEqual([]);
   });
+
+  it.each(['<5', 'next', '>=1.2.3 <=1.2.3', '>=1.2.3 <1.2.4', '>=2 <1'])(
+    'refuses a range without a bounded support interval: %s',
+    (range) => {
+      expect(problem(range)).not.toEqual([]);
+    },
+  );
 
   it.each(['1.2.3', '=1.2.3', '1.2.3-beta.1', 'workspace:*', '1.2.3 || 1.2.4', '^1.0.0 || 2.0.0'])(
     'reject the exact pin %s',
@@ -360,12 +461,21 @@ describe('the peer ranges', () => {
     '*',
     '',
     'x',
+    '< 0.8',
+    '<6',
+    '* - 5',
+    'x - 4',
+    'X - v0.x',
+    '>=* <6',
+    '1 - *',
     'latest',
     '>=1',
     '>1.2.0',
     '^1.0.0 || *',
     '>=1 <3 || >=4',
     '^1.0.0 || >=2',
+    '^1.0.0 || * - 5',
+    '^1.0.0 ||',
   ])('reject the open-ended range "%s"', (range) => {
     expect(problem(range)).toEqual([`peer thing@${range} is open-ended; list each tested major`]);
   });
@@ -382,34 +492,48 @@ describe('the imports of dist', () => {
         "import { x } from 'left-pad/lib/x';",
         "export * from '@scope/pkg/sub';",
         "const later = () => import('dynamic-one');",
+        "const resolver = { require() {} }; resolver.require('not-a-module');",
         '// import "in-a-comment";',
         '',
       ].join('\n'),
     });
 
     const names = scanImports(dir)
-      .filter(({ file }) => file === 'esm/index.js')
+      .external.filter(({ file }) => file === 'esm/index.js')
       .map(({ name }) => name)
       .sort();
 
     expect(names).toEqual(['@scope/pkg', 'dynamic-one', 'left-pad']);
   });
 
-  it('names the entries that cannot load without a peer, and no entry that imports a trialkit package', () => {
+  it('finds external peer references through shared files for each entry', () => {
     const { dir, pkg } = validPackage();
+    pkg.peerDependencies.vitest = '^5.0.0';
 
     writeFiles(dir, { 'dist/esm/index.js': "import '@trialkit/core';\n" });
-    expect(entriesImportingPeer(dir, pkg)).toEqual([]);
+    writeFiles(dir, { 'dist/esm/index.d.ts': "import type { TestAPI } from 'vitest';\n" });
+    expect(entryPeerReferences(scanImports(dir), pkg)).toEqual(new Map());
 
-    writeFiles(dir, { 'dist/esm/index.js': "import 'vitest';\n" });
-    expect(entriesImportingPeer(dir, pkg)).toEqual(['@trialkit/thing']);
-
-    // The entry reaches the peer through another file of the package.
+    // Traverse shared imports for both entries without re-reading the files or losing the cycle.
+    pkg.exports['./second'] = { default: './dist/esm/second.js' };
     writeFiles(dir, {
       'dist/esm/index.js': "export * from './inner.js';\n",
-      'dist/esm/inner.js': "import 'vitest';\n",
+      'dist/esm/second.js': "export * from './inner.js';\n",
+      'dist/esm/inner.js': "import './index.js';\nimport 'vitest/part';\n",
     });
-    expect(entriesImportingPeer(dir, pkg)).toEqual(['@trialkit/thing']);
+    const reads = [];
+    const scanned = scanImports(dir, (path, encoding) => {
+      reads.push(path);
+      return readFileSync(path, encoding);
+    });
+    expect(entryPeerReferences(scanned, pkg)).toEqual(
+      new Map([
+        ['@trialkit/thing', new Set(['vitest'])],
+        ['@trialkit/thing/second', new Set(['vitest'])],
+      ]),
+    );
+    expect(scanned.external.filter(({ name }) => name === 'vitest')).toHaveLength(2);
+    expect(reads.filter((path) => path === join(dir, 'dist/esm/inner.js'))).toHaveLength(1);
   });
 });
 
@@ -457,32 +581,43 @@ describe('the files of a tarball', () => {
 });
 
 describe('the packed CLI action pin', () => {
-  // Four Git commands and three archives, each limited to 120 s, plus 60 s for the checks.
-  it('accepts a commit with the action and rejects bad or absent pins', {
-    timeout: 4 * 120_000 + 3 * 120_000 + 60_000,
-  }, () => {
+  it('checks valid and invalid pins even with an inherited Git directory', () => {
     const root = scratch('verify-action-pin-');
-    const git = (...args) =>
-      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 120_000 });
-    git('init');
-    writeFiles(root, { 'action/action.yml': 'name: test\n' });
-    git('add', 'action/action.yml');
-    git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture');
-    const sha = git('rev-parse', 'HEAD').trim();
-    const pin = 'package/dist/esm/commands/init/action-commit.js';
-    const tarball = join(root, 'cli.tgz');
-    const pack = (value) => {
-      writeFiles(root, { [pin]: `export const ACTION_COMMIT = '${value}';\n` });
-      execFileSync('tar', ['-czf', 'cli.tgz', pin], { cwd: root, stdio: 'pipe', timeout: 120_000 });
-    };
-    pack(sha);
-    expect(actionPinProblems(tarball, root)).toEqual([]);
-    pack('f'.repeat(40));
-    expect(actionPinProblems(tarball, root)[0]).toContain('does not contain action/action.yml');
-    pack('not-a-commit');
-    expect(actionPinProblems(tarball, root)).toEqual([
-      'packed trialkit action pin is not a 40-hex commit',
-    ]);
+    const caller = scratch('verify-action-pin-caller-');
+    scratchGit(caller).git('init', '--bare', '--quiet');
+    vi.stubEnv('GIT_DIR', caller);
+    try {
+      const { git, env } = scratchGit(root);
+      git('init');
+      writeFiles(root, { 'action/action.yml': 'name: test\n' });
+      git('add', 'action/action.yml');
+      git(
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '-m',
+        'fixture',
+      );
+      const sha = git('rev-parse', 'HEAD');
+      const pin = 'package/dist/esm/commands/init/action-commit.js';
+      const tarball = join(root, 'cli.tgz');
+      const check = (value) => {
+        writeFiles(root, { [pin]: `export const ACTION_COMMIT = '${value}';\n` });
+        execFileSync('tar', ['-czf', 'cli.tgz', pin], {
+          cwd: root,
+          stdio: 'pipe',
+          timeout: 120_000,
+        });
+        return actionPinProblems(tarball, root, env);
+      };
+      expect(check(sha)).toEqual([]);
+      expect(check('f'.repeat(40))[0]).toContain('does not contain action/action.yml');
+      expect(check('not-a-commit')).toEqual(['packed trialkit action pin is not a 40-hex commit']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
@@ -513,8 +648,21 @@ describe('the rules for a Python distribution', () => {
     keywords: ['trialkit'],
     ...change,
   });
-  const pythonProblems = (change, version = '0.1.0') =>
-    pythonRules.flatMap((rule) => rule(project(change), names, version));
+  function pythonProblems(change, version = '0.1.0') {
+    const sample = project(change);
+    const extras = Object.entries(sample['optional-dependencies'] ?? {});
+    const dir = scratch('verify-python-metadata-');
+    writeFiles(dir, {
+      'python/sample/pyproject.toml': [
+        '[project]',
+        `dependencies = ${JSON.stringify(sample.dependencies)}`,
+        '[project.optional-dependencies]',
+        ...extras.map(([name, values]) => `${name} = ${JSON.stringify(values)}`),
+      ].join('\n'),
+    });
+    const [{ requirements }] = readPythonProjects(dir);
+    return pythonRules.flatMap((rule) => rule({ ...sample, requirements }, names, version));
+  }
 
   it('find nothing in a distribution that follows the policy', () => {
     expect(pythonProblems({})).toEqual([]);
@@ -542,6 +690,22 @@ describe('the rules for a Python distribution', () => {
       );
     },
   );
+
+  it('refuses equal PEP 440 endpoints even when their release spellings differ', () => {
+    expect(
+      pythonProblems({ name: 'trialkit-replay', dependencies: ['httpx>=1.2,<=1.2.0'] }),
+    ).toEqual([expect.stringContaining('httpx>=1.2,<=1.2.0')]);
+  });
+
+  it.each([
+    'httpx[http2]>=0.28.1,<0.29; python_version >= "3.11"',
+    'httpx~=0.28.1',
+    'httpx==0.28.*',
+  ])('accepts the bounded integration requirement %s', (requirement) => {
+    expect(
+      pythonProblems({ name: 'trialkit-replay', 'optional-dependencies': { more: [requirement] } }),
+    ).toEqual([]);
+  });
 
   it.each([
     [

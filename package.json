@@ -49,6 +49,7 @@
     "ajv-formats": "^3.0.1",
     "fast-check": "^4.10.2",
     "publint": "^0.3.25",
+    "semver": "^7.8.5",
     "typescript": "^7.0.2",
     "typescript-5.4": "npm:typescript@5.4.5",
     "vitest": "^5.0.5",

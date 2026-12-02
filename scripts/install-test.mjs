@@ -22,11 +22,13 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -34,8 +36,12 @@ import {
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { exec, execFile } from './child-process.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import ts from 'typescript-5.4';
+import { parse } from 'yaml';
+import { exec, execFile, formatChildFailure } from './child-process.mjs';
 import { clip, compile, describeToolFailure, findCompilers } from './compilers.mjs';
+import { moduleName } from './module-references.mjs';
 
 const requireHere = createRequire(import.meta.url);
 // The strict install of a packed consumer starts from an empty metadata cache, as on a clean CI
@@ -47,6 +53,8 @@ const CONSUMER_INSTALL_TIMEOUT_MS = 900_000;
 // The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
 // node_modules, beside the folder @trialkit.
 const CLI = 'trialkit';
+const ESM_ONLY_IMPORTS = new Set([CLI, '@trialkit/studio', '@trialkit/vitest']);
+const PEER_FREE_ENTRIES = new Set(['@trialkit/judge/generate', '@trialkit/cases/write']);
 
 /**
  * The settings of an app: the `type` of its package.json, then `module` and `moduleResolution`.
@@ -225,10 +233,10 @@ export const saveEvidence = async () => writeTraceEvidence('evidence.jsonl', (aw
 /**
  * Installs the tarballs into scratch projects under `root`. The flat layout checks declarations
  * with each compiler and setting; isolated npm and pnpm consumers check strict peer resolution and
- * runner behavior. `needsPeer` names entries whose code imports an absent optional peer.
+ * runner behavior. `entryPeers` lists the declared external peer references of each entry.
  * Returns the problems, and the lines of a table for the report.
  */
-export function installTest(root, tarballs, needsPeer) {
+export function installTest(root, tarballs, entryPeers) {
   let compilers;
   try {
     compilers = findCompilers();
@@ -239,19 +247,34 @@ export function installTest(root, tarballs, needsPeer) {
   try {
     installFlat(flat, tarballs);
   } catch (error) {
-    return { problems: [`npm install of the tarballs failed:\n${output(error)}`], report: [] };
+    return {
+      problems: [`npm install of the tarballs failed:\n${formatChildFailure(error)}`],
+      report: [],
+    };
   }
   const manifests = readInstalledManifests(flat);
   const problems = packedManifestProblems(manifests);
-  const entries = entriesOf(manifests, needsPeer);
-  const esmOnly = entries.filter((entry) => entry.esmOnly).map((entry) => entry.specifier);
+  const entries = entriesOf(manifests, entryPeers);
+  const declaredPeers = manifests.flatMap((manifest) =>
+    Object.keys(manifest.peerDependencies ?? {}),
+  );
+  let loads;
+  try {
+    loads = loadLine(flat, entries, problems, declaredPeers);
+  } catch (error) {
+    return { problems: [...problems, error.message], report: [] };
+  }
+  // YAML must be absent for the entry loads, but present for the app that exercises it.
+  cpSync(dirname(requireHere.resolve('yaml/package.json')), join(flat, 'node_modules', 'yaml'), {
+    recursive: true,
+  });
   const links = [];
   try {
     const rows = SETTINGS.map((setting) => {
       const dir = writeApp(flat, setting, entries);
       return {
         name: setting.name,
-        cells: compilers.map((compiler) => cell(compiler, setting, dir, esmOnly, problems)),
+        cells: compilers.map((compiler) => cell(compiler, setting, dir, problems)),
       };
     });
     const strict = join(root, 'strict');
@@ -259,10 +282,10 @@ export function installTest(root, tarballs, needsPeer) {
     linkStrict(strict, flat, manifests, links);
     rows.push({
       name: STRICT.name,
-      cells: compilers.map((compiler) => cell(compiler, STRICT, strict, [], problems)),
+      cells: compilers.map((compiler) => cell(compiler, STRICT, strict, problems)),
     });
     const lines = [
-      loadLine(flat, entries, problems),
+      loads,
       cliLine(flat, manifests, problems),
       studioBinLine(flat, manifests, problems),
       casegenLine(flat, problems),
@@ -277,24 +300,25 @@ export function installTest(root, tarballs, needsPeer) {
   }
 }
 
+export const MODEL_PEER_CASES = [
+  [undefined, true],
+  ['0.91.1', true],
+  ['0.137.0', true],
+  ['1.0.0', true],
+  ['0.91.0', false],
+  ['2.0.0', false],
+];
+
 /** Prove that an optional, installed Anthropic peer must satisfy the packed judge's range. */
-export function checkModelPeers(root, judgeTarball, coreTarball) {
-  const cases = [
-    [undefined, true],
-    ['0.91.1', true],
-    ['0.137.0', true],
-    ['1.0.0', true],
-    ['0.91.0', false],
-    ['2.0.0', false],
-  ];
+function checkModelPeers(root, judgeTarball, coreTarball) {
   for (const manager of ['npm', 'pnpm']) {
-    for (const [version, accepted] of cases) {
+    for (const [version, accepted] of MODEL_PEER_CASES) {
       checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted);
     }
   }
 }
 
-function checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted) {
+export function checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted) {
   const dir = join(root, 'model-peers', `${manager}-${version ?? 'absent'}`);
   const dependencies = {
     '@trialkit/core': `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`,
@@ -328,17 +352,42 @@ function checkModelPeer(root, judgeTarball, coreTarball, manager, version, accep
   try {
     exec(command, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
   } catch (error) {
-    failure = output(error);
+    failure = error;
   }
   const label = `${manager}, Anthropic ${version ?? 'absent'}`;
   if (accepted) {
-    if (failure) throw new Error(`${label} should install:\n${failure}`);
+    if (failure) throw new Error(`${label} should install:\n${formatChildFailure(failure)}`);
     return;
   }
   if (!failure) throw new Error(`${label} should fail strict peer resolution`);
-  if (!/ERESOLVE|ERR_PNPM_PEER_DEP_ISSUES/.test(failure)) {
-    throw new Error(`${label} failed without a peer conflict:\n${failure}`);
+  if (!anthropicPeerConflict(manager, failure)) {
+    throw new Error(
+      `${label} failed without a judge/Anthropic peer conflict:\n${formatChildFailure(failure)}`,
+    );
   }
+}
+
+/** A partial log from a stopped command is not a peer-resolution verdict. */
+export function anthropicPeerConflict(manager, error) {
+  if (error.status !== 1 || error.signal || error.code === 'ETIMEDOUT') return false;
+  const text = `${error.stdout ?? ''}\n${error.stderr ?? ''}`;
+  if (manager === 'npm') {
+    const unresolved = /^npm (?:error|ERR!) Could not resolve dependency:\r?\n(.*)$/m.exec(
+      text,
+    )?.[1];
+    return (
+      /^npm (?:error|ERR!) code ERESOLVE\r?$/m.test(text) &&
+      /^npm (?:error|ERR!) +peerOptional @anthropic-ai\/sdk@"[^"\r\n]+" from @trialkit\/judge@\S+/.test(
+        unresolved ?? '',
+      )
+    );
+  }
+  if (!/^\[ERR_PNPM_PEER_DEP_ISSUES\]/m.test(text)) return false;
+  // pnpm 12 groups peer failures by package. Match the requester within the SDK's block.
+  const block = /^✕ unmet peer @anthropic-ai\/sdk\r?\n((?:[ \t]+[^\r\n]*\r?\n)*)/m.exec(
+    `${text}\n`,
+  )?.[1];
+  return block !== undefined && /^[ \t]+@trialkit\/judge@\S+/m.test(block);
 }
 
 function modelPeerLine(root, tarballs, manifests, problems) {
@@ -357,7 +406,7 @@ function modelPeerLine(root, tarballs, manifests, problems) {
     checkModelPeers(root, judge, core);
     return 'Anthropic optional peer: strict npm and pnpm ranges ✓';
   } catch (error) {
-    problems.push(`Anthropic optional peer check failed:\n${output(error)}`);
+    problems.push(`Anthropic optional peer check failed:\n${formatChildFailure(error)}`);
     return 'Anthropic optional peer: strict npm and pnpm ranges ✗';
   }
 }
@@ -384,11 +433,11 @@ function installConsumers(root, tarballs, manifests, problems) {
     try {
       prepareConsumer(dir, { manager, fixture, runner, adapter }, packed);
       noModelSdks(dir);
-      for (const verdict of ['pass', 'fail']) runConsumer(dir, runner, verdict);
-      runInitConsumer(dir, manager, runner);
+      const runIds = runConsumer(dir, runner);
+      runInitConsumer(dir, manager, runner, runIds);
       return `${label}: strict peers ✓, pass ✓, quality failure ✓, init ✓, no model SDKs ✓`;
     } catch (error) {
-      problems.push(`${label} failed:\n${output(error)}`);
+      problems.push(`${label} failed:\n${formatChildFailure(error)}`);
       return `${label}: ✗`;
     }
   });
@@ -424,8 +473,23 @@ export function noModelSdks(dir) {
   }
 }
 
-/** Run a real test through the installed runner and check both its verdict and the JSONL outcome. */
-export function runConsumer(dir, runner, verdict) {
+/** Run both verdict controls through the installed runner. */
+export function runConsumer(dir, runner) {
+  const runIds = new Set();
+  for (const verdict of ['pass', 'fail']) {
+    const id = runControl(dir, runner, verdict);
+    requireNewRunId(runIds, id, `${runner} packed ${verdict}`);
+  }
+  return runIds;
+}
+
+function requireNewRunId(ids, id, context) {
+  if (ids.has(id)) throw new Error(`${context} reused run ID ${id}`);
+  ids.add(id);
+}
+
+/** Check one verdict both in the runner report and in the JSONL. */
+function runControl(dir, runner, verdict) {
   const vitest = runner === 'vitest';
   const native = runner === 'node-test';
   const jest = runner === 'jest';
@@ -486,18 +550,18 @@ export function runConsumer(dir, runner, verdict) {
     });
   } catch (error) {
     exit = error.status;
-    printed = output(error);
+    printed = formatChildFailure(error);
   }
   const wantExit = verdict === 'pass' ? 0 : 1;
   if (exit !== wantExit) {
     throw new Error(`${runner} ${verdict} eval exited ${exit}, expected ${wantExit}:\n${printed}`);
   }
   checkConsumerReport(report, runner, verdict, suite, printed);
-  checkConsumerEvents(results, runner, verdict);
+  return checkConsumerEvents(results, runner, verdict);
 }
 
 /** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */
-function runInitConsumer(dir, manager, runner) {
+function runInitConsumer(dir, manager, runner, runIds) {
   const cli = join(dir, 'node_modules', CLI, 'dist', 'esm', 'bin.js');
   checkMissingCasesPeer(dir, cli);
   // The earlier contract-only configs select files at the project root, not generated evals.
@@ -526,21 +590,72 @@ function runInitConsumer(dir, manager, runner) {
       encoding: 'utf8',
     },
   );
-  exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
-  checkInitEvents(join(dir, 'eval-results'), runner);
-  renameSync(join(dir, 'eval-results'), join(dir, 'init-base-results'));
-  exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
-  checkInitEvents(join(dir, 'eval-results'), runner);
+  const app = { cwd: dir, stdio: 'pipe', encoding: 'utf8' };
+  const results = join(dir, 'eval-results');
+  exec(`${manager} run eval`, app);
+  requireNewRunId(runIds, checkInitEvents(results, runner), `${runner} init base`);
+  renameSync(results, join(dir, 'init-base-results'));
+  if (manager === 'pnpm') runGeneratedReplay(dir, cli, runner);
+  else exec(`${manager} run eval`, app);
+  requireNewRunId(runIds, checkInitEvents(results, runner), `${runner} init replay`);
   execFile(
     process.execPath,
     [cli, 'compare', 'init-base-results', 'eval-results', '--fail-on-regression'],
-    {
-      cwd: dir,
-      stdio: 'pipe',
-      encoding: 'utf8',
-    },
+    app,
   );
-  runCommonjsInit(dir, cli, runner);
+  runCommonjsInit(dir, cli, runner, manager, runIds);
+}
+
+/** Use the packed CLI's generated Bash step and verify its receipt and native runner report. */
+export function runGeneratedReplay(dir, cli, runner) {
+  const path = join(dir, '.github/workflows/trialkit.yml');
+  const workflow = parse(readFileSync(path, 'utf8'));
+  const step = workflow.jobs?.compare?.steps?.find((entry) => entry.id === 'head_replay');
+  if (!step?.run) throw new Error(`${path} has no head_replay command`);
+  const scratch = mkdtempSync(join(dir, 'replay-evidence-'));
+  const receipt = join(scratch, 'output');
+  const app = { cwd: dir, stdio: 'pipe', encoding: 'utf8' };
+  let failure;
+  try {
+    execFile('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+      ...app,
+      cwd: resolve(dir, step['working-directory'] ?? '.'),
+      env: {
+        ...process.env,
+        RUNNER_TEMP: scratch.replaceAll('\\', '/'),
+        GITHUB_OUTPUT: receipt.replaceAll('\\', '/'),
+      },
+    });
+  } catch (error) {
+    if (typeof error.status !== 'number') throw error;
+    failure = error;
+  }
+  try {
+    const raw = existsSync(receipt) ? readFileSync(receipt, 'utf8') : '';
+    const exit = /^exit_code=(\d+)\r?\n$/.exec(raw)?.[1];
+    if (exit === undefined || Number(exit) !== (failure?.status ?? 0))
+      throw new Error(`${runner} head replay did not write one matching exit_code`);
+    execFile(
+      process.execPath,
+      [
+        cli,
+        '_check-replay',
+        runner,
+        exit,
+        join(scratch, 'head-replay.json'),
+        join(dir, 'eval-results'),
+        'head',
+        join(scratch, 'notes.md'),
+      ],
+      app,
+    );
+  } catch (error) {
+    if (!failure) throw error;
+    throw new Error(`${formatChildFailure(failure)}\n${formatChildFailure(error)}`, {
+      cause: failure,
+    });
+  }
+  if (failure) throw failure;
 }
 
 /** The optional cases peer must not be required by the rest of the packed CLI. */
@@ -560,12 +675,12 @@ function checkMissingCasesPeer(dir, cli) {
     );
     throw new Error('cases from-traces accepted a missing @trialkit/cases peer');
   } catch (error) {
-    if (error.status !== 2 || !output(error).includes('npm i @trialkit/cases')) throw error;
+    if (error.status !== 2 || !error.stderr?.includes('npm i @trialkit/cases')) throw error;
   }
 }
 
 /** Check CommonJS projects against the real packed runner, including Vitest's ESM choice. */
-function runCommonjsInit(dir, cli, runner) {
+function runCommonjsInit(dir, cli, runner, manager, runIds) {
   const manifestPath = join(dir, 'package.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.type = 'commonjs';
@@ -579,7 +694,20 @@ function runCommonjsInit(dir, cli, runner) {
     try {
       execFile(
         process.execPath,
-        [cli, 'init', '--runner', runner, '--model', 'fake', '--yes', '--force', '--ci', 'none'],
+        [
+          cli,
+          'init',
+          '--runner',
+          runner,
+          '--model',
+          'fake',
+          '--yes',
+          '--force',
+          '--ci',
+          'none',
+          '--pm',
+          manager,
+        ],
         {
           cwd: dir,
           stdio: 'pipe',
@@ -591,8 +719,12 @@ function runCommonjsInit(dir, cli, runner) {
       if (runner === 'jest') expected = 'cjs';
       if (!existsSync(join(dir, 'evals', `example.eval.test.${expected}`)))
         throw new Error(`${runner} ${extension} project did not get a ${expected} eval`);
-      exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
-      checkInitEvents(join(dir, 'eval-results'), runner);
+      exec(`${manager} run eval`, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+      requireNewRunId(
+        runIds,
+        checkInitEvents(join(dir, 'eval-results'), runner),
+        `${runner} ${extension} init`,
+      );
     } finally {
       rmSync(join(dir, marker), { force: true });
     }
@@ -601,29 +733,7 @@ function runCommonjsInit(dir, cli, runner) {
 
 /** A passing command is insufficient: the generated eval must complete all three trials. */
 export function checkInitEvents(results, runner) {
-  const files = existsSync(results)
-    ? readdirSync(results).filter((file) => file.endsWith('.jsonl'))
-    : [];
-  if (files.length !== 1)
-    throw new Error(`${runner} init wrote ${files.length} JSONL runs, expected one`);
-  const events = readFileSync(join(results, files[0]), 'utf8')
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => JSON.parse(line));
-  const cases = events.filter((event) => event.type === 'CaseCompleted');
-  const completed = events.filter((event) => event.type === 'RunCompleted');
-  if (
-    cases.length !== 1 ||
-    cases[0].caseId !== 'double-charge' ||
-    cases[0].outcome !== 'pass' ||
-    cases[0].passes !== 3 ||
-    cases[0].failures !== 0 ||
-    cases[0].errors !== 0 ||
-    completed.length !== 1 ||
-    completed[0].summary.ok !== true
-  ) {
-    throw new Error(`${runner} init produced an incomplete or failing run`);
-  }
+  return checkTranscript(results, runner, 'example', 'double-charge', 3, 'pass');
 }
 
 function consumerCommand(dir, runner, file, reporter) {
@@ -725,30 +835,67 @@ export function checkConsumerReport(report, runner, verdict, suite, printed) {
 }
 
 export function checkConsumerEvents(results, runner, verdict) {
+  return checkTranscript(results, runner, `packed ${verdict}`, 'case', 1, verdict);
+}
+
+/** This verifier knows the whole scratch fixture, not the lifecycle of arbitrary evals. */
+function checkTranscript(results, runner, evalName, caseId, trials, outcome) {
   const files = existsSync(results) ? readdirSync(results) : [];
   if (files.length !== 1 || !files[0].endsWith('.jsonl')) {
-    throw new Error(`${runner} ${verdict} eval wrote ${JSON.stringify(files)}, expected one run`);
+    throw new Error(`${runner} ${evalName} wrote ${JSON.stringify(files)}, expected one run`);
   }
   const events = readFileSync(join(results, files[0]), 'utf8')
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line));
-  const cases = events.filter((event) => event.type === 'CaseCompleted');
-  const completed = events.filter((event) => event.type === 'RunCompleted');
-  if (
-    events[0]?.type !== 'RunStarted' ||
-    cases.length !== 1 ||
-    cases[0].caseId !== 'case' ||
-    cases[0].outcome !== verdict ||
-    cases[0].passes !== (verdict === 'pass' ? 1 : 0) ||
-    cases[0].failures !== (verdict === 'pass' ? 0 : 1) ||
-    cases[0].errors !== 0 ||
-    completed.length !== 1 ||
-    events.at(-1) !== completed[0] ||
-    completed[0].summary.ok !== (verdict === 'pass')
-  ) {
-    throw new Error(`${runner} ${verdict} eval emitted ${JSON.stringify(events)}`);
+  const { runId } = events[0];
+  const pass = outcome === 'pass';
+  const expected = [
+    { type: 'RunStarted', evalName },
+    { type: 'CaseStarted', caseId },
+  ];
+  for (let trial = 1; trial <= trials; trial++) {
+    expected.push(
+      { type: 'TrialStarted', caseId, trial },
+      { type: 'TrialCompleted', caseId, trial, outcome },
+    );
   }
+  expected.push(
+    {
+      type: 'CaseCompleted',
+      caseId,
+      outcome,
+      passes: pass ? trials : 0,
+      failures: pass ? 0 : trials,
+      errors: 0,
+    },
+    { type: 'RunCompleted' },
+  );
+  const transcript = events.filter(({ type }) => type !== 'AttachmentAdded');
+  const last = events.at(-1);
+  if (
+    typeof runId !== 'string' ||
+    runId === '' ||
+    events.some((event) => event.runId !== runId) ||
+    events[0].type !== 'RunStarted' ||
+    last.type !== 'RunCompleted' ||
+    transcript.length !== expected.length ||
+    expected.some((step, index) =>
+      Object.entries(step).some(([field, value]) => transcript[index][field] !== value),
+    ) ||
+    last.summary?.ok !== pass ||
+    !isDeepStrictEqual(last.summary.cases, {
+      pass: Number(pass),
+      fail: Number(!pass),
+      error: 0,
+      skip: 0,
+      xfail: 0,
+      xpass: 0,
+    })
+  ) {
+    throw new Error(`${runner} ${evalName} emitted an unexpected transcript in ${files[0]}`);
+  }
+  return runId;
 }
 
 /** `npm install` of the tarballs, then the types of Node.js that every app has. */
@@ -766,11 +913,6 @@ function installFlat(flat, tarballs) {
   );
   cpSync(typesNode, join(flat, 'node_modules', '@types', 'node'), { recursive: true });
   cpSync(undici, join(flat, 'node_modules', 'undici-types'), { recursive: true });
-  // The parser that an app which reads YAML installs. `@trialkit/cases` loads it from its own place
-  // in node_modules, so it has to be here.
-  cpSync(dirname(requireHere.resolve('yaml/package.json')), join(flat, 'node_modules', 'yaml'), {
-    recursive: true,
-  });
 }
 
 /** The package.json of each installed package: what a user gets. */
@@ -808,18 +950,14 @@ export function packedManifestProblems(manifests) {
   });
 }
 
-/** Each entry of each package: its specifier, whether it is ESM only, and whether it needs a peer. */
-function entriesOf(manifests, needsPeer) {
+/** Each published entry and the declared external peers its files refer to. */
+function entriesOf(manifests, entryPeers) {
   return manifests.flatMap((manifest) =>
-    Object.entries(manifest.exports)
-      .filter(([subpath]) => subpath !== './package.json')
-      .map(([subpath, conditions]) => {
+    Object.keys(manifest.exports)
+      .filter((subpath) => subpath !== './package.json')
+      .map((subpath) => {
         const specifier = manifest.name + subpath.slice(1);
-        return {
-          specifier,
-          esmOnly: !JSON.stringify(conditions).includes('"require"'),
-          needsPeer: needsPeer.has(specifier),
-        };
+        return { specifier, peers: entryPeers.get(specifier) };
       }),
   );
 }
@@ -900,7 +1038,7 @@ function linkStrict(strict, flat, manifests, links) {
  * One cell of the table: the app in `dir`, checked with `compiler`. `timeoutMs` is the time limit
  * of the compiler; a test gives a short one.
  */
-export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
+export function cell(compiler, setting, dir, problems, timeoutMs) {
   if (setting.compilers && !setting.compilers.includes(compiler.name)) return '-';
   const { diagnostics, failure, crashed, text } = compile(compiler, dir, timeoutMs);
   const stopped = describeToolFailure({
@@ -915,81 +1053,137 @@ export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
     return '✗';
   }
   const file = resolve(dir, 'entries.ts');
-  const lines =
+  const canWaive =
     setting.type === 'commonjs' &&
-    esmOnly.length > 0 &&
+    ['node16', 'nodenext'].includes(setting.moduleResolution) &&
     diagnostics.some(({ code }) => code === 'TS1479') &&
-    existsSync(file)
-      ? readFileSync(file, 'utf8').split(/\r?\n/)
-      : [];
-  const expected = diagnostics.filter((diagnostic) =>
-    isEsmFromCommonJs(diagnostic, esmOnly, dir, file, lines),
-  );
-  const unexpected = diagnostics.filter((diagnostic) => !expected.includes(diagnostic));
+    existsSync(file);
+  const admits = canWaive ? esmImportLocations(dir, file) : () => false;
+  const unexpected = diagnostics.filter((diagnostic) => !admits(diagnostic));
   if (unexpected.length > 0) {
     const shown = unexpected.slice(0, 8).map((d) => `    ${d.at ?? ''} ${d.code}: ${clip(d.text)}`);
     if (unexpected.length > shown.length) shown.push(`    ... ${unexpected.length - 8} more`);
     problems.push(`${compiler.label}, ${setting.name}:\n${shown.join('\n')}`);
     return '✗';
   }
-  return expected.length > 0 ? `✓ (${expected.length} × TS1479)` : '✓';
+  return diagnostics.length > 0 ? `✓ (${diagnostics.length} × TS1479)` : '✓';
 }
 
 /**
  * TypeScript reports TS1479 when a CommonJS app imports an ESM-only package, unless the compiler
  * can model `require` of ESM (TypeScript 5.8, with `module: nodenext`). Admit that diagnostic only
- * for the generated import it names, and only for that import's exact specifier. A name such as
- * `trialkit` does not exempt `@trialkit/core`, another file, or an ESM app.
+ * in the static import that provoked it. The manifest under test cannot grant an exception.
  */
-function isEsmFromCommonJs({ at, code, text }, esmOnly, dir, file, lines) {
-  if (code !== 'TS1479' || at === undefined || lines.length === 0) return false;
-  const location = /^(.*)\((\d+),\d+\)$/.exec(at);
-  if (!location || relative(file, resolve(dir, location[1])) !== '') return false;
-  const line = lines[Number(location[2]) - 1] ?? '';
-  const specifier = /^\s*import\s+.*\bfrom\s+(['"])([^'"]+)\1;\s*$/.exec(line)?.[2];
-  return (
-    specifier !== undefined &&
-    esmOnly.includes(specifier) &&
-    (text.includes(`import("${specifier}")`) || text.includes(`import('${specifier}')`))
-  );
+function esmImportLocations(dir, file) {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+  const starts = source.getLineStarts();
+  const spans = source.statements
+    .filter(
+      (node) =>
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        ESM_ONLY_IMPORTS.has(node.moduleSpecifier.text),
+    )
+    .map((node) => [node.getStart(source), node.end]);
+  return ({ at, code }) => {
+    if (code !== 'TS1479' || at === undefined) return false;
+    const location = /^(.*)\((\d+),(\d+)\)$/.exec(at);
+    if (!location || relative(file, resolve(dir, location[1])) !== '') return false;
+    const line = Number(location[2]) - 1;
+    const column = Number(location[3]) - 1;
+    const offset = starts[line] + column;
+    return (
+      column >= 0 &&
+      offset < (starts[line + 1] ?? source.end) &&
+      spans.some(([start, end]) => start <= offset && offset < end)
+    );
+  };
 }
 
-/**
- * Node.js loads every entry with `import` and with `require`, except the entries that import a peer
- * which the scratch project does not have (vitest, jest, ai and so on). Returns the line for the
- * report.
- */
-function loadLine(flat, entries, problems) {
-  const names = entries.filter((entry) => !entry.needsPeer).map((entry) => entry.specifier);
+/** Attempt both loads; only an expected missing external peer can explain a failed load. */
+export function loadLine(flat, entries, problems, declaredPeers = []) {
+  const peersByEntry = new Map(entries.map(({ specifier, peers }) => [specifier, peers]));
+  const names = [...peersByEntry.keys()];
+  const install = realpathSync.native(flat);
+  const omitted = omittedPeers(install, peersByEntry, declaredPeers);
+  checkAncestorPeers(install, omitted);
+  const run = packedEntryProbe(install);
+  const absent = new Set();
   const results = [];
-  for (const [kind, file, load] of [
-    ['import', 'load.mjs', 'await import(name)'],
-    ['require', 'load.cjs', 'require(name)'],
-  ]) {
-    const lines = [
-      'const failed = {};',
-      `for (const name of ${JSON.stringify(names)}) {`,
-      `  try { ${load}; } catch (error) { failed[name] = String(error?.message ?? error); }`,
-      '}',
-      'console.log(JSON.stringify(failed));',
-    ];
-    writeFiles(flat, { [file]: `${lines.join('\n')}\n` });
+  for (const kind of ['import', 'require']) {
     try {
-      const stdout = execFile(process.execPath, [join(flat, file)], {
-        cwd: flat,
-        encoding: 'utf8',
-        stdio: 'pipe',
-      });
-      const failed = Object.entries(JSON.parse(stdout.trim().split('\n').at(-1)));
-      for (const [name, message] of failed) problems.push(`${kind} of ${name}: ${message}`);
-      results.push(`${kind} ${failed.length === 0 ? '✓' : '✗'}`);
+      const failures = run(kind, names);
+      const before = problems.length;
+      for (const { name, missing, message } of failures) {
+        const peer = missingEntryPeer(omitted, peersByEntry.get(name), missing);
+        if (peer && !PEER_FREE_ENTRIES.has(name)) absent.add(`${name} → ${peer}`);
+        else problems.push(`${kind} of ${name}: ${message}`);
+      }
+      results.push(`${kind} ${problems.length === before ? '✓' : '✗'}`);
     } catch (error) {
-      problems.push(`${kind} of the entries failed:\n${output(error)}`);
+      problems.push(`${kind} of the entries failed:\n${formatChildFailure(error)}`);
       results.push(`${kind} ✗`);
     }
   }
-  const skipped = [...new Set(entries.filter((e) => e.needsPeer).map((e) => e.specifier))];
-  return `Node.js loads ${names.length} entries: ${results.join(', ')} (not loaded, they need a peer: ${skipped.join(', ')})`;
+  const blocked = absent.size ? ` (missing peers: ${[...absent].join(', ')})` : '';
+  return `Node.js tries ${names.length} entries: ${results.join(', ')}${blocked}`;
+}
+
+function packedEntryProbe(flat) {
+  const probe = join(flat, 'load-entries.mjs');
+  copyFileSync(join(import.meta.dirname, 'load-entries.mjs'), probe);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^NODE_(?:PATH|OPTIONS)$/i.test(name)),
+  );
+  return (kind, names) => {
+    const stdout = execFile(process.execPath, ['--no-global-search-paths', probe, kind, ...names], {
+      cwd: flat,
+      env,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+    return JSON.parse(stdout.trim().split('\n').at(-1));
+  };
+}
+
+function omittedPeers(flat, peersByEntry, declaredPeers) {
+  const peers = new Set(declaredPeers);
+  for (const entryPeers of peersByEntry.values()) {
+    for (const peer of entryPeers ?? []) peers.add(peer);
+  }
+  for (const peer of peers) {
+    if (existsSync(join(flat, 'node_modules', peer))) peers.delete(peer);
+  }
+  return peers;
+}
+
+/** A parent package can satisfy a subpath even when it does not export the package root. */
+function checkAncestorPeers(flat, omitted) {
+  if (omitted.size === 0) return;
+  const found = [];
+  for (let dir = dirname(flat); ; dir = dirname(dir)) {
+    for (const peer of omitted) {
+      const path = join(dir, 'node_modules', peer);
+      if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+        found.push(`${peer} found at ${realpathSync.native(path)}`);
+      }
+    }
+    if (dirname(dir) === dir) break;
+  }
+  if (found.length > 0) {
+    throw new Error(
+      [
+        'Packed entry load setup: expected these peers to be absent.',
+        ...found,
+        'Set VERIFY_SCRATCH_ROOT to an existing temporary directory without these peers above it.',
+      ].join('\n'),
+    );
+  }
+}
+
+function missingEntryPeer(omitted, peers, missing) {
+  const peer = missing === undefined ? undefined : moduleName(missing);
+  return omitted.has(peer) && peers?.has(peer) ? peer : undefined;
 }
 
 /** The CLI starts from the installed package, and prints the version of its package.json. */
@@ -1005,7 +1199,7 @@ function cliLine(flat, manifests, problems) {
     if (stdout.trim() === cli.version) return `trialkit --version prints ${cli.version} ✓`;
     problems.push(`trialkit --version printed ${stdout.trim()}, not ${cli.version}`);
   } catch (error) {
-    problems.push(`trialkit --version failed:\n${output(error)}`);
+    problems.push(`trialkit --version failed:\n${formatChildFailure(error)}`);
   }
   return 'trialkit --version ✗';
 }
@@ -1061,7 +1255,7 @@ function casegenLine(flat, problems) {
       if (!ok) problems.push(`case generation through ${kind} gave ${stdout.trim()}`);
       results.push(`${kind} ${ok ? '✓' : '✗'}`);
     } catch (error) {
-      problems.push(`case generation through ${kind} failed:\n${output(error)}`);
+      problems.push(`case generation through ${kind} failed:\n${formatChildFailure(error)}`);
       results.push(`${kind} ✗`);
     }
   }
@@ -1103,7 +1297,7 @@ function yamlReaderLine(flat, problems, reader, body, wanted) {
       if (!ok) problems.push(`${reader} through ${kind} gave ${stdout.trim()}`);
       results.push(`${kind} ${ok ? '✓' : '✗'}`);
     } catch (error) {
-      problems.push(`${reader} through ${kind} failed:\n${output(error)}`);
+      problems.push(`${reader} through ${kind} failed:\n${formatChildFailure(error)}`);
       results.push(`${kind} ✗`);
     }
   }
@@ -1163,7 +1357,7 @@ function studioBinLine(flat, manifests, problems) {
     if (stdout.includes('trialkit-studio <file>')) return 'trialkit-studio --help ✓';
     problems.push(`trialkit-studio --help printed ${stdout.trim()}`);
   } catch (error) {
-    problems.push(`trialkit-studio --help failed:\n${output(error)}`);
+    problems.push(`trialkit-studio --help failed:\n${formatChildFailure(error)}`);
   }
   return 'trialkit-studio --help ✗';
 }
@@ -1188,9 +1382,4 @@ function writeFiles(dir, files) {
     const text = typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`;
     writeFileSync(join(dir, name), text);
   }
-}
-
-/** What a failed child process printed. */
-function output(error) {
-  return `${error.stdout ?? ''}${error.stderr ?? ''}` || String(error.message);
 }

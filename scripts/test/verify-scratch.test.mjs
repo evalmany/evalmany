@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runConsumer } from '../install-test.mjs';
 import { inCi } from '../smoke-runtimes.mjs';
@@ -42,10 +43,12 @@ afterEach(() => {
 });
 
 it('removes the verifier scratch folder with busy-file retry options', async () => {
+  vi.stubEnv('VERIFY_SCRATCH_ROOT', undefined);
   let scratch;
   expect(
     await withVerificationScratch(async (folder) => {
       scratch = folder;
+      expect(dirname(folder)).toBe(actualFs.realpathSync.native(tmpdir()));
       fs.writeFileSync(join(folder, 'result'), 'complete');
       return 'verified';
     }),
@@ -57,6 +60,18 @@ it('removes the verifier scratch folder with busy-file retry options', async () 
     maxRetries: 5,
     retryDelay: 100,
   });
+});
+
+it('uses the configured scratch base without removing it', async () => {
+  const base = actualFs.realpathSync.native(
+    actualFs.mkdtempSync(join(tmpdir(), 'trialkit-scratch-base-')),
+  );
+  folders.add(base);
+  vi.stubEnv('VERIFY_SCRATCH_ROOT', base);
+  const scratch = await withVerificationScratch((folder) => folder);
+  expect(dirname(scratch)).toBe(base);
+  expect(fs.existsSync(scratch)).toBe(false);
+  expect(fs.existsSync(base)).toBe(true);
 });
 
 it.each(['EBUSY', 'ENOTEMPTY'])(
@@ -189,6 +204,21 @@ it('keeps the local skip reason when 8.3 alias creation returns the original pat
   expect(context.skip).toHaveBeenCalledWith('8.3 short names are disabled on the temporary volume');
 });
 
+it('rejects a repeated run ID from two complete consumer controls', () => {
+  const dir = actualFs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'packed-run-id-')));
+  const modules = join(dir, 'node_modules/@trialkit');
+  fs.mkdirSync(modules, { recursive: true });
+  for (const name of ['core', 'node-test']) {
+    fs.symlinkSync(join(root, 'packages', name), join(modules, name), 'junction');
+  }
+  const preload = join(dir, 'reused-run-id.mjs');
+  fs.writeFileSync(preload, "globalThis.crypto.randomUUID = () => 'same-run';\n");
+  vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(preload).href}`);
+  expect(() => runConsumer(dir, 'node-test')).toThrow(
+    'node-test packed fail reused run ID same-run',
+  );
+});
+
 it.skipIf(process.platform !== 'win32')(
   'runs the packed Jest consumer from an actual Windows 8.3 scratch alias',
   async (context) => {
@@ -220,7 +250,7 @@ it.skipIf(process.platform !== 'win32')(
         join(folder, 'node_modules/jest'),
         'junction',
       );
-      for (const verdict of ['pass', 'fail']) runConsumer(folder, 'jest', verdict);
+      runConsumer(folder, 'jest');
       expect(folder).toBe(actualFs.realpathSync.native(alias));
     });
     expect(fs.existsSync(long)).toBe(false);

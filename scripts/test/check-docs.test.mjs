@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
   agentsProblems,
@@ -6,7 +5,7 @@ import {
   siteLinkProblems,
   topLevelDirectories,
 } from '../check-docs.mjs';
-import { scratchFolders, writeFiles } from './helpers.mjs';
+import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 
 // Each rule of `check-docs.mjs` gets a repository that breaks it. A rule that stops matching
 // would otherwise show only when a real violation landed.
@@ -16,7 +15,7 @@ const scratch = scratchFolders();
 /** A new folder that is a Git repository with these files. Nothing is committed or added. */
 function repository(files) {
   const root = scratch('check-docs-');
-  execFileSync('git', ['init', '--quiet'], { cwd: root, timeout: 120_000 });
+  scratchGit(root).git('init', '--quiet');
   writeFiles(root, files);
   return root;
 }

@@ -113,7 +113,7 @@ function packageProblems({ root, read, folders, listed }) {
   return [...typescript, ...python];
 }
 
-/** Each file of the spec is named in a contract file of spec/ (a Markdown file there). */
+/** Check names of direct entries in the spec fixture, schema and template folders. */
 function specFileProblems({ list, specDocs }) {
   return ['fixtures', 'schemas', 'judge-templates', 'generation-templates'].flatMap((dir) =>
     list(join('spec', dir)).flatMap((file) =>
@@ -265,11 +265,9 @@ async function main() {
     // Each report block that a doc shows: the text that `trialkit report` writes now (needs `pnpm build`).
     ...reportProblems(),
     ...comparisonProblems(),
-    // Each TypeScript block of the README, the guide, the migration notes, the design and the READMEs
-    // of the packages compiles (needs `pnpm build`).
+    // Compile selected TypeScript examples not marked as opt-outs (needs `pnpm build`).
     ...docCodeProblems(),
-    // Each Python block of the guide, the migration notes and the READMEs of the Python packages
-    // type-checks with `mypy --strict` (needs `uv sync`).
+    // Type-check selected Python examples not marked as opt-outs (needs `uv sync`).
     ...pythonDocCodeProblems(),
     // Each JSON and JSON Lines file of examples/ and spec/: no path of the machine that made it.
     ...localPathProblems(),
@@ -277,14 +275,17 @@ async function main() {
   ];
   for (const text of problems) console.log(`✗ ${text}`);
   if (problems.length === 0) {
-    console.log('✓ docs name every package, spec file, event, directory and check step');
+    console.log(
+      '✓ docs name packages, direct entries in the spec folders, events, directories and check steps',
+    );
     console.log(
       '✓ the AGENTS.md files fit in 32 KiB, are named in the root file and have a CLAUDE.md',
     );
     console.log('✓ every report block is current');
     console.log('✓ the README comparison block is current');
-    console.log('✓ every TypeScript block of the docs and package READMEs compiles');
-    console.log('✓ every Python block of the docs and package READMEs type-checks');
+    console.log(
+      '✓ selected TypeScript and Python examples type-check; documented opt-outs are excluded',
+    );
     console.log('✓ no data file of the examples and the spec names a local path');
     console.log('✓ every link and heading in the Markdown of the site resolves');
   }

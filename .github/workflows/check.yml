@@ -57,6 +57,7 @@ jobs:
       # token must not sit in .git/config while the steps run code of the pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
       # from packageManager in package.json. When the Actions cache is down, the cache client of
@@ -153,6 +154,9 @@ jobs:
       # npm/pnpm runner consumers. SDK tests use local fakes; pnpm peer resolution may use the registry.
       - run: pnpm check
         timeout-minutes: 30
+        env:
+          TRIALKIT_REPLAY_SHA: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || '' }}
+          TRIALKIT_REPLAY_REF: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.ref || '' }}
       # The lowest pytest that pytest-trialkit supports (`pytest>=9.0.3`). The step above ran the newest
       # one, which uv.lock names.
       - if: matrix.runtime.lowest
@@ -180,51 +184,86 @@ jobs:
         id: base-replay
         if: ${{ !cancelled() && steps.base.outcome == 'success' }}
         working-directory: base
+        env:
+          TRIALKIT_REPLAY_SHA: ${{ github.event.pull_request.base.sha }}
+          TRIALKIT_REPLAY_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm --filter "./examples/*" test
+          node "$GITHUB_WORKSPACE/scripts/run-offline.mjs" "pnpm --filter=./examples/* --workspace-concurrency=1 test"
 
       # Baseline preparation must succeed, and baseline runs must exist. New head series without
       # baselines are reported as notCompared; matched series still gate the pull request.
       # The comparison and report go to the job summary.
       - name: Compare the evals with those of the base commit
+        id: verdict
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
         env:
           BASE_CHECKOUT: ${{ steps.base.outcome }}
           BASE_REPLAY: ${{ steps.base-replay.outcome }}
         run: |
-          if [ "$BASE_CHECKOUT" != success ] || [ "$BASE_REPLAY" != success ]; then
-            printf '## trialkit compare\n\nNot compared: baseline preparation failed. See the base checkout and replay steps.\n' > "$RUNNER_TEMP/comparison.md"
-            cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          work=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX")
+          artifact="$work/artifact"
+          mkdir "$artifact"
+          comparison="$artifact/comparison.md"
+          report="$artifact/head-report.md"
+          summary="$work/summary.md"
+          write_receipt() { printf 'artifact=%s\n' "$artifact" >> "$GITHUB_OUTPUT"; }
+          not_compared() {
+            printf '## trialkit compare\n\nNot compared: %s\n' "$1" > "$comparison"
+            write_receipt
+            cat "$comparison" >> "$GITHUB_STEP_SUMMARY"
             exit 1
+          }
+          if [ "$BASE_CHECKOUT" != success ] || [ "$BASE_REPLAY" != success ]; then
+            not_compared 'baseline preparation failed. See the base checkout and replay steps.'
           fi
           if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
-            printf '## trialkit compare\n\nNot compared: the checks failed before the evals of this pull request ran. See the log of the check step.\n' > "$RUNNER_TEMP/comparison.md"
-            cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            not_compared 'the checks failed before the evals of this pull request ran. See the log of the check step.'
           fi
           trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
-          runs="$RUNNER_TEMP/runs"
-          mkdir -p "$runs/base" "$runs/head"
-          cp base/examples/*/eval-results/*.jsonl "$runs/base/"
-          cp examples/*/eval-results/*.jsonl "$runs/head/"
+          mkdir "$work/base" "$work/head"
+          cp base/examples/*/eval-results/*.jsonl "$work/base/"
+          cp examples/*/eval-results/*.jsonl "$work/head/"
           status=0
-          trialkit compare "$runs/base" "$runs/head" --fail-on-regression \
-            --format markdown --out "$RUNNER_TEMP/comparison.md" || status=$?
-          if [ -f "$RUNNER_TEMP/comparison.md" ]; then cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"; fi
-          trialkit report "$runs/head" --format markdown >> "$GITHUB_STEP_SUMMARY"
+          remember_failure() { if [ "$status" -eq 0 ]; then status=$1; fi; }
+          trialkit compare "$work/base" "$work/head" --fail-on-regression \
+            --format markdown --out "$comparison" || status=$?
+          if [ ! -f "$comparison" ] && [ "$status" -eq 0 ]; then
+            echo "trialkit compare succeeded without writing comparison.md" >&2
+            status=1
+          fi
+          trialkit report "$work/head" --format markdown > "$work/report.tmp" &&
+            node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' \
+              "$work/report.tmp" "$report" || remember_failure "$?"
+          collect_summary() {
+            for part in "$comparison" "$report"; do
+              if [ -f "$part" ]; then cat "$part" || return; fi
+            done
+          }
+          if [ -f "$comparison" ] || [ -f "$report" ]; then
+            write_receipt || remember_failure "$?"
+            if collect_summary > "$summary"; then
+              if [ -s "$summary" ]; then
+                trialkit _write-summary "$summary" "$GITHUB_STEP_SUMMARY" || remember_failure "$?"
+              fi
+            else
+              remember_failure "$?"
+            fi
+          fi
           exit "$status"
 
       # The comparison is text that the code of this pull request wrote. This job only keeps it: the
       # `comment` job, which can write to the pull request, posts it.
       - name: Keep the comparison for the comment job
-        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trialkit-comparison
-          path: ${{ runner.temp }}/comparison.md
-          if-no-files-found: ignore
+          path: |
+            ${{ steps.verdict.outputs.artifact }}/comparison.md
+            ${{ steps.verdict.outputs.artifact }}/head-report.md
+          if-no-files-found: error
 
   # One comment, which each run updates: the action of this repository (action/) finds it by its
   # first line. The job waits for every leg of `check`, runs also when a leg failed, and not for a

@@ -9,18 +9,21 @@ import { dirname, join, relative, resolve } from 'node:path';
 // TypeScript 7 has no JavaScript API; the 5.4 compiler (a devDependency) parses tsconfig files,
 // which may have comments.
 import ts from 'typescript-5.4';
+import { moduleReferences, moduleSourceReader } from './module-references.mjs';
 
 const SOURCE = /\.(?:[cm]?ts|tsx)$/;
-const IMPORT = /(?:from|import)\s*\(?\s*['"](@trialkit\/[^'"]+)['"]/g;
 const SKIPPED = new Set(['node_modules', 'dist', '.astro', 'eval-results']);
 
 /** The `@trialkit/*` modules in the TypeScript files of `files`, less those under a skipped folder. */
-function importsIn(files, base) {
+function importsIn(files, base, readSource) {
   const found = new Set();
   for (const file of files) {
     const parts = relative(base, file).split(/[\\/]/);
     if (!SOURCE.test(file) || parts.some((part) => SKIPPED.has(part))) continue;
-    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) found.add(match[1]);
+    const source = readSource(file, readFileSync(file, 'utf8'));
+    for (const id of moduleReferences(source).imports) {
+      if (id.startsWith('@trialkit/')) found.add(id);
+    }
   }
   return found;
 }
@@ -33,12 +36,12 @@ function filesUnder(dir) {
     .map((entry) => join(entry.parentPath, entry.name));
 }
 
-/** The files that `tsc` checks for a tsconfig.json: its `include` less its `exclude`. */
-function filesOf(config) {
+/** The workspace's files and module settings, including inherited tsconfig options. */
+function projectOf(config) {
   const { config: json, error } = ts.readConfigFile(config, ts.sys.readFile);
   if (error)
     throw new Error(`${config}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`);
-  return ts.parseJsonConfigFileContent(json, ts.sys, dirname(config)).fileNames;
+  return ts.parseJsonConfigFileContent(json, ts.sys, dirname(config));
 }
 
 /** The `compilerOptions.paths` of a tsconfig.json, which may have comments: `{ id: [file] }`. */
@@ -88,8 +91,10 @@ function packageOf(file) {
 }
 
 /** The `@trialkit/*` modules of `files` that are not the package `name` itself. */
-function foreignImports(files, name, base) {
-  return [...importsIn(files, base)].filter((id) => id !== name && !id.startsWith(`${name}/`));
+function foreignImports(files, name, base, readSource) {
+  return [...importsIn(files, base, readSource)].filter(
+    (id) => id !== name && !id.startsWith(`${name}/`),
+  );
 }
 
 /**
@@ -103,7 +108,9 @@ function neededModules(dir, config) {
   const own = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
   const needed = new Set();
   const scanned = new Set([dir]);
-  const pending = foreignImports(filesOf(config), own, dir);
+  const { fileNames, options } = projectOf(config);
+  const readSource = moduleSourceReader(options);
+  const pending = foreignImports(fileNames, own, dir, readSource);
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
     if (needed.has(id)) continue;
     needed.add(id);
@@ -112,7 +119,7 @@ function neededModules(dir, config) {
     if (source === undefined || scanned.has(source)) continue;
     scanned.add(source);
     const name = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).name;
-    pending.push(...foreignImports(filesUnder(join(source, 'src')), name, source));
+    pending.push(...foreignImports(filesUnder(join(source, 'src')), name, source, readSource));
   }
   return needed;
 }

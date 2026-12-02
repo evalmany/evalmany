@@ -1,7 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { run } from '../../action/comment.mjs';
+import { fakeGitHub } from './action-github.mjs';
+import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 import { readWorkflows, stepsOf } from './workflows.mjs';
 
 // check.yml runs the action of this repository from its own path, so the repository is the first
@@ -13,6 +18,65 @@ const root = join(import.meta.dirname, '..', '..');
 const workflows = readWorkflows();
 const { check, comment } = workflows.find(({ name }) => name === 'check.yml').workflow.jobs;
 const using = (job, action) => job.steps.filter((step) => step.uses?.startsWith(action));
+const scratch = scratchFolders();
+const expression = (value) => `\${{ ${value} }}`;
+const gate = "env.EVAL_GATE == 'true'";
+const offline = join(root, 'scripts/run-offline.mjs');
+
+function sampleCommit(dir, name) {
+  mkdirSync(dir);
+  const { git } = scratchGit(dir);
+  git('init', '--quiet');
+  git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    '-c',
+    'commit.gpgSign=false',
+    'commit',
+    '--allow-empty',
+    '--no-verify',
+    '--quiet',
+    '-m',
+    name,
+  );
+  return git('rev-parse', 'HEAD');
+}
+
+function replayProbe(dir) {
+  const source = (file) => JSON.stringify(pathToFileURL(join(root, file)).href);
+  writeFiles(dir, {
+    'probe.mjs': `
+import { runEval } from ${source('packages/core/dist/esm/index.js')};
+import { ciLabels } from ${source('examples/support-triage/evals/triage.eval.ts')};
+await runEval({
+  name: 'revision probe',
+  dataset: { cases: [{ id: 'one', input: 'offline' }] },
+  task: (input) => input,
+  scorers: [{ name: 'check', version: '1', score: () => ({ pass: true, value: 1 }) }],
+}, { labels: ciLabels(), reporters: [{ onEvent(event) {
+  if (event.type === 'RunStarted') console.log(JSON.stringify(event));
+} }] });
+`,
+  });
+}
+
+function started(result) {
+  expect(result.status, `${result.error ?? ''}\n${result.stderr}`).toBe(0);
+  const event = JSON.parse(result.stdout.trim());
+  expect(event.type).toBe('RunStarted');
+  return event.labels;
+}
+
+function runOffline(dir, env) {
+  return spawnSync(process.execPath, [offline, `"${process.execPath}" probe.mjs`], {
+    cwd: dir,
+    env: scratchGit(dir, env).env,
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+}
 
 describe('the workflows that run the action of this repository', () => {
   it('use only local actions that have a manifest, and check.yml uses ./action', () => {
@@ -30,7 +94,11 @@ describe('the workflows that run the action of this repository', () => {
     const [post] = using(comment, './action');
 
     expect(download.with.name).toBe(upload.with.name);
-    expect(post.with.file).toBe(`${download.with.path}/${basename(upload.with.path)}`);
+    expect(upload.with.path.trim().split('\n')).toEqual([
+      `${expression('steps.verdict.outputs.artifact')}/comparison.md`,
+      `${expression('steps.verdict.outputs.artifact')}/head-report.md`,
+    ]);
+    expect(post.with.file).toBe(`${download.with.path}/comparison.md`);
   });
 
   it('check out the action before the comment job runs it, and no other code of the pull request', () => {
@@ -42,6 +110,160 @@ describe('the workflows that run the action of this repository', () => {
     );
     expect(checkout.with['sparse-checkout']).toBe('action');
     expect(steps.filter((step) => step.run !== undefined)).toEqual([]);
+  });
+
+  it('selects the head only on the comparing leg and uses its own labels for each replay', () => {
+    const [head, base] = using(check, 'actions/checkout@');
+    expect(head.with.ref).toBe(
+      expression(`${gate} && github.event.pull_request.head.sha || github.sha`),
+    );
+    expect(base.with.ref).toBe(expression('github.event.pull_request.base.sha'));
+    const test = check.steps.find((step) => step.run === 'pnpm check');
+    const replay = check.steps.find((step) => step.id === 'base-replay');
+    expect(test.env).toMatchObject({
+      TRIALKIT_REPLAY_SHA: expression(`${gate} && github.event.pull_request.head.sha || ''`),
+      TRIALKIT_REPLAY_REF: expression(`${gate} && github.event.pull_request.head.ref || ''`),
+    });
+    expect(replay.env).toMatchObject({
+      TRIALKIT_REPLAY_SHA: expression('github.event.pull_request.base.sha'),
+      TRIALKIT_REPLAY_REF: expression('github.event.pull_request.base.ref'),
+    });
+    expect(replay['working-directory']).toBe(base.with.path);
+  });
+
+  it('records the checked-out revision labels rather than the merge labels', async () => {
+    const dir = scratch('trialkit-replay-revisions-');
+    const head = join(dir, 'head');
+    const base = join(dir, 'base');
+    const headSha = sampleCommit(head, 'head');
+    const baseSha = sampleCommit(base, 'base');
+    replayProbe(head);
+    replayProbe(base);
+    const env = {
+      ...process.env,
+      CI: 'true',
+      GITHUB_SHA: 'f'.repeat(40),
+      GITHUB_REF_NAME: '7/merge',
+    };
+    const headLabels = started(
+      runOffline(head, {
+        ...env,
+        TRIALKIT_REPLAY_SHA: headSha,
+        TRIALKIT_REPLAY_REF: 'topic',
+      }),
+    );
+    expect(headLabels).toEqual({ commit: headSha.slice(0, 7), branch: 'topic', env: 'ci' });
+
+    // An old base has no offline launcher. The pnpm stand-ins check the actual recorded
+    // command and environment before starting the probe in that checkout.
+    const tools = join(dir, 'tools');
+    const pnpm = join(tools, 'pnpm.mjs');
+    writeFiles(tools, {
+      pnpm: `#!/bin/sh\nexec "${process.execPath.replaceAll('\\', '/')}" "${pnpm.replaceAll('\\', '/')}" "$@"\n`,
+      'pnpm.cmd': `@"${process.execPath}" "${pnpm}" %*\r\n`,
+      'pnpm.mjs': `
+import assert from 'node:assert/strict';
+const args = process.argv.slice(2);
+if (args[0] !== 'install' && args[0] !== 'build') {
+  assert.deepEqual(args, ['--filter=./examples/*', '--workspace-concurrency=1', 'test']);
+  assert.equal(process.env.TRIALKIT_LIVE, undefined);
+  assert.equal(process.env.TRIALKIT_RECORD, undefined);
+  assert.equal(process.env.OPENROUTER_API_KEY, undefined);
+  await import(new URL('probe.mjs', 'file:///' + process.cwd().replaceAll('\\\\', '/') + '/'));
+}
+`,
+    });
+    chmodSync(join(tools, 'pnpm'), 0o755);
+    const baseLabels = started(
+      spawnSync(
+        'bash',
+        [
+          '--noprofile',
+          '--norc',
+          '-eo',
+          'pipefail',
+          '-c',
+          check.steps.find((step) => step.id === 'base-replay').run,
+        ],
+        {
+          cwd: base,
+          env: {
+            ...scratchGit(base, env).env,
+            PATH: `${tools}${delimiter}${process.env.PATH}`,
+            GITHUB_WORKSPACE: root.replaceAll('\\', '/'),
+            TRIALKIT_REPLAY_SHA: baseSha,
+            TRIALKIT_REPLAY_REF: 'main',
+            TRIALKIT_LIVE: '1',
+            TRIALKIT_RECORD: '1',
+            OPENROUTER_API_KEY: 'dummy',
+          },
+          encoding: 'utf8',
+          timeout: 15_000,
+        },
+      ),
+    );
+    expect(baseLabels).toEqual({ commit: baseSha.slice(0, 7), branch: 'main', env: 'ci' });
+
+    const pull_request = {
+      number: 7,
+      head: { sha: headSha, repo: { full_name: 'octo/repo' } },
+      base: { sha: baseSha },
+    };
+    writeFiles(dir, {
+      'event.json': JSON.stringify({ pull_request }),
+      'comparison.md': '# Comparison\n',
+    });
+    const github = fakeGitHub();
+    await run(
+      {
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_EVENT_PATH: join(dir, 'event.json'),
+        GITHUB_REPOSITORY: 'octo/repo',
+        GITHUB_API_URL: 'https://api.github.test',
+        GITHUB_SERVER_URL: 'https://github.test',
+        GITHUB_RUN_ID: '1234',
+        INPUT_FILE: join(dir, 'comparison.md'),
+        INPUT_MARKER: '<!-- trialkit-compare -->',
+        INPUT_TOKEN: 'dummy',
+        INPUT_AUTHOR: 'github-actions[bot]',
+      },
+      { fetch: github.fetch, write() {} },
+    );
+    expect(github.comments[0].body).toContain(
+      `This pull request (\`${headLabels.commit}\`) against its base (\`${baseLabels.commit}\`)`,
+    );
+  });
+
+  it('preserves event labels outside the comparing leg and refuses a mismatched checkout', () => {
+    const dir = join(scratch('trialkit-replay-mismatch-'), 'head');
+    const sha = sampleCommit(dir, 'head');
+    replayProbe(dir);
+    for (const ref of ['main', '7/merge']) {
+      expect(
+        started(
+          runOffline(dir, {
+            ...process.env,
+            GITHUB_SHA: sha,
+            GITHUB_REF_NAME: ref,
+            TRIALKIT_REPLAY_SHA: '',
+          }),
+        ),
+      ).toMatchObject({ commit: sha.slice(0, 7), branch: ref });
+    }
+    const noRef = started(
+      runOffline(dir, {
+        ...process.env,
+        GITHUB_REF_NAME: '7/merge',
+        TRIALKIT_REPLAY_SHA: sha,
+        TRIALKIT_REPLAY_REF: '',
+      }),
+    );
+    expect(noRef.commit).toBe(sha.slice(0, 7));
+    expect(noRef).not.toHaveProperty('branch');
+    const wrong = runOffline(dir, { ...process.env, TRIALKIT_REPLAY_SHA: 'f'.repeat(40) });
+    expect(wrong.status).not.toBe(0);
+    expect(wrong.stdout).toBe('');
+    expect(wrong.stderr).toContain(`checked out ${sha}`);
   });
 
   it('keep the failure of the comment from failing the check', () => {
@@ -64,7 +286,6 @@ describe.each([
 ])('the workflows that %s trialkit init writes', (_language, directory) => {
   const generated = readWorkflows(join(root, directory));
   const RELEASED_ACTION = /^[^@]+\/action@[0-9a-f]{40}$/;
-  const expression = (value) => `\${{ ${value} }}`;
 
   it('checks out the head and base commits named by the comment', () => {
     expect(generated.length).toBeGreaterThan(0);

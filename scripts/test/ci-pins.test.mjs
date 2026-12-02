@@ -18,20 +18,15 @@ const inputsOf = (action) => stepsUsing([checkFile], action).map(({ step }) => s
 
 const EXACT = /^\d+\.\d+\.\d+$/;
 
-/** The declared lower bound of one Python dependency. */
+/** The CI floor pins use a literal `>=x.y.z`, narrower than the distribution policy. */
 function pythonFloor(file, dependency) {
   const name = dependency.replaceAll('.', '\\.');
-  const floor = new RegExp(`"${name}>=(\\d+\\.\\d+\\.\\d+)`).exec(read(file))?.[1];
+  const floor = new RegExp(`"${name}>=(\\d+\\.\\d+\\.\\d+)(?=[,"])`).exec(read(file))?.[1];
   expect(floor, `${file}: no lower bound for ${dependency}`).toMatch(EXACT);
   return floor;
 }
 
 describe('the tools of CI', () => {
-  it('are read: check.yml has the job and the steps that the tests below look at', () => {
-    expect(checkJob).toBeDefined();
-    expect(checkSteps.length).toBeGreaterThan(10);
-  });
-
   it.each(['node-version', 'python-version', 'bun-version', 'deno-version', 'version'])(
     'have an exact version in every workflow: %s',
     (key) => {
@@ -53,10 +48,17 @@ describe('the tools of CI', () => {
     expect(first('astral-sh/setup-uv', 'python-version')).toEqual([
       `\${{ matrix.runtime.python }}`,
     ]);
-    expect(first('astral-sh/setup-uv', 'version')).toHaveLength(1);
+    expect(first('astral-sh/setup-uv', 'version')).toEqual([expect.stringMatching(EXACT)]);
     // Each of Bun and Deno has two steps: the second is the second try of the first.
-    expect(first('oven-sh/setup-bun', 'bun-version')).toHaveLength(2);
-    expect(first('denoland/setup-deno', 'deno-version')).toHaveLength(2);
+    for (const [action, key] of [
+      ['oven-sh/setup-bun', 'bun-version'],
+      ['denoland/setup-deno', 'deno-version'],
+    ]) {
+      expect(first(action, key)).toEqual([
+        expect.stringMatching(EXACT),
+        expect.stringMatching(EXACT),
+      ]);
+    }
   });
 
   it.each(['node', 'python'])('have an exact %s version in the matrix of check.yml', (key) => {
@@ -115,6 +117,7 @@ describe.each([
   it('runs the contract in a fixture at each declared major floor', () => {
     const pkg = JSON.parse(read('packages', name, 'package.json'));
     const range = pkg.peerDependencies[name];
+    // The runner contract pairs one literal caret range per major with a fixture at its floor.
     const floors = range.split('||').map((part) => {
       const floor = /^\s*\^(\d+\.\d+\.\d+)\s*$/.exec(part)?.[1];
       expect(floor, `${name}: unsupported peer range ${part}`).toMatch(EXACT);
@@ -147,11 +150,16 @@ function assertEvalGate(file) {
     'Compare the evals with those of the base commit',
     'Keep the comparison for the comment job',
   ]);
-  for (const step of gated) {
+  for (const step of gated.slice(0, 2)) {
     expect(step.if).toBe(`\${{ !cancelled() && env.EVAL_GATE == 'true' }}`);
   }
+  expect(gated[2].if).toBe(
+    `\${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}`,
+  );
+  expect(gated[2].with['if-no-files-found']).toBe('error');
   expect(gated[0].id).toBe('base');
   expect(gated[0].uses).toMatch(/^actions\/checkout@/);
+  expect(gated[1].id).toBe('verdict');
   expect(gated[1].run).toContain('trialkit compare');
   expect(gated[2].uses).toMatch(/^actions\/upload-artifact@/);
 }

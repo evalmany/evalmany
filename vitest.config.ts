@@ -23,13 +23,8 @@ export default defineConfig({
     // Forked processes, which is Vitest's default. Tests call `process.chdir`, and a worker thread
     // cannot: `--pool=threads` fails 39 tests. A flag on the command line still wins over this.
     pool: 'forks',
-    // The default is one worker less than the CPUs, which is 1 on a runner with 2 vCPUs: the files
-    // then ran one after another (334 s of wall time for files that take 280 s together). Many files
-    // wait for a child process or an HTTP call and leave their CPU idle, so a few more workers than
-    // CPUs finish sooner (123 s against 175 s with 3 workers on 2 CPUs). Many workers fail the other
-    // way: with 31 forks on a 32-thread machine the forks spent 82% of the run loading modules, the
-    // run took 519 s, and 16 tests that wait for a child process timed out; with 8 it took 52 s and
-    // all passed. So the count stays between 3 and 8.
+    // Many tests wait for children. Use at least three forks to overlap those waits
+    // and at most eight to avoid starving them.
     maxWorkers: workerCount(availableParallelism()),
     // A test may run three sequential 120 s children; leave 60 s for setup and cleanup. Hooks
     // get 120 s for their child plus 60 s. These are hang guards, not speed requirements.

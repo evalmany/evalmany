@@ -6,7 +6,7 @@
 // Run a child synchronously with the default timeout. An explicit `options.timeout` overrides it.
 import { execFileSync, execSync } from 'node:child_process';
 
-/** The most time that one child process may take. A healthy call takes seconds to two minutes. */
+/** Default timeout for a packaging command. A caller can override it. */
 export const CHILD_TIMEOUT_MS = 300_000;
 
 /** The options of a call, with the time limit. The call can set another limit. */
@@ -19,7 +19,9 @@ function named(call, command, options) {
   try {
     return call();
   } catch (error) {
+    error.command = command;
     if (error?.code === 'ETIMEDOUT') {
+      error.timeoutMs = options.timeout;
       error.message = `${command} did not finish within ${options.timeout / 1000} s (${error.message})`;
     }
     throw error;
@@ -34,4 +36,27 @@ export function exec(command, options) {
 export function execFile(file, args, options) {
   const limited = withTimeout(options);
   return named(() => execFileSync(file, args, limited), [file, ...args].join(' '), limited);
+}
+
+const TAIL_SIZE = 2_000;
+
+function outputTail(value) {
+  if (!value?.length) return '';
+  const text = Buffer.isBuffer(value)
+    ? value.subarray(-TAIL_SIZE).toString('utf8')
+    : value.slice(-TAIL_SIZE);
+  return `${value.length > TAIL_SIZE ? '…\n' : ''}${text.trimEnd()}`;
+}
+
+function exitReason({ command, code, status, signal, timeoutMs }) {
+  if (code === 'ETIMEDOUT') return `${command} did not finish within ${timeoutMs / 1000} s`;
+  if (typeof status === 'number') return `${command} exited with ${status}`;
+  if (signal) return `${command} stopped by ${signal}${code ? ` (${code})` : ''}`;
+  return `${command} could not run (${code ?? 'unknown error'})`;
+}
+
+/** Give the exit reason first. Node's error message can repeat an unbounded stderr. */
+export function formatChildFailure(error) {
+  const reason = error?.command ? exitReason(error) : String(error?.message ?? error);
+  return [reason, outputTail(error?.stdout), outputTail(error?.stderr)].filter(Boolean).join('\n');
 }

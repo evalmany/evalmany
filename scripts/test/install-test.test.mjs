@@ -1,15 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { compile } from '../compilers.mjs';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+import { compile, findCompilers } from '../compilers.mjs';
 import {
+  anthropicPeerConflict,
   assertSelfContained,
   cell,
   checkConsumerEvents,
   checkConsumerReport,
   checkInitEvents,
-  checkModelPeers,
+  checkModelPeer,
+  loadLine,
+  MODEL_PEER_CASES,
   noModelSdks,
   packedManifestProblems,
 } from '../install-test.mjs';
@@ -20,50 +24,160 @@ import { scratchFolders, writeFiles } from './helpers.mjs';
 
 const scratch = scratchFolders();
 
-describe('the initialized packed consumer', () => {
-  it('requires exactly one complete, passing three-trial run', () => {
-    const dir = scratch('install-init-');
-    const completed = { type: 'RunCompleted', summary: { ok: true } };
-    const result = {
-      type: 'CaseCompleted',
-      caseId: 'double-charge',
-      outcome: 'pass',
-      passes: 3,
-      failures: 0,
-      errors: 0,
-    };
-    const save = (events) =>
-      writeFiles(dir, {
-        'run.jsonl': `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
-      });
-    expect(() => checkInitEvents(dir, 'node-test')).toThrow('expected one');
-    save([result, completed]);
-    expect(() => checkInitEvents(dir, 'node-test')).not.toThrow();
-    save([{ ...result, passes: 2 }, completed]);
-    expect(() => checkInitEvents(dir, 'node-test')).toThrow('incomplete or failing');
-    save([result, { ...completed, summary: { ok: false } }]);
-    expect(() => checkInitEvents(dir, 'node-test')).toThrow('incomplete or failing');
+it('loads each packed entry and only excuses a known absent peer', () => {
+  const dir = scratch('install-entry-load-');
+  const peer = 'trialkit-test-absent-peer';
+  const absent = `module.require('${peer}/part')`;
+  const cases = [
+    ['lazy-ok', 'index.cjs', `module.exports = () => ${absent};`],
+    [
+      'lazy-broken',
+      'index.cjs',
+      `module.exports = () => ${absent}; throw new Error('not initialized');`,
+    ],
+    ['eager-cjs', 'index.cjs', `module.exports = ${absent};`],
+    ['eager-esm', 'index.mjs', `import '${peer}/part';`],
+    ['missing-file', 'index.cjs', `exports.load = () => ${absent}; require('./absent.cjs');`],
+    ['installed-root', 'index.cjs', "require('trialkit-test-present-peer/absent');"],
+  ];
+  const entries = cases.map(([name, file, source]) => {
+    const packageDir = join(dir, 'node_modules', name);
+    writeFiles(packageDir, { 'package.json': JSON.stringify({ main: file }), [file]: source });
+    return { specifier: name, peers: new Set([peer, 'trialkit-test-present-peer']) };
+  });
+  writeFiles(join(dir, 'node_modules/trialkit-test-present-peer'), {
+    'index.js': 'exports.a = 1;',
+  });
+  writeFiles(join(dir, 'node_modules/@trialkit/cases'), {
+    'package.json': '{"exports":{"./write":"./write.cjs"}}',
+    'write.cjs': `module.exports = ${absent};`,
+  });
+  entries.push({ specifier: '@trialkit/cases/write', peers: new Set([peer]) });
+  const problems = [];
+  const report = loadLine(dir, entries, problems);
+  expect(problems).toEqual(
+    ['import', 'require'].flatMap((kind) => [
+      expect.stringContaining(`${kind} of lazy-broken: not initialized`),
+      expect.stringContaining(`${kind} of missing-file:`),
+      expect.stringContaining(`${kind} of installed-root:`),
+      expect.stringContaining(`${kind} of @trialkit/cases/write:`),
+    ]),
+  );
+  expect(report).toContain(`eager-cjs → ${peer}`);
+  expect(report).toContain(`eager-esm → ${peer}`);
+  expect(report).not.toContain('lazy-ok');
+});
+
+describe('packed entry lookup without external peers', () => {
+  const peer = 'trialkit-test-host-peer';
+
+  function consumer(root, request = peer) {
+    const flat = join(root, 'flat');
+    writeFiles(join(flat, 'node_modules/@trialkit/cases'), {
+      'package.json': JSON.stringify({
+        exports: {
+          './write': './write.cjs',
+          './optional': { import: './optional.mjs', require: './optional.cjs' },
+        },
+      }),
+      'write.cjs': [
+        "require('node:fs').writeFileSync('entry-executed', '');",
+        `const id = '${request}'; module.exports = require.resolve(id);`,
+      ].join('\n'),
+      'optional.mjs': [
+        "if (process.env.NODE_PATH || process.env.NODE_OPTIONS) throw Error('inherited loader settings');",
+        `try { await import('${request}'); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }`,
+      ].join('\n'),
+      'optional.cjs': `try { require('${request}'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }`,
+    });
+    const peers = new Set([peer]);
+    const entries = [
+      { specifier: '@trialkit/cases/write', peers },
+      { specifier: '@trialkit/cases/optional', peers },
+    ];
+    return { flat, entries };
+  }
+
+  it('uses native missing-peer errors without inherited Node paths or preloads', () => {
+    const root = scratch('install-entry-isolation-');
+    const { flat, entries } = consumer(root);
+    writeFiles(root, {
+      'node_modules/unrelated/index.js': '',
+      [`host/${peer}/index.js`]: '',
+      'preload.mjs': "throw new Error('inherited preload');",
+    });
+    vi.stubEnv('NODE_PATH', join(root, 'host'));
+    vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(join(root, 'preload.mjs')).href}`);
+    try {
+      const problems = [];
+      const report = loadLine(flat, entries, problems);
+      expect(problems).toEqual(
+        ['import', 'require'].map((kind) =>
+          expect.stringContaining(`${kind} of @trialkit/cases/write: Cannot find module '${peer}'`),
+        ),
+      );
+      expect(report).not.toContain('@trialkit/cases/optional');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    ['require', peer, './index.cjs', 'index.cjs'],
+    ['import', peer, { import: './index.mjs' }, 'index.mjs'],
+    ['a subpath', `${peer}/part`, { './part': './index.cjs' }, 'index.cjs'],
+  ])(
+    'rejects an ancestor peer with %s exports before loading an entry',
+    (_, request, exports, file) => {
+      const root = scratch('install-entry-ancestor-');
+      const { flat, entries } = consumer(root, request);
+      const host = join(root, 'node_modules', peer);
+      writeFiles(host, { 'package.json': JSON.stringify({ exports }), [file]: '' });
+      expect(() => loadLine(flat, entries, [])).toThrow(
+        `${peer} found at ${realpathSync.native(host)}\nSet VERIFY_SCRATCH_ROOT`,
+      );
+      expect(existsSync(join(flat, 'entry-executed'))).toBe(false);
+    },
+  );
+
+  it('rejects a declared ancestor peer with no root export and a dynamic subpath lookup', () => {
+    const root = scratch('install-entry-declared-');
+    const { flat, entries } = consumer(join(root, 'project'), `${peer}/part`);
+    const unscanned = entries.map(({ specifier }) => ({ specifier }));
+    const entryExecuted = join(flat, 'entry-executed');
+    const problems = [];
+    expect(loadLine(flat, unscanned, problems, [peer])).toContain('import ✗, require ✗');
+    expect(problems).toHaveLength(2);
+    unlinkSync(entryExecuted);
+
+    const host = join(root, 'node_modules', peer);
+    writeFiles(host, {
+      'package.json': '{"exports":{"./part":"./part.cjs"}}',
+      'part.cjs': 'module.exports = 1;\n',
+    });
+    expect(() => loadLine(flat, unscanned, [], [peer])).toThrow(
+      `${peer} found at ${realpathSync.native(host)}`,
+    );
+    expect(existsSync(entryExecuted)).toBe(false);
   });
 });
 
 describe('a cell of the table of compilers', () => {
-  const SETTING = { name: 'node16, CommonJS app', type: 'commonjs' };
-  // Line 2 is the Vitest import. Line 3 is the dual core import. The cell admits TS1479 only there.
+  const SETTING = { name: 'node16, CommonJS app', type: 'commonjs', moduleResolution: 'node16' };
   const ENTRIES = [
     "import { describeEval } from '@trialkit/node-test';",
     "import { describeEval as describeEvalVitest } from '@trialkit/vitest';",
     "import { defineEval } from '@trialkit/core';",
   ].join('\n');
-  const ESM_ERROR =
-    'entries.ts(2,1): error TS1479: The current file is a CommonJS module and cannot import an ECMAScript module. Consider writing a dynamic \'import("@trialkit/vitest")\' call.';
+  const ESM_ERROR = 'entries.ts(2,1): error TS1479: Cannot load this ESM import from CommonJS.';
 
   /** The cell for a compiler that is a script: `source` plays the part of `tsc`. */
-  function run(source, esmOnly = [], timeoutMs = undefined, setting = SETTING) {
+  function run(source, { timeoutMs, setting = SETTING } = {}) {
     const dir = scratch('install-test-');
     writeFiles(dir, { 'tsc.mjs': source, 'entries.ts': `${ENTRIES}\n` });
     const compiler = { name: 'typescript', label: 'TypeScript 9.9.9', bin: join(dir, 'tsc.mjs') };
     const problems = [];
-    const result = cell(compiler, setting, dir, esmOnly, problems, timeoutMs);
+    const result = cell(compiler, setting, dir, problems, timeoutMs);
     return { result, problems, compiler, dir };
   }
 
@@ -101,50 +215,69 @@ describe('a cell of the table of compilers', () => {
     ]);
   });
 
-  it('accepts the TS1479 of an entry that is ESM only, and fails for the TS1479 of another one', () => {
-    const source = `console.log(${JSON.stringify(ESM_ERROR)}); process.exitCode = 2;`;
-
-    expect(run(source, ['@trialkit/vitest'])).toMatchObject({
-      result: '✓ (1 × TS1479)',
-      problems: [],
-    });
-    const other = run(source, ['@trialkit/jest']);
-    expect(other.result).toBe('✗');
-    expect(other.problems).toHaveLength(1);
+  it.each([
+    'entries.ts(3,1)',
+    'entries.ts(2,200)',
+    'entries.ts(2,0)',
+    'other/entries.ts(2,1)',
+    'dependency.d.ts(2,1)',
+    'emit.ts(2,1)',
+    undefined,
+  ])('does not admit TS1479 at %s', (location) => {
+    const diagnostic = `${location ? `${location}: ` : ''}error TS1479: Cannot import trialkit.`;
+    const { result, problems } = run(
+      `console.log(${JSON.stringify(diagnostic)}); process.exit(2);`,
+    );
+    expect(result).toBe('✗');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(location ?? 'TS1479');
   });
 
-  it('admits TS1479 only for the exact CommonJS import of an ESM-only package', () => {
-    const esmOnly = ['trialkit', '@trialkit/studio', '@trialkit/vitest'];
-    const source = (location, specifier) =>
-      `console.log(${JSON.stringify(
-        `${location}: error TS1479: Consider writing a dynamic 'import("${specifier}")' call.`,
-      )}); process.exitCode = 2;`;
+  it.each([{ type: 'module' }, { moduleResolution: 'node10' }])(
+    'does not admit TS1479 outside CommonJS Node16/NodeNext: %j',
+    (override) => {
+      const { result, problems } = run(printsTheEsmError('process.exit(2);'), {
+        setting: { ...SETTING, ...override },
+      });
+      expect(result).toBe('✗');
+      expect(problems[0]).toContain('entries.ts(2,1)');
+    },
+  );
 
-    expect(run(source('entries.ts(2,1)', '@trialkit/vitest'), esmOnly)).toMatchObject({
-      result: '✓ (1 × TS1479)',
-      problems: [],
+  it('accepts real TS 5.4 diagnostics for ESM-only imports but not a dual export mutation', () => {
+    const dir = scratch('install-node16-');
+    const manifest = 'node_modules/@trialkit/studio/package.json';
+    const exports = {
+      '.': './index.d.mts',
+      './draft': { import: './draft.d.mts', require: './draft.d.cts' },
+    };
+    writeFiles(dir, {
+      'package.json': '{"type":"commonjs"}',
+      'tsconfig.json': '{"compilerOptions":{"module":"Node16","types":[]},"files":["entries.ts"]}',
+      'entries.ts': [
+        'import {',
+        '  studio',
+        "} from '@trialkit/studio';",
+        "import { studioDraft } from '@trialkit/studio/draft';",
+        "import { describeEval } from '@trialkit/vitest';",
+        'void [studio, studioDraft, describeEval];',
+      ].join('\n'),
+      [manifest]: JSON.stringify({ exports }),
+      'node_modules/@trialkit/studio/index.d.mts': 'export declare const studio: number;',
+      'node_modules/@trialkit/studio/draft.d.mts': 'export declare const studioDraft: number;',
+      'node_modules/@trialkit/studio/draft.d.cts': 'export declare const studioDraft: number;',
+      'node_modules/@trialkit/vitest/package.json': '{"exports":"./index.d.mts"}',
+      'node_modules/@trialkit/vitest/index.d.mts': 'export declare const describeEval: number;',
     });
+    const compiler = findCompilers().find(({ name }) => name === 'typescript-5.4');
+    const problems = [];
+    expect(cell(compiler, SETTING, dir, problems), problems.join('\n')).toBe('✓ (2 × TS1479)');
 
-    const core = run(source('entries.ts(3,1)', '@trialkit/core'), esmOnly);
-    expect(core.result).toBe('\u2717');
-    expect(core.problems).toHaveLength(1);
-    expect(core.problems[0]).toContain('@trialkit/core');
-
-    const unrelated = run(source('notes.ts(2,1)', '@trialkit/vitest'), esmOnly);
-    expect(unrelated.result).toBe('\u2717');
-    expect(unrelated.problems[0]).toContain('notes.ts(2,1)');
-
-    const sameBasename = run(source('other/entries.ts(2,1)', '@trialkit/vitest'), esmOnly);
-    expect(sameBasename.result).toBe('✗');
-    expect(sameBasename.problems[0]).toContain('other/entries.ts(2,1)');
-
-    const esmApp = run(source('entries.ts(2,1)', '@trialkit/vitest'), esmOnly, undefined, {
-      ...SETTING,
-      type: 'module',
-      name: 'node16, ESM app',
-    });
-    expect(esmApp.result).toBe('\u2717');
-    expect(esmApp.problems[0]).toContain('entries.ts(2,1)');
+    exports['./draft'] = './draft.d.mts';
+    writeFiles(dir, { [manifest]: JSON.stringify({ exports }) });
+    expect(cell(compiler, SETTING, dir, problems)).toBe('✗');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/entries\.ts\(4,\d+\) TS1479:/);
   });
 
   // tsc ends with the exit code 1 or 2 when it finds errors. A compiler that ends in another way has
@@ -152,18 +285,14 @@ describe('a cell of the table of compilers', () => {
   const printsTheEsmError = (ending) => `console.log(${JSON.stringify(ESM_ERROR)}); ${ending}`;
 
   it.each([1, 2])('accepts the TS1479 of an ESM-only entry when tsc exits with %i', (code) => {
-    const { result, problems } = run(printsTheEsmError(`process.exitCode = ${code};`), [
-      '@trialkit/vitest',
-    ]);
+    const { result, problems } = run(printsTheEsmError(`process.exitCode = ${code};`));
 
     expect(result).toBe('✓ (1 × TS1479)');
     expect(problems).toEqual([]);
   });
 
   it.each([134, 3, 137])('fails for the TS1479 of a compiler that exits with %i', (code) => {
-    const { result, problems } = run(printsTheEsmError(`process.exitCode = ${code};`), [
-      '@trialkit/vitest',
-    ]);
+    const { result, problems } = run(printsTheEsmError(`process.exitCode = ${code};`));
 
     expect(result).toBe('✗');
     expect(problems).toHaveLength(1);
@@ -172,11 +301,9 @@ describe('a cell of the table of compilers', () => {
 
   // This test is about a real time limit: the compiler prints the error and does not end.
   it('fails for the TS1479 of a compiler that the time limit stops', () => {
-    const { result, problems } = run(
-      printsTheEsmError('setTimeout(() => {}, 10_000);'),
-      ['@trialkit/vitest'],
-      2000,
-    );
+    const { result, problems } = run(printsTheEsmError('setTimeout(() => {}, 10_000);'), {
+      timeoutMs: 2000,
+    });
 
     expect(result).toBe('✗');
     expect(problems).toHaveLength(1);
@@ -187,7 +314,7 @@ describe('a cell of the table of compilers', () => {
     const { compiler, dir } = run('process.exit(134);');
     const problems = [];
 
-    expect(cell(compiler, { ...SETTING, compilers: ['other'] }, dir, [], problems)).toBe('-');
+    expect(cell(compiler, { ...SETTING, compilers: ['other'] }, dir, problems)).toBe('-');
     expect(problems).toEqual([]);
   });
 
@@ -309,17 +436,32 @@ describe('the report of a packed runner', () => {
 });
 
 describe('the events of a packed runner', () => {
-  const started = { type: 'RunStarted' };
-  const caseDone = (fields = {}) => ({
-    type: 'CaseCompleted',
-    caseId: 'case',
-    outcome: 'pass',
-    passes: 1,
-    failures: 0,
-    errors: 0,
-    ...fields,
-  });
-  const completed = (ok = true) => ({ type: 'RunCompleted', summary: { ok } });
+  function fixture(evalName, caseId, verdict, trials) {
+    const pass = verdict === 'pass';
+    return [
+      { type: 'RunStarted', evalName },
+      { type: 'CaseStarted', caseId },
+      ...Array.from({ length: trials }, (_, index) => [
+        { type: 'TrialStarted', caseId, trial: index + 1 },
+        { type: 'TrialCompleted', caseId, trial: index + 1, outcome: verdict },
+      ]).flat(),
+      {
+        type: 'CaseCompleted',
+        caseId,
+        outcome: verdict,
+        passes: pass ? trials : 0,
+        failures: pass ? 0 : trials,
+        errors: 0,
+      },
+      {
+        type: 'RunCompleted',
+        summary: {
+          ok: pass,
+          cases: { pass: Number(pass), fail: Number(!pass), error: 0, skip: 0, xfail: 0, xpass: 0 },
+        },
+      },
+    ].map((event) => ({ runId: 'test-run', ...event }));
+  }
   const results = (...runs) => {
     const dir = scratch('install-test-');
     runs.forEach((events, index) => {
@@ -330,38 +472,59 @@ describe('the events of a packed runner', () => {
     return join(dir, 'eval-results');
   };
 
-  it('accept one complete run with the verdict of the eval', () => {
-    const pass = results([started, caseDone(), completed()]);
-    const fail = results([
-      started,
-      caseDone({ outcome: 'fail', passes: 0, failures: 1 }),
-      completed(false),
-    ]);
+  const pass = fixture('packed pass', 'case', 'pass', 1);
+  const init = fixture('example', 'double-charge', 'pass', 3);
 
-    expect(() => checkConsumerEvents(pass, 'node-test', 'pass')).not.toThrow();
-    expect(() => checkConsumerEvents(fail, 'node-test', 'fail')).not.toThrow();
+  it('accepts complete fixtures, including a quality failure and incidental attachments', () => {
+    expect(() => checkConsumerEvents(results(pass), 'node-test', 'pass')).not.toThrow();
+    const fail = fixture('packed fail', 'case', 'fail', 1);
+    expect(() => checkConsumerEvents(results(fail), 'node-test', 'fail')).not.toThrow();
+    const attached = [...init];
+    attached.splice(3, 0, { type: 'AttachmentAdded', runId: 'test-run', name: 'note' });
+    expect(() => checkInitEvents(results(attached), 'node-test')).not.toThrow();
   });
 
   it('fail when the runner wrote no results folder, or more than one run', () => {
     const none = join(scratch('install-test-'), 'eval-results');
-    const two = results([started, caseDone(), completed()], [started, caseDone(), completed()]);
+    const two = results(pass, pass);
 
     expect(() => checkConsumerEvents(none, 'vitest', 'pass')).toThrow(
       /wrote \[\], expected one run/,
     );
     expect(() => checkConsumerEvents(two, 'vitest', 'pass')).toThrow(/expected one run/);
+    expect(() => checkInitEvents(none, 'vitest')).toThrow(/expected one run/);
+    expect(() => checkInitEvents(two, 'vitest')).toThrow(/expected one run/);
   });
 
   it.each([
-    ['a run that does not start with RunStarted', [caseDone(), completed()]],
-    ['a run that does not end with RunCompleted', [started, completed(), caseDone()]],
-    ['a case that failed in a passing eval', [started, caseDone({ outcome: 'fail' }), completed()]],
-    ['a case with another id', [started, caseDone({ caseId: 'other' }), completed()]],
-    ['an error trial', [started, caseDone({ errors: 1 }), completed()]],
-    ['a run that is not ok', [started, caseDone(), completed(false)]],
-    ['no case', [started, completed()]],
-  ])('fail for %s', (_name, events) => {
-    expect(() => checkConsumerEvents(results(events), 'jest', 'pass')).toThrow(/eval emitted /);
+    ['reversed run boundaries', ([first, ...rest]) => [rest.at(-1), ...rest.slice(0, -1), first]],
+    ['no run start', (events) => events.slice(1)],
+    ['no case start', (events) => events.toSpliced(1, 1)],
+    ['no case completion', (events) => events.toSpliced(-2, 1)],
+    ['no trial completion', (events) => events.toSpliced(3, 1)],
+    ['a duplicate trial', (events) => events.toSpliced(4, 0, events[3])],
+    ['a late trial', (events) => [...events.toSpliced(3, 1), events[3]]],
+    ['a wrong trial number', (events) => events.toSpliced(3, 1, { ...events[3], trial: 9 })],
+    ['a wrong case id', (events) => events.toSpliced(3, 1, { ...events[3], caseId: 'other' })],
+    ['a wrong run id', (events) => events.toSpliced(3, 1, { ...events[3], runId: 'other' })],
+    [
+      'a wrong trial outcome',
+      (events) => events.toSpliced(3, 1, { ...events[3], outcome: 'fail' }),
+    ],
+    ['a wrong run name', (events) => events.toSpliced(0, 1, { ...events[0], evalName: 'other' })],
+    ['wrong case totals', (events) => events.with(-2, { ...events.at(-2), passes: 0 })],
+    ['a case error', (events) => events.with(-2, { ...events.at(-2), errors: 1 })],
+    [
+      'wrong summary totals',
+      (events) => events.with(-1, { ...events.at(-1), summary: { ok: true, cases: {} } }),
+    ],
+    [
+      'a failing summary',
+      (events) => events.with(-1, { ...events.at(-1), summary: { ok: false } }),
+    ],
+  ])('rejects %s even when summary ok is plausible', (_name, damage) => {
+    expect(() => checkInitEvents(results(damage(init)), 'jest')).toThrow();
+    expect(() => checkConsumerEvents(results(damage(pass)), 'jest', 'pass')).toThrow();
   });
 });
 
@@ -389,19 +552,54 @@ describe('the Anthropic optional peer install matrix', () => {
     return [join(root, 'judge.tgz'), join(root, 'core.tgz')];
   }
 
-  // Real package managers exercise strict resolution, not a wall-clock bound.
-  it('accepts the supported versions and rejects both unsupported boundaries', {
-    timeout: 0,
-  }, () => {
-    const root = scratch('model-peers-');
-    const [judge, core] = packages(root, '>=0.91.1 <1.0.0 || ^1.0.0');
-    expect(() => checkModelPeers(root, judge, core)).not.toThrow();
+  it('keeps both supported majors, both unsupported bounds and an absent optional peer', () => {
+    expect(MODEL_PEER_CASES).toEqual([
+      [undefined, true],
+      ['0.91.1', true],
+      ['0.137.0', true],
+      ['1.0.0', true],
+      ['0.91.0', false],
+      ['2.0.0', false],
+    ]);
+  });
+
+  it.each([
+    [
+      'npm',
+      'npm error code ERESOLVE\nnpm error Could not resolve dependency:\nnpm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @trialkit/judge@0.1.0\n',
+    ],
+    [
+      'pnpm',
+      '[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies\n\n✕ unmet peer @anthropic-ai/sdk\n  Installed: 0.91.0\n  Wanted:\n    "^1.0.0":\n      @trialkit/judge@0.1.0\n',
+    ],
+  ])('requires a genuine %s failure for the tested peer', (manager, stderr) => {
+    expect(anthropicPeerConflict(manager, { status: 1, stderr })).toBe(true);
+    expect(
+      anthropicPeerConflict(manager, { status: 1, stderr: stderr.replaceAll('/sdk', '/other') }),
+    ).toBe(false);
+    expect(
+      anthropicPeerConflict(manager, { status: 1, stderr: stderr.replaceAll('/judge', '/other') }),
+    ).toBe(false);
+    expect(anthropicPeerConflict(manager, { status: null, code: 'ETIMEDOUT', stderr })).toBe(false);
+    expect(anthropicPeerConflict(manager, { status: null, code: 'ENOENT', stderr })).toBe(false);
+  });
+
+  it('does not mistake an npm peer in the context for the unresolved dependency', () => {
+    const stderr = [
+      'npm error code ERESOLVE',
+      'npm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @trialkit/judge@0.1.0',
+      'npm error Could not resolve dependency:',
+      'npm error peer other@"^1.0.0" from another-package@2.0.0',
+    ].join('\n');
+    expect(anthropicPeerConflict('npm', { status: 1, stderr })).toBe(false);
   });
 
   it('fails if an incompatible 0.x SDK is admitted', { timeout: 0 }, () => {
     const root = scratch('model-peers-');
     const [judge, core] = packages(root, '>=0.0.0 <3.0.0');
-    expect(() => checkModelPeers(root, judge, core)).toThrow('should fail strict peer resolution');
+    expect(() => checkModelPeer(root, judge, core, 'npm', '0.91.0', false)).toThrow(
+      'should fail strict peer resolution',
+    );
   });
 });
 

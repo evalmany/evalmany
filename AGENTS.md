@@ -11,7 +11,7 @@ pnpm install && uv sync
 pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the matrix itself is offline
 pnpm check              # the gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
-pnpm check:docs         # build and uv sync first
+pnpm check:docs         # check names, links and selected code blocks; build and uv sync first
 pnpm format             # run after doc edits
 node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.
 node scripts/contract.mjs jest   # runner or workspace, e.g. jest-30; build first

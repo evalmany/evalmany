@@ -29,7 +29,7 @@ On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract dr
 
 ## Pull-request eval gate
 
-The Linux Node.js 26 job replays the base and head evals, then runs `trialkit compare --fail-on-regression`. Baseline preparation must succeed. A base run must exist, and at least one series must compare. The [regression rule](packages/cli/README.md#the-regression-rule) defines the quality, error, coverage and enabled cost conditions.
+The Linux Node.js 26 job verifies that each checkout matches the SHA named in the PR comment before replay. Support-triage records the commit and branch in its history. The job then runs `trialkit compare --fail-on-regression`. Baseline preparation must succeed. A base run must exist, and at least one series must compare. The [regression rule](packages/cli/README.md#the-regression-rule) defines the quality, error, coverage and enabled cost conditions.
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment on each push. A missing comparison replaces it with a "Not compared" notice. Fork pull requests do not run this job.
 
@@ -47,7 +47,7 @@ Empty tag cohorts remain visible in JSON, not human rate tables; they are not ze
 Fisher flip explanations must state exchangeable trials under the null, not claim that a flip is chance or noise.
 Fisher work is comparison-wide and reserved before enumeration; test exhaustion with small injected limits.
 Generated PR workflows check out the exact head and base SHAs reported in their comment.
-Step summaries have a separate 1 MiB UTF-8 budget. Keep the full comparison artifact when the summary is truncated.
+Step summaries have a separate 1 MiB UTF-8 budget. The repository gate budgets the comparison and head report together, and keeps both full files in the artifact when available.
 Cost failure evidence must distinguish unequal binary64 operands even when their normal displays round alike.
 Score histograms allow only binary64-scale boundary snapping, not a fixed decimal tolerance.
 TypeScript replay commands use a script-argument separator only with npm; pnpm, Yarn and Bun forward the report options directly.
@@ -62,17 +62,17 @@ TypeScript workflows detect the base checkout's runner at replay time and use th
 | build            | `pnpm build`            | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                                    |
 | test             | `pnpm test`             | Vitest for packages and scripts, serial example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                |
 | coverage         | `pnpm coverage`         | Vitest and pytest coverage reports, with no threshold. Outside `pnpm check`.                                                                     |
-| verify:packages  | `pnpm verify:packages`  | Package and Python distribution policy and packed consumers; see the [script header](scripts/verify-packages.mjs).                               |
-| smoke            | `pnpm smoke`            | Peer-free runtime-neutral entries in Node.js, Bun and Deno, plus file readers.                                                                   |
+| verify:packages  | `pnpm verify:packages`  | Package policy and packed consumers. Set `VERIFY_SCRATCH_ROOT` to an existing directory if OS temp or any ancestor contains omitted peers.       |
+| smoke            | `pnpm smoke`            | Load built entries with `import` and `require` in Node.js, Bun and Deno. Exercise file readers and SDK adapters on fake transports.              |
 | parity           | `pnpm parity`           | Fixed-seed TypeScript/Python checks. [The runner](scripts/parity.mjs) lists the properties and their inputs.                                     |
 | test:contract    | `pnpm test:contract`    | Adapter contracts on supported Vitest and Jest floors and current versions, and `node:test`.                                                     |
 | test:replay-sdks | `pnpm test:replay-sdks` | Sync/async OpenAI and Anthropic SDKs on fake transports; buffered bytes, close, and headers at the advertised HTTPX floors and current versions. |
-| check:docs       | `pnpm check:docs`       | Doc names, links, checked code blocks, generated blocks, local paths and AGENTS.md files.                                                        |
+| check:docs       | `pnpm check:docs`       | Names, links, selected code blocks, generated blocks, local paths and AGENTS.md files.                                                           |
 | check:changed    | `pnpm check:changed`    | The expected `vitest run --changed` selection for changes to support-triage.                                                                     |
 
 There is no task orchestrator: the root scripts run the pnpm and uv workspaces directly.
 
-The examples run one at a time because each caps its own workers; parallel examples would multiply those caps.
+The root gate and the baseline replay run one example workspace at a time so their worker caps do not multiply.
 All lanes of the root `pnpm check` and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
 The pytest plugin tests and the other tests that start pytest run serially in a separate session.
 

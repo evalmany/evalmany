@@ -4,56 +4,67 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parseCLI } from 'vitest/node';
 
 const root = join(import.meta.dirname, '..', '..');
-const { test: rootTest } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-const testCommands = rootTest.slice(rootTest.indexOf('"') + 1, -1).split(' && ');
-const pytestCommands = testCommands.filter((command) => command.startsWith('uv run pytest '));
+const scriptsAt = (file) => JSON.parse(readFileSync(join(root, file), 'utf8')).scripts;
+const scripts = scriptsAt('package.json');
+const commandsOf = (pipeline) => pipeline.split(' && ').map((part) => part.trim().split(/\s+/));
+const testCommands = commandsOf(scripts.test.slice(scripts.test.indexOf('"') + 1, -1));
+const isPytest = (args) => args[0] === 'uv' && args[1] === 'run' && args.includes('pytest');
+const pytestCommands = testCommands.filter(isPytest);
 
-/** The pytest safety net, read only from its own TOML section. */
-function pytestTimeout(text) {
-  const section = text.split(/^\[tool\.pytest\.ini_options\][^\S\r\n]*$/m)[1]?.split(/^\[/m)[0];
-  return Number(/^timeout\s*=\s*(\d+)\s*$/m.exec(section ?? '')?.[1]);
+function values(args, key) {
+  const result = [];
+  const prefix = `${key}=`;
+  for (const [index, arg] of args.entries()) {
+    if (arg === key) result.push(args[index + 1]);
+    else if (arg.startsWith(prefix)) result.push(arg.slice(prefix.length));
+  }
+  return result;
 }
 
-describe('the pytest safety net', () => {
-  it.each([
+it('keeps the pytest timeout in each configuration that runs Python tests', () => {
+  const files = [
     'pyproject.toml',
     'examples/metric-recipes/pyproject.toml',
     'examples/quickstart-pytest/pyproject.toml',
-  ])('%s limits a hung test and detects a removed limit', (file) => {
-    const text = readFileSync(join(root, file), 'utf8');
-    expect(pytestTimeout(text)).toBe(300);
-    expect(pytestTimeout(text.replace(/^timeout\s*=\s*300\s*$/m, ''))).toBeNaN();
-  });
+  ];
+  const readTimeouts = `
+import json, pathlib, sys, tomllib
+print(json.dumps({
+    name: tomllib.loads(pathlib.Path(name).read_text("utf-8"))["tool"]["pytest"]["ini_options"].get("timeout")
+    for name in sys.argv[1:]
+}))
+`;
+  const configured = execFileSync(
+    'uv',
+    ['run', '--no-sync', 'python', '-c', readTimeouts, ...files],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 15_000,
+    },
+  );
+  expect(JSON.parse(configured)).toEqual(Object.fromEntries(files.map((file) => [file, 300])));
 });
 
-describe('the lint gate', () => {
-  it('makes Biome warnings fail instead of passing the check', () => {
-    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    const rejectsWarnings = /\bbiome check\b[^&]*--error-on-warnings\b/;
-    expect(manifest.scripts.lint).toMatch(rejectsWarnings);
-    expect(manifest.scripts.lint.replace('--error-on-warnings', '')).not.toMatch(rejectsWarnings);
-  });
+it('makes Biome warnings fail instead of passing the check', () => {
+  const biome = commandsOf(scripts.lint).find(
+    (args) => args[0] === 'biome' && args.includes('check'),
+  );
+  expect(biome).toContain('--error-on-warnings');
 });
 
-// With psutil, pytest-xdist `-n auto` uses physical cores; otherwise it uses logical CPUs.
-// This repository has no psutil, so it started 32 workers on a 32-thread machine, the same load
-// as the 31 Vitest workers that starved child processes. The cap matches the Vitest one.
 describe('the pytest worker cap', () => {
-  it('runs root pytest with at most 8 xdist workers', () => {
-    const pytest = pytestCommands.join(' && ');
-    expect(pytest).toMatch(/\s-n auto\b/);
-    expect(pytest).toMatch(/\s--maxprocesses=8\b/);
-  });
+  function expectXdistCap(args) {
+    expect([...values(args, '-n'), ...values(args, '--numprocesses')]).toEqual(['auto']);
+    expect(values(args, '--maxprocesses')).toEqual(['8']);
+  }
 
-  it('runs metric-recipes pytest with at most 8 xdist workers', () => {
-    const { test } = JSON.parse(
-      readFileSync(join(root, 'examples/metric-recipes/package.json'), 'utf8'),
-    ).scripts;
-    const pytest = test.slice(test.indexOf('pytest'));
-    expect(pytest).toMatch(/\s-n auto\b/);
-    expect(pytest).toMatch(/\s--maxprocesses=8\b/);
+  it('caps metric-recipes pytest at eight xdist workers', () => {
+    const args = commandsOf(scriptsAt('examples/metric-recipes/package.json').test).find(isPytest);
+    expectXdistCap(args);
   });
 
   it('runs nested pytest sessions in a serial lane without omitting their files', () => {
@@ -64,22 +75,19 @@ describe('the pytest worker cap', () => {
       'python/core/tests/test_boundary_regressions.py',
       'python/cli/tests/test_init_e2e.py',
     ]) {
-      expect(parallel.split(' ')).toContain(`--ignore=${path}`);
-      expect(serial.split(' ')).toContain(path);
+      expect(values(parallel, '--ignore')).toContain(path);
+      expect(serial).toContain(path);
     }
-    expect(parallel).toMatch(/\s-n auto\b/);
-    expect(parallel).toMatch(/\s--maxprocesses=8\b/);
-    expect(serial).not.toMatch(/\s(?:-n|--numprocesses)(?:\s|=)/);
+    expectXdistCap(parallel);
+    expect(serial.some((arg) => /^(?:-n|--numprocesses)(?:$|=|\d)/.test(arg))).toBe(false);
   });
 });
 
 describe('example runner limits', () => {
   it('runs examples serially so their worker caps do not multiply', () => {
-    const args = testCommands.find((command) => command.startsWith('pnpm --filter=')).split(' ');
-    expect(args).toContain('--filter=./examples/*');
-    expect(args.filter((arg) => arg === '--workspace-concurrency=1')).toEqual([
-      '--workspace-concurrency=1',
-    ]);
+    const args = testCommands.find((command) => command[0] === 'pnpm' && command.includes('test'));
+    expect(values(args, '--filter')).toEqual(['./examples/*']);
+    expect(values(args, '--workspace-concurrency')).toEqual(['1']);
   });
 
   it('caps every example Vitest test command', () => {
@@ -87,13 +95,21 @@ describe('example runner limits', () => {
       .filter((entry) => entry.isDirectory())
       .map((entry) => join(root, 'examples', entry.name, 'package.json'))
       .filter(existsSync);
-    const commands = examples
-      .map((file) => JSON.parse(readFileSync(file, 'utf8')).scripts?.test)
-      .filter((command) => typeof command === 'string' && command.includes('vitest run'));
-    expect(commands.length).toBeGreaterThan(0);
-    for (const command of commands) {
-      expect(command).toMatch(/\bvitest run\s+--maxWorkers=8\b/);
-      expect(command.replace('--maxWorkers=8', '')).not.toMatch(/\bvitest run\s+--maxWorkers=8\b/);
+    const vitestTests = examples.flatMap((file) => {
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      const script = manifest.scripts?.test;
+      const commands = typeof script === 'string' ? commandsOf(script) : [];
+      const invocations = commands
+        .map((args) => (args[0] === 'pnpm' && args[1] === 'exec' ? args.slice(2) : args))
+        .filter((args) => args[0] === 'vitest');
+      if (manifest.dependencies?.vitest || manifest.devDependencies?.vitest) {
+        expect(invocations.length, file).toBeGreaterThan(0);
+      }
+      return invocations.map((args) => ({ file, args }));
+    });
+    expect(vitestTests.length).toBeGreaterThan(0);
+    for (const { file, args } of vitestTests) {
+      expect(parseCLI(args).options.maxWorkers, file).toBe(8);
     }
   });
 

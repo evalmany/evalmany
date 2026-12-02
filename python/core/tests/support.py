@@ -12,14 +12,22 @@ import inspect
 import json
 import math
 import re
+import shutil
+import subprocess
+import sys
 import traceback
 import zipfile
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
+from email import message_from_bytes
 from email.message import Message
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, cast
+
+from packaging.requirements import Requirement
 
 import trialkit.core
 from trialkit.core import (
@@ -35,6 +43,44 @@ from trialkit.core import (
 )
 
 SPEC = Path(__file__).resolve().parents[3] / "spec"
+
+
+@contextmanager
+def built_wheel(distribution: str, destination: Path) -> Iterator[tuple[zipfile.ZipFile, Message]]:
+    """Build exactly one wheel offline and open its archive and METADATA."""
+    uv = shutil.which("uv")
+    assert uv is not None, "uv is required to build the wheel"
+    subprocess.run(
+        [
+            uv,
+            "build",
+            "--package",
+            distribution,
+            "--wheel",
+            "--out-dir",
+            str(destination),
+            "--no-build-isolation",
+            "--offline",
+            "--python",
+            sys.executable,
+        ],
+        cwd=SPEC.parent,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    (wheel,) = destination.glob("*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        (metadata,) = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+        yield archive, message_from_bytes(archive.read(metadata))
+
+
+def assert_wheel_requirements(metadata: Message, *expected: str) -> None:
+    """Compare normalized requirements without dropping duplicates or requiring a header order."""
+    assert Counter(map(Requirement, metadata.get_all("Requires-Dist", []))) == Counter(
+        map(Requirement, expected)
+    )
 
 
 def assert_wheel_license(

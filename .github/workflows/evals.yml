@@ -91,16 +91,24 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git fetch --depth=1 origin eval-history; then
-            git worktree add history FETCH_HEAD
-            git -C history switch -c eval-history
+          if git ls-remote --exit-code --heads origin refs/heads/eval-history; then
+            git fetch --depth=1 origin refs/heads/eval-history
+            git worktree add -b eval-history history FETCH_HEAD
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
             git worktree add --orphan -b eval-history history
           fi
           mkdir -p history/support-triage
           cp "$RUNNER_TEMP"/eval-results/*.jsonl history/support-triage/
           git -C history add support-triage
-          git -C history commit -m "support-triage: $GITHUB_SHA ($TRIAGE_EVAL_MODELS)" || exit 0
+          if git -C history diff --cached --quiet -- support-triage/; then
+            exit 0
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+          fi
+          git -C history commit -m "support-triage: $GITHUB_SHA ($TRIAGE_EVAL_MODELS)"
           git -C history push origin eval-history
 
   report:

@@ -1,4 +1,5 @@
 // What the tests of the scripts share: folders that the test run removes, and files written in them.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,4 +28,26 @@ export function writeFiles(dir, files) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), text);
   }
+}
+
+/** A Git fixture must not use the checkout, configuration or hooks of the caller. */
+export function scratchGit(dir, inherited = process.env) {
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(inherited).filter(([name]) => !name.toUpperCase().startsWith('GIT_')),
+    ),
+    GIT_CEILING_DIRECTORIES: dir,
+    GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'),
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  return {
+    env,
+    git: (...args) =>
+      execFileSync('git', ['-C', dir, ...args], {
+        env,
+        encoding: 'utf8',
+        stdio: 'pipe',
+        timeout: 120_000,
+      }).trim(),
+  };
 }

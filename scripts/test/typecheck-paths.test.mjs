@@ -3,7 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { missingPaths, workspaceAliases } from '../typecheck-paths.mjs';
-import { scratchFolders } from './helpers.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 const scratch = scratchFolders();
 
@@ -29,6 +29,92 @@ describe('typecheck paths', () => {
     });
     expect(missingPaths(root)).toEqual([
       'packages/thing/tsconfig.json: no path for @trialkit/core/util',
+    ]);
+  });
+
+  it('scans import equals and skips comments instead of treating them as source', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFileSync(
+      join(root, 'packages', 'thing', 'src', 'probe.cts'),
+      "// import fake from '@trialkit/prose';\nimport kit = require('@trialkit/core');\n",
+    );
+    writeFileSync(
+      join(root, 'packages', 'thing', 'src', 'probe.ts'),
+      "import { judge } from /* the pinned shape */ '@trialkit/judge';\n",
+    );
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+      'packages/thing/tsconfig.json: no path for @trialkit/judge',
+    ]);
+  });
+
+  it('finds a dynamic workspace import after a regex containing backticks', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFileSync(
+      join(root, 'packages', 'thing', 'src', 'fences.ts'),
+      "const fence = /```/;\nexport const load = () => import('@trialkit/core');\n",
+    );
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+    ]);
+  });
+
+  it('requires paths for module augmentations and literal module.require calls', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'ambient.d.ts': "declare module '@trialkit/ambient';\n",
+      'augmentation.d.ts': "export {};\ndeclare module '@trialkit/core' {}\n",
+      'loader.cts': "export const load = () => module.require('@trialkit/judge');\n",
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+      'packages/thing/tsconfig.json: no path for @trialkit/judge',
+    ]);
+  });
+
+  it('requires a path when a declaration only describes the CommonJS module binding', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'loader.cts': [
+        'declare const module: { require(name: string): unknown };',
+        "export const load = () => module.require('@trialkit/core');",
+        "export const local = (module: { require(name: string): unknown }) => module.require('@trialkit/judge');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+    ]);
+  });
+
+  it('does not require paths for locally supplied ambient exports', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'shim.d.ts': "declare module '@trialkit/shim' { export interface Example {} }\n",
+      'loader.cts': [
+        'export declare const module: { require(name: string): unknown };',
+        'exports.module = { require: (name: string) => name };',
+        "export const load = () => module.require('@trialkit/core');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([]);
+  });
+
+  it('requires paths for implicit NodeNext module augmentations, not ambient scripts', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing'), {
+      'package.json': JSON.stringify({ name: '@trialkit/thing', type: 'module' }),
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { module: 'NodeNext', moduleDetection: 'auto' },
+      }),
+      'src/ambient.d.ts': "declare module '@trialkit/ambient';\n",
+      'src/augmentation.ts': "declare module '@trialkit/core' { interface Example {} }\n",
+      'src/cjs/package.json': '{"type":"commonjs"}',
+      'src/cjs/ambient.ts': "declare module '@trialkit/cjs-ambient' {}\n",
+      'src/cjs/augmentation.mts': "declare module '@trialkit/judge' { interface Example {} }\n",
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+      'packages/thing/tsconfig.json: no path for @trialkit/judge',
     ]);
   });
 

@@ -19,17 +19,20 @@ import {
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
-import { exec, execFile } from './child-process.mjs';
+import semver from 'semver';
+import typescript from 'typescript-5.4';
+import { exec, execFile, formatChildFailure } from './child-process.mjs';
 import { installTest } from './install-test.mjs';
+import { moduleName, moduleReferences, moduleSourceReader } from './module-references.mjs';
 
 const requireHere = createRequire(import.meta.url);
 
 const REPOSITORY = 'https://github.com/lzehrung/trialkit';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
-const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const TRIALKIT_PACKAGE = /^(?:@trialkit\/|trialkit$)/;
 const NODE_FLOOR = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   .engines.node;
@@ -108,45 +111,50 @@ const PACKED_FILES = {
   ],
 };
 
-// The scanner of TypeScript 5.4 (a devDependency, with the compiler that the install test uses
-// for the lowest supported TypeScript) finds the imports of a file, and ignores comments.
-let typescript;
-try {
-  typescript = requireHere('typescript-5.4');
-} catch (error) {
-  throw new Error('typescript-5.4 is not installed: run pnpm install', { cause: error });
-}
-
 /**
- * The problems of the peer ranges of one package. A range is a list of alternatives separated by
- * `||`. Each alternative must be bounded and must not pin one version: each tested major has a
- * caret range of its own (`^4.1.12 || ^5.0.3`). A test of the whole text let `^1.0.0 || *` and
- * `>=1 <3 || >=4` pass.
+ * Each alternative of a peer range must have a floor, a ceiling and at least two stable releases.
+ * Check the raw alternatives separately: SemVer can simplify an entire union to one of its sets.
  */
 export function peerRangeProblems(pkg) {
   return Object.entries(pkg.peerDependencies ?? {}).flatMap(([name, range]) => {
-    const alternatives = String(range)
-      .split('||')
-      .map((alternative) => alternative.trim());
-    if (alternatives.some(isExactPin)) {
-      return [`peer ${name}@${range} is an exact pin (use a caret range or workspace:^)`];
-    }
-    if (alternatives.some(isOpenEnded)) {
-      return [`peer ${name}@${range} is open-ended; list each tested major`];
+    const raw = range === 'workspace:^' ? `^${pkg.version}` : String(range);
+    for (const alternative of raw.split('||')) {
+      const reason = supportProblem(alternative.trim());
+      if (reason) return [`peer ${name}@${range} ${reason}`];
     }
     return [];
   });
 }
 
-/** One version with no operator (`1.2.3`, `=1.2.3`), or `workspace:*`, which packs as one version. */
-function isExactPin(alternative) {
-  return EXACT_VERSION.test(alternative.replace(/^[=v]/, '')) || alternative === 'workspace:*';
+function supportProblem(text) {
+  const exact = 'is an exact pin (use a caret range or workspace:^)';
+  const open = 'is open-ended; list each tested major';
+  if (text === 'workspace:*') return exact;
+  if (text === 'latest') return open;
+  let range;
+  try {
+    range = new semver.Range(text);
+  } catch {
+    return 'is not a valid bounded version range';
+  }
+  const [bounds] = range.set;
+  if (bounds.some(({ operator, value }) => operator === '' && value !== '')) return exact;
+  const ceiling = bounds.some(({ operator }) => operator.startsWith('<'));
+  if (!(ceiling && declaresFloor(range))) return open;
+  const minimum = semver.minVersion(range);
+  const firstStable = minimum && `${minimum.major}.${minimum.minor}.${minimum.patch}`;
+  if (!(firstStable && range.test(firstStable))) return 'admits no stable release';
+  return range.test(semver.inc(firstStable, 'patch')) ? undefined : exact;
 }
 
-/** `*`, no range at all, or a lower bound without an upper bound (`>=4`). */
-function isOpenEnded(alternative) {
-  const any = ['', '*', 'x', 'X', 'latest'].includes(alternative);
-  return any || (alternative.includes('>') && !alternative.includes('<'));
+function declaresFloor(range) {
+  const lower = ({ operator }) => operator.startsWith('>');
+  if (range.set[0].some(lower)) return true;
+  // SemVer discards >=0.0.0 even when the author declared it. Lift zero majors to
+  // reveal that comparator without guessing what the operators or hyphen endpoints mean.
+  // Only the original range determines which releases are supported.
+  const shifted = range.raw.replace(/(?<![\w.+-])v*0(?=[. +]|$)/g, '1');
+  return shifted !== range.raw && new semver.Range(shifted).set[0].some(lower);
 }
 
 /**
@@ -192,24 +200,18 @@ export const rules = [
 export const pythonRules = [
   // A requirement is a trialkit distribution or the technology that the package integrates, and it
   // has a lower and an upper bound. An extra is a requirement too.
-  (project, names) =>
-    requirementsOf(project).flatMap((text) => {
-      const { name, clauses } = parseRequirement(text);
-      // PEP 503: `ruamel.yaml` and `ruamel-yaml` name one distribution.
-      const normal = (value) => value.toLowerCase().replace(/[-_.]+/g, '-');
-      const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])].map(normal);
-      const problems = allowed.includes(normal(name))
-        ? []
-        : [`requirement ${text}: not a trialkit distribution or an integration of ${project.name}`];
-      const exact = clauses.some(
-        (clause) => clause.startsWith('===') || (clause.startsWith('==') && !clause.endsWith('*')),
-      );
-      const lower = clauses.some((c) => /^(>=|>|~=)/.test(c) || /^==.*\*$/.test(c));
-      const upper = clauses.some((c) => /^(<=|<|~=)/.test(c) || /^==.*\*$/.test(c));
-      if (exact) problems.push(`requirement ${text} is an exact pin (use a range: >=1,<2)`);
-      else if (!(lower && upper)) problems.push(`requirement ${text} is not bounded on both sides`);
+  (project, names) => {
+    const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])].map(normalizeName);
+    return project.requirements.flatMap(({ text, name, problem }) => {
+      const problems = [];
+      if (name !== undefined && !allowed.includes(name))
+        problems.push(
+          `requirement ${text}: not a trialkit distribution or an integration of ${project.name}`,
+        );
+      if (problem) problems.push(`requirement ${text} ${problem}`);
       return problems;
-    }),
+    });
+  },
   // The distributions release with the npm packages, under one version. A requirement on another
   // trialkit distribution accepts that version up to the next minor (the next major from 1.0): the
   // range that the npm peers on @trialkit/core have.
@@ -220,9 +222,9 @@ export const pythonRules = [
       problems.push(`version ${project.version} differs from the npm packages' ${version}`);
     }
     const wanted = [`>=${version}`, `<${nextBreaking(version)}`];
-    for (const text of requirementsOf(project)) {
-      const { name, clauses } = parseRequirement(text);
-      if (names.includes(name) && !isDeepStrictEqual([...clauses].sort(), [...wanted].sort())) {
+    const sorted = [...wanted].sort();
+    for (const { text, name, clauses } of project.requirements) {
+      if (names.includes(name) && !isDeepStrictEqual(clauses, sorted)) {
         problems.push(`requirement ${text}: write ${name}${wanted.join(',')}`);
       }
     }
@@ -281,7 +283,8 @@ async function main() {
 
 /** Keep canonical scratch paths and report a folder that remains after removal retries. */
 export async function withVerificationScratch(run) {
-  const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-verify-')));
+  const base = process.env.VERIFY_SCRATCH_ROOT || tmpdir();
+  const scratch = realpathSync.native(mkdtempSync(join(base, 'trialkit-verify-')));
   try {
     return await run(scratch);
   } finally {
@@ -306,12 +309,13 @@ async function verify(scratchDir) {
     .map((name) => join('packages', name))
     .map((dir) => ({ dir, pkg: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) }));
   const tarballs = [];
-  const needsPeer = new Set();
+  const entryPeers = new Map();
   for (const { dir, pkg } of packages) {
-    const imports = scanImports(dir);
-    // An entry that imports a peer needs it installed to load. (The test of its types does not.)
-    for (const specifier of entriesImportingPeer(dir, pkg)) needsPeer.add(specifier);
-    const problems = rules.flatMap((rule) => rule(pkg, dir, imports));
+    const scanned = scanImports(dir);
+    for (const [specifier, peers] of entryPeerReferences(scanned, pkg)) {
+      entryPeers.set(specifier, peers);
+    }
+    const problems = rules.flatMap((rule) => rule(pkg, dir, scanned));
     const { messages } = await publint({ pkgDir: dir, level: 'suggestion', strict: true });
     problems.push(...messages.map((m) => `publint: ${formatMessage(m, pkg)}`));
     const packed = pack(dir, pkg, join(scratchDir, 'tarballs'));
@@ -326,15 +330,6 @@ async function verify(scratchDir) {
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
   }
 
-  // Case generation must load in a project that has no model SDK and no YAML parser.
-  report(
-    'case generation entries',
-    'load without a peer',
-    ['@trialkit/judge/generate', '@trialkit/cases/write']
-      .filter((specifier) => needsPeer.has(specifier))
-      .map((specifier) => `${specifier} imports a peer, so a project without it cannot load it`),
-  );
-
   // All packages release together, so they have one version.
   const versions = [...new Set(packages.map(({ pkg }) => pkg.version))];
   report(
@@ -347,7 +342,7 @@ async function verify(scratchDir) {
 
   const installed =
     tarballs.length === packages.length
-      ? installTest(scratchDir, tarballs, needsPeer)
+      ? installTest(scratchDir, tarballs, entryPeers)
       : { problems: ['not every package packed, so nothing was installed'], report: [] };
   report(
     'install test (packed app types and strict npm/pnpm runner consumers)',
@@ -456,7 +451,7 @@ export function packedFilesProblems(pkg, tarball) {
 }
 
 /** The packed CLI must pin a commit that actually contains the action. */
-export function actionPinProblems(tarball, repository) {
+export function actionPinProblems(tarball, repository, env) {
   let source;
   try {
     source = execFile(
@@ -476,6 +471,7 @@ export function actionPinProblems(tarball, repository) {
   try {
     execFile('git', ['cat-file', '-e', `${match[1]}:action/action.yml`], {
       cwd: repository,
+      env,
       stdio: 'pipe',
     });
   } catch {
@@ -561,14 +557,16 @@ function readmeProblems(_pkg, dir) {
   );
 }
 
+function peerNames(pkg) {
+  const direct = Object.keys(pkg.peerDependencies ?? {});
+  return new Set(direct.flatMap((name) => [name, ...(PROVIDED_BY_PEER[name] ?? [])]));
+}
+
 /** Every module that the code of a package imports is a peer, Node.js or the package itself. */
-function undeclaredImports(pkg, _dir, imports) {
-  const declared = new Set([pkg.name, ...Object.keys(pkg.peerDependencies ?? {})]);
-  for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
-    for (const name of PROVIDED_BY_PEER[peer] ?? []) declared.add(name);
-  }
+function undeclaredImports(pkg, _dir, { external }) {
+  const declared = peerNames(pkg).add(pkg.name);
   const files = new Map();
-  for (const { name, file } of imports) {
+  for (const { name, file } of external) {
     if (declared.has(name)) continue;
     files.set(name, [...(files.get(name) ?? []), file]);
   }
@@ -579,11 +577,11 @@ function undeclaredImports(pkg, _dir, imports) {
 }
 
 /** An adapter's declarations reference trialkit types only, never the types of its peer. */
-function peerTypes(pkg, _dir, imports) {
+function peerTypes(pkg, _dir, { external }) {
   const peers = Object.keys(pkg.peerDependencies ?? {}).filter(
     (name) => !TRIALKIT_PACKAGE.test(name),
   );
-  const found = imports.filter(({ declaration, name }) => declaration && peers.includes(name));
+  const found = external.filter(({ declaration, name }) => declaration && peers.includes(name));
   return [...new Set(found.map(({ file, name }) => `${file} imports ${name}`))];
 }
 
@@ -592,15 +590,15 @@ function peerTypes(pkg, _dir, imports) {
  * an app without `@types/node` could not compile them. A type of Node.js is a built-in module, a
  * reference to `@types/node`, or a name of the `NodeJS` namespace, such as `NodeJS.Timeout`.
  */
-function nodeTypes(pkg, dir) {
+function nodeTypes(pkg, _dir, { files }) {
   if (!RUNTIME_NEUTRAL.includes(pkg.name)) return [];
   const problems = new Set();
-  for (const { file, text, declaration } of distFiles(dir)) {
+  for (const [file, { source, imports, types, declaration }] of files) {
     if (!declaration || file.split('/').includes('node')) continue;
-    const modules = specifiersOf(text).filter(
+    const modules = [...imports, ...types].filter(
       (specifier) => isBuiltin(specifier) || moduleName(specifier) === '@types/node',
     );
-    for (const name of [...modules, ...nodeNamespaceNames(file, text)]) {
+    for (const name of [...modules, ...nodeNamespaceNames(source)]) {
       problems.add(`${file} refers to Node.js (${name}): give that member a type of its own`);
     }
   }
@@ -611,18 +609,10 @@ function nodeTypes(pkg, dir) {
  * The names under `NodeJS` (`NodeJS.Timeout`) that a declaration file uses as a type or as a base
  * type. The compiler parses the file, so text in a comment or a string literal names nothing.
  */
-function nodeNamespaceNames(file, text) {
-  const kind = typescript.ScriptKind.TS;
-  const source = typescript.createSourceFile(
-    file,
-    text,
-    typescript.ScriptTarget.Latest,
-    false,
-    kind,
-  );
+function nodeNamespaceNames(source) {
   const found = [];
   const visit = (node) => {
-    if (firstName(node) === 'NodeJS') found.push(text.slice(node.getStart(source), node.end));
+    if (firstName(node) === 'NodeJS') found.push(node.getText(source));
     else typescript.forEachChild(node, visit);
   };
   visit(source);
@@ -638,55 +628,25 @@ function firstName(node) {
   return name !== node && typescript.isIdentifier(name) ? name.text : undefined;
 }
 
-/** The JavaScript and declaration files of `dist`: `{ file, text, declaration }`, `file` with `/`. */
-function distFiles(dir) {
-  return readdirSync(join(dir, 'dist'), { recursive: true })
-    .filter((file) => /\.(?:[cm]?js|d\.[cm]?ts)$/.test(file))
-    .map((file) => ({
-      file: file.replaceAll('\\', '/'),
-      text: readFileSync(join(dir, 'dist', file), 'utf8'),
-      declaration: /\.d\.[cm]?ts$/.test(file),
-    }));
-}
-
-/**
- * The module specifiers of one file. The scanner of TypeScript finds each `import`,
- * `export ... from`, `import()`, `require()` and `/// <reference types>` (as `@types/...`), and
- * skips comments.
- */
-function specifiersOf(text) {
-  const { importedFiles, typeReferenceDirectives } = typescript.preProcessFile(text, true, true);
-  return [
-    ...importedFiles.map((i) => i.fileName),
-    ...typeReferenceDirectives.map((i) => `@types/${i.fileName}`),
-  ];
-}
-
-/** The module specifiers of the files of `dist`: JavaScript and declarations. */
-function distSpecifiers(dir) {
-  return distFiles(dir).flatMap(({ file, text, declaration }) =>
-    specifiersOf(text).map((specifier) => ({ specifier, file, declaration })),
-  );
-}
-
-/**
- * The modules that the files of `dist` import: JavaScript and declarations. Relative paths and
- * the built-in modules of Node.js are left out.
- */
-export function scanImports(dir) {
-  return distSpecifiers(dir)
-    .filter(({ specifier }) => isExternal(specifier))
-    .map(({ specifier, file, declaration }) => ({
-      name: moduleName(specifier),
-      file,
-      declaration,
-    }));
-}
-
-/** The package that a module specifier names: `@scope/name` or `name`, without a subpath. */
-function moduleName(specifier) {
-  const [first, second] = specifier.split('/');
-  return first.startsWith('@') ? `${first}/${second}` : first;
+/** Index the built files once for policy checks and entry traversal. */
+export function scanImports(dir, read = readFileSync) {
+  const dist = join(dir, 'dist');
+  const files = new Map();
+  const external = [];
+  const readSource = moduleSourceReader();
+  for (const path of readdirSync(dist, { recursive: true })) {
+    if (!/\.(?:[cm]?js|d\.[cm]?ts)$/.test(path)) continue;
+    const file = path.replaceAll('\\', '/');
+    const declaration = /\.d\.[cm]?ts$/.test(file);
+    const full = join(dist, path);
+    const source = readSource(full, read(full, 'utf8'));
+    const references = moduleReferences(source);
+    files.set(file, { ...references, declaration, source: declaration ? source : undefined });
+    for (const specifier of [...references.imports, ...references.types]) {
+      if (isExternal(specifier)) external.push({ name: moduleName(specifier), file, declaration });
+    }
+  }
+  return { files, external };
 }
 
 /** A module that a package has to declare: not a relative path, not built into Node.js. */
@@ -699,36 +659,41 @@ function isBuiltin(specifier) {
   return specifier.startsWith('node:') || builtinModules.includes(moduleName(specifier));
 }
 
-/**
- * The specifiers of the entries that Node.js cannot load without a peer, for example
- * `@trialkit/judge/ai-sdk`. A package can have entries that need no peer.
- */
-export function entriesImportingPeer(dir, pkg) {
-  return Object.entries(pkg.exports)
-    .filter(([subpath]) => subpath !== './package.json')
-    .filter(([, conditions]) =>
-      [conditions.default, conditions.import?.default, conditions.require?.default]
-        .filter((file) => typeof file === 'string')
-        .some((file) => importsPeer(dir, file.replace(/^\.\/dist\//, ''), new Set())),
-    )
-    .map(([subpath]) => pkg.name + subpath.slice(1));
+/** The declared external peer names each entry can reference. A reference does not imply a load. */
+export function entryPeerReferences({ files }, pkg) {
+  const entries = new Map();
+  const declared = peerNames(pkg);
+  for (const [subpath, conditions] of Object.entries(pkg.exports)) {
+    if (subpath === './package.json') continue;
+    const peers = new Set();
+    const seen = new Set();
+    for (const file of [
+      conditions.default,
+      conditions.import?.default,
+      conditions.require?.default,
+    ]) {
+      if (typeof file === 'string' && file.startsWith('./dist/')) {
+        collectPeers(files, posix.normalize(file.slice(7)), seen, declared, peers);
+      }
+    }
+    if (peers.size > 0) entries.set(pkg.name + subpath.slice(1), peers);
+  }
+  return entries;
 }
 
-/**
- * True when the file of `dist`, or a file that it imports, imports a module that is not a
- * trialkit package: the peer supplies it. `seen` keeps the walk out of an import cycle. A file that
- * is missing imports nothing here: publint reports it.
- */
-function importsPeer(dir, file, seen) {
-  const path = join(dir, 'dist', file);
-  if (seen.has(file) || !existsSync(path)) return false;
+/** Walk only the files in this package. A missing build target is reported by publint. */
+function collectPeers(files, file, seen, declared, peers) {
+  const entry = files.get(file);
+  if (seen.has(file) || !entry || entry.declaration) return;
   seen.add(file);
-  const { importedFiles } = typescript.preProcessFile(readFileSync(path, 'utf8'), true, true);
-  return importedFiles.some(({ fileName }) =>
-    fileName.startsWith('.')
-      ? importsPeer(dir, posix.join(posix.dirname(file), fileName), seen)
-      : isExternal(fileName) && !TRIALKIT_PACKAGE.test(moduleName(fileName)),
-  );
+  for (const specifier of entry.imports) {
+    if (specifier.startsWith('.')) {
+      collectPeers(files, posix.join(posix.dirname(file), specifier), seen, declared, peers);
+    } else if (isExternal(specifier)) {
+      const name = moduleName(specifier);
+      if (declared.has(name) && !TRIALKIT_PACKAGE.test(name)) peers.add(name);
+    }
+  }
 }
 
 /**
@@ -736,19 +701,19 @@ function importsPeer(dir, file, seen) {
  * `pnpm publish` does. (On Windows, `npm pack` also fails on the hard links that the fixture
  * workspaces make to dist.)
  */
-function pack(dir, pkg, destination) {
+export function pack(dir, pkg, destination) {
   mkdirSync(destination, { recursive: true });
   try {
     exec(`pnpm pack --pack-destination "${destination}"`, { cwd: dir, stdio: 'pipe' });
   } catch (error) {
-    return { problem: `pnpm pack:\n${error.stdout}${error.stderr}` };
+    return { problem: `pnpm pack:\n${formatChildFailure(error)}` };
   }
   const file = `${pkg.name.replace('@', '').replace('/', '-')}-${pkg.version}.tgz`;
   return { tarball: join(destination, file) };
 }
 
 /** Runs @arethetypeswrong/cli on the tarball that pnpm would publish. */
-function attw(pkg, tarball) {
+export function attw(pkg, tarball) {
   // node10 cannot see subpath exports; typesVersions and the install test cover it.
   const entries = Object.entries(pkg.exports).filter(([subpath]) => subpath !== './package.json');
   const dual = entries.filter(([, conditions]) => conditions?.require !== undefined);
@@ -773,7 +738,7 @@ function attw(pkg, tarball) {
         { stdio: 'pipe' },
       );
     } catch (error) {
-      problems.push(`attw (${profile}):\n${error.stdout}${error.stderr}`);
+      problems.push(`attw (${profile}):\n${formatChildFailure(error)}`);
     }
   }
   return problems;
@@ -786,24 +751,10 @@ function attwCommand() {
   return join(dirname(manifest), bin.attw);
 }
 
-/**
- * The `[project]` table of each python/*\/pyproject.toml, with its folder as `dir`. Node.js has no
- * TOML parser, so this asks Python 3.11 (`tomllib`). `uv run` is how `pnpm lint` calls Python too.
- */
-function readPythonProjects() {
-  const program = `
-import json, pathlib, tomllib
-
-projects = []
-for path in sorted(pathlib.Path("python").glob("*/pyproject.toml")):
-    project = tomllib.loads(path.read_text("utf-8"))["project"]
-    projects.append({"dir": path.parent.as_posix(), **project})
-print(json.dumps(projects))
-`;
-  const stdout = execFile('uv', ['run', '--frozen', 'python', '-'], {
-    encoding: 'utf8',
-    input: program,
-  });
+/** Read project metadata and normalized PEP 508 requirements through the synced uv environment. */
+export function readPythonProjects(root = '.') {
+  const script = fileURLToPath(new URL('python-projects.py', import.meta.url));
+  const stdout = execFile('uv', ['run', '--frozen', 'python', script, root], { encoding: 'utf8' });
   return JSON.parse(stdout);
 }
 
@@ -816,27 +767,6 @@ function normalizeName(name) {
 function nextBreaking(version) {
   const [major, minor] = version.split('.').map(Number);
   return major === 0 ? `0.${minor + 1}` : `${major + 1}`;
-}
-
-/** The requirements of a distribution that its users install: its dependencies and its extras. */
-function requirementsOf(project) {
-  return [
-    ...(project.dependencies ?? []),
-    ...Object.values(project['optional-dependencies'] ?? {}).flat(),
-  ];
-}
-
-/** The name and the version clauses (`['>=8', '<10']`) of a PEP 508 requirement. */
-function parseRequirement(text) {
-  const [requirement] = text.split(';');
-  const match = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(.*?)\s*$/.exec(requirement);
-  if (!match) return { name: text, clauses: [] };
-  const clauses = match[2]
-    .replace(/^\(|\)$/g, '')
-    .split(',')
-    .map((clause) => clause.trim())
-    .filter(Boolean);
-  return { name: normalizeName(match[1]), clauses };
 }
 
 /**
