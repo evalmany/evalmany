@@ -147,6 +147,25 @@ def test_separate_test_files_may_reuse_an_eval_identity(pytester: pytest.Pyteste
     result.assert_outcomes(passed=2)
 
 
+def test_direct_node_id_does_not_hide_an_equal_definition_declaration(
+    pytester: pytest.Pytester,
+) -> None:
+    identical: dict[str, Any] = {"name": "same", "labels": {"model": "m1"}}
+    result = run_module(
+        pytester,
+        "from pathlib import Path\n"
+        "def task(text):\n"
+        "    Path('task-called').touch()\n"
+        "    return text\n"
+        + source("definition", "First", identical)
+        + source("definition", "Second", identical),
+        "test_demo.py::test_First[a]",
+    )
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    assert 'eval "same" has two suites with the same labels' in result.stderr.str()
+    assert not (pytester.path / "task-called").exists()
+
+
 @pytest.mark.parametrize("form", ["definition", "test"])
 @pytest.mark.parametrize("outcome", ["fail", "error"])
 def test_filtered_set_check_still_fails_the_session(

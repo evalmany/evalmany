@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FormIndex } from '../src/form-field.js';
 import { pageChanges } from '../src/page/changes-view.js';
 import { editor as renderEditor, caseList as renderList } from '../src/page/editor.js';
 import { type PageState, page } from '../src/page/page.js';
@@ -77,12 +78,11 @@ describe('the case rows', () => {
     );
   });
 
-  it('reads a sparse invalid-form selection once per render', () => {
-    const form = new URLSearchParams([
+  it('keeps a sparse selection from the indexed form when rendering an error', () => {
+    const form = new FormIndex([
       ['selected', '1'],
       ['selected', '3'],
     ]);
-    const getAll = vi.spyOn(form, 'getAll');
     const state = withCases(
       Array.from({ length: 5 }, (_, index) => row(String(index))),
       { form },
@@ -93,7 +93,6 @@ describe('the case rows', () => {
         (input) => input.value,
       ),
     ).toEqual(['1', '3']);
-    expect(getAll).toHaveBeenCalledExactlyOnceWith('selected');
   });
 
   it('does not scan the accepted selection once for every row', () => {
@@ -184,7 +183,7 @@ describe('the case fields', () => {
     const state = withCases([
       row('a', 'plain text', { expected: 'label' }),
       row('b', { k: [1] }, { expected: 5, tags: ['t'] }),
-      row('c', null, { expected: null }),
+      row('c', null),
     ]);
     const fields = textareas(caseList(state).text);
     expect(fields.get('case.0.input')).toBe('plain text');
@@ -193,7 +192,7 @@ describe('the case fields', () => {
     expect(fields.get('case.1.expected')).toBe('5');
     expect(fields.get('case.1.tags')).toBe('[\n  "t"\n]');
     expect(fields.get('case.2.input')).toBe('null');
-    expect(fields.get('case.2.expected')).toBe('null');
+    expect(fields.get('case.2.expected')).toBe('');
     expect(fields.get('case.0.tags')).toBe('');
     const text = caseList(state).text;
     expect(text).toContain('aria-label="a: input (text)"');
@@ -208,11 +207,11 @@ describe('the case fields', () => {
   });
 
   it('show what the user typed while the form is not valid', () => {
-    const form = new URLSearchParams({
-      'case.0.id': 'renamed',
-      'case.0.input': 'typed {bad',
-      trials: 'x',
-    });
+    const form = new FormIndex([
+      ['case.0.id', 'renamed'],
+      ['case.0.input', 'typed {bad'],
+      ['trials', 'x'],
+    ]);
     const state = pageState({ form });
     const text = page('token', state);
     expect(textareas(text).get('case.0.input')).toBe('typed {bad');
@@ -296,14 +295,6 @@ describe('Your changes', () => {
       );
     });
 
-    it('does not see a case change in rows that the validator reads alike', () => {
-      const same = withCases([
-        row('a', 'first', { expected: null, metadata: null, skip: null, xfail: null }),
-        row('b', { text: 'second' }),
-      ]);
-      expect(summaryLine(editor(same).text)).toBe('Same as saved');
-    });
-
     it.each([
       ['its tags', { tags: ['x'] }],
       ['its expected value', { expected: 'right' }],
@@ -325,7 +316,12 @@ describe('Your changes', () => {
     it('says that the values cannot be compared while the form is not valid', () => {
       const state = withConfig(
         { prompt: 'changed', retries: 1 },
-        { form: new URLSearchParams('config.0=changed&trials=x') },
+        {
+          form: new FormIndex([
+            ['config.0', 'changed'],
+            ['trials', 'x'],
+          ]),
+        },
       );
       expect(summaryLine(editor(state).text)).toBe(
         'Fix the error above to see what changed from saved.',
@@ -418,7 +414,12 @@ describe('Your changes', () => {
     it('shows no change while the form is not valid', () => {
       const state = withConfig(
         { prompt: 'changed', retries: 1 },
-        { form: new URLSearchParams('config.0=changed&trials=x') },
+        {
+          form: new FormIndex([
+            ['config.0', 'changed'],
+            ['trials', 'x'],
+          ]),
+        },
       );
       expect(note(editor(state).text, 0)).toBe('');
     });
@@ -444,12 +445,6 @@ describe('Your changes', () => {
       expect(badge(text, 0).text).toBe('new');
     });
 
-    it('is empty for a row that the validator reads like the saved one', () => {
-      const alike = row('a', 'first', { expected: null, metadata: null, skip: null, xfail: null });
-      const text = caseList(withCases([alike, row('b', { text: 'second' })])).text;
-      expect(badge(text, 0).text).toBe('');
-    });
-
     it('describes its row: the checkbox names the badge by its id', () => {
       const [first] = rows(caseList(pageState()).text);
       expect(first?.querySelector('input[name="selected"]')?.getAttribute('aria-describedby')).toBe(
@@ -461,7 +456,7 @@ describe('Your changes', () => {
       const state = withCases([row('a', 'changed'), row('b', { text: 'second' })]);
       const loaded = { ...present(state.loaded, 'loaded'), casesEditable: false };
       expect(badge(caseList({ ...state, loaded }).text, 0).text).toBe('');
-      const invalid = { ...state, form: new URLSearchParams('trials=x') };
+      const invalid = { ...state, form: new FormIndex([['trials', 'x']]) };
       expect(badge(caseList(invalid).text, 0).text).toBe('');
     });
   });
@@ -486,7 +481,7 @@ describe('Your changes', () => {
     });
 
     it('is on while the form is not valid: it is the way out', () => {
-      const state = pageState({ form: new URLSearchParams('trials=x') });
+      const state = pageState({ form: new FormIndex([['trials', 'x']]) });
       expect(isDisabled(resetTag(editor(state).text))).toBe(false);
     });
   });

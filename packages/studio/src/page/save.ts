@@ -1,7 +1,7 @@
 // The Save area: what your changes alter in the stored values, and the Save button.
 
 import { type Html, html } from '@trialkit/core/internal';
-import { caseRows, type DiffLine, jsonDiff } from '../value-diff.js';
+import { type DiffLine, jsonDiff } from '../value-diff.js';
 import { flag, oob, RESULTS_SWAP } from './html.js';
 import type { PageState } from './state.js';
 
@@ -37,7 +37,7 @@ export function save(state: PageState, outOfBand = false): Html {
   const { loaded } = state;
   if (!loaded) return html`<section id="save"${oob(outOfBand)}></section>`;
   const config = jsonDiff(loaded.config, state.config);
-  const cases = loaded.casesEditable ? jsonDiff(caseRows(loaded.cases), caseRows(state.cases)) : [];
+  const cases = loaded.casesEditable ? jsonDiff(loaded.cases, state.cases) : [];
   const changed = [...config, ...cases].some(({ kind }) => kind !== 'same');
   const blocked = state.busy !== undefined || state.form !== undefined;
   return html`<section id="save"${oob(outOfBand)}><h2>Save candidate</h2>

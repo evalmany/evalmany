@@ -6,12 +6,15 @@ import { JSDOM } from 'jsdom';
 import type * as Trialkit from 'trialkit';
 import { readHistory } from 'trialkit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type * as SavedRun from '../src/server/saved-run.js';
 import { type StudioServer, startStudio } from '../src/server/server.js';
 import { poll, removeFolder, studioHarness } from './harness.js';
 
 const historyFailure = vi.hoisted(() => ({
   remaining: 0,
   reads: 0,
+  matches: 0,
+  directoryReads: 0,
   comparedChecks: undefined as number[] | undefined,
 }));
 vi.mock('trialkit', async (importOriginal) => {
@@ -27,10 +30,22 @@ vi.mock('trialkit', async (importOriginal) => {
     },
     readHistory: async (...args: Parameters<typeof actual.readHistory>) => {
       historyFailure.reads++;
+      if (args[0].includes(join(folder, 'eval-studio'))) historyFailure.directoryReads++;
       if (historyFailure.remaining > 0 && --historyFailure.remaining === 0) {
         throw new Error('history read failed');
       }
       return actual.readHistory(...args);
+    },
+  };
+});
+
+vi.mock('../src/server/saved-run.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof SavedRun>();
+  return {
+    ...actual,
+    findReusableSavedRun: (...args: Parameters<typeof actual.findReusableSavedRun>) => {
+      historyFailure.matches++;
+      return actual.findReusableSavedRun(...args);
     },
   };
 });
@@ -63,12 +78,14 @@ beforeEach(async () => {
   process.execArgv.push('--import', loader);
   process.chdir(folder);
   studio = await startStudio(fixture);
-  await until('/workspace', 'name="config.1"');
+  expect(await studio.initialLoad).toBeUndefined();
 });
 
 afterEach(async () => {
   historyFailure.remaining = 0;
   historyFailure.reads = 0;
+  historyFailure.matches = 0;
+  historyFailure.directoryReads = 0;
   historyFailure.comparedChecks = undefined;
   await studio.close();
   process.chdir(originalCwd);
@@ -126,12 +143,41 @@ it('keeps the run in the server history when the studio file changes directory',
   expect(await finish()).toContain('Run completed.');
   expect((await readHistory([join(folder, 'eval-studio')])).runs).toHaveLength(1);
 });
-it('does not reread all history for a config edit', async () => {
+it('warms history at startup and matches candidates only for an actual comparison', async () => {
+  expect(historyFailure.directoryReads).toBe(1);
+  expect(historyFailure.matches).toBe(0);
   const before = historyFailure.reads;
   const body = form();
   body.set('config.0', 'another candidate');
   expect((await post('/draft', body)).status).toBe(200);
+  expect((await post('/reset', body)).status).toBe(200);
   expect(historyFailure.reads).toBe(before);
+  expect(historyFailure.matches).toBe(0);
+  expect(await pair(body)).toContain('Comparison completed.');
+  expect(historyFailure.matches).toBe(1);
+  expect(historyFailure.directoryReads).toBe(1);
+});
+
+it('does not estimate the draft from a saved policy with fewer retries', async () => {
+  const body = form('draft-retries');
+  body.set('selected', '0');
+  const estimate = await (await post('/draft', body)).text();
+  expect(estimate).toContain('At most 1 trial attempt if run with the loaded saved settings.');
+  expect(estimate).toContain('Draft attempts are unknown until the draft policy is resolved.');
+  expect((await post('/run', body)).status).toBe(200);
+  await finish();
+  const {
+    runs: [run],
+  } = await readHistory([join(folder, 'eval-studio')]);
+  expect(run?.policy.errorRetries).toBe(2);
+  if (!run) throw new Error('Draft did not record a run');
+  const outcomes = (await readFile(run.file, 'utf8'))
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { type: string; outcome: string })
+    .filter(({ type }) => type === 'TrialCompleted')
+    .map(({ outcome }) => outcome);
+  expect(outcomes).toEqual(['error', 'error', 'pass']);
 });
 
 it('reruns saved config after resetting an edited expected value', async () => {
@@ -158,7 +204,9 @@ it('reruns saved config after resetting an edited expected value', async () => {
 });
 
 it('runs the same edited rows on saved then draft, compares those runs and saves the draft', async () => {
-  expect(await get('/workspace')).toContain('At most 2 trial attempts (4 with the saved config)');
+  expect(await get('/workspace')).toContain(
+    'At most 2 trial attempts if run with the loaded saved settings.',
+  );
   const body = form('normal', 'edited');
   const result = await pair(body);
   expect(result).toContain('Compared 2 of 2 cases');
@@ -179,12 +227,14 @@ it('runs the same edited rows on saved then draft, compares those runs and saves
   const draft = history.runs.find((run) => run.config?.['prompt'] === 'candidate');
   expect(saved?.runId).not.toBe(draft?.runId);
   expect(saved?.dataset.hash).toBe(draft?.dataset.hash);
+  const historyReadsBeforeSave = historyFailure.directoryReads;
   expect((await post('/save', body)).status).toBe(200);
   await poll(
     readStore,
     (after) => after.config.prompt === 'candidate' && after.cases[0]?.input === 'edited',
   );
   const afterSave = await finish();
+  expect(historyFailure.directoryReads).toBe(historyReadsBeforeSave + 1);
   expect(afterSave).toContain('No gate verdict');
   expect(afterSave).toContain('a: pass → fail');
 });
@@ -259,8 +309,7 @@ it('reuses a clean saved run, including its trials and report, for a later match
   await studio.close();
   studio = await startStudio(fixture);
   const loaded = await until('/workspace', 'name="config.1"');
-  expect(loaded).toContain('At most 2 trial attempts');
-  expect(loaded).not.toContain('4 with the saved config');
+  expect(loaded).toContain('At most 2 trial attempts if run with the loaded saved settings.');
 
   const reused = await pair(form());
   expect(reused).toContain('Saved config: reused the run from');
@@ -287,11 +336,11 @@ it('reuses a clean saved run, including its trials and report, for a later match
   subset.append('selected', '1');
   subset.set('trials', '2');
   expect(await (await post('/draft', subset)).text()).toContain(
-    'At most 2 trial attempts (4 with the saved config)',
+    'At most 2 trial attempts if run with the loaded saved settings.',
   );
   subset.set('trials', '1');
   const estimate = await (await post('/draft', subset)).text();
-  expect(estimate).toContain('At most 1 trial attempt (2 with the saved config)');
+  expect(estimate).toContain('At most 1 trial attempt if run with the loaded saved settings.');
   const partial = await pair(subset);
   expect(partial).toContain('Saved config: ran now');
   expect(partial).toContain('Compared 1 of 2 cases');
@@ -322,8 +371,7 @@ it('reuses a saved run without showing malformed optional trial evidence', async
   await writeFile(saved.file, `${damaged.join('\n')}\n`);
   studio = await startStudio(fixture);
   const loaded = await until('/workspace', 'name="config.1"');
-  expect(loaded).toContain('At most 2 trial attempts');
-  expect(loaded).not.toContain('4 with the saved config');
+  expect(loaded).toContain('At most 2 trial attempts if run with the loaded saved settings.');
 
   const reused = await pair(form());
   expect(reused).toContain('Saved config: reused the run from');
@@ -432,7 +480,9 @@ it('runs a fresh saved side when the selection or a selected case changes', asyn
 
   const editSelected = form('normal', 'changed');
   const update = await post('/draft', editSelected);
-  expect(await update.text()).toContain('At most 2 trial attempts (4 with the saved config)');
+  expect(await update.text()).toContain(
+    'At most 2 trial attempts if run with the loaded saved settings.',
+  );
   const fresh = await pair(editSelected);
   expect(fresh).toContain('Saved config: ran now');
   expect(fresh).toContain('Compared 2 of 2 cases');
@@ -808,8 +858,7 @@ it.each([
     expect(result).toContain('Run stopped.');
     expect(result).not.toContain('Compared 2 of 2 cases');
     if (side === 'draft') {
-      expect(result).toContain('At most 2 trial attempts');
-      expect(result).not.toContain('4 with the saved config');
+      expect(result).toContain('At most 2 trial attempts if run with the loaded saved settings.');
     }
     expect((await readStore()).calls).toHaveLength(count);
   },

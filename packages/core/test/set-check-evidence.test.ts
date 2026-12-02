@@ -4,6 +4,7 @@ import { evaluateCheck } from '../src/checks.js';
 import type { CaseResult } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
 import { startRun } from '../src/run.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec, type Step, scriptedEval } from './helpers.js';
 
 const sampling = readSpec<{
@@ -226,7 +227,7 @@ it('merges overlapping check slices once and reports runtime skips in dataset or
       rate({ name: 'right', where: ({ id }) => where('right', id) }).atLeast(1),
     ],
   });
-  for (const test of suite.tests) await test.run();
+  for (const test of isolatedTests(suite)) await test.run();
   await expect(suite.close()).rejects.toThrow(
     /^set checks are partial: 2 of 4 cases skipped while they ran: "b" \([^)]+\), "c" \([^)]+\)\./,
   );

@@ -36,8 +36,7 @@ describeEval(
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test. The [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) applies; `evalSuite` takes its task, policy and checks from the definition. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcomes and closing rules. Each eval-name and labels combination must be unique per file; invalid options, empty cases and async declarations throw.
-Both forms copy `labels` at declaration.
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. Use the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and [declaration rules](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). A duplicate eval name and full label map in the collecting file throws during declaration.
 
 
 ### Optional `toPass` matcher

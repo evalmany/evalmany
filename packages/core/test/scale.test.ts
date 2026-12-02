@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestSuite } from '../src/adapter.js';
+import { createSuiteScopes, createTestSuite } from '../src/adapter.js';
 import { defineEval, runEval } from '../src/index.js';
 import { growth, LIMIT } from './growth.js';
 
@@ -37,7 +37,7 @@ function declare(size: number) {
       });
     },
   );
-  expect(suite.tests).toHaveLength(size);
+  expect(suite.testsFor(createSuiteScopes()(undefined))).toHaveLength(size);
 }
 
 describe('the cost of a case does not grow with the number of cases', () => {

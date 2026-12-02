@@ -9,6 +9,7 @@ import {
   runFileOpener,
   withDefaultReporters,
 } from '../src/node/index.js';
+import { isolatedTests } from './adapter-support.js';
 import { scriptedEval, tempDir } from './helpers.js';
 
 describe('runFileOpener', () => {
@@ -99,7 +100,7 @@ describe('withDefaultReporters', () => {
   /** Declares the suite of the eval `cities` with the options, runs its tests and closes it, as a runner does. */
   async function runSuite(options: SuiteOptions): Promise<void> {
     const suite = createSuite({ ...scriptedEval({ a: ['pass'] }), name: 'cities' }, options);
-    for (const test of suite.tests) await test.run();
+    for (const test of isolatedTests(suite)) await test.run();
     await suite.close();
   }
 

@@ -52,6 +52,8 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 
 Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
+A duplicate eval name and full label map in the collecting file throws during declaration, including when one declaration comes from a helper.
+
 `evalSuite` runs a reusable `defineEval` definition. Jest and `node:test` share the test form. With `--reporter=verbose`, Vitest prints trial counts for every case; the default reporter prints them only for failing cases.
 
 ## Options of `describeEval`
@@ -94,6 +96,8 @@ Each block has its own policy, run and report series. Errors do not count toward
 | `it(name, marks, body)`    | Marks: `tags` is a string array; `metadata` has string, number, or boolean values; `skip` and `xfail` are reasons. Other keys throw. |
 | `it.for(rows)(name, body)` | One case per row; `$key` or `$a.b` expands fields, row marks apply, and the body receives `(row, ctx)`.                              |
 | `it.only`, `it.skip`       | Runner selection; excluded cases can make checks partial.                                                                            |
+
+`it.for` uses the full expanded name as the case id. Strings keep their text. Other fields use JSON in object key order, without clipping. Missing fields, cycles, and values without JSON text fail with the row and field path.
 
 Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run` and `score`.
 

@@ -15,11 +15,12 @@ from typing import Any, cast
 
 import pytest
 
+from pytest_trialkit import _form
 from pytest_trialkit._form import body_of
 from pytest_trialkit._runs import Binding
 from python.pytest.tests.support import assert_case_outcomes, read_run, read_runs, verbose
 from trialkit.core import AtLeast
-from trialkit.core.adapter import EvalTestContext, eval_settings
+from trialkit.core.adapter import EvalSuite, EvalTestContext, create_eval_suite, eval_settings
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.pytest import describe_eval, eval_case
 
@@ -90,6 +91,203 @@ PASSING = """
     async def test_crash(run):
         assert await run("I see an error on upload.") == "bug"
 """
+
+
+def test_blocking_eval_fixtures_called_inside_asyncio_run_fail_even_when_caught(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        @scorer(name="blocked", version="1")
+        def blocked(case, output, ctx):
+            CALLS.append("score")
+            return ScoreValue(1, True)
+
+        pytestmark = describe_eval("blocking", task=classify, reporters=[RECORD])
+
+        def test_run(eval_run):
+            async def on_loop():
+                with pytest.raises(RuntimeError, match="block the thread"):
+                    eval_run("no task call")
+            asyncio.run(on_loop())
+            assert CALLS == []
+
+        def test_score(eval_score):
+            async def on_loop():
+                with pytest.raises(RuntimeError, match="block the thread"):
+                    eval_score(blocked, "no scorer call")
+            asyncio.run(on_loop())
+            assert CALLS == []
+        """,
+    )
+    result.assert_outcomes(failed=2, warnings=0)
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    assert "block the thread" in result.stdout.str()
+    trials = read_run(pytester).of_type("TrialCompleted")
+    assert {trial["caseId"] for trial in trials} == {"test_run", "test_score"}
+    assert [(trial["outcome"], trial["errorClass"], trial["scores"]) for trial in trials] == [
+        ("error", "misuse", []),
+        ("error", "misuse", []),
+    ]
+
+
+def test_marked_scope_prepares_the_full_inventory_once(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registrations: list[list[str]] = []
+
+    def capture(settings: Any, cases: Any, **options: Any) -> EvalSuite:
+        registrations.append([case_id for case_id, _ in cases])
+        return create_eval_suite(settings, cases, **options)
+
+    monkeypatch.setattr(_form, "create_eval_suite", capture)
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_a():
+            pass
+
+        def test_b():
+            pass
+        """,
+        "test_demo.py::test_a",
+    )
+    result.assert_outcomes(passed=1)
+    assert registrations == [["test_a", "test_b"]]
+    assert read_run(pytester).started["dataset"]["size"] == 2
+
+
+def test_visited_transitively_empty_scope_cannot_pass_with_another_test(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        from pathlib import Path
+
+        @describe_eval("empty", task=classify)
+        class TestEmpty:
+            class TestNested:
+                def helper(self):
+                    pass
+
+        def test_unrelated():
+            Path("unexpected-task").touch()
+        """,
+    )
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(["*TestEmpty*has no case owned by that scope*"])
+    assert not (pytester.path / "unexpected-task").exists()
+
+
+@pytest.mark.parametrize("selection", [("--collect-only",), ("-k", "test_kept")])
+def test_bad_tag_names_the_native_item_even_when_deselected(
+    pytester: pytest.Pytester, selection: tuple[str, ...]
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("bad marks", task=classify, reporters=[RECORD])
+
+        def test_kept():
+            pass
+
+        @eval_case(tags=[chr(0xD800)])
+        def test_bad():
+            pass
+        """,
+        *selection,
+    )
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(["*test_demo.py::test_bad.tags*a string has a lone surrogate*"])
+    assert read_runs(pytester) == []
+
+
+@pytest.mark.parametrize("method", ["__iter__", "__getitem__"])
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param((), id="default"),
+        pytest.param(("--continue-on-collection-errors",), id="continue"),
+    ],
+)
+def test_metadata_read_error_drops_only_its_eval(
+    pytester: pytest.Pytester, method: str, options: tuple[str, ...]
+) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        class Broken(dict):
+            def {method}(self, *args):
+                raise RuntimeError("metadata unavailable")
+
+        @describe_eval(
+            "broken", task=classify, checks=[rate("all").at_least(1)], reporters=[RECORD]
+        )
+        class TestBroken:
+            @eval_case(metadata=Broken(region="local"))
+            def test_bad(self):
+                pytest.fail("bad case ran")
+
+            def test_sibling(self):
+                pytest.fail("other case in broken eval ran")
+
+        @describe_eval("healthy", task=classify, reporters=[RECORD])
+        class TestHealthy:
+            def test_healthy(self, run):
+                assert run("charged twice") == "billing"
+
+        def test_ordinary():
+            pass
+        """,
+        *options,
+        "-k",
+        "not test_bad",
+    )
+    if options:
+        result.assert_outcomes(passed=2, errors=1, deselected=3)
+        assert result.ret == pytest.ExitCode.TESTS_FAILED
+        assert [run.started["evalName"] for run in read_runs(pytester)] == ["healthy"]
+    else:
+        result.assert_outcomes(errors=1, deselected=3)
+        assert result.ret == pytest.ExitCode.INTERRUPTED
+        assert not read_runs(pytester)
+    result.stdout.fnmatch_lines(
+        [
+            "*test_demo.py::TestBroken::test_bad.metadata could not be read: metadata unavailable*",
+            "*ERROR test_demo.py::TestBroken -*",
+        ]
+    )
+    assert "INTERNALERROR" not in result.stdout.str()
+
+
+@pytest.mark.parametrize("method", ["__iter__", "__getitem__"])
+def test_metadata_read_preserves_pytest_exit(pytester: pytest.Pytester, method: str) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        class ExitFromMetadata(dict):
+            def {method}(self, *args):
+                pytest.exit("stop during metadata read", returncode=19)
+
+        @describe_eval("exit", task=classify, reporters=[RECORD])
+        class TestExit:
+            @eval_case(metadata=ExitFromMetadata(region="local"))
+            def test_case(self):
+                pytest.fail("eval case ran after a session exit")
+
+        def test_other():
+            pytest.fail("unrelated test ran after a session exit")
+        """,
+        "--continue-on-collection-errors",
+    )
+    assert result.ret == 19
+    result.stdout.fnmatch_lines(["*Exit: stop during metadata read*"])
+    result.stdout.no_fnmatch_line("*unrelated test ran after a session exit*")
+    assert not read_runs(pytester)
 
 
 def test_failed_test_form_includes_logs_before_later_skip(pytester: pytest.Pytester) -> None:
@@ -966,9 +1164,7 @@ def test_an_evalcase_parameter_with_a_mark_that_is_no_reason_fails_the_collectio
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     # The README requires non-empty skip and xfail reasons.
-    result.stdout.fnmatch_lines(
-        [f"*test_ticket[[]x]: the EvalCase parameter.{mark} must be a non-empty string, got *"]
-    )
+    result.stdout.fnmatch_lines([f"*test_ticket[[]x].{mark} must be a non-empty string, got *"])
 
 
 def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_it(
@@ -1036,7 +1232,7 @@ def test_describe_eval_on_a_function_and_a_module_without_a_test_fail_the_collec
     result.stdout.fnmatch_lines(
         [
             "*describe_eval marks a module or a class, and test_function is a function*",
-            "*describe_eval marks test_empty.py, and it has no test function*",
+            "*describe_eval marks test_empty.py, and it has no case owned by that scope*",
         ]
     )
 
@@ -1060,8 +1256,8 @@ def test_nested_scopes_must_supply_cases_to_their_marked_owner(
         """,
     )
     if inner_marked:
-        assert result.ret == pytest.ExitCode.USAGE_ERROR
-        result.stderr.fnmatch_lines(["*TestOuter*no case owned by that scope*"])
+        assert result.ret == pytest.ExitCode.INTERRUPTED
+        result.stdout.fnmatch_lines(["*TestOuter*no case owned by that scope*"])
     else:
         result.assert_outcomes(passed=2)
         assert read_run(pytester).started["evalName"] == "outer"
@@ -1249,7 +1445,7 @@ def test_a_module_without_a_test_fails_only_when_describe_eval_marks_it(
     assert marked.ret == pytest.ExitCode.INTERRUPTED
     # The README rejects a marked module with no test functions.
     marked.stdout.fnmatch_lines(
-        ["*describe_eval marks test_empty.py, and it has no test function*"]
+        ["*describe_eval marks test_empty.py, and it has no case owned by that scope*"]
     )
 
 
@@ -1274,7 +1470,7 @@ def test_metadata_that_is_not_json_fails_the_collection_of_its_test(
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     # The README requires JSON metadata and identifies the invalid case.
-    result.stdout.fnmatch_lines(["*test_a: *metadata*"])
+    result.stdout.fnmatch_lines(["*test_a.metadata*"])
 
 
 @pytest.mark.parametrize(
@@ -1309,7 +1505,7 @@ def test_invalid_metadata_names_the_collected_test_for_every_mark_source(
     result = run_form(pytester, source)
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
-    result.stdout.fnmatch_lines(["*test_a*: *metadata*"])
+    result.stdout.fnmatch_lines(["*test_a*.metadata*"])
 
 
 def test_an_evalcase_parameter_whose_id_is_no_name_gets_the_id_that_pytest_makes(

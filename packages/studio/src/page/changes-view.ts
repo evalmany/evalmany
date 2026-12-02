@@ -2,7 +2,6 @@
 
 import { canonicalJson } from '@trialkit/core/util';
 import type { JsonObject } from '../protocol.js';
-import { caseRows } from '../value-diff.js';
 import { type PageState, rowId } from './state.js';
 
 /** What the page says about a case row that differs from the saved cases. */
@@ -28,20 +27,19 @@ function changedFields(saved: JsonObject, current: JsonObject): Set<string> {
   );
 }
 
-/** Rows are compared as the case validator returns them, so that an absent `expected` equals `null`. */
 function changedRows(
   saved: readonly JsonObject[],
   current: readonly JsonObject[],
 ): Pick<SavedChanges, 'marks' | 'removed'> {
-  const before = new Map(caseRows(saved).map((row) => [rowId(row), canonicalJson(row)]));
-  const rows = caseRows(current);
-  const ids = new Set(rows.map(rowId));
-  const marks = rows.map((row): CaseMark | undefined => {
-    const was = before.get(rowId(row));
+  const before = new Map(saved.map((row) => [rowId(row), canonicalJson(row)]));
+  const marks = current.map((row): CaseMark | undefined => {
+    const id = rowId(row);
+    const was = before.get(id);
     if (was === undefined) return 'new';
+    before.delete(id);
     return was === canonicalJson(row) ? undefined : 'edited';
   });
-  return { marks, removed: [...before.keys()].filter((id) => !ids.has(id)).length };
+  return { marks, removed: before.size };
 }
 
 /**

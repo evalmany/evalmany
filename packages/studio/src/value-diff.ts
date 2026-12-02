@@ -60,11 +60,6 @@ export function normalizeCases(rows: readonly JsonObject[]): JsonObject[] {
   });
 }
 
-/** The cases as `jsonDiff` compares them; a test file that has not run yet has none. */
-export function caseRows(rows: readonly JsonObject[]): JsonObject[] {
-  return rows.length === 0 ? [] : normalizeCases(rows);
-}
-
 function prettyLines(value: unknown): string[] {
   return JSON.stringify(JSON.parse(canonicalJson(value)), null, 2).split('\n');
 }

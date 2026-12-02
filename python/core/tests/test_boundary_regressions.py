@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import UserDict
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
@@ -105,6 +106,58 @@ def test_log_offsets_are_rounded_to_microseconds(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(time, "perf_counter", lambda: 0.0000965)
     ctx.log("midpoint")
     assert [entry.value["offsetMs"] for entry in ctx.attachments] == [0.097, 0.098, 0.097]
+
+
+@pytest.mark.parametrize("clock", ["monotonic", "perf_counter"])
+def test_test_form_refuses_a_clock_frozen_after_settings(
+    monkeypatch: pytest.MonkeyPatch, clock: str
+) -> None:
+    settings = eval_settings("frozen", task=str)
+    with monkeypatch.context() as patch:
+        patch.setattr(time, clock, lambda: 1.0)
+        with pytest.raises(TypeError, match="requires real monotonic clocks"):
+            create_eval_suite(settings, [("one", CaseMarks())])
+
+
+def test_test_form_metadata_read_error_keeps_its_cause() -> None:
+    cause = RuntimeError("store unavailable")
+
+    class Broken(dict[str, str]):
+        def __getitem__(self, key: str) -> str:
+            raise cause
+
+    settings = eval_settings("broken", task=str)
+    with pytest.raises(
+        TypeError, match=r"test_file\.py::test_bad\.metadata could not be read"
+    ) as exc:
+        create_eval_suite(
+            settings,
+            [("bad", CaseMarks(metadata=Broken(region="local")))],
+            case_paths=["test_file.py::test_bad"],
+        )
+    assert exc.value.__cause__ is cause
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt, SystemExit])
+@pytest.mark.parametrize("read_keys", [False, True], ids=["value", "keys"])
+def test_test_form_metadata_read_propagates_process_control(
+    failure: type[BaseException], *, read_keys: bool
+) -> None:
+    stopped = failure("stop")
+
+    class Interrupted(dict[str, str]):
+        def __iter__(self) -> Iterator[str]:
+            if read_keys:
+                raise stopped
+            return super().__iter__()
+
+        def __getitem__(self, key: str) -> str:
+            raise stopped
+
+    settings = eval_settings("stop", task=str)
+    with pytest.raises(failure) as raised:
+        create_eval_suite(settings, [("a", CaseMarks(metadata=Interrupted(region="local")))])
+    assert raised.value is stopped
 
 
 @pytest.mark.parametrize("clock", ["monotonic", "perf_counter"])

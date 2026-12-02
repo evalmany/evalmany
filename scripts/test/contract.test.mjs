@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runEval } from '@trialkit/core';
+import { infrastructureError, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
   capabilities,
-  events,
+  events as expectedEvents,
   matcherTables,
   nameFilters,
   refusalTables,
@@ -31,6 +31,35 @@ import {
   staleCopies,
 } from '../contract.mjs';
 import { scratchFolders } from './helpers.mjs';
+
+async function recordedRetry() {
+  const recorded = [];
+  await runEval(
+    {
+      name: 'retry',
+      dataset: { cases: [{ id: 'a', input: 1 }] },
+      errorRetries: 1,
+      task: (input, { trial }) => {
+        if (trial === 1) throw infrastructureError(new Error('retry this'));
+        return input;
+      },
+      scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+      checks: [{ name: 'check', evaluate: () => ({ value: 1, pass: true }) }],
+    },
+    { reporters: [{ onEvent: (event) => void recorded.push(event) }] },
+  );
+  return structuredClone(recorded);
+}
+
+function readRecorded(recorded, allowAbort) {
+  const dir = scratch('trialkit-contract-events-');
+  const { evalName, runId } = recorded[0];
+  writeFileSync(
+    join(dir, `${evalName}.${runId}.jsonl`),
+    `${recorded.map((event) => JSON.stringify(event)).join('\n')}\n`,
+  );
+  return readEvents(dir, allowAbort);
+}
 
 const scratch = scratchFolders();
 
@@ -89,39 +118,136 @@ describe('contract comparisons', () => {
     expect(checked.problems).toEqual([expect.stringContaining('runner exited')]);
   });
 
-  it.each(['CaseCompleted', 'CheckCompleted'])(
-    'rejects duplicate %s events before completion',
-    async (type) => {
-      const dir = scratch('trialkit-contract-events-');
-      const recorded = [];
-      await runEval(
-        {
-          name: 'duplicate',
-          dataset: { cases: [{ id: 'a', input: 1 }] },
-          task: (input) => input,
-          scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
-          checks: [{ name: 'check', evaluate: () => ({ value: 1, pass: true }) }],
-        },
-        {
-          reporters: [
-            {
-              onEvent(event) {
-                recorded.push(event);
-              },
-            },
-          ],
-        },
-      );
-      const terminal = recorded.find((event) => event.type === type);
-      expect(terminal).toBeDefined();
-      recorded.splice(-1, 0, terminal);
-      writeFileSync(
-        join(dir, `duplicate.${recorded[0].runId}.jsonl`),
-        `${recorded.map((event) => JSON.stringify(event)).join('\n')}\n`,
-      );
-      expect(readEvents(dir).eventProblems).toEqual([expect.stringContaining(`duplicate ${type}`)]);
-    },
-  );
+  it.each([
+    [
+      'missing trial completion',
+      'trial counts',
+      (events) =>
+        events.splice(
+          events.findIndex((event) => event.type === 'TrialCompleted'),
+          1,
+        ),
+    ],
+    ['missing run end', 'last event is not RunCompleted', (events) => events.pop()],
+    ['extra run end', 'unexpected RunCompleted', (events) => events.splice(1, 0, events.at(-1))],
+    ['extra run start', 'unexpected RunStarted', (events) => events.splice(1, 0, events[0])],
+    [
+      'mixed run ID',
+      'run ID',
+      (events) => {
+        events[1].runId = '1933ada0-0a57-43cc-aa1d-d30fdf442514';
+      },
+    ],
+    ['unknown event', 'Unknown', (events) => events.splice(1, 0, { type: 'Unknown' })],
+    [
+      'missing trial start',
+      'without TrialStarted',
+      (events) =>
+        events.splice(
+          events.findIndex((event) => event.type === 'TrialStarted'),
+          1,
+        ),
+    ],
+    [
+      'duplicate trial completion',
+      'duplicate TrialCompleted',
+      (events) => {
+        const index = events.findIndex((event) => event.type === 'TrialCompleted');
+        events.splice(index, 0, events[index]);
+      },
+    ],
+    ['wrong case bucket', 'summary.cases', (events) => (events.at(-1).summary.cases = { fail: 1 })],
+    [
+      'wrong check bucket',
+      'summary.checks',
+      (events) => (events.at(-1).summary.checks = { fail: 1 }),
+    ],
+    ...['CaseCompleted', 'CheckCompleted'].map((type) => [
+      `duplicate ${type}`,
+      `duplicate ${type}`,
+      (events) =>
+        events.splice(
+          -1,
+          0,
+          events.find((event) => event.type === type),
+        ),
+    ]),
+    [
+      'unaccounted trial in another case',
+      'no CaseCompleted',
+      (events) => {
+        const foreign = ['CaseStarted', 'TrialStarted', 'TrialCompleted'].map((type) => ({
+          ...events.find((event) => event.type === type),
+          caseId: 'foreign',
+        }));
+        events.splice(-1, 0, ...foreign);
+      },
+    ],
+  ])('does not accept a run with %s', async (_label, problem, mutate) => {
+    const recorded = await recordedRetry();
+    mutate(recorded);
+    const result = readRecorded(recorded);
+    expect(result.eventProblems).toEqual([expect.stringContaining(problem)]);
+    expect(result.events).toEqual({});
+  });
+
+  it('reports the line of an invalid event type and keeps checking other files', async () => {
+    const recorded = await recordedRetry();
+    const dir = scratch('trialkit-contract-events-');
+    const { evalName, runId } = recorded[0];
+    writeFileSync(join(dir, '00-invalid.jsonl'), `\n${JSON.stringify({ type: '%C3' })}\n`);
+    writeFileSync(
+      join(dir, `${evalName}.${runId}.jsonl`),
+      `${recorded.map((event) => JSON.stringify(event)).join('\n')}\n`,
+    );
+    const result = readEvents(dir);
+    expect(result.eventProblems).toEqual([expect.stringContaining('00-invalid.jsonl:2 %C3:')]);
+    expect(result.events).toEqual({
+      retry: [expect.objectContaining({ checks: { check: 'pass' } })],
+    });
+  });
+
+  it('compares retried errors and counted failures separately from runner annotations', async () => {
+    const recorded = await recordedRetry();
+    const expectedRetry =
+      matcherTables.events['matcher timeout isolation'].cases['late continuation'];
+    const expected = { retry: { cases: { a: expectedRetry }, checks: { check: 'pass' } } };
+    const result = readRecorded(recorded);
+    expect(result.eventProblems).toEqual([]);
+    expect(compareEvents(result.events, expected)).toEqual([]);
+    const trial = recorded.find((event) => event.type === 'TrialCompleted');
+    expect(trial.outcome).toBe('error');
+    trial.outcome = 'fail';
+    const terminal = recorded.find((event) => event.type === 'CaseCompleted');
+    terminal.errors = 0;
+    terminal.failures = 1;
+    const corrupt = readRecorded(recorded);
+    expect(corrupt.eventProblems).toEqual([]);
+    expect(compareEvents(corrupt.events, expected)).toEqual([
+      expect.stringContaining('events of "retry"'),
+    ]);
+  });
+
+  it('allows only the known interrupted case to omit its terminal during the abort probe', async () => {
+    const [start, ...events] = await recordedRetry();
+    start.evalName = 'abort';
+    const end = events.pop();
+    end.summary.cases = { pass: 0 };
+    end.summary.checks = {};
+    const interrupted = events
+      .filter((event) => event.type !== 'CaseCompleted' && event.type !== 'CheckCompleted')
+      .map((event) => ({ ...event, caseId: 'hangs' }));
+    const recorded = [start, ...interrupted, end];
+    const normal = readRecorded(recorded);
+    expect(normal.eventProblems).toEqual([expect.stringContaining('no CaseCompleted')]);
+    const abort = readRecorded(recorded, true);
+    expect(abort.eventProblems).toEqual([]);
+    expect(abort.events.abort).toHaveLength(1);
+    for (const event of interrupted) event.caseId = 'another';
+    const rejected = readRecorded(recorded, true);
+    expect(rejected.eventProblems).toEqual([expect.stringContaining('no CaseCompleted')]);
+    expect(rejected.events).toEqual({});
+  });
 
   it('checks each shard exit against its own reported tests rather than their union', async () => {
     const dir = scratch('trialkit-contract-shard-');
@@ -152,16 +278,16 @@ describe('contract comparisons', () => {
     expect(checked.problems).toEqual([]);
   });
 
-  it('compares suite errors and reports incomplete or missing runs', () => {
+  it('compares suite errors and reports missing runs', () => {
     const can = { suiteErrors: 'suite' };
     expect(compareSuiteErrors({ suite: ['Error: bad'] }, { suite: ['Error: bad'] }, can)).toEqual(
       [],
     );
     expect(compareSuiteErrors({}, { suite: ['Error: bad'] }, can)).toHaveLength(1);
-    const expected = { eval: { cases: { a: 'pass 1/1' }, checks: {} } };
-    const run = { ...expected.eval, completed: true };
-    expect(compareEvents({ eval: [run] }, expected)).toEqual([]);
-    expect(compareEvents({ eval: [{ ...run, completed: false }] }, expected)).toHaveLength(1);
+    const expected = {
+      eval: { cases: { a: { outcome: 'pass', passes: 1, failures: 0, errors: 0 } }, checks: {} },
+    };
+    expect(compareEvents({ eval: [expected.eval] }, expected)).toEqual([]);
     expect(compareEvents({}, expected)).toHaveLength(1);
   });
 
@@ -169,7 +295,7 @@ describe('contract comparisons', () => {
     const problems = [];
     expect(parseEvent('', 'events:1', problems)).toEqual([]);
     expect(parseEvent('{', 'events:2', problems)).toEqual([]);
-    expect(parseEvent('{"type":"Unknown"}', 'events:3', problems)).toEqual([{ type: 'Unknown' }]);
+    expect(parseEvent('{"type":"Unknown"}', 'events:3', problems)).toEqual([]);
     expect(problems).toEqual([
       expect.stringContaining('not JSON'),
       expect.stringContaining('events:3 Unknown'),
@@ -224,12 +350,20 @@ describe('contract comparisons', () => {
   });
 
   it('derives event trial counts including errors that do not count toward the verdict', () => {
-    expect(events['form errors'].cases['another input']).toBe('error 1/2');
-    expect(matcherTables.events['matcher timeout isolation'].cases['late continuation']).toBe(
-      'pass 1/2',
-    );
+    expect(expectedEvents['form errors'].cases['another input']).toEqual({
+      outcome: 'error',
+      passes: 1,
+      failures: 0,
+      errors: 1,
+    });
+    expect(matcherTables.events['matcher timeout isolation'].cases['late continuation']).toEqual({
+      outcome: 'pass',
+      passes: 1,
+      failures: 0,
+      errors: 1,
+    });
     expect(refusalTables(['fake timers']).events['form fake timers'].cases).toEqual({
-      'fake timers': 'error 1/2',
+      'fake timers': { outcome: 'error', passes: 1, failures: 0, errors: 1 },
     });
   });
 
@@ -290,7 +424,7 @@ describe('Jest worker filtering', () => {
     records,
     errors: {},
     eventProblems: [],
-    events: { concurrency: [{ ...filter.events.concurrency, completed: true }] },
+    events: { concurrency: [filter.events.concurrency] },
     exitCode: 0,
     signal: null,
   };

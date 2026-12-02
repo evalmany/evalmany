@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as adapter from '../src/adapter.js';
-import { type SuiteOptions, startRun } from '../src/adapter.js';
+import { createSuite, type SuiteOptions, startRun } from '../src/adapter.js';
 import {
   defineEval,
   isInfrastructureError,
@@ -12,10 +12,10 @@ import {
 } from '../src/index.js';
 import {
   cause,
-  createSuite,
   type Executed,
   execute,
   executeAll,
+  isolatedTests,
   messageOf,
   outcomes,
   partialLine,
@@ -58,6 +58,7 @@ describe('@trialkit/core/adapter', () => {
   it('exports the runner-neutral suite and hook helpers', () => {
     expect(Object.keys(adapter).sort()).toEqual([
       'createSuite',
+      'createSuiteScopes',
       'createTestSuite',
       'createTrialHooks',
       'startRun',
@@ -69,7 +70,7 @@ describe('createSuite: declaration', () => {
   it('has one test for each case, in dataset order, and `set checks` after them', () => {
     const suite = createSuite(outcomes);
     expect(suite.name).toBe('report');
-    expect(suite.tests.map(({ name }) => name)).toEqual([
+    expect(isolatedTests(suite).map(({ name }) => name)).toEqual([
       ...outcomes.dataset.cases.map(({ id }) => id),
       'set checks',
     ]);
@@ -78,7 +79,8 @@ describe('createSuite: declaration', () => {
   it.each([undefined, []])('has no `set checks` test when checks is %j', (checks) => {
     const { checks: _, ...withoutChecks } = outcomes;
     const definition = checks === undefined ? withoutChecks : { ...outcomes, checks };
-    expect(createSuite(definition).tests.map(({ name }) => name)).not.toContain('set checks');
+    const tests = isolatedTests(createSuite(definition));
+    expect(tests.map(({ name }) => name)).not.toContain('set checks');
   });
 
   it('names the suite with the name option, and with the eval name when the option is missing', () => {
@@ -274,7 +276,8 @@ describe('createSuite: declaration', () => {
       ...noChecks,
       dataset: { id: 'd', cases: [{ id: 'set checks', input: 'x' }] },
     };
-    expect(createSuite(definition).tests.map((t) => t.name)).toEqual(['set checks']);
+    const tests = isolatedTests(createSuite(definition));
+    expect(tests.map(({ name }) => name)).toEqual(['set checks']);
   });
 
   it('takes no signal: the test runner owns it, and the adapter passes the one of the test', () => {
@@ -308,7 +311,7 @@ describe('createSuite: declaration', () => {
       }),
       { labels: { source: 'test' } },
     );
-    expect(suite.tests.map(({ name }) => name)).toEqual(['a']);
+    expect(isolatedTests(suite).map(({ name }) => name)).toEqual(['a']);
   });
 });
 
@@ -902,7 +905,7 @@ describe('createSuite: starting and closing the run', () => {
           : adapter.createTestSuite('verdict getter', { task, verdict }, (evalIt) =>
               evalIt('a', body),
             );
-      const report = await suite.tests[0]?.run();
+      const report = await isolatedTests(suite)[0]?.run();
       await suite.close();
       expect(report?.status).toBe('fail');
       expect(form === 'definition' ? task : body).toHaveBeenCalledOnce();

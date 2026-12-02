@@ -12,6 +12,7 @@ import {
   withUsage,
 } from '../src/index.js';
 import { UsageTotals } from '../src/usage.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec } from './helpers.js';
 
 const deadline = readSpec<{
@@ -616,7 +617,7 @@ it('reads the test-form options once before validation and declaration', async (
       });
     },
   );
-  for (const test of suite.tests) await test.run();
+  for (const test of isolatedTests(suite)) await test.run();
   await suite.close();
   expect(suite.name).toBe('suite name');
   expect(order).toEqual([
@@ -653,7 +654,7 @@ it('captures a suite budget before config serialization can change the options',
     },
     options,
   );
-  for (const test of suite.tests) await test.run();
+  for (const test of isolatedTests(suite)) await test.run();
   expect(options.tokenBudget).toBe(2);
   expect(task.mock.calls.map(([input]) => input)).toEqual(['a']);
   await expect(suite.close()).rejects.toThrow('run stopped early by tokenBudget');
@@ -876,7 +877,7 @@ it.each(['definition', 'body'])(
               });
             }
           });
-    const first = suite.tests[0];
+    const first = isolatedTests(suite)[0];
     if (first === undefined) throw new Error('missing first case');
     const running = Promise.allSettled([first.run()]);
     await entered.promise;
@@ -974,7 +975,7 @@ it.each(
         reporters: [{ onEvent: (event) => void events.push(event) }],
       },
     );
-    const first = suite.tests[0];
+    const first = isolatedTests(suite)[0];
     if (first === undefined) throw new Error('missing first case');
     const running = Promise.allSettled([first.run(controller.signal)]);
     await entered.promise;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createSuiteScopes } from '../../packages/core/src/adapter.js';
 import {
   exportsOtel,
   generatesCases,
@@ -46,7 +47,8 @@ describe('the checks of the smoke test', () => {
   it('see a suite with other tests, and a test that does not pass', async () => {
     const test = (name, status) => ({ name, run: async () => ({ status }) });
     const suite = (tests) => ({
-      createSuite: () => ({ name: 'suite', tests, close: async () => {} }),
+      createSuite: () => ({ name: 'suite', testsFor: () => tests, close: async () => {} }),
+      createSuiteScopes,
       rate,
     });
 

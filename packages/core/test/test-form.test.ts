@@ -1,7 +1,7 @@
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
-import type { MatcherContext, TestReport } from '../src/adapter.js';
+import { createTestSuite, type MatcherContext, type TestReport } from '../src/adapter.js';
 import {
   type Dataset,
   infrastructureError,
@@ -10,12 +10,12 @@ import {
   type Scorer,
 } from '../src/index.js';
 import { createEvalMatchers } from '../src/node/matchers.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec, thrownBy } from './helpers.js';
 import {
   aborted,
   assertion,
   classify,
-  createTestSuite,
   errorOfReport,
   eventsOf,
   execute,
@@ -33,7 +33,11 @@ describe('createTestSuite: declaration', () => {
       { checks: [rate({ name: 'all pass' }).atLeast(1)] },
     );
     expect(suite.name).toBe('classify');
-    expect(suite.tests.map(({ name }) => name)).toEqual(['double-charge', 'crash', 'set checks']);
+    expect(isolatedTests(suite).map(({ name }) => name)).toEqual([
+      'double-charge',
+      'crash',
+      'set checks',
+    ]);
   });
 
   it('names the suite with the name option', () => {
@@ -63,12 +67,13 @@ describe('createTestSuite: declaration', () => {
       },
       { reporters: [reporter] },
     );
-    expect(suite.tests.map(({ name }) => name)).toEqual([
+    const tests = isolatedTests(suite);
+    expect(tests.map(({ name }) => name)).toEqual([
       'refund-1: 1 of $ (text)',
       'refund-2: 2 of $ (text)',
       'refund-3: true of $ (text)',
     ]);
-    for (const { name } of suite.tests) await execute(suite, name);
+    for (const test of tests) await test.run();
     await suite.close();
     const completed = eventsOf(reporter.events, 'CaseCompleted').map((event) =>
       event.type === 'CaseCompleted' ? [event.outcome, event.reason] : [],
@@ -100,7 +105,7 @@ describe('createTestSuite: declaration', () => {
       evalIt.only('focused', () => {});
       evalIt.skip('skipped', { tags: ['x'] }, () => {});
     });
-    expect(suite.tests.map(({ name, mode }) => [name, mode])).toEqual([
+    expect(isolatedTests(suite).map(({ name, mode }) => [name, mode])).toEqual([
       ['plain', undefined],
       ['focused', 'only'],
       ['skipped', 'skip'],
@@ -233,7 +238,7 @@ describe('createTestSuite: declaration', () => {
       message:
         'eval "classify" has a test named "set checks", the name of the test for the set checks; rename the test',
     });
-    expect(suiteOf(declare).tests.map(({ name }) => name)).toEqual(['set checks']);
+    expect(isolatedTests(suiteOf(declare)).map(({ name }) => name)).toEqual(['set checks']);
   });
 
   it('throws for an eval with no test: a run that ran nothing must not pass', () => {
@@ -290,7 +295,54 @@ describe('createTestSuite: declaration', () => {
         { a: { bcd: 'y' }, o: [1, 'two'], n: null },
       ])('$a.bcd $o $n', () => {}),
     );
-    expect(suite.tests.map(({ name }) => name)).toEqual(['x {"k":1} 5', 'y [1,"two"] null']);
+    expect(isolatedTests(suite).map(({ name }) => name)).toEqual([
+      'x {"k":1} 5',
+      'y [1,"two"] null',
+    ]);
+  });
+
+  it('uses the full ordered JSON of a row field as its registered and recorded id', async () => {
+    const prefix = 'x'.repeat(240);
+    const rows = ['a', 'b'].map((suffix) => ({
+      payload: { z: `${prefix}${suffix}`, a: '\ud800', omitted: undefined, list: [undefined] },
+    }));
+    const reporter = memoryReporter();
+    const suite = suiteOf((evalIt) => evalIt.for(rows)('case $payload', () => {}), {
+      reporters: [reporter],
+    });
+    const names = ['a', 'b'].map(
+      (suffix) => `case {"z":"${prefix}${suffix}","a":"\\ud800","list":[null]}`,
+    );
+    const tests = isolatedTests(suite);
+    expect(tests.map(({ name }) => name)).toEqual(names);
+    for (const test of tests) expect((await test.run()).status).toBe('pass');
+    await suite.close();
+    expect(
+      reporter.events.flatMap((event) => (event.type === 'CaseCompleted' ? [event.caseId] : [])),
+    ).toEqual(names);
+  });
+
+  it.each([
+    { value: NaN, reason: 'NaN is not valid JSON' },
+    { value: { toJSON: () => Infinity }, reason: 'Infinity is not valid JSON' },
+    { value: Symbol('not JSON'), reason: 'a symbol is not a JSON value' },
+    { value: (): void => {}, reason: 'a function is not a JSON value' },
+  ])('names the row and field when a table id has no JSON text: $reason', ({ value, reason }) => {
+    const error = thrownBy(() =>
+      suiteOf((evalIt) => evalIt.for([{ row: { part: value } }])('case $row.part', () => {})),
+    );
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toMatchObject({
+      message: `it.for: row 0 value for $row.part in the name "case $row.part" must be JSON: ${reason}`,
+    });
+  });
+
+  it('refuses a circular object in a table id', () => {
+    const value: Record<string, unknown> = {};
+    value['self'] = value;
+    expect(() => suiteOf((evalIt) => evalIt.for([{ value }])('$value', () => {}))).toThrow(
+      'it.for: row 0 value for $value in the name "$value" must be JSON: a value contains a cycle',
+    );
   });
 
   it('takes a mark that is null as not given, as in a row read from JSON', async () => {

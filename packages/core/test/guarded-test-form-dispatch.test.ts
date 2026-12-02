@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
+import { createTestSuite } from '../src/adapter.js';
 import { memoryReporter, readSpec } from './helpers.js';
-import { createTestSuite, execute } from './test-form-support.js';
+import { execute } from './test-form-support.js';
 
 const contract = readSpec<{
   runTimeoutMs: number;

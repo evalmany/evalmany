@@ -50,7 +50,7 @@ DECLARATION_ATTRIBUTE = "trialkit_declaration"
 class Declaration:
     """What `eval_suite` records when pytest imports a test module.
 
-    It holds the ids of the cases and the way to make the `Suite`, and no run state. A `Suite`
+    It holds the way to make the `Suite`, and no run state. A `Suite`
     runs each test once and keeps the result for ever, and one process can run several pytest
     sessions on one imported module (`pytest.main()` in a script, a notebook). So each session
     makes its own suite with `make_suite`. Declarations are compared by identity: two declarations
@@ -63,8 +63,6 @@ class Declaration:
     # History identity uses the eval name, not its display name.
     eval_name: str
     labels: Mapping[str, str]
-    # The ids of the cases that a set check counts, in dataset order: the cases without a `skip`.
-    cases: tuple[str, ...]
     # The file and line of the call of `eval_suite` or `describe_eval`. pytest reports it as the
     # location of each test of an eval suite, and of the `set checks` test of an eval.
     location: tuple[str, int]
@@ -221,7 +219,6 @@ class SuiteRun:
         worker: bool = False,
         look_ahead: bool | None = None,
     ) -> None:
-        self._declaration = declaration
         self._selected = None if selected is None else frozenset(selected)
         self._skipped = () if skipped is None else skipped
         self._worker = worker

@@ -10,6 +10,7 @@ import type {
   TrialStarted,
 } from '@trialkit/core';
 import type { StudioComparison } from '../comparison-result.js';
+import type { FormIndex } from '../form-field.js';
 import type { JsonObject, LoadValue } from '../protocol.js';
 
 /** The fields of a completed trial that the page uses, from live or saved evidence. */
@@ -61,6 +62,7 @@ export interface PairView {
 export interface PageState {
   loaded: LoadValue | undefined;
   config: JsonObject;
+  /** Separate array from the loaded cases; normalized rows are replaced, never edited in place. */
   cases: JsonObject[];
   selected: number[];
   trials: number;
@@ -77,7 +79,7 @@ export interface PageState {
   /** What the last action reported when it did not fail, for example `Saved.` */
   notice: string | undefined;
   /** The form as the browser sent it, kept while it is invalid. */
-  form: URLSearchParams | undefined;
+  form: FormIndex | undefined;
   /** The id of the completed run that Trials shows, when `pair` is not set. */
   headId: string | undefined;
   /**
@@ -88,8 +90,6 @@ export interface PageState {
   policyCurrent: boolean;
   /** True when the policy of `loaded` comes from a run, not from the saved config. */
   policyFromRun: boolean;
-  /** True when Run and compare can reuse a run of the saved config for the selection, so that it runs only your changes. */
-  reusableSavedRun: boolean;
   canSave: boolean;
   /** Changed or new row versions not exercised by the completed draft run. */
   unrunCases?: string[];

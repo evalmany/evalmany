@@ -58,7 +58,7 @@ test_capital_cities.py::set checks PASSED
 ## The test form: `describe_eval`
 
 `describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
-Both forms copy `labels` at declaration.
+Both forms copy `labels` and capture `config` with its hash. Fresh sessions use the recorded identity of the suite registration.
 
 Each marked scope must own a case before user deselection; cases in a separately marked nested class do not count for its outer scope.
 
@@ -77,6 +77,8 @@ Run `uvx trialkit report eval-results --format markdown` without Node.js ([Pytho
 
 Each test function is a case. Its id is its node id relative to the marked module or class. The dataset hash covers ids and marks, not test bodies or parameter values.
 
+Collection validates the full inventory of a visited scope once. Errors in a case name the native test item, including when it is not selected. If a case's metadata cannot be read, its eval does not run. By default, pytest stops before running tests after a collection error. Use `--continue-on-collection-errors` to run unrelated tests. An explicit `pytest.exit()` still stops the session. An unvisited file is not an empty eval.
+
 A parameter that is an `EvalCase` supplies the `id`, `tags`, `metadata`, `skip` and `xfail` of its case; read its `input` and `expected` in the body. An explicit `ids=` or `pytest.param(..., id=...)` wins, and pytest escapes ids by its own rules.
 
 `eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class or module. `tags` is a list or tuple of strings, `metadata` maps strings to strings, finite numbers or booleans, and `skip` and `xfail` are non-empty reasons. The closest mark replaces a more distant one; marks do not merge. A test cannot take `eval_case` together with an `EvalCase` parameter, or take two `EvalCase` parameters. The mark checks tags and reasons when you make it, and metadata when pytest collects the test, so the error names the test.
@@ -88,11 +90,15 @@ Mark a known failure with `eval_case(xfail="reason")`; `pytest.mark.xfail` is re
 - `eval_run(input)` calls the task and returns its output. The input must be JSON. Each call records a `run` attachment. The first input of a case is its input and must be the same in every trial; later calls can be other steps.
 - `eval_score(scorer, output, expected=None)` runs the scorer, records its named, versioned score and returns the `trialkit.core.Score`. A failing score raises `AssertionError`; a body that catches it passes, and the failing score stays recorded.
 
+Within a trial, recorded scores follow call order even when async scorers finish out of order. A caught scorer skip leaves no score. The implicit `assert` score comes last.
+
 The fixtures work only in a marked eval. Annotate them with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms return coroutines, so `mypy --strict` reports a call that the test does not await. `eval_run` returns `Any`, because no type checker knows the task: write the type where you use the output (`output: str = eval_run("France")`). The names start with `eval_`, so a fixture of your own named `run` or `score` does not replace them.
 
 A body that returns passes. An assertion, `pytest.fail()` or any other exception that is not about infrastructure fails the trial; an infrastructure exception ends it in `error`. A body can catch a task exception to test a rejection, but an infrastructure error from a scorer, or a misuse of trialkit, stays `error` even if caught. Await every `run` and `score` in an async test: a call that is not awaited or not finished is `error`, as is a `def` test that returns an awaitable. `pytest.skip()` skips the case unless the verdict is already decided. Each pass or fail records the implicit score `assert@1` (`assert` is reserved). After a timeout, calls start no new work.
 
 A `def` body runs in a worker thread, and an `async def` body runs on the eval's loop. A thread that your test starts must carry the context: use `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
+
+Do not call the blocking fixtures inside `asyncio.run`. Use an `async def` test and await the async fixtures instead. Catching the blocking refusal does not stop it from ending the trial in `error`.
 
 ## The definition form: `eval_suite`
 
@@ -215,7 +221,7 @@ Worker-split diagnostics consider only cases covered by a genuinely partial chec
 
 The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a case in the middle of a trial; `trial_timeout_ms` still applies. A `timeout` mark that you set stays in force, and it can end the process before the run closes, especially with the thread method on Windows.
 
-Keep real monotonic clocks enabled: Python-level replacements, including `freezegun`'s default, are refused as misuse before a run starts. The guard cannot detect a native-level fake or a frozen underlying system clock.
+Keep real monotonic clocks enabled. Python-level replacements, including `freezegun`'s default, are refused as misuse when a suite is prepared and again at run start. The guard cannot detect a native-level fake or a frozen underlying system clock.
 
 ## Differences from TypeScript
 

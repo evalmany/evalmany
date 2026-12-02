@@ -49,6 +49,7 @@ export default studio({
         config.mode === 'different-name' && config.prompt !== 'saved' ? 'other eval' : 'pair eval',
       dataset: { cases: [{ id: 'default', input: 'unused' }] },
       trials: 1,
+      errorRetries: config.mode === 'draft-retries' && config.prompt === 'candidate' ? 2 : 0,
       checks:
         config.mode === 'checks'
           ? [{ name: 'all', evaluate: () => ({ value: 0, pass: config.prompt === 'saved' }) }]
@@ -68,6 +69,9 @@ export default studio({
         }
         if (config.mode === `error-${config.prompt}`) {
           throw infrastructureError('fixture outage');
+        }
+        if (config.mode === 'draft-retries' && config.prompt === 'candidate' && ctx.trial <= 2) {
+          throw infrastructureError('fixture retry');
         }
         if (
           config.mode === `hang-${config.prompt}` ||
@@ -97,7 +101,9 @@ export default studio({
               : '1',
           score: ({ output, evalCase }) => {
             const pass =
-              config.mode === 'expected' ? output === evalCase.expected : config.prompt === 'saved';
+              config.mode === 'expected'
+                ? output === evalCase.expected
+                : config.prompt === 'saved' || config.mode === 'draft-retries';
             return { value: pass ? 1 : 0, pass };
           },
         },

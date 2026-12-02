@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runEval, type Span } from '@trialkit/core';
-import { createTestSuite } from '@trialkit/core/adapter';
+import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,
@@ -325,7 +325,7 @@ describe('the evidence of the helpers in the metrics', () => {
             await score(judge, await run(decision));
           }),
       );
-      const test = suite.tests[0];
+      const test = suite.testsFor(createSuiteScopes()(undefined))[0];
       if (test === undefined) throw new Error('Missing child test');
       expect(await test.run()).toMatchObject({ status: 'pass' });
       await suite.close();

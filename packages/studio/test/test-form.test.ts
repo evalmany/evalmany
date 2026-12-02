@@ -211,6 +211,31 @@ describe('test-file Studio runs', { timeout: 3 * CHILD_GUARD_MS + 120_000 }, () 
     },
   );
 
+  test.for([
+    { mode: 'labels-reordered', matches: true },
+    { mode: 'labels-mismatch', matches: false },
+  ])('matches the exact full label map for $mode', async ({ mode, matches }, { dir }) => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request(dir, { prompt: 'draft', mode }),
+    ).completion;
+    if (matches) {
+      expect(result(output).runId).toBeTruthy();
+      const started = events(output).find((event) => event.type === 'RunStarted');
+      expect(started?.labels).toEqual({ studio: 'true', revision: '\ud800', model: 'fixture' });
+      expect(Object.keys(started?.labels ?? {})).toEqual(['studio', 'revision', 'model']);
+    } else {
+      expect(output.lines.at(-1)).toMatchObject({
+        type: 'result',
+        ok: false,
+        error: {
+          message: 'the test file did not use the config and options that the studio passed',
+        },
+      });
+    }
+  });
+
   test('keeps a completed run when the runner leaves an open handle', alone, async ({ dir }) => {
     const output = await start(
       'node',

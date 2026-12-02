@@ -2,6 +2,7 @@ import { canonicalJson, errorMessage } from '@trialkit/core/util';
 import type { HistoryRun } from 'trialkit';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
+import type { FormIndex } from '../form-field.js';
 import type { PageState, ViewEvent } from '../page/state.js';
 import type { JsonObject, LoadValue, RunValue } from '../protocol.js';
 import { normalizeCases } from '../value-diff.js';
@@ -38,6 +39,14 @@ export function createWorkspace(
   let discoveredInputs: Record<string, string | null> | undefined;
   let discoveredVersion: { from: number; to: number } | undefined;
 
+  async function readSaved(): Promise<LoadValue> {
+    const loaded = await action({ protocol: 1, action: 'load' });
+    if (!loaded.casesFromRun || loaded.cases.length !== 0) {
+      loaded.cases = normalizeCases(loaded.cases);
+    }
+    return loaded;
+  }
+
   async function load(): Promise<void> {
     if (state.busy || actions.closing) return;
     state.busy = 'load';
@@ -49,20 +58,19 @@ export function createWorkspace(
         await reloadSavedPolicy();
         updateCanSave();
       } else {
-        const loaded = await action({ protocol: 1, action: 'load' });
-        const cases =
-          loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
+        const loaded = await readSaved();
         const trials = loaded.policy?.trials ?? 1;
-        ensureFormFits(loaded.config, cases, loaded.casesEditable, trials);
+        ensureFormFits(loaded.config, loaded.cases, loaded.casesEditable, trials);
         state.policyFromRun = loaded.policy === null;
-        state.loaded = structuredClone(loaded);
+        state.loaded = loaded;
         state.config = structuredClone(loaded.config);
-        state.cases = cases;
-        state.selected = cases.map((_, index) => index);
+        state.cases = [...loaded.cases];
+        state.selected = loaded.cases.map((_, index) => index);
         state.trials = trials;
         state.form = undefined;
       }
-      await refreshReuse();
+      await history.savedRuns();
+      requireNoInterruption();
       state.notice = 'Loaded.';
     } catch (error) {
       state.error = errorMessage(error);
@@ -74,7 +82,7 @@ export function createWorkspace(
   function changesKey(): string {
     return canonicalJson({
       config: state.config,
-      cases: state.cases.length === 0 ? [] : normalizeCases(state.cases),
+      cases: state.cases,
       selected: state.selected,
       trials: state.trials,
     });
@@ -98,18 +106,18 @@ export function createWorkspace(
     state.runStale = shownKey !== undefined && shownKey !== key;
   }
 
-  function applyForm(form: URLSearchParams): boolean {
+  function applyForm(form: FormIndex): boolean {
     if (!state.loaded) return false;
     state.version++;
     discoveredVersion = undefined;
     try {
       const config = formConfig(state.config, form);
-      const normalized = formCases(state.cases, form, state.loaded.casesEditable);
-      const selected = formSelection(form, normalized.length);
+      const cases = state.loaded.casesEditable ? formCases(state.cases, form) : state.cases;
+      const selected = formSelection(form, cases.length);
       const trials = formTrials(form);
       canonicalJson(config);
       state.config = config;
-      state.cases = normalized;
+      state.cases = cases;
       state.selected = selected;
       state.trials = trials;
       state.form = undefined;
@@ -126,48 +134,17 @@ export function createWorkspace(
     }
   }
 
-  async function refreshReuse(): Promise<void> {
-    if (!state.loaded || state.form || !state.policyCurrent) {
-      state.reusableSavedRun = false;
-      return;
-    }
-    let runs: HistoryRun[];
-    try {
-      runs = await history.savedRuns();
-    } catch (error) {
-      state.reusableSavedRun = false;
-      throw error;
-    }
-    const loaded = state.loaded;
-    if (!loaded || state.form || !state.policyCurrent) {
-      state.reusableSavedRun = false;
-      return;
-    }
-    const selection = state.selected
-      .map((index) => state.cases[index])
-      .filter((row): row is JsonObject => row !== undefined);
-    state.reusableSavedRun =
-      history.reusableRun(runs, {
-        loaded,
-        loadedCases: loaded.cases,
-        selection,
-        trials: state.trials,
-      }) !== undefined;
-  }
-
   function makeRunSnapshot(loaded: LoadValue): RunSnapshot {
     const config = structuredClone(state.config);
     const cases = structuredClone(state.cases);
-    const selection = structuredClone(
-      state.selected
-        .map((index) => cases[index])
-        .filter((row): row is JsonObject => row !== undefined),
-    );
+    const selection = state.selected
+      .map((index) => cases[index])
+      .filter((row): row is JsonObject => row !== undefined);
     return {
       loaded,
       config,
       cases,
-      loadedCases: structuredClone(loaded.cases),
+      loadedCases: [...loaded.cases],
       selection,
       trials: state.trials,
       key: changesKey(),
@@ -277,7 +254,7 @@ export function createWorkspace(
       const from = state.version++;
       discoveredVersion = { from, to: state.version };
     }
-    state.cases = structuredClone(cases);
+    state.cases = [...cases];
     state.selected = selected;
   }
 
@@ -304,12 +281,12 @@ export function createWorkspace(
         : row;
     });
     cases.sort((a, b) => (order.get(a['id']) ?? order.size) - (order.get(b['id']) ?? order.size));
-    draft.loaded.cases = structuredClone(cases);
+    draft.loaded.cases = cases;
     if (discovery) {
       discoveredInputs = result.inputHashes;
       draft.cases = cases;
-      draft.selection = structuredClone(cases);
-      draft.loadedCases = structuredClone(cases);
+      draft.selection = [...cases];
+      draft.loadedCases = cases;
       draft.key = canonicalJson({
         config: draft.config,
         cases,
@@ -325,38 +302,20 @@ export function createWorkspace(
     storeDiscoveredRows(cases, nextSelected);
   }
 
-  function appendError(error: unknown): void {
-    const message = errorMessage(error);
-    state.error = state.error === undefined ? message : `${state.error}\n${message}`;
-  }
-
-  async function finishRun(reuseChecked: boolean): Promise<void> {
-    try {
-      if (!(reuseChecked || actions.closing)) await refreshReuse();
-    } catch (error) {
-      appendError(error);
-    } finally {
-      state.busy = undefined;
-    }
-  }
-
   async function executeRun(draft: RunSnapshot): Promise<void> {
-    let reuseChecked = false;
     try {
       const result = await runSide(draft, draft.config, state.events);
-      if (actions.stopped) throw new Error('Run stopped.');
+      requireNoInterruption();
       const completed = await requireCompleted(result);
+      requireNoInterruption();
       learnRun(draft, result, state.events);
       recordHead(draft, completed);
-      reuseChecked = true;
-      await refreshReuse();
-      if (actions.stopped) throw new Error('Run stopped.');
       state.notice = 'Run completed.';
       updateCanSave();
     } catch (error) {
       runError(error);
     } finally {
-      await finishRun(reuseChecked);
+      state.busy = undefined;
     }
   }
 
@@ -423,10 +382,11 @@ export function createWorkspace(
   ): Promise<HistoryRun | { refused: string }> {
     try {
       const reusable = await currentReusable(draft);
-      if (actions.stopped) throw new Error('Run stopped.');
+      requireNoInterruption();
       if (reusable) {
-        pair.saved.events = await history.savedEvents(reusable, draft.selection);
-        if (actions.stopped) throw new Error('Run stopped.');
+        const events = await history.savedEvents(reusable, draft.selection);
+        requireNoInterruption();
+        pair.saved.events = events;
         pair.saved.runId = reusable.runId;
         pair.savedSide = { runId: reusable.runId, time: reusable.time, reused: true };
         state.busy = 'pair-draft';
@@ -435,8 +395,9 @@ export function createWorkspace(
       }
       decisionMade();
       const result = await runSide(draft, savedConfig, pair.saved.events);
-      pair.saved.runId = result.runId;
       const saved = await history.historyRun(result);
+      requireNoInterruption();
+      pair.saved.runId = saved.runId;
       pair.savedSide = { runId: saved.runId, time: saved.time, reused: false };
       return saved;
     } catch (error) {
@@ -455,12 +416,13 @@ export function createWorkspace(
     const ids = new Set(draft.selection.map((row) => row['id']));
     const sameCaseSet =
       saved.cases.length === ids.size && saved.cases.every(({ caseId }) => ids.has(caseId));
+    const selectedHash = sameCaseSet ? selectedDatasetHash(draft.selection) : undefined;
     const selectionEdited =
       !sameCaseSet ||
-      saved.dataset.hash !== selectedDatasetHash(draft.selection) ||
-      draftRun.dataset.hash !== selectedDatasetHash(draft.selection) ||
+      saved.dataset.hash !== selectedHash ||
+      draftRun.dataset.hash !== selectedHash ||
       draft.selection.length !== draft.cases.length ||
-      canonicalJson(draft.cases) !== canonicalJson(normalizeCases(draft.loadedCases));
+      canonicalJson(draft.cases) !== canonicalJson(draft.loadedCases);
     const cases = saved.cases.filter(({ caseId }) => ids.has(caseId));
     const selectedSaved = {
       ...saved,
@@ -480,23 +442,20 @@ export function createWorkspace(
     pair: NonNullable<PageState['pair']>,
     decisionMade: () => void,
   ): Promise<void> {
-    let reuseChecked = false;
     try {
       const saved = await runSavedSide(draft, savedConfig, pair, decisionMade);
       requireNoInterruption();
       state.busy = 'pair-draft';
       const result = await runSide(draft, draft.config, pair.draft.events);
-      pair.draft.runId = result.runId;
       const draftRun = await history.historyRun(result);
       requireNoInterruption();
+      pair.draft.runId = draftRun.runId;
       if (completionProblem(draftRun) === undefined) {
         learnRun(draft, result, pair.draft.events);
         recordHead(draft, draftRun);
         updateCanSave();
       }
       pair.comparison = pairComparison(saved, draftRun, draft);
-      reuseChecked = true;
-      await refreshReuse();
       state.notice =
         'refused' in pair.comparison ? 'Comparison unavailable.' : 'Comparison completed.';
     } catch (error) {
@@ -508,7 +467,7 @@ export function createWorkspace(
       pair.comparison = { refused: reason };
     } finally {
       decisionMade();
-      await finishRun(reuseChecked);
+      state.busy = undefined;
     }
   }
 
@@ -528,29 +487,24 @@ export function createWorkspace(
 
   async function saveCases(loaded: LoadValue): Promise<boolean> {
     if (!loaded.casesEditable) return false;
-    const nextCases = normalizeCases(state.cases);
-    const loadedCases = normalizeCases(loaded.cases);
-    if (canonicalJson(nextCases) === canonicalJson(loadedCases)) {
-      return false;
-    }
+    if (canonicalJson(state.cases) === canonicalJson(loaded.cases)) return false;
+    const next = [...state.cases];
     await action({
       protocol: 1,
       action: 'save',
       target: 'cases',
-      next: nextCases,
-      loaded: loadedCases,
+      next,
+      loaded: loaded.cases,
     });
-    loaded.cases = nextCases;
+    loaded.cases = next;
     return true;
   }
 
   async function reloadSavedPolicy(): Promise<void> {
     state.policyCurrent = false;
     history.invalidate();
-    const loaded = await action({ protocol: 1, action: 'load' });
+    const loaded = await readSaved();
     state.policyFromRun = loaded.policy === null;
-    loaded.cases =
-      loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
     if (loaded.casesFromRun && state.loaded?.casesFromRun) {
       loaded.cases = state.loaded.cases;
     }
@@ -583,26 +537,27 @@ export function createWorkspace(
     if (actions.closing) return problem;
     if (actions.stopped || actions.expired) {
       state.policyCurrent = false;
+      updateCanSave();
       return problem ?? interruptionMessage();
     }
     if (!wrote && problem === undefined) return problem;
-    try {
-      await reloadSavedPolicy();
-    } catch (error) {
-      return `${problem ? `${problem}\n` : ''}Could not reload saved values: ${errorMessage(error)}`;
-    }
-    return problem;
+    const reloadProblem = await reloadAndWarmHistory();
+    if (reloadProblem === undefined) return problem;
+    return problem === undefined ? reloadProblem : `${problem}\n${reloadProblem}`;
   }
 
-  async function refreshAfterSave(problem: string | undefined): Promise<string | undefined> {
-    if (actions.closing) return problem;
+  async function reloadAndWarmHistory(): Promise<string | undefined> {
     try {
-      await refreshReuse();
+      await reloadSavedPolicy();
       updateCanSave();
+      await history.savedRuns();
+      requireNoInterruption();
     } catch (error) {
-      return `${problem ? `${problem}\n` : ''}${errorMessage(error)}`;
+      if (!state.policyCurrent) updateCanSave();
+      const prefix = state.policyCurrent ? '' : 'Could not reload saved values: ';
+      return `${prefix}${errorMessage(error)}`;
     }
-    return problem;
+    return undefined;
   }
 
   async function save(): Promise<void> {
@@ -616,7 +571,6 @@ export function createWorkspace(
     try {
       const result = await writeDraft(loaded);
       problem = await reloadAfterSave(result.wrote, result.problem);
-      problem = await refreshAfterSave(problem);
       if (result.wrote && problem === undefined) state.notice = 'Saved.';
     } finally {
       state.error = problem;
@@ -632,7 +586,7 @@ export function createWorkspace(
     updateCanSave();
   }
 
-  function removeCase(form: URLSearchParams): void {
+  function removeCase(form: FormIndex): void {
     const value = form.get('remove');
     const index = Number(value);
     if (
@@ -654,7 +608,7 @@ export function createWorkspace(
     updateCanSave();
   }
 
-  async function reset(form: URLSearchParams): Promise<void> {
+  function reset(form: FormIndex): void {
     if (!state.loaded) return;
     const selected = new Set(
       formSelection(form, state.cases.length).map((index) => {
@@ -671,13 +625,12 @@ export function createWorkspace(
     state.version++;
     discoveredVersion = undefined;
     state.config = structuredClone(state.loaded.config);
-    state.cases = state.loaded.cases.length === 0 ? [] : normalizeCases(state.loaded.cases);
+    state.cases = [...state.loaded.cases];
     state.selected = state.cases.flatMap((row, index) => (selected.has(row['id']) ? [index] : []));
     state.form = undefined;
     state.error = undefined;
     state.notice = 'Reset to saved.';
     updateCanSave();
-    await refreshReuse();
   }
 
   return {
@@ -689,8 +642,6 @@ export function createWorkspace(
     applyForm,
     addCase,
     removeCase,
-    refreshReuse,
-    appendError,
     get discoveredVersion() {
       return discoveredVersion;
     },

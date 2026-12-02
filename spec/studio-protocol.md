@@ -10,6 +10,8 @@ A stdout line is a protocol line only when it is a JSON object whose `type` is `
 
 An action ends on child exit, after a short drain of buffered output, not when inherited pipes close. On POSIX the supervisor kills the remaining process group on exit. After a test runner records `RunCompleted`, the child allows one second for teardown, then forcibly stops a lingering runner and keeps the validated run. On POSIX this cleanup uses `SIGKILL`, so a runner's `SIGTERM` handler cannot turn cleanup into a normal exit failure. Only termination caused by Studio cleanup is ignored: the runner's own exit code still applies when an inherited pipe delays close. A run with no case in `pass` or `fail` cannot enable Save or complete a comparison.
 
+After the test runner closes, the child drains its event file one last time. Only complete JSON Lines records are forwarded; a final line without its newline makes the run invalid.
+
 A test-file runner exit code of 1 is accepted only when a recorded case or check failed or errored, a skipped check's reason starts with `partial: `, or the run stopped by `tokenBudget`, `maxErrors` or `runTimeout`. An `xpass` is a pass with a warning, not a failure, and cannot explain a nonzero exit. Other nonzero or missing exit codes are errors. `fixtures/studio-protocol/runner-exits.json` pins this mapping without a limit stop.
 
 Editor posts identify JSON controls independently of the latest parsed values. Until the controls are replaced, repeated Draft, Run and Save posts use that format, even when JSON becomes a string, number or boolean.
@@ -19,8 +21,13 @@ Case-id controls preserve accepted line breaks. If a browser changes only textar
 The editor uses a marked JSON string control for a string containing `U+0000`, including a case ID. Form size checks count the escaped text and its marker. Reset decodes a posted ID before matching it against the saved rows.
 When the editor shows a rejected submission, a posted text value stays a string. If it contains `U+0000`, the editor escapes that text and adds the JSON marker together.
 
-Load resolves the saved config's run labels, including `studio: "true"`. Saved-run reuse requires full label equality, ignoring key order; missing label identity disables reuse. The fresh load before reuse rechecks these labels. Draft-side labels can differ.
+The editor parses each submitted form once. For an ordinary field, the first value wins; selection keeps all submitted case indices in order, and a duplicate version is stale. A checked box is present; an unmarked number needs finite text. Blank JSON `expected` and `tags` fields mean absent, but blank text remains the empty string. Size checks count URL-encoded field values, normalized textarea line endings, JSON markers and the full selection.
+
+Load resolves the saved config's run labels, including `studio: "true"`. The test runner must record the same string map as the draft, and saved-run reuse requires the same string map as the saved settings. Key order does not matter and lone surrogate strings are compared as written. An absent or malformed map is not evidence. The fresh load before reuse rechecks the saved labels; draft-side labels can differ.
 If load cannot resolve run options, it omits label identity and cannot authorize reuse; the run action reports the options error.
+Studio captures each supported own `runOptions` field once before validation, including non-enumerable fields. Inherited fields do not set run options.
+
+In the workspace, `null` optional case fields have the same meaning as absent fields. Only a test file waiting to discover its cases can have an empty workspace dataset.
 
 Save requires the current version of every changed or new editable row to have a counted trial in the completed draft run. An unchanged row need not run to save config assessed on a subset. Explicitly removed rows need no trial.
 
@@ -28,6 +35,6 @@ Read-only discovered rows carry `inputHashes` separately from display attachment
 
 A pending trial display ends on `CaseCompleted`, `RunCompleted` or a terminal run state. A skipped attempt shows the case reason without inventing a `TrialCompleted` event or score; an active attempt remains running.
 
-The page labels its estimate as an upper bound on trial attempts: selected cases × (`trials` + `errorRetries`) per side, using the saved policy. It doubles the bound when the saved side must run too. Provider calls are not trial attempts; early stop can reduce attempts, and bodies, scorers and judges can make additional calls.
+The page can show a bound for the selected cases if run with the loaded saved settings: selected cases × (form trials + saved error retries). A prior run does not predict the policy of a test file. The page gives no draft or combined bound before the draft policy is resolved. Trial attempts are not provider calls.
 
 `fixtures/studio-protocol/requests.json` gives the text of each valid request line and the exact `TypeError` message for each invalid line. Both the schema and `parseRequest` check the request shape; invalid JSON is refused before schema validation. `fixtures/studio-protocol/stdout.json` gives program-output lines and malformed tagged lines for a supervisor to check. `fixtures/studio-protocol/results.json` pins the result value for each action: valid and invalid load, run and save values for the schema and for the server-side action-result validators.

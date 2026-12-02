@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { html } from '@trialkit/core/internal';
 import { readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
+import type { FormIndex } from '../form-field.js';
 import {
   canRun,
   draftUpdates,
@@ -190,12 +191,8 @@ export function createRoutes({
     }
   }
 
-  function currentForm(
-    form: URLSearchParams,
-    response: ServerResponse,
-    resetTab?: string,
-  ): boolean {
-    const versions = form.getAll('version');
+  function currentForm(form: FormIndex, response: ServerResponse, resetTab?: string): boolean {
+    const { versions } = form;
     if (versions.length === 1) {
       if (versions[0] === String(state.version)) return true;
       if (
@@ -211,7 +208,7 @@ export function createRoutes({
     return false;
   }
 
-  async function readOpenForm(request: IncomingMessage): Promise<URLSearchParams> {
+  async function readOpenForm(request: IncomingMessage): Promise<FormIndex> {
     const form = await readForm(request);
     if (actions.closing) throw new Error('Studio is closing');
     return form;
@@ -238,7 +235,7 @@ export function createRoutes({
   async function applyDraftAction(
     request: IncomingMessage,
     path: string,
-    form: URLSearchParams,
+    form: FormIndex,
   ): Promise<number> {
     const previous = state.version;
     if (path !== '/draft') lastDraft = undefined;
@@ -279,11 +276,6 @@ export function createRoutes({
     if (!currentForm(form, response)) return;
     const wasRunnable = canRun(state);
     const version = await applyDraftAction(request, path, form);
-    try {
-      await workspace.refreshReuse();
-    } catch (error) {
-      workspace.appendError(error);
-    }
     if (path === '/draft') {
       reply(
         response,
@@ -306,7 +298,7 @@ export function createRoutes({
     if (!currentForm(form, response, typeof tab === 'string' && tab !== '' ? tab : undefined))
       return;
     lastDraft = undefined;
-    await workspace.reset(form);
+    workspace.reset(form);
     sendWorkspace(response);
   }
 

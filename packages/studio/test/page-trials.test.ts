@@ -1,5 +1,5 @@
 import type { TrialkitEvent } from '@trialkit/core';
-import { createTestSuite } from '@trialkit/core/adapter';
+import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { type PageState, trajectoryPanel } from '../src/page/page.js';
 import { runNote, trials } from '../src/page/trials.js';
@@ -135,7 +135,7 @@ describe('Trials', () => {
           await run(null);
         }),
     );
-    await suite.tests[0]?.run();
+    await suite.testsFor(createSuiteScopes()(undefined))[0]?.run();
     const last = events.findIndex((event) => event.type === 'CaseCompleted');
     expect(last).toBeGreaterThan(0);
     const before = trials(

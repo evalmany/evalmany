@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from '@jest/globals';
 import type { EvalDefinition } from '@trialkit/core';
 import {
   createSuite,
+  createSuiteScopes,
   createTestSuite,
   createTrialHooks,
   type EvalIt,
@@ -24,6 +25,7 @@ export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialk
 const NO_TIMEOUT = 2 ** 31 - 1;
 
 const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
+const scopeForFile = createSuiteScopes();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
@@ -31,15 +33,7 @@ const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
  */
 export const evalMatchers = sharedMatchers;
 
-/**
- * Declares a Jest suite for an eval in the test form: each test that `it` declares is one case,
- * named by the test name, and its body runs as the trials of the case. A last test, `set checks`,
- * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
- * once, when it is called, and throws for a wrong option or test, and for an eval with no test. The
- * tests run in order: `set checks` ends the run, so do not randomize the order.
- * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
- * (`withDefaultReporters`); `reporters: []` records nothing.
- */
+/** Declares a Jest suite from test bodies; `declare` runs immediately. */
 export function describeEval<I, O>(
   name: string,
   options: EvalOptions<I, O>,
@@ -48,13 +42,7 @@ export function describeEval<I, O>(
   declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
 }
 
-/**
- * Declares a Jest suite for an eval definition: one test per case, named by the case id, and a last
- * test, `set checks`, when the eval has set checks. Call it at the top level of a test file. The
- * tests run in order: `set checks` ends the run, so do not randomize the order.
- * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
- * (`withDefaultReporters`); `reporters: []` records nothing.
- */
+/** Declares a Jest suite from an eval definition. */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: SuiteOptions = {},
@@ -63,9 +51,10 @@ export function evalSuite<I, O, E>(
 }
 
 function declareSuite(suite: Suite): void {
+  const tests = suite.testsFor(scopeForFile(expect.getState().testPath));
   describe(suite.name, () => {
     let selected = false;
-    for (const { name, mode, run } of suite.tests) {
+    for (const { name, mode, run } of tests) {
       const declareTest = mode === undefined ? test : test[mode];
       const testName = `${suite.name} > ${name}`;
       // A Jest test has no abort signal, so the case runs without one.
@@ -75,7 +64,7 @@ function declareSuite(suite: Suite): void {
           if (!selected) {
             // Jest's circus state carries CLI and config patterns in both the main process and
             // workers. When that state is unavailable, do not risk starting excluded cases.
-            suite.select(jestSelectionActive() ? [name] : suite.tests.map((entry) => entry.name));
+            suite.select(jestSelectionActive() ? [name] : tests.map((entry) => entry.name));
             selected = true;
           }
           settle(await run(undefined, trialHooks()), testName);

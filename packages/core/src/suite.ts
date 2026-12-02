@@ -7,42 +7,52 @@ import type { OpenRun } from './run.js';
 import { checksReport, problems, type TestReport } from './test-report.js';
 import { describeValue } from './text.js';
 import type { EvalCase, Score } from './types.js';
+import { labelMapKey } from './validate.js';
 
-// The suites that each test file declared and did not close yet, by file. It is the one state that
-// core keeps in a module: a runner declares the suites of a file in calls that share no object, and
-// a second suite with the eval name and the labels of an open one must fail where it is declared.
-// The entry of a file ends when all its suites close.
-const declarations = new Map<string, { identities: Set<string>; open: number }>();
+/** The identity scope of a collecting context. An adapter gets one from `createSuiteScopes`. */
+export interface SuiteScope {
+  /** @internal */
+  reserve(name: string, labels: Readonly<Record<string, string>> | undefined): () => void;
+}
 
-function registerSuite(
-  name: string,
-  labels: Readonly<Record<string, string>> | undefined,
-  declared: string,
-): (() => void) | undefined {
-  const first = declared.split('\n', 1)[0] ?? '';
-  const file =
-    first.match(/\((.+):\d+:\d+\)$/)?.[1] ?? first.match(/^\s*at (?:async )?(.+):\d+:\d+$/)?.[1];
-  if (file === undefined) return undefined;
-  const values = labels ?? {};
-  const labelText = JSON.stringify(values, Object.keys(values).sort());
-  const identity = JSON.stringify([name, labelText]);
-  const scope = declarations.get(file) ?? { identities: new Set<string>(), open: 0 };
-  if (scope.identities.has(identity)) {
-    throw misuse(
-      new TypeError(
-        `eval ${describeValue(name)} has two suites with the same labels ${labelText} in ${file}; give each eval a unique name or labels`,
-      ),
-    );
-  }
-  scope.identities.add(identity);
-  scope.open++;
-  declarations.set(file, scope);
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    scope.open--;
-    if (scope.open === 0) declarations.delete(file);
+interface ScopedSuites {
+  scope: SuiteScope;
+  identities: Set<string>;
+  open: number;
+}
+
+/** Creates an adapter-owned scope lookup, with one shared scope for a runner without a file. */
+export function createSuiteScopes(): (file: string | undefined) => SuiteScope {
+  const scopes = new Map<string | undefined, ScopedSuites>();
+  return (file) => {
+    const current = scopes.get(file);
+    if (current !== undefined) return current.scope;
+    const scope: SuiteScope = {
+      reserve(name, labels) {
+        // A retained scope value can be used again after the old file's last suite closed.
+        const active = scopes.get(file) ?? created;
+        const labelText = labelMapKey(labels);
+        const identity = JSON.stringify([name, labelText]);
+        if (active.identities.has(identity)) {
+          throw misuse(
+            new TypeError(
+              `eval ${describeValue(name)} has two suites with the same labels ${labelText} in ${file ?? 'the fileless runner scope'}; give each eval a unique name or labels`,
+            ),
+          );
+        }
+        active.identities.add(identity);
+        if (active.open++ === 0) scopes.set(file, active);
+        return () => {
+          if (--active.open === 0) {
+            active.identities.clear();
+            scopes.delete(file);
+          }
+        };
+      },
+    };
+    const created: ScopedSuites = { scope, identities: new Set(), open: 0 };
+    scopes.set(file, created);
+    return scope;
   };
 }
 
@@ -120,8 +130,11 @@ export interface SuiteTest {
 export interface Suite {
   /** The suite name: the `name` option, or else the eval name. */
   readonly name: string;
-  /** One test for each case, in order, and `set checks` after them when the eval has checks. */
-  readonly tests: readonly SuiteTest[];
+  /**
+   * Binds the suite to its collecting scope and lists its tests in order, with `set checks`
+   * last when present. Use the scope returned by the adapter's `createSuiteScopes()` lookup.
+   */
+  testsFor(scope: SuiteScope): readonly SuiteTest[];
   /** Supplies the selected test names before the first test runs. Unselected cases never start. */
   select(names: readonly string[]): void;
   /**
@@ -164,7 +177,6 @@ export interface SuiteParts<I, E> {
 }
 
 export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
-  const release = registerSuite(parts.evalName, parts.labels, parts.declared);
   const run = suiteRun(parts);
   const tests: SuiteTest[] = parts.cases.map((evalCase) => {
     const mode = parts.modes?.get(evalCase.id);
@@ -176,16 +188,39 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
   });
   if (parts.hasChecks)
     tests.push({ name: CHECKS_TEST, run: once((signal) => run.runChecks(signal)) });
+  let bound: SuiteScope | undefined;
+  let release: (() => void) | undefined;
+  let closed = false;
   return {
     name: parts.name,
-    tests,
+    testsFor(scope) {
+      if (typeof scope?.reserve !== 'function') {
+        throw misuse(
+          new TypeError('Suite.testsFor: a SuiteScope is required; use createSuiteScopes()'),
+        );
+      }
+      if (bound === undefined) {
+        if (!closed) release = scope.reserve(parts.evalName, parts.labels);
+        bound = scope;
+      } else if (bound !== scope) {
+        throw misuse(
+          new TypeError(
+            `Suite.testsFor: ${describeValue(parts.name)} is bound to a different scope; declare a new suite`,
+          ),
+        );
+      }
+      return tests;
+    },
     select: (names) => run.select(names),
     async close() {
+      closed = true;
       try {
         const lines = await run.end();
         if (lines.length > 0) throw new Error(lines.join('\n'));
       } finally {
-        release?.();
+        const unregister = release;
+        release = undefined;
+        unregister?.();
       }
     },
   };

@@ -272,7 +272,6 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
         name=names.name,
         eval_name=definition.name,
         labels=labels,
-        cases=names.unskipped_case_ids,
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
         make_worker_suite=make_worker_suite,

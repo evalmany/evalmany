@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import { jsonlSink, runEval, type ScoreValue, type TrialkitEvent } from '../src/index.js';
 import { readRuns } from '../src/node/index.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec } from './helpers.js';
 
 it('snapshots scorer and check data before a delayed reporter writes it', async () => {
@@ -121,7 +122,7 @@ it.each(
         await score(ordered, 'ok');
       });
     });
-    await suite.tests[0]?.run();
+    await isolatedTests(suite)[0]?.run();
     await suite.close();
   } else {
     await runEval(
@@ -202,7 +203,7 @@ it.each(
           await score(bad, 'ok');
         });
       });
-      expect((await suite.tests[0]?.run())?.status).toBe('fail');
+      expect((await isolatedTests(suite)[0]?.run())?.status).toBe('fail');
       await suite.close();
       const completed = events.find((event) => event.type === 'TrialCompleted');
       expect(completed).toMatchObject({

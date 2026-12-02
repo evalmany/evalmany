@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+import { createSuite } from '../src/adapter.js';
 import { rate } from '../src/index.js';
-import { createSuite, execute, partialLine } from './adapter-support.js';
+import { execute, partialLine } from './adapter-support.js';
 import { memoryReporter, readSpec, type Step, scriptedEval } from './helpers.js';
 
 const sampling = readSpec<{

@@ -14,6 +14,7 @@ import {
   type TrialResult,
   toolCallsOf,
 } from '../src/index.js';
+import { isolatedTests } from './adapter-support.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/core typecheck`): a type error fails them.
 
@@ -192,7 +193,8 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
         });
       },
     );
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of isolatedTests(suite))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
     await suite.close();
   });
 
@@ -217,7 +219,7 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
         },
       );
     });
-    for (const test of suite.tests) {
+    for (const test of isolatedTests(suite)) {
       expect(await test.run()).toMatchObject({ status: 'pass' });
     }
   });
@@ -239,7 +241,8 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
         void (() => score(lengthOf, output));
       });
     });
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of isolatedTests(suite))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
   });
 
   it('records and projects spans inside the test context without generic arguments', async () => {
@@ -274,7 +277,8 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
         );
       });
     });
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of isolatedTests(suite))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
     await suite.close();
   });
 });

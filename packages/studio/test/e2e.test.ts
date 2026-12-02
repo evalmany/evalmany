@@ -309,7 +309,7 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   );
   studio = await startStudio(fixture);
   const editor = await until('/workspace', 'name="config.1"');
-  expect(editor).toContain('At most 1 trial attempt');
+  expect(editor).toContain('At most 1 trial attempt if run with the loaded saved settings.');
   const promptField = /<label>prompt<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   const retriesField = /<label>retries<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   if (!(promptField && retriesField)) throw new Error('Config fields not found');
@@ -319,7 +319,7 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   await post('/run', next);
   expect(await runFinished()).toContain('No comparison was asked for.');
   const saved = await saveDraft(next);
-  expect(saved).toContain('At most 3 trial attempts');
+  expect(saved).toContain('At most 3 trial attempts if run with the loaded saved settings.');
   expect(saved).toContain('value="candidate"');
   expect(saved).toContain('value="2"');
 });

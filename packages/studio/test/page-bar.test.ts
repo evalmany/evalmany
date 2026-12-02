@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FormIndex } from '../src/form-field.js';
 import { canRun, controls, status, summary } from '../src/page/bar.js';
 import { type PageState, page } from '../src/page/page.js';
 import { discoveryState, fragment, pageState, present, view } from './page-fixtures.js';
@@ -44,7 +45,7 @@ describe('the action bar', () => {
       ['a valid form with a case selected', {}, true],
       ['no case selected', { selected: [] }, false],
       ['an action that runs', { busy: 'save' }, false],
-      ['a form that is not valid', { form: new URLSearchParams('trials=0') }, false],
+      ['a form that is not valid', { form: new FormIndex([['trials', '0']]) }, false],
       ['a studio that did not load', { loaded: undefined }, false],
     ] satisfies [string, Partial<PageState>, boolean][])(
       'are enabled for %s: %s',
@@ -79,57 +80,58 @@ describe('the action bar', () => {
   });
 
   describe('the estimate', () => {
-    it('counts one run, and the saved config too when no run of it can be reused', () => {
+    it('bounds attempts only if run with the loaded saved settings', () => {
       const text = summary(pageState()).text;
       expect(text).toContain('2 of 2 cases selected, 2 trials per case.');
-      expect(text).toContain('At most 6 trial attempts (12 with the saved config).');
-    });
-
-    it('counts only one run when a run of the saved config can be reused', () => {
-      const text = summary(pageState({ reusableSavedRun: true })).text;
-      expect(text).toContain('At most 6 trial attempts.');
-      expect(text).not.toContain('with the saved config');
+      expect(text).toContain('At most 6 trial attempts if run with the loaded saved settings.');
+      expect(text).toContain('Draft attempts are unknown until the draft policy is resolved.');
     });
 
     it('follows the selection and the trial count', () => {
       const text = summary(pageState({ selected: [1], trials: 1 })).text;
       expect(text).toContain('1 of 2 cases selected, 1 trial per case.');
-      expect(text).toContain('At most 2 trial attempts (4 with the saved config).');
+      expect(text).toContain('At most 2 trial attempts if run with the loaded saved settings.');
     });
 
-    it('uses singular for one attempt, and counts a second run for it', () => {
+    it('uses singular for one saved attempt', () => {
       const state = pageState({ selected: [0], trials: 1 });
       const policy = { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 };
       const loaded = { ...present(state.loaded, 'loaded'), policy };
       expect(summary({ ...state, loaded }).text).toContain(
-        'At most 1 trial attempt (2 with the saved config).',
+        'At most 1 trial attempt if run with the loaded saved settings.',
       );
     });
 
     it('adds one error allowance per case, not per counted trial', () => {
       const text = summary(pageState({ selected: [0], trials: 2 })).text;
-      expect(text).toContain('At most 3 trial attempts (6 with the saved config).');
+      expect(text).toContain('At most 3 trial attempts if run with the loaded saved settings.');
       expect(text).toContain('Provider calls can differ.');
     });
 
-    it('does not double zero attempts', () => {
+    it('asks for a selection instead of estimating when there is no work to select', () => {
       const text = summary(pageState({ selected: [] })).text;
-      expect(text).toContain('At most 0 trial attempts.');
-      expect(text).not.toContain('with the saved config');
+      expect(text).toContain('Select a case to run.');
+      expect(text).not.toContain('At most');
     });
 
     it('says unknown when the saved policy could not be reloaded', () => {
-      for (const reusableSavedRun of [false, true]) {
-        const text = summary(pageState({ policyCurrent: false, reusableSavedRun })).text;
-        expect(text).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
-        expect(text).not.toContain('At most');
-      }
+      const text = summary(pageState({ policyCurrent: false })).text;
+      expect(text).toContain('Trial attempts: unknown; the saved policy could not be reloaded.');
+      expect(text).not.toContain('At most');
     });
 
-    it('says unknown until the first run of a test file, which has no policy before it', () => {
-      expect(summary(discoveryState()).text).toContain(
-        'Trial attempts: unknown until the first run.',
-      );
+    it('leaves test-file estimates unknown even after a prior run', () => {
+      const unresolved = 'Trial attempts: unknown until the run resolves its policy.';
+      expect(summary(discoveryState()).text).toContain(unresolved);
+      const text = summary(pageState({ policyFromRun: true })).text;
+      expect(text).toContain(unresolved);
+      expect(text).not.toContain('At most');
+    });
+
+    it('does not print an unsafe rounded attempt count', () => {
+      const text = summary(pageState({ trials: Number.MAX_SAFE_INTEGER })).text;
+      expect(text).toContain('Trial attempts: unknown; the saved estimate is too large.');
+      expect(text).not.toContain('At most');
     });
 
     it('is empty before the studio loads', () => {

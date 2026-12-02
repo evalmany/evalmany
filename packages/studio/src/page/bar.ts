@@ -23,15 +23,18 @@ export function canRun(state: PageState): boolean {
   return state.selected.length > 0 || discovering(state);
 }
 
-function attempts(state: PageState): Html {
+function attempts(state: PageState): Html | undefined {
+  if (state.selected.length === 0 && !discovering(state)) return undefined;
   const policy = state.loaded?.policy;
   if (!state.policyCurrent) {
     return html`Trial attempts: unknown; the saved policy could not be reloaded.`;
   }
-  if (!policy) return html`Trial attempts: unknown until the first run.`;
-  const one = state.selected.length * (state.trials + policy.errorRetries);
-  const both = state.reusableSavedRun || one === 0 ? '' : ` (${2 * one} with the saved config)`;
-  return html`At most ${one} trial ${one === 1 ? 'attempt' : 'attempts'}${both}. Provider calls can differ.`;
+  if (!policy || state.policyFromRun)
+    return html`Trial attempts: unknown until the run resolves its policy.`;
+  const bound = state.selected.length * (state.trials + policy.errorRetries);
+  if (!Number.isSafeInteger(bound))
+    return html`Trial attempts: unknown; the saved estimate is too large.`;
+  return html`At most ${bound} trial ${bound === 1 ? 'attempt' : 'attempts'} if run with the loaded saved settings. Draft attempts are unknown until the draft policy is resolved. Provider calls can differ.`;
 }
 
 function summaryText(state: PageState): Html | undefined {

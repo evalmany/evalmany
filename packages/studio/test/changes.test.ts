@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FormIndex } from '../src/form-field.js';
 import { changeSummary, pageChanges, type SavedChanges } from '../src/page/changes-view.js';
 import type { PageState } from '../src/page/page.js';
 import { discoveryState, pageState, present, row } from './page-fixtures.js';
@@ -83,16 +84,6 @@ describe('how your changes differ from the saved values', () => {
       expect(changeSummary(changes)).toBe('Same as saved');
     });
 
-    it('reads rows as the case validator does: a null value equals an absent one', () => {
-      const changes = changesOf({
-        cases: [
-          row('a', 'first', { expected: null, metadata: null, skip: null, xfail: null }),
-          second,
-        ],
-      });
-      expect(changes.marks).toEqual([undefined, undefined]);
-    });
-
     it.each([
       ['input', { input: 'other' }],
       ['expected', { expected: 'x' }],
@@ -113,7 +104,7 @@ describe('how your changes differ from the saved values', () => {
     });
 
     it('leaves the rows of the page and of the saved cases as they are', () => {
-      const state = pageState({ cases: [row('a', 'edited', { expected: null }), second] });
+      const state = pageState({ cases: [row('a', 'edited', { expected: 'first' }), second] });
       const before = structuredClone({ cases: state.cases, loaded: state.loaded });
       pageChanges(state);
       expect({ cases: state.cases, loaded: state.loaded }).toEqual(before);
@@ -141,7 +132,7 @@ describe('how your changes differ from the saved values', () => {
   it('is not known while the form is not valid, or before the studio loads', () => {
     const invalid = pageState({
       config: { prompt: 'new', retries: 1 },
-      form: new URLSearchParams('trials=x'),
+      form: new FormIndex([['trials', 'x']]),
     });
     expect(pageChanges(invalid)).toBeUndefined();
     expect(pageChanges(pageState({ loaded: undefined }))).toBeUndefined();

@@ -4,6 +4,7 @@ import { matchers, suites } from '../definitions.js';
 
 expect.extend(matchers);
 suites.form(describeEval, expect);
+suites.formIdentity(describeEval, expect);
 expect.extend(evalMatchers);
 suites.matchers(describeEval, expect, test);
 // Vitest has `expect.soft`, `expect.assertions`, inline snapshots and fake timers, which the

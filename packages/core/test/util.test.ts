@@ -16,7 +16,7 @@ import {
   sha256Hex,
   trimText,
 } from '../src/util.js';
-import { MAX_TIMER_MS, requireText, validateLabels } from '../src/validate.js';
+import { MAX_TIMER_MS, requireText, snapshotLabels } from '../src/validate.js';
 import { readSpec } from './helpers.js';
 
 /**
@@ -103,7 +103,7 @@ describe('percent and plural', () => {
   });
 });
 
-describe('requireText and validateLabels', () => {
+describe('requireText and snapshotLabels', () => {
   it('name the option and show the value of a text that is not valid', () => {
     expect(() => requireText('generateCases: name', '')).toThrow(
       new TypeError('generateCases: name must be a non-empty string, got ""'),
@@ -115,12 +115,12 @@ describe('requireText and validateLabels', () => {
   });
 
   it('accept no labels, and an object of strings, and refuse the rest', () => {
-    expect(() => validateLabels(undefined)).not.toThrow();
-    expect(() => validateLabels({ a: 'b' })).not.toThrow();
-    expect(() => validateLabels([])).toThrow(
+    expect(snapshotLabels(undefined)).toBeUndefined();
+    expect(snapshotLabels({ a: 'b' })).toEqual({ a: 'b' });
+    expect(() => snapshotLabels([])).toThrow(
       new TypeError('labels must be an object of strings, got []'),
     );
-    expect(() => validateLabels({ a: 1 })).toThrow(
+    expect(() => snapshotLabels({ a: 1 })).toThrow(
       new TypeError('labels.a must be a string, got 1'),
     );
   });

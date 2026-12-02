@@ -19,7 +19,7 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 | `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `trialkit compare`. Exit code 0: promote (the script prints the update). 1: do not. | Nothing                                  |
 | `pnpm promote candidate --live`            | The real model. Use it after you edit a row: a replay knows only the recorded configs. A new sample can differ from the recording.  | About 0.07 cent                          |
 | `OPENROUTER_API_KEY=sk-or-... pnpm record` | Live run. Replaces `cassette.json` and adds one run of each config to `history/`.                                                   | About 0.07 cent                          |
-| `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                    | About 0.04 cent for each run of 21 calls |
+| `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                    | About 0.04 cent per run (no SDK retries) |
 | `pnpm report`                              | `trialkit report history --by config,configName`. `--format markdown` prints a table.                                               | Nothing                                  |
 
 ## The promotion check
@@ -95,7 +95,7 @@ export default studio({
 });
 ```
 
-- Open the address that `pnpm studio` prints. A run calls the real model: the 7 tickets with 3 trials make 21 calls. Runs go to `eval-studio/`, which Git ignores.
+- Open the address that `pnpm studio` prints. A full run makes 21 SDK calls: 3 trials for each of 7 tickets. The SDK can send more than 21 provider requests if it retries. The page estimates saved trial attempts, not provider requests. Runs go to `eval-studio/`, which Git ignores.
 - A save writes `db.json`, refuses a stale write (the row or the table changed since the page loaded it), and never writes `production`. The stand-in checks and writes in one synchronous step; a real database needs one transaction (or an `UPDATE … WHERE revision = ?`). After a save, `pnpm test` fails until you [record again](#record-again). `git checkout db.json` undoes the save.
 - The studio does not promote. After a save, `pnpm promote candidate --live` runs both configs, and `trialkit compare` decides.
 
@@ -140,7 +140,7 @@ A changed row of `db.json` (a config or a ticket), prompt, or `src/classify.ts` 
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db.json`, `src/db.ts`             | The tables `configs` and `tickets`, and the functions that read and write them: `readConfig`, `writeCandidate`, `queryTickets`, `writeTickets`. `DB_FILE` names another copy.                                        |
 | `db.test.ts`                       | The rows and the table: complete configs, an unknown row name refused, text cases, and a case tagged `regression`.                                                                                                   |
-| `src/classify.ts`                  | One model call. The config and the ticket make the request: model, `reasoning_effort`, prompts, response schema.                                                                                                     |
+| `src/classify.ts`                  | One SDK call. The config and the ticket make the request: model, `reasoning_effort`, prompts, response schema.                                                                                                       |
 | `classify.test.ts`                 | The request that `classify` builds from a config and a ticket, and a reply that is not a JSON object.                                                                                                                |
 | `triage.eval.ts`                   | `ticketsDataset()` reads the table, checks the rows with `casesFromRows`, and names the dataset `tickets-r<revision>`. `triageEval(client, config, dataset)`: 3 trials, `earlyStop: false`, `exact` on the category. |
 | `triage.eval.test.ts`              | The gate on `production`.                                                                                                                                                                                            |

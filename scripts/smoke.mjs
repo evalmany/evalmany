@@ -387,7 +387,7 @@ export function importsOtel({ spansOf }, label) {
 }
 
 /** createSuite gives the tests and the closing call of an eval, with no test runner. */
-export async function runsSuite({ createSuite, rate }, label) {
+export async function runsSuite({ createSuite, createSuiteScopes, rate }, label) {
   const suite = createSuite({
     name: 'suite',
     dataset: { id: 'suite', cases: [{ id: 'one', input: 3, expected: 6 }] },
@@ -404,11 +404,12 @@ export async function runsSuite({ createSuite, rate }, label) {
     ],
     checks: [rate({ name: 'all' }).atLeast(1)],
   });
-  const names = suite.tests.map((test) => test.name);
+  const tests = suite.testsFor(createSuiteScopes()(undefined));
+  const names = tests.map((test) => test.name);
   if (suite.name !== 'suite' || names.join() !== 'one,set checks') {
     throw new Error(`${label}: createSuite made the tests ${names.join()} for ${suite.name}`);
   }
-  for (const test of suite.tests) {
+  for (const test of tests) {
     const report = await test.run();
     if (report.status !== 'pass' || report.warning !== undefined) {
       throw new Error(`${label}: the test ${test.name} reported ${JSON.stringify(report)}`);

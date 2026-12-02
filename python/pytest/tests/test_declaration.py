@@ -99,7 +99,6 @@ def test_session_and_worker_suites_use_the_rows_declared_for_collection() -> Non
     rows[:] = [EvalCase("replacement", "x", expected="x")]
 
     async def exercise() -> None:
-        assert declaration.cases == ("original",)
         assert declaration.make_worker_suite is not None
         for make in (declaration.make_suite, declaration.make_worker_suite):
             recorder = Recorder()
@@ -405,7 +404,6 @@ def test_a_declaration_records_names_and_a_factory_and_each_call_of_it_makes_a_n
     declaration = declare(define("a", "b", checks=True), name="triage [model a]")
 
     assert declaration.name == "triage [model a]"
-    assert declaration.cases == ("a", "b")
     first, second = declaration.make_suite(Recorder()), declaration.make_suite(Recorder())
     assert first is not second
     assert isinstance(first, Suite)

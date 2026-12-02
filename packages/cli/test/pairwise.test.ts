@@ -4,7 +4,7 @@ import { fromFunction, runEval, wilson } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { scoreInterval } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { createTestSuite } from '../../core/src/adapter.js';
+import { createSuiteScopes, createTestSuite } from '../../core/src/adapter.js';
 import { pairwiseJudge } from '../../judge/src/index.js';
 import {
   compareRuns,
@@ -315,7 +315,9 @@ describe('pairwise reports', () => {
         });
       },
     );
-    for (const test of suite.tests) expect((await test.run()).status).toBe('pass');
+    for (const test of suite.testsFor(createSuiteScopes()(undefined))) {
+      expect((await test.run()).status).toBe('pass');
+    }
     await suite.close();
     const testRun = (await readHistory([path])).runs[0];
     expect(testRun?.pairwise?.[0]).toMatchObject({
@@ -351,7 +353,9 @@ describe('pairwise reports', () => {
         });
       },
     );
-    for (const test of suite.tests) expect((await test.run()).status).toBe('fail');
+    for (const test of suite.testsFor(createSuiteScopes()(undefined))) {
+      expect((await test.run()).status).toBe('fail');
+    }
     await suite.close();
 
     const recordedRun = (await readHistory([path])).runs[0];

@@ -52,7 +52,6 @@ export function pageState(overrides: Partial<PageState> = {}): PageState {
     singleRunRequested: false,
     policyCurrent: true,
     policyFromRun: false,
-    reusableSavedRun: false,
     canSave: false,
     runStale: false,
     ...overrides,

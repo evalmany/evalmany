@@ -73,7 +73,7 @@ from trialkit.core._testform import (
     EvalTestContext,
 )
 from trialkit.core._trial import CaseProgram
-from trialkit.core._util import error_message
+from trialkit.core._util import error_message, require_real_timers
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -81,11 +81,13 @@ from trialkit.core._validate import (
     check_case_marks,
     check_definition,
     check_eval,
-    check_reporter,
+    check_reporters,
     require_fixed_trials,
     require_text,
     resolve_concurrency,
     resolve_options,
+    snapshot_config,
+    snapshot_labels,
 )
 
 __all__ = [
@@ -210,6 +212,8 @@ class _SuiteBase:
 
     def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
         self.name = name
+        self._checked = checked
+        self._options = options
         self._start = functools.partial(begin_run, checked, options, in_suite=True)
         self._dataset = checked.cases
         self._needs = required_passes(checked.policy)
@@ -224,6 +228,11 @@ class _SuiteBase:
         self._started = _Once(self._start_run)
         self._active_cases: set[asyncio.Task[CaseResult]] = set()
         self._closed = False
+
+    @property
+    def unskipped_case_ids(self) -> tuple[str, ...]:
+        """The case IDs without a declared skip mark, in dataset order."""
+        return tuple(case.id for case in self._dataset if case.skip is None)
 
     async def close(self) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
@@ -349,8 +358,6 @@ class Suite(_SuiteBase):
         self, name: str, checked: CheckedDefinition, options: RunOptions, concurrency: int | float
     ) -> None:
         super().__init__(name, checked, options)
-        self._checked = checked
-        self._options = options
         self._limit = concurrency
         self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
         self._by_id = checked.by_id
@@ -368,11 +375,6 @@ class Suite(_SuiteBase):
             tests.append(_ChecksTest(self))
         self.tests: tuple[SuiteTest, ...] = tuple(tests)
 
-    @property
-    def unskipped_case_ids(self) -> tuple[str, ...]:
-        """The case IDs without a declared skip mark, in dataset order."""
-        return tuple(case.id for case in self._dataset if case.skip is None)
-
     def new_session(self, reporter: Reporter, *, serial: bool = False) -> Suite:
         """Makes a fresh suite from the same declaration and appends a reporter.
 
@@ -380,8 +382,7 @@ class Suite(_SuiteBase):
 
         An invalid reporter raises before the new suite starts.
         """
-        check_reporter(reporter, len(self._options.reporters))
-        options = replace(self._options, reporters=(*self._options.reporters, reporter))
+        options = _with_reporters(self._options, (reporter,))
         return Suite(self.name, self._checked, options, 1 if serial else self._limit)
 
     def select(self, names: Sequence[str]) -> None:
@@ -478,6 +479,11 @@ class EvalSuite(_SuiteBase):
             EvalTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
         )
         self.checks: SuiteTest | None = _ChecksTest(self) if checked.checks else None
+
+    def new_session(self, reporter: Reporter) -> EvalSuite:
+        """Makes a fresh test-form suite from the same registration and appends a reporter."""
+        __tracebackhide__ = True
+        return EvalSuite(self._settings, self._checked, _with_reporters(self._options, (reporter,)))
 
     async def _run_case(self, case: EvalCase[Any, Any], body: Body) -> TestReport:
         __tracebackhide__ = True
@@ -669,12 +675,14 @@ def create_eval_suite(
     cases: Sequence[tuple[str, CaseMarks]],
     *,
     reporters: Sequence[Reporter] | None = (),
+    case_paths: Sequence[str] | None = None,
 ) -> EvalSuite:
     """Prepares the tests of an eval in the test form, when the runner knows its cases.
 
-    `cases` is one `(case id, CaseMarks)` for each test, in order. The run hashes these ids and
-    marks when it starts, and not the bodies. `reporters` get the events after the reporters of
-    `settings`.
+    `cases` is one `(case id, CaseMarks)` for each test, in order. This call hashes those ids
+    and marks, not the bodies. `case_paths`, when given, names each row in collection errors.
+    The registration owns the config, its hash and the labels. A sequence of `reporters` gets
+    the events after the reporters of `settings`; `None` adds none.
 
     It checks the cases when you call it: each id is a non-empty string that no other case has (and
     not `set checks` when the eval has set checks), the tags are a list or tuple of strings, the
@@ -683,10 +691,21 @@ def create_eval_suite(
     `TypeError` for any of them.
     """
     __tracebackhide__ = True
+    if case_paths is not None and (
+        not isinstance(case_paths, Sequence)
+        or isinstance(case_paths, str | bytes | bytearray)
+        or len(case_paths) != len(cases)
+        or any(not isinstance(path, str) or not path for path in case_paths)
+    ):
+        raise TypeError(
+            "case_paths must give one non-empty string for each case, "
+            f"got {describe_value(case_paths)}"
+        )
     declared: list[EvalCase[Any, Any]] = []
     for index, (case_id, marks) in enumerate(cases):
         if not isinstance(marks, CaseMarks):
-            raise TypeError(f"cases[{index}] must have a CaseMarks, got {marks!r}")
+            path = case_paths[index] if case_paths is not None else f"cases[{index}]"
+            raise TypeError(f"{path} must have a CaseMarks, got {marks!r}")
         declared.append(
             EvalCase(
                 id=case_id,
@@ -708,29 +727,39 @@ def create_eval_suite(
         error_retries=settings.policy.error_retries,
         checks=settings.checks,
     )
-    checked = check_definition(definition)
-    _reject_checks_test_id(checked)
-    config = settings.options.config
-    options = resolve_options(
-        reporters=[*settings.options.reporters, *(reporters if reporters is not None else ())],
-        trial_timeout_ms=settings.options.trial_timeout_ms,
-        run_timeout_ms=settings.options.run_timeout_ms,
-        max_errors=settings.options.max_errors,
-        labels=settings.options.labels,
-        config=None if config is None else config[0],
-        filter=settings.options.filter,
-        partial_checks=settings.options.partial_checks,
-        token_budget=settings.options.token_budget,
+    checked = check_definition(definition, case_paths=case_paths)
+    _reject_checks_test_id(checked, case_paths)
+    require_real_timers()
+    options = settings.options
+    config = options.config
+    options = replace(
+        options,
+        config=snapshot_config(None if config is None else config[0]),
+        labels=snapshot_labels(options.labels),
     )
-    return EvalSuite(settings, checked, options)
+    return EvalSuite(settings, checked, _with_reporters(options, reporters))
 
 
-def _reject_checks_test_id(checked: CheckedDefinition) -> None:
+def _with_reporters(options: RunOptions, reporters: Sequence[Reporter] | None) -> RunOptions:
+    __tracebackhide__ = True
+    appended = check_reporters(reporters, offset=len(options.reporters))
+    if not appended:
+        return options
+    return replace(options, reporters=(*options.reporters, *appended))
+
+
+def _reject_checks_test_id(
+    checked: CheckedDefinition, case_paths: Sequence[str] | None = None
+) -> None:
     """An eval with set checks has a test for them, and a case id must not take its name."""
     __tracebackhide__ = True
     if checked.checks and any(case.id == CHECKS_TEST for case in checked.cases):
+        path = ""
+        if case_paths is not None:
+            index = next(i for i, case in enumerate(checked.cases) if case.id == CHECKS_TEST)
+            path = f"{case_paths[index]}: "
         raise TypeError(
-            f'dataset "{checked.dataset_id}" has a case with id "{CHECKS_TEST}", the name of '
+            f'{path}dataset "{checked.dataset_id}" has a case with id "{CHECKS_TEST}", the name of '
             "the test for the set checks; rename the case"
         )
 

@@ -30,7 +30,7 @@ from trialkit.core._definitions import (
     Task,
 )
 from trialkit.core._events import Reporter
-from trialkit.core._hashing import config_hash, dataset_hash
+from trialkit.core._hashing import config_hash, dataset_digest
 from trialkit.core._jsontext import (
     CONFIG_LEVELS,
     describe_value,
@@ -42,6 +42,7 @@ from trialkit.core._jsontext import (
 from trialkit.core._policy import TrialPolicy, resolve_policy
 from trialkit.core._util import (
     canonical_json,
+    error_message,
     is_plain_object,
     require_plain_function,
     require_real_timers,
@@ -154,7 +155,7 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     __tracebackhide__ = True
     require_real_timers()
     return RunOptions(
-        reporters=_reporters(reporters),
+        reporters=check_reporters(reporters),
         trial_timeout_ms=_timeout_ms(trial_timeout_ms, "trial_timeout_ms")
         if trial_timeout_ms is not None
         else DEFAULT_TRIAL_TIMEOUT_MS,
@@ -162,8 +163,8 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
         if run_timeout_ms is not None
         else None,
         max_errors=_positive_count(max_errors, "max_errors"),
-        labels=_labels(labels),
-        config=_config(config),
+        labels=snapshot_labels(labels),
+        config=snapshot_config(config),
         filter=_filter(filter),
         partial_checks=_partial_checks(partial_checks),
         token_budget=_token_budget(token_budget),
@@ -185,7 +186,9 @@ def resolve_concurrency(concurrency: object) -> int | float:
     return count
 
 
-def check_definition(definition: object) -> CheckedDefinition:
+def check_definition(
+    definition: object, *, case_paths: Sequence[str] | None = None
+) -> CheckedDefinition:
     """Checks the whole definition, hashes its dataset, and gives back what the run needs.
 
     Raises a `TypeError` for a part of the wrong kind (a name that is not text, a task that is
@@ -203,7 +206,7 @@ def check_definition(definition: object) -> CheckedDefinition:
     scorers = _check_scorers(name, definition.scorers)
     checks = _check_checks(definition.checks)
     dataset = definition.dataset
-    dataset_id, by_id, case_types = _register_dataset(name, dataset)
+    dataset_id, by_id, case_types = _register_dataset(name, dataset, case_paths)
     policy = resolve_policy(
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
@@ -219,7 +222,7 @@ def check_definition(definition: object) -> CheckedDefinition:
         by_id,
         case_types,
         policy,
-        dataset_hash(registered),
+        dataset_digest(registered, case_paths),
         dataset_id,
         task_takes_context,
     )
@@ -316,7 +319,10 @@ def _read_case_metadata(metadata: object, path: str) -> dict[str, str | int | fl
     invalid = f"{path}.metadata must map strings to strings, finite numbers or booleans"
     if not isinstance(metadata, Mapping):
         raise TypeError(invalid)
-    keys = tuple(metadata)
+    try:
+        keys = tuple(metadata)
+    except Exception as error:
+        raise TypeError(f"{path}.metadata could not be read: {error_message(error)}") from error
     for key in keys:
         if type(key) is not str:
             if isinstance(key, str):
@@ -324,7 +330,10 @@ def _read_case_metadata(metadata: object, path: str) -> dict[str, str | int | fl
             raise TypeError(invalid)
     snapshot: dict[str, str | int | float | bool] = {}
     for key in keys:
-        value = metadata[key]
+        try:
+            value = metadata[key]
+        except Exception as error:
+            raise TypeError(f"{path}.metadata could not be read: {error_message(error)}") from error
         kind = type(value)
         if kind is not str and kind is not int and kind is not float and kind is not bool:
             if isinstance(value, str | int | float):
@@ -370,7 +379,8 @@ def _is_list(value: object) -> TypeGuard[Sequence[Any]]:
     return isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray)
 
 
-def _reporters(value: object) -> tuple[Reporter, ...]:
+def check_reporters(value: object, *, offset: int = 0) -> tuple[Reporter, ...]:
+    """Owns the reporter sequence and validates only the reporters it adds."""
     __tracebackhide__ = True
     if value is None:
         return ()
@@ -380,13 +390,12 @@ def _reporters(value: object) -> tuple[Reporter, ...]:
             "; pass a list or tuple, such as [reporter]"
         )
     reporters = tuple(value)
-    for index, reporter in enumerate(reporters):
-        check_reporter(reporter, index)
+    for index, reporter in enumerate(reporters, start=offset):
+        _check_reporter(reporter, index)
     return reporters
 
 
-def check_reporter(reporter: object, index: int) -> None:
-    """Checks a reporter in the same way for declaration and for a new session."""
+def _check_reporter(reporter: object, index: int) -> None:
     __tracebackhide__ = True
     on_event = getattr(reporter, "on_event", _MISSING)
     if not callable(on_event):
@@ -418,7 +427,7 @@ def _positive_count(value: object, name: str) -> int | None:
     return count
 
 
-def _labels(value: object) -> dict[str, str]:
+def snapshot_labels(value: object) -> dict[str, str]:
     __tracebackhide__ = True
     if value is None:
         return {}
@@ -432,7 +441,7 @@ def _labels(value: object) -> dict[str, str]:
     return labels
 
 
-def _config(value: object) -> tuple[dict[str, Any], str] | None:
+def snapshot_config(value: object) -> tuple[dict[str, Any], str] | None:
     __tracebackhide__ = True
     if value is None:
         return None
@@ -554,7 +563,7 @@ def _check_checks(checks: object) -> tuple[SetCheck, ...]:
 
 
 def _register_dataset(
-    eval_name: str, dataset: object
+    eval_name: str, dataset: object, case_paths: Sequence[str] | None
 ) -> tuple[str, dict[str, EvalCase[Any, Any]], dict[str, type[EvalCase[Any, Any]]]]:
     """Validates the original cases once and captures their identities and marks in order."""
     __tracebackhide__ = True
@@ -574,16 +583,15 @@ def _register_dataset(
     case_types: dict[str, type[EvalCase[Any, Any]]] = {}
     with_input = not isinstance(dataset, InputlessDataset)
     for index, case in enumerate(rows):
+        path = case_paths[index] if case_paths is not None else f"dataset.cases[{index}]"
         if not isinstance(case, EvalCase):
-            raise TypeError(
-                f"dataset.cases[{index}] must be an EvalCase, got {describe_value(case)}"
-            )
-        path = f"dataset.cases[{index}]"
+            raise TypeError(f"{path} must be an EvalCase, got {describe_value(case)}")
         case_id = _require_plain_text(f"{path}.id", case.id)
         marks = _read_case_marks(partial(getattr, case), path)
         _check_case_fields(path, case)
         if case_id in by_id:
-            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case_id}"')
+            prefix = f"{path}: " if case_paths is not None else ""
+            raise TypeError(f'{prefix}dataset "{dataset_id}" has two cases with id "{case_id}"')
         case_input = case.input if with_input else None
         expected = case.expected if with_input else None
         tags, metadata = marks["tags"], marks["metadata"]

@@ -8,6 +8,7 @@ import { validateSpans } from '../src/spans.js';
 import { caseReport } from '../src/test-report.js';
 import { trialContext } from '../src/testing.js';
 import type { Attachment, TrialResult } from '../src/types.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
 
 interface LogGroup {
@@ -221,7 +222,7 @@ describe('trial logs', () => {
       scorers: [{ name: 'bad', version: '1', score: () => ({ value: 0, pass: false }) }],
     });
     const suite = createSuite(definition, { concurrency: 2 });
-    const [bad, other] = await Promise.all(suite.tests.map((test) => test.run()));
+    const [bad, other] = await Promise.all(isolatedTests(suite).map((test) => test.run()));
     await suite.close();
     expect(bad?.case?.logs?.join('\n')).toContain('evidence bad 3');
     expect(bad?.case?.logs?.join('\n')).not.toContain('evidence other');
@@ -241,7 +242,7 @@ describe('trial logs', () => {
         });
       },
     );
-    const result = await form.tests[0]?.run();
+    const result = await isolatedTests(form)[0]?.run();
     await form.close();
     expect(result?.case?.logs?.join('\n')).toContain('evidence bad 3');
   });
@@ -318,7 +319,7 @@ describe('trial logs', () => {
         ctx.skip('not ready');
       });
     });
-    await suite.tests[0]?.run();
+    await isolatedTests(suite)[0]?.run();
     await expect(suite.close()).rejects.toThrow('no case ran to a verdict');
     expect(
       reporter.events.some(
@@ -338,8 +339,9 @@ describe('trial logs', () => {
         throw new Error('wrong');
       });
     });
-    const passing = await suite.tests[0]?.run();
-    const failed = await suite.tests[1]?.run();
+    const tests = isolatedTests(suite);
+    const passing = await tests[0]?.run();
+    const failed = await tests[1]?.run();
     await suite.close();
     expect(passing?.case?.logs).toBeUndefined();
     expect(failed?.case?.logs?.join('\n')).toContain('failure evidence');

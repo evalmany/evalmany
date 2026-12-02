@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createSuite } from '../src/adapter.js';
 import { defineEval, isInfrastructureError, type Reporter, rate } from '../src/index.js';
-import {
-  createSuite,
-  execute,
-  executeAll,
-  outcomes,
-  partialLine,
-  passing,
-  right,
-} from './adapter-support.js';
+import { execute, executeAll, outcomes, partialLine, passing, right } from './adapter-support.js';
 
 describe('createSuite: a run that stopped early', () => {
   /** Each trial uses 10 tokens. */

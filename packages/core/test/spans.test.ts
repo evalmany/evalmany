@@ -24,6 +24,7 @@ import { readRuns } from '../src/node/index.js';
 import { validateSpan, validateSpans } from '../src/spans.js';
 import { trialContext } from '../src/testing.js';
 import { describeValue } from '../src/util.js';
+import { isolatedTests } from './adapter-support.js';
 import { assertValidEvent, memoryReporter, nested, readSpec, revive } from './helpers.js';
 
 const valid = readSpec<Span[]>('fixtures/spans/valid.json');
@@ -73,7 +74,7 @@ async function record(
       });
     },
   );
-  for (const test of suite.tests) await test.run();
+  for (const test of isolatedTests(suite)) await test.run();
   await suite.close();
 }
 
@@ -561,7 +562,8 @@ describe.each(forms)('%s span recording', (form) => {
             });
           }
         });
-        for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+        for (const test of isolatedTests(suite))
+          expect(await test.run()).toMatchObject({ status: 'pass' });
         await suite.close();
       }
       expect(views).toHaveLength(4);

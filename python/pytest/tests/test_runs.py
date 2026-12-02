@@ -71,13 +71,13 @@ def declared_form(*ids: str) -> Declaration:
     """The declaration of an eval in the test form, one case for each id."""
     settings = eval_settings("demo", task=echo, reporters=[])
     cases = [(case_id, CaseMarks()) for case_id in ids]
+    suite = create_eval_suite(settings, cases)
     return Declaration(
         name="demo",
         eval_name="demo",
         labels={},
-        cases=ids,
         location=("test_demo.py", 1),
-        make_suite=lambda outcomes: create_eval_suite(settings, cases, reporters=[outcomes]),
+        make_suite=suite.new_session,
     )
 
 
@@ -312,7 +312,6 @@ class TestPartialChecks:
         ]
         declaration = declare(definition_of(cases, checks=True))
 
-        assert declaration.cases == ("a",)
         assert self.closed_after(SuiteRun(declaration), "a", "later") == []
 
     def test_no_line_follows_when_no_set_check_skipped(self) -> None:

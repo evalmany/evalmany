@@ -434,6 +434,7 @@ function installConsumers(root, tarballs, manifests, problems) {
       prepareConsumer(dir, { manager, fixture, runner, adapter }, packed);
       noModelSdks(dir);
       const runIds = runConsumer(dir, runner);
+      if (runner === 'node-test') runNodeIdentityConsumer(dir);
       runInitConsumer(dir, manager, runner, runIds);
       return `${label}: strict peers ✓, pass ✓, quality failure ✓, init ✓, no model SDKs ✓`;
     } catch (error) {
@@ -558,6 +559,91 @@ function runControl(dir, runner, verdict) {
   }
   checkConsumerReport(report, runner, verdict, suite, printed);
   return checkConsumerEvents(results, runner, verdict);
+}
+
+/** Mixed loaders must share a scope, while two native test files do not. */
+export function runNodeIdentityConsumer(dir) {
+  const scratch = join(dir, 'identity');
+  const declare = (marker) => `describeEval('packed identity', {
+    task: (value) => value, labels: { revision: '1' },
+  }, (it) => it('case', () => console.log(${marker})));`;
+  writeFiles(scratch, {
+    'helper.cjs': `const { describeEval } = require('@trialkit/node-test');
+      module.exports = (marker) => { ${declare('marker')} };`,
+    'duplicate/suite.mjs': `import { describeEval } from '@trialkit/node-test';
+      import add from '../helper.cjs';
+      ${declare("'FIRST_BODY'")}
+      add('DUPLICATE_BODY');`,
+    'separate/first.mjs': "import add from '../helper.cjs'; add('FIRST_BODY');",
+    'separate/second.mjs': "import add from '../helper.cjs'; add('SECOND_BODY');",
+    'run.mjs': `import { run } from 'node:test';
+      import { tap } from 'node:test/reporters';
+      const results = run({ files: process.argv.slice(2), isolation: 'none' });
+      results.on('test:fail', () => { process.exitCode = 1; });
+      results.compose(tap).pipe(process.stdout);`,
+  });
+  const duplicate = join(scratch, 'duplicate');
+  const run = (cwd, files) =>
+    execFile(
+      process.execPath,
+      [join(scratch, 'run.mjs'), ...files.map((file) => join(cwd, file))],
+      { cwd, encoding: 'utf8', stdio: 'pipe' },
+    );
+  for (const flags of [[], ['--test-name-pattern=case$']]) {
+    try {
+      const printed = execFile(
+        process.execPath,
+        ['--test', '--test-reporter=tap', ...flags, 'suite.mjs'],
+        {
+          cwd: duplicate,
+          encoding: 'utf8',
+          stdio: 'pipe',
+        },
+      );
+      throw new Error(`mixed-loader duplicate passed:\n${printed}`);
+    } catch (error) {
+      const stdout = error.stdout ?? '';
+      const stderr = error.stderr ?? '';
+      const message = 'eval "packed identity" has two suites with the same labels';
+      const rejected = stdout.includes(message) || stderr.includes(message);
+      if (
+        error.status !== 1 ||
+        !/^not ok \d+ - .*suite\.mjs/m.test(stdout) ||
+        !rejected ||
+        stdout.includes('DUPLICATE_BODY') ||
+        stderr.includes('DUPLICATE_BODY')
+      ) {
+        throw new Error(
+          `mixed-loader duplicate did not fail the file:\n${formatChildFailure(error)}`,
+        );
+      }
+    }
+  }
+  const separate = join(scratch, 'separate');
+  run(separate, ['first.mjs', 'second.mjs']);
+  checkDistinctNodeRuns(join(separate, 'eval-results'));
+}
+
+function checkDistinctNodeRuns(results) {
+  const files = readdirSync(results);
+  if (files.length !== 2)
+    throw new Error(`expected two packed node:test runs, got ${files.join(', ')}`);
+  const ids = new Set();
+  for (const file of files) {
+    const lines = readFileSync(join(results, file), 'utf8').trim().split('\n');
+    const start = JSON.parse(lines[0]);
+    const end = JSON.parse(lines.at(-1));
+    if (
+      start.type !== 'RunStarted' ||
+      end.type !== 'RunCompleted' ||
+      end.runId !== start.runId ||
+      end.summary.cases.pass !== 1
+    ) {
+      throw new Error(`${file}: expected a completed packed node:test run with one pass`);
+    }
+    ids.add(start.runId);
+  }
+  if (ids.size !== 2) throw new Error('the two packed node:test runs have the same run ID');
 }
 
 /** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */

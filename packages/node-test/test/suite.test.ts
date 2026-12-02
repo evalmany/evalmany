@@ -28,9 +28,9 @@ interface FakeContext {
 const declared = vi.hoisted<Declared>(() => ({ suites: [], tests: [], hooks: [] }));
 
 vi.mock('node:test', () => ({
-  describe: (name: string, _options: unknown, body: () => void) => {
+  describe: (name: string, _options: unknown, body: (ctx: { filePath: string }) => void) => {
     declared.suites.push(name);
-    body();
+    body({ filePath: join(workDir, 'suite.test.ts') });
   },
   test: (name: string, _options: unknown, fn: Declared['tests'][number]['fn']) => {
     declared.tests.push({ name, fn });

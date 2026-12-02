@@ -129,7 +129,7 @@ it.each(['stop', 'deadline'] as const)(
       () => get('/workspace'),
       (value) => !value.includes('hx-trigger="every 1s"'),
     );
-    expect(reloaded).toContain('At most 1 trial attempt');
+    expect(reloaded).toContain('At most 1 trial attempt if run with the loaded saved settings.');
     expect(reloaded).toContain('value="candidate"');
     await post('/save', draft);
     await poll(store, (value) => {
@@ -163,7 +163,7 @@ it('can stop the reload after a save and retry without losing the draft', async 
     (value) => !value.includes('hx-trigger="every 1s"'),
   );
   expect(reloaded).toContain('value="candidate"');
-  expect(reloaded).toContain('At most 1 trial attempt');
+  expect(reloaded).toContain('At most 1 trial attempt if run with the loaded saved settings.');
 });
 
 it.each(['import', 'options'] as const)(

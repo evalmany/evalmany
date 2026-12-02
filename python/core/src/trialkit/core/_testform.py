@@ -445,13 +445,16 @@ class EvalTestContext:
             running = None
         if running is not None:
             coroutine.close()
-            raise misuse(
+            refused = misuse(
                 RuntimeError(
                     "run and score for a plain function block the thread: call them from a "
                     "worker thread, and use `await run(...)` and `await score(...)` on the event "
                     "loop"
                 )
             )
+            if not self._ended:
+                self._refuse(refused)
+            raise refused
         future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
         with self._lock:
             self._blocking.add(future)

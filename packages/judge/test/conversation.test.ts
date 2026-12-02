@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runEval } from '@trialkit/core';
-import { createTestSuite } from '@trialkit/core/adapter';
+import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';
@@ -200,7 +200,7 @@ describe('a conversation metric in a test-form run', () => {
             await score(judge, result);
           }),
       );
-      const test = suite.tests[0];
+      const test = suite.testsFor(createSuiteScopes()(undefined))[0];
       if (test === undefined) throw new Error('Missing test');
       expect(await test.run()).toMatchObject({ status: 'pass' });
       await suite.close();
@@ -235,7 +235,7 @@ describe('a conversation metric in a test-form run', () => {
           await score(judge, await run({ conversation: seed }));
         }),
     );
-    const test = suite.tests[0];
+    const test = suite.testsFor(createSuiteScopes()(undefined))[0];
     if (test === undefined) throw new Error('Missing test');
     const report = await test.run();
     expect(report.status).toBe('fail');

@@ -17,6 +17,7 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
+import { isolatedTests } from './adapter-support.js';
 import { assertValidEvent, nested, readSpec, rejectedBy, scriptedEval } from './helpers.js';
 
 // The `config` option: the model, the effort and the prompts that a run was given. The run records
@@ -53,7 +54,7 @@ function onlyStartedIn(events: readonly TrialkitEvent[]): RunStarted {
 
 /** Runs every test of the suite and closes it, as a runner does. */
 async function runSuite(suite: Suite): Promise<void> {
-  for (const test of suite.tests) await test.run();
+  for (const test of isolatedTests(suite)) await test.run();
   await suite.close();
 }
 

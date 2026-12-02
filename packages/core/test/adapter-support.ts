@@ -1,14 +1,5 @@
-import { beforeEach, vi } from 'vitest';
-import type * as adapter from '../src/adapter.js';
-import type { Suite, TestReport } from '../src/adapter.js';
+import { createSuiteScopes, type Suite, type SuiteTest, type TestReport } from '../src/adapter.js';
 import { defineEval, rate, type Scorer } from '../src/index.js';
-
-export let createSuite: typeof adapter.createSuite;
-beforeEach(async () => {
-  // Each test is a separate declaration scope; a static import would share its suite registry.
-  vi.resetModules();
-  ({ createSuite } = await import('../src/adapter.js'));
-});
 
 // A network error behind the error of the task: the cause makes the trial end in `error`.
 export const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
@@ -75,10 +66,26 @@ export interface Executed {
   shown?: TestReport['case'];
 }
 
+const testLists = new WeakMap<Suite, readonly SuiteTest[]>();
+
+/** Enumerates a suite in its own collecting context, for tests that do not share a runner. */
+export function isolatedTests(suite: Suite): readonly SuiteTest[] {
+  let tests = testLists.get(suite);
+  if (tests === undefined) {
+    tests = suite.testsFor(createSuiteScopes()(undefined));
+    testLists.set(suite, tests);
+  }
+  return tests;
+}
+
 /** Runs the test with this name. */
 export async function execute(suite: Suite, name: string, signal?: AbortSignal): Promise<Executed> {
-  const test = suite.tests.find((candidate) => candidate.name === name);
+  const test = isolatedTests(suite).find((candidate) => candidate.name === name);
   if (test === undefined) throw new Error(`no test "${name}"`);
+  return executeTest(test, signal);
+}
+
+function executeTest(test: SuiteTest, signal?: AbortSignal): Promise<Executed> {
   return test.run(signal).then(
     ({ case: shown, ...report }): Executed => {
       const seen = shown === undefined ? {} : { shown };
@@ -92,7 +99,7 @@ export async function execute(suite: Suite, name: string, signal?: AbortSignal):
 /** Runs every test of the suite in order, as a runner does, and returns what the last one gave. */
 export async function executeAll(suite: Suite): Promise<Executed> {
   let last: Executed | undefined;
-  for (const { name } of suite.tests) last = await execute(suite, name);
+  for (const test of isolatedTests(suite)) last = await executeTest(test);
   if (last === undefined) throw new Error('the suite has no test');
   return last;
 }

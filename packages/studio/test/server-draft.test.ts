@@ -1,6 +1,7 @@
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ensureFormFits } from '../src/server/forms.js';
 import { type StudioServer, startStudio } from '../src/server/server.js';
 import { spawnAction } from '../src/server/spawn.js';
 import { studioHarness } from './harness.js';
@@ -95,7 +96,7 @@ it('edits each config value type and refuses invalid drafts without discarding t
   expect(valid).not.toContain('class="error"');
   expect(valid).toContain('&quot;count&quot;: 3.5');
   expect(valid).toContain('&quot;flag&quot;: false');
-  expect(valid).toContain('At most 3 trial attempts');
+  expect(valid).toContain('At most 3 trial attempts if run with the loaded saved settings.');
   expect(valid).toContain('&quot;list&quot;: [');
   expect(valid).toContain('2,');
   expect(valid).toContain('3');
@@ -103,6 +104,52 @@ it('edits each config value type and refuses invalid drafts without discarding t
   const badTrials = form();
   badTrials.set('trials', '0');
   expect(await post('/draft', badTrials)).toContain('trials must be an integer');
+});
+
+it('indexes a POST once and reuses the first fields in the invalid editor', async () => {
+  const { get } = studioHarness(() => studio);
+  const next = form();
+  next.set('version', '0');
+  next.append('config.0', 'duplicate value');
+  next.set('config.3', '<broken');
+  const encoded = next.toString();
+  const enumerate = vi.spyOn(URLSearchParams.prototype, Symbol.iterator);
+  try {
+    const response = await fetch(`${studio.address}/draft`, {
+      method: 'POST',
+      headers: {
+        'X-Studio-Token': studio.token,
+        Origin: studio.address,
+        'Sec-Fetch-Site': 'same-origin',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: encoded,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('class="error"');
+    const page = await get('/workspace');
+    expect(page).toContain('value="new"');
+    expect(page).toContain('&lt;broken');
+    expect(page).not.toContain('duplicate value');
+    expect(enumerate.mock.contexts.filter((params) => params?.toString() === encoded)).toHaveLength(
+      1,
+    );
+  } finally {
+    enumerate.mockRestore();
+  }
+});
+
+it('keeps duplicate selection and version fields instead of taking the first', async () => {
+  const { get, post: send } = studioHarness(() => studio);
+  const version = /name="version" value="([^"]+)"/.exec(await get('/workspace'))?.[1];
+  if (version === undefined) throw new Error('The form has no version');
+  const stale = form();
+  stale.append('version', version);
+  stale.append('version', version);
+  expect((await send('/draft', stale)).status).toBe(409);
+  const selected = form();
+  selected.append('selected', '0');
+  expect(await post('/draft', selected)).toContain('Invalid case selection');
 });
 
 it('updates a draft without replacing the editor or its queued Run button', async () => {
@@ -431,4 +478,28 @@ it('counts escaped NUL text in the loaded form size', async () => {
   loadState.text = '\u0000'.repeat(2 * 1024 * 1024);
   studio = await startStudio('unused');
   expect(await studio.initialLoad).toBe('Loaded data produces a form larger than 16 MiB');
+});
+
+it('counts encoded newlines, escaped controls, markers and selection at the form limit', () => {
+  const cases = [{ id: 'a\u0000b', input: 'first\nsecond' }];
+  const controls = new URLSearchParams({
+    'config.0': '"\\u0000"',
+    'config.0.json': '1',
+    'case.0.id': '"a\\u0000b"',
+    'case.0.id.json': '1',
+    'case.0.input': 'first\r\nsecond',
+    'case.0.expected': '',
+    'case.0.expected.json': '1',
+    'case.0.tags': '',
+    'case.0.tags.json': '1',
+    selected: '0',
+    trials: '1',
+  });
+  // Reserve the version and clicked-button fields in addition to the submitted data.
+  const fill = 16 * 1024 * 1024 - controls.toString().length - 129;
+  const value = `${'x'.repeat(fill)}\u0000`;
+  expect(() => ensureFormFits({ value }, cases, true, 1)).not.toThrow();
+  expect(() => ensureFormFits({ value: `${value}x` }, cases, true, 1)).toThrow(
+    'Loaded data produces a form larger than 16 MiB',
+  );
 });

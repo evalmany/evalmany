@@ -3,7 +3,7 @@
 // reports are those of the definition form (run.ts and test-report.ts); this module adds the
 // declaration: `it`, the marks of a case and the names of the rows of a table.
 import { read } from './brands.js';
-import { isPlainObject } from './json.js';
+import { eventText, isPlainObject } from './json.js';
 import { requiredPasses } from './policy.js';
 import { openRun } from './run.js';
 import {
@@ -15,7 +15,7 @@ import {
 } from './suite.js';
 import { type CaseState, type EvalTestBody, type EvalTestContext, runBody } from './test-body.js';
 import { callerFrames, caseReport, testFormFailure } from './test-report.js';
-import { describeValue } from './text.js';
+import { describeValue, errorMessage } from './text.js';
 import { runTrial } from './trial.js';
 import type { EvalCase, Metadata, SetCheck, Task, TrialPolicy } from './types.js';
 import {
@@ -322,6 +322,14 @@ function nameOf(template: string, row: unknown, index: number): string {
         `it.for: row ${index} has no value for $${path} in the name ${describeValue(template)}`,
       );
     }
-    return typeof value === 'string' ? value : describeValue(value);
+    if (typeof value === 'string') return value;
+    try {
+      return eventText(value, 0, true);
+    } catch (error) {
+      throw new TypeError(
+        `it.for: row ${index} value for $${path} in the name ${describeValue(template)} must be JSON: ${errorMessage(error)}`,
+        { cause: error },
+      );
+    }
   });
 }

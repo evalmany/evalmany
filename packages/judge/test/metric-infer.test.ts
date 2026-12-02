@@ -7,7 +7,7 @@ import {
   type Scorer,
   type TrialContext,
 } from '@trialkit/core';
-import { createTestSuite } from '@trialkit/core/adapter';
+import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,
@@ -209,7 +209,8 @@ describe('the test form, without generic arguments', () => {
         expect(recorded).toMatchObject({ name: 'faithfulness', pass: true });
       });
     });
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of suite.testsFor(createSuiteScopes()(undefined)))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
   });
 
   it('refuses evidence that is not the evidence of the metric', () => {
@@ -448,7 +449,8 @@ describe('the metrics of the agent process, without generic arguments', () => {
         expect(recorded).toMatchObject({ name: 'tool-appropriateness', pass: true });
       });
     });
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of suite.testsFor(createSuiteScopes()(undefined)))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
   });
 
   it('takes a picker for each metric, and the spans that the task records', async () => {

@@ -4,7 +4,7 @@ import { type FileHandle, mkdir, open, readFile, writeFile } from 'node:fs/promi
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import type { CaseCompleted, EvalCase, TrialkitEvent } from '@trialkit/core';
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
+import { labelMapKey, MAX_TIMER_MS } from '@trialkit/core/internal';
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import { inputHash } from '../case-hash.js';
 import type { StudioRunOptions, StudioTestDefinition } from '../index.js';
@@ -34,6 +34,11 @@ interface TestRun {
 interface RunnerExit {
   code: number | null;
   signal: NodeJS.Signals | null;
+}
+
+interface RunnerEnd {
+  code: number | null;
+  error?: Error;
 }
 
 /** Starts the installed runner and forwards the reporter's complete lines while it runs. */
@@ -142,26 +147,24 @@ async function executeRunner(
   runner.stdout.pipe(process.stderr, { end: false });
   runner.stderr.pipe(process.stderr, { end: false });
   let closed = false;
+  let wakeTail: (() => void) | undefined;
   let runnerExit: RunnerExit | undefined;
   let cleanupRequested = false;
   let cleanupExitSignal: NodeJS.Signals | undefined;
   let cleanupKill: Promise<boolean> | undefined;
   let timer: NodeJS.Timeout | undefined;
-  const { promise: ended, resolve: resolveEnd } = Promise.withResolvers<{
-    code: number | null;
-    error?: Error;
-  }>();
-  runner.once('error', (error) => {
+  const { promise: ended, resolve: resolveEnd } = Promise.withResolvers<RunnerEnd>();
+  const end = (result: RunnerEnd) => {
     closed = true;
-    resolveEnd({ code: null, error });
-  });
-  runner.once('exit', (code, exitSignal) => {
+    resolveEnd(result);
+    wakeTail?.();
+  };
+  const onError = (error: Error) => end({ code: null, error });
+  const onExit = (code: number | null, exitSignal: NodeJS.Signals | null) => {
     runnerExit = { code, signal: exitSignal };
-  });
-  runner.once('close', (code) => {
-    closed = true;
-    resolveEnd({ code });
-  });
+  };
+  const onClose = (code: number | null) => end({ code });
+  runner.once('error', onError).once('exit', onExit).once('close', onClose);
   const stop = () => {
     if (runner.pid === undefined) return;
     if (process.platform === 'win32') {
@@ -199,6 +202,7 @@ async function executeRunner(
   const events: TrialkitEvent[] = [];
   const streamCheck = { events, request, options, selected, seenCases };
   let reader: FileHandle | undefined;
+  let chunk: Buffer | undefined;
   let offset = 0;
   let pending = Buffer.alloc(0);
   let bytes = 0;
@@ -241,11 +245,12 @@ async function executeRunner(
     const drain = async () => {
       reader ??= await openWhenPresent(file);
       if (reader === undefined) return;
-      const chunk = Buffer.allocUnsafe(64 * 1024);
+      chunk ??= Buffer.allocUnsafe(64 * 1024);
       while (true) {
         const { bytesRead } = await reader.read(chunk, 0, chunk.length, offset);
         if (bytesRead === 0) return;
         offset += bytesRead;
+        // Incomplete lines must not reference the buffer that the next read overwrites.
         pending = Buffer.concat([pending, chunk.subarray(0, bytesRead)]);
         await acceptBuffered();
       }
@@ -253,10 +258,15 @@ async function executeRunner(
     while (!closed) {
       await drain();
       if (!closed) {
-        const { promise, resolve: wake } = Promise.withResolvers<void>();
+        const { promise, resolve: resolvePoll } = Promise.withResolvers<void>();
+        const wake = () => {
+          clearTimeout(poll);
+          wakeTail = undefined;
+          resolvePoll();
+        };
         const poll = setTimeout(wake, 40);
-        await Promise.race([ended, promise]);
-        clearTimeout(poll);
+        wakeTail = wake;
+        await promise;
       }
     }
     const result = await ended;
@@ -276,6 +286,7 @@ async function executeRunner(
     clearTimeout(deadline);
     if (signal.aborted || timedOut || cleanupRequested) killTree(runner.pid);
     signal.removeEventListener('abort', stop);
+    runner.off('error', onError).off('exit', onExit).off('close', onClose);
     await reader?.close();
   }
 }
@@ -318,7 +329,8 @@ function validateStreamEvent(event: TrialkitEvent, context: StreamCheck): void {
     if (
       event.config === undefined ||
       canonicalJson(event.config) !== canonicalJson(request.config) ||
-      canonicalJson(event.labels) !== canonicalJson(options.labels ?? {}) ||
+      !isPlainObject(event.labels) ||
+      labelMapKey(event.labels) !== labelMapKey(options.labels) ||
       event.policy.trials !== request.trials
     ) {
       throw new Error('the test file did not use the config and options that the studio passed');

@@ -43,7 +43,7 @@ npx trialkit-studio evals/triage.studio.ts
 # http://127.0.0.1:41873/?token=<64 hexadecimal characters>
 ```
 
-- Runs can make real model calls; the page estimates the calls before a run.
+- Runs can make real model calls. The page estimates trial attempts only for the loaded saved settings, not provider calls.
 - Save a candidate, not production. Use [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI or a promotion script to gate promotion.
 - See the complete [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md) app and the [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio-alpha-parked).
 
@@ -79,7 +79,7 @@ Config is displayed and recorded, so do not put secrets in it. Validate config f
 
 ## Run options
 
-`runOptions(config)` returns options for one run. The studio adds its defaults, and the label `studio: 'true'` replaces any label of that name. As in core, a field set to `null` or `undefined` is not supplied.
+`runOptions(config)` returns options for one run. The studio reads each supported own field once, including non-enumerable fields. Inherited fields do not set options. The studio adds its defaults, and the label `studio: 'true'` replaces any label of that name. As in core, a field set to `null` or `undefined` is not supplied.
 
 | Field          | Default              | Meaning                                                                                                                                                                                        |
 | -------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -163,11 +163,12 @@ Case IDs keep accepted line breaks, including the original CRLF when a browser n
 Strings with a NUL character, including case IDs, use a JSON field. Keep the quotes and edit `\u0000` as a JSON escape. A literal replacement character (`�`) and literal escape text are not NUL.
 If a form has an error, a plain-text edit stays text, even if it looks like a JSON number.
 
-The trial-attempt bound is selected cases × (`trials` + `errorRetries`) using the saved policy, doubled when the saved side must run too. Early stop can reduce attempts. Provider calls can differ: a body, scorer or judge can make several calls per attempt. For a test file, the policy comes from its last run.
+The page shows a bound if the selected cases run with the loaded saved settings: selected cases × (form `trials` + saved `errorRetries`). It gives no bound for your draft or for both sides. A test file resolves its policy when it runs. Early stop can reduce attempts, and a body, scorer or judge can make several provider calls per attempt.
 
 Your changes live in server memory until Save. Save requires changes and a completed run of them without an error case or trial, with at least one case in `pass` or `fail`. A run where every selected case skips cannot be saved. It calls `config.save` and then `cases.save` only for changed values, in separate children: the writes are not one transaction. After a save or refused save, the studio reloads the stores and keeps your unsaved changes. If a reload fails, they stay and the page reports the failure.
 
 Every changed or new case row must have a counted trial of its current version in that run. The page names untested rows. Unchanged rows need not run to save config assessed on a subset; explicit deletions need no trial.
+Optional case fields set to `null` are treated as absent, not as edits.
 
 Stop cancels a load, run or save. Save callbacks receive no abort signal, so use atomic writes or transactions: Stop or a deadline can kill the process during a write. Reload before saving again after a stopped or timed-out load or save. Prepare and open trial detail to see a one-use HTML report for a run.
 
@@ -175,7 +176,9 @@ Stop cancels a load, run or save. Save callbacks receive no abort signal, so use
 
 Run without comparing runs only your changes. Run and compare snapshots the selected rows, trial count, saved config and your changes, then runs both sides on those rows. Each side is an ordinary run in `eval-studio/`; a failed saved side does not stop the side with your changes.
 
-The studio reuses the latest clean saved-side run only when its eval name, full labels, config, complete trial policy, scorer names and versions, and dataset hash match, the selected rows equal the loaded rows, and all recorded input hashes match. It resolves and rechecks the saved config's labels before reuse; missing identity disables reuse. Draft labels can differ. Clean means at least one case reached `pass` or `fail`, with no interruption, error case or error trial, including retried errors. A run with extra cases is not reused; test-file datasets cannot prove full row values. Otherwise the studio runs the saved side first.
+Studio reuses the latest clean saved-side run when the eval name, config, full labels, trial policy, scorer names and versions, dataset hash and recorded input hashes match, and it ran exactly the selected, unchanged rows. It reloads the saved settings and candidate run before reuse. Label keys and values match exactly, including lone surrogates, regardless of key order; missing saved labels disable reuse. Draft labels can differ.
+
+A clean run reached `pass` or `fail` on at least one case and has no interruption, error case or error trial, including retried errors. Test-file datasets cannot prove full row values. When reuse is unavailable, Studio runs the saved side first.
 
 Malformed optional trial evidence, such as a broken trajectory or task output attachment, is omitted from Trials. It does not stop reuse when the saved run's identity and results still match.
 

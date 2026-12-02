@@ -36,9 +36,7 @@ describeEval(
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test. The [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) applies; `evalSuite` takes its task, policy and checks from the definition. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcomes and closing rules. Each eval-name and labels combination must be unique per file; invalid options, empty cases and async declarations throw.
-Both forms copy `labels` at declaration.
-
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. Use the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and [declaration rules](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). Bad options, an empty dataset, an invalid `declare` callback or a duplicate eval name and full label map in the collecting file throw during declaration. With default process isolation, a duplicate fails the file even if a filter excludes its tests.
 
 ## node:test behavior
 
@@ -58,9 +56,17 @@ Failed or errored cases show bounded trial logs with `t.diagnostic` before the e
 
 The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed or errored checks, or a token budget without reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Definition-case and check failures use the declaration stack.
 
+In CI, run `node --test` with default process isolation and without name or skip filters. This keeps the native `set checks` test selected. A filter can select no eval cases without failing the run.
+
+Node.js 22.23.4 can report a failed suite hook or a native `describe` collection error but exit 0 if no individual test fails. A hook failure can do this even without a filter. Node.js 24.23.0 and 26.14.0 exited 1 for both failures in unfiltered, name-filtered and skip-filtered runs. Use a Node.js release that reports these failures in its exit status if CI relies on that status.
+
+`trialkit compare --fail-on-regression` is a regression gate, not a substitute for the runner. It does not fail a check that failed in both runs.
+
 The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
 
 Definition-form look-ahead starts with the first case. CLI `--test-name-pattern` and `--test-skip-pattern` disable it, so excluded cases do not run. Programmatic `run()` forwards its name and skip patterns to child processes with the default isolation. With `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there. Otherwise cases may run ahead; results stay in dataset order, events may interleave, a thrown callback or cancellation aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`. A token budget can overshoot by about one trial per concurrent case.
+
+On Node.js 22.23.4, `isolation: 'none'` can ignore a file-load error if the file already declared some tests. Use default process isolation in CI to catch errors like duplicate suite declarations.
 
 Filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
 

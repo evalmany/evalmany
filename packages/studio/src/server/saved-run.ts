@@ -1,12 +1,12 @@
 // Comparing a studio run with a run of the saved config: which run is the base, and what the
 // comparison may claim (docs/design.md, "Comparing with the saved config").
 
+import { labelMapKey } from '@trialkit/core/internal';
 import { canonicalJson } from '@trialkit/core/util';
 import { compareRuns, type HistoryRun } from 'trialkit';
 import { inputHash, selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
 import type { JsonObject, LoadValue } from '../protocol.js';
-import { normalizeCases } from '../value-diff.js';
 
 interface FindBaseOptions {
   evalName: string;
@@ -56,25 +56,24 @@ export function findReusableSavedRun(
 ): HistoryRun | undefined {
   if (selection.length === 0 || loadedCases.length === 0 || policy === null || labels === undefined)
     return undefined;
-  const loaded = new Map(normalizeCases(loadedCases).map((row) => [row['id'], canonicalJson(row)]));
-  const selected = normalizeCases(selection);
-  for (const row of selected) {
+  const loaded = new Map(loadedCases.map((row) => [row['id'], canonicalJson(row)]));
+  for (const row of selection) {
     const id = row['id'];
     if (typeof id !== 'string' || loaded.get(id) !== canonicalJson(row)) return undefined;
   }
-  const hashes = new Map(selected.map((row) => [row['id'], inputHash(row['input'])]));
-  const hash = selectedDatasetHash(selected);
-  const expectedLabels = canonicalJson(labels);
+  const hashes = new Map(selection.map((row) => [row['id'], inputHash(row['input'])]));
+  const hash = selectedDatasetHash(selection);
+  const expectedLabels = labelMapKey(labels);
   const expectedPolicy = canonicalJson({ ...policy, trials });
   const matching = runs.filter(
     (run) =>
-      run.dataset.size === selected.length &&
-      run.cases.length === selected.length &&
+      run.dataset.size === selection.length &&
+      run.cases.length === selection.length &&
       run.cases.every(
         (item) => item.inputHash !== undefined && hashes.get(item.caseId) === item.inputHash,
       ) &&
       run.dataset.hash === hash &&
-      canonicalJson(run.labels) === expectedLabels &&
+      labelMapKey(run.labels) === expectedLabels &&
       canonicalJson(run.policy) === expectedPolicy &&
       run.scorers.length === scorers.length &&
       scorers.every(({ name, version }) =>

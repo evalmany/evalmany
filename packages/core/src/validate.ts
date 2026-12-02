@@ -33,7 +33,7 @@ const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown)
   trialTimeoutMs: (value) => validateTimeoutMs('trialTimeoutMs', value),
   runTimeoutMs: (value) => validateTimeoutMs('runTimeoutMs', value),
   maxErrors: (value) => validatePositiveInteger('maxErrors', value),
-  labels: validateLabels,
+  labels: snapshotLabels,
   config: validateConfig,
   filter: (value) => {
     if (value != null) requirePlainFunction('filter', value);
@@ -359,8 +359,11 @@ export function validateRunOptions(options: StartRunOptions, suite = false): Val
       checkedConfig = validateConfig(value);
       continue;
     }
-    // Own the containers that supply run labels and reporter membership, not the reporters.
-    if (name === 'labels' && isPlainObject(value)) value = { ...value };
+    if (name === 'labels') {
+      runOptions[name] = snapshotLabels(value);
+      continue;
+    }
+    // Own the container that supplies reporter membership, not the reporters.
     if (name === 'reporters' && Array.isArray(value)) value = [...value];
     RUN_CHECKS[name](value);
     runOptions[name] = value;
@@ -407,17 +410,24 @@ function validateReporters(reporters: unknown): void {
   }
 }
 
-/** Throws unless the labels are absent or an object of strings. */
-export function validateLabels(labels: unknown): void {
+/** Checks the original container, then captures and checks each own label value once. */
+export function snapshotLabels(labels: unknown): Record<string, string> | undefined {
   if (labels == null) return;
   if (!isPlainObject(labels)) {
     throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
   }
-  for (const [key, value] of Object.entries(labels)) {
+  const snapshot = { ...labels };
+  for (const [key, value] of Object.entries(snapshot)) {
     if (typeof value !== 'string') {
       throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
     }
   }
+  return snapshot as Record<string, string>;
+}
+
+/** The exact string-label map, in key order, including lone surrogates. */
+export function labelMapKey(labels: Readonly<Record<string, string>> | undefined): string {
+  return labels === undefined ? '{}' : JSON.stringify(labels, Object.keys(labels).sort());
 }
 
 /**

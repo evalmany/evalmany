@@ -348,6 +348,33 @@ class TestEvalSettings:
             assert reporter.events[0]["config"] == config
             assert reporter.events[0]["configHash"] == config_hash(config)
 
+    @asynctest
+    async def test_keeps_each_registration_config_hash_and_labels_in_its_sessions(self) -> None:
+        declared = settings(config={"model": ["a"]}, labels={"model": "a"})
+        captured = declared.options.config
+        assert captured is not None
+        config, _ = captured
+        first, second, resumed = MemoryReporter(), MemoryReporter(), MemoryReporter()
+        cases = [("a", CaseMarks())]
+
+        original = create_eval_suite(declared, cases, reporters=[first])
+        config["model"][0] = "b"
+        declared.options.labels["model"] = "b"
+        another = create_eval_suite(declared, cases, reporters=[second])
+        config["model"][0] = "later"
+        declared.options.labels["model"] = "later"
+
+        for suite in (original, another, original.new_session(resumed)):
+            assert (await suite.cases[0].run(passes)).status == "pass"
+            assert await suite.close() == []
+
+        for reporter, model, runs in ((first, "a", 2), (second, "b", 1), (resumed, "a", 1)):
+            starts = [event for event in reporter.events if event["type"] == "RunStarted"]
+            assert len(starts) == runs
+            for event in starts:
+                assert (event["config"], event["labels"]) == ({"model": [model]}, {"model": model})
+                assert event["configHash"] == config_hash(event["config"])
+
 
 def wrong(**marks: Any) -> CaseMarks:
     """The marks of a case, with values of the wrong kind: the arguments have no type."""
@@ -429,6 +456,27 @@ class TestCreateEvalSuite:
         assert [
             t.name for t in create_eval_suite(settings(), [("set checks", CaseMarks())]).cases
         ] == ["set checks"]
+
+    @pytest.mark.parametrize("reporters", [False, 0, "", b"", bytearray(), {}, set(), iter(())])
+    def test_rejects_nonsequence_reporters(self, reporters: Any) -> None:
+        with pytest.raises(TypeError, match="reporters must be a list or tuple of reporters"):
+            create_eval_suite(settings(), [("a", CaseMarks())], reporters=reporters)
+
+    @pytest.mark.parametrize("reporters", [None, (), []])
+    @asynctest
+    async def test_no_appended_reporters_keeps_the_declared_reporter(self, reporters: Any) -> None:
+        reporter = MemoryReporter()
+        suite = create_eval_suite(
+            settings(reporters=[reporter]), [("a", CaseMarks())], reporters=reporters
+        )
+        assert (await suite.cases[0].run(passes)).status == "pass"
+        assert await suite.close() == []
+        assert reporter.types().count("RunStarted") == 1
+
+    def test_checks_an_appended_reporter_at_its_combined_index(self) -> None:
+        suite = create_eval_suite(settings(reporters=[MemoryReporter()]), [("a", CaseMarks())])
+        with pytest.raises(TypeError, match=r"reporters\[1\]\.on_event"):
+            suite.new_session(cast("Any", object()))
 
     @asynctest
     async def test_gives_the_reporters_of_the_suite_the_events_after_the_reporters_of_the_eval(
@@ -749,39 +797,6 @@ class TestRunAndScore:
         assert threads["coroutine"] == loop_thread
 
     @asynctest
-    async def test_records_the_scores_in_the_order_of_the_calls_whatever_the_order_of_the_ends(
-        self,
-    ) -> None:
-        reporter = MemoryReporter()
-        slow_may_end = asyncio.Event()
-
-        def scorer_named(name: str, *, wait: bool) -> Any:
-            @scorer(name=name, version="1")
-            async def scoring(
-                case: EvalCase[str, str], output: str, ctx: TrialContext
-            ) -> ScoreValue:
-                if wait:
-                    await asyncio.wait_for(slow_may_end.wait(), LOOP_LIMIT_S)
-                else:
-                    slow_may_end.set()
-                return ScoreValue(1.0, passed=True)
-
-            return scoring
-
-        async def body(test: EvalTestContext) -> None:
-            first = test.score(scorer_named("slow", wait=True), "x")
-            second = test.score(scorer_named("fast", wait=False), "x")
-            await asyncio.gather(first, second)
-
-        suite = suite_of("a", reporters=[reporter])
-        await run_all(suite, body)
-        await suite.close()
-
-        (trial,) = [e for e in reporter.events if e["type"] == "TrialCompleted"]
-        # The fast scorer ended first, and the slow one is first, as it was called first.
-        assert [score["name"] for score in trial["scores"]] == ["slow", "fast", "assert"]
-
-    @asynctest
     async def test_a_score_that_did_not_pass_raises_an_assertion_error_that_the_body_may_catch(
         self,
     ) -> None:
@@ -1097,7 +1112,7 @@ class TestRunAndScore:
         assert str(error).endswith(f"TypeError: {message}")
 
     @asynctest
-    async def test_blocks_a_plain_body_for_run_and_score_and_refuses_them_on_the_loop(self) -> None:
+    async def test_blocks_a_plain_body_for_run_and_score(self) -> None:
         answers: list[Any] = []
 
         def body(test: EvalTestContext) -> None:
@@ -1108,24 +1123,44 @@ class TestRunAndScore:
         await run_all(suite_of("a"), body)
         assert answers == ["x", True]
 
-        refused: list[BaseException] = []
+    @pytest.mark.parametrize("call", ["run", "score"])
+    @asynctest
+    async def test_refuses_blocking_calls_on_the_loop_even_when_caught(self, call: str) -> None:
+        reporter = MemoryReporter()
+        calls: list[str] = []
+
+        def task(text: str) -> str:
+            calls.append("run")
+            return text
+
+        @scorer(name="blocked", version="1")
+        def blocked(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            calls.append("score")
+            return ScoreValue(value=1, passed=True)
 
         async def on_the_loop(test: EvalTestContext) -> None:
-            try:
-                test.run_from_thread("x")
-            except RuntimeError as error:
-                refused.append(error)
+            if call == "run":
+                with pytest.raises(RuntimeError, match="block the thread"):
+                    test.run_from_thread("x")
+            else:
+                with pytest.raises(RuntimeError, match="block the thread"):
+                    test.score_from_thread(blocked, "x", "x")
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            await run_all(suite_of("a"), on_the_loop)
-            assert len(refused) == 1
-            assert "block the thread" in str(refused[0])
-            # The coroutine that the refused call made must be closed, not left unawaited. The
-            # error holds the frame of the call, so let the error go first.
-            refused.clear()
+            suite = suite_of("a", reporters=[reporter], task=task)
+            result = (await run_all(suite, on_the_loop))["a"]
+            await suite.close()
+            assert type(result) is RuntimeError
+            assert is_misuse(result)
+            assert "block the thread" in str(result)
+            # Release the error tracebacks before checking for unawaited coroutines.
+            del suite, result
             gc.collect()
         assert [str(w.message) for w in caught if "never awaited" in str(w.message)] == []
+        assert calls == []
+        (trial,) = [event for event in reporter.events if event["type"] == "TrialCompleted"]
+        assert (trial["outcome"], trial["errorClass"], trial["scores"]) == ("error", "misuse", [])
 
 
 # --- assertion errors and the error of the task -----------------------------------------------

@@ -9,6 +9,7 @@ import {
   type TestReport,
 } from '../src/adapter.js';
 import type { CloseCoverage } from '../src/checks.js';
+import { isSkipSignal } from '../src/errors.js';
 import {
   type CaseResult,
   type CheckResult,
@@ -27,6 +28,7 @@ import {
 } from '../src/index.js';
 import { caseReport, checksReport, problems, trialCounts } from '../src/test-report.js';
 import { canonicalJson, describeValue, isPlainObject } from '../src/util.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
 
 // The fixtures in spec/fixtures that these tests read are shared with the Python tests
@@ -424,7 +426,9 @@ async function runTestForm(
 ): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
   const reporter = memoryReporter();
   const suite = createTestSuite('fixture', { task, ...options, reporters: [reporter] }, declare);
-  const report = await (suite.tests[0] as (typeof suite.tests)[number]).run();
+  const [test] = isolatedTests(suite);
+  if (test === undefined) throw new Error('missing test-form case');
+  const report = await test.run();
   // A case that skipped fails close(): no case ran to a verdict. The test reads the events only.
   await suite.close().catch(() => undefined);
   return { events: reporter.events, report };
@@ -630,6 +634,11 @@ describe('trial-outcomes.json', () => {
     throw?: string;
     assertion?: string;
     infrastructure?: string;
+    skip?: string;
+  }
+  interface ScoreTogether {
+    calls: [ScoreStep, ScoreStep];
+    complete: [0 | 1, 0 | 1];
   }
   interface Step {
     run?: unknown;
@@ -638,6 +647,8 @@ describe('trial-outcomes.json', () => {
     infrastructure?: string;
     skip?: string;
     score?: ScoreStep;
+    scoreTogether?: ScoreTogether;
+    catchSkip?: boolean;
     catch?: boolean;
     await?: boolean;
   }
@@ -668,19 +679,23 @@ describe('trial-outcomes.json', () => {
     return input;
   }
 
-  function scorerOf(step: ScoreStep, settlesLate: boolean): Scorer<unknown, unknown> {
+  function scorerOf(
+    step: ScoreStep,
+    settlesLate: boolean,
+    gate?: Promise<void>,
+  ): Scorer<unknown, unknown> {
     return {
       name: step.name,
       version: '1',
       async score({ ctx }) {
+        if (gate !== undefined) await gate;
         if (settlesLate) {
           const { promise, resolve } = Promise.withResolvers<void>();
           ctx.signal.addEventListener('abort', () => resolve(), { once: true });
           await promise;
         }
-        if (step.throw !== undefined) throw scripted(step.throw);
-        if (step.assertion !== undefined) throw assertion(step.assertion);
-        if (step.infrastructure !== undefined) throw infrastructureError(step.infrastructure);
+        throwOf(step, step.assertion);
+        if (step.skip !== undefined) ctx.skip(step.skip);
         return {
           value: step.value as number,
           pass: step.pass as boolean,
@@ -690,11 +705,42 @@ describe('trial-outcomes.json', () => {
     };
   }
 
+  async function scoreTogether(
+    ctx: EvalTestContext<unknown, unknown>,
+    step: ScoreTogether,
+    output: unknown,
+  ): Promise<void> {
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
+    const completed: string[] = [];
+    const calls = ([0, 1] as const).map((index) =>
+      ctx
+        .score(scorerOf(step.calls[index], false, gates[index].promise), output)
+        .then(({ name }) => {
+          completed.push(name);
+        }),
+    );
+    for (const index of step.complete) {
+      gates[index].resolve();
+      await calls[index];
+    }
+    expect(completed).toEqual(step.complete.map((index) => step.calls[index].name));
+  }
+
   /** Throws what a step asks for with `assert`, `throw` or `infrastructure`; else does nothing. */
-  function throwOf(step: Step): void {
-    if (step.assert !== undefined) throw assertion(step.assert);
+  function throwOf(step: Pick<Step, 'throw' | 'infrastructure'>, assertionText?: string): void {
+    if (assertionText !== undefined) throw assertion(assertionText);
     if (step.throw !== undefined) throw scripted(step.throw);
     if (step.infrastructure !== undefined) throw infrastructureError(step.infrastructure);
+  }
+
+  async function catchSkip(call: Promise<unknown>): Promise<void> {
+    try {
+      await call;
+    } catch (error) {
+      if (isSkipSignal(error)) return;
+      throw error;
+    }
+    throw new Error('the scorer did not signal skip');
   }
 
   /** Runs one step of a body, and returns the output that the next steps score. */
@@ -703,13 +749,21 @@ describe('trial-outcomes.json', () => {
     step: Step,
     output: unknown,
   ): Promise<unknown> {
-    throwOf(step);
+    throwOf(step, step.assert);
     if (step.skip !== undefined) ctx.skip(step.skip);
+    if (step.scoreTogether !== undefined) {
+      await scoreTogether(ctx, step.scoreTogether, output);
+      return output;
+    }
     const isRun = 'run' in step;
     const call: Promise<unknown> = isRun
       ? ctx.run(revive(step.run))
       : ctx.score(scorerOf(step.score as ScoreStep, step.await === false), output);
     if (step.await === false) return output;
+    if (step.catchSkip) {
+      await catchSkip(call);
+      return output;
+    }
     const value = await (step.catch ? call.catch(() => output) : call);
     return isRun ? value : output;
   }

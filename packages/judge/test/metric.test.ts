@@ -8,7 +8,7 @@ import {
   type Span,
   type TrialContext,
 } from '@trialkit/core';
-import { createTestSuite } from '@trialkit/core/adapter';
+import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
 import { sha256Hex } from '@trialkit/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -869,7 +869,8 @@ describe('a metric of the agent process', () => {
         });
       },
     );
-    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    for (const test of suite.testsFor(createSuiteScopes()(undefined)))
+      expect(await test.run()).toMatchObject({ status: 'pass' });
     expect(model.userPrompt()).toContain('"spanId":"plan-1"');
   });
 

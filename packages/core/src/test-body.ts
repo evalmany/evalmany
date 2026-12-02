@@ -125,8 +125,8 @@ interface BodyCalls<I, O> {
   run(input: I): Promise<O>;
   score<S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score>;
   reject(error: unknown): never;
-  /** The scores that the calls recorded while the trial ran. */
-  readonly scores: readonly Score[];
+  /** Finalizes the scores in call order, ending with the body's implicit assertion. */
+  finishScores(assertion: Score): Score[];
   /**
    * The first error of a call that ends the trial in `error`, also when the body caught it: a call
    * that core refused, or a scorer that threw a value about infrastructure.
@@ -142,6 +142,8 @@ function bodyCalls<I, O>(
 ): BodyCalls<I, O> {
   const { ctx } = frame;
   const scores: Score[] = [];
+  let nextSlot = 0;
+  let filled = 0;
   const scored = new Set<string>();
   // Each `run` and `score` call of the trial, in order.
   const calls: Call[] = [];
@@ -196,6 +198,7 @@ function bodyCalls<I, O>(
     const refused = scorerProblem(scorer, scored);
     if (refused !== undefined) return tracked('score', site, refuse(misuse(refused, site)));
     scored.add(scorer.name);
+    const slot = nextSlot++;
     const { id, tags, metadata } = evalCase;
     const scoredCase: EvalCase<I, E> = {
       id,
@@ -232,7 +235,8 @@ function bodyCalls<I, O>(
       const recorded = await runScorer();
       // A score that comes after its trial ended changes nothing.
       if (frame.ended) return recorded;
-      scores.push(recorded);
+      scores[slot] = recorded;
+      filled++;
       if (recorded.pass) return recorded;
       throw scoreFailure(`${recorded.name}: ${recorded.reason ?? `value ${recorded.value}`}`, site);
     };
@@ -246,7 +250,16 @@ function bodyCalls<I, O>(
       if (!frame.ended) problem ??= { error };
       throw error;
     },
-    scores,
+    finishScores(assertion) {
+      // A caught scorer skip can leave a hole before a later score.
+      if (filled !== scores.length) {
+        let next = 0;
+        for (const recorded of scores) if (recorded !== undefined) scores[next++] = recorded;
+        scores.length = next;
+      }
+      scores.push(assertion);
+      return scores;
+    },
     get problem() {
       return problem;
     },
@@ -321,7 +334,7 @@ function bodyVerdict<I, O>(
   if (thrown === undefined) {
     return {
       outcome: 'pass',
-      scores: [...calls.scores, { name: ASSERT, version: '1', value: 1, pass: true }],
+      scores: calls.finishScores({ name: ASSERT, version: '1', value: 1, pass: true }),
     };
   }
   const { error: bodyError } = thrown;
@@ -330,7 +343,7 @@ function bodyVerdict<I, O>(
   const reason = failureReason(bodyError);
   return {
     outcome: 'fail',
-    scores: [...calls.scores, { name: ASSERT, version: '1', value: 0, pass: false, reason }],
+    scores: calls.finishScores({ name: ASSERT, version: '1', value: 0, pass: false, reason }),
   };
 }
 

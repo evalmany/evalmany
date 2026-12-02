@@ -12,10 +12,11 @@ export { addPassRateCase } from './stats.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
 export {
+  labelMapKey,
   MAX_TIMER_MS,
   optionNames,
   rejectUnknownKeys,
   requireText,
-  validateLabels,
+  snapshotLabels,
   validateSignal,
 } from './validate.js';

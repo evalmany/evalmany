@@ -1,6 +1,7 @@
 import type { EvalDefinition } from '@trialkit/core';
 import {
   createSuite,
+  createSuiteScopes,
   createTestSuite,
   createTrialHooks,
   type EvalIt,
@@ -39,6 +40,7 @@ interface TestContext {
 const NO_TIMEOUT = 0;
 
 const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
+const scopeForFile = createSuiteScopes();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
@@ -59,14 +61,7 @@ const SUITE_OPTIONS = {
   timeout: NO_TIMEOUT,
 };
 
-/**
- * Declares a Vitest suite for an eval in the test form: each test that `it` declares is one case,
- * named by the test name, and its body runs as the trials of the case. A last test, `set checks`,
- * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
- * once, when it is called, and throws for a wrong option or test, and for an eval with no test.
- * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
- * (`withDefaultReporters`); `reporters: []` records nothing.
- */
+/** Declares a Vitest suite from test bodies; `declare` runs immediately. */
 export function describeEval<I, O>(
   name: string,
   options: EvalOptions<I, O>,
@@ -75,12 +70,7 @@ export function describeEval<I, O>(
   declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
 }
 
-/**
- * Declares a Vitest suite for an eval definition: one test per case, named by the case id, and a
- * last test, `set checks`, when the eval has set checks. Call it at the top level of a test file.
- * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
- * (`withDefaultReporters`); `reporters: []` records nothing.
- */
+/** Declares a Vitest suite from an eval definition. */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: SuiteOptions = {},
@@ -89,10 +79,11 @@ export function evalSuite<I, O, E>(
 }
 
 function declareSuite(suite: Suite): void {
+  const tests = suite.testsFor(scopeForFile(expect.getState().testPath));
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
     let selected = false;
-    for (const { name, mode, run } of suite.tests) {
+    for (const { name, mode, run } of tests) {
       const declareTest = mode === undefined ? test : test[mode];
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
       declareTest(name, async (ctx) => {

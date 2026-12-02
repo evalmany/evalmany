@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FormIndex } from '../src/form-field.js';
 import { save } from '../src/page/save.js';
 import { discoveryState, fragment, pageState, present, row } from './page-fixtures.js';
 
@@ -89,7 +90,7 @@ describe('Save', () => {
     const invalid = {
       ...stateWith({ a: 1 }, { a: 1 }),
       canSave: false,
-      form: new URLSearchParams('config.0=x'),
+      form: new FormIndex([['config.0', 'x']]),
     };
     const text = save(invalid).text;
     expect(button(text).disabled).toBe(true);

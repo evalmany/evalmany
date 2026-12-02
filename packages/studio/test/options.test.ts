@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveRunOptions } from '../src/child/options.js';
 
 describe('resolveRunOptions', () => {
@@ -26,6 +26,60 @@ describe('resolveRunOptions', () => {
       tokenBudget: 100,
       labels: { model: 'local', studio: 'true' },
     });
+  });
+
+  it.each(['tokenBudget', 'maxErrors', 'runTimeoutMs'])(
+    'captures and validates the non-enumerable own limit %s',
+    (field) => {
+      const read = vi.fn().mockReturnValueOnce(5).mockReturnValue(-1);
+      expect(resolveRunOptions(Object.defineProperty({}, field, { get: read }))).toMatchObject({
+        [field]: 5,
+      });
+      expect(read).toHaveBeenCalledOnce();
+      expect(() => resolveRunOptions(Object.defineProperty({}, field, { value: -1 }))).toThrow(
+        new RegExp(`runOptions\\.${field}.*got -1`),
+      );
+    },
+  );
+
+  it('does not read supported fields inherited from the prototype of a plain options object', () => {
+    const inherited = vi.fn(() => 5);
+    const prototype = Object.defineProperties(Object.create(null), {
+      concurrency: { get: inherited },
+      tokenBudget: { get: inherited },
+    });
+    expect(resolveRunOptions(Object.create(prototype), { test: true })).toEqual({
+      maxErrors: 10,
+      runTimeoutMs: 600_000,
+      labels: { studio: 'true' },
+    });
+    expect(inherited).not.toHaveBeenCalled();
+  });
+
+  it('takes one snapshot of the option and its string-label values', () => {
+    let mapReads = 0;
+    let valueReads = 0;
+    const result = resolveRunOptions({
+      get labels() {
+        mapReads++;
+        return {
+          get model() {
+            return ++valueReads === 1 ? 'first' : 42;
+          },
+        };
+      },
+    });
+    expect(result.labels).toEqual({ model: 'first', studio: 'true' });
+    expect([mapReads, valueReads]).toEqual([1, 1]);
+  });
+
+  it('rejects a malformed label map before making it a Studio label map', () => {
+    expect(() => resolveRunOptions({ labels: ['fixture'] })).toThrow(
+      'labels must be an object of strings',
+    );
+    expect(() => resolveRunOptions({ labels: { studio: false } })).toThrow(
+      'labels.studio must be a string',
+    );
   });
 
   it('does not let explicit undefined replace either default', () => {

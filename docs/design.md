@@ -333,8 +333,12 @@ Core owns trials, verdicts and records; each adapter maps runner selection, resu
 ### Forms and adapter boundary
 
 - `describeEval` supplies its own `it`, and core runs the body once for each trial. **Why:** a runner calls a test body once, and its retries cannot express `majority` or `atLeast` verdicts while keeping infrastructure errors apart from quality failures. The supplied `it` also works across Vitest 4 and 5 without a runner-specific harness.
+- JavaScript `it.for` uses the full expanded name as case identity. String fields keep their text; other fields use the event writer's ordered JSON, not diagnostic text. Pytest uses its native parameter IDs.
 - Vitest 4 and 5 share one adapter that uses the public `vitest` entry and detects a feature instead of comparing version strings.
 - pytest uses the top-level `pytest_trialkit` plugin. **Why:** in a plugin inside the `trialkit` namespace package, pytest strips `trialkit/` and tries to rewrite the real `pytest` module, so non-editable installs warned on every run.
+- JavaScript runners give the adapter the collecting file. The adapter checks suite identity when it enumerates the tests, not from a diagnostic stack. A runner without files uses one shared scope owned by its adapter. The dual-mode adapters use one implementation when loaded by `import` and `require`.
+- The Python test form captures config and its matching hash, and labels, at suite registration. Fresh sessions reuse that identity and the checked cases.
+- Python test-form registration and run start both check the clocks. Unreadable case metadata fails collection of its eval. Pytest runs no tests after a collection error by default; use `--continue-on-collection-errors` to run unrelated tests. An explicit `pytest.exit()` still stops the session.
 
 ### Selection and ordering
 
@@ -352,6 +356,8 @@ Runner features must not change a trial's verdict or stop its only deadline.
 ### Outcomes and closing
 
 The adapters preserve core outcomes and show each case's trial counts in the runner's output. A closing hook aborts a trial that still runs (a test that the runner abandoned), finishes each started run and fails the suite when no test can report an incomplete result: a reporter error, a stopped run, a partial check, cases without a verdict. The Python adapter does this in a session hook, as a section of the terminal summary and exit status 1; no test fails for it. The [contract fixtures](../fixtures/contract/expected.mjs) run against each runner version, with a capability table for the points where runners differ, so every other result stays shared.
+
+The node:test adapter throws duplicate declarations before case selection. In CI, use default process isolation and no name or skip filters to keep `set checks` selected. See the [node:test README](../packages/node-test/README.md) for native suite-failure exit behavior by Node.js release.
 
 An `xpass` passes its runner test with a warning to remove the mark. It is not a recorded failure and cannot explain exit code 1 from a test-file runner in Studio.
 
@@ -536,8 +542,9 @@ One screen in two columns, rendered by the server as HTML fragments that htmx sw
 
 Editor posts carry the format of JSON controls. Parsing does not change when a draft changes a value's type while its control stays mounted.
 Case-id controls preserve accepted line breaks and retain original CRLF on an unchanged textarea post.
+Case rows with null optional fields match rows without those fields, so they do not block Save after a config-only change.
 The Trials panel ends pending displays on case completion or a terminal run, without creating a scored trial for a skip.
-The estimate bounds trial attempts, not provider calls, with one error allowance per case.
+The estimate bounds attempts if the selected cases run with the loaded saved settings. The draft resolves its own policy, so the page gives no combined bound. Trial attempts do not count provider calls.
 
 ### Security
 

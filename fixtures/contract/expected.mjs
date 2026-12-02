@@ -19,7 +19,11 @@ function caseEvents(table, suite, outcomes) {
         /^trials: (\d+)\/(\d+) trials passed(?:, (\d+) errors?)?$/.exec(annotation);
       if (!match) throw new Error(`missing trial counts for ${suite} > ${name}`);
       const [, passes, counted, errors = '0'] = match;
-      return [name, `${outcome} ${passes}/${Number(counted) + Number(errors)}`];
+      const passed = Number(passes);
+      return [
+        name,
+        { outcome, passes: passed, failures: Number(counted) - passed, errors: Number(errors) },
+      ];
     }),
   );
 }
@@ -428,10 +432,6 @@ export const tests = {
   },
   // `it(name, { xfail: '' })` throws when the block is declared, as core refuses an empty mark.
   'form marks > declaring the test throws': {
-    state: 'passed',
-    annotations: counts('1/1 trials passed'),
-  },
-  'form duplicate > duplicate suite throws': {
     state: 'passed',
     annotations: counts('1/1 trials passed'),
   },
@@ -853,10 +853,26 @@ export const events = {
     cases: caseEvents(tests, 'form marks', { 'declaring the test throws': 'pass' }),
     checks: {},
   },
-  'form duplicate': {
-    labels: { model: 'm', prompt: 'p' },
-    cases: caseEvents(tests, 'form duplicate', { 'duplicate suite throws': 'pass' }),
-    checks: {},
+};
+
+/** The shared declaration-error fixture; node:test checks this in its native and packed probes. */
+const duplicateFixtureTests = {
+  'form duplicate > duplicate suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
+};
+
+export const duplicateFixtureTables = {
+  tests: duplicateFixtureTests,
+  events: {
+    'form duplicate': {
+      labels: { model: 'm', prompt: 'p' },
+      cases: caseEvents(duplicateFixtureTests, 'form duplicate', {
+        'duplicate suite throws': 'pass',
+      }),
+      checks: {},
+    },
   },
 };
 
@@ -1042,6 +1058,8 @@ export const nameFilters = [
  *   and leaves out the other tests of that file (`filteredTests` tells how it reports them).
  * - `matchers`: the runner supports the opt-in `toPass` matcher.
  * - `legacyTimers`: the runner has the legacy fake timers whose detection limit is tested.
+ * - `sharedDuplicateFixture`: include the shared test of a duplicate declaration. node:test tests
+ *   the same behavior in the dedicated native runtime and packed consumer probes.
  * - `refusals`: the runner features that do not combine with trials, which the runner has and the
  *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
  *   `expect.assertions`, inline snapshots and fake timers, and node:test has none of them: its
@@ -1056,6 +1074,7 @@ export const capabilities = {
     abort: true,
     only: true,
     matchers: true,
+    sharedDuplicateFixture: true,
     refusals: [
       'expect.soft',
       'expect.assertions',
@@ -1084,6 +1103,7 @@ export const capabilities = {
     only: true,
     matchers: true,
     legacyTimers: true,
+    sharedDuplicateFixture: true,
     refusals: [
       'expect.assertions',
       'expect.hasAssertions',

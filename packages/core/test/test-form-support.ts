@@ -1,14 +1,12 @@
-import { beforeEach, vi } from 'vitest';
-import type * as adapter from '../src/adapter.js';
-import type { EvalOptions, Suite, TestReport, TrialHooks } from '../src/adapter.js';
+import {
+  createTestSuite,
+  type EvalOptions,
+  type Suite,
+  type TestReport,
+  type TrialHooks,
+} from '../src/adapter.js';
 import type { TrialContext, TrialkitEvent } from '../src/index.js';
-
-export let createTestSuite: typeof adapter.createTestSuite;
-beforeEach(async () => {
-  // Each test is a separate declaration scope; a static import would share its suite registry.
-  vi.resetModules();
-  ({ createTestSuite } = await import('../src/adapter.js'));
-});
+import { isolatedTests } from './adapter-support.js';
 
 // The test form (`describeEval` in the adapters). The shared fixtures (trial-outcomes.json,
 // run-attachment.json, input-hash.json, the testForm block of dataset-hash.json) pin what a trial
@@ -48,7 +46,7 @@ export async function execute(
   hooks?: TrialHooks,
   signal?: AbortSignal,
 ): Promise<TestReport> {
-  const test = suite.tests.find((candidate) => candidate.name === name);
+  const test = isolatedTests(suite).find((candidate) => candidate.name === name);
   if (test === undefined) throw new Error(`no test "${name}"`);
   return test.run(signal, hooks);
 }

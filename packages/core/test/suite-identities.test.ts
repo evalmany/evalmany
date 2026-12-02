@@ -1,7 +1,5 @@
-import { runInNewContext } from 'node:vm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as adapter from '../src/adapter.js';
-import type { Suite } from '../src/adapter.js';
+import { describe, expect, it } from 'vitest';
+import { createSuite, createSuiteScopes, createTestSuite, type Suite } from '../src/adapter.js';
 import type { Reporter } from '../src/index.js';
 import { memoryReporter, readSpec, scriptedEval } from './helpers.js';
 
@@ -13,13 +11,6 @@ const fixture = readSpec<{
   cases: { title: string; base: Identity; head: Identity; duplicate: boolean }[];
   reusedLabels: { name: string; base: { revision: string }; head: { revision: string } };
 }>('fixtures/suite-identities.json');
-let createSuite: typeof adapter.createSuite;
-let createTestSuite: typeof adapter.createTestSuite;
-beforeEach(async () => {
-  // Each row is one test file's declaration scope; a static import would retain earlier rows.
-  vi.resetModules();
-  ({ createSuite, createTestSuite } = await import('../src/adapter.js'));
-});
 
 type Form = 'definition' | 'test';
 function declare(form: Form, identity: Identity, reporters?: readonly Reporter[]): Suite {
@@ -40,8 +31,9 @@ describe('suite-identities.json', () => {
   it.each(fixture.cases.flatMap((row) => pairs.map((pair) => ({ ...row, ...pair }))))(
     '$title: $first then $second',
     ({ base, head, duplicate, first, second }) => {
-      declare(first, base);
-      const next = () => declare(second, head);
+      const scope = createSuiteScopes()('collecting.eval.ts');
+      declare(first, base).testsFor(scope);
+      const next = () => declare(second, head).testsFor(scope);
       if (duplicate) {
         expect(next).toThrow(TypeError);
         expect(next).toThrow(`eval "${head.name}" has two suites with the same labels`);
@@ -62,8 +54,13 @@ describe('suite-identities.json', () => {
     const baseSuite = declare(first, { name, labels }, [reporter]);
     Object.assign(labels, head);
     const headSuite = declare(second, { name, labels }, [reporter]);
-    for (const suite of [baseSuite, headSuite]) {
-      expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+    const scope = createSuiteScopes()('collecting.eval.ts');
+    const registered = [baseSuite, headSuite].map((suite) => ({
+      suite,
+      tests: suite.testsFor(scope),
+    }));
+    for (const { suite, tests } of registered) {
+      expect(await tests[0]?.run()).toMatchObject({ status: 'pass' });
       await suite.close();
     }
     const recorded = reporter.events.filter((event) => event.type === 'RunStarted');
@@ -89,7 +86,8 @@ describe('suite-identities.json', () => {
         evalIt('a', () => {});
       },
     );
-    expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+    const scope = createSuiteScopes()('collecting.eval.ts');
+    expect(await suite.testsFor(scope)[0]?.run()).toMatchObject({ status: 'pass' });
     await suite.close();
     expect(reporter.events.find((event) => event.type === 'RunStarted')?.labels).toEqual(base);
     expect(reads).toBe(1);
@@ -125,7 +123,12 @@ describe('suite-identities.json', () => {
 
   it('does not use a suite display name or config to hide a duplicate eval', () => {
     const definition = { ...scriptedEval({ a: ['pass'] }), name: 'shared' };
-    createSuite(definition, { name: 'first display', labels: { model: 'm1' }, config: { n: 1 } });
+    const scope = createSuiteScopes()('collecting.eval.ts');
+    createSuite(definition, {
+      name: 'first display',
+      labels: { model: 'm1' },
+      config: { n: 1 },
+    }).testsFor(scope);
     expect(() =>
       createTestSuite(
         'shared',
@@ -136,41 +139,55 @@ describe('suite-identities.json', () => {
           config: { n: 2 },
         },
         (evalIt) => evalIt('a', () => {}),
-      ),
+      ).testsFor(scope),
     ).toThrow('eval "shared" has two suites with the same labels {"model":"m1"}');
   });
 
-  it('releases the declarations when all suites of the file close', async () => {
+  it.each(['collecting.eval.ts', undefined])('releases on close (%s)', async (file) => {
+    const scopeForFile = createSuiteScopes();
+    const scope = scopeForFile(file);
     const identity = { name: 'closed', labels: { model: 'm1' } };
     const suite = declare('definition', identity);
+    const tests = suite.testsFor(scope);
+    expect(suite.testsFor(scopeForFile(file))).toBe(tests);
+    expect(() => suite.testsFor(scopeForFile('other.eval.ts'))).toThrow(
+      'is bound to a different scope',
+    );
     const other = declare('test', { name: 'other' });
+    other.testsFor(scope);
     await suite.close();
     await suite.close();
-    expect(() => declare('test', identity)).toThrow('has two suites with the same labels');
+    expect(() => declare('test', identity).testsFor(scope)).toThrow('has two suites');
     await other.close();
-    expect(() => declare('test', identity)).not.toThrow();
+    const nextScope = scopeForFile(file);
+    expect(nextScope).not.toBe(scope);
+    declare('test', identity).testsFor(nextScope);
+    // A retained scope must not split the identity check for the same file.
+    expect(() => declare('test', identity).testsFor(scope)).toThrow('has two suites');
   });
 
-  it('does not merge declarations from separate test files in the same process', () => {
-    const definition = { ...scriptedEval({ a: ['pass'] }), name: 'shared' };
-    runInNewContext(
-      'createSuite(definition)',
-      { createSuite, definition },
-      { filename: 'one.eval.ts' },
+  it('checks fileless duplicates without mixing them with files or other collectors', () => {
+    const scopeForFile = createSuiteScopes();
+    const identity = { name: 'shared' };
+    declare('definition', identity).testsFor(scopeForFile('one.eval.ts'));
+    expect(() => declare('test', identity).testsFor(scopeForFile('two.eval.ts'))).not.toThrow();
+    const fileless = declare('definition', identity);
+    fileless.testsFor(scopeForFile(undefined));
+    expect(() => declare('test', identity).testsFor(scopeForFile(undefined))).toThrow(
+      'has two suites with the same labels {} in the fileless runner scope',
     );
-    expect(() =>
-      runInNewContext(
-        'createSuite(definition)',
-        { createSuite, definition },
-        { filename: 'two.eval.ts' },
-      ),
-    ).not.toThrow();
-    expect(() =>
-      runInNewContext(
-        'createSuite(definition)',
-        { createSuite, definition },
-        { filename: 'one.eval.ts' },
-      ),
-    ).toThrow('has two suites with the same labels');
+    expect(() => declare('test', identity).testsFor(createSuiteScopes()(undefined))).not.toThrow();
+    expect(() => fileless.testsFor(scopeForFile('one.eval.ts'))).toThrow('different scope');
   });
+
+  it.each([[], [undefined], [null], [{}]].map((args) => ({ args })))(
+    'refuses a missing or invalid scope from JavaScript: $args',
+    ({ args }) => {
+      const suite = declare('definition', { name: 'shared' });
+      expect(() => Reflect.apply(suite.testsFor, suite, args)).toThrow(
+        'Suite.testsFor: a SuiteScope is required; use createSuiteScopes()',
+      );
+      expect(suite.testsFor(createSuiteScopes()(undefined))).toHaveLength(1);
+    },
+  );
 });

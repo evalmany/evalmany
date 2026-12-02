@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 import pytest
@@ -22,6 +22,7 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     InfrastructureError,
+    Score,
     ScoreValue,
     TrialContext,
     dataset_hash,
@@ -29,7 +30,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core._definitions import InputlessDataset
-from trialkit.core._errors import is_misuse
+from trialkit.core._errors import SkipSignal, is_misuse
 from trialkit.core._hashing import hashed_cases, input_hash
 from trialkit.core.adapter import (
     CaseMarks,
@@ -307,7 +308,7 @@ def test_the_trial_outcomes_fixture_has_rows() -> None:
     assert len(TRIAL_OUTCOMES["cases"]) >= 20
 
 
-def scorer_of(spec: dict[str, Any]) -> Any:
+def scorer_of(spec: dict[str, Any], gate: asyncio.Event | None = None) -> Any:
     """The scorer of a `score` step: it returns what the step says, or raises."""
 
     class Scripted:
@@ -315,12 +316,16 @@ def scorer_of(spec: dict[str, Any]) -> Any:
         version = "1"
 
         async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+            if gate is not None:
+                await gate.wait()
             if "throw" in spec:
                 raise ScriptedError(spec["throw"])
             if "infrastructure" in spec:
                 raise InfrastructureError(spec["infrastructure"])
             if "assertion" in spec:
                 raise AssertionError(spec["assertion"])
+            if "skip" in spec:
+                ctx.skip(spec["skip"])
             return ScoreValue(spec["value"], spec["pass"], spec.get("reason"))
 
     return Scripted()
@@ -340,6 +345,24 @@ def never_settles(spec: dict[str, Any]) -> Any:
     return Waiting()
 
 
+async def score_together(step: dict[str, Any], test: EvalTestContext, output: Any) -> None:
+    specs = step["calls"]
+    gates = [asyncio.Event() for _ in specs]
+    completed: list[str] = []
+
+    async def observe(call: Coroutine[Any, Any, Score]) -> None:
+        completed.append((await call).name)
+
+    calls = [
+        asyncio.create_task(observe(test.score(scorer_of(spec, gate), output)))
+        for spec, gate in zip(specs, gates, strict=True)
+    ]
+    for index in step["complete"]:
+        gates[index].set()
+        await calls[index]
+    assert completed == [specs[index]["name"] for index in step["complete"]]
+
+
 async def play_step(step: dict[str, Any], test: EvalTestContext, output: Any) -> Any:
     """Runs one step of a scripted body, and returns the output that the next step sees."""
     if "run" in step:
@@ -355,8 +378,13 @@ async def play_step(step: dict[str, Any], test: EvalTestContext, output: Any) ->
         raise InfrastructureError(step["infrastructure"])
     elif "skip" in step:
         test.skip(step["skip"])
+    elif "scoreTogether" in step:
+        await score_together(step["scoreTogether"], test, output)
     elif "score" in step:
-        if step.get("await", True):
+        if step.get("catchSkip", False):
+            with pytest.raises(SkipSignal, match=step["score"]["skip"]):
+                await test.score(scorer_of(step["score"]), output)
+        elif step.get("await", True):
             await test.score(scorer_of(step["score"]), output)
         else:
             test.score(never_settles(step["score"]), output)  # type: ignore[unused-coroutine]

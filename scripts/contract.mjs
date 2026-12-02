@@ -67,6 +67,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import {
   capabilities,
+  duplicateFixtureTables,
   events,
   focused,
   legacyTimerTables,
@@ -98,6 +99,7 @@ const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 const schema = JSON.parse(readFileSync(join(root, 'spec/schemas/events.schema.json'), 'utf8'));
 const validateEvent = ajv.compile(schema);
+const eventTypes = new Set(schema.oneOf.map(({ $ref }) => $ref.slice('#/$defs/'.length)));
 
 async function main(only) {
   const names = harnesses.flatMap(({ name, workspaces }) => [name, ...workspaces]);
@@ -349,6 +351,7 @@ function runsOf(harness) {
       ...refusalTables(can.refusals).events,
       ...(can.matchers && matcherTables.events),
       ...(can.legacyTimers && legacyTimerTables.events),
+      ...(can.sharedDuplicateFixture && duplicateFixtureTables.events),
     },
   };
   return [
@@ -457,6 +460,7 @@ function expectedTests(can) {
     ...refusalTables(can.refusals).tests,
     ...(can.matchers && matcherTables.tests),
     ...(can.legacyTimers && legacyTimerTables.tests),
+    ...(can.sharedDuplicateFixture && duplicateFixtureTables.tests),
   };
   return Object.fromEntries(
     Object.entries(own).map(([name, test]) => [name, forRunner(can, test)]),
@@ -560,7 +564,7 @@ async function check(dir, harness, run) {
  * Runs the runner once in the workspace: the reporter's tests, errors and printed lines, and the
  * trialkit runs. `command` builds the arguments of the run, as `harness.command` does.
  */
-async function runSuite(dir, harness, args, command = harness.command) {
+async function runSuite(dir, harness, args, command = harness.command, allowAbort = false) {
   if (interruptedBy) return { failure: 'contract run interrupted' };
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
   const results = join(dir, RESULTS_DIR);
@@ -598,7 +602,7 @@ async function runSuite(dir, harness, args, command = harness.command) {
       exitCode: run.exitCode,
       signal: run.signal,
       output,
-      ...collectEvents(eventsDir, results),
+      ...collectEvents(eventsDir, results, allowAbort),
     };
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -774,7 +778,7 @@ async function checkWorkerFilter(dir, harness, run = runSuite) {
  * - the run still ended, with a record that matches the event schema.
  */
 async function checkAbort(dir, harness) {
-  const result = await runSuite(dir, harness, [], harness.abort.command);
+  const result = await runSuite(dir, harness, [], harness.abort.command, true);
   if (result.failure) return { problems: [result.failure], sizes: [] };
   const problems = [...result.eventProblems];
   // The line that the task prints, in definitions.ts.
@@ -787,7 +791,7 @@ async function checkAbort(dir, harness) {
     problems.push('the signal of the task aborted at the trial timeout, not with the test');
   }
   const runs = result.events.abort ?? [];
-  if (Object.keys(result.events).length !== 1 || runs.length !== 1 || !runs[0].completed) {
+  if (Object.keys(result.events).length !== 1 || runs.length !== 1) {
     problems.push(`events: expected one completed run of "abort", got ${json(result.events)}`);
   }
   return { problems, sizes: [] };
@@ -909,9 +913,9 @@ function withoutEmptyKeys({ state, errors, note, annotations }) {
  * directory, and those of the suites with no `reporters` option, which the adapter writes to
  * eval-results/ in the workspace. Only the evals of `recordedByDefault` may write there.
  */
-function collectEvents(eventsDir, results) {
-  const reported = readEvents(eventsDir);
-  const recorded = readEvents(results);
+function collectEvents(eventsDir, results, allowAbort) {
+  const reported = readEvents(eventsDir, allowAbort);
+  const recorded = readEvents(results, allowAbort);
   const strays = Object.keys(recorded.events).filter((name) => !recordedByDefault.includes(name));
   return {
     events: mergeLists([reported.events, recorded.events]),
@@ -925,98 +929,185 @@ function collectEvents(eventsDir, results) {
   };
 }
 
-function duplicateTerminals(runEvents, file) {
-  const ended = new Set();
-  const problems = [];
-  for (const event of runEvents) {
-    if (event.type !== 'CaseCompleted' && event.type !== 'CheckCompleted') continue;
-    const id = event.type === 'CaseCompleted' ? event.caseId : event.name;
-    const key = `${event.type}:${id}`;
-    if (ended.has(key)) problems.push(`${file}: duplicate ${event.type} for ${json(id)}`);
-    ended.add(key);
-  }
-  return problems;
-}
 /**
- * The trialkit runs in a directory of jsonlFile (one JSON Lines file per run), by eval name, and
- * the problems with the files: a line that is not JSON or does not match the schema, a file that
- * does not start with RunStarted, or a file that does not have the name of its run.
+ * Read one complete, schema-valid run per JSONL file, named after the run. Report invalid
+ * files without admitting them to the comparison.
  */
-
-function readEvents(dir) {
-  const runsByEval = {};
+function readEvents(dir, allowAbort = false) {
+  const runsByEval = new Map();
   const problems = [];
   for (const file of existsSync(dir) ? readdirSync(dir) : []) {
     const lines = readFileSync(join(dir, file), 'utf8').split('\n');
+    const before = problems.length;
     const runEvents = lines.flatMap((line, i) => parseEvent(line, `${file}:${i + 1}`, problems));
-    if (runEvents[0]?.type !== 'RunStarted') {
-      problems.push(`${file}: ${runEvents.length ? 'the first event is not RunStarted' : 'empty'}`);
+    if (problems.length !== before) continue;
+    const summary = projectRun(runEvents, file, allowAbort);
+    if (typeof summary === 'string') {
+      problems.push(`${file}: ${summary}`);
       continue;
     }
-    const { evalName, runId } = runEvents[0];
-    // `<eval name>.<run id>.jsonl`, with each run of characters other than letters, digits, `_`,
-    // `.` and `-` in the eval name as one `-`.
-    const name = `${evalName.replace(/[^\p{L}\p{N}_.-]+/gu, '-')}.${runId}.jsonl`;
-    if (file !== name) problems.push(`${file}: the file of the run must be named ${name}`);
-    problems.push(...duplicateTerminals(runEvents, file));
-    runsByEval[evalName] = [...(runsByEval[evalName] ?? []), summarizeRun(runEvents)];
+    const { evalName } = runEvents[0];
+    if (!runsByEval.has(evalName)) runsByEval.set(evalName, []);
+    runsByEval.get(evalName).push(summary);
   }
-  return { events: runsByEval, eventProblems: problems };
+  return { events: Object.fromEntries(runsByEval), eventProblems: problems };
 }
 
 /** The event on one line of JSON Lines (none for a blank line). Records the line's problems. */
 function parseEvent(line, where, problems) {
   if (line.trim() === '') return [];
+  let event;
   try {
-    const event = JSON.parse(line);
-    if (!validateEvent(event)) problems.push(`${where} ${event.type}: ${schemaErrors(event)}`);
-    return [event];
+    event = JSON.parse(line);
   } catch (error) {
     problems.push(`${where}: not JSON: ${error.message}`);
     return [];
   }
+  if (validateEvent(event)) return [event];
+  const type = typeof event?.type === 'string' ? event.type : undefined;
+  problems.push(`${where}${type === undefined ? '' : ` ${type}`}: ${schemaErrors(event, type)}`);
+  return [];
 }
 
 /**
  * Why the event does not match the schema. The schema is a `oneOf` over the event types, so its
  * errors list every type; the errors of the event's own type say more.
  */
-function schemaErrors(event) {
-  const validateType = ajv.getSchema(`${schema.$id}#/$defs/${event.type}`);
+function schemaErrors(event, type) {
+  const validateType = eventTypes.has(type)
+    ? ajv.getSchema(`${schema.$id}#/$defs/${type}`)
+    : undefined;
   if (validateType === undefined || validateType(event))
     return ajv.errorsText(validateEvent.errors);
   return ajv.errorsText(validateType.errors);
 }
 
-/**
- * The labels, the config and the policy, the outcome and trial counts of each case, and the outcome
- * of each check of a run.
- */
-function summarizeRun(runEvents) {
-  const { labels = {}, config, configHash, policy } = runEvents[0];
-  const { summary } = runEvents.at(-1);
-  const run = {
+/** Reconcile the trial evidence with the case and run summaries before comparing reports. */
+function projectRun(runEvents, file, allowAbort) {
+  const start = runEvents[0];
+  if (start === undefined) return 'empty';
+  if (start.type !== 'RunStarted') return 'the first event is not RunStarted';
+  const { evalName, runId } = start;
+  const name = `${evalName.replace(/[^\p{L}\p{N}_.-]+/gu, '-')}.${runId}.jsonl`;
+  if (file !== name) return `the file of the run must be named ${name}`;
+  const end = runEvents.at(-1);
+  if (end.type !== 'RunCompleted') return 'the last event is not RunCompleted';
+  if (end.runId !== runId) return 'RunCompleted has a different run ID';
+  const evidence = collectEvidence(runEvents, runId);
+  if (typeof evidence === 'string') return evidence;
+  const ignored = allowAbort && evalName === 'abort' ? 'hangs' : undefined;
+  const missingCase = unfinishedCase(evidence, ignored);
+  if (missingCase !== undefined)
+    return `completed trials for ${json(missingCase)} have no CaseCompleted`;
+  return projectEvidence(evidence, start, end.summary);
+}
+
+function projectEvidence(evidence, { labels, config, configHash, policy }, summary) {
+  const { cases, checks, caseTotals, checkTotals, peak } = evidence;
+  if (!equalBuckets(summary.cases, caseTotals)) return 'summary.cases does not match CaseCompleted';
+  if (!equalBuckets(summary.checks, checkTotals))
+    return 'summary.checks does not match CheckCompleted';
+  return {
     ...(Object.keys(labels).length > 0 && { labels }),
     ...(config !== undefined && { config, configHash }),
     policy,
-    ...(summary?.stoppedBy !== undefined && { stoppedBy: summary.stoppedBy }),
-    cases: {},
-    checks: {},
-    completed: runEvents.at(-1).type === 'RunCompleted',
+    ...(summary.stoppedBy !== undefined && { stoppedBy: summary.stoppedBy }),
+    cases: Object.fromEntries(cases),
+    checks: Object.fromEntries(checks),
+    ...(peak !== undefined && { peak }),
   };
-  for (const event of runEvents) {
-    if (event.type === 'CaseCompleted') {
-      const trials = event.passes + event.failures + event.errors;
-      run.cases[event.caseId] = `${event.outcome} ${event.passes}/${trials}`;
-    }
-    if (event.type === 'CheckCompleted') {
-      run.checks[event.name] = event.outcome === 'skip' ? `skip: ${event.reason}` : event.outcome;
-    }
-    if (event.type === 'TrialCompleted' && event.metrics?.contractPeak !== undefined) {
-      run.peak = Math.max(run.peak ?? 0, event.metrics.contractPeak);
-    }
+}
+
+function collectEvidence(runEvents, runId) {
+  const evidence = {
+    started: new Map(),
+    cases: new Map(),
+    checks: new Map(),
+    caseTotals: {},
+    checkTotals: {},
+    peak: undefined,
+  };
+  for (let i = 1; i < runEvents.length - 1; i++) {
+    const event = runEvents[i];
+    if (event.runId !== runId) return `${event.type} has a different run ID`;
+    const problem = addEvidence(evidence, event);
+    if (problem !== undefined) return problem;
   }
-  return run;
+  return evidence;
+}
+
+function addEvidence(evidence, event) {
+  const { started, cases, checks, checkTotals } = evidence;
+  const { type, caseId, outcome } = event;
+  switch (type) {
+    case 'RunStarted':
+    case 'RunCompleted':
+      return `unexpected ${type} inside a run`;
+    case 'CaseStarted':
+      if (started.has(caseId) || cases.has(caseId))
+        return `unexpected CaseStarted for ${json(caseId)}`;
+      started.set(caseId, { trials: new Map(), pass: 0, fail: 0, error: 0 });
+      break;
+    case 'TrialStarted':
+    case 'TrialCompleted': {
+      const peak = event.metrics?.contractPeak;
+      if (type === 'TrialCompleted' && peak !== undefined)
+        evidence.peak = Math.max(evidence.peak ?? 0, peak);
+      return recordTrial(event, started.get(caseId), cases.has(caseId));
+    }
+    case 'CaseCompleted':
+      return recordCase(evidence, event);
+    case 'CheckCompleted':
+      if (checks.has(event.name)) return `duplicate CheckCompleted for ${json(event.name)}`;
+      checks.set(event.name, outcome === 'skip' ? `skip: ${event.reason}` : outcome);
+      checkTotals[outcome] = (checkTotals[outcome] ?? 0) + 1;
+      break;
+  }
+}
+
+function recordTrial({ type, caseId, trial, outcome }, evidence, ended) {
+  if (ended) return `${type} after CaseCompleted for ${json(caseId)}`;
+  const state = evidence?.trials.get(trial);
+  if (type === 'TrialStarted') {
+    if (!evidence || state !== undefined)
+      return `unexpected TrialStarted for ${json(caseId)} trial ${trial}`;
+    evidence.trials.set(trial, false);
+  } else {
+    if (state === undefined)
+      return `TrialCompleted without TrialStarted for ${json(caseId)} trial ${trial}`;
+    if (state) return `duplicate TrialCompleted for ${json(caseId)} trial ${trial}`;
+    evidence.trials.set(trial, true);
+    evidence[outcome]++;
+  }
+}
+
+function recordCase({ started, cases, caseTotals }, { caseId, outcome, passes, failures, errors }) {
+  if (cases.has(caseId)) return `duplicate CaseCompleted for ${json(caseId)}`;
+  const evidence = started.get(caseId);
+  if (!evidence && outcome !== 'skip')
+    return `CaseCompleted without CaseStarted for ${json(caseId)}`;
+  if (
+    passes !== (evidence?.pass ?? 0) ||
+    failures !== (evidence?.fail ?? 0) ||
+    errors !== (evidence?.error ?? 0)
+  ) {
+    return `CaseCompleted trial counts do not match completed trials for ${json(caseId)}`;
+  }
+  cases.set(caseId, { outcome, passes, failures, errors });
+  caseTotals[outcome] = (caseTotals[outcome] ?? 0) + 1;
+}
+
+function unfinishedCase({ started, cases }, interrupted) {
+  for (const [id, { pass, fail, error }] of started) {
+    if (pass + fail + error > 0 && id !== interrupted && !cases.has(id)) return id;
+  }
+}
+
+/** A missing outcome bucket counts as zero. */
+function equalBuckets(reported, counted) {
+  return Object.keys({ ...reported, ...counted }).every(
+    (outcome) => (reported[outcome] ?? 0) === (counted[outcome] ?? 0),
+  );
 }
 
 /**
@@ -1025,7 +1116,7 @@ function summarizeRun(runEvents) {
  */
 function compareEvents(actual, expected) {
   const want = Object.fromEntries(
-    Object.entries(expected).map(([evalName, run]) => [evalName, [{ ...run, completed: true }]]),
+    Object.entries(expected).map(([evalName, run]) => [evalName, [run]]),
   );
   const got = Object.fromEntries(
     Object.entries(actual).map(([evalName, runs]) => [

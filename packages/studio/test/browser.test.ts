@@ -366,6 +366,20 @@ it('preserves NUL, replacement characters and escape text through browser Run an
   ]);
 });
 
+it('uses the mounted escaped case id to keep the selection on Reset', async () => {
+  const editor = element<HTMLFormElement>('#editor');
+  element<HTMLInputElement>('[name="selected"][value="1"]').checked = false;
+  const form = new dom.window.FormData(editor);
+  expect(form.get('case.0.id')).toBe('"a\\u0000end"');
+  expect(form.get('case.0.id.json')).toBe('1');
+  element<HTMLButtonElement>('#reset').click();
+  await saw('/reset');
+  await vi.waitFor(() => expect(editor.isConnected).toBe(false), WAIT);
+  expect(new dom.window.FormData(element<HTMLFormElement>('#editor')).getAll('selected')).toEqual([
+    '0',
+  ]);
+});
+
 it('preserves submitted string controls after an unrelated validation error', async () => {
   element<HTMLInputElement>('[name="selected"][value="0"]').checked = false;
   const id = 'b\u0000end';

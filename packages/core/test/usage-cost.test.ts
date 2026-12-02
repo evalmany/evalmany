@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import { defineEval, runEval, type TokenUsage, type TrialkitEvent } from '../src/index.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec } from './helpers.js';
 
 const fixture = JSON.parse(
@@ -99,7 +100,7 @@ describe('usage and cost', () => {
         });
       },
     );
-    await suite.tests[0]?.run();
+    await isolatedTests(suite)[0]?.run();
     await suite.close();
     expect(events.find((event) => event.type === 'TrialCompleted')).toMatchObject({
       usageBy: { task: { ...fixture.task, inputTokens: 101 }, scorers: fixture.scorers },

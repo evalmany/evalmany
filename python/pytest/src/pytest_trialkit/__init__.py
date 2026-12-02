@@ -23,6 +23,7 @@ PYTEST_DONT_REWRITE
 from __future__ import annotations
 
 from collections.abc import Generator
+from itertools import chain
 from typing import Any
 
 import pytest
@@ -109,6 +110,27 @@ class _BindCases:
 
     def __init__(self) -> None:
         self.failed_nodes: set[str] = set()
+        self.owners: dict[pytest.Collector, None] = {}
+        self.definitions: dict[tuple[str, Declaration], None] = {}
+
+    @pytest.hookimpl(wrapper=True, trylast=True)
+    def pytest_make_collect_report(
+        self, collector: pytest.Collector
+    ) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+        """Capture the declarations before node matching and last-failed wrappers trim them."""
+        report = yield
+        form.check_collected(collector, report)
+        if report.passed:
+            if form.OWNER in collector.stash:
+                self.owners[collector] = None
+            for item in report.result:
+                if (
+                    isinstance(item, pytest.Item)
+                    and form.CASE not in item.stash
+                    and (found := test_of(item)) is not None
+                ):
+                    self.definitions[(str(item.path), found[0])] = None
+        return report
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         # Other wrappers can reject a report after the inventory snapshot.
@@ -117,10 +139,8 @@ class _BindCases:
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
-        form.bind_cases(items, self.failed_nodes)
-        check_declarations(
-            (str(item.path), found[0]) for item in items if (found := test_of(item)) is not None
-        )
+        scopes = form.bind_cases(tuple(self.owners), items, self.failed_nodes)
+        check_declarations(chain(self.definitions, scopes))
 
 
 @pytest.hookimpl(trylast=True)
@@ -186,16 +206,6 @@ def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str)
     if config.getini("disable_test_id_escaping_and_forfeit_all_rights_to_community_support"):
         return val.id
     return val.id.encode("unicode_escape").decode("ascii")
-
-
-@pytest.hookimpl(wrapper=True, trylast=True)
-def pytest_make_collect_report(
-    collector: pytest.Collector,
-) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
-    """Keep the native case inventory before wrappers such as `--lf` can filter the report."""
-    report = yield
-    form.check_collected(collector, report)
-    return report
 
 
 @pytest.hookimpl(tryfirst=True)

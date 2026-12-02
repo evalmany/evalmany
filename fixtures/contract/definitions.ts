@@ -1068,12 +1068,12 @@ export const suites = {
     formPolicies(describeEval, expect);
     formSkipAfterVerdict(describeEval, expect);
     formMarks(describeEval, expect);
-    formDuplicate(describeEval, expect);
     // No `reporters` option: the adapter writes the run to eval-results/.
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));
     });
   },
+  formIdentity: formDuplicate,
 
   lifecycle(
     describeEval: DescribeEval,

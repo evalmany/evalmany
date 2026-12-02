@@ -26,13 +26,15 @@ import {
 } from './validate.js';
 
 export { type Run, startRun } from './run.js';
-export type {
-  MatcherContext,
-  RefusedFeature,
-  Suite,
-  SuiteOptions,
-  SuiteTest,
-  TrialHooks,
+export {
+  createSuiteScopes,
+  type MatcherContext,
+  type RefusedFeature,
+  type Suite,
+  type SuiteOptions,
+  type SuiteScope,
+  type SuiteTest,
+  type TrialHooks,
 } from './suite.js';
 export type { EvalTestBody, EvalTestContext } from './test-body.js';
 export { type CaseMarks, createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';

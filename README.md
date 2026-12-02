@@ -67,6 +67,8 @@ The first-release paths are Vitest and pytest. `pnpm check` installs a packed Vi
 
 Jest, `node:test` and reporters are also available; `pnpm check` also installs packed Jest and `node:test` apps. Install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md) for those runners. For reports and the pull-request gate, install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4 or later), or `trialkit` with pip (Python 3.11 or later). [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example. Python scorers and judges are separate installs: `trialkit-scorers` and `trialkit-judge`. [Packages](#packages) lists the peers.
 
+Custom JavaScript adapters use [`Suite.testsFor(scope)`](packages/core/README.md#runner-adapters) with a required scope from `createSuiteScopes()`. Duplicate checks apply both within a collecting file and when a runner has no file.
+
 npm installs into the nearest folder that already has a `package.json`. [Check that folder](packages/cli/README.md#install) before you install. Building from a clone needs pnpm: [Before the first release](#before-the-first-release).
 
 ## Before the first release

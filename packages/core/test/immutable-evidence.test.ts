@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import type { Attachment, CaseResult, Score, TrialkitEvent } from '../src/index.js';
 import { runEval, startRun } from '../src/run.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec } from './helpers.js';
 
 interface Evidence {
@@ -158,8 +159,9 @@ it('seals a recorded score before returning it to the body', async () => {
       });
     },
   );
-  expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
-  expect(await suite.tests[1]?.run()).toMatchObject({ status: 'pass' });
+  const tests = isolatedTests(suite);
+  expect(await tests[0]?.run()).toMatchObject({ status: 'pass' });
+  expect(await tests[1]?.run()).toMatchObject({ status: 'pass' });
   await suite.close();
   const trial = reporter.events.find((event) => event.type === 'TrialCompleted');
   expect(trial?.scores[0]).toMatchObject({ name: 'body scorer', value: 1, pass: true });

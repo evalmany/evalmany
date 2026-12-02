@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type CaseMarks, createTestSuite } from '../src/adapter.js';
 import { canonicalCases, datasetHash } from '../src/hash.js';
 import { casesFromRows, type Dataset, type EvalCase, runEval } from '../src/index.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec, revive } from './helpers.js';
 
 const fixture = readSpec<{
@@ -100,7 +101,7 @@ it.each(['runEval', 'describeEval', 'it.for', 'casesFromRows'] as const)(
         },
       );
       try {
-        expect((await suite.tests[0]?.run())?.status).toBe('pass');
+        expect((await isolatedTests(suite)[0]?.run())?.status).toBe('pass');
       } finally {
         await suite.close();
       }

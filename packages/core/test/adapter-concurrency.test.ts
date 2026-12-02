@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSuite } from '../src/adapter.js';
 import { defineEval, rate } from '../src/index.js';
+import { isolatedTests } from './adapter-support.js';
 import { equals, memoryReporter } from './helpers.js';
 
 describe('definition suite concurrency', () => {
@@ -27,8 +28,9 @@ describe('definition suite concurrency', () => {
     const suite = createSuite(definition, { concurrency: 2, reporters: [reporter] });
     suite.select(['a', 'b', 'c', 'set checks']);
     expect(calls).toEqual([]);
-    for (const test of suite.tests.filter((candidate) => candidate.name !== 'filtered'))
+    for (const test of isolatedTests(suite).filter((candidate) => candidate.name !== 'filtered')) {
       await test.run();
+    }
     await suite.close();
     expect(calls).toEqual(['a', 'b', 'c']);
     expect(peak).toBe(2);
@@ -77,10 +79,11 @@ describe('definition suite concurrency', () => {
         },
       },
     );
-    const first = suite.tests[0]?.run();
+    const tests = isolatedTests(suite);
+    const first = tests[0]?.run();
     await waiting.promise;
     await first;
-    await expect(suite.tests[1]?.run()).rejects.toThrow('filter broke');
+    await expect(tests[1]?.run()).rejects.toThrow('filter broke');
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(true);
     await expect(suite.close()).rejects.toThrow('run stopped early by error');
@@ -106,7 +109,7 @@ describe('definition suite concurrency', () => {
       }),
       { concurrency: 2, tokenBudget: 1, reporters: [reporter] },
     );
-    for (const test of suite.tests) await test.run();
+    for (const test of isolatedTests(suite)) await test.run();
     await expect(suite.close()).rejects.toThrow('run stopped early by tokenBudget');
     expect(calls).toBeGreaterThan(0);
     expect(calls).toBeLessThanOrEqual(2);
@@ -130,7 +133,7 @@ describe('definition suite concurrency', () => {
       }),
       { concurrency: 2 },
     );
-    for (const test of suite.tests) expect((await test.run()).status).toBe('fail');
+    for (const test of isolatedTests(suite)) expect((await test.run()).status).toBe('fail');
     await suite.close();
     expect(trials).toEqual([1, 1, 1]);
   });
@@ -152,11 +155,12 @@ describe('definition suite concurrency', () => {
       }),
       { concurrency: 2 },
     );
-    const first = suite.tests[0]?.run(controller.signal);
+    const tests = isolatedTests(suite);
+    const first = tests[0]?.run(controller.signal);
     await both.promise;
     controller.abort();
     await first;
-    for (const test of suite.tests.slice(1)) await test.run();
+    for (const test of tests.slice(1)) await test.run();
     expect(signals).toHaveLength(2);
     expect(signals.every((signal) => signal.aborted)).toBe(true);
     await expect(suite.close()).rejects.toThrow('run stopped early by signal');

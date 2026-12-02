@@ -18,10 +18,20 @@ export default studio({
     ],
     save: () => {},
   },
-  runOptions: (config) => ({
-    labels: { model: 'fixture' },
-    tokenBudget: 500,
-    maxErrors: 'mode' in config && config.mode === 'max-errors-stop' ? 1 : 10,
-    runTimeoutMs: limits.get('mode' in config ? config.mode : undefined) ?? 600_000,
-  }),
+  runOptions: (config) =>
+    Object.defineProperty(
+      {
+        labels: {
+          model: 'fixture',
+          ...('mode' in config &&
+            (config.mode === 'labels-reordered' || config.mode === 'labels-mismatch') && {
+              revision: '\ud800',
+            }),
+        },
+        maxErrors: 'mode' in config && config.mode === 'max-errors-stop' ? 1 : 10,
+        runTimeoutMs: limits.get('mode' in config ? config.mode : undefined) ?? 600_000,
+      },
+      'tokenBudget',
+      { value: 500 },
+    ),
 });

@@ -28,6 +28,7 @@ interface Declared {
   tests: { name: string; fn: () => Promise<void>; mode?: string }[];
   hooks: { fn: () => Promise<void> }[];
   state: {
+    testPath?: string;
     expectedAssertionsNumber: number | null;
     isExpectingAssertions: boolean;
     snapshotState?: { added: number; matched: number; unmatched: number; updated: number };
@@ -78,6 +79,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.info.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.warn.push(line));
   workDir = await mkdtemp(join(tmpdir(), 'trialkit-jest-'));
+  declared.state.testPath = join(workDir, 'suite.test.ts');
   process.chdir(workDir);
 });
 

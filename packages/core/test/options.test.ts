@@ -21,6 +21,7 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { RUN_OPTIONS } from '../src/validate.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, rejectedBy, scriptedEval } from './helpers.js';
 
 // A key that a call does not take was ignored: `trial: 3` (a typo) ran one trial, and
@@ -285,7 +286,7 @@ const forms = {
 
 async function play(suite: Suite, reporter: Memory, row: Row) {
   const run = row.run ?? ['a', 'b'];
-  for (const test of suite.tests) {
+  for (const test of isolatedTests(suite)) {
     if (test.name === 'set checks' || run.includes(test.name)) await test.run();
   }
   let closed: string | undefined;

@@ -4,6 +4,7 @@ import { datasetHash } from '../src/hash.js';
 import type { EvalCase, EvalDefinition } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
 import { startRun } from '../src/run.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec } from './helpers.js';
 
 const identity = readSpec<{
@@ -176,7 +177,7 @@ it('reports a runtime skip at close even if the caller replaces that row', async
     { reporters: [reporter] },
   );
   const reports = [];
-  for (const test of suite.tests) reports.push(await test.run());
+  for (const test of isolatedTests(suite)) reports.push(await test.run());
   expect(reports.map(({ status }) => status)).toEqual(['skip', 'pass', 'skip']);
 
   cases[0] = { ...bad, skip: 'caller mark' };
@@ -207,7 +208,7 @@ it('dispatches only declared rows and marks when look-ahead starts', async () =>
 
   try {
     const reports = [];
-    for (const test of suite.tests) reports.push(await test.run());
+    for (const test of isolatedTests(suite)) reports.push(await test.run());
     expect(reports.map(({ status }) => status)).toEqual(['fail', 'pass', 'fail']);
     expect(seen).toEqual([
       { id: bad.id, tags: ['registered'], metadata: { version: 1 } },
@@ -239,10 +240,11 @@ it('validates the same ID and raw marks that it registers', async () => {
   });
   suite.select(['registered', good.id, 'set checks']);
   try {
-    expect(suite.tests.map(({ name }) => name)).toEqual(['registered', 'good', 'set checks']);
-    const report = await suite.tests[0]?.run();
+    const tests = isolatedTests(suite);
+    expect(tests.map(({ name }) => name)).toEqual(['registered', 'good', 'set checks']);
+    const report = await tests[0]?.run();
     expect(report).toMatchObject({ status: 'skip', message: 'registered skip' });
-    await suite.tests[1]?.run();
+    await tests[1]?.run();
     const started = reporter.events.find((event) => event.type === 'RunStarted');
     expect(started?.dataset.hash).toBe(
       await datasetHash({

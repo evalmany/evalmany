@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import functools
 import inspect
 import types
 from collections.abc import Coroutine, Sequence
@@ -30,15 +29,13 @@ from pytest_trialkit._runs import (
     run_of,
     settle,
 )
-from trialkit.core import EvalCase, Reporter, Score, Scorer
+from trialkit.core import EvalCase, Score, Scorer
 from trialkit.core.adapter import (
     CHECKS_TEST,
     Body,
     CaseMarks,
     EvalSettings,
-    EvalSuite,
     EvalTestContext,
-    check_case_marks,
     create_eval_suite,
     misuse,
 )
@@ -193,19 +190,13 @@ def _is_case_class(collector: pytest.Collector) -> TypeGuard[pytest.Class]:
 
 
 def _check_owner(collector: pytest.Module | pytest.Class, report: pytest.CollectReport) -> None:
-    """Refuse duplicate marks or a marked scope without any tests."""
+    """Refuse multiple declarations on the nearest marked scope."""
     marks = _eval_marks(collector.obj)
     if len(marks) > 1:
         _fail(
             report,
             f"describe_eval marks {collector.nodeid} {len(marks)} times. A module or a class is "
             "one eval, so it takes one mark. Put each other eval in a class of its own",
-        )
-    elif not any(isinstance(node, pytest.Function | pytest.Class) for node in report.result):
-        _fail(
-            report,
-            f"describe_eval marks {collector.nodeid}, and it has no test function. An eval with "
-            "no case ran nothing, so it must not pass",
         )
 
 
@@ -248,10 +239,9 @@ def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     found = closest_mark(collector, EVAL_MARK)
     if found is None:
         return
-    node, mark = found
+    node, _ = found
     # The node that carries the mark is a module or a class: they collect tests.
     owner = cast("pytest.Collector", node)
-    declaration = mark.kwargs["declaration"]
     if item.get_closest_marker("xfail") is not None:
         raise collector.CollectError(
             f"{item.nodeid}: pytest.mark.xfail does not combine with trials: pytest would invert "
@@ -262,8 +252,6 @@ def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     case_id = item.nodeid[len(prefix) :] if item.nodeid.startswith(prefix) else item.name
     try:
         marks = _marks_of(item)
-        # One case of this eval: the checks of core name the id and the marks that are wrong.
-        create_eval_suite(declaration.settings, [(case_id, marks)])
     except (TypeError, ValueError) as error:
         raise collector.CollectError(f"{item.nodeid}: {error}") from None
     item.stash[CASE] = Case(owner, case_id, marks)
@@ -292,47 +280,73 @@ def _marks_of(item: pytest.Function) -> CaseMarks:
         return marks
     if cases:
         case = cases[0]
-        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, "the EvalCase parameter")
         return CaseMarks(case.tags, case.metadata, case.skip, case.xfail)
     return CaseMarks()
 
 
-def bind_cases(items: list[pytest.Item], failed_nodes: set[str]) -> None:
-    """Bind the tests pytest can run to the complete inventory of their marked scope."""
-    scopes = dict.fromkeys(
-        node
-        for item in items
-        for node in item.listchain()
-        if isinstance(node, pytest.Collector) and OWNER in node.stash
-    )
+def bind_cases(
+    scopes: Sequence[pytest.Collector],
+    items: list[pytest.Item],
+    failed_nodes: set[str],
+) -> list[tuple[str, Declaration]]:
+    """Bind admitted tests to the checked inventories of scopes pytest visited."""
+    declarations: list[tuple[str, Declaration]] = []
+    if not scopes:
+        return declarations
+    admitted = set(items)
     incomplete: set[pytest.Collector] = set()
     for owner in scopes:
         members = _owned_cases(owner, failed_nodes)
-        if members is None:
+        declaration = None if members is None else _bind_owner(owner, members, admitted)
+        if declaration is None:
             incomplete.add(owner)
-            continue
-        if not members:
-            raise pytest.UsageError(
-                f"describe_eval marks {owner.nodeid}, and it has no case owned by that scope. "
-                "Add a test outside separately marked descendants, or remove the outer mark"
-            )
-        declared, checks = owner.stash[OWNER]
-        settings = declared.settings
-        cases = [(member.stash[CASE].case_id, member.stash[CASE].marks) for member in members]
-        declaration = Declaration(
-            name=settings.name,
-            eval_name=settings.name,
-            labels=settings.options.labels,
-            cases=tuple(case_id for case_id, marks in cases if marks.skip is None),
-            location=declared.location,
-            make_suite=functools.partial(_make_suite, settings, cases),
-        )
-        for member in members:
-            _bind(member, declaration, member.stash[CASE].case_id)
-        if checks is not None:
-            _bind(checks, declaration, CHECKS_TEST)
+        else:
+            declarations.append((str(owner.path), declaration))
     if incomplete:
         _deselect_incomplete(items, incomplete)
+    return declarations
+
+
+def _bind_owner(
+    owner: pytest.Collector, members: Sequence[pytest.Function], admitted: set[pytest.Item]
+) -> Declaration | None:
+    if not members:
+        _report_bad_inventory(
+            owner,
+            f"describe_eval marks {owner.nodeid}, and it has no case owned by that scope. "
+            "Add a test outside separately marked descendants, or remove the outer mark",
+        )
+        return None
+    declared, checks = owner.stash[OWNER]
+    settings = declared.settings
+    cases = [(member.stash[CASE].case_id, member.stash[CASE].marks) for member in members]
+    try:
+        suite = create_eval_suite(settings, cases, case_paths=[member.nodeid for member in members])
+    except (TypeError, ValueError) as error:
+        # pytest.exit() inherits from Exception, so core can wrap it as a metadata read error.
+        if isinstance(error.__cause__, pytest.exit.Exception):
+            raise error.__cause__ from None
+        _report_bad_inventory(owner, str(error))
+        return None
+    declaration = Declaration(
+        name=settings.name,
+        eval_name=settings.name,
+        labels=settings.options.labels,
+        location=declared.location,
+        make_suite=suite.new_session,
+    )
+    for member in members:
+        if member in admitted:
+            _bind(member, declaration, member.stash[CASE].case_id)
+    if checks is not None and checks in admitted:
+        _bind(checks, declaration, CHECKS_TEST)
+    return declaration
+
+
+def _report_bad_inventory(owner: pytest.Collector, problem: str) -> None:
+    owner.ihook.pytest_collectreport(
+        report=pytest.CollectReport(owner.nodeid, "failed", problem, [])
+    )
 
 
 def _owned_cases(owner: pytest.Collector, failed_nodes: set[str]) -> list[pytest.Function] | None:
@@ -394,12 +408,6 @@ def _bind(item: pytest.Function, declaration: Declaration, name: str) -> None:
     item.stash[BINDING] = Binding(
         declaration, name, is_async=inspect.iscoroutinefunction(function), function=function
     )
-
-
-def _make_suite(
-    settings: EvalSettings, cases: Sequence[tuple[str, CaseMarks]], outcomes: Reporter
-) -> EvalSuite:
-    return create_eval_suite(settings, cases, reporters=[outcomes])
 
 
 def _checks_item(owner: pytest.Collector, location: tuple[str, int]) -> pytest.Function:

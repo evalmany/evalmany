@@ -43,7 +43,6 @@ export async function startStudio(
     error: undefined,
     form: undefined,
     headId: undefined,
-    reusableSavedRun: false,
     policyCurrent: true,
     policyFromRun: false,
     notice: undefined,

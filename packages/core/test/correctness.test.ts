@@ -20,6 +20,7 @@ import {
 } from '../src/index.js';
 import { runTrial, type TrialVerdict } from '../src/trial.js';
 import { canonicalJson } from '../src/util.js';
+import { isolatedTests } from './adapter-support.js';
 import { readSpec, revive } from './helpers.js';
 
 const deadline = readSpec<{
@@ -392,7 +393,7 @@ describe('trial deadlines and case identity', () => {
         },
         (evalIt) => evalIt('body', () => {}),
       );
-      const report = await suite.tests[0]?.run(abort.signal, {
+      const report = await isolatedTests(suite)[0]?.run(abort.signal, {
         afterTrial: () => {
           queueMicrotask(() => {
             if (kind === 'clock') now += 11;
@@ -428,7 +429,7 @@ describe('trial deadlines and case identity', () => {
         if (++calls === 1) throw failure;
         return undefined;
       };
-      const report = await suite.tests[0]?.run(
+      const report = await isolatedTests(suite)[0]?.run(
         undefined,
         kind === 'afterTrial'
           ? { afterTrial: hook }
@@ -579,7 +580,7 @@ describe('trial deadlines and case identity', () => {
         });
       },
     );
-    expect((await suite.tests[0]?.run())?.status).toBe('fail');
+    expect((await isolatedTests(suite)[0]?.run())?.status).toBe('fail');
     await suite.close();
     const trial = reporter.find((event) => event.type === 'TrialCompleted');
     if (trial?.type !== 'TrialCompleted') throw new Error('trial did not complete');
@@ -960,7 +961,7 @@ describe('usage and null options', () => {
             evalIt('case', (ctx) => invoke(ctx));
           },
         );
-        expect((await suite.tests[0]?.run())?.status).toBe('fail');
+        expect((await isolatedTests(suite)[0]?.run())?.status).toBe('fail');
         await suite.close();
       }
       const events = lines.map((line) => JSON.parse(line) as TrialkitEvent);

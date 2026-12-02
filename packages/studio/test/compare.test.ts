@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { comparePair, findBase, findReusableSavedRun } from '../src/server/saved-run.js';
 import { withRecorder } from './compare-history.js';
@@ -203,21 +204,39 @@ describe('findReusableSavedRun', () => {
     });
   });
 
-  it('reuses only the saved model revision, independent of label key order', async () => {
+  it('reuses only exactly equal string labels, independent of order', async () => {
+    const { cases } = JSON.parse(
+      await readFile(
+        new URL('../../../spec/fixtures/suite-identities.json', import.meta.url),
+        'utf8',
+      ),
+    ) as {
+      cases: {
+        title: string;
+        base: { labels?: Record<string, string> };
+        head: { labels?: Record<string, string> };
+      }[];
+    };
+    const identity = cases.find(
+      ({ title }) => title === 'lone surrogate labels remain valid strings',
+    );
+    const model = identity?.base.labels?.['model'];
+    const other = identity?.head.labels?.['model'];
+    if (model === undefined || other === undefined) throw new Error('missing label fixture');
     await withRecorder(async (record) => {
       const current = await record({
         time: '2026-11-01T10:00:00Z',
         script: ALL_PASS,
         config: SAVED,
-        labels: { modelRevision: 'current', studio: 'true' },
+        labels: { model, studio: 'true' },
       });
       const old = await record({
         time: '2026-11-02T10:00:00Z',
         script: ALL_PASS,
         config: SAVED,
-        labels: { modelRevision: 'old', studio: 'true' },
+        labels: { model: other, studio: 'true' },
       });
-      const expected = { ...reusable, labels: { studio: 'true', modelRevision: 'current' } };
+      const expected = { ...reusable, labels: { studio: 'true', model } };
       expect(findReusableSavedRun([old], expected)).toBeUndefined();
       expect(findReusableSavedRun([old, current], expected)?.runId).toBe(current.runId);
       expect(findReusableSavedRun([current], { ...expected, labels: undefined })).toBeUndefined();

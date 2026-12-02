@@ -43,6 +43,14 @@ const original = [
 ];
 const cases =
   config.mode === 'ignore' || config.mode === 'ignore-hang' ? original : (draft?.cases ?? original);
+const labels =
+  config.mode === 'labels-reordered' || config.mode === 'labels-mismatch'
+    ? {
+        studio: 'true',
+        revision: config.mode === 'labels-reordered' ? '\ud800' : '\ud801',
+        model: 'fixture',
+      }
+    : draft?.options.labels;
 
 function attachLimitValues(attach) {
   if (config.mode === 'line-limit') attach('large', 'x'.repeat(2 * 1024 * 1024));
@@ -101,6 +109,7 @@ describeEval(
     checks:
       config.mode === 'checks' ? [{ name: 'all', evaluate: () => ({ value: 1, pass: true }) }] : [],
     ...draft?.options,
+    labels,
     config,
   },
   (it) => {

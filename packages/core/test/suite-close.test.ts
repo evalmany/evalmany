@@ -1,17 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as adapter from '../src/adapter.js';
+import { describe, expect, it, vi } from 'vitest';
+import * as suites from '../src/adapter.js';
 import type { Reporter, RunResult, SetCheck, TrialkitEvent } from '../src/index.js';
 import { startDefinitionRun, startRun } from '../src/run.js';
 import { buildSuite } from '../src/suite.js';
 import { validate, validateRunOptions } from '../src/validate.js';
+import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec, scriptedEval } from './helpers.js';
-
-let suites: typeof adapter;
-beforeEach(async () => {
-  // Each case declares a suite in an isolated process registration scope.
-  vi.resetModules();
-  suites = await import('../src/adapter.js');
-});
 
 const forms = ['definition', 'test'] as const;
 const outcomes = ['fail', 'error'] as const;
@@ -34,7 +28,7 @@ describe('checks whose runner test was filtered out', () => {
               { task: async (input: string) => input, checks: [check] },
               (evalIt) => evalIt('a', () => {}),
             );
-      expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+      expect(await isolatedTests(suite)[0]?.run()).toMatchObject({ status: 'pass' });
       await expect(suite.close()).rejects.toThrow(`quality floor: ${outcome}`);
     },
   );
@@ -44,8 +38,9 @@ describe('checks whose runner test was filtered out', () => {
       ...scriptedEval({ a: ['pass'] }),
       checks: [{ name: 'floor', evaluate: () => ({ value: 0, pass: false }) }],
     });
-    await suite.tests[0]?.run();
-    expect(await suite.tests[1]?.run()).toMatchObject({ status: 'fail' });
+    const tests = isolatedTests(suite);
+    await tests[0]?.run();
+    expect(await tests[1]?.run()).toMatchObject({ status: 'fail' });
     await expect(suite.close()).resolves.toBeUndefined();
   });
 });
@@ -80,8 +75,9 @@ it.each(forms.flatMap((form) => [true, false].map((abort) => ({ form, abort })))
             (evalIt) => evalIt('a', () => {}),
           );
     const stop = new AbortController();
-    expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
-    const checking = suite.tests[1]?.run(stop.signal);
+    const tests = isolatedTests(suite);
+    expect(await tests[0]?.run()).toMatchObject({ status: 'pass' });
+    const checking = tests[1]?.run(stop.signal);
     await seen.promise;
     const closing = abort ? undefined : suite.close();
     if (abort) stop.abort();
@@ -106,7 +102,9 @@ it.each(['case', 'checks'])('skips a fresh %s test when the suite is closed', as
   const suite = suites.createSuite(definition, { reporters: [reporter] });
   await suite.close();
   try {
-    expect(await suite.tests[kind === 'case' ? 0 : 1]?.run()).toMatchObject({ status: 'skip' });
+    expect(await isolatedTests(suite)[kind === 'case' ? 0 : 1]?.run()).toMatchObject({
+      status: 'skip',
+    });
     expect(definition.calls.size).toBe(0);
     expect(reporter.events).toEqual([]);
   } finally {
@@ -141,7 +139,8 @@ it.each(reentrantClose)(
         },
       },
     );
-    const report = await suite.tests[requested]?.run();
+    const tests = isolatedTests(suite);
+    const report = await tests[requested]?.run();
     if (requested === 1) expect(report).toMatchObject({ status: 'skip' });
     expect(closing).toBeDefined();
     if (entry === 'filter') await expect(closing).rejects.toThrow('no case ran to a verdict');
@@ -150,11 +149,11 @@ it.each(reentrantClose)(
       await expect(closing).resolves.toBeUndefined();
     } else {
       await expect(closing).rejects.toThrow(/a: .*the suite ended/);
-      expect(await suite.tests[0]?.run()).toMatchObject({ status: 'skip' });
+      expect(await tests[0]?.run()).toMatchObject({ status: 'skip' });
     }
     expect(filters).toEqual(['a']);
     expect(tasks).toEqual(entry === 'task' ? ['a'] : []);
-    expect(await suite.tests[2]?.run()).toMatchObject({ status: 'skip' });
+    expect(await tests[2]?.run()).toMatchObject({ status: 'skip' });
   },
 );
 
@@ -180,7 +179,7 @@ it.each(forms.flatMap((form) => [true, false].map((included) => ({ form, include
             { task, filter, reporters: [reporter] },
             (evalIt) => evalIt('a', body),
           );
-    const report = await suite.tests[0]?.run();
+    const report = await isolatedTests(suite)[0]?.run();
     expect(closing).toBeDefined();
     await expect(closing).resolves.toBeUndefined();
     expect(task).not.toHaveBeenCalled();
@@ -208,10 +207,11 @@ it('reports a rejected look-ahead case that closes the suite before its test run
       throw new Error('filter failed during close');
     },
   });
-  expect(await suite.tests[1]?.run()).toMatchObject({ status: 'skip' });
+  const tests = isolatedTests(suite);
+  expect(await tests[1]?.run()).toMatchObject({ status: 'skip' });
   expect(closing).toBeDefined();
   await expect(closing).rejects.toThrow('a: filter failed during close');
-  expect(await suite.tests[0]?.run()).toMatchObject({ status: 'skip' });
+  expect(await tests[0]?.run()).toMatchObject({ status: 'skip' });
 });
 
 it('admits a requested case outside the look-ahead window only once', async () => {
@@ -222,8 +222,9 @@ it('admits a requested case outside the look-ahead window only once', async () =
       filter: (row) => row.id !== 'd',
     },
   );
-  for (const i of [2, 0, 1]) expect(await suite.tests[i]?.run()).toMatchObject({ status: 'pass' });
-  expect(await suite.tests[3]?.run()).toMatchObject({ status: 'skip', message: 'filtered out' });
+  const tests = isolatedTests(suite);
+  for (const i of [2, 0, 1]) expect(await tests[i]?.run()).toMatchObject({ status: 'pass' });
+  expect(await tests[3]?.run()).toMatchObject({ status: 'skip', message: 'filtered out' });
   await expect(suite.close()).resolves.toBeUndefined();
 });
 
@@ -274,14 +275,15 @@ it.each(
         ],
       },
     );
-    expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+    const tests = isolatedTests(suite);
+    expect(await tests[0]?.run()).toMatchObject({ status: 'pass' });
     expect(await done.promise).toBe(outcome);
     if (reported) {
-      expect(await suite.tests[1]?.run()).toMatchObject({ status: 'fail' });
+      expect(await tests[1]?.run()).toMatchObject({ status: 'fail' });
       await expect(suite.close()).resolves.toBeUndefined();
     } else {
       await expect(suite.close()).rejects.toThrow(lookAhead.reason);
-      expect(await suite.tests[1]?.run()).toMatchObject({ status: 'skip' });
+      expect(await tests[1]?.run()).toMatchObject({ status: 'skip' });
     }
   },
 );
@@ -300,9 +302,9 @@ it('joins the admitted run when the initializer itself closes the suite', async 
     }),
   };
   const definition = scriptedEval({ a: ['pass'] });
-  const runCase = vi.fn(async (): Promise<adapter.TestReport> => ({ status: 'pass' }));
+  const runCase = vi.fn(async (): Promise<suites.TestReport> => ({ status: 'pass' }));
   let closing: Promise<void> | undefined;
-  const suite: adapter.Suite = buildSuite({
+  const suite: suites.Suite = buildSuite({
     name: definition.name,
     evalName: definition.name,
     cases: definition.dataset.cases,
@@ -318,7 +320,7 @@ it('joins the admitted run when the initializer itself closes the suite', async 
     },
     runCase,
   });
-  const scheduled = suite.tests[0]?.run();
+  const scheduled = isolatedTests(suite)[0]?.run();
   try {
     releaseStart.resolve();
     expect(await scheduled).toMatchObject({ status: 'skip' });
@@ -335,8 +337,8 @@ it('joins the admitted run when the initializer itself closes the suite', async 
 });
 
 it('joins the same test reentered by a payload hook during lazy start', async () => {
-  let runAgain: (() => Promise<adapter.TestReport>) | undefined;
-  let reentered: Promise<adapter.TestReport> | undefined;
+  let runAgain: (() => Promise<suites.TestReport>) | undefined;
+  let reentered: Promise<suites.TestReport> | undefined;
   const input = {
     toJSON() {
       reentered ??= runAgain?.();
@@ -350,7 +352,7 @@ it('joins the same test reentered by a payload hook during lazy start', async ()
     task,
     scorers: [{ name: 'score', version: '1', score: () => ({ value: 1, pass: true }) }],
   });
-  const [test] = suite.tests;
+  const [test] = isolatedTests(suite);
   if (test === undefined) throw new Error('missing test');
   runAgain = test.run;
   const first = test.run();

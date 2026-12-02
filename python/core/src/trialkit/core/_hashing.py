@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from trialkit.core._definitions import InputlessDataset
@@ -22,7 +22,12 @@ def dataset_hash(dataset: Dataset[Any, Any]) -> str:
     JSON value: a Ticket is not a JSON value`.
     """
     __tracebackhide__ = True
-    return "sha256:" + sha256_hex(canonical_cases(dataset))
+    return dataset_digest(dataset)
+
+
+def dataset_digest(dataset: Dataset[Any, Any], case_paths: Sequence[str] | None = None) -> str:
+    __tracebackhide__ = True
+    return "sha256:" + sha256_hex(canonical_cases(dataset, case_paths=case_paths))
 
 
 def case_json_problem(value: object) -> str | None:
@@ -30,7 +35,12 @@ def case_json_problem(value: object) -> str | None:
     return json_problem(value, RUN_VALUE_LEVELS, canonical=True)
 
 
-def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0) -> str:
+def canonical_cases(
+    dataset: Dataset[Any, Any],
+    first_index: int = 0,
+    *,
+    case_paths: Sequence[str] | None = None,
+) -> str:
     """The canonical JSON of `hashed_cases`, which `dataset_hash` hashes.
 
     A value that is not JSON raises the `TypeError` of `dataset_hash`. `first_index` is the index of
@@ -45,7 +55,7 @@ def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0) -> str:
                     raise TypeError(f"canonical_json: {problem}")
         return canonical_json(rows)
     except TypeError as error:
-        raise TypeError(_where(dataset, error, first_index)) from None
+        raise TypeError(_where(dataset, error, first_index, case_paths)) from None
 
 
 def input_hash(value: Any) -> str:
@@ -107,10 +117,18 @@ def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[
     return content
 
 
-def _where(dataset: Dataset[Any, Any], error: TypeError, first_index: int) -> str:
+def _where(
+    dataset: Dataset[Any, Any],
+    error: TypeError,
+    first_index: int,
+    case_paths: Sequence[str] | None,
+) -> str:
     """The text of the error, with the case and the field whose value is not JSON."""
     with_input = not isinstance(dataset, InputlessDataset)
-    for index, case in enumerate(dataset.cases, first_index):
+    for index, case in enumerate(dataset.cases):
+        path = (
+            case_paths[index] if case_paths is not None else f"dataset.cases[{first_index + index}]"
+        )
         content = _case_content(case, with_input=with_input)
         for field in _FIELDS:
             if field not in content:
@@ -118,11 +136,11 @@ def _where(dataset: Dataset[Any, Any], error: TypeError, first_index: int) -> st
             if field in ("input", "expected"):
                 problem_text = case_json_problem(content[field])
                 if problem_text is not None:
-                    return f"dataset.cases[{index}].{field} must be a JSON value: {problem_text}"
+                    return f"{path}.{field} must be a JSON value: {problem_text}"
             try:
                 # The list and case around the field count toward the hash's depth limit.
                 canonical_json([{field: content[field]}])
             except TypeError as problem:
                 reason = str(problem).removeprefix("canonical_json: ")
-                return f"dataset.cases[{index}].{field} must be a JSON value: {reason}"
+                return f"{path}.{field} must be a JSON value: {reason}"
     return str(error)

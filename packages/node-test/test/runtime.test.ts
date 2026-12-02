@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -7,7 +7,11 @@ import { expect, it } from 'vitest';
 const adapter = new URL('../src/index.ts', import.meta.url).href;
 const core = new URL('../../core/dist/esm/index.js', import.meta.url).href;
 
-async function runFile(body: string, args: string[] = []) {
+async function runFile(
+  body: string,
+  args: string[] = [],
+  inspect?: (dir: string) => Promise<void>,
+) {
   const dir = await mkdtemp(join(tmpdir(), 'trialkit-node-runtime-'));
   try {
     const file = join(dir, 'cases.mjs');
@@ -17,11 +21,13 @@ async function runFile(body: string, args: string[] = []) {
 import { defineEval } from ${JSON.stringify(core)};
 ${body}`,
     );
-    return spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...args, file], {
+    const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...args, file], {
       cwd: dir,
       encoding: 'utf8',
       timeout: 10_000,
     });
+    await inspect?.(dir);
+    return result;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -93,3 +99,36 @@ it.skipIf(Number(process.versions.node.split('.')[0]) >= 24)(
     expect(result.stdout).not.toContain('trial timed out after 1000 ms');
   },
 );
+
+it('fails the native set checks test without filters and records its verdict when filtered out', async () => {
+  const source = `evalSuite(defineEval({
+  name: 'filtered eval',
+  dataset: { cases: [{ id: 'ran', input: 'x' }] },
+  task: (input) => input,
+  scorers: [{ name: 'ok', version: '1', score: () => ({ value: 1, pass: true }) }],
+  checks: [{ name: 'quality floor', evaluate: () => ({ value: 0, pass: false }) }],
+}));`;
+
+  const filtered = await runFile(source, ['--test-name-pattern=ran$'], async (dir) => {
+    const results = join(dir, 'eval-results');
+    const files = await readdir(results);
+    expect(files).toHaveLength(1);
+    const [record] = files;
+    if (record === undefined) throw new Error('node:test did not record the filtered run');
+    const history = await readFile(join(results, record), 'utf8');
+    const lastLine = history.trimEnd().split('\n').at(-1);
+    expect(JSON.parse(lastLine ?? '')).toMatchObject({
+      type: 'RunCompleted',
+      summary: { ok: false, cases: { pass: 1 }, checks: { fail: 1 } },
+    });
+  });
+  expect(filtered.error).toBeUndefined();
+  expect(filtered.signal).toBeNull();
+  expect(filtered.stdout).toContain('quality floor: fail');
+
+  const selected = await runFile(source);
+  expect(selected.error).toBeUndefined();
+  expect(selected.signal).toBeNull();
+  expect(selected.status, selected.stdout + selected.stderr).toBe(1);
+  expect(selected.stdout).toMatch(/not ok \d+ - set checks/);
+});
