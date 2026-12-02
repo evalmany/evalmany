@@ -42,10 +42,11 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--yes`                   | Off                     | Do not ask questions.                                                                                                                                  |
 
 The workflow replays the exact head and base commits named in the comment, not the default merge ref. It compares without a key and posts from a separate job. Use a published release before running the workflow unchanged.
+Keep historical JSONL outside `eval-results/`. After installation, replay needs that path to be absent or an empty directory, not a link.
 
 Keep ordinary tests outside the generated eval selection. A recorded case or set check that ends in error blocks the workflow, even alongside a quality failure. Jest also blocks replay if it reports obsolete snapshot keys or files. Native totals cannot identify every test, and Vitest JSON can omit an unhandled error. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines the replay checks, base-runner detection and install rules.
 
-**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
+**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison is available to publish, including after a failed download. Older reruns do not update the current head's comment. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
 For a real model, record the cassette first with `TRIALKIT_RECORD=1` and the provider key. This costs money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; a key alone does not enable live calls. A real model with `--no-replay` gets no workflow because pull-request jobs must not have a key.
 

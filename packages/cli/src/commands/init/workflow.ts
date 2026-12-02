@@ -118,6 +118,12 @@ export function workflow(
       .at(-1)
       ?.replace(/\.yml$/, '') ?? BRAND;
   const cmd = commands(pm, p);
+  const prepare = (
+    results: string,
+  ) => `if [ -L ${results} ] || { [ -e ${results} ] && ! rmdir -- ${results}; }; then
+            echo "trialkit: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
+            exit 1
+          fi`;
   const replay = (side: string) => {
     const report = `"$RUNNER_TEMP/${side}-replay.${runner === 'node-test' ? 'tap' : 'json'}"`;
     const extra =
@@ -128,7 +134,7 @@ export function workflow(
       runner === 'node-test'
         ? `${cmd.eval} > ${report} 2>&1`
         : `${cmd.eval}${pm === 'npm' ? ' --' : ''} ${extra}`;
-    return `|\n          status=0\n          ${command} || status=$?\n          ${runner === 'node-test' ? `cat ${report}\n          ` : ''}echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"`;
+    return `|\n          ${prepare('eval-results')}\n          status=0\n          ${command} || status=$?\n          ${runner === 'node-test' ? `cat ${report}\n          ` : ''}echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"`;
   };
   const content = `name: ${identity}
 # Project: ${yaml(dir)}
@@ -187,7 +193,9 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
         working-directory: ${yaml(dir)}
         env:
           BASE_PROJECT: ${yaml(baseProject)}
+          BASE_RESULTS: ${yaml(baseResults)}
         run: |
+          ${prepare('"$BASE_RESULTS"')}
           status=0
           ${cmd.compare} ${BRAND} _replay ${pm} "$BASE_PROJECT" "$RUNNER_TEMP/base-replay" "$RUNNER_TEMP/base-replay-status.json" || status=$?
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
@@ -216,8 +224,13 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
             ${cmd.compare} ${BRAND} _write-summary "$out" "$GITHUB_STEP_SUMMARY"
           }
           reason=''
-          if [ ! -d eval-results ]; then reason='the head evals did not run'
-          elif [ "$BASE" != success ]; then reason='the base did not install'; fi
+          if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || [ ! -d eval-results ]; then
+            reason='the head replay did not produce fresh eval results'
+          elif [ "$BASE" != success ]; then
+            reason='the base did not install'
+          elif [ "$FIRST" != true ] && { [ -z "$BASE_EXIT" ] || [ -L "$BASE_RESULTS" ]; }; then
+            reason='the base replay did not produce fresh eval results'
+          fi
           if [ -n "$reason" ]; then
             printf '## ${BRAND} compare\\n\\nNot compared: %s.\\n' "$reason" > "$body" || exit 1
             publish "$body" || exit 1
@@ -230,6 +243,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           fi
           if [ "$FIRST" = true ]; then
             options+=(--allow-missing-base)
+            BASE_RESULTS="$folder/missing-base"
           fi
           completed=$(${cmd.compare} ${BRAND} _compare-workflow "$BASE_RESULTS" eval-results "\${options[@]}" --format markdown --out "$body") || status=$?
           ready=''
@@ -274,6 +288,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
       pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: download_comparison
         if: ${expression("needs.compare.outputs.comparison_artifact != ''")}
         continue-on-error: true
         with:
@@ -282,7 +297,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
       - uses: ${ACTION_REPOSITORY}@${sha} # v${VERSION}
         continue-on-error: true
         with:
-          file: ${expression('runner.temp')}/comparison/comparison.md
+          file: ${expression("steps.download_comparison.outcome == 'success' && format('{0}/comparison/comparison.md', runner.temp) || ''")}
           marker: ${yaml(`<!-- ${identity}-compare -->`)}
 `;
   return `${WORKFLOW_MARKER}${contentHash(content)}\n${content}`;

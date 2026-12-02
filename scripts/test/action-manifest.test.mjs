@@ -24,7 +24,7 @@ describe('the manifest of the action', () => {
 
   it('names the inputs and the output that the README and the workflows use', () => {
     expect(Object.keys(manifest.inputs)).toEqual(['file', 'marker', 'token', 'author']);
-    expect(manifest.inputs.file.required).toBe(true);
+    expect(manifest.inputs.file.required).toBe(false);
     expect(manifest.inputs.file.default).toBeUndefined();
     expect(manifest.inputs.token.default).toBe(`\${{ github.token }}`);
     // The author of the comments that `github.token` writes: the default token must find its own.

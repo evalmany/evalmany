@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { run } from '../../action/comment.mjs';
-import { fakeGitHub } from './action-github.mjs';
+import { BOT, fakeGitHub } from './action-github.mjs';
 import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 import { readWorkflows, stepsOf } from './workflows.mjs';
 
@@ -22,6 +22,10 @@ const scratch = scratchFolders();
 const expression = (value) => `\${{ ${value} }}`;
 const gate = "env.EVAL_GATE == 'true'";
 const offline = join(root, 'scripts/run-offline.mjs');
+const downloadFile = (id) =>
+  expression(
+    `steps.${id}.outcome == 'success' && format('{0}/comparison/comparison.md', runner.temp) || ''`,
+  );
 
 function sampleCommit(dir, name) {
   mkdirSync(dir);
@@ -104,8 +108,55 @@ describe('the workflows that run the action of this repository', () => {
       `${expression('steps.verdict.outputs.artifact')}/comparison.md`,
       `${expression('steps.verdict.outputs.artifact')}/head-report.md`,
     ]);
-    expect(post.with.file).toBe(`${download.with.path}/comparison.md`);
+    expect(post.with.file).toBe(downloadFile(download.id));
   });
+
+  it.each(['failure', 'skipped', 'success'])(
+    'publishes only a successful download (%s)',
+    async (outcome) => {
+      const [download] = using(comment, 'actions/download-artifact@');
+      const [post] = using(comment, './action');
+      const dir = scratch('trialkit-download-');
+      const headSha = 'a'.repeat(40);
+      const file = 'comparison/comparison.md';
+      const comparison =
+        outcome === 'success' ? 'Gate failed: quality regression.' : 'Gate passed.';
+      const github = fakeGitHub({
+        headSha,
+        comments: [{ body: '<!-- trialkit-compare -->\n\nPrevious verdict', user: BOT }],
+      });
+      writeFiles(dir, {
+        'event.json': JSON.stringify({
+          pull_request: { number: 7, head: { sha: headSha, repo: { full_name: 'octo/repo' } } },
+        }),
+        [file]: comparison,
+      });
+
+      // Even a failed or skipped download can leave a readable file in its destination.
+      expect(post.with.file).toBe(downloadFile(download.id));
+      expect(download['continue-on-error']).toBe(true);
+      await run(
+        {
+          GITHUB_EVENT_NAME: 'pull_request',
+          GITHUB_EVENT_PATH: join(dir, 'event.json'),
+          GITHUB_REPOSITORY: 'octo/repo',
+          GITHUB_API_URL: 'https://api.github.test',
+          GITHUB_SERVER_URL: 'https://github.test',
+          GITHUB_RUN_ID: '1234',
+          INPUT_FILE: outcome === 'success' ? join(dir, file) : '',
+          INPUT_MARKER: '<!-- trialkit-compare -->',
+          INPUT_TOKEN: 'dummy',
+          INPUT_AUTHOR: 'github-actions[bot]',
+        },
+        { fetch: github.fetch, write() {} },
+      );
+      expect(github.comments).toHaveLength(1);
+      const body = github.comments[0].body;
+      expect(body).toContain(outcome === 'success' ? comparison : 'Not compared');
+      expect(body).not.toContain('Gate passed.');
+      expect(body).not.toContain('Previous verdict');
+    },
+  );
 
   it('check out the action before the comment job runs it, and no other code of the pull request', () => {
     const steps = comment.steps;
@@ -135,6 +186,22 @@ describe('the workflows that run the action of this repository', () => {
       TRIALKIT_REPLAY_REF: expression('github.event.pull_request.base.ref'),
     });
     expect(replay['working-directory']).toBe(base.with.path);
+  });
+
+  it.each(['head-prepare', 'base-replay'])('refuses stale example history in %s', (id) => {
+    const dir = scratch('trialkit-stale-repo-');
+    const file = 'examples/probe/eval-results/old.jsonl';
+    writeFiles(dir, { [file]: 'older history' });
+    const step = check.steps.find((candidate) => candidate.id === id);
+
+    const result = spawnSync(
+      'bash',
+      ['--noprofile', '--norc', '-e', '-c', `pnpm() { :; }\nnode() { :; }\n${step?.run ?? ':'}`],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('fresh eval-results');
+    expect(readFileSync(join(dir, file), 'utf8')).toBe('older history');
   });
 
   it('records the checked-out revision labels rather than the merge labels', async () => {
@@ -220,7 +287,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
       'event.json': JSON.stringify({ pull_request }),
       'comparison.md': '# Comparison\n',
     });
-    const github = fakeGitHub();
+    const github = fakeGitHub({ headSha });
     await run(
       {
         GITHUB_EVENT_NAME: 'pull_request',
@@ -324,6 +391,8 @@ describe.each([
         expression('needs.compare.outputs.comparison_artifact'),
       );
       expect(download.with.name, name).toBeUndefined();
+      const [post] = using(posting, 'lzehrung/trialkit/action@');
+      expect(post.with.file, name).toBe(downloadFile(download.id));
     }
   });
 

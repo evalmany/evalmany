@@ -218,7 +218,7 @@ function nativeReport(
   return path;
 }
 async function postComment(dir: string, file: string) {
-  const github = fakeGitHub();
+  const github = fakeGitHub({ headSha: 'a'.repeat(40) });
   const event = join(dir, 'event.json');
   const summary = join(dir, 'comment-summary.md');
   writeFileSync(
@@ -259,7 +259,10 @@ function prepareReplayEvidence(dir: string, row: (typeof rows)[number], baseExit
   history(join(dir, 'eval-results'), 'head', head, failed);
   if (row.mode !== 'silent')
     nativeReport(dir, 'head-replay', head, row.language, failed ? [failed] : []);
-  if (row.first) return;
+  if (row.first) {
+    history(join(dir, '.trialkit-base/eval-results'), 'older', ['A', 'B']);
+    return;
+  }
 
   const baseDir = join(dir, '.trialkit-base/eval-results');
   const base = row.mixedBase ? ['A', 'B'] : ['A'];

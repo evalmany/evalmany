@@ -21,6 +21,7 @@ function runComparison({
   reportExit = 0,
   stale = false,
   baseReplay = 'success',
+  headPreparation = 'success',
   summaryError = false,
   partial = false,
 } = {}) {
@@ -75,6 +76,7 @@ const args = process.argv.slice(2);
       ...process.env,
       BASE_CHECKOUT: 'success',
       BASE_REPLAY: baseReplay,
+      HEAD_PREPARATION: headPreparation,
       RUNNER_TEMP: dir.replaceAll('\\', '/'),
       GITHUB_STEP_SUMMARY: summary.replaceAll('\\', '/'),
       GITHUB_OUTPUT: receipt.replaceAll('\\', '/'),
@@ -142,6 +144,13 @@ it('publishes a fresh baseline-preparation notice without the earlier report', (
   expect(existsSync(run.report)).toBe(false);
   expect(readFileSync(run.compare, 'utf8')).toContain('baseline preparation failed');
   expect(readFileSync(run.summary, 'utf8')).toBe(readFileSync(run.compare, 'utf8'));
+});
+
+it('does not compare stale head history when head preparation failed', () => {
+  const run = runComparison({ headPreparation: 'failure' });
+  expect(run.status, run.stderr).toBe(1);
+  expect(existsSync(run.report)).toBe(false);
+  expect(readFileSync(run.compare, 'utf8')).toContain('head replay preparation failed');
 });
 
 it.each([0, 9])(

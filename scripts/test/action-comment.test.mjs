@@ -18,13 +18,13 @@ const BASE = '0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e';
 const TOKEN = 'test-token';
 
 /** The event of a pull request from `headRepo` (a branch of the repository itself by default). */
-function pullRequestEvent({ number = 7, headRepo = 'octo/repo' } = {}) {
+function pullRequestEvent({ number = 7, headRepo = 'octo/repo', headSha = HEAD } = {}) {
   return {
     action: 'synchronize',
     number,
     pull_request: {
       number,
-      head: { sha: HEAD, repo: headRepo === null ? null : { full_name: headRepo } },
+      head: { sha: headSha, repo: headRepo === null ? null : { full_name: headRepo } },
       base: { sha: BASE, repo: { full_name: 'octo/repo' } },
     },
     repository: { full_name: 'octo/repo' },
@@ -173,6 +173,26 @@ describe('the comment of a pull request', () => {
     expect(second.log()).toBe(`Updated the comment: ${comment.html_url}\n`);
   });
 
+  it('does not let a superseded rerun replace the current head’s failed verdict', async () => {
+    const headSha = 'b'.repeat(40);
+    const github = fakeGitHub({ headSha });
+    const current = pullRequestEvent({ headSha });
+    await act({ github, event: current, comparison: 'Gate failed: quality regression.' });
+    const failed = github.comments[0].body;
+
+    for (const comparison of ['Gate passed.', undefined]) {
+      const old = await act({ github, comparison });
+      expect(writes(old.requests)).toEqual([]);
+      expect(old.output()).toBeUndefined();
+      expect(old.log()).toContain('no longer the current head');
+      expect(github.comments[0].body).toBe(failed);
+    }
+
+    const retry = await act({ github, event: current, comparison: 'Replayed: gate still failed.' });
+    expect(writes(retry.requests).map(({ method }) => method)).toEqual(['PATCH']);
+    expect(github.comments[0].body).toContain('Replayed: gate still failed.');
+  });
+
   it('is found on the second page of a long conversation', async () => {
     const others = Array.from({ length: 100 }, (_, index) => botComment(`remark ${index}`));
     const github = fakeGitHub({ comments: [...others, botComment(`${MARKER}\n\nold`)] });
@@ -309,11 +329,20 @@ describe('the comment of a pull request', () => {
 
   it('names the commits only when the event has them', async () => {
     const event = pullRequestEvent();
-    event.pull_request.head = { repo: event.pull_request.head.repo };
+    delete event.pull_request.base.sha;
     const github = fakeGitHub();
     await act({ github, event, comparison: 'text' });
 
     expect(github.comments[0].body).toBe(`${MARKER}\n\ntext`);
+  });
+
+  it('cannot post a verdict without the event head', async () => {
+    const github = fakeGitHub();
+    const event = pullRequestEvent();
+    delete event.pull_request.head.sha;
+    const { error } = await failure({ github, event, comparison: 'text' });
+    expect(error.message).toContain('event has a pull request without a head SHA');
+    expect(github.requests).toEqual([]);
   });
 });
 
@@ -537,6 +566,12 @@ describe('a comparison file that is missing', () => {
     expect(writes(step.requests).map(({ method }) => method)).toEqual(['PATCH']);
   });
 
+  it('does not read a comparison when its path input is blank', async () => {
+    const step = await act({ comparison: 'stale pass', env: { INPUT_FILE: '' } });
+    expect(step.github.comments[0].body).toContain('Not compared');
+    expect(step.github.comments[0].body).not.toContain('stale pass');
+  });
+
   it('fails when the file cannot be read, and names it', async () => {
     const step = prepare({ comparison: 'text' });
     mkdirSync(join(step.dir, 'a-folder'));
@@ -551,6 +586,21 @@ describe('a comparison file that is missing', () => {
 
 describe('a failure of the API', () => {
   const COMMENTS = '/repos/octo/repo/issues/7/comments';
+  const PULL = '/repos/octo/repo/pulls/7';
+
+  it.each([
+    { status: 404, message: 'Not Found' },
+    { status: 200, text: '{}' },
+  ])('cannot publish when the current head cannot be verified (%j)', async (reply) => {
+    const github = fakeGitHub({
+      comments: [botComment(`${MARKER}\n\ncurrent verdict`)],
+      failures: { [`GET ${PULL}`]: reply },
+    });
+    const { error } = await failure({ github, comparison: 'unverified verdict' });
+    expect(error.message).toContain(PULL);
+    expect(writes(github.requests)).toEqual([]);
+    expect(github.comments[0].body).toBe(`${MARKER}\n\ncurrent verdict`);
+  });
 
   it('fails the step with the message of GitHub, and tells how to give the token the right to write', async () => {
     const github = fakeGitHub({
@@ -659,8 +709,6 @@ describe('a failure of the API', () => {
 
 describe('the inputs and the environment of the step', () => {
   it.each([
-    ['the file is empty', { INPUT_FILE: '' }, /"file" is empty/],
-    ['the file is only white space', { INPUT_FILE: '  ' }, /"file" is empty/],
     ['the marker is empty', { INPUT_MARKER: '' }, /"marker" must be one line/],
     ['the marker has two lines', { INPUT_MARKER: 'a\nb' }, /"marker" must be one line/],
     ['the token is empty', { INPUT_TOKEN: '' }, /"token" is empty/],

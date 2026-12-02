@@ -188,6 +188,12 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
 
     def evals(side: str) -> str:
         return (
+            "if [ -L eval-results ] || { [ -e eval-results ] && ! rmdir -- eval-results; }; then\n"
+            '            echo "trialkit: replay needs a fresh eval-results directory; '
+            'move existing history out of eval-results" >&2\n'
+            "            exit 1\n"
+            "          fi\n"
+            "          "
             "status=0\n          uv run pytest evals --maxfail=0 "
             f'--junitxml="$RUNNER_TEMP/{side}-replay.xml" || status=$?\n'
             '          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"'
@@ -201,6 +207,10 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
     write_summary = f'uvx {BRAND}@{VERSION} _write-summary "$out" "$GITHUB_STEP_SUMMARY"'
     not_compared = (
         f'printf \'## {BRAND} compare\\n\\nNot compared: %s.\\n\' "$reason" > "$body" || exit 1'
+    )
+    downloaded_file = _expression(
+        "steps.download_comparison.outcome == 'success' && "
+        "format('{0}/comparison/comparison.md', runner.temp) || ''"
     )
     content = f"""name: {identity}
 # Project: {_quote(directory)}
@@ -285,8 +295,13 @@ jobs:
             {write_summary}
           }}
           reason=''
-          if [ ! -d eval-results ]; then reason='the head evals did not run'
-          elif [ "$BASE" != success ]; then reason='the base did not install'; fi
+          if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || [ ! -d eval-results ]; then
+            reason='the head replay did not produce fresh eval results'
+          elif [ "$BASE" != success ]; then
+            reason='the base did not install'
+          elif [ "$FIRST" != true ] && {{ [ -z "$BASE_EXIT" ] || [ -L "$BASE_RESULTS" ]; }}; then
+            reason='the base replay did not produce fresh eval results'
+          fi
           if [ -n "$reason" ]; then
             {not_compared}
             publish "$body" || exit 1
@@ -299,6 +314,7 @@ jobs:
           fi
           if [ "$FIRST" = true ]; then
             options+=(--allow-missing-base)
+            BASE_RESULTS="$folder/missing-base"
           fi
           completed=$({compare}) || status=$?
           ready=''
@@ -345,6 +361,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: {_DOWNLOAD}
+        id: download_comparison
         if: {_expression("needs.compare.outputs.comparison_artifact != ''")}
         continue-on-error: true
         with:
@@ -353,7 +370,7 @@ jobs:
       - uses: {ACTION_REPOSITORY}@{sha} # v{VERSION}
         continue-on-error: true
         with:
-          file: {_expression("runner.temp")}/comparison/comparison.md
+          file: {downloaded_file}
           marker: {_quote(f"<!-- {identity}-compare -->")}
 """
     return f"{WORKFLOW_MARKER}{content_hash(content)}\n{content}"

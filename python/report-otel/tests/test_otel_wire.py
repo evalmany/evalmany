@@ -20,7 +20,15 @@ from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import StatusCode, Tracer
 
 from python.core.tests.support import assert_valid_event, single_case_eval
-from trialkit.core import Reporter, TrialContext, jsonl_file, read_runs, run_eval
+from trialkit.core import (
+    CaseResult,
+    Reporter,
+    ScoreValue,
+    TrialContext,
+    jsonl_file,
+    read_runs,
+    run_eval,
+)
 from trialkit.report_otel import otel_reporter
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -345,3 +353,64 @@ def test_native_recorded_pair_exports_live_and_from_jsonl(
         assert dict(child.attributes or {}) == {SCALAR: "kept"}
         wire = encode_spans(spans).SerializeToString()
         assert wire_fields(wire)["paired key"]["attributes"] == {SCALAR: "kept"}
+
+
+@pytest.mark.parametrize("gen_ai", [False, True])
+def test_exports_wide_numeric_evidence_live_and_from_jsonl(
+    tmp_path: Path, capture: tuple[Tracer, InMemorySpanExporter], *, gen_ai: bool
+) -> None:
+    class Check:
+        def __init__(self, name: str, value: int) -> None:
+            self.name = name
+            self.value = value
+
+        def evaluate(self, _: Sequence[CaseResult]) -> ScoreValue:
+            return ScoreValue(self.value, passed=True)
+
+    def task(_: str, ctx: TrialContext) -> str:
+        ctx.add_usage(input_tokens=2**65, output_tokens=1)
+        return "right"
+
+    tracer, exporter = capture
+    path = tmp_path / "run.jsonl"
+    checks = {"ordinary": 1, "positive": 2**64, "negative": -(2**64)}
+    result = asyncio.run(
+        run_eval(
+            single_case_eval(task, checks=[Check(name, value) for name, value in checks.items()]),
+            reporters=[otel_reporter(tracer=tracer, gen_ai=gen_ai), jsonl_file(path=path)],
+        )
+    )
+    assert result.reporter_errors == ()
+    (found,) = read_runs([path])
+    assert not found.problems
+    live = exporter.get_finished_spans()
+    exporter.clear()
+    deliver(otel_reporter(tracer=tracer, gen_ai=gen_ai), found.runs[0].events)
+
+    for sdk_spans in (live, exporter.get_finished_spans()):
+        spans = wire_spans(sdk_spans)
+        trial = next(span for name, span in spans.items() if name.startswith("trialkit.trial "))
+        tokens = {
+            item.key: (kind, getattr(item.value, kind))
+            for item in trial.attributes
+            if item.key.startswith(("trialkit.tokens.", "gen_ai.usage."))
+            and (kind := item.value.WhichOneof("value")) is not None
+        }
+        expected = {
+            "trialkit.tokens.input": ("double_value", float(2**65)),
+            "trialkit.tokens.output": ("int_value", 1),
+        }
+        if gen_ai:
+            expected["gen_ai.usage.input_tokens"] = expected["trialkit.tokens.input"]
+            expected["gen_ai.usage.output_tokens"] = expected["trialkit.tokens.output"]
+        assert tokens == expected
+        run = next(span for name, span in spans.items() if name.startswith("trialkit.run "))
+        for event in run.events:
+            assert event.name == "trialkit.check"
+            fields = {item.key: item.value for item in event.attributes}
+            name = fields["trialkit.check.name"].string_value
+            value = fields["trialkit.check.value"]
+            kind = "int_value" if name == "ordinary" else "double_value"
+            assert value.WhichOneof("value") == kind
+            assert getattr(value, kind) == checks[name]
+        assert len(run.events) == len(checks)

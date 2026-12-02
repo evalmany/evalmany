@@ -39,12 +39,13 @@ from a checkout containing `action/action.yml`.
 | `--yes`                   | Off                  | Ask no question.                                               |
 
 The generated workflow replays the exact head and base commits, compares their histories and posts the result from a separate job without a key. Running it unchanged requires a published release: `uv sync` resolves dependencies on both checkouts, and versioned `uvx` runs the replay check, comparison and summary.
+Keep historical JSONL outside `eval-results/`. After installation, replay needs that path to be absent or an empty directory, not a link.
 
 Keep ordinary tests outside `evals/`. The workflow runs pytest with `--maxfail=0` so a quality failure does not stop the remaining evals. Pytest writes a native JUnit report, not trialkit's JUnit export. Its totals cannot distinguish an ordinary test failure alongside a recorded eval failure. See the [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) for the exact replay checks.
 
 A recorded case or set check that ends in error blocks the workflow, even alongside a quality failure.
 
-**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
+**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison is available to publish, including after a failed download. Older reruns do not update the current head's comment. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
 Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals.
 

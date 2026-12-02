@@ -12,6 +12,7 @@ const NOT_ACCESSIBLE = 'Resource not accessible by integration';
 /**
  * A fake API for the pull request `number` of `repository`.
  *
+ * - `headSha`: the current pull request head returned by `GET /pulls/{number}`.
  * - `comments`: the comments that exist, as `{ body, user, id? }`; the fake adds `id` and `html_url`.
  * - `user`: the login that `GET /user` answers; without it the answer is 403, as for `github.token`.
  * - `failures`: answers to refuse, by `"METHOD /path"`, as `{ status, message }` or `{ status, text }`.
@@ -19,6 +20,7 @@ const NOT_ACCESSIBLE = 'Resource not accessible by integration';
 export function fakeGitHub({
   repository = 'octo/repo',
   number = 7,
+  headSha = 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0',
   comments = [],
   user,
   failures = {},
@@ -61,6 +63,7 @@ export function fakeGitHub({
   const routes = {
     'GET /user': () =>
       user === undefined ? json(403, { message: NOT_ACCESSIBLE }) : json(200, { login: user }),
+    [`GET /repos/${repository}/pulls/${number}`]: () => json(200, { head: { sha: headSha } }),
     [`GET ${list}`]: page,
     [`POST ${list}`]: ({ body }) => json(201, store({ body: body.body, user: BOT })),
   };

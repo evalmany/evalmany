@@ -30,8 +30,9 @@ On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract dr
 ## Pull-request eval gate
 
 The Linux Node.js 26 job verifies the two checkout SHAs before replay. Support-triage records the commit and branch in its history. The required job compares them with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
+Both checkouts need fresh example `eval-results` directories. Move any existing history outside those directories before replay.
 
-A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment on each push. A missing comparison replaces it with a "Not compared" notice. Fork pull requests do not run this job.
+A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. Fork pull requests do not run this job.
 
 The job keeps the complete comparison and the head report, when available, in the artifact. Compare writes a draft and the job publishes that file only after the completion receipt. An interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
 

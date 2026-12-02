@@ -790,7 +790,10 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert by_name["Install the head"]["run"] == "uv sync"
 
 
-def test_generated_pytest_replays_override_fail_fast(tmp_path: Path) -> None:
+@pytest.mark.parametrize("stale_side", [None, "head", "base"])
+def test_generated_pytest_replays_override_fail_fast_and_require_fresh_history(
+    tmp_path: Path, stale_side: str | None
+) -> None:
     bash = shutil.which("bash")
     if bash is None:
         pytest.skip("the generated workflow requires bash")
@@ -805,9 +808,15 @@ def test_generated_pytest_replays_override_fail_fast(tmp_path: Path) -> None:
         put(
             root,
             "evals/test_gate.py",
+            "import os\n"
+            "from trialkit.core import jsonl_file\n"
             "from trialkit.pytest import describe_eval, eval_case\n"
             f"answers = {{'A': {first}, 'B': {second}}}\n"
-            "pytestmark = describe_eval('gate', task=answers.__getitem__)\n"
+            "if os.getenv('TRIALKIT_TEST_RECORDING') == 'old':\n"
+            "    answers = {key: not value for key, value in answers.items()}\n"
+            "reporters = [jsonl_file(dir='fresh')] if "
+            "os.getenv('TRIALKIT_TEST_RECORDING') == 'redirected' else None\n"
+            "pytestmark = describe_eval('gate', task=answers.__getitem__, reporters=reporters)\n"
             "@eval_case(tags=['regression'])\n"
             "def test_A(eval_run):\n"
             "    assert eval_run('A')\n"
@@ -815,6 +824,9 @@ def test_generated_pytest_replays_override_fail_fast(tmp_path: Path) -> None:
             "def test_B(eval_run):\n"
             "    assert eval_run('B')\n",
         )
+    if stale_side is None:
+        (tmp_path / "eval-results").mkdir()
+        (base / "eval-results").mkdir()
 
     receipt = tmp_path / "github-output"
     env = {
@@ -848,18 +860,37 @@ uvx() {
             check=False,
         )
 
+    if stale_side is not None:
+        env["TRIALKIT_TEST_RECORDING"] = "old"
+        old = step(f"Replay the {stale_side} evals")
+        assert old.returncode == 1, old.stdout + old.stderr
+        assert read(tmp_path, receipt.name) == "exit_code=1\n"
+        receipt.unlink()
+        del env["TRIALKIT_TEST_RECORDING"]
+
     for side in ("head", "base"):
+        if side == stale_side:
+            env["TRIALKIT_TEST_RECORDING"] = "redirected"
         replay = step(f"Replay the {side} evals")
         assert replay.returncode == 1, replay.stdout + replay.stderr
-        assert read(tmp_path, receipt.name) == "exit_code=1\n"
-        env[f"{side.upper()}_EXIT"] = "1"
-        receipt.unlink()
+        output = read(tmp_path, receipt.name).strip() if receipt.exists() else ""
+        env[f"{side.upper()}_EXIT"] = output.removeprefix("exit_code=")
+        if side != stale_side:
+            assert output == "exit_code=1"
+        else:
+            del env["TRIALKIT_TEST_RECORDING"]
+        receipt.unlink(missing_ok=True)
 
     gate = step("Compare with the base")
     assert gate.returncode == 1, gate.stdout + gate.stderr
     key, artifact = read(tmp_path, receipt.name).strip().split("=", 1)
     assert key == "comparison"
     report = Path(artifact).read_text(encoding="utf-8")
+    if stale_side is not None:
+        assert "Not compared:" in report
+        assert stale_side in report
+        assert "gate passed" not in report
+        return
     assert "Replay failed" not in report
     assert "quality regression" in report
     assert r"(test\_B)" in report
@@ -917,6 +948,7 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
         "TRIALKIT_TEST_PYTHON": Path(sys.executable).as_posix(),
         "BASE": "success",
         "FIRST": "false",
+        "HEAD_EXIT": "0",
         "BASE_RESULTS": base.as_posix(),
         "ALLOW_DATASET_CHANGE": str(accept).lower(),
         "RUNNER_TEMP": tmp_path.as_posix(),

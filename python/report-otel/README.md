@@ -45,6 +45,8 @@ The [spans, attributes and events](https://github.com/lzehrung/trialkit/blob/mai
 
 Omitted or `null` trial usage and token counts emit no token attributes. A reported zero does.
 
+Token counts and set-check integers above $2^{53}$ in magnitude use binary64 attributes. An integer outside the OTLP signed 64-bit range would otherwise be dropped.
+
 RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
 
 The reporter refuses event, span or log timestamps outside OTLP's unsigned 64-bit nanosecond range, including nonfinite recorded offsets read from history. If an event time is invalid, open spans end at their own start times with error status.

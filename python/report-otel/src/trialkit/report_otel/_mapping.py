@@ -106,16 +106,16 @@ def trial_gen_ai_attributes(
     return {**attributes, **metadata(identity, fields)}
 
 
-def token_counts(event: TrialCompleted) -> dict[str, int]:
+def token_counts(event: TrialCompleted) -> dict[str, Primitive]:
     """The `input` and `output` tokens of a trial, for the ones that it reports."""
     usage = event.get("usage")
-    counts: dict[str, int] = {}
+    counts: dict[str, Primitive] = {}
     if usage is None:
         return counts
     if (input_tokens := usage.get("inputTokens")) is not None:
-        counts["input"] = input_tokens
+        counts["input"] = _primitive(input_tokens)
     if (output_tokens := usage.get("outputTokens")) is not None:
-        counts["output"] = output_tokens
+        counts["output"] = _primitive(output_tokens)
     return counts
 
 
@@ -131,7 +131,7 @@ def check_attributes(event: CheckCompleted) -> dict[str, AttributeValue]:
     }
     value = event.get("value")
     if value is not None:
-        attributes["trialkit.check.value"] = value
+        attributes["trialkit.check.value"] = _primitive(value)
     reason = event.get("reason")
     if reason is not None:
         attributes["trialkit.check.reason"] = wire_text(reason)
@@ -173,8 +173,7 @@ def _recorded_value(value: object) -> AttributeValue:
 
 
 def _primitive(value: Primitive) -> Primitive:
-    """The value. A whole number that a double does not hold exactly is the double that it becomes,
-    as in JavaScript, so that no exporter has to take a number of more than 64 bits."""
+    """Export wide integers as binary64, matching JSON Lines and fitting the OTLP wire."""
     if isinstance(value, str):
         return wire_text(value)
     if type(value) is int and abs(value) > _EXACT_INTS:

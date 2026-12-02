@@ -132,7 +132,7 @@ describe.each([
   });
 });
 
-/** The PR gate must select one Linux leg and guard checkout, comparison and upload. */
+/** The PR gate must select one Linux leg and guard preparation, checkout, comparison and upload. */
 function assertEvalGate(file) {
   const job = file.workflow.jobs.check;
   const { os, runtime } = job.strategy.matrix;
@@ -146,26 +146,30 @@ function assertEvalGate(file) {
   expect(legs).toEqual(['ubuntu-latest']);
   const gated = job.steps.filter((step) => step.if?.includes('env.EVAL_GATE'));
   expect(gated.map((step) => step.name)).toEqual([
+    'Prepare the head eval results',
     'Check out the base commit',
     'Compare the evals with those of the base commit',
     'Keep the comparison for the comment job',
   ]);
-  for (const step of gated.slice(0, 2)) {
+  const [prepare, checkout, verdict, upload] = gated;
+  expect(prepare.id).toBe('head-prepare');
+  expect(prepare.if).toBe(`\${{ env.EVAL_GATE == 'true' }}`);
+  for (const step of [checkout, verdict]) {
     expect(step.if).toBe(`\${{ !cancelled() && env.EVAL_GATE == 'true' }}`);
   }
-  expect(gated[2].if).toBe(
+  expect(upload.if).toBe(
     `\${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}`,
   );
-  expect(gated[2].with['if-no-files-found']).toBe('error');
-  expect(gated[0].id).toBe('base');
-  expect(gated[0].uses).toMatch(/^actions\/checkout@/);
-  expect(gated[1].id).toBe('verdict');
-  expect(gated[1].run).toContain('trialkit compare');
-  expect(gated[2].uses).toMatch(/^actions\/upload-artifact@/);
+  expect(upload.with['if-no-files-found']).toBe('error');
+  expect(checkout.id).toBe('base');
+  expect(checkout.uses).toMatch(/^actions\/checkout@/);
+  expect(verdict.id).toBe('verdict');
+  expect(verdict.run).toContain('trialkit compare');
+  expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
 }
 
 describe('the pull-request eval gate', () => {
-  it('runs checkout, comparison and upload on exactly one Linux leg', () => {
+  it('runs preparation, checkout, comparison and upload on exactly one Linux leg', () => {
     assertEvalGate(checkFile);
   });
 

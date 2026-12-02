@@ -47,11 +47,6 @@ function readInputs(env) {
   const marker = (env.INPUT_MARKER ?? '').trim();
   const token = (env.INPUT_TOKEN ?? '').trim();
   const author = (env.INPUT_AUTHOR ?? '').trim();
-  if (file === '') {
-    throw new Error(
-      `The input "file" is empty. Name the --out file of "${BRAND} compare --format markdown".`,
-    );
-  }
   if (marker === '' || /[\r\n]/.test(marker)) {
     throw new Error('The input "marker" must be one line that is not empty.');
   }
@@ -105,8 +100,9 @@ function skipReason(pull, { eventName, repository }) {
   return undefined;
 }
 
-/** The Markdown of the file, or `undefined` when the file is missing or holds only white space. */
+/** The Markdown of the file, or `undefined` when no usable file was supplied. */
 async function readComparison(file) {
+  if (file === '') return undefined;
   let text;
   try {
     text = await readFile(file, 'utf8');
@@ -259,11 +255,17 @@ async function findComment(api, { path, marker, owner }) {
   }
 }
 
-/** Edits the comment that the marker names, or posts a new one. */
-async function saveComment(api, { repository, number, marker, author, body }) {
+/** Updates or posts the comment only if its verdict still represents the current PR head. */
+async function saveComment(api, { repository, number, headSha, marker, author, body }) {
   const issues = `/repos/${repository}/issues`;
   const owner = await ownerOf(api, author);
   const existing = await findComment(api, { path: `${issues}/${number}/comments`, marker, owner });
+  const pullPath = `/repos/${repository}/pulls/${number}`;
+  const currentHead = (await request(api, 'GET', pullPath))?.head?.sha;
+  if (typeof currentHead !== 'string' || currentHead === '') {
+    throw new Error(`GitHub answered GET ${pullPath} without a current head SHA.`);
+  }
+  if (currentHead !== headSha) return undefined;
   if (existing !== undefined) {
     const comment = await request(api, 'PATCH', `${issues}/comments/${existing.id}`, { body });
     return { verb: 'Updated', comment, owner };
@@ -297,6 +299,9 @@ export async function run(env, io) {
     io.write(command('notice', skip));
     return;
   }
+  if (typeof pull.headSha !== 'string' || pull.headSha === '') {
+    throw new Error('The event has a pull request without a head SHA.');
+  }
   const runUrl = `${requireEnv(env, 'GITHUB_SERVER_URL')}/${repository}/actions/runs/${requireEnv(env, 'GITHUB_RUN_ID')}`;
   const comparison = (await readComparison(inputs.file)) ?? notCompared(runUrl);
   const summary = stepSummary(comparison);
@@ -307,20 +312,31 @@ export async function run(env, io) {
     runUrl,
     summaryCut: summary.cut,
   });
-  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
   const api = {
     fetch: io.fetch,
     url: requireEnv(env, 'GITHUB_API_URL').replace(/\/+$/, ''),
     token: inputs.token,
     timeoutMs: io.timeoutMs ?? REQUEST_TIMEOUT_MS,
   };
-  const { verb, comment, owner } = await saveComment(api, {
+  const saved = await saveComment(api, {
     repository,
     number: pull.number,
+    headSha: pull.headSha,
     marker: inputs.marker,
     author: inputs.author,
     body,
   });
+  if (saved === undefined) {
+    io.write(
+      command(
+        'notice',
+        'This workflow run is no longer the current head of the pull request. The comment is unchanged.',
+      ),
+    );
+    return;
+  }
+  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
+  const { verb, comment, owner } = saved;
   await appendTo(env.GITHUB_OUTPUT, `url=${comment.html_url}\n`);
   io.write(`${verb} the comment: ${comment.html_url}\n`);
   if (

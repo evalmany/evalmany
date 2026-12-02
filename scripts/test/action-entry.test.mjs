@@ -80,7 +80,7 @@ describe('the action started as a process', () => {
   it('posts the comment, and edits it on the next run, through the real fetch', {
     timeout: 2 * CHILD_TIMEOUT_MS + 60_000,
   }, async () => {
-    const github = fakeGitHub();
+    const github = fakeGitHub({ headSha: pullRequest.head.sha });
     const first = await start({ github, comparison: 'first comparison' });
     const second = await start({ github, comparison: 'second comparison' });
 
@@ -101,16 +101,19 @@ describe('the action started as a process', () => {
     expect(github.requests.map(({ method }) => method)).toEqual([
       'GET',
       'GET',
+      'GET',
       'POST',
+      'GET',
       'GET',
       'GET',
       'PATCH',
     ]);
-    expect(github.requests[2].headers.authorization).toBe('Bearer test-token');
+    expect(github.requests[3].headers.authorization).toBe('Bearer test-token');
   });
 
   it('fails the step with the message of GitHub as an annotation on one line, and the exit code 1', async () => {
     const github = fakeGitHub({
+      headSha: pullRequest.head.sha,
       failures: {
         'POST /repos/octo/repo/issues/7/comments': {
           status: 500,
@@ -140,6 +143,6 @@ describe('the action started as a process', () => {
     const outcome = await start({ env: {} });
 
     expect(outcome.code).toBe(1);
-    expect(outcome.stdout).toMatch(/^::error::The input "file" is empty\./);
+    expect(outcome.stdout).toMatch(/^::error::The input "marker" must be one line/);
   });
 });

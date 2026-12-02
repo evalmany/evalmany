@@ -1,6 +1,6 @@
 # trialkit comparison comment
 
-A GitHub Action that posts the Markdown of `trialkit compare` to a pull request as one comment, and edits that comment on each push. The action is one JavaScript file with no dependencies, [`comment.mjs`](comment.mjs): read it before you give it a token that can write pull requests.
+A GitHub Action that posts the Markdown of `trialkit compare` to a pull request as one comment. It updates the comment only for runs of the current PR head. The action is one JavaScript file with no dependencies, [`comment.mjs`](comment.mjs): read it before you give it a token that can write pull requests.
 
 ## Use
 
@@ -14,11 +14,12 @@ comment:
   permissions:
     pull-requests: write
   steps:
-    # Download the file of the compare job here (actions/download-artifact), then:
+    # Download the comparison to runner.temp/comparison with id: download_comparison
+    # and continue-on-error: true.
     - uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # v0.1.0
       continue-on-error: true # a comment that fails to post must not fail the job
       with:
-        file: ${{ runner.temp }}/comparison/comparison.md
+        file: ${{ steps.download_comparison.outcome == 'success' && format('{0}/comparison/comparison.md', runner.temp) || '' }}
 ```
 
 `trialkit init` writes a workflow with both jobs. This repository's [check.yml](../.github/workflows/check.yml) runs the action from its own path (`uses: ./action`).
@@ -26,7 +27,7 @@ The generated comparison job explicitly checks out the PR head and base SHAs tha
 
 | Input    | Default                     | Meaning                                                                                                                                                                                                                               |
 | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `file`   | Required                    | The `--out` file of `trialkit compare --format markdown`. A relative path starts in the workspace.                                                                                                                                    |
+| `file`   | Omitted                     | The `--out` file of `trialkit compare --format markdown`. A relative path starts in the workspace.                                                                                                                                    |
 | `marker` | `<!-- trialkit-compare -->` | The first line of the comment, which the next run looks for. Hidden when it is an HTML comment. One line of at most 64,512 characters: the comment keeps the rest for the comparison. Use another one for each package of a monorepo. |
 | `token`  | `${{ github.token }}`       | A token that can write pull requests.                                                                                                                                                                                                 |
 | `author` | `github-actions[bot]`       | The login that wrote the comments, for a token of an app. `github.token` is one. For the token of another app, give its bot, such as `my-app[bot]`.                                                                                   |
@@ -39,7 +40,8 @@ The output `url` is the address of the comment.
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No comment of the token's account has the marker as first line | Posts the comment: the marker, the comparison, and a line with the head and base commits of the pull request                                                                                                                        |
 | One has                                                        | Edits it (the oldest, when there are several). A comment that someone else wrote with the marker is left alone                                                                                                                      |
-| `file` is missing, empty or blank                              | Replaces the comment with `Not compared` and a link to the workflow run, so the comment never shows the result of an older push                                                                                                     |
+| `file` is omitted, or the file is missing or blank             | Replaces the comment with `Not compared` and a link to the workflow run. Leave `file` empty when download was skipped or failed, even if a file reached the destination.                                                            |
+| The event head differs from the current head                   | Writes a notice without changing the comment, even when the run has no comparison.                                                                                                                                                  |
 | The comment would have more than 65,536 characters             | Cuts the comparison at the last line boundary that fits, or inside the line when none fits. Links the workflow run and writes a UTF-8 summary capped at 1 MiB, including its final newline. GitHub refuses a longer body or summary |
 | The event has no pull request (`push`)                         | Writes a notice and ends with exit code 0                                                                                                                                                                                           |
 | The pull request is from a fork, under `pull_request`          | Writes a notice and ends with exit code 0: the token is read-only. Comments on fork pull requests need a `workflow_run` design, which this action does not have                                                                     |
@@ -63,4 +65,4 @@ A tag can move, and a commit SHA cannot. Pin `uses:` to the full SHA of a releas
 2. Write all 40 characters. A policy that requires pinned actions accepts nothing shorter.
 3. Keep the comment with the version. Dependabot (`package-ecosystem: github-actions`, see [dependabot.yml](../.github/dependabot.yml)) opens a pull request for each new release and changes the SHA and the comment together.
 
-There is no floating tag such as `v0`. Each release has one `v<version>` tag, which is also the version of the `trialkit` CLI, and `trialkit init` pins the action to the commit of its own release.
+There is no floating tag such as `v0`. Each release has one `v<version>` tag, which is also the version of the `trialkit` CLI, and `trialkit init` pins the action to the commit of its own release. Update the action pin and the `file` input together when adopting the download check above.

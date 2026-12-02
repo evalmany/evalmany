@@ -519,11 +519,13 @@ Run `npx trialkit init` in a TypeScript project or `trialkit init` in the Python
 
 When you use another CI system, follow the tested [Vitest workflow](../packages/cli/test/init/workflows/vitest-fake-pnpm.yml) or [pytest workflow](../python/cli/tests/init/workflows/uv-fake-locked.yml). See the [workflow contract](../spec/init.md#content) for the checks:
 
-- **Replay.** Run the head and base evals from their own recordings. With pytest, use `--maxfail=0` so a quality failure does not stop the remaining evals. Keep each replay's exit status, JSONL history and native runner report: pytest writes its own JUnit report. Keep ordinary tests outside the eval selection.
+- **Replay.** Run the head and base evals with fresh `eval-results/` directories. Keep old JSONL outside them and leave both directories absent or empty before replay. With pytest, use `--maxfail=0` so a quality failure does not stop the remaining evals. Keep each replay's exit status, JSONL history and native runner report: pytest writes its own JUnit report. Keep ordinary tests outside the eval selection.
 - **Compare.** Compare available histories even after a recorded test failure. When replay preparation fails, show the comparison only as diagnostics. `compare` reads files; it cannot tell whether the runner reached every test.
 - **Require one job.** Check both replays and `compare --fail-on-regression`. Fail on detected incomplete replay evidence, any case or set check that ends in error, or a failed comparison. When the base has no workflow yet, follow init's first-run exception. The [CLI input rules](../spec/cli.md#baseline-coverage) explain which file problems block the verdict.
 
 Native reports and history checks cannot see evals the runner did not load. Pytest checks suite totals, not a match between every test and its history. An ordinary failure alongside a recorded eval failure can go undetected.
+
+The GitHub comment shows a verdict only after the comparison artifact downloads successfully. Reruns of a superseded commit leave the current PR comment alone.
 
 ### Dataset changes
 

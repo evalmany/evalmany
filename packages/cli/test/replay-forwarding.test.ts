@@ -39,9 +39,18 @@ function replay(row: (typeof rows)[number]) {
   if (!step) throw new Error('missing head replay');
   return { dir, step };
 }
+function replayCommand(script: string | undefined) {
+  const suffix = ' || status=$?';
+  return script
+    ?.split('\n')
+    .find((line) => line.endsWith(suffix))
+    ?.trim()
+    .slice(0, -suffix.length);
+}
+
 it.each(rows)('pins $pm $runner reporter command', (row) => {
   const { step } = replay(row);
-  expect(step.run.split('\n')[1]?.trim().split(' || status=$?')[0]).toBe(row.command);
+  expect(replayCommand(step.run)).toBe(row.command);
 });
 it.each(rows.filter((row) => row.pm === 'npm' || row.pm === 'pnpm'))(
   'forwards $pm $runner flags to the runner',
@@ -82,5 +91,5 @@ it.each(rows)('pins the generated $pm $runner golden command', (row) => {
   const step = model.jobs.compare.steps.find(
     (candidate) => candidate.name === 'Replay the head evals',
   );
-  expect(step?.run.split('\n')[1]?.trim().split(' || status=$?')[0]).toBe(row.command);
+  expect(replayCommand(step?.run)).toBe(row.command);
 });
