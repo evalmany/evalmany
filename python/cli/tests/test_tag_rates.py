@@ -146,7 +146,7 @@ def test_only_shared_tag_cases_need_complete_trial_counts() -> None:
                 if name != "tag":
                     assert tag["paired"][name] == value
             assert tag["paired"].get("reason") == expected.get("reason")
-        assert result["failureCategories"] == (["coverage"] if gate_rate else [])
+        assert result["failureCategories"] == ["coverage"]
 
 
 def test_tag_membership_work_is_linear() -> None:

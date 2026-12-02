@@ -43,7 +43,7 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 
 The workflow replays the exact head and base commits named in the comment, not the default merge ref. It compares without a key and posts from a separate job. Use a published release before running the workflow unchanged.
 
-Keep ordinary tests outside the generated eval selection. Native totals cannot identify every test, and Vitest JSON can omit an unhandled error. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines the replay checks, base-runner detection and install rules.
+Keep ordinary tests outside the generated eval selection. A recorded case or set check that ends in error blocks the workflow, even alongside a quality failure. Jest also blocks replay if it reports obsolete snapshot keys or files. Native totals cannot identify every test, and Vitest JSON can omit an unhandled error. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines the replay checks, base-runner detection and install rules.
 
 **Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
@@ -142,6 +142,7 @@ and escape `%` and `@` in the components only to resolve collisions.
 `config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments, a missing input path or an unsafe count sum.
 
 Choose a separate `--out` path, such as `eval-results/report.html`. The CLI enforces the [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating a file or folder.
+If a path error prevents the CLI from checking for a conflict, fix the path or use `--out -` for stdout.
 For a missing input or dangling link target, the CLI compares exact resolved absolute paths after platform normalization; it does not fold case.
 On Windows, a trailing separator after normalization does not distinguish a missing name.
 On Windows, use ordinary paths for file output and any missing input when writing a file; do not use the verbatim `\\?\` prefix.
@@ -297,8 +298,8 @@ than one trial, the interval is unavailable and there is no fixed-trial coverage
 if the other side's sample is short. With two fixed policies, a short decided pair suppresses the
 overall interval and only the intervals for tags shared by that pair. Each reason names the
 short measurements in its own cohort. Short pairs keep their verdicts, means and counts.
-`--no-gate-rate` waives the fixed-trial coverage failure, not statistical eligibility or
-strict tagged flips.
+`--no-gate-rate` disables only the paired rate condition. Incomplete fixed-trial evidence still
+fails for coverage, and strict tagged flips still gate.
 
 A seeded, deterministic simulation in both languages uses 2,000 comparisons of 50 cases × 3
 trials. Each side draws a case-specific pass probability, 0.05 or 0.95; trials share that probability.

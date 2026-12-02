@@ -241,19 +241,19 @@ def test_real_pytest_quality_failure_and_lifecycle_errors_are_separate(
 @pytest.mark.parametrize(
     "row", json.loads((FIXTURES / "quality-exits.json").read_text(encoding="utf-8"))
 )
-def test_exit_one_requires_quality_failure_not_recorded_error(
-    row: dict[str, Any], tmp_path: Path
+def test_replay_checks_terminal_outcomes_not_attempts(
+    row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     history = read_history([str(FIXTURES / row["history"])])
     assert history["warnings"] == []
     assert len(history["runs"]) == 1
-    if not row["accepted"]:
+    if row["history"] == "infrastructure-base.jsonl":
         assert [item["outcome"] for item in history["runs"][0]["cases"]] == ["error", "pass"]
         assert history["runs"][0]["cases"][0]["error"]["errorClass"] == "infrastructure"
     report = tmp_path / "report"
     testcases = _JUNIT_FAILURE * row["failed"] + _JUNIT_PASS * (row["tests"] - row["failed"])
     report.write_text(
-        f'<testsuites><testsuite errors="0" failures="{row["failed"]}">'
+        f'<testsuites><testsuite errors="0" failures="{row["failed"]}" tests="{row["tests"]}">'
         f"{testcases}</testsuite></testsuites>",
         encoding="utf-8",
     )
@@ -262,7 +262,7 @@ def test_exit_one_requires_quality_failure_not_recorded_error(
         [
             "_check-replay",
             "pytest",
-            "1",
+            "1" if row["failed"] else "0",
             str(report),
             str(FIXTURES / row["history"]),
             "base",
@@ -270,4 +270,9 @@ def test_exit_one_requires_quality_failure_not_recorded_error(
         ]
     ) == (0 if row["accepted"] else 1)
     if not row["accepted"]:
-        assert "Runner failure" in output.read_text(encoding="utf-8")
+        notice = output.read_text(encoding="utf-8")
+        assert "Runner failure: the base replay" in notice
+        kind = "set check" if row["history"] == "mixed-check-error.jsonl" else "eval case"
+        cause = f"Cause: a recorded {kind} ended in error."
+        assert cause in notice
+        assert cause in capsys.readouterr().err

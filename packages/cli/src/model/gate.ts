@@ -212,7 +212,6 @@ export function failureOf(
     .map(({ name }) => name)
     .sort(compareNames);
   const trialPassRate = rate && trialRateFell(rates);
-  const incompleteRate = rate ? partialTrials : undefined;
   const lowCoverage = coverageFailure(coverage, minCoverage);
   const stoppedEarly = head.stoppedBy !== undefined;
   const baseStoppedBy = base.stoppedBy;
@@ -232,7 +231,7 @@ export function failureOf(
     stoppedEarly ||
     baseStoppedBy !== undefined ||
     partial !== undefined ||
-    incompleteRate !== undefined ||
+    partialTrials !== undefined ||
     lowCoverage !== undefined ||
     cost !== undefined;
   return regressed
@@ -247,7 +246,7 @@ export function failureOf(
         ...(lowCoverage && { coverage: lowCoverage }),
         ...(removed.length > 0 && { removed }),
         ...(partial !== undefined && { partial }),
-        ...(incompleteRate !== undefined && { partialTrials: incompleteRate }),
+        ...(partialTrials !== undefined && { partialTrials }),
         ...(cost !== undefined && { cost }),
       }
     : null;

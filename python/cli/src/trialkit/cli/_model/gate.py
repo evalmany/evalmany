@@ -174,7 +174,6 @@ def failure_of(
         key=names_order,
     )
     rate_fell = rule["rate"] and trial_rate_fell(evaluation["rates"])
-    incomplete_rate = partial_trials if rule["rate"] else None
     coverage = evaluation["coverage"]
     ratio = coverage["ratio"]
     low_coverage = (
@@ -202,7 +201,7 @@ def failure_of(
         or stopped_early
         or base_stopped_by is not None
         or partial
-        or incomplete_rate is not None
+        or partial_trials is not None
         or cost
         or low_coverage
     )
@@ -225,8 +224,8 @@ def failure_of(
         result["removed"] = list(removed)
     if partial is not None:
         result["partial"] = partial
-    if incomplete_rate is not None:
-        result["partialTrials"] = incomplete_rate
+    if partial_trials is not None:
+        result["partialTrials"] = partial_trials
     if cost is not None:
         result["cost"] = cost
     return result  # type: ignore[return-value]

@@ -15,6 +15,13 @@
     "exit": 1
   },
   {
+    "name": "baseline terminal error alongside a quality failure",
+    "baseExit": 1,
+    "mixedBase": true,
+    "baseComparison": "gate passed",
+    "exit": 1
+  },
+  {
     "name": "fatal head replay",
     "headExit": 2,
     "exit": 1

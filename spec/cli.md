@@ -119,7 +119,9 @@ platform normalization; do not fold case. A trailing separator left by Windows n
 does not distinguish a missing name, for example when `missing\...` normalizes to `missing\`.
 On Windows, use ordinary paths for `--out` and any missing input when writing a file;
 verbatim `\\?\` paths are not supported for those paths.
-A refusal exits 2 before creating a directory or writing a file.
+A confirmed conflict or unsupported path exits 2 before creating a directory or writing a file.
+If an access error prevents the check, for example when an input link is cyclic, file output
+fails with exit 1. Correct the path problem or use `--out -` to write to stdout.
 A separate report inside an input directory is valid, even beside an unrelated dangling link.
 These checks do not guard against concurrent path changes. [output-aliases.json](fixtures/cli/output-aliases.json)
 pins the cases.
@@ -271,7 +273,7 @@ Pooled case and trial rates remain descriptive; their independent-sample change 
 not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
 table. Every displayed rate gives unique case and counted trial counts together, with singular
 or plural units as needed.
-With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage while the rate gate is enabled. `--no-gate-rate` waives that failure, not statistical eligibility. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
+With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage, even with `--no-gate-rate`. The flag disables only the paired rate condition. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
 
 
 A completed base series with a pass or fail case fails the coverage gate if it has no head run or no

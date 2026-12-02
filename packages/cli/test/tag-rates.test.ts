@@ -183,7 +183,7 @@ describe('tag rates', () => {
         expect(row, tag).toMatchObject(expectedFields);
         expect(row?.reason, tag).toBe(reason);
       }
-      expect(result.failureCategories).toEqual(gateRate ? ['coverage'] : []);
+      expect(result.failureCategories).toEqual(['coverage']);
     }
   });
 

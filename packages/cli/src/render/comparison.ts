@@ -412,8 +412,13 @@ function coverageReasons(
   onlyBase: readonly string[],
   tagged: string,
 ): string[] {
-  const absent = removed.filter((id) => onlyBase.includes(id));
-  const lost = removed.filter((id) => !onlyBase.includes(id));
+  if (removed.length === 0) return [];
+  const baseIds = new Set(onlyBase);
+  const absent: string[] = [];
+  const lost: string[] = [];
+  for (const id of removed) {
+    (baseIds.has(id) ? absent : lost).push(id);
+  }
   const reasons: string[] = [];
   if (absent.length)
     reasons.push(`${plural(absent.length, 'case')} ${tagged}removed (${idsText(absent)})`);

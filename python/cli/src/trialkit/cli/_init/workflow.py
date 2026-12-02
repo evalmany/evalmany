@@ -188,7 +188,7 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
 
     def evals(side: str) -> str:
         return (
-            "status=0\n          uv run pytest evals "
+            "status=0\n          uv run pytest evals --maxfail=0 "
             f'--junitxml="$RUNNER_TEMP/{side}-replay.xml" || status=$?\n'
             '          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"'
         )

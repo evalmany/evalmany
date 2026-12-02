@@ -13,10 +13,20 @@ from trialkit.cli._history.types import HistoryRun
 _MAX_REPORT_BYTES = 64 * 1024 * 1024
 
 
-def _has_quality_failure(runs: list[HistoryRun]) -> bool:
-    return any(case["outcome"] == "fail" for run in runs for case in run["cases"]) or any(
-        check["outcome"] == "fail" for run in runs for check in run["checks"]
-    )
+class _TerminalReplayError(ValueError):
+    """A terminal eval error with a safe message for the workflow notice."""
+
+
+def _quality_failure(runs: list[HistoryRun]) -> bool:
+    failed = False
+    for run in runs:
+        for kind, results in (("eval case", run["cases"]), ("set check", run["checks"])):
+            for item in results:
+                if item["outcome"] == "error":
+                    raise _TerminalReplayError(f"a recorded {kind} ended in error")
+                if item["outcome"] == "fail":
+                    failed = True
+    return failed
 
 
 def _pytest_report(text: str, exit_code: str) -> bool:
@@ -52,6 +62,7 @@ def check_replay(args: list[str]) -> tuple[int, str]:
             f"_check-replay runner {runner!r}: use pytest or run the TypeScript CLI for JS replays"
         )
     accepted = False
+    detail = ""
     try:
         if exit_code not in ("0", "1"):
             raise ValueError("runner exit was not 0 or 1")
@@ -62,19 +73,22 @@ def check_replay(args: list[str]) -> tuple[int, str]:
             raise ValueError("eval recording is incomplete")
         if exit_code == "0" and not any(run["cases"] for run in history["runs"]):
             raise ValueError("runner exit 0 has no recorded eval case")
-        if exit_code == "1" and not _has_quality_failure(history["runs"]):
+        failed = _quality_failure(history["runs"])
+        if exit_code == "1" and not failed:
             raise ValueError("runner exit 1 has no recorded quality failure")
         path = Path(report)
         if path.stat().st_size > _MAX_REPORT_BYTES:
             raise ValueError("runner report exceeds 64 MiB")
         accepted = _pytest_report(path.read_text(encoding="utf-8"), exit_code)
+    except _TerminalReplayError as cause:
+        detail = f" Cause: {cause}."
     except (OSError, ValueError, TypeError, RecursionError, ElementTree.ParseError):
         accepted = False
     if accepted:
         return 0, ""
     notice = (
         f"Runner failure: the {side} replay did not finish and record every eval "
-        f"(runner {runner}, exit {json.dumps(exit_code)}, report {json.dumps(report)}). "
+        f"(runner {runner}, exit {json.dumps(exit_code)}, report {json.dumps(report)}).{detail} "
         "Fix the replay errors and run it again."
     )
     with Path(notes).open("a", encoding="utf-8", newline="\n") as stream:

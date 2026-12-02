@@ -784,10 +784,85 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert by_name["Replay the base evals"]["continue-on-error"] is True
     assert by_name["Compare with the base"].get("continue-on-error") is None
     assert (
-        'uv run pytest evals --junitxml="$RUNNER_TEMP/head-replay.xml" || status=$?'
+        'uv run pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/head-replay.xml" || status=$?'
         in by_name["Replay the head evals"]["run"]
     )
     assert by_name["Install the head"]["run"] == "uv sync"
+
+
+def test_generated_pytest_replays_override_fail_fast(tmp_path: Path) -> None:
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("the generated workflow requires bash")
+    assert run(tmp_path, "--yes").code == 0
+    compare = steps(load_workflow(read(tmp_path, WORKFLOW)), "compare")
+    scripts = {step["name"]: step for step in compare if "name" in step}
+    (tmp_path / EVAL).unlink()
+    base = tmp_path / ".trialkit-base"
+    for root, results in ((base, (False, True)), (tmp_path, (True, False))):
+        put(root, "pytest.ini", "[pytest]\naddopts = -x\n")
+        first, second = results
+        put(
+            root,
+            "evals/test_gate.py",
+            "from trialkit.pytest import describe_eval, eval_case\n"
+            f"answers = {{'A': {first}, 'B': {second}}}\n"
+            "pytestmark = describe_eval('gate', task=answers.__getitem__)\n"
+            "@eval_case(tags=['regression'])\n"
+            "def test_A(eval_run):\n"
+            "    assert eval_run('A')\n"
+            "@eval_case(tags=['regression'])\n"
+            "def test_B(eval_run):\n"
+            "    assert eval_run('B')\n",
+        )
+
+    receipt = tmp_path / "github-output"
+    env = {
+        **os.environ,
+        "TRIALKIT_TEST_PYTHON": Path(sys.executable).as_posix(),
+        "BASE": "success",
+        "FIRST": "false",
+        "BASE_RESULTS": ".trialkit-base/eval-results",
+        "ALLOW_DATASET_CHANGE": "false",
+        "RUNNER_TEMP": tmp_path.as_posix(),
+        "GITHUB_OUTPUT": receipt.as_posix(),
+        "GITHUB_STEP_SUMMARY": (tmp_path / "summary.md").as_posix(),
+    }
+    launcher = """
+uv() { shift 2; "$TRIALKIT_TEST_PYTHON" -m pytest -p no:xdist "$@"; }
+uvx() {
+    shift
+    local script='import sys; from trialkit.cli import main; sys.exit(main(sys.argv[1:]))'
+    "$TRIALKIT_TEST_PYTHON" -c "$script" "$@"
+}
+"""
+
+    def step(name: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [bash, "--noprofile", "--norc", "-e", "-c", launcher + scripts[name]["run"]],
+            cwd=tmp_path / scripts[name]["working-directory"],
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=20,
+            check=False,
+        )
+
+    for side in ("head", "base"):
+        replay = step(f"Replay the {side} evals")
+        assert replay.returncode == 1, replay.stdout + replay.stderr
+        assert read(tmp_path, receipt.name) == "exit_code=1\n"
+        env[f"{side.upper()}_EXIT"] = "1"
+        receipt.unlink()
+
+    gate = step("Compare with the base")
+    assert gate.returncode == 1, gate.stdout + gate.stderr
+    key, artifact = read(tmp_path, receipt.name).strip().split("=", 1)
+    assert key == "comparison"
+    report = Path(artifact).read_text(encoding="utf-8")
+    assert "Replay failed" not in report
+    assert "quality regression" in report
+    assert r"(test\_B)" in report
 
 
 @pytest.mark.parametrize("accept", [False, True])

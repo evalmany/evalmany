@@ -49,7 +49,7 @@ The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its c
 Built-in trial-rate checks require fixed trials when `trials > 1`, also when a check and run come from different ESM/CommonJS package instances.
 
 Before a built-in trial-rate check runs, each eligible decided case must supply the requested number of passing or failing observations. A later skip or exhausted error retry keeps the case verdict but makes the measurement partial, with observed and requested counts. `partialChecks` / `partial_checks` chooses skip or fail; either makes the run non-OK. A successful retry supplies the missing observation. `fixtures/trial-rate-completeness.json` pins both builders.
-The same fixture supplies genuine six-case histories for both comparison models and commands. A fixed-trial paired rate requires each shared decided case to supply its requested passing or failing observations on both sides; a short sample keeps the verdicts and descriptive counts, suppresses the paired interval, and names each short side, case and observed/requested count. An enabled rate gate fails this incomplete evidence as coverage, never as a rate regression; `--no-gate-rate` disables that completeness gate, not other coverage or error rules.
+The same fixture supplies genuine six-case histories for both comparison models and commands. A fixed-trial paired rate requires each shared decided case to supply its requested passing or failing observations on both sides; a short sample keeps the verdicts and descriptive counts, suppresses the paired interval, and names each short side, case and observed/requested count. The comparison gate fails this incomplete evidence as coverage, never as a rate regression.
 An incomplete sample keeps the run non-OK even if a separate covered case did not run. The public check keeps the case-partial reason in that situation. A failing checks test reports the failure once; otherwise suite close fails. For a skipped check, close names the check and gives the observed/requested trial counts. Deliberately unselected cases do not cause this close failure on their own.
 
 The requested trial total must fit a finite double. A built-in trial-rate check whose eligible covered `pass`/`fail` case count times `trials` exceeds that range ends in misuse `error`, with no non-finite count in its data. Use fewer cases or trials. Cases ending in `xfail` or `xpass` are excluded; a check covering only those cases remains `skip`. `fixtures/trial-rate-count-range.json` pins the largest finite total, overflow and this exclusion in both languages.
@@ -108,9 +108,9 @@ Otherwise, compare each decided case pair's counted observations to each side's 
 trials. Keep short cases in means and counts. A short case suppresses the overall interval and
 only the intervals of tags that the pair shares. A cohort's reason lists up to eight of its own
 short measurements and counts the rest. A successful retry can supply a counted observation.
-The rate gate treats a short overall sample as lost coverage; `--no-gate-rate` waives that
-failure, not the sampling requirement. Strict tagged flips, lost verdicts, set checks and run
-completion still gate.
+The comparison gate treats a short overall sample as lost coverage, even with `--no-gate-rate`.
+The flag disables only the paired rate condition. Strict tagged flips, lost verdicts, set checks
+and run completion still gate.
 There is no independent-trial detectable-fall estimate: it would describe a different gate.
 
 ## One-sided Fisher tail for a case flip

@@ -239,24 +239,43 @@ it.each([false, true])(
   },
 );
 
-const jsonReplays = (['jest', 'vitest'] as const).flatMap((runner) =>
-  [
-    { quality: true, xpass: false, hook: '', failureMessages: [1] },
-    { quality: true, xpass: false, hook: 'quality', failureMessages: [2] },
-    { quality: false, xpass: true, hook: '', failureMessages: [0] },
-    { quality: true, xpass: true, hook: '', failureMessages: [1, 0] },
-    { quality: true, xpass: true, hook: 'xpass', failureMessages: [1, 1] },
-  ].map((row) => ({ ...row, runner })),
-);
+const jsonReplays = [
+  ...(['jest', 'vitest'] as const).flatMap((runner) =>
+    [
+      { quality: true, xpass: false, hook: '', failureMessages: [1] },
+      { quality: true, xpass: false, hook: 'quality', failureMessages: [2] },
+      { quality: false, xpass: true, hook: '', failureMessages: [0] },
+      { quality: true, xpass: true, hook: '', failureMessages: [1, 0] },
+      { quality: true, xpass: true, hook: 'xpass', failureMessages: [1, 1] },
+    ].map((row) => ({ ...row, runner, snapshot: '' as const })),
+  ),
+  ...(['unchecked', 'orphan'] as const).map((snapshot) => ({
+    runner: 'jest',
+    quality: true,
+    xpass: false,
+    hook: '',
+    failureMessages: [1],
+    snapshot,
+  })),
+];
 it.each(jsonReplays)(
-  'checks real $runner replay with quality=$quality xpass=$xpass hook=$hook',
-  async ({ runner, quality, xpass, hook, failureMessages }) => {
+  'checks real $runner replay with quality=$quality xpass=$xpass hook=$hook snapshot=$snapshot',
+  async ({ runner, quality, xpass, hook, failureMessages, snapshot }) => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `trialkit-${runner}-replay-`)));
     folders.push(dir);
     const jest = runner === 'jest';
     const adapter = jest
       ? `const { describeEval } = require(${JSON.stringify(fileURLToPath(new URL('../../jest/dist/cjs/index.js', import.meta.url)))});`
       : `import { describeEval } from ${JSON.stringify(new URL('../../vitest/dist/esm/index.js', import.meta.url).href)};`;
+    if (snapshot) {
+      const folder = join(dir, '__snapshots__');
+      mkdirSync(folder);
+      const files = { orphan: 'removed.test.cjs', unchecked: 'probe.test.cjs' };
+      writeFileSync(
+        join(folder, `${files[snapshot]}.snap`),
+        '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`removed case 1`] = `"expected"`;\n',
+      );
+    }
     const ordinary = quality
       ? `describe('quality', () => {
   describeEval('probe', { task: (input) => input }, (it) => {
@@ -281,6 +300,7 @@ it.each(jsonReplays)(
     const args = jest
       ? [
           fileURLToPath(new URL('../../jest/node_modules/jest/bin/jest.js', import.meta.url)),
+          '--ci',
           '--runInBand',
           '--no-cache',
           '--config',
@@ -307,7 +327,14 @@ it.each(jsonReplays)(
     const receipt = JSON.parse(readFileSync(report, 'utf8'));
     expect(receipt.numTotalTests).toBe(failureMessages.length);
     expect(receipt.numFailedTests).toBe(failureMessages.filter((count) => count > 0).length);
-    if (jest) expect(receipt.numRuntimeErrorTestSuites).toBe(0);
+    if (jest) {
+      expect(receipt.numRuntimeErrorTestSuites).toBe(0);
+      expect(receipt.snapshot).toMatchObject({
+        failure: snapshot !== '',
+        unchecked: Number(snapshot === 'unchecked'),
+        filesRemoved: Number(snapshot === 'orphan'),
+      });
+    }
     expect(
       receipt.testResults[0].assertionResults.map(
         (test: { failureMessages?: string[] }) => test.failureMessages?.length ?? 0,
@@ -323,12 +350,13 @@ it.each(jsonReplays)(
     ]);
     const output = join(dir, 'comparison.md');
     writeFileSync(output, 'Comparison first.\n');
+    const blocked = hook !== '' || snapshot !== '';
     expect(
       await main(['_check-replay', runner, String(exit), report, results, 'base', output], {
         stdout: () => {},
         stderr: () => {},
       }),
-    ).toBe(hook ? 1 : 0);
-    expect(readFileSync(output, 'utf8').includes('Runner failure')).toBe(hook !== '');
+    ).toBe(Number(blocked));
+    expect(readFileSync(output, 'utf8').includes('Runner failure')).toBe(blocked);
   },
 );

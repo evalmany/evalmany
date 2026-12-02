@@ -56,25 +56,23 @@ def test_shared_short_trial_samples(
     )
     assert rate is not None
     assert rate["n"] == FIXTURE["comparison"]["cases"] * row["observed"]
-    categories = (
-        []
-        if disabled
-        else (
-            (["quality-regression"] if side == "base" else []) if row["complete"] else ["coverage"]
-        )
-    )
+    categories: list[str] = []
     if not row["complete"]:
+        categories.append("coverage")
         assert series["rates"]["paired"]["change"] is None
         reason = series["rates"]["paired"]["reason"]
         assert f'{side} case "c0": 1 of 3 counted trials' in reason
         assert f'{side} case "c5": 1 of 3 counted trials' in reason
         failure = series["failure"]
-        assert (failure.get("partialTrials") if failure else None) == (None if disabled else reason)
+        assert failure is not None
+        assert failure["partialTrials"] == reason
         for fmt in ("text", "markdown"):
             text = render_comparison(result, fmt)
             assert "1 of 3 counted trials" in text
             assert "quality regression" not in text
     else:
+        if not disabled and side == "base":
+            categories.append("quality-regression")
         assert series["rates"]["paired"]["change"] is not None
         assert "reason" not in series["rates"]["paired"]
     assert result["failureCategories"] == categories
@@ -196,7 +194,8 @@ def test_a_short_tagged_flip_gates_without_fisher_evidence(
     assert flips[short]["head"]["failures"] == 1
     assert "pValue" not in flips[short]
     assert flips[complete]["pValue"] < 0.05
-    assert f"not gated): {complete}" in render_comparison(result)
+    assert result["failureCategories"] == ["coverage"]
+    assert "flipped, low Fisher p" in render_comparison(result)
     assert (
         main(
             [
@@ -210,4 +209,7 @@ def test_a_short_tagged_flip_gates_without_fisher_evidence(
         )
         == 1
     )
-    assert json.loads(capsys.readouterr().out)["failureCategories"] == ["quality-regression"]
+    assert json.loads(capsys.readouterr().out)["failureCategories"] == [
+        "quality-regression",
+        "coverage",
+    ]

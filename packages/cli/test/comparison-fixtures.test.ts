@@ -36,6 +36,50 @@ describe('shared comparison fixtures', () => {
     },
   );
 
+  it('partitions removed cases and lost verdicts in linear work without reordering', () => {
+    const row = fixtures.regressionTexts.find(({ name }) => name === 'removed-and-lost');
+    if (!row) throw new Error('missing removed-and-lost fixture');
+    const { gate } = row;
+    const evaluation = row.evaluation as EvalComparison;
+    if (!evaluation.failure) throw new Error('missing removal failure in fixture');
+    const failure = evaluation.failure;
+
+    function readsAtSize(size: number): number {
+      const ids = Array.from({ length: size }, (_, i) => size - i);
+      const absent = ids.map((id) => `removed-${id}`);
+      const lost = ids.map((id) => `lost-${id}`);
+      const removed = ids.flatMap((id) => [`removed-${id}`, `lost-${id}`]);
+      let reads = 0;
+      const onlyBase = new Proxy(absent.toReversed(), {
+        get(target, property, receiver) {
+          if (typeof property === 'string' && /^\d+$/.test(property)) reads++;
+          return Reflect.get(target, property, receiver);
+        },
+      });
+      const text = failureText(
+        {
+          ...evaluation,
+          failure: { ...failure, removed },
+          cases: { ...evaluation.cases, onlyBase },
+        },
+        gate,
+      );
+      expect(text).toBe(
+        `${size} cases tagged regression removed (${idsText(absent)}); ${size} cases tagged regression lost their verdict (${idsText(lost)})`,
+      );
+      return reads;
+    }
+
+    const small = readsAtSize(64);
+    const large = readsAtSize(128);
+    expect(
+      large,
+      `indexed reads for 64/128 cases of each kind: ${small}/${large}`,
+    ).toBeLessThanOrEqual(2 * small + 1);
+    expect(small).toBeLessThanOrEqual(64);
+    expect(large).toBeLessThanOrEqual(128);
+  });
+
   it.each(fixtures.notComparedTexts)('says why a series was not compared: $name', (row) => {
     expect(notComparedText(row.series)).toBe(row.expected);
   });

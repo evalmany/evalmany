@@ -178,6 +178,37 @@ def test_separate_report_twice_beside_a_dangling_input_link(
     assert "probe" in output.read_text(encoding="utf-8")
 
 
+def test_uncertain_input_identity_refuses_file_output(
+    tmp_path: Path,
+    symlink: Callable[[Path, Path, str], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    inputs = tmp_path / "hist"
+    inputs.mkdir()
+    valid = inputs / "valid.jsonl"
+    data = (ROOT / "replay-reports/passed.jsonl").read_bytes()
+    valid.write_bytes(data)
+    row = FIXTURE["cycle"]
+    link = inputs / row["link"]
+    symlink(Path(row["link"]), link, "file")
+    link_before = os.readlink(link)
+
+    args = ["report", str(inputs), "--format", "json", "--out"]
+    assert main([*args, "-"]) == 0
+    stdout = capsys.readouterr()
+    assert "probe" in stdout.out
+    assert row["link"] in stdout.err
+
+    assert main([*args, str(tmp_path / row["out"])]) == 1
+    error = capsys.readouterr().err
+    assert "--out" in error
+    assert "could not verify" in error
+    assert "--out -" in error
+    assert list(tmp_path.iterdir()) == [inputs]
+    assert valid.read_bytes() == data
+    assert os.readlink(link) == link_before
+
+
 @pytest.mark.skipif(os.name != "nt", reason="requires Windows drive letters")
 def test_waives_an_absent_drive_when_writing_output(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

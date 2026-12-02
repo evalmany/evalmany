@@ -158,6 +158,7 @@ it('requires recorded failure evidence to explain a nonzero script exit', async 
             numFailedTests: 0,
             numPendingTestSuites: 0,
             numRuntimeErrorTestSuites: 0,
+            snapshot: { unchecked: 0, filesRemoved: 0 },
             testResults: [
               { status: 'passed', message: '', assertionResults: [{ status: 'passed' }] },
             ],
@@ -183,7 +184,7 @@ it('requires recorded failure evidence to explain a nonzero script exit', async 
 });
 
 it.each(['vitest', 'jest', 'node-test'])(
-  'requires an eligible quality failure, not a recorded error, for %s exit 1',
+  'checks terminal outcomes, not individual attempts, for %s replay',
   async (runner) => {
     const cases: { history: string; tests: number; failed: number; accepted: boolean }[] =
       JSON.parse(readFileSync(new URL('quality-exits.json', fixtures), 'utf8'));
@@ -193,7 +194,7 @@ it.each(['vitest', 'jest', 'node-test'])(
       const history = await readHistory([fileURLToPath(new URL(row.history, fixtures))]);
       expect(history.warnings).toEqual([]);
       expect(history.runs).toHaveLength(1);
-      if (!row.accepted) {
+      if (row.history === 'infrastructure-base.jsonl') {
         expect(history.runs[0]?.cases.map((item) => item.outcome)).toEqual(['error', 'pass']);
         expect(history.runs[0]?.cases[0]?.error?.errorClass).toBe('infrastructure');
       }
@@ -211,7 +212,20 @@ it.each(['vitest', 'jest', 'node-test'])(
               numFailedTests: row.failed,
               numPendingTestSuites: 0,
               numRuntimeErrorTestSuites: 0,
-              testResults: [{ status: 'failed', message: '', assertionResults: results }],
+              // A single assertion mismatch is not an additional suite-wide failure.
+              snapshot: {
+                failure: row.history === 'failed.jsonl',
+                unmatched: Number(row.history === 'failed.jsonl'),
+                unchecked: 0,
+                filesRemoved: 0,
+              },
+              testResults: [
+                {
+                  status: row.failed ? 'failed' : 'passed',
+                  message: '',
+                  assertionResults: results,
+                },
+              ],
             }),
       );
       const output = join(folder, 'comparison.md');
@@ -219,7 +233,7 @@ it.each(['vitest', 'jest', 'node-test'])(
         [
           '_check-replay',
           runner,
-          '1',
+          row.failed ? '1' : '0',
           report,
           fileURLToPath(new URL(row.history, fixtures)),
           'base',

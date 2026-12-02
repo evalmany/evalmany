@@ -498,7 +498,7 @@ Keep one JSONL file per run in a branch, bucket or CI artifact. Label runs with 
 
 Reports show trends, case consistency, score histograms and flips. Reports mark dataset, policy and selected label changes. Use [`compare`](../packages/cli/README.md#compare) to see whether scorer versions or judge settings changed. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
 
-Write reports and comparisons to a path that is separate from the input history. See the [output path rules](../spec/cli.md#output-paths) if the CLI refuses a path.
+Write reports and comparisons to a path that is separate from the input history. If an input link loops back to itself, fix the link or write to stdout with `--out -`. See the [output path rules](../spec/cli.md#output-paths).
 
 Read [An example report](#an-example-report) for a complete generated report and its interpretation.
 
@@ -512,9 +512,9 @@ Run `npx trialkit init` in a TypeScript project or `trialkit init` in the Python
 
 When you use another CI system, follow the tested [Vitest workflow](../packages/cli/test/init/workflows/vitest-fake-pnpm.yml) or [pytest workflow](../python/cli/tests/init/workflows/uv-fake-locked.yml). See the [workflow contract](../spec/init.md#content) for the checks:
 
-- **Replay.** Run the head and base evals from their own recordings. Keep each replay's exit status, JSONL history and native runner report: pytest writes its own JUnit report. Keep ordinary tests outside the eval selection.
+- **Replay.** Run the head and base evals from their own recordings. With pytest, use `--maxfail=0` so a quality failure does not stop the remaining evals. Keep each replay's exit status, JSONL history and native runner report: pytest writes its own JUnit report. Keep ordinary tests outside the eval selection.
 - **Compare.** Compare available histories even after a recorded test failure. When replay preparation fails, show the comparison only as diagnostics. `compare` reads files; it cannot tell whether the runner reached every test.
-- **Require one job.** Check both replays and `compare --fail-on-regression`. Fail on interrupted or incompletely recorded replay detected by the checks, or on a failed comparison. When the base has no workflow yet, follow init's first-run exception. The [CLI input rules](../spec/cli.md#baseline-coverage) explain which file problems block the verdict.
+- **Require one job.** Check both replays and `compare --fail-on-regression`. Fail on detected incomplete replay evidence, any case or set check that ends in error, or a failed comparison. When the base has no workflow yet, follow init's first-run exception. The [CLI input rules](../spec/cli.md#baseline-coverage) explain which file problems block the verdict.
 
 Native reports and history checks cannot see evals the runner did not load. Pytest checks suite totals, not a match between every test and its history. An ordinary failure alongside a recorded eval failure can go undetected.
 
@@ -576,6 +576,8 @@ No flips since the previous completed run of each series.
 The pull-request comment uses the Markdown from `trialkit compare --format markdown`. The [complete comments and reproduction commands](../examples/history/outcomes/README.md) use one baseline and three heads from a fake provider and a cassette. No command makes a paid call.
 
 In a workflow written by `trialkit init`, a replay failure comes first in the artifact and comment. Any comparison below it is diagnostic; the workflow did not pass. If there is no new artifact, the comment says `Not compared` instead of reusing an earlier verdict.
+
+Use `--no-gate-rate` to turn off the paired rate condition, not coverage. If a fixed-trial comparison is missing requested trials, the gate still fails for coverage.
 
 | Outcome                         | `Gate failed:` categories           | Key evidence                                       | What to do next                                                            |
 | ------------------------------- | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |

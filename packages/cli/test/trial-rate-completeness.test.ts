@@ -40,23 +40,19 @@ it.each(rows)('compares $steps in $side with rate gate disabled=$disabled', asyn
   expect(series?.rates.cases.head).toMatchObject({ passes: 6, n: 6 });
   expect(series?.rates.trials[row.side]?.n).toBe(fixture.comparison.cases * row.observed);
   const categories: string[] = [];
-  if (!row.disabled) {
-    if (!row.complete) categories.push('coverage');
-    else if (row.side === 'base') categories.push('quality-regression');
-  }
   if (!row.complete) {
+    categories.push('coverage');
     expect(series?.rates.paired.change).toBeNull();
     expect(series?.rates.paired.reason).toContain(`${row.side} case "c0": 1 of 3 counted trials`);
     expect(series?.rates.paired.reason).toContain(`${row.side} case "c5": 1 of 3 counted trials`);
-    expect(series?.failure?.partialTrials).toBe(
-      row.disabled ? undefined : series?.rates.paired.reason,
-    );
+    expect(series?.failure?.partialTrials).toBe(series?.rates.paired.reason);
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(result, format);
       expect(text).toContain('1 of 3 counted trials');
       expect(text).not.toContain('quality regression');
     }
   } else {
+    if (!row.disabled && row.side === 'base') categories.push('quality-regression');
     expect(series?.rates.paired.change).not.toBeNull();
     expect(series?.rates.paired.reason).toBeUndefined();
   }
@@ -166,7 +162,8 @@ it('reports a tagged short flip without Fisher evidence and keeps a complete fli
     expect(shortFlip?.head).toMatchObject({ outcome: 'fail', failures: 1 });
     expect(shortFlip?.pValue).toBeUndefined();
     expect(flips?.find((item) => item.caseId === complete)?.pValue).toBeLessThan(0.05);
-    expect(renderComparison(result)).toContain(`not gated): ${complete}`);
+    expect(result.failureCategories).toEqual(['coverage']);
+    expect(renderComparison(result)).toContain('flipped, low Fisher p');
     const output = await cli(
       'compare',
       before,
@@ -176,6 +173,6 @@ it('reports a tagged short flip without Fisher evidence and keeps a complete fli
       '--format=json',
     );
     expect(output.code).toBe(1);
-    expect(JSON.parse(output.stdout).failureCategories).toEqual(['quality-regression']);
+    expect(JSON.parse(output.stdout).failureCategories).toEqual(['quality-regression', 'coverage']);
   });
 });

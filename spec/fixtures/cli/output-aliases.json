@@ -10,6 +10,7 @@
     "dangling-chain",
     "dangling-parent"
   ],
+  "cycle": { "link": "loop.jsonl", "out": "reports/report.json" },
   "windowsDangling": [
     { "target": "missing..", "out": "missing../child/report.json" },
     { "target": "missing..", "out": "missing/child/report.json" },

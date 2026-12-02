@@ -1,4 +1,12 @@
 [
   { "history": "infrastructure-base.jsonl", "tests": 2, "failed": 1, "accepted": false },
-  { "history": "failed.jsonl", "tests": 1, "failed": 1, "accepted": true }
+  { "history": "mixed-case-error.jsonl", "tests": 2, "failed": 2, "accepted": false },
+  { "history": "mixed-check-error.jsonl", "tests": 2, "failed": 2, "accepted": false },
+  { "history": "failed.jsonl", "tests": 1, "failed": 1, "accepted": true },
+  {
+    "history": "../histories/gate/trial-rate-retry.jsonl",
+    "tests": 6,
+    "failed": 0,
+    "accepted": true
+  }
 ]

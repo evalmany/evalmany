@@ -7,27 +7,25 @@ import type { Io } from './output.js';
 
 const MAX_REPORT_BYTES = 64 * 1024 * 1024;
 
+type RecordedCounts = { tests: number; failed: number };
+
 function recordedCounts(runs: readonly HistoryRun[]) {
   let tests = 0;
   let failed = 0;
   for (const run of runs) {
     tests += run.cases.length + Number(run.checks.length > 0);
-    failed += run.cases.filter(
-      (item) => item.outcome === 'fail' || item.outcome === 'error',
-    ).length;
-    failed += Number(
-      run.checks.some((item) => item.outcome === 'fail' || item.outcome === 'error'),
-    );
+    for (const item of run.cases) {
+      if (item.outcome === 'error') throw new Error('a recorded eval case ended in error');
+      failed += Number(item.outcome === 'fail');
+    }
+    let checkFailures = 0;
+    for (const item of run.checks) {
+      if (item.outcome === 'error') throw new Error('a recorded set check ended in error');
+      checkFailures += Number(item.outcome === 'fail');
+    }
+    failed += Number(checkFailures > 0);
   }
   return { tests, failed };
-}
-
-function hasQualityFailure(runs: readonly HistoryRun[]): boolean {
-  return runs.some(
-    (run) =>
-      run.cases.some((item) => item.outcome === 'fail') ||
-      run.checks.some((item) => item.outcome === 'fail'),
-  );
 }
 
 function jsonAssertion(test: unknown, runner: string): boolean {
@@ -40,13 +38,21 @@ function jsonAssertion(test: unknown, runner: string): boolean {
   return ['passed', 'failed', 'pending', 'skipped', 'todo', 'disabled'].includes(status);
 }
 
-function jsonReport(text: string, runner: string, runs: readonly HistoryRun[]): boolean {
+function jsonReport(text: string, runner: string, { tests, failed }: RecordedCounts): boolean {
   const report: unknown = JSON.parse(text);
   if (!(isPlainObject(report) && Array.isArray(report['testResults']))) return false;
-  const { tests, failed } = recordedCounts(runs);
   if (report['numTotalTests'] !== tests || report['numFailedTests'] !== failed) return false;
   if (report['numPendingTestSuites'] !== 0 || report['wasInterrupted'] === true) return false;
-  if (runner === 'jest' && report['numRuntimeErrorTestSuites'] !== 0) return false;
+  if (runner === 'jest') {
+    const snapshot = report['snapshot'];
+    if (
+      report['numRuntimeErrorTestSuites'] !== 0 ||
+      !isPlainObject(snapshot) ||
+      snapshot['unchecked'] !== 0 ||
+      snapshot['filesRemoved'] !== 0
+    )
+      return false;
+  }
   if (report['testResults'].length === 0) return false;
   return report['testResults'].every((file: unknown) => {
     if (!(isPlainObject(file) && Array.isArray(file['assertionResults']))) return false;
@@ -60,8 +66,7 @@ function jsonReport(text: string, runner: string, runs: readonly HistoryRun[]): 
   });
 }
 
-function tapReport(text: string, runs: readonly HistoryRun[]): boolean {
-  const { tests, failed } = recordedCounts(runs);
+function tapReport(text: string, { tests, failed }: RecordedCounts): boolean {
   const count = (name: string) => {
     const matches = [...text.matchAll(new RegExp(`^# ${name} (\\d+)$`, 'gm'))];
     return matches.length === 1 ? Number(matches[0]?.[1]) : undefined;
@@ -106,13 +111,12 @@ async function completeReplay(
     throw new Error('eval recording is incomplete');
   if (exit === '0' && !history.runs.some((run) => run.cases.length > 0))
     throw new Error('runner exit 0 has no recorded eval case');
-  if (exit === '1' && !hasQualityFailure(history.runs))
+  const counts = recordedCounts(history.runs);
+  if (exit === '1' && counts.failed === 0)
     throw new Error('runner exit 1 has no recorded quality failure');
   if ((await stat(report)).size > MAX_REPORT_BYTES) throw new Error('runner report exceeds 64 MiB');
   const text = await readFile(report, 'utf8');
-  return runner === 'node-test'
-    ? tapReport(text, history.runs)
-    : jsonReport(text, runner, history.runs);
+  return runner === 'node-test' ? tapReport(text, counts) : jsonReport(text, runner, counts);
 }
 
 /** Internal workflow command. Write replay failure notices to the caller's notes file. */

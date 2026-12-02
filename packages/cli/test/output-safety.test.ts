@@ -18,6 +18,7 @@ import { cli, symlinkForTest } from './helpers.js';
 const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
 const fixture = JSON.parse(readFileSync(new URL('output-aliases.json', root), 'utf8')) as {
   aliases: string[];
+  cycle: { link: string; out: string };
   windowsDangling: { target: string; out: string }[];
   waived: {
     name: string;
@@ -189,6 +190,37 @@ it('writes a separate report twice beside a dangling input link', async ({ skip 
   expect(existsSync(missing)).toBe(false);
   expect(readlinkSync(link)).toBe(linkBefore);
   expect(readFileSync(output, 'utf8').toLowerCase()).toContain('<!doctype html>');
+});
+
+it('refuses a file output when a cyclic input link makes its identity uncertain', async ({
+  skip,
+}) => {
+  const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-cycle-'));
+  folders.push(folder);
+  const inputs = join(folder, 'hist');
+  mkdirSync(inputs);
+  const valid = join(inputs, 'valid.jsonl');
+  const bytes = readFileSync(new URL('replay-reports/passed.jsonl', root));
+  writeFileSync(valid, bytes);
+  const link = join(inputs, fixture.cycle.link);
+  symlinkForTest(fixture.cycle.link, link, 'file', skip);
+  const linkBefore = readlinkSync(link);
+
+  const args = ['report', inputs, '--format', 'json', '--out'];
+  const stdout = await cli(...args, '-');
+  expect(stdout.code, stdout.stderr).toBe(0);
+  expect(stdout.stdout).toContain('probe');
+  expect(stdout.stderr).toContain(fixture.cycle.link);
+
+  const output = join(folder, fixture.cycle.out);
+  const report = await cli(...args, output);
+  expect(report.code).toBe(1);
+  expect(report.stderr).toContain('--out');
+  expect(report.stderr).toContain('could not verify');
+  expect(report.stderr).toContain('--out -');
+  expect(readdirSync(folder)).toEqual(['hist']);
+  expect(readFileSync(valid)).toEqual(bytes);
+  expect(readlinkSync(link)).toBe(linkBefore);
 });
 
 it.skipIf(process.platform !== 'win32')(

@@ -40,7 +40,9 @@ from a checkout containing `action/action.yml`.
 
 The generated workflow replays the exact head and base commits, compares their histories and posts the result from a separate job without a key. Running it unchanged requires a published release: `uv sync` resolves dependencies on both checkouts, and versioned `uvx` runs the replay check, comparison and summary.
 
-Keep ordinary tests outside `evals/`. Pytest writes a native JUnit report, not trialkit's JUnit export. Its totals cannot distinguish an ordinary test failure alongside a recorded eval failure. See the [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) for the exact replay checks.
+Keep ordinary tests outside `evals/`. The workflow runs pytest with `--maxfail=0` so a quality failure does not stop the remaining evals. Pytest writes a native JUnit report, not trialkit's JUnit export. Its totals cannot distinguish an ordinary test failure alongside a recorded eval failure. See the [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) for the exact replay checks.
+
+A recorded case or set check that ends in error blocks the workflow, even alongside a quality failure.
 
 **Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison was published. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
 
@@ -119,6 +121,7 @@ and escape `%` and `@` in the components only to resolve collisions.
 - `--out <file>`: write a file, or use `-` for stdout; default stdout.
 
 Choose a separate `--out` path. The CLI enforces the [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating a file or folder.
+If a path error prevents the CLI from checking for a conflict, fix the path or use `--out -` for stdout.
 For a missing input or dangling link target, the CLI compares exact resolved absolute paths after platform normalization; it does not fold case.
 On Windows, a trailing separator after normalization does not distinguish a missing name.
 On Windows, use ordinary paths for file output and any missing input when writing a file; do not use the verbatim `\\?\` prefix.
@@ -142,7 +145,7 @@ empty tag cohorts. Known input changes contribute no tags.
 - `--out <file>`: write a file, or use `-` for stdout; default stdout.
 - `--fail-on-regression`: exit 1 when a series fails for quality, errors, coverage or cost; default off.
 - `--gate-flips <tags>`: repeatable comma-separated case tags, or `all` or `none`; default `regression`.
-- `--no-gate-rate`: disable the paired rate gate and its fixed-trial completeness rule, not the other coverage rules; default off.
+- `--no-gate-rate`: disable the paired case-mean rate condition, not coverage; default off.
 - `--min-coverage <fraction>`: finite minimum compared fraction of baseline verdict cases in `(0, 1]`; default `0.8`.
 - `--allow-dataset-change`: accept intended changed inputs and removals, not lost verdicts or zero comparisons; default off.
 - `--max-cost <usd>`: fail when the latest completed head run's cost exceeds the finite non-negative limit or is unknown; default off.
@@ -167,8 +170,8 @@ there is no fixed-trial coverage failure, even if the other side is short. With 
 policies, a short decided pair keeps its verdict, means and counts, but suppresses the overall
 interval and only the intervals for tags shared by that pair. Each reason names only its cohort's
 short measurements. A pass-to-fail flip has no Fisher p-value unless both sides supply their
-requested fixed counts. `--no-gate-rate` waives the fixed-trial coverage failure, not statistical
-eligibility or strict tagged flips.
+requested fixed counts. `--no-gate-rate` disables only the paired rate condition. Incomplete
+fixed-trial evidence still fails for coverage, and strict tagged flips still gate.
 Fisher p-values assume exchangeable trials under the null and do not gate. Replayed or
 dependent trials need not meet that assumption.
 

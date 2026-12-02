@@ -1,6 +1,7 @@
 import type { BigIntStats } from 'node:fs';
 import { lstat, mkdir, readlink, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, parse, resolve } from 'node:path';
+import { errorMessage } from '@trialkit/core/util';
 import { UsageError } from './args.js';
 
 /** Where `main` writes. */
@@ -181,7 +182,16 @@ export async function writeOutput(
   }
   rejectVerbatim(out, 'output');
   const parent = dirname(out);
-  const source = await aliasesInput(out, parent, inputs);
+  let source: string | undefined;
+  try {
+    source = await aliasesInput(out, parent, inputs);
+  } catch (cause) {
+    if (cause instanceof UsageError) throw cause;
+    throw new Error(
+      `--out ${JSON.stringify(out)}: could not verify that the output is separate from the inputs (${errorMessage(cause)}); fix the path or use --out -`,
+      { cause },
+    );
+  }
   if (source !== undefined)
     throw new UsageError(
       `--out ${JSON.stringify(out)} conflicts with input ${JSON.stringify(source)}; choose a separate output path`,

@@ -393,7 +393,7 @@ export interface GateReasons {
   stoppedEarly: boolean;
   /** The selected baseline stopped before completing its requested work. */
   baseStoppedBy?: StoppedBy;
-  /** Missing counted observations needed by the enabled fixed-trial rate gate. */
+  /** Missing counted observations in a fixed-trial comparison. */
   partialTrials?: string;
   cost?: { limit: number; actual: number | null };
   coverage?: { ratio: number; minimum: number };

@@ -159,7 +159,13 @@ def write_output(path: str, text: str, inputs: Sequence[str] = ()) -> None:
         return
     output = Path(path)
     _reject_verbatim(output, "output")
-    source = _aliases_input(output, inputs)
+    try:
+        source = _aliases_input(output, inputs)
+    except OSError as cause:
+        raise OSError(
+            f"--out {path!r}: could not verify that the output is separate from the inputs "
+            f"({cause}); fix the path or use --out -"
+        ) from cause
     if source is not None:
         raise UsageError(
             f"--out {path!r} conflicts with input {source!r}; choose a separate output path"

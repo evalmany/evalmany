@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -38,6 +39,8 @@ const scenarios = JSON.parse(
     | 'partial'
     | 'missing-receipt';
   regression?: boolean;
+  mixedBase?: boolean;
+  baseComparison?: string;
 }[];
 const rows = scenarios.flatMap((row) =>
   (['typescript', 'python'] as const).map((language) => ({ ...row, language })),
@@ -176,16 +179,16 @@ function nativeReport(
   name: string,
   names: string[],
   language: string,
-  failed?: string,
+  failures: readonly string[] = [],
 ) {
-  const exit = failed === undefined ? 0 : 1;
+  const exit = Number(failures.length > 0);
   if (language === 'python') {
     const source = join(dir, `${name.replaceAll('-', '_')}.py`);
     const path = join(dir, `${name}.xml`);
     writeFileSync(
       source,
       names
-        .map((id) => `def test_${id}():\n    ${id === failed ? 'assert False' : 'pass'}\n`)
+        .map((id) => `def test_${id}():\n    ${failures.includes(id) ? 'assert False' : 'pass'}\n`)
         .join('\n'),
     );
     const result = spawnSync(
@@ -202,7 +205,7 @@ function nativeReport(
     names
       .map(
         (id) =>
-          `require('node:test')('${id}',()=>{${id === failed ? "throw new Error('bad answer');" : ''}});`,
+          `require('node:test')('${id}',()=>{${failures.includes(id) ? "throw new Error('bad answer');" : ''}});`,
       )
       .join('\n'),
   );
@@ -250,6 +253,32 @@ async function postComment(dir: string, file: string) {
   return { body, summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
 }
 
+function prepareReplayEvidence(dir: string, row: (typeof rows)[number], baseExit: number) {
+  const failed = row.regression ? 'A' : undefined;
+  const head = row.mixedBase ? ['probe'] : ['A', 'B'];
+  history(join(dir, 'eval-results'), 'head', head, failed);
+  if (row.mode !== 'silent')
+    nativeReport(dir, 'head-replay', head, row.language, failed ? [failed] : []);
+  if (row.first) return;
+
+  const baseDir = join(dir, '.trialkit-base/eval-results');
+  const base = row.mixedBase ? ['A', 'B'] : ['A'];
+  if (row.mixedBase) {
+    mkdirSync(baseDir, { recursive: true });
+    copyFileSync(
+      new URL('cli/replay-reports/mixed-case-error.jsonl', fixtures),
+      join(baseDir, 'mixed.jsonl'),
+    );
+  } else {
+    history(baseDir, 'base', base);
+  }
+  const report = nativeReport(dir, 'base-replay', base, row.language, row.mixedBase ? base : []);
+  writeFileSync(
+    join(dir, 'base-replay-status.json'),
+    JSON.stringify({ runner: 'node-test', report, exitCode: baseExit }),
+  );
+}
+
 function runGeneratedCompare(row: (typeof rows)[number]) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-replay-'));
   folders.push(dir);
@@ -270,19 +299,9 @@ function runGeneratedCompare(row: (typeof rows)[number]) {
     (candidate) => candidate.name === 'Compare with the base',
   );
   if (!step) throw new Error('missing generated compare step');
-  const failed = row.regression ? 'A' : undefined;
-  history(join(dir, 'eval-results'), 'head', ['A', 'B'], failed);
   const headExit = row.headExit ?? 0;
   const baseExit = row.baseExit ?? 0;
-  if (row.mode !== 'silent') nativeReport(dir, 'head-replay', ['A', 'B'], row.language, failed);
-  if (!row.first) {
-    history(join(dir, '.trialkit-base/eval-results'), 'base', ['A']);
-    const report = nativeReport(dir, 'base-replay', ['A'], row.language);
-    writeFileSync(
-      join(dir, 'base-replay-status.json'),
-      JSON.stringify({ runner: 'node-test', report, exitCode: baseExit }),
-    );
-  }
+  prepareReplayEvidence(dir, row, baseExit);
   const stale = join(dir, 'comparison.md');
   writeFileSync(stale, 'Stale green report.\n');
   const stepOutput = join(dir, 'step-output');
@@ -339,6 +358,20 @@ async function expectInterruptedWrite(workflow: WorkflowRun, observed: string, r
   expect(readFileSync(workflow.summaryFile, 'utf8')).not.toContain(partialVerdict);
 }
 
+async function expectTruncatedReplay(dir: string, output: string, summary: string, text: string) {
+  const post = await postComment(dir, output);
+  expect(post.body.startsWith(`${marker}\n\n${banner}\n`)).toBe(true);
+  expect(post.body).toContain('longer than a comment or step summary');
+  for (const limited of [summary, post.summary]) {
+    expect(limited.startsWith(`${banner}\n`)).toBe(true);
+    expect(limited).toContain('Summary truncated');
+    expect(Buffer.byteLength(limited)).toBeLessThanOrEqual(summaryLimit);
+    expect(limited).not.toContain('End of complete comparison.');
+  }
+  expect(Buffer.byteLength(text)).toBeGreaterThan(summaryLimit);
+  expect(readFileSync(output, 'utf8')).toBe(text);
+}
+
 it.each(rows)('$language workflow: $name', async (row) => {
   const workflow = runGeneratedCompare(row);
   const { result, dir, stale, stepOutput, summaryFile, headExit, baseExit } = workflow;
@@ -349,8 +382,7 @@ it.each(rows)('$language workflow: $name', async (row) => {
   const missingReceiptError = result.stderr.includes(
     'compare exited 0 without a completion receipt',
   );
-  const unpublishedBody =
-    row.mode === 'assembly' || row.mode === 'publication' || row.mode === 'missing-receipt';
+  const unpublishedBody = ['assembly', 'publication', 'missing-receipt'].includes(row.mode ?? '');
   if (row.mode === 'partial') {
     expect(missingReceiptError).toBe(false);
     return expectInterruptedWrite(workflow, observed, receipt);
@@ -377,7 +409,7 @@ it.each(rows)('$language workflow: $name', async (row) => {
 
   const body = readFileSync(observed, 'utf8');
   expect(body).toContain('Total coverage:');
-  expect(body).toContain('no run in base');
+  expect(body).toContain(row.baseComparison ?? 'no run in base');
   if (row.regression) {
     expect(text).toBe(body);
     expect(text).toContain('Gate failed: quality regression');
@@ -393,17 +425,7 @@ it.each(rows)('$language workflow: $name', async (row) => {
     expect(notes.includes('Runner failure: the base replay')).toBe(baseExit !== 0);
   }
   if (row.mode === 'large') {
-    const post = await postComment(dir, output);
-    expect(post.body.startsWith(`${marker}\n\n${banner}\n`)).toBe(true);
-    expect(post.body).toContain('longer than a comment or step summary');
-    for (const limited of [summary, post.summary]) {
-      expect(limited.startsWith(`${banner}\n`)).toBe(true);
-      expect(limited).toContain('Summary truncated');
-      expect(Buffer.byteLength(limited)).toBeLessThanOrEqual(summaryLimit);
-      expect(limited).not.toContain('End of complete comparison.');
-    }
-    expect(Buffer.byteLength(text)).toBeGreaterThan(summaryLimit);
-    expect(readFileSync(output, 'utf8')).toBe(text);
+    await expectTruncatedReplay(dir, output, summary, text);
   } else {
     expect(summary.trimEnd()).toBe(text.trimEnd());
   }
