@@ -16,6 +16,14 @@ from trialkit.core.util import describe_value, error_message, trim_text
 _FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
 
 
+class MeteredResponseError(InfrastructureError):
+    """A rejected provider response can still report the usage it consumed."""
+
+    def __init__(self, message: str, usage: TokenUsage | None) -> None:
+        super().__init__(message)
+        self.usage = usage
+
+
 def _bad_constant(value: str) -> Any:
     raise ValueError(f"invalid JSON constant {value}")
 
@@ -40,6 +48,28 @@ def reply_unreadable(subject: str, detail: str) -> InfrastructureError:
     return InfrastructureError(f"{subject} reply unreadable: {detail}")
 
 
+def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any:
+    try:
+        return getattr(reply, field)
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        raise reply_unreadable(subject, f"cannot read {field}: {error_message(error)}") from error
+
+
+def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]:
+    """Check the envelope before a caller reads any usage or payload."""
+    if not isinstance(reply, ModelReply):
+        raise reply_unreadable(subject, "expected a ModelReply")
+    text = read_reply_field(reply, "text", subject)
+    if not isinstance(text, str):
+        raise reply_unreadable(subject, "text must be a string")
+    model = read_reply_field(reply, "model", subject)
+    if not isinstance(model, str) or not model:
+        raise reply_unreadable(subject, "model must be a nonempty string")
+    return text, model
+
+
 def finite_number(value: object) -> TypeGuard[int | float]:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
@@ -49,10 +79,10 @@ def finite_number(value: object) -> TypeGuard[int | float]:
         return False
 
 
-def record_reply_usage(ctx: TrialContext, usage: object, subject: str) -> None:
-    """Validate port data before recording it; core still owns cumulative usage errors."""
+def read_port_usage(usage: object, subject: str) -> TokenUsage | None:
+    """Return the reported counts before ledger rounding and defaulting."""
     if usage is None:
-        return
+        return None
     try:
         if not isinstance(usage, TokenUsage):
             raise TypeError(f"expected TokenUsage or None, got {describe_value(usage)}")
@@ -87,24 +117,32 @@ def record_reply_usage(ctx: TrialContext, usage: object, subject: str) -> None:
         raise
     except BaseException as error:
         raise reply_unreadable(subject, f"invalid usage: {error_message(error)}") from error
+    return TokenUsage(input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost)
+
+
+def record_reply_usage(ctx: TrialContext, usage: object, subject: str) -> None:
+    """Validate port data before recording it; core still owns cumulative usage errors."""
+    checked = read_port_usage(usage, subject)
+    if checked is None:
+        return
     ctx.add_usage(
-        input_tokens,
-        output_tokens,
-        cached_input_tokens=cached_input_tokens,
-        reasoning_tokens=reasoning_tokens,
-        cost=cost,
+        checked.input_tokens,
+        checked.output_tokens,
+        cached_input_tokens=checked.cached_input_tokens,
+        reasoning_tokens=checked.reasoning_tokens,
+        cost=checked.cost,
     )
 
 
-def read_object(reply: ModelReply, subject: str) -> dict[str, Any]:
+def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]:
     """The structured output when it is a dict, else the reply text as a JSON object.
 
     One surrounding `json` fence is removed from the text first. Anything else raises the error of
     `reply_unreadable`, with the parse error as its cause.
     """
-    if isinstance(reply.json, dict):
-        return reply.json
-    text = trim_text(reply.text) if isinstance(reply.text, str) else ""
+    if isinstance(structured, dict):
+        return structured
+    text = trim_text(text)
     match = _FENCE.fullmatch(text)
     try:
         data = loads_strict(match.group(1) if match else text)

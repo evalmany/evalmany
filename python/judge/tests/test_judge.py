@@ -3,14 +3,39 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import copy
 import hashlib
 import importlib
+import json
+from collections import UserDict
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, InfrastructureError, TokenUsage, TrialContext
+from python.judge.tests.support import score_judge
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    TokenUsage,
+    TrialContext,
+    run_eval,
+)
+from trialkit.judge import (
+    ModelReply,
+    ModelRequest,
+    anthropic_model,
+    dag_judge,
+    from_function,
+    openai_model,
+    rubric_judge,
+    rubric_v1,
+)
+from trialkit.judge.http import HttpRequest, HttpResponse
 
 
 def api() -> Any:
@@ -168,3 +193,142 @@ def test_prompt_hash_follows_the_system_prompt_of_each_case() -> None:
     assert systems[0] != systems[1]
     assert systems[0] == systems[2]
     assert hashes == expected
+
+
+ROOT = Path(__file__).resolve().parents[3]
+REFUSALS = json.loads((ROOT / "spec/fixtures/text-refusals.json").read_text(encoding="utf-8"))
+BINARY: Any = [
+    {
+        "id": "q",
+        "kind": "judgment",
+        "question": "Correct?",
+        "edges": {"true": "yes", "false": "no"},
+    },
+    {"id": "yes", "kind": "verdict", "score": 1},
+    {"id": "no", "kind": "verdict", "score": 0},
+]
+
+
+@pytest.mark.parametrize("row", REFUSALS, ids=lambda row: row["api"])
+@pytest.mark.parametrize("kind", ["rubric", "dag"])
+@pytest.mark.parametrize("metered", [True, False])
+def test_text_refusal_usage_counts_once(row: Any, kind: str, *, metered: bool) -> None:
+    body = {**row["body"]}
+    if not metered:
+        del body["usage"]
+
+    def transport(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(200, {}, json.dumps(body).encode())
+
+    options: Any = {"api_key": "fake", "model": "m", "transport": transport}
+    model = (
+        anthropic_model(**options)
+        if row["api"] == "anthropic"
+        else openai_model(base_url="https://example.test", api=row["api"], **options)
+    )
+    judge = (
+        dag_judge(model=model, graph=BINARY)
+        if kind == "dag"
+        else rubric_judge(model=model, rubric="Correct.")
+    )
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="text boundary",
+                dataset=Dataset(cases=[EvalCase("c", "q")]),
+                task=lambda value: "a",
+                scorers=[judge],
+            )
+        )
+    )
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error is not None
+    assert trial.error.name == "InfrastructureError"
+    assert result.summary.usage.input_tokens == (17 if metered else 0)
+    assert result.summary.usage.output_tokens == (3 if metered else 0)
+    assert result.summary.usage.cost == (row["usage"].get("cost") if metered else None)
+    if metered:
+        assert trial.usage_by is not None
+        assert trial.usage_by.scorers is not None
+        assert trial.usage_by.scorers.input_tokens == 17
+        assert trial.usage_by.scorers.output_tokens == 3
+
+
+@pytest.mark.parametrize("kind", ["rubric", "dag"])
+def test_missing_text_envelope_is_infrastructure_not_picker_failure(kind: str) -> None:
+    async def generate(request: ModelRequest) -> Any:
+        return None
+
+    model = from_function("missing:reply", generate)
+    judge = (
+        dag_judge(model=model, graph=BINARY)
+        if kind == "dag"
+        else rubric_judge(model=model, rubric="Correct.")
+    )
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="missing envelope",
+                dataset=Dataset(cases=[EvalCase("c", "q")]),
+                task=lambda value: "a",
+                scorers=[judge],
+            )
+        )
+    )
+    assert result.cases[0].outcome == "error"
+    assert result.cases[0].trials[0].error is not None
+    assert result.cases[0].trials[0].error.name == "InfrastructureError"
+
+    def output(value: Any) -> str:
+        raise ValueError("ordinary picker failure")
+
+    picked = (
+        dag_judge(model=model, graph=BINARY, output=output)
+        if kind == "dag"
+        else rubric_judge(model=model, rubric="Correct.", output=output)
+    )
+    control = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="picker control",
+                dataset=Dataset(cases=[EvalCase("c", "q")]),
+                task=lambda value: "a",
+                scorers=[picked],
+            )
+        )
+    )
+    assert control.cases[0].outcome == "fail"
+
+
+@pytest.mark.parametrize("mapping_kind", [dict, UserDict])
+def test_custom_schema_is_snapshotted_without_freezing_caller_data(mapping_kind: Any) -> None:
+    schema: dict[str, Any] = copy.deepcopy(dict(rubric_v1.schema))
+    properties = mapping_kind(schema["properties"])
+    properties["pass"] = mapping_kind(properties["pass"])
+    schema["properties"] = properties
+    schemas: list[Any] = []
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(copy.deepcopy(request))
+        assert request.json_schema is not None
+        supplied = request.json_schema["schema"]
+        schemas.append(copy.deepcopy(supplied))
+        with contextlib.suppress(TypeError):
+            supplied["properties"]["pass"]["type"] = "string"
+        return ModelReply(text="", model="snapshot", json={"pass": True, "reason": "yes"})
+
+    judge = rubric_judge(
+        model=from_function("fake:judge", generate),
+        rubric="Correct.",
+        template=replace(rubric_v1, schema=schema),
+    )
+    first = score_judge(judge)
+    schema["properties"]["pass"]["type"] = "string"
+    schema["required"].reverse()
+    second = score_judge(judge)
+    assert schemas[0] == schemas[1]
+    assert requests[0] == requests[1]
+    assert schemas[0]["properties"]["pass"]["type"] == "boolean"
+    assert first.data["judge"] == second.data["judge"]

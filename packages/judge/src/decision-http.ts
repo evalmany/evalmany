@@ -10,9 +10,9 @@ import {
 } from '@trialkit/core';
 import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
-import { DecisionResponseError } from './decision-error.js';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
+import { MeteredResponseError } from './reply.js';
 
 export interface DecisionHttpOptions {
   apiKey: string;
@@ -199,7 +199,7 @@ function parseReply(
     );
     return { model, answers, ...(usage && { usage }) };
   } catch (error) {
-    throw new DecisionResponseError(error, usage);
+    throw new MeteredResponseError(error, usage);
   }
 }
 

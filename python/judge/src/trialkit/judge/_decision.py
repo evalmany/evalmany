@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Literal, NotRequired, TypedDict, cast
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 
 from trialkit.core import (
     DecisionAnswer,
@@ -156,17 +156,17 @@ def _request_questions(questions: list[dict[str, Any]]) -> list[DecisionQuestion
     return result
 
 
-def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> dict[str, Any]:
-    kind = q["kind"]
-    confidence = confidence_of(cast("DecisionAnswer", answer))
-    if kind == "yesNo":
+def _breakdown(q: dict[str, Any], answer: DecisionAnswer, *, strict: bool) -> dict[str, Any]:
+    kind = answer["kind"]
+    confidence = confidence_of(answer)
+    if answer["kind"] == "yesNo":
         p = answer["probability"]
         value: float | None = p
         probabilities: Any = {"yes": p, "no": 1 - p}
         # Strict mode accepts yes at probability 0.5, including a tie.
         passed: bool | None = p >= 0.5
-    elif kind == "score":
-        ps = list(answer["probabilities"])
+    elif answer["kind"] == "score":
+        ps = answer["probabilities"]
         probabilities = ps
         total = 0.0
         for index, p in enumerate(ps):
@@ -176,13 +176,12 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
         # Strict mode uses the modal level; ties keep the first (lowest-index) level.
         passed = ps.index(top) == len(ps) - 1
     else:
-        ps = answer["probabilities"]
-        probabilities = {label: ps[label] for label in q["options"]}
+        probabilities = answer["probabilities"]
         excluded = mass = credited = 0.0
         best = -1.0
         best_credit = 0.0
         for label, credit in q["options"].items():
-            p = ps[label]
+            p = probabilities[label]
             if credit is None:
                 excluded += p
             else:
@@ -211,6 +210,94 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
     return result
 
 
+class _CheckedRows(NamedTuple):
+    rows: list[dict[str, Any]]
+    confidence: float
+    model: str
+    reply_model: str
+    questions_hash: str
+
+
+RunDecision = Callable[[EvalCase[Any, Any], Any, TrialContext], Awaitable[_CheckedRows]]
+
+
+def prepare_decision(  # noqa: PLR0913 - the checked judge options
+    *,
+    client: DecisionClient,
+    questions: Sequence[DecisionJudgeQuestion],
+    name: str,
+    version: str,
+    state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None,
+    threshold: float,
+    strict: bool,
+) -> RunDecision:
+    """Prepare one checked decision runner for the generic or metric judge."""
+    client = decision_client_of(client, "decision_judge: client")
+    _nonblank(name, "name")
+    _nonblank(version, "version")
+    if state is not None and not callable(state):
+        raise TypeError(f"decision_judge: state must be a function, got {describe_value(state)}")
+    if not _probability(threshold):
+        raise TypeError(
+            f"decision_judge: threshold must be in [0, 1], got {describe_value(threshold)}"
+        )
+    if not isinstance(strict, bool):
+        raise TypeError(f"decision_judge: strict must be a boolean, got {describe_value(strict)}")
+    normalized = _questions(questions)
+    request = _request_questions(normalized)
+    questions_hash = "sha256:" + sha256_hex(canonical_json(normalized))
+
+    async def run(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> _CheckedRows:
+        selected = (
+            state(case, output, ctx.spans)
+            if state is not None
+            else {"input": case.input, "output": output}
+        )
+        try:
+            selected = json.loads(canonical_json(selected))
+        except (TypeError, ValueError, RecursionError) as error:
+            raise misuse(
+                TypeError(f"decision_judge: state must be JSON for case {case.id}")
+            ) from error
+        answers, reply_model = await ask_decisions(
+            client=client, state=selected, questions=request, ctx=ctx
+        )
+        rows = [_breakdown(q, answers[q["name"]], strict=strict) for q in normalized]
+        return _CheckedRows(
+            rows, min(row["confidence"] for row in rows), client.id, reply_model, questions_hash
+        )
+
+    return run
+
+
+def grade_decision_rows(
+    rows: Sequence[dict[str, Any]], *, strict: bool, threshold: float
+) -> tuple[float, bool]:
+    if strict:
+        passed = all(not row["applicable"] or row["passed"] for row in rows)
+        return float(passed), passed
+    total = weights = 0.0
+    scale = max((row["weight"] for row in rows if row["applicable"]), default=1.0)
+    for row in rows:
+        if row["value"] is None:
+            continue
+        weight = row["weight"] / scale
+        total += row["value"] * weight
+        weights += weight
+    # No applicable question has no failed requirement, so its score is 1.
+    value = min(1.0, total / weights) if weights else 1.0
+    return value, value >= threshold
+
+
+def decision_reason(
+    rows: Sequence[dict[str, Any]], verdict: Literal["score", "label"], *, passed: bool
+) -> str:
+    applicability = " ".join(
+        f"{row['name']}: {'applicable' if row['applicable'] else 'not applicable'}." for row in rows
+    )
+    return f"{applicability} Decision {verdict}: {'pass' if passed else 'fail'}."
+
+
 def decision_judge(  # noqa: PLR0913 - public keyword options
     *,
     client: DecisionClient,
@@ -231,68 +318,27 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     Default name/version: `decision`/`1`. Change version when the state picker changes.
     See `spec/decisions.md` for the full policy.
     """
-    client = decision_client_of(client, "decision_judge: client")
-    _nonblank(name, "name")
-    _nonblank(version, "version")
-    if state is not None and not callable(state):
-        raise TypeError(f"decision_judge: state must be a function, got {describe_value(state)}")
-    if not _probability(threshold):
-        raise TypeError(
-            f"decision_judge: threshold must be in [0, 1], got {describe_value(threshold)}"
-        )
-    if not isinstance(strict, bool):
-        raise TypeError(f"decision_judge: strict must be a boolean, got {describe_value(strict)}")
-    normalized = _questions(questions)
-    questions_hash = "sha256:" + sha256_hex(canonical_json(normalized))
+    run = prepare_decision(
+        client=client,
+        questions=questions,
+        name=name,
+        version=version,
+        state=state,
+        threshold=threshold,
+        strict=strict,
+    )
     settings_hash = "sha256:" + sha256_hex(
         canonical_json({"threshold": threshold, "strict": strict})
     )
 
     @scorer(name=name, version=version)
     async def score(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        selected = (
-            state(case, output, ctx.spans)
-            if state is not None
-            else {"input": case.input, "output": output}
-        )
-        try:
-            selected = json.loads(canonical_json(selected))
-        except (TypeError, ValueError, RecursionError) as error:
-            raise misuse(
-                TypeError(f"decision_judge: state must be JSON for case {case.id}")
-            ) from error
-        answers, model = await ask_decisions(
-            client=client, state=selected, questions=_request_questions(normalized), ctx=ctx
-        )
-        rows = [
-            _breakdown(q, cast("dict[str, Any]", answers[q["name"]]), strict=strict)
-            for q in normalized
-        ]
-        applicable = [row for row in rows if row["applicable"]]
-        total = weights = 0.0
-        scale = max((row["weight"] for row in applicable), default=1.0)
-        for row in applicable:
-            weight = row["weight"] / scale
-            total += row["value"] * weight
-            weights += weight
-        # No applicable question has no failed requirement, so its score is 1.
-        value = (
-            (1.0 if all(row["passed"] for row in applicable) else 0.0)
-            if strict
-            else (min(1.0, total / weights) if weights else 1.0)
-        )
-        passed = value == 1 if strict else value >= threshold
-        reason = (
-            " ".join(
-                f"{row['name']}: {'applicable' if row['applicable'] else 'not applicable'}."
-                for row in rows
-            )
-            + f" Decision score: {'pass' if passed else 'fail'}."
-        )
+        rows, confidence, model, reply_model, questions_hash = await run(case, output, ctx)
+        value, passed = grade_decision_rows(rows, strict=strict, threshold=threshold)
         judge = {
             "template": f"decision@{version}",
-            "model": client.id,
-            "replyModel": model,
+            "model": model,
+            "replyModel": reply_model,
             "promptHash": questions_hash,
             "questionsHash": questions_hash,
             "settingsHash": settings_hash,
@@ -301,10 +347,10 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
         return ScoreValue(
             value,
             passed,
-            reason,
+            decision_reason(rows, "score", passed=passed),
             {
                 "questions": rows,
-                "confidence": min(row["confidence"] for row in rows),
+                "confidence": confidence,
                 "judge": judge,
             },
         )

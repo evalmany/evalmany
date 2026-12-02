@@ -197,16 +197,16 @@ def _checked(value: object) -> tuple[McpEvidence, str]:
     entry = _object(value, ("servers", "calls"), "mcp")
     _unique([_server(item) for item in _array(entry.get("servers"), "servers")], "server names")
     _unique([_call(item) for item in _array(entry.get("calls"), "calls")], "call ids")
-    return cast(McpEvidence, json.loads(encoded)), encoded
+    return cast(McpEvidence, entry), encoded
 
 
-def mcp_text(
+def read_mcp(
     value: object, turns: Sequence[Mapping[str, Any]] | None = None, target: str | None = None
-) -> str:
-    """Validate all evidence before turn selection; callers supply their own misuse prefix."""
+) -> tuple[McpEvidence, str | None]:
+    """Validate all evidence before selecting calls, reusing the byte-check text when unchanged."""
     evidence, encoded = _checked(value)
     if turns is None:
-        return encoded
+        return evidence, encoded
     positions = {turn["id"]: (index, turn["role"]) for index, turn in enumerate(turns)}
     for entry in evidence["calls"]:
         if positions.get(entry.get("turnId"), (-1, None))[1] != "assistant":
@@ -216,7 +216,7 @@ def mcp_text(
         (entry for entry in evidence["calls"] if positions[entry["turnId"]][0] <= end),
         key=lambda entry: positions[entry["turnId"]][0],
     )
-    return canonical_json({"servers": evidence["servers"], "calls": calls})
+    return {"servers": evidence["servers"], "calls": calls}, None
 
 
 def _refuse(fn: str, reason: str, value: object) -> TypeError:
@@ -231,7 +231,7 @@ def mcp_evidence(servers: Sequence[McpServer], calls: Sequence[McpCall]) -> McpE
         raise _refuse("mcp_evidence", "calls must be an array", calls)
     value = {"servers": list(servers), "calls": list(calls)}
     try:
-        return _checked(value)[0]
+        return cast(McpEvidence, json.loads(_checked(value)[1]))
     except McpProblem as problem:
         raise _refuse("mcp_evidence", str(problem), value) from None
 
@@ -315,7 +315,8 @@ def mcp_evidence_of(
             calls.append(_projected_call(span, kind, supplied))
         if any(key not in used for key in supplied_values):
             raise McpProblem("values keys must name selected span IDs")
-        return _checked({"servers": list(servers), "calls": calls})[0]
+        _, encoded = _checked({"servers": list(servers), "calls": calls})
+        return cast(McpEvidence, json.loads(encoded))
     except McpProblem as problem:
         raise _refuse(
             "mcp_evidence_of", str(problem), {"servers": servers, "values": supplied_values}

@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
-import type { Scorer } from '@trialkit/core';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { fromFunction, type Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
   type CalibrationReport,
   calibrate,
   type JudgeIdentity,
+  rubricJudge,
   type Stability,
 } from '../src/index.js';
 import {
@@ -63,6 +66,7 @@ interface Row {
     n: number;
     agreement: number | null;
     agreementInterval: Interval;
+    kappa?: number;
     kappaInterval?: Interval;
     errors: string[];
     calls?: number;
@@ -227,6 +231,7 @@ function expectReport(report: CalibrationReport, expected: Expected) {
   expect(report.n).toBe(expected.n);
   expect(Number.isNaN(report.agreement) ? null : report.agreement).toBe(expected.agreement);
   expect(report.agreementInterval).toEqual(expected.agreementInterval);
+  if (expected.kappa !== undefined) expect(report.kappa).toBe(expected.kappa);
   if (expected.kappaInterval !== undefined) {
     expect(report.kappaInterval).toEqual(expected.kappaInterval);
   }
@@ -282,4 +287,33 @@ describe('the calibration report fixture', () => {
     expect(error.message).toBe(refusal.message);
     expect(calls()).toBe(0);
   });
+});
+
+it('executes the guide calibration example and passes its stated evidence gates', async () => {
+  const guide = readFileSync(new URL('../../../docs/guide.md', import.meta.url), 'utf8');
+  const judgeSection =
+    guide
+      .split('## Judges for free text, with a calibration')[1]
+      ?.split('### Compare two responses')[0] ?? '';
+  const calibrationSection =
+    guide
+      .split('## Calibrate before you trust a judge')[1]
+      ?.split('## Optional metric recipes')[0] ?? '';
+  const sources = [judgeSection, calibrationSection].map((section) => {
+    const code = /```ts\n([\s\S]*?)```/.exec(section)?.[1];
+    if (code === undefined) throw new Error('missing guide code fence');
+    return stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, ''));
+  });
+  const report = (await runInNewContext(
+    `(async () => { ${sources.join('\n')}\n return report; })()`,
+    {
+      fromFunction,
+      rubricJudge,
+      calibrate,
+      expect,
+    },
+  )) as CalibrationReport;
+  expect(report.n).toBe(10);
+  expect(report.agreementInterval.low).toBeCloseTo(0.7224672001371107);
+  expect(report.kappaInterval.low).toBeCloseTo(0.4449344002742215);
 });

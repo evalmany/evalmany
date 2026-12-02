@@ -13,7 +13,6 @@ import {
 } from '@trialkit/core';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { expect, expectTypeOf, it } from 'vitest';
-import { DecisionResponseError } from '../src/decision-error.js';
 import {
   type Conversation,
   calibrate,
@@ -21,6 +20,7 @@ import {
   type ScoreBand,
   stepsJudge,
 } from '../src/index.js';
+import { MeteredResponseError } from '../src/reply.js';
 import { fakeContext, fakeModel, judgeData } from './helpers.js';
 
 interface WeightedRow {
@@ -302,6 +302,36 @@ it('sends one question from copied policy and only selected evidence, with repro
   expect(identity['settingsHash']).toBe(`sha256:${await sha256Hex(canonicalJson(settings))}`);
 });
 
+it('prevents a returned score from changing the recorded bands or next question', async () => {
+  const requests: DecisionRequest[] = [];
+  const band = { min: 9, max: 10, description: 'High grades.' };
+  const judge = stepsJudge({
+    decisions: client(undefined, requests),
+    steps: fixture.steps,
+    scoreBands: [band],
+  });
+  const first = await score(judge);
+  const identity = judgeData(first);
+  const recorded = identity['scoreBands'] as ScoreBand[];
+  const recordedBand = recorded[0];
+  if (!recordedBand) throw new Error('the score must record its band');
+  expect(() => {
+    recordedBand.min = 1;
+  }).toThrow(TypeError);
+  expect(() => {
+    recorded[0] = { ...band, min: 1 };
+  }).toThrow(TypeError);
+
+  const next = await score(judge);
+  expect(next).toMatchObject({ value: 1, pass: true, data: { grade: 10 } });
+  expect(judgeData(next)).toEqual(identity);
+  expect(judgeData(next)['scoreBands']).toEqual([band]);
+  expect(requests[0]?.questions[0]).toMatchObject({
+    levels: [expect.stringMatching(/^Grade 9:/), expect.stringMatching(/^Grade 10:/)],
+  });
+  expect(requests[1]).toEqual(requests[0]);
+});
+
 it('shares picker defaults and evaluates each explicit picker once without leaking structured expected', async () => {
   const requests: DecisionRequest[] = [];
   const decisions = client(best, requests);
@@ -483,7 +513,7 @@ it.each([
 
 it('records valid usage on refusals, rejects invalid usage, and leaves picker throws as quality failures', async () => {
   const refusal = fromDecisionFunction('fake:refusal', () => {
-    throw new DecisionResponseError('refused', { inputTokens: 7, outputTokens: 1 });
+    throw new MeteredResponseError('refused', { inputTokens: 7, outputTokens: 1 });
   });
   for (const [decisions, errors, failures, tokens] of [
     [refusal, 1, 0, 7],

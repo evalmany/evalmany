@@ -16,7 +16,7 @@ Validate static question text, score-level strings and choice-option keys as wel
 
 The shared decision runner sends a deep copy of the questions to the client and validates the reply against the caller's original questions. Client mutations cannot change the required level count or allowed options, or alter later requests and question identity hashes.
 
-In TypeScript, the runner checks score probabilities in index order, using the question's level count. It reads each required entry once and rejects the first missing, invalid or unreadable entry before recording a verdict or probability evidence. Valid usage is still recorded first. The runner uses only the snapshot for the verdict, confidence and recorded probabilities. It does not defend against other side effects of client getters.
+The runner grades and records the same owned probability and confidence values that passed validation. In TypeScript, it checks required score entries in level order, using the question's level count, and rejects the first missing, invalid or unreadable entry. Valid usage is still recorded first. A snapshot does not guard against other side effects of client code.
 
 The yes/no value is its probability. The score value is the expected zero-based level index divided by one less than the number of levels. For choice, sum the mass of null-credit options. If it is at least 0.5, the question is not applicable. Otherwise its value is the credit-weighted probability divided by the applicable probability mass. The value of a non-applicable question is null. The overall value is the weighted mean of applicable question values, or 1 if none apply. The verdict passes when the value is at least `threshold`.
 Values are capped at 1 to account for the permitted distribution tolerance and floating-point rounding.
@@ -29,25 +29,25 @@ In strict mode each applicable yes/no question passes if its probability is at l
 
 ## Built-in metric questions
 
-Every built-in metric has a versioned decision set. Verdict sets are authored in
-`judge-templates/decision-sets.v1.yaml`; choice sets are generated from the metric definition and
-its label credits. The generator checks every set with the decision judge's question validator and
-refuses a question that names an evidence field the metric does not declare. It checks exact field
-names and explicit `state.field` or `state["field"]` references. The trusted `rubric` is also
-available to every metric. The [coverage table](judge-templates/decision-sets.md) maps
-each verdict definition's passing and failing edges to its questions. The generator writes the
-immutable language copies and their hashes. A set has a version, a threshold and ordered questions.
-Its hash covers all three. Change the set version when a released set changes.
+Each built-in metric version owns one question set. The set version is the metric version, not an independent option. Current verdict questions are authored in [`decision-sets.yaml`](judge-templates/decision-sets.yaml) under `id@version`. The generator sets their threshold to 0.8. It builds each choice set from the entire authored metric definition and label credits, with threshold 0.5.
+
+The generator checks questions with the decision judge's validator. Current questions may name only declared evidence and the trusted `rubric`. The check includes exact field names and explicit `state.field` or `state["field"]` references. The [coverage table](judge-templates/decision-sets.md) maps every verdict version's passing and failing edges to its questions.
+
+[`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `threshold`, `questions`, `hash` and `templateHash` under `id@version`. The set hash covers version, threshold and ordered questions. The generator checks the version binding and both hashes for each historical template and set. If either half is missing, it writes nothing. It uses the stored historical questions instead of compiling them from current sources.
+Only a version older than the current `metrics/<id>.yaml` is historical. A missing current definition stops generation even when every stored hash matches.
+
+Change the metric version when a released set changes, even if the text-model prompt does not change. Keep the old template and compiled set. A current version that has not been published can still change in place.
 
 `metricJudge(metric, { decisions })` / `metric_judge(metric, decisions=...)` selects the decision
 port instead of the model port. Exactly one of `model` and `decisions` is required. The decision
 path accepts only an unchanged built-in metric, checked when the judge is made. A custom template
 has no question set. Prompt overrides and temperature apply only to the model port and are
 rejected with `decisions`.
+The judge checks all static options, including the client, the unchanged question set and the nonblank name, before calling `passLabel` (`pass_label`). The rule runs once per label at creation, never during scoring.
 
 The state contains only the metric's validated, normalized evidence fields and a `rubric` field.
-Structured fields are JSON values, not JSON strings; `successCriteria` remains the numbered text
-of the metric evidence contract. The rubric is the trusted application constraint, or `(none)`.
+Structured fields are JSON values, not JSON strings; `successCriteria` remains numbered text.
+The complete state follows the [metric evidence rules](metric-evidence.md#decision-state), including depth and Unicode checks. The rubric is the trusted application constraint, or `(none)`.
 Other state fields are untrusted evidence. Conversation and MCP fields use the same target
 projection as the model judge. Every question of a metric with `target` states that the target
 selects one assistant reply, or every assistant reply when null. Each reply is judged against its

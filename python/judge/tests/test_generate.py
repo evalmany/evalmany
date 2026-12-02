@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from python.judge.tests.support import CUSTOM_USAGE, TEXT_REPLY_ENVELOPES, draft_reply, token_usage
 from trialkit.core import (
     EvalCase,
     InfrastructureError,
@@ -105,6 +106,76 @@ def test_sends_the_usage_that_the_reply_reported_and_none_when_there_was_none() 
     assert unknown.usage is None
 
 
+@pytest.mark.parametrize("field", ["input", "usage"])
+def test_keeps_the_checked_case_when_reading_provider_fields(field: str) -> None:
+    input_value = {"body": "checked"}
+    large = "x" * 70_000
+    input_reads = usage_reads = 0
+
+    class Candidate(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            nonlocal input_reads
+            if key == "input":
+                input_reads += 1
+                if field == "input" and input_reads > 1:
+                    return {"body": large}
+            return super().__getitem__(key)
+
+    class Usage(TokenUsage):
+        def __getattribute__(self, name: str) -> Any:
+            nonlocal usage_reads
+            if name == "cost":
+                usage_reads += 1
+                if field == "usage":
+                    input_value["body"] = large
+            return super().__getattribute__(name)
+
+    candidates = {"cases": [Candidate(input=input_value, expected=input_value)]}
+    draft = run(Script(ModelReply(text="", model="draft", json=candidates, usage=Usage(cost=0))))
+    (row,) = draft.rows
+    checked = {"body": "checked"}
+    expected_id = "generated-" + hashlib.sha256(canonical_json(checked).encode()).hexdigest()
+    assert row.id == expected_id
+    assert row.input == row.expected == checked
+    assert draft.usage == TokenUsage(cost=0)
+    assert input_reads == usage_reads == 1
+
+
+def test_a_candidate_getter_cannot_add_cases_to_the_draft() -> None:
+    cases: list[dict[str, Any]] = []
+
+    class Candidate(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            if key == "input":
+                cases.append({"input": "extra", "expected": None})
+            return super().__getitem__(key)
+
+    cases.append(Candidate(input="checked", expected=None))
+    model_reply = ModelReply(text="", model="draft", json={"cases": cases})
+    assert [row.input for row in run(Script(model_reply)).rows] == ["checked"]
+    assert len(cases) == 2
+
+
+@pytest.mark.parametrize("row", CUSTOM_USAGE, ids=lambda row: row["id"])
+def test_checks_candidate_reply_usage(row: dict[str, Any]) -> None:
+    usage = token_usage(row["counts"]) if "counts" in row else row.get("raw")
+    script = Script(ModelReply(text=reply_of(1), model="draft", usage=usage))
+    if row["outcome"] == "error":
+        with pytest.raises(
+            InfrastructureError, match=r"^case generation reply unreadable: invalid usage"
+        ):
+            run(script)
+    else:
+        result = run(script)
+        assert len(result.rows) == 1
+        if "draft" in row:
+            assert result.usage == token_usage(row["draft"])
+            assert result.usage is not usage
+        else:
+            assert result.usage is None
+    assert len(script.requests) == 1
+
+
 def test_takes_eval_cases_as_seeds_and_as_existing_cases_and_keeps_them() -> None:
     seeds = [EvalCase("s1", "seed text", expected="seed answer", tags=["t"])]
     existing = [EvalCase("e1", "n 1", metadata={"owner": "me"})]
@@ -181,15 +252,45 @@ def test_an_error_without_a_message_gives_its_class_name() -> None:
 
 @pytest.mark.parametrize("reply", [None, "text", 5], ids=repr)
 def test_a_reply_that_is_no_model_reply_is_an_infrastructure_error(reply: Any) -> None:
+    calls: list[ModelRequest] = []
+
     async def generate(request: ModelRequest) -> Any:
+        calls.append(request)
         return reply
 
     model = from_function("fake:x", generate)
 
-    with pytest.raises(
-        InfrastructureError, match="reply unreadable: the reply must be a ModelReply"
-    ):
+    with pytest.raises(InfrastructureError, match=r"^case generation reply unreadable:"):
         asyncio.run(generate_cases(model=model, source=SOURCE, count=1))
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("row", TEXT_REPLY_ENVELOPES, ids=lambda row: row["id"])
+def test_text_reply_envelope_with_structured_cases(row: dict[str, Any]) -> None:
+    script = Script(draft_reply(row["fields"], json.loads(reply_of(1))))
+    if row["valid"]:
+        (case,) = run(script).rows
+        assert case.metadata["generation.replyModel"] == "draft"
+    else:
+        with pytest.raises(InfrastructureError, match=r"^case generation reply unreadable:"):
+            run(script)
+    assert len(script.requests) == 1
+
+
+def test_uses_each_checked_reply_field_without_reading_it_again() -> None:
+    reads: list[str] = []
+
+    class Reply(ModelReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name in ("text", "model", "json", "usage"):
+                reads.append(name)
+            return super().__getattribute__(name)
+
+    usage = TokenUsage(cost=0)
+    draft = run(Script(Reply(text="", model="draft", json=json.loads(reply_of(1)), usage=usage)))
+    assert draft.rows[0].metadata["generation.replyModel"] == "draft"
+    assert draft.usage == usage
+    assert reads == ["text", "model", "json", "usage"]
 
 
 def test_a_structured_reply_that_is_not_json_is_an_infrastructure_error() -> None:
@@ -210,6 +311,37 @@ def test_a_structured_output_of_another_kind_that_is_not_json_is_an_infrastructu
         InfrastructureError, match="reply unreadable: the structured output is not JSON"
     ):
         run(script)
+
+
+@pytest.mark.parametrize("size", [4096, 70_000])
+def test_bounds_an_unexpected_field(size: int) -> None:
+    key = "x" * size
+    reply = ModelReply(text="", model="draft", json={"cases": [], key: True})
+    with pytest.raises(InfrastructureError) as caught:
+        run(Script(reply))
+    message = str(caught.value)
+    assert len(message) < 512
+    if size > 65_536:
+        assert "the structured output has more than 65536 bytes" in message
+    else:
+        assert "unexpected field" in message
+
+
+def test_wraps_a_provider_exception_with_its_cause() -> None:
+    cause = RuntimeError("cannot read input")
+
+    class Candidate(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            if key == "input":
+                raise cause
+            return super().__getitem__(key)
+
+    reply = ModelReply(
+        text="", model="draft", json={"cases": [Candidate(input="ok", expected=None)]}
+    )
+    with pytest.raises(InfrastructureError, match="the structured output is not JSON") as caught:
+        run(Script(reply))
+    assert caught.value.__cause__ is cause
 
 
 def test_a_text_nested_beyond_the_parser_is_an_infrastructure_error_not_a_recursion_error() -> None:

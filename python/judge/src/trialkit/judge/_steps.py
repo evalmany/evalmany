@@ -22,6 +22,7 @@ from trialkit.core.util import canonical_json, describe_value, error_message, sh
 
 from ._conversation import Conversation, ConversationProblem, read_conversation
 from ._decision_run import ask_decisions, confidence_of, decision_client_of
+from ._frozen import freeze
 from ._judge import Setup, _fields, _prompt, ask_judge, evidence, recorder
 from ._judge_options import (
     Options,
@@ -33,7 +34,14 @@ from ._judge_options import (
     check_pickers,
 )
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
-from ._reply import check_temperature, fields_problem, read_object, reply_unreadable
+from ._reply import (
+    check_temperature,
+    fields_problem,
+    read_object,
+    read_reply_field,
+    read_text_envelope,
+    reply_unreadable,
+)
 from ._templates import (
     JudgeTemplate,
     conversation_steps_v1,
@@ -178,6 +186,7 @@ async def generate_steps(
 ) -> tuple[str, ...]:
     """Draft steps in one call, or validate supplied steps without a call. Review before use."""
     who = "generate_steps"
+    subject = "step generation"
     if (criteria is None) == (steps is None):
         raise TypeError(f"{who}: supply exactly one of criteria or steps")
     if steps is not None:
@@ -201,17 +210,16 @@ async def generate_steps(
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
-        raise InfrastructureError(
-            f"step generation model call failed: {error_message(error)}"
-        ) from error
-    data = read_object(reply, "step generation")
+        raise InfrastructureError(f"{subject} model call failed: {error_message(error)}") from error
+    text, _ = read_text_envelope(reply, subject)
+    data = read_object(text, read_reply_field(reply, "json", subject), subject)
     problem = fields_problem(data, ("steps",))
     if problem is not None:
-        raise reply_unreadable("step generation", problem)
+        raise reply_unreadable(subject, problem)
     try:
         return _steps(who, data["steps"])
     except (TypeError, ValueError) as error:
-        raise reply_unreadable("step generation", error_message(error)) from error
+        raise reply_unreadable(subject, error_message(error)) from error
 
 
 def _read_grade(reply: ModelReply, bands: Sequence[ScoreBand]) -> tuple[int, str]:
@@ -436,15 +444,17 @@ def _decision_steps(
         }
     ]
     questions_hash = "sha256:" + sha256_hex(canonical_json(questions))
-    settings = {
-        "temperature": None,
-        "evidence": "canonical-json" if template.id == "steps" else "conversation@1",
-        "stepsHash": policy.steps_hash,
-        "scoreBands": list(policy.bands),
-        "threshold": policy.threshold,
-        "strict": policy.strict,
-        "questionsHash": questions_hash,
-    }
+    settings = freeze(
+        {
+            "temperature": None,
+            "evidence": "canonical-json" if template.id == "steps" else "conversation@1",
+            "stepsHash": policy.steps_hash,
+            "scoreBands": list(policy.bands),
+            "threshold": policy.threshold,
+            "strict": policy.strict,
+            "questionsHash": questions_hash,
+        }
+    )
     identity = {
         "model": client.id,
         "template": f"{template.id}@{template.version}",

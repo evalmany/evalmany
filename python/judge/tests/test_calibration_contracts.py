@@ -7,6 +7,7 @@ import json
 import math
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
@@ -498,3 +499,55 @@ def test_a_mapping_that_is_not_a_dict_is_refused_by_core_after_one_call() -> Non
     report = asyncio.run(calibrate(judge, _humans(1, label="polite"), repeats=5))
     assert calls == [1]
     assert len(report.errors) == 1
+
+
+ROOT = Path(__file__).resolve().parents[3]
+CALIBRATION_LABELS = json.loads(
+    (ROOT / "spec/fixtures/calibration-labels.json").read_text(encoding="utf-8")
+)
+
+
+def test_validates_every_human_label_before_scoring() -> None:
+    calls = 0
+
+    @scorer(name="labels", version="1")
+    def judge(case: Any, output: Any, ctx: Any) -> ScoreValue:
+        nonlocal calls
+        calls += 1
+        return ScoreValue(value=1, passed=True, data={"label": "1"})
+
+    for label in CALIBRATION_LABELS["invalid"]:
+        with pytest.raises(TypeError, match=r"calibrate:.*bad.*label.*boolean or string"):
+            asyncio.run(
+                calibrate(
+                    judge,
+                    [
+                        LabeledOutput(EvalCase("valid", "q"), "a", label=True),
+                        LabeledOutput(EvalCase("bad", "q"), "a", label),
+                    ],
+                )
+            )
+        assert calls == 0
+
+
+def test_boolean_and_string_calibration_labels_stay_distinct() -> None:
+    @scorer(name="labels", version="1")
+    def judge(case: Any, output: Any, ctx: Any) -> ScoreValue:
+        return ScoreValue(
+            value=1, passed=output if isinstance(output, bool) else True, data={"label": output}
+        )
+
+    report = asyncio.run(
+        calibrate(
+            judge,
+            [
+                LabeledOutput(EvalCase(row["id"], "q"), row["label"], row["label"])
+                for row in CALIBRATION_LABELS["mixed"]
+            ],
+        )
+    )
+    assert report.n == 4
+    assert report.kappa == 1
+    for row in CALIBRATION_LABELS["mixed"]:
+        assert report.confusion[row["key"]][row["key"]] == 1
+    assert report.agreement * report.n + len(report.disagreements) == report.n

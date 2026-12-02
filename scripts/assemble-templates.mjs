@@ -1,8 +1,8 @@
 // Assembles the metric templates of spec/judge-templates from the shared parts (parts.yaml) and one
 // definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. Until the first
 // publish, the file of the newest version of a metric is derived data: it is written again when its
-// sources change, and a check finds a file that differs from its assembly. An older version is never
-// read or written. From the first publish on, a released file must not change.
+// sources change, and a check finds a file that differs from its assembly. This script does not
+// read or write older files. From the first publish on, a released file must not change.
 // generate-templates.mjs plans the assembly in memory and writes the files itself, after it has
 // checked them; scripts/test/assemble-templates.test.mjs runs the check.
 // The sources are YAML so that a person can edit the text; the output stays JSON, the one format
@@ -83,11 +83,9 @@ export function writeFileAtomic(path, text) {
 }
 
 /**
- * The metric files of `specDir`, the URL of spec/judge-templates/, that are missing or differ from
- * their assembly, as `{ file, template }` (values are compared, so formatting and comments never
- * count). It reads and writes nothing else. It throws an Error that lists every problem: no metric
- * definition at all, a metric definition that is not valid, and a file with a newer version than
- * its metric.
+ * The current checked metric sources and assemblies of `specDir`, the URL of spec/judge-templates/.
+ * Each result has `{ file, template, definition, changed }`, including unchanged files.
+ * It throws an Error that lists invalid definitions, missing definitions and outdated versions.
  */
 export function planAssembly(specDir) {
   const context = {
@@ -101,7 +99,7 @@ export function planAssembly(specDir) {
   const results = names.map((name) => assembleMetric(context, name));
   const problems = results.flatMap(({ problem }) => (problem === undefined ? [] : [problem]));
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  return results.filter(({ file }) => file !== undefined);
+  return results;
 }
 
 /**
@@ -111,7 +109,7 @@ export function planAssembly(specDir) {
  * it needs the templates in memory, to check them before it writes any file.
  */
 export function assembleTemplates(specDir, { check = false } = {}) {
-  const pending = planAssembly(specDir);
+  const pending = planAssembly(specDir).filter(({ changed }) => changed);
   if (!check) {
     for (const { file, template } of pending) {
       writeFileAtomic(new URL(file, specDir), jsonText(template));
@@ -120,7 +118,7 @@ export function assembleTemplates(specDir, { check = false } = {}) {
   return pending.map(({ file }) => file);
 }
 
-/** For the file `name` of metrics/: its problem, the template file to write, or nothing to do. */
+/** The current assembly for one definition, or its problem. */
 function assembleMetric({ specDir, files, parts }, name) {
   if (!name.endsWith('.yaml')) return { problem: `metrics/${name}: not a .yaml file` };
   const metric = readYaml(new URL(`metrics/${name}`, specDir));
@@ -135,7 +133,12 @@ function assembleMetric({ specDir, files, parts }, name) {
   const file = `${metric.id}.v${metric.version}.json`;
   const template = assembleTemplate(parts, metric);
   const current = files.includes(file) ? readJson(new URL(file, specDir)) : undefined;
-  return isDeepStrictEqual(current, template) ? {} : { file, template };
+  return {
+    file,
+    template,
+    definition: metric.definition,
+    changed: !isDeepStrictEqual(current, template),
+  };
 }
 
 /** The value of a YAML file: YAML 1.2 core schema, and a duplicate key is an error. */

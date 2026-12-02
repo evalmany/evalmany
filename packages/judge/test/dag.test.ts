@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   defineEval,
   isInfrastructureError,
+  type ModelReply,
   type ModelRequest,
   runEval,
   type Scorer,
@@ -27,6 +28,7 @@ interface RecordedDagJudge {
   settingsHash: unknown;
   template: unknown;
   templates: unknown;
+  window?: unknown;
 }
 
 interface Fixture {
@@ -107,9 +109,9 @@ function chain(size: number): DagNode[] {
   );
 }
 
-function binary(): DagNode[] {
+function binary(question = 'Is it correct?'): DagNode[] {
   return [
-    { id: 'q', kind: 'judgment', question: 'Is it correct?', edges: { true: 'yes', false: 'no' } },
+    { id: 'q', kind: 'judgment', question, edges: { true: 'yes', false: 'no' } },
     { id: 'yes', kind: 'verdict', score: 1 },
     { id: 'no', kind: 'verdict', score: 0 },
   ];
@@ -762,5 +764,213 @@ it('surfaces the abort reason before the first DAG node without a model-call fai
   );
   expect(error).toBe(reason);
   expect(error.message).not.toContain('model call failed');
+  expect(model.requests).toHaveLength(0);
+});
+
+it.each([
+  { id: 'reported usage', text: '', usage: { inputTokens: 3 }, problem: undefined },
+  { id: 'absent usage', text: '', usage: undefined, problem: undefined },
+  { id: 'invalid envelope', text: 5, usage: { inputTokens: 3 }, problem: 'text must be a string' },
+  { id: 'invalid usage', text: '', usage: {}, problem: 'invalid usage' },
+])('checks a late DAG reply before reading its payload: $id', async ({ text, usage, problem }) => {
+  const controller = new AbortController();
+  const reason = new Error('stopped during the call');
+  const ctx = { ...fakeContext(), signal: controller.signal };
+  let payloadReads = 0;
+  const model = {
+    id: 'fake:late',
+    async generate() {
+      controller.abort(reason);
+      return {
+        text,
+        model: 'snapshot',
+        ...(usage !== undefined && { usage }),
+        get json(): never {
+          payloadReads++;
+          throw new Error('payload is unreadable');
+        },
+      } as ModelReply;
+    },
+  };
+  const result = score(dagJudge({ model, graph: binary() }), fixture.output, ctx);
+  const error = await rejection(Promise.resolve(result));
+  if (problem === undefined) {
+    expect(error).toBe(reason);
+  } else {
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toContain(problem);
+  }
+  expect(ctx.usage).toEqual(problem === undefined && usage !== undefined ? [usage] : []);
+  expect(payloadReads).toBe(0);
+});
+
+const boundaryGraph = binary('Correct?');
+
+it('keeps returned DAG window and template descriptors detached from execution', async () => {
+  const model = fakeModel(() => ({ json: { pass: true, reason: 'yes' } }));
+  const conversation = {
+    turns: [
+      { id: 'private', role: 'user', content: 'private first turn' },
+      { id: 'selected', role: 'assistant', content: 'selected answer' },
+    ],
+  };
+  const judge = conversationDagJudge({ model, graph: boundaryGraph, window: { start: 2, end: 2 } });
+  const args = { evalCase: aCase('c', 'q'), output: conversation, ctx: fakeContext() };
+  const first = await judge.score(args);
+  const identity = judgeData(first);
+  const before = structuredClone(identity);
+  // Direct score records have these documented identity fields.
+  const window = identity['window'] as { start: number };
+  const templates = identity['templates'] as { hash: string }[];
+  try {
+    window.start = 1;
+  } catch (error) {
+    expect(error).toBeInstanceOf(TypeError);
+  }
+  try {
+    const template = templates[0];
+    if (template === undefined) throw new Error('missing DAG template');
+    template.hash = 'edited';
+  } catch (error) {
+    expect(error).toBeInstanceOf(TypeError);
+  }
+  const second = await judge.score(args);
+  expect(model.requests[1]?.messages).toEqual(model.requests[0]?.messages);
+  expect(JSON.stringify(model.requests[1])).not.toContain('private first turn');
+  expect(judgeData(second)).toEqual(before);
+});
+
+it('preserves class-based delegate scores and reads each property once', async () => {
+  const reads = { value: 0, pass: 0, reason: 0, data: 0 };
+  class DelegateScore {
+    get value() {
+      reads.value += 1;
+      return 0.9;
+    }
+    get pass() {
+      reads.pass += 1;
+      return true;
+    }
+    get reason() {
+      reads.reason += 1;
+      return 'yes';
+    }
+    get data() {
+      reads.data += 1;
+      return { evidence: 'kept' };
+    }
+  }
+  const delegate = { name: 'delegate', version: '1', score: () => new DelegateScore() };
+  for (const scorer of [
+    delegate,
+    dagJudge({
+      model: fakeModel([]),
+      graph: [{ id: 'v', kind: 'verdict', scorer: delegate }],
+    }),
+  ]) {
+    for (const key of ['value', 'pass', 'reason', 'data'] as const) reads[key] = 0;
+    const result = await runEval(
+      defineEval({
+        name: 'delegate',
+        dataset: { cases: [aCase('c', 'q')] },
+        task: () => 'a',
+        scorers: [scorer],
+      }),
+    );
+    expect(result.cases[0]?.outcome).toBe('pass');
+    const recorded = result.cases[0]?.trials[0]?.scores[0];
+    expect(recorded).toMatchObject({ value: 0.9, pass: true, reason: 'yes' });
+    expect(reads).toEqual({ value: 1, pass: 1, reason: 1, data: 1 });
+  }
+});
+
+const conversationJson = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/conversation-json.json', import.meta.url), 'utf8'),
+) as { placements: string[]; invalid: string[] };
+
+it.each(
+  conversationJson.placements.flatMap((placement) =>
+    conversationJson.invalid.map((kind) => ({ placement, kind })),
+  ),
+)('validates canonical JSON in $placement ($kind) before calling', async ({ placement, kind }) => {
+  let value: unknown = '\ud800';
+  if (kind === 'nan') value = Number.NaN;
+  if (kind === 'infinity') value = Infinity;
+  if (kind === 'cycle') {
+    const cycle: Record<string, unknown> = {};
+    cycle['self'] = cycle;
+    value = cycle;
+  } else if (kind === 'depth') {
+    value = null;
+    for (let index = 0; index < 501; index += 1) value = [value];
+  }
+  const assistant = {
+    id: 'a',
+    role: 'assistant',
+    content: 'a',
+    availableTools: [
+      {
+        name: 'f',
+        description: 'Read.',
+        inputSchema: { minimum: placement === 'hiddenSchema' ? value : 0 },
+      },
+    ],
+    toolCalls: [
+      {
+        id: 'c',
+        name: 'f',
+        arguments: { minimum: placement === 'displayedArguments' ? value : 0 },
+      },
+    ],
+  };
+  const model = fakeModel(() => ({ json: { pass: true, reason: 'yes' } }));
+  const judge = conversationDagJudge({ model, graph: boundaryGraph });
+  await expect(
+    judge.score({
+      evalCase: aCase('c', 'q'),
+      output: { turns: [{ id: 'u', role: 'user', content: 'q' }, assistant] },
+      ctx: fakeContext(),
+    }),
+  ).rejects.toBeInstanceOf(TypeError);
+  expect(model.requests).toHaveLength(0);
+});
+
+const freeText = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/dag-free-text.json', import.meta.url), 'utf8'),
+) as { text: string; slots: string[] };
+
+it.each(freeText.slots)('escapes free-text DAG evidence in %s', async (slot) => {
+  const model = fakeModel(() => ({ json: { pass: true, reason: 'yes' } }));
+  const judge = dagJudge({
+    model,
+    graph: boundaryGraph,
+    ...(slot === 'inputPicker' && { input: () => freeText.text }),
+    ...(slot === 'outputPicker' && { output: () => freeText.text }),
+    ...(slot === 'expectedPicker' && { expected: () => freeText.text }),
+  });
+  const result = await judge.score({
+    evalCase: aCase(
+      'c',
+      slot === 'input' ? freeText.text : 'q',
+      slot === 'expected' ? freeText.text : 'reference',
+    ),
+    output: slot === 'output' ? freeText.text : 'a',
+    ctx: fakeContext(),
+  });
+  expect(result.pass).toBe(true);
+  const prompt = model.requests[0]?.messages[1]?.content ?? '';
+  const shown = JSON.parse(
+    prompt.split('<evidence>\n')[1]?.split('\n</evidence>')[0] ?? '',
+  ) as Record<string, string>;
+  const field = slot.replace('Picker', '');
+  expect(shown[field]).toBe(freeText.text);
+});
+
+it('refuses invalid structured DAG defaults before calling', async () => {
+  const model = fakeModel([]);
+  const judge = dagJudge({ model, graph: boundaryGraph });
+  await expect(
+    judge.score({ evalCase: aCase('c', 'q'), output: { invalid: NaN }, ctx: fakeContext() }),
+  ).rejects.toBeInstanceOf(TypeError);
   expect(model.requests).toHaveLength(0);
 });

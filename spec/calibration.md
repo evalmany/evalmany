@@ -10,7 +10,7 @@ Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the l
 
 Every human label must be a boolean or string. Validate all labels before the first scorer call; an invalid label raises `TypeError` naming its case, value and required kinds. Homogeneous confusion matrices keep their existing text keys. A report containing both kinds prefixes every key with `boolean:` or `string:` (for example `boolean:true` and `string:true`). Boolean and string labels never share a cell. Agreements plus disagreements equal `n`. `fixtures/calibration-labels.json` pins invalid and mixed labels.
 
-TypeScript checks the abort signal before each model invocation, including the second order of a pairwise score. Cancellation starts no new invocation and propagates the original signal reason without wrapping it as model failure.
+TypeScript checks the abort signal before each text or decision invocation, including the second order of a pairwise score. Cancellation starts no new invocation and propagates the original signal reason without wrapping it as model failure.
 
 - `agreementInterval` is `{ low, high }`: `wilson(T, n)` of core, where `n` is the number of cases that have a verdict and `T` the number where judge and human agree. A case in `errors` is in neither. With no verdict `n` is 0 and the interval is `{ low: 0, high: 1 }`, the rule of core for `n = 0`, while `agreement` and `kappa` are `NaN` (`null` in JSON). A gate on `low` therefore fails when every case errored.
 
@@ -28,7 +28,7 @@ TypeScript checks the abort signal before each model invocation, including the s
 
   Preserve this evaluation order in both languages. The calculation treats observed label shares as fixed and excludes their uncertainty.
 
-  Kappa is undefined with no verdicts, or one label on every case on both sides. Then `kappa` is `NaN` and its interval is `{ low: -1, high: 1 }`. An always-one-label judge has kappa 0 and an interval below 0, even when agreement alone is high.
+  Kappa is undefined with no verdicts, or one label on every case on both sides. Then `kappa` is `NaN` and its interval is `{ low: -1, high: 1 }`. If human labels vary and the judge always predicts one label, kappa is 0 and its interval includes 0.
 
   In the documented simulations of 12 to 120 binary and three-class labels, this mapped interval covered true kappa in 92% to 99.9% of runs, more often when one label dominated. The large-sample Fleiss–Cohen–Everitt interval covered as few as 22% at 12 to 30 labels and gave 1 to 1 for six agreements from six cases. These are simulation results, not a guarantee for application data.
 

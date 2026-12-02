@@ -17,10 +17,10 @@ from trialkit.core import (
 from trialkit.core.internal import whole_number
 from trialkit.core.util import canonical_json
 
-from ._decision_error import DecisionResponseError
 from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
 from ._model import _check_connection, _timeout_seconds
+from ._reply import MeteredResponseError
 from .http import HttpTransport
 
 Provider = Literal["typesafe", "openai"]
@@ -179,7 +179,7 @@ def _reply(provider: Provider, id: str, request: DecisionRequest, raw: Any) -> D
         answers = [_read_answer(provider, id, questions, name, answer) for name, answer in rows]
         return DecisionReply(raw["model"], answers, tokens)
     except Exception as error:
-        raise DecisionResponseError(str(error), tokens) from error
+        raise MeteredResponseError(str(error), tokens) from error
 
 
 def _openai_part(state: Any) -> dict[str, Any]:

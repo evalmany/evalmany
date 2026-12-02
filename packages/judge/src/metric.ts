@@ -1,6 +1,6 @@
 import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 import {
   checkFunction,
   checkModel,
@@ -12,8 +12,14 @@ import {
   rubricText,
   runJudge,
 } from './engine.js';
-import { EVIDENCE_RULE, evidenceMisuse, isObject, type Loose, readEvidence } from './evidence.js';
-import { metricDecision } from './metric-decision.js';
+import {
+  EVIDENCE_RULE,
+  isObject,
+  type Loose,
+  prepareEvidence,
+  renderEvidence,
+} from './evidence.js';
+import { metricDecision, prepareMetricDecision } from './metric-decision.js';
 import { temperatureOption } from './options.js';
 import {
   checkPromptText,
@@ -37,9 +43,8 @@ interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
   /**
    * Application criteria, in plain words: more constraints, not a replacement for the definition of
    * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
-   * and the prompt shows `(none)`. A metric that requires a rubric (`forbiddenCommitmentsV1`, `instructionFollowingV1`, `requiredDisclosureV1`,
-   * `roleAdherenceV1`, `toneAdherenceV1`, `topicAdherenceV1`) throws when the judge is made without one, and a blank
-   * rubric throws too.
+   * and the prompt shows `(none)`. Some metrics require an application rubric; see the metric
+   * options table in the package README. A blank rubric is not valid.
    */
   rubric?: string | undefined;
   /** The name of the scorer. Scorer names within one eval must differ. Default: the template id. */
@@ -171,27 +176,25 @@ export function metricJudge(
   const prompted = promptOverride(template, fields, prompt);
   const used: JudgeTemplate = prompted === undefined ? template : { ...template, ...prompted };
   checkPassRules(template, passLabel, expectedLabels);
+  const prefix = `${JUDGE}: ${template.id}@${template.version}`;
+  const select = prepareEvidence(prefix, fields, pick);
+  const decision =
+    decisions === undefined
+      ? undefined
+      : prepareMetricDecision({
+          template,
+          name: name ?? template.id,
+          client: decisions,
+          rubric: vars.rubric,
+          select,
+        });
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
   const classifier: ResolvedClassifier | undefined =
     scores &&
     (expectedLabels === undefined
       ? { scores, passByLabel: resolvePassByLabel(JUDGE, scores, passLabel) }
       : { scores, expectedLabels: true });
-  const needsReference = fields.includes('reference');
-  // Every message of a case begins with the function and the metric.
-  const prefix = `${JUDGE}: ${template.id}@${template.version}`;
-  if (decisions !== undefined) {
-    return metricDecision({
-      template,
-      fields,
-      name: name ?? template.id,
-      client: decisions,
-      rubric: vars.rubric,
-      classifier,
-      expectedLabels,
-      pick,
-    });
-  }
+  if (decision !== undefined) return metricDecision(decision, classifier, expectedLabels);
   return runJudge({
     name: name ?? template.id,
     template: used,
@@ -202,16 +205,7 @@ export function metricJudge(
     classifier,
     expectedLabels: expectedLabels === undefined ? undefined : { prefix, pick: expectedLabels },
     render(evalCase, output, spans) {
-      if (pick !== undefined && needsReference && evalCase.expected == null) {
-        // `null` means no `expected`, as in the rest of trialkit, so both print `undefined`.
-        throw misuseError(
-          `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
-        );
-      }
-      const evidence = pick === undefined ? output : pick(evalCase, output);
-      const read = readEvidence(fields, evidence, spans, prefix);
-      if ('problem' in read) throw evidenceMisuse(prefix, read.problem, evalCase.id);
-      return renderTemplate(used, { ...vars, ...read.vars });
+      return renderTemplate(used, { ...vars, ...renderEvidence(select(evalCase, output, spans)) });
     },
   });
 }

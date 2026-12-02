@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { runEval, type Scorer, type Span, wilson } from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
@@ -1059,4 +1060,55 @@ describe('calibrate: repeats', () => {
     expect(report.results).toEqual([{ caseId: 'c1', human: 'polite', judgeLabel: 'polite' }]);
     expect(report.stability).toMatchObject({ n: 1, stable: 1, errors: [] });
   });
+});
+
+const calibrationLabels = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/calibration-labels.json', import.meta.url), 'utf8'),
+) as {
+  invalid: (boolean | string)[];
+  mixed: { id: string; label: boolean | string; key: string }[];
+};
+
+it('validates every human calibration label before scoring', async () => {
+  let calls = 0;
+  const judge = {
+    name: 'labels',
+    version: '1',
+    score: () => {
+      calls += 1;
+      return { value: 1, pass: true, data: { label: '1' } };
+    },
+  };
+  for (const label of calibrationLabels.invalid) {
+    await expect(
+      calibrate(judge, [
+        { evalCase: aCase('valid', 'q'), output: 'a', label: true },
+        { evalCase: aCase('bad', 'q'), output: 'a', label },
+      ]),
+    ).rejects.toThrow(/calibrate:.*bad.*label.*boolean or string/);
+    expect(calls).toBe(0);
+  }
+});
+
+it('keeps boolean and string calibration labels distinct', async () => {
+  const report = await calibrate(
+    {
+      name: 'labels',
+      version: '1',
+      score: ({ output }: { output: boolean | string }) => ({
+        value: 1,
+        pass: typeof output === 'boolean' ? output : true,
+        data: { label: output },
+      }),
+    },
+    calibrationLabels.mixed.map(({ id, label }) => ({
+      evalCase: aCase(id, 'q'),
+      output: label,
+      label,
+    })),
+  );
+  expect(report.n).toBe(4);
+  expect(report.kappa).toBe(1);
+  for (const { key } of calibrationLabels.mixed) expect(report.confusion[key]?.[key]).toBe(1);
+  expect(report.agreement * report.n + report.disagreements.length).toBe(report.n);
 });

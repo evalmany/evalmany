@@ -365,6 +365,7 @@ export const summary = rubricJudge({
 - A real model replaces the fake: `openaiModel({ client, model })` from `@trialkit/judge/openai` wraps the app's OpenAI-compatible client. Core caches no task or judge response, and sends no `temperature` unless you set it.
 - Use it like any scorer: `await score(summary, triage)` in a test, or in the `scorers` of a definition. The judge sees only selected evidence. Conversation judges validate hidden fields without disclosing them, and a returned DAG score cannot change its configured window. DAG free text uses JSON escaping; structured defaults remain strict JSON.
 - A failed call, broken HTTP stream or missing or unreadable reply is infrastructure `error`, not a bad answer. Known refusal tokens and cost still count. A picker that returns invalid evidence is misuse; an ordinary picker exception remains a quality failure.
+  An exception from a top-level reply field or a usage count or cost keeps its cause. The same guarantee does not apply to custom accessors inside the structured payload.
 
 Each score records the template, system-prompt hash and judge model. Custom schemas are snapshotted at creation; later edits cannot change requests. Do not edit a released template. Where possible, use another model family than the model under test.
 
@@ -429,10 +430,11 @@ expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
 The ten scripted examples agree in both classes: the Wilson agreement lower bound is about `0.72247`, and the mapped kappa lower bound is about `0.44493`. Both gates pass. These examples test the wiring, not real judge accuracy; replace them with human-labeled application outputs.
 
 - Labels are human decisions: a boolean for a rubric judge, a string for a classifier. They are not case `expected` values. Other kinds are rejected before any calls; mixed-kind confusion matrices use `boolean:` and `string:` keys.
-- Read agreement and Cohen's kappa together. An always-pass judge can have high agreement and kappa 0. Gate on `agreementInterval.low` and `kappaInterval.low`. See the [calibration contract](../spec/calibration.md#calibration-report) for sample-size examples and interval assumptions.
-- Compare `report.judge` with the eval scores before reusing calibration. The [judge reference](../packages/judge/README.md#calibrate) lists text and decision identity fields.
+- Read agreement and Cohen's kappa together. If human labels vary, an always-pass judge can have high agreement, but kappa is 0 and its interval includes 0. Gate on `agreementInterval.low` and `kappaInterval.low`. See the [calibration contract](../spec/calibration.md#calibration-report) for sample-size examples and interval assumptions.
+- Compare `report.judge` with the eval scores before reusing calibration. The [judge reference](../packages/judge/README.md#calibrate) lists text and decision identity fields. Editing a step judge's returned score cannot change the policy that later scores record.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
 - Use `calibrate(judge, labeled, { repeats: 3 })` to check variance on fixed outputs. Inspect `report.stability`; its [contract](../spec/calibration.md#stability) defines the counts and error rules.
+- In TypeScript, aborting calibration prevents the next text or decision invocation, even if the client ignores the signal.
 
 Use recorded judge replies in CI. The [judge reference](../packages/judge/README.md#calibrate) explains calibration reports and classifier labels.
 
@@ -449,6 +451,8 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 
 - Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v1, model=model)`, with `faithfulness_v1` from `trialkit.judge.metrics`.
 - Refusal and escalation labels describe behavior, so their judges require `passLabel` or a per-case `expectedLabels` picker (`pass_label` or `expected_labels` in Python). Clarification also identifies needless questions; request resolution grades the whole conversation. For scope adherence, use `topicAdherenceV1` with a scope rubric and the reply's target.
+- A conversation metric snapshots the values exposed by the caller before reading the target or MCP evidence. Later evidence fields cannot change the checked transcript. Conversation errors never read the original transcript again.
+- A decision metric checks its client, name and built-in question set before it calls your pass rule. It uses the same checked probabilities for the grade, confidence and recorded evidence.
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules; the [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; CI runs none.
 
@@ -767,6 +771,8 @@ Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real c
 The writer checks the draft rows before it creates the new file. Use YAML for drafts within its 64-level limit or JSON Lines for deeper data.
 
 - Pass the dataset that the draft will join as `existing`, so that the model does not repeat it. Keep the generation metadata of each row after the review: it records the origin.
+- A custom model must return string `text` and a nonempty `model` even with structured output. Empty text is valid. An invalid envelope stops generation before reading usage or the structured payload. Invalid usage also produces no draft.
+- The generator checks the whole structured reply's size before its fields and count. The returned case values and IDs use only that checked JSON.
 - There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
 
 The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.

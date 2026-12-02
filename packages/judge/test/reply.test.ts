@@ -76,10 +76,7 @@ describe('parseVerdict', () => {
     );
   });
 
-  it('says that a reply with no text is not JSON', () => {
-    expect(unreadable(() => parseVerdict({ text: undefined as never }))).toBe(
-      `${PREFIX}the reply is not valid JSON: ""`,
-    );
+  it('says that empty text with non-object structured output is not JSON', () => {
     expect(unreadable(() => parseVerdict({ text: '', json: 5 }))).toBe(
       `${PREFIX}the reply is not valid JSON: ""`,
     );

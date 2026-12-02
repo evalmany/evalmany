@@ -1,4 +1,4 @@
-import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 /** One recorded user message, assistant decision or tool result. */
 export interface ConversationTurn {
@@ -18,55 +18,87 @@ export interface Conversation {
   turns: ConversationTurn[];
 }
 
-/** The rule of the wire format that a value breaks. `readConversation` catches it. */
-class ConversationProblem extends Error {}
+export const NO_CONVERSATION_SNAPSHOT = Symbol('no conversation snapshot');
+
+/** The rule that a conversation breaks, and the owned value if the reader could copy it. */
+export class ConversationProblem extends Error {
+  snapshot: unknown = NO_CONVERSATION_SNAPSHOT;
+}
 
 function invalid(reason: string): never {
   throw new ConversationProblem(reason);
 }
 
+function readField(source: object, key: string): unknown {
+  try {
+    return Reflect.get(source, key);
+  } catch {
+    return invalid(`cannot read conversation field ${describeValue(key)}`);
+  }
+}
+
 function arrayKeys(value: unknown[], keys: (string | symbol)[]): void {
-  if (keys.length !== value.length + 1 || keys[value.length] !== 'length') {
+  const length = readField(value, 'length');
+  if (typeof length !== 'number') invalid('JSON arrays must not have holes or extra fields');
+  if (keys.length !== length + 1 || keys[length] !== 'length') {
     invalid('JSON arrays must not have holes or extra fields');
   }
-  for (let index = 0; index < value.length; index++) {
+  for (let index = 0; index < length; index++) {
     if (keys[index] !== String(index)) invalid('JSON arrays must not have holes or extra fields');
   }
 }
 
-function jsonMembers(value: object, pending: unknown[]): void {
-  const keys = Reflect.ownKeys(value);
-  if (Array.isArray(value)) {
-    arrayKeys(value, keys);
-  } else if (!isPlainObject(value)) {
-    invalid('values must be JSON');
+/** Read accepted fields from the caller's view, then check and render the owned copy. */
+function jsonSnapshot(value: Record<string, unknown>): object {
+  const copies = new Map<object, object>();
+  function own(member: unknown): unknown {
+    if (
+      member === null ||
+      typeof member === 'string' ||
+      typeof member === 'boolean' ||
+      typeof member === 'number'
+    ) {
+      return member;
+    }
+    if (typeof member !== 'object') invalid('values must be JSON');
+    const prior = copies.get(member);
+    if (prior !== undefined) return prior;
+    const owned = Array.isArray(member) ? [] : {};
+    copies.set(member, owned);
+    return owned;
   }
-  for (const key of keys) {
-    if (Array.isArray(value) && key === 'length') continue;
-    if (typeof key !== 'string') invalid('JSON object keys must be strings');
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (!(descriptor?.enumerable && 'value' in descriptor)) invalid('values must be JSON data');
-    pending.push(descriptor.value);
+  const root = own(value) as object;
+  // The map visits newly added containers too; cycles are preserved for the canonical JSON check.
+  for (const [source, owned] of copies) {
+    const keys = Reflect.ownKeys(source);
+    if (Array.isArray(source)) {
+      arrayKeys(source, keys);
+      keys.pop(); // length
+    } else if (!isPlainObject(source)) {
+      invalid('values must be JSON');
+    }
+    for (const key of keys) {
+      if (typeof key !== 'string') invalid('JSON object keys must be strings');
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      if (!(descriptor?.enumerable && 'value' in descriptor)) invalid('values must be JSON data');
+      descriptor.value = own(readField(source, key));
+      descriptor.writable = true;
+      descriptor.configurable = true;
+      Object.defineProperty(owned, key, descriptor);
+    }
   }
+  return root;
 }
 
-function jsonValue(value: unknown): void {
-  const pending: unknown[] = [value];
-  const seen = new Set<object>();
-  while (pending.length > 0) {
-    const next = pending.pop();
-    if (
-      next === null ||
-      typeof next === 'string' ||
-      typeof next === 'boolean' ||
-      typeof next === 'number'
-    )
-      continue;
-    if (typeof next !== 'object') invalid('values must be JSON');
-    if (seen.has(next)) continue;
-    seen.add(next);
-    jsonMembers(next, pending);
+function conversationSnapshot(value: unknown): unknown {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+  try {
+    if (isPlainObject(value)) return jsonSnapshot(value);
+  } catch (error) {
+    if (error instanceof ConversationProblem) throw error;
+    invalid('cannot read conversation fields');
   }
+  return invalid('conversation must be an object');
 }
 
 function object(value: unknown, keys: readonly string[], label: string): Record<string, unknown> {
@@ -179,8 +211,6 @@ function validateTurn(
 
 /** The turns of a valid conversation. Throws a `ConversationProblem` for the first rule that it breaks. */
 function validConversation(conversation: unknown): ConversationTurn[] {
-  if (!isPlainObject(conversation)) invalid('conversation must be an object');
-  jsonValue(conversation);
   const { turns } = object(conversation, ['turns'], 'conversation');
   if (!Array.isArray(turns) || turns.length === 0) invalid('turns must be a nonempty array');
   const ids = new Set<string>();
@@ -210,6 +240,14 @@ function selectedTurn(turn: ConversationTurn, index: number) {
   };
 }
 
+export function conversationValue(turns: readonly ConversationTurn[], end = turns.length) {
+  const shown = [];
+  for (let index = 0; index < end; index++) {
+    shown.push(selectedTurn(turns[index] as ConversationTurn, index));
+  }
+  return { turns: shown };
+}
+
 /**
  * Canonical JSON of the turns of a conversation, or of a prefix of them: each turn has the fields
  * that a judge reads (`id`, `role`, `content` and, when it has them, `toolCalls`, `callId` and
@@ -217,10 +255,27 @@ function selectedTurn(turn: ConversationTurn, index: number) {
  */
 export function conversationText(turns: readonly ConversationTurn[]): string {
   try {
-    return canonicalJson({ turns: turns.map(selectedTurn) });
+    return canonicalJson(conversationValue(turns));
   } catch (error) {
     // The reason of canonical JSON is its message without the name of the function.
     return invalid(errorMessage(error).replace(/^canonicalJson: /, ''));
+  }
+}
+
+/** Check the complete conversation, including fields and turns that a metric will not show. */
+export function checkedConversationTurns(value: unknown): readonly ConversationTurn[] {
+  const snapshot = conversationSnapshot(value);
+  try {
+    const turns = validConversation(snapshot);
+    canonicalJson(snapshot);
+    return turns;
+  } catch (error) {
+    const problem =
+      error instanceof ConversationProblem
+        ? error
+        : new ConversationProblem(errorMessage(error).replace(/^canonicalJson: /, ''));
+    problem.snapshot = snapshot;
+    throw problem;
   }
 }
 
@@ -236,12 +291,7 @@ export type ReadConversation =
  */
 export function readConversation(value: unknown): ReadConversation {
   try {
-    const turns = validConversation(value);
-    try {
-      canonicalJson(value);
-    } catch (error) {
-      invalid(errorMessage(error).replace(/^canonicalJson: /, ''));
-    }
+    const turns = checkedConversationTurns(value);
     return { turns, text: conversationText(turns) };
   } catch (error) {
     if (error instanceof ConversationProblem) return { reason: error.message };

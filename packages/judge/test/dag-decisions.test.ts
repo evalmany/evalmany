@@ -13,7 +13,6 @@ import {
 } from '@trialkit/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Conversation } from '../src/conversation.js';
-import { DecisionResponseError } from '../src/decision-error.js';
 import {
   calibrate,
   conversationDagJudge,
@@ -22,6 +21,7 @@ import {
   type DagPathEntry,
   dagJudge,
 } from '../src/index.js';
+import { MeteredResponseError } from '../src/reply.js';
 import { aCase, fakeContext, fakeModel, judgeData, rejection } from './helpers.js';
 
 interface DecisionPath {
@@ -276,7 +276,7 @@ it('wraps client failures, retains refusal usage and rejects invalid usage', asy
   expect(error.cause).toBe(cause);
   const ctx = fakeContext();
   const refused = fromDecisionFunction('fake:refused', () => {
-    throw new DecisionResponseError(new Error('refused'), usage);
+    throw new MeteredResponseError(new Error('refused'), usage);
   });
   expect(
     isInfrastructureError(

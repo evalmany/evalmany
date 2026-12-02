@@ -3,6 +3,7 @@ import {
   defineEval,
   type EvalCase,
   isInfrastructureError,
+  type ModelClient,
   type ModelRequest,
   runEval,
   type Scorer,
@@ -467,4 +468,34 @@ describe('the other judges', () => {
       error.replaceAll('{judge}', judge).replaceAll('{pairwise}', 'pairwiseJudge'),
     );
   });
+});
+
+it('starts no second pairwise call after cancellation, preserving its reason', async () => {
+  for (const mode of ['direct', 'calibration']) {
+    const controller = new AbortController();
+    const reason = new Error('caller stop');
+    let calls = 0;
+    const model: ModelClient = {
+      id: 'ignores:signal',
+      async generate() {
+        calls += 1;
+        controller.abort(reason);
+        return { text: '', model: 'snapshot', json: { label: 'tie', reason: 'same' } };
+      },
+    };
+    const judge = pairwiseJudge({ model, rubric: 'Prefer correctness.' });
+    const output = { request: 'q', baseline: 'a', candidate: 'b' };
+    const pending =
+      mode === 'direct'
+        ? judge.score({
+            evalCase: aCase('c', 'q'),
+            output,
+            ctx: { ...fakeContext(), signal: controller.signal },
+          })
+        : calibrate(judge, [{ evalCase: aCase('c', 'q'), output, label: 'tie' }], {
+            signal: controller.signal,
+          });
+    await expect(pending).rejects.toBe(reason);
+    expect(calls).toBe(1);
+  }
 });

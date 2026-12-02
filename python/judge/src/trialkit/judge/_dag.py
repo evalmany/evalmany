@@ -214,7 +214,7 @@ def _answer(node: Mapping[str, Any], reply: ModelReply) -> tuple[str | bool, str
         label, reason = read_choice(reply, dict.fromkeys(node["labels"]))
         return _reply_text(answer=label, reason=reason)
     field = "text" if node["kind"] == "task" else "pass"
-    data = read_object(reply, "dag_judge")
+    data = read_object(reply.text, reply.json, "dag_judge")
     problem = fields_problem(data, ("reason", field))
     if problem is not None:
         raise reply_unreadable("dag_judge", problem)

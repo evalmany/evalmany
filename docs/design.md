@@ -255,10 +255,13 @@ A judge is a scorer that asks a `ModelClient` ([§9](#9-model-port)) to grade an
 ### Judge scorers
 
 A judge is a core `Scorer` that takes `reason` from the reply. Rubric, classifier and text-metric judges normally make one model call. Pairwise judges make two. Decision graphs call only the selected nodes. Decision and steps judges apply a score threshold. Use deterministic scorers before model-based judges: a reference-free metric cannot see a wrong total that the context supports.
+In TypeScript, a decision graph checks a late model reply's envelope and usage before propagating the abort reason. It does not read `json` after abort.
 
 ### Prompt templates
 
 A prompt is versioned data that both languages load ([template contract](../spec/judge-templates/README.md)). A released version never changes. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable. Both packages ship copies of the files, and a test fails when a copy differs from `spec/`. An app's own template and prompt files (`readTemplate`, `readPrompt` of `@trialkit/judge/yaml`) go through the same YAML reader as case files. Not built: a template that matches promptfoo's llm-rubric prompt, for teams that leave promptfoo. It waits for the license question ([§14](#14-open-questions)), because a template that copies another tool's prompt keeps the source's license notice.
+
+Every built-in metric family needs an active YAML definition. Older template and question-set pairs stay in the catalog.
 
 ### What a judge sends
 

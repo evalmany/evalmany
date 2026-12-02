@@ -20,7 +20,9 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     ModelRequest,
+    ScoreValue,
     run_eval,
+    scorer,
 )
 from trialkit.judge import (
     ModelClient,
@@ -30,6 +32,7 @@ from trialkit.judge import (
     typesafe_decisions,
 )
 from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
+from trialkit.replay import Cassette, replay_http
 
 CHAT = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}'
 RESPONSES = (
@@ -253,3 +256,54 @@ def test_one_deadline_covers_a_blocking_custom_transport() -> None:
 def test_invalid_transport_fails_at_creation(factory: Callable[..., Any], transport: Any) -> None:
     with pytest.raises(TypeError, match="transport"):
         factory(base_url="https://model.test", api_key="unused", model="fake", transport=transport)
+
+
+def test_expected_only_case_edits_replay_the_same_reply_but_changed_requests_miss() -> None:
+    cassette: Cassette = [
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://model.test/reply",
+                "body": {"prompt": "route me"},
+            },
+            "responses": [{"status": 200, "body": {"answer": "billing"}}],
+        }
+    ]
+
+    @scorer(name="answer", version="1")
+    def exact_answer(case: Any, output: Any, ctx: Any) -> ScoreValue:
+        passed = output == case.expected
+        return ScoreValue(value=float(passed), passed=passed)
+
+    for expected, prompt, outcome in [
+        ("billing", "route me", "pass"),
+        ("technical", "route me", "fail"),
+        ("billing", "different request", "error"),
+    ]:
+        replay = replay_http(cassette)
+
+        def task(input: str, *, replay: HttpTransport = replay) -> str:
+            response = replay(
+                HttpRequest(
+                    "POST",
+                    "https://model.test/reply",
+                    {},
+                    json.dumps({"prompt": input}).encode(),
+                )
+            )
+            if response.status != 200:
+                raise InfrastructureError(f"HTTP {response.status}")
+            body: dict[str, str] = json.loads(response.body)
+            return body["answer"]
+
+        result = asyncio.run(
+            run_eval(
+                EvalDefinition(
+                    name="expected-only edit",
+                    dataset=Dataset(cases=[EvalCase("ticket", prompt, expected)]),
+                    task=task,
+                    scorers=[exact_answer],
+                )
+            )
+        )
+        assert result.cases[0].outcome == outcome

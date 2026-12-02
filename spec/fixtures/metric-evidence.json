@@ -1242,7 +1242,7 @@
         {
           "why": "an array",
           "value": [],
-          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: conversation must be an object for case case-1, got []"
+          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: conversation must be an object for case case-1"
         },
         {
           "why": "an object without turns",

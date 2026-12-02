@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, NamedTuple, NoReturn, NotRequired, TypedDict
 
-from trialkit.core.util import canonical_json, trim_text
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
 
 class _ToolCall(TypedDict):
@@ -40,33 +40,75 @@ class Conversation(TypedDict):
     turns: list[ConversationTurn]
 
 
+NO_CONVERSATION_SNAPSHOT = object()
+
+
 class ConversationProblem(Exception):
-    """The rule of the wire format that a value breaks. The message is the reason, for example
-    `turn ids must be unique`: the caller puts its own words around it."""
+    """The rule a conversation breaks, and the owned value if the reader could copy it."""
+
+    snapshot: object = NO_CONVERSATION_SNAPSHOT
 
 
 def _invalid(reason: str) -> NoReturn:
     raise ConversationProblem(reason)
 
 
-def _json_value(value: object) -> None:
-    pending = [value]
-    seen: set[int] = set()
-    while pending:
-        current = pending.pop()
-        if current is None or isinstance(current, str | bool | int | float):
-            continue
-        if not isinstance(current, dict | list):
+def _read_field(source: Any, key: str | int) -> Any:
+    try:
+        return source[key]
+    except Exception:
+        name = str.__str__(key) if isinstance(key, str) else key
+        reason = f"cannot read conversation field {describe_value(name)}"
+        raise ConversationProblem(reason) from None
+
+
+def _json_snapshot(value: dict[Any, Any]) -> dict[str, Any]:
+    """Read fields through the caller's mapping or sequence, then check the owned copy."""
+    pending: list[tuple[dict[Any, Any] | list[Any], Any]] = []
+    copies: dict[int, Any] = {}
+
+    def own(member: Any) -> Any:
+        if member is None or type(member) in (str, bool, int, float):
+            return member
+        if isinstance(member, str):
+            return str.__str__(member)
+        if isinstance(member, int):
+            return int.__int__(member)
+        if isinstance(member, float):
+            return float.__float__(member)
+        if not isinstance(member, dict | list):
             _invalid("values must be JSON")
-        if id(current) in seen:
-            continue
-        seen.add(id(current))
-        if isinstance(current, dict):
-            if not all(isinstance(key, str) for key in current):
-                _invalid("JSON object keys must be strings")
-            pending.extend(current.values())
+        key = id(member)
+        if key not in copies:
+            owned: Any = {} if isinstance(member, dict) else []
+            copies[key] = owned
+            pending.append((member, owned))
+        return copies[key]
+
+    root: dict[str, Any] = own(value)
+    # This visits every new container without recursion, retaining cycles for the JSON check.
+    for source, owned in pending:
+        if isinstance(source, dict):
+            for key in source:
+                if not isinstance(key, str):
+                    _invalid("JSON object keys must be strings")
+                owned[str.__str__(key)] = own(_read_field(source, key))
         else:
-            pending.extend(current)
+            owned.extend(own(_read_field(source, index)) for index in range(len(source)))
+    return root
+
+
+def _conversation_snapshot(value: object) -> object:
+    if value is None or type(value) in (str, bool, int, float):
+        return value
+    try:
+        if isinstance(value, dict):
+            return _json_snapshot(value)
+    except ConversationProblem:
+        raise
+    except Exception:
+        raise ConversationProblem("cannot read conversation fields") from None
+    _invalid("conversation must be an object")
 
 
 def _object(value: object, keys: set[str], label: str) -> dict[str, Any]:
@@ -178,9 +220,6 @@ def _turn(value: object, ids: set[str], call_ids: set[str], *, has_user: bool) -
 
 def _valid_turns(conversation: object) -> list[dict[str, Any]]:
     """The turns of a valid conversation. A rule that it breaks is a `ConversationProblem`."""
-    if not isinstance(conversation, dict):
-        _invalid("conversation must be an object")
-    _json_value(conversation)
     value = _object(conversation, {"turns"}, "conversation")
     turns = value.get("turns")
     if not isinstance(turns, list) or not turns:
@@ -205,27 +244,44 @@ def _valid_turns(conversation: object) -> list[dict[str, Any]]:
 _SHOWN_FIELDS = ("toolCalls", "callId", "status")
 
 
-def conversation_text(turns: Sequence[Mapping[str, Any]]) -> str:
-    """Canonical JSON of the turns of a conversation, or of a prefix of them.
+def conversation_value(turns: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """A numbered transcript without menus, retrieval snapshots or span IDs."""
+    return {
+        "turns": [
+            {
+                "id": turn["id"],
+                "role": turn["role"],
+                "content": turn["content"],
+                **{key: turn[key] for key in _SHOWN_FIELDS if key in turn},
+                "number": number,
+            }
+            for number, turn in enumerate(turns, 1)
+        ]
+    }
 
-    Each turn has `id`, `role`, `content` and, when it has them, `toolCalls`, `callId` and
-    `status`, and its 1-based `number`. Canonical JSON that cannot be written is a
-    `ConversationProblem` with its own reason, such as `NaN is not valid JSON`.
-    """
-    shown = [
-        {
-            "id": turn["id"],
-            "role": turn["role"],
-            "content": turn["content"],
-            **{key: turn[key] for key in _SHOWN_FIELDS if key in turn},
-            "number": number,
-        }
-        for number, turn in enumerate(turns, 1)
-    ]
+
+def conversation_text(turns: Sequence[Mapping[str, Any]]) -> str:
+    """Canonical JSON of the turns of a conversation or a prefix of them."""
     try:
-        return canonical_json({"turns": shown})
+        return canonical_json(conversation_value(turns))
     except TypeError as error:
         _invalid(str(error).removeprefix("canonical_json: "))
+
+
+def checked_conversation_turns(value: object) -> list[dict[str, Any]]:
+    """Check the complete conversation, including fields and turns a metric will not show."""
+    snapshot = _conversation_snapshot(value)
+    try:
+        turns = _valid_turns(snapshot)
+        canonical_json(snapshot)
+    except ConversationProblem as problem:
+        problem.snapshot = snapshot
+        raise
+    except TypeError as error:
+        refusal = ConversationProblem(str(error).removeprefix("canonical_json: "))
+        refusal.snapshot = snapshot
+        raise refusal from None
+    return turns
 
 
 class ReadConversation(NamedTuple):
@@ -242,9 +298,5 @@ def read_conversation(value: object) -> ReadConversation:
     conversation. It checks all of it, also what a judge does not show. A conversation that breaks a
     rule raises a `ConversationProblem` for the first rule.
     """
-    turns = _valid_turns(value)
-    try:
-        canonical_json(value)
-    except TypeError as error:
-        _invalid(str(error).removeprefix("canonical_json: "))
+    turns = checked_conversation_turns(value)
     return ReadConversation(turns, conversation_text(turns))

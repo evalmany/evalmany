@@ -16,7 +16,7 @@ from python.judge.tests.support import answering, server
 from trialkit.core import InfrastructureError, TokenUsage
 from trialkit.core._errors import error_class
 from trialkit.judge import ModelClient, ModelMessage, ModelRequest, anthropic_model, openai_model
-from trialkit.judge._text_response import TextResponseError
+from trialkit.judge._reply import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -130,7 +130,7 @@ def _check_error(error: InfrastructureError, row: dict[str, Any]) -> None:
         if row["error"] == "JSON":
             assert isinstance(error.__cause__, ValueError)
         else:
-            assert isinstance(error, TextResponseError)
+            assert isinstance(error, MeteredResponseError)
             assert isinstance(error.__cause__, InfrastructureError)
             assert str(error.__cause__) == message
             assert error.__cause__.__cause__ is None

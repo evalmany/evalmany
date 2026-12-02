@@ -11,9 +11,11 @@ import {
 } from '@trialkit/core/util';
 import {
   type Conversation,
+  ConversationProblem,
   type ConversationTurn,
+  checkedConversationTurns,
   conversationText,
-  readConversation,
+  NO_CONVERSATION_SNAPSHOT,
 } from './conversation.js';
 import type { Tool } from './template.js';
 
@@ -60,16 +62,18 @@ export type References = Readonly<Record<string, string>>;
  * a trial that calls the function ends in `error`.
  */
 function refuse(fn: string, rule: string, value: unknown): TypeError {
-  return misuseError(`${fn}: ${rule}, got ${describeValue(value)}`);
+  const got = value === NO_CONVERSATION_SNAPSHOT ? '' : `, got ${describeValue(value)}`;
+  return misuseError(`${fn}: ${rule}${got}`);
 }
 
 /** The turns of a valid conversation. */
 function turnsOf(fn: string, conversation: unknown): readonly ConversationTurn[] {
-  const read = readConversation(conversation);
-  if ('reason' in read) {
-    throw refuse(fn, `conversation must be a valid conversation: ${read.reason}`, conversation);
+  try {
+    return checkedConversationTurns(conversation);
+  } catch (error) {
+    if (!(error instanceof ConversationProblem)) throw error;
+    throw refuse(fn, `conversation must be a valid conversation: ${error.message}`, error.snapshot);
   }
-  return read.turns;
 }
 
 /**
@@ -109,11 +113,7 @@ export function retrievalTurns(
     turn.role === 'assistant' && turn.retrievedContexts !== undefined ? [{ turn, index }] : [],
   );
   if (found.length === 0) {
-    throw refuse(
-      fn,
-      'conversation must have an assistant turn with retrievedContexts',
-      conversation,
-    );
+    throw refuse(fn, 'conversation must have an assistant turn with retrievedContexts', { turns });
   }
   return found.map(({ turn, index }) => {
     const evidence: RetrievalTurn = {

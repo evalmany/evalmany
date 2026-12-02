@@ -14,7 +14,13 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import validate_spans
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
-from ._conversation import Conversation, ConversationProblem, conversation_text, read_conversation
+from ._conversation import (
+    NO_CONVERSATION_SNAPSHOT,
+    Conversation,
+    ConversationProblem,
+    checked_conversation_turns,
+    conversation_text,
+)
 from ._templates import Tool
 
 # What a message shows as `undefined`: a key that is not there, as in TypeScript.
@@ -61,6 +67,8 @@ def _refuse(fn: str, rule: str, value: object = _MISSING) -> TypeError:
     It is misuse, so a trial that calls the function ends in `error`. Without a `value` the
     message says `undefined`.
     """
+    if value is NO_CONVERSATION_SNAPSHOT:
+        return misuse(TypeError(f"{fn}: {rule}"))
     shown = "undefined" if value is _MISSING else describe_value(value)
     return misuse(TypeError(f"{fn}: {rule}, got {shown}"))
 
@@ -68,10 +76,10 @@ def _refuse(fn: str, rule: str, value: object = _MISSING) -> TypeError:
 def _turns_of(fn: str, conversation: object) -> list[dict[str, Any]]:
     """The turns of a valid conversation."""
     try:
-        return read_conversation(conversation).turns
+        return checked_conversation_turns(conversation)
     except ConversationProblem as problem:
         rule = f"conversation must be a valid conversation: {problem}"
-        raise _refuse(fn, rule, conversation) from None
+        raise _refuse(fn, rule, problem.snapshot) from None
 
 
 def retrieval_turns(
@@ -100,7 +108,7 @@ def retrieval_turns(
     ]
     if not found:
         rule = "conversation must have an assistant turn with retrievedContexts"
-        raise _refuse(fn, rule, conversation)
+        raise _refuse(fn, rule, {"turns": turns})
     result: list[RetrievalTurn] = []
     for index, turn in found:
         evidence: RetrievalTurn = {

@@ -1,0 +1,7 @@
+[
+  { "id": "non-string-text", "fields": { "text": 5, "model": "draft" }, "valid": false },
+  { "id": "missing-text", "fields": { "model": "draft" }, "valid": false },
+  { "id": "empty-model", "fields": { "text": "", "model": "" }, "valid": false },
+  { "id": "missing-model", "fields": { "text": "" }, "valid": false },
+  { "id": "empty-text", "fields": { "text": "", "model": "draft" }, "valid": true }
+]

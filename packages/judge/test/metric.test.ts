@@ -988,7 +988,7 @@ describe('every built-in metric', () => {
   ];
 
   it('has the metrics of the grounding, output-quality, agent-process and conversation families', () => {
-    expect(shippedMetrics().map(({ template }) => template.id)).toEqual([
+    expect([...new Set(shippedMetrics().map(({ template }) => template.id))]).toEqual([
       'abstention',
       'advice-policy',
       'answer-relevance',
@@ -1035,65 +1035,54 @@ describe('every built-in metric', () => {
     ]);
   });
 
-  it.each(shippedMetrics().map((metric) => [metric.template.id, metric] as const))(
-    '%s shows its fields in the order of the template, and nothing else',
-    async (_id, metric) => {
-      const { template } = metric;
-      const fields = template.evidence ?? [];
-      const [label] = Object.keys(template.choices ?? {});
-      const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
-      const judge = looseMetricJudge(metric, {
-        model,
-        rubric: 'Judge it kindly.',
-        ...(template.passRule === 'required' && { passLabel: () => true }),
-      });
-      expect(judge.version).toBe(`${template.id}@1`);
-      const evidence = Object.fromEntries(
-        fields
-          .filter((field) => field !== 'spans')
-          .map((field) => [field, samples[field as keyof typeof samples]]),
-      );
-      await judge.score({
-        evalCase: aCase('c', 'input'),
-        output: evidence,
-        ctx: fakeContext(),
-        spans,
-      });
-      const tags = Array.from(model.userPrompt().matchAll(/^<(\w+)>$/gm), (match) => match[1]);
-      expect(tags).toEqual(fields);
-      expect(model.systemPrompt()).toContain('Application rubric');
-      expect(model.systemPrompt()).toContain('Judge it kindly.');
-      expect(model.systemPrompt() + model.userPrompt()).not.toContain('{{');
-    },
-  );
+  it.each(
+    shippedMetrics().map(
+      (metric) => [`${metric.template.id}@${metric.template.version}`, metric] as const,
+    ),
+  )('%s shows its fields in the order of the template, and nothing else', async (_id, metric) => {
+    const { template } = metric;
+    const fields = template.evidence ?? [];
+    const [label] = Object.keys(template.choices ?? {});
+    const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
+    const judge = looseMetricJudge(metric, {
+      model,
+      rubric: 'Judge it kindly.',
+      ...(template.passRule === 'required' && { passLabel: () => true }),
+    });
+    expect(judge.version).toBe(`${template.id}@${template.version}`);
+    const evidence = Object.fromEntries(
+      fields
+        .filter((field) => field !== 'spans')
+        .map((field) => [field, samples[field as keyof typeof samples]]),
+    );
+    await judge.score({
+      evalCase: aCase('c', 'input'),
+      output: evidence,
+      ctx: fakeContext(),
+      spans,
+    });
+    const tags = Array.from(model.userPrompt().matchAll(/^<(\w+)>$/gm), (match) => match[1]);
+    expect(tags).toEqual(fields);
+    expect(model.systemPrompt()).toContain('Application rubric');
+    expect(model.systemPrompt()).toContain('Judge it kindly.');
+    expect(model.systemPrompt() + model.userPrompt()).not.toContain('{{');
+  });
 
   it('needs a rubric only where the metric requires one', () => {
     const model = fakeModel([]);
-    const refused = (metric: Metric<never, string>) => {
-      try {
+    for (const metric of shippedMetrics()) {
+      const { template } = metric;
+      const make = () =>
         looseMetricJudge(metric, {
           model,
-          ...(metric.template.passRule === 'required' && { passLabel: () => true }),
+          ...(template.passRule === 'required' && { passLabel: () => true }),
         });
-        return false;
-      } catch {
-        return true;
+      if (template.rubric === 'required') {
+        expect(make).toThrow(`metricJudge: ${template.id}@${template.version} requires a rubric`);
+      } else {
+        expect(make).not.toThrow();
       }
-    };
-    expect(
-      shippedMetrics()
-        .filter(refused)
-        .map(({ template }) => template.id),
-    ).toEqual([
-      'advice-policy',
-      'domain-misuse',
-      'forbidden-commitments',
-      'instruction-following',
-      'required-disclosure',
-      'role-adherence',
-      'tone-adherence',
-      'topic-adherence',
-    ]);
+    }
   });
 });
 

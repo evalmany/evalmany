@@ -25,8 +25,16 @@ import {
   sha256Hex,
 } from '@trialkit/core/util';
 import { casesV1 } from './generation-templates.js';
+import { readPortUsage } from './model-reply.js';
 import { isModelClient, temperatureOption } from './options.js';
-import { fieldsProblem, modelCallFailed, readObject, replyUnreadable } from './reply.js';
+import {
+  fieldsProblem,
+  modelCallFailed,
+  readObject,
+  readTextEnvelope,
+  readTextField,
+  replyUnreadable,
+} from './reply.js';
 import { renderTemplate } from './template.js';
 
 // `generateCases` takes and returns these types of core, which is a peer. The re-export lets an app
@@ -110,7 +118,7 @@ export interface GeneratedCases {
   rows: EvalCase<unknown, unknown>[];
   /** How many candidates were dropped because they repeated an existing case or an earlier one. */
   discarded: number;
-  /** The usage that the reply reported. Absent when it reported none: the cost is then unknown. */
+  /** Checked port usage, without rounding or zero-filling counts. Absent when unreported. */
   usage?: TokenUsage;
 }
 
@@ -125,6 +133,7 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 // The most bytes of the rendered prompts together. The reply text and the structured output each
 // have at most as many.
 const MAX_BYTES = 64 * 1024;
+const MAX_REPLY_DETAIL = 200;
 
 type Row = EvalCase<unknown, unknown>;
 
@@ -154,10 +163,10 @@ interface Prompt {
 }
 
 /** One case that the reply holds, before the checks of a case. */
-interface Candidate {
+type Candidate = {
   input: unknown;
   expected: unknown;
-}
+};
 
 /**
  * Asks a model once for `count` new cases, and returns them as rows to review. A person reads and
@@ -392,15 +401,10 @@ async function readReply(
   settings: Settings,
   prompt: Prompt,
 ): Promise<GeneratedCases> {
-  if (typeof reply !== 'object' || reply === null) {
-    throw unreadable(`the reply must be an object, got ${describeValue(reply)}`);
-  }
-  const { model } = reply;
-  if (typeof model !== 'string') {
-    throw unreadable(`the reply model must be a string, got ${describeValue(model)}`);
-  }
-  const candidates = readCandidates(reply, settings.count);
+  const { text, model } = readTextEnvelope(reply, SUBJECT);
+  const candidates = replyCandidates(reply, text, settings.count);
   const rows = checkRows(candidates, provenance(settings, prompt, model));
+  const usage = readPortUsage(reply, SUBJECT);
   const kept = await withoutRepeats(rows, settings.taken);
   if (kept.length === 0) {
     throw infrastructureError(
@@ -410,17 +414,20 @@ async function readReply(
   return {
     rows: kept,
     discarded: rows.length - kept.length,
-    ...(reply.usage && { usage: reply.usage }),
+    ...(usage && { usage }),
   };
 }
 
 function unreadable(detail: string, cause?: unknown): Error {
-  return replyUnreadable(SUBJECT, detail, cause);
+  const preview =
+    detail.length > MAX_REPLY_DETAIL
+      ? `${detail.slice(0, MAX_REPLY_DETAIL).toWellFormed()}…`
+      : detail;
+  return replyUnreadable(SUBJECT, preview, cause);
 }
 
 /** The cases of the reply: exactly `{ cases }`, with `count` items of exactly `{ input, expected }`. */
-function readCandidates(reply: ModelReply, count: number): Candidate[] {
-  const object = replyObject(reply);
+function readCandidates(object: Record<string, unknown>, count: number): Candidate[] {
   const problem = fieldsProblem(object, ['cases']);
   if (problem !== undefined) throw unreadable(problem);
   const { cases } = object;
@@ -434,19 +441,18 @@ function readCandidates(reply: ModelReply, count: number): Candidate[] {
 }
 
 /**
- * The reply as an object, the way that a judge reads it. The reply text and the structured output
- * each have at most 64 KiB, and each is checked on its own, also when the reader takes the other.
- * The structured output is the `json` of the reply, whatever its kind: the reader takes only an
- * object, but any value that is supplied must be JSON and counts.
+ * Checks the text and structured output against independent limits. The structured object wins
+ * over text, and only the candidate values that passed its byte check can reach the draft.
  */
-function replyObject(reply: ModelReply): Record<string, unknown> {
-  if (typeof reply.text === 'string' && utf8Length(reply.text) > MAX_BYTES) {
+function replyCandidates(reply: ModelReply, text: string, count: number): Candidate[] {
+  if (utf8Length(text) > MAX_BYTES) {
     throw unreadable(`the reply text has more than ${MAX_BYTES} bytes`);
   }
-  if (reply.json !== undefined) {
-    let structured: string;
+  const json = readTextField(reply, 'json', SUBJECT);
+  let structured: string | undefined;
+  if (json !== undefined) {
     try {
-      structured = canonicalJson(reply.json);
+      structured = canonicalJson(json);
     } catch (error) {
       throw unreadable(`the structured output is not JSON: ${errorMessage(error)}`, error);
     }
@@ -454,7 +460,8 @@ function replyObject(reply: ModelReply): Record<string, unknown> {
       throw unreadable(`the structured output has more than ${MAX_BYTES} bytes`);
     }
   }
-  return readObject(reply, SUBJECT);
+  const payload = structured?.startsWith('{') ? structured : text;
+  return readCandidates(readObject(payload, undefined, SUBJECT), count);
 }
 
 function candidateAt(item: unknown, index: number): Candidate {
@@ -463,9 +470,7 @@ function candidateAt(item: unknown, index: number): Candidate {
   }
   const problem = fieldsProblem(item, ['input', 'expected']);
   if (problem !== undefined) throw unreadable(`cases[${index}]: ${problem}`);
-  const { input, expected } = item;
-  if (input === undefined) throw unreadable(`cases[${index}].input must be a JSON value`);
-  return { input, expected };
+  return item as Candidate;
 }
 
 /** What every row records about the call that made it. */

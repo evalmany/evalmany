@@ -81,7 +81,7 @@ const inputOf = (row) =>
     ]),
   );
 
-const compareVersions = (left, right) => left.localeCompare(right, 'en', { numeric: true });
+export const compareVersions = (left, right) => left.localeCompare(right, 'en', { numeric: true });
 
 /**
  * The rows, and after the row of the newest older version a row for each template that has none:

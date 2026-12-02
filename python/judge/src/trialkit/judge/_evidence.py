@@ -1,17 +1,23 @@
-"""The evidence of the judges that read fields: what each field must be, and the text it becomes."""
+"""Select and check the same metric evidence for text and decision clients."""
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
-from trialkit.core import Span
+from trialkit.core import EvalCase, Span
 from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
-from ._conversation import ConversationProblem, conversation_text, read_conversation
-from ._mcp import McpProblem, mcp_text
+from ._conversation import (
+    NO_CONVERSATION_SNAPSHOT,
+    ConversationProblem,
+    checked_conversation_turns,
+    conversation_value,
+)
+from ._mcp import McpProblem, read_mcp
 from ._trajectory import trajectory_text
 
 # The name of these rules. A metric judge records it as `evidence` in its settings, so that a
@@ -27,8 +33,22 @@ _MISSING: Any = object()
 _LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 _Refuse = Callable[[str, str, object], TypeError]
-# Reads the value at a place, such as `evidence.request` or `evidence.tools[0].name`.
-_Read = Callable[[str, object, _Refuse], str]
+
+
+class _JsonPart(NamedTuple):
+    """Structured evidence, with the canonical text when validation already produced it."""
+
+    value: object
+    text: str | None = None
+
+
+class _CheckedJson(str):
+    """A framed tool or span check already encoded this snapshot."""
+
+
+_Part = str | _JsonPart
+_ReadText = Callable[[str, object, _Refuse], str]
+EvidenceSelector = Callable[[EvalCase[Any, Any], Any, Sequence[Span]], dict[str, _Part]]
 
 
 def _nonblank(place: str, value: object, refuse: _Refuse) -> str:
@@ -49,29 +69,33 @@ def _check_well_formed(place: str, text: str, refuse: _Refuse) -> None:
         raise refuse(place, "a string without a lone surrogate", text)
 
 
-def _sources(place: str, value: object, refuse: _Refuse) -> str:
+def _sources(place: str, value: object, refuse: _Refuse) -> _JsonPart:
     if not isinstance(value, list | tuple):
         raise refuse(place, "an array of strings", value)
+    sources = []
     for index, item in enumerate(value):
         if not isinstance(item, str):
             raise refuse(f"{place}[{index}]", "a string", item)
         _check_well_formed(f"{place}[{index}]", item, refuse)
-    return canonical_json([{"id": number, "text": text} for number, text in enumerate(value, 1)])
+        sources.append({"id": index + 1, "text": item})
+    return _JsonPart(sources)
 
 
 def _success_criteria(place: str, value: object, refuse: _Refuse) -> str:
     if not isinstance(value, list | tuple) or not value:
         raise refuse(place, "a nonempty array of strings", value)
+    lines = []
     for index, item in enumerate(value):
-        _nonblank(f"{place}[{index}]", item, refuse)
-    return "\n".join(f"{number}. {item}" for number, item in enumerate(value, 1))
+        text = _nonblank(f"{place}[{index}]", item, refuse)
+        lines.append(f"{index + 1}. {text}")
+    return "\n".join(lines)
 
 
-def _tools(place: str, value: object, refuse: _Refuse) -> str:
+def _tools(place: str, value: object, refuse: _Refuse) -> _CheckedJson:
     if not isinstance(value, list | tuple):
         raise refuse(place, "an array of { name, description, inputSchema }", value)
     texts = [_tool(f"{place}[{index}]", item, refuse) for index, item in enumerate(value)]
-    return f"[{','.join(texts)}]"
+    return _CheckedJson(f"[{','.join(texts)}]")
 
 
 def _tool(place: str, item: object, refuse: _Refuse) -> str:
@@ -106,7 +130,7 @@ def _schema_rule(reason: str) -> str:
 
 
 def _text_member(
-    read: _Read, place: str, item: Mapping[Any, Any], key: str, refuse: _Refuse
+    read: _ReadText, place: str, item: Mapping[Any, Any], key: str, refuse: _Refuse
 ) -> str:
     """A text member of a tool that canonical JSON can write."""
     member = f"{place}.{key}"
@@ -120,7 +144,7 @@ def _text_member(
 # the order of the specification. `responseA` and `responseB` are the two responses of a pairwise
 # template, which has no metric judge: `pairwise_judge` reads `baseline` and `candidate` with
 # `read_pair`.
-_READERS: Mapping[str, _Read] = {
+_READERS: Mapping[str, Callable[[str, object, _Refuse], _Part]] = {
     "request": _nonblank,
     "answer": _string,
     "responseA": _string,
@@ -139,35 +163,27 @@ EVIDENCE_FIELDS: tuple[str, ...] = (*_READERS, "conversation", "target", "mcp", 
 
 def _dialogue(
     evidence: Mapping[Any, Any], refuse: _Refuse, *, with_target: bool
-) -> tuple[dict[str, str], list[dict[str, Any]], str | None]:
-    """The text of `conversation` and, when the metric reads a `target`, of `target`.
-
-    The conversation ends at the target turn; without a target it has every turn. The target is a
-    JSON string, or `null` when it is not given (`None` and an absent key both mean that). The
-    first problem is the conversation's.
-    """
+) -> tuple[dict[str, _Part], list[dict[str, Any]], str | None]:
+    """Check every turn before selecting the visible prefix and optional target."""
     value = evidence.get("conversation", _MISSING)
     try:
-        read = read_conversation(value)
+        turns = checked_conversation_turns(value)
     except ConversationProblem as problem:
-        raise refuse("evidence.conversation", f"a valid conversation: {problem}", value) from None
-    if not with_target:
-        return {"conversation": read.text}, read.turns, None
-    target = evidence.get("target")
-    if target is None:
-        return {"conversation": read.text, "target": "null"}, read.turns, None
-    index = next((i for i, turn in enumerate(read.turns) if turn["id"] == target), None)
-    if index is None or read.turns[index]["role"] != "assistant":
-        rule = "the ID of an assistant turn of evidence.conversation"
-        raise refuse("evidence.target", rule, target)
-    return (
-        {
-            "conversation": conversation_text(read.turns[: index + 1]),
-            "target": canonical_json(target),
-        },
-        read.turns,
-        target,
-    )
+        received = _MISSING if value is _MISSING else problem.snapshot
+        rule = f"a valid conversation: {problem}"
+        raise refuse("evidence.conversation", rule, received) from None
+    target = evidence.get("target") if with_target else None
+    shown = turns
+    if target is not None:
+        index = next((i for i, turn in enumerate(turns) if turn["id"] == target), None)
+        if index is None or turns[index]["role"] != "assistant":
+            rule = "the ID of an assistant turn of evidence.conversation"
+            raise refuse("evidence.target", rule, target)
+        shown = turns[: index + 1]
+    parts: dict[str, _Part] = {"conversation": _JsonPart(conversation_value(shown))}
+    if with_target:
+        parts["target"] = _JsonPart(target)
+    return parts, turns, target
 
 
 def _refusal(prefix: str, case_id: str) -> _Refuse:
@@ -176,52 +192,90 @@ def _refusal(prefix: str, case_id: str) -> _Refuse:
     """
 
     def refuse(place: str, rule: str, value: object) -> TypeError:
-        shown = "undefined" if value is _MISSING else describe_value(value)
-        return misuse(
-            TypeError(f"{prefix}: {place} must be {rule} for case {case_id}, got {shown}")
-        )
+        message = f"{prefix}: {place} must be {rule} for case {case_id}"
+        if value is not NO_CONVERSATION_SNAPSHOT:
+            shown = "undefined" if value is _MISSING else describe_value(value)
+            message += f", got {shown}"
+        return misuse(TypeError(message))
 
     return refuse
 
 
-def read_evidence(
-    version: str, fields: Sequence[str], evidence: object, case_id: str, spans: Sequence[Span]
-) -> dict[str, str]:
-    """The text of each field of a metric template, in the order of `fields`.
+def prepare_evidence(
+    version: str,
+    fields: tuple[str, ...],
+    pick: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None,
+) -> EvidenceSelector:
+    """Share selection and reference preflight between both metric clients."""
+    needs_reference = "reference" in fields
 
-    `evidence` must be a mapping. A key that is not in `fields` is ignored, and so is a `spans` key:
-    that field is the `spans` that the trial recorded. A `target` is read with the `conversation`
-    that the template names right before it. The first problem raises a misuse error that names the
-    metric `version`, the place, the case and the value, so that the trial ends in `error` before
-    the model call.
-    """
+    def select(case: EvalCase[Any, Any], output: Any, spans: Sequence[Span]) -> dict[str, _Part]:
+        if pick is not None and needs_reference and case.expected is None:
+            raise misuse(
+                TypeError(
+                    f"{_JUDGE}: {version}: evidence.reference needs an expected value for case "
+                    f"{case.id}, got undefined"
+                )
+            )
+        return _read_evidence(
+            version, fields, output if pick is None else pick(case, output), case.id, spans
+        )
+
+    return select
+
+
+def render_evidence(evidence: Mapping[str, _Part]) -> dict[str, str]:
+    parts: dict[str, str] = {}
+    for field, part in evidence.items():
+        if isinstance(part, str):
+            parts[field] = part
+        else:
+            parts[field] = part.text if part.text is not None else canonical_json(part.value)
+    return parts
+
+
+def decision_state(evidence: Mapping[str, _Part], rubric: str) -> dict[str, object]:
+    state: dict[str, object] = {"rubric": rubric}
+    for field, part in evidence.items():
+        if isinstance(part, _CheckedJson):
+            state[field] = json.loads(part)
+        else:
+            state[field] = part if isinstance(part, str) else part.value
+    return state
+
+
+def _read_evidence(
+    version: str, fields: Sequence[str], evidence: object, case_id: str, spans: Sequence[Span]
+) -> dict[str, _Part]:
+    """Check fields in template order, reporting the first problem before the call."""
     refuse = _refusal(f"{_JUDGE}: {version}", case_id)
     if not isinstance(evidence, Mapping):
         raise refuse("the evidence", "an object", evidence)
     turns: list[dict[str, Any]] | None = None
     target: str | None = None
-    texts: dict[str, str] = {}
+    parts: dict[str, _Part] = {}
     for field in fields:
         if field == "spans":
-            texts[field] = trajectory_text(f"{_JUDGE}: {version}", spans)
+            parts[field] = _CheckedJson(trajectory_text(f"{_JUDGE}: {version}", spans))
         elif field == "conversation":
             dialogue, turns, target = _dialogue(evidence, refuse, with_target="target" in fields)
-            texts.update(dialogue)
+            parts.update(dialogue)
         elif field == "mcp":
             value = evidence.get(field, _MISSING)
             try:
-                texts[field] = mcp_text(value, turns, target)
+                selected, text = read_mcp(value, turns, target)
+                parts[field] = _JsonPart(selected, text)
             except McpProblem as problem:
                 raise refuse("evidence.mcp", f"valid MCP evidence: {problem}", value) from None
         elif field != "target":
-            texts[field] = _READERS[field](
+            parts[field] = _READERS[field](
                 f"evidence.{field}", evidence.get(field, _MISSING), refuse
             )
-    return texts
+    return parts
 
 
 # What `pairwise_judge` reads: the request and the two responses, in the order of its checks.
-_PAIR: Mapping[str, _Read] = {"request": _nonblank, "baseline": _string, "candidate": _string}
+_PAIR: Mapping[str, _ReadText] = {"request": _nonblank, "baseline": _string, "candidate": _string}
 
 
 def read_pair(prefix: str, evidence: object, case_id: str) -> dict[str, str]:
@@ -238,16 +292,3 @@ def read_pair(prefix: str, evidence: object, case_id: str) -> dict[str, str]:
         field: read(f"evidence.{field}", evidence.get(field, _MISSING), refuse)
         for field, read in _PAIR.items()
     }
-
-
-def reference_needed(version: str, case_id: str) -> TypeError:
-    """The misuse error for a case without `expected`, when the metric takes a `reference`.
-
-    `None` is `expected` not given: a case with `expected=None` is the same as a case without it.
-    """
-    return misuse(
-        TypeError(
-            f"{_JUDGE}: {version}: evidence.reference needs an expected value for case "
-            f"{case_id}, got undefined"
-        )
-    )

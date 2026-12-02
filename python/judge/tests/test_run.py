@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
-from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from python.judge.tests.support import score_judge
+from python.judge.tests.support import CUSTOM_USAGE, score_judge, token_usage
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -34,27 +32,12 @@ from trialkit.judge import (
     rubric_v2,
 )
 
-ROOT = Path(__file__).resolve().parents[3]
-CUSTOM_USAGE = json.loads(
-    (ROOT / "spec/fixtures/custom-model-usage.json").read_text(encoding="utf-8")
-)
-
 
 class _UnreadableUsage(TokenUsage):
     def __getattribute__(self, name: str) -> Any:
         if name == "output_tokens":
             raise RuntimeError("usage is not readable")
         return super().__getattribute__(name)
-
-
-def _token_usage(fields: dict[str, Any]) -> TokenUsage:
-    return TokenUsage(
-        input_tokens=fields.get("inputTokens"),
-        output_tokens=fields.get("outputTokens"),
-        cached_input_tokens=fields.get("cachedInputTokens"),
-        reasoning_tokens=fields.get("reasoningTokens"),
-        cost=fields.get("cost"),
-    )
 
 
 @pytest.mark.parametrize(
@@ -66,7 +49,7 @@ def _token_usage(fields: dict[str, Any]) -> TokenUsage:
     ids=lambda row: row["id"],
 )
 def test_checks_custom_reply_usage(row: dict[str, Any]) -> None:
-    usage = _token_usage(row["counts"]) if "counts" in row else row.get("raw")
+    usage = token_usage(row["counts"]) if "counts" in row else row.get("raw")
     model = from_function(
         "fake:judge",
         lambda _: ModelReply(text='{"pass":true,"reason":"yes"}', model="fake", usage=usage),
@@ -81,7 +64,7 @@ def test_checks_custom_reply_usage(row: dict[str, Any]) -> None:
     result = asyncio.run(run_eval(definition))
     case = result.cases[0]
     trial = case.trials[0]
-    recorded = _token_usage(row["recorded"]) if "recorded" in row else None
+    recorded = token_usage(row["recorded"]) if "recorded" in row else None
     assert case.outcome == row["outcome"]
     assert (trial.usage_by.scorers if trial.usage_by is not None else None) == recorded
     assert result.summary.usage == (recorded or TokenUsage(input_tokens=0, output_tokens=0))
@@ -123,6 +106,65 @@ def test_unreadable_usage_follows_model_exception_rules(kind: type[BaseException
         assert caught.value.__cause__ is failure
     else:
         assert caught.value is failure
+
+
+@pytest.mark.parametrize("field", ["invalid text", "usage", "json"])
+def test_text_reply_field_errors_preserve_usage_order_and_cause(field: str) -> None:
+    reads: list[str] = []
+    failure = RuntimeError(f"{field} is unreadable")
+
+    class Reply(ModelReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name in ("text", "model", "json", "usage"):
+                reads.append(name)
+            if name == field:
+                raise failure
+            return super().__getattribute__(name)
+
+    reported = TokenUsage(input_tokens=7, output_tokens=2)
+    text = cast("str", 5) if field == "invalid text" else ""
+    reply = Reply(text=text, model="fake", usage=reported)
+    judge = rubric_judge(model=from_function("fake:judge", lambda _: reply), rubric="Correct.")
+    definition = EvalDefinition(
+        name="unreadable field",
+        dataset=Dataset(cases=[EvalCase("c", "q")]),
+        task=lambda _: "a",
+        scorers=[judge],
+    )
+    trial = asyncio.run(run_eval(definition)).cases[0].trials[0]
+    assert trial.error_class == "infrastructure"
+    assert trial.error is not None
+    assert trial.error.message.startswith("judge reply unreadable:")
+    assert trial.scores == ()
+    if field == "invalid text":
+        assert "usage" not in reads
+        assert "json" not in reads
+        assert trial.usage is None
+    else:
+        assert trial.error.cause is not None
+        assert trial.error.cause.message == str(failure)
+        assert trial.usage == (reported if field == "json" else None)
+        assert reads == (
+            ["text", "model", "usage", "json"] if field == "json" else ["text", "model", "usage"]
+        )
+
+
+@pytest.mark.parametrize("field", ["text", "model"])
+def test_does_not_format_invalid_envelope_objects(field: str) -> None:
+    reads: list[str] = []
+
+    class Reply(ModelReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name in ("usage", "json"):
+                reads.append(name)
+            return super().__getattribute__(name)
+
+    reply = Reply(text="", model="fake", usage=TokenUsage(input_tokens=7))
+    object.__setattr__(reply, field, reply)
+    judge = rubric_judge(model=from_function("fake:judge", lambda _: reply), rubric="Correct.")
+    with pytest.raises(InfrastructureError, match=rf"{field} must be"):
+        score_judge(judge)
+    assert reads == []
 
 
 def test_bad_reply_usage_is_attributed_to_scorers() -> None:

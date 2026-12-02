@@ -10,9 +10,34 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext
+from trialkit.core import EvalCase, ModelReply, Scorer, ScoreValue, TokenUsage, TrialContext
+
+_FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
+TEXT_REPLY_ENVELOPES = json.loads((_FIXTURES / "text-reply-envelopes.json").read_text("utf-8"))
+CUSTOM_USAGE = json.loads((_FIXTURES / "custom-model-usage.json").read_text("utf-8"))
+
+
+def token_usage(fields: Mapping[str, Any]) -> TokenUsage:
+    return TokenUsage(
+        input_tokens=fields.get("inputTokens"),
+        output_tokens=fields.get("outputTokens"),
+        cached_input_tokens=fields.get("cachedInputTokens"),
+        reasoning_tokens=fields.get("reasoningTokens"),
+        cost=fields.get("cost"),
+    )
+
+
+def draft_reply(fields: Mapping[str, Any], structured: Any) -> ModelReply:
+    """Build a reply without replacing missing envelope slots with valid values."""
+    reply = object.__new__(ModelReply)
+    for key, value in fields.items():
+        object.__setattr__(reply, key, value)
+    object.__setattr__(reply, "json", structured)
+    object.__setattr__(reply, "usage", None)
+    return reply
 
 
 def score_judge(

@@ -4,11 +4,13 @@ import {
   type EvalCase,
   type EvalDefinition,
   fromFunction,
+  isInfrastructureError,
+  type ModelReply,
   runEval,
   type Scorer,
 } from '@trialkit/core';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { evaluationStepsV1 } from '../src/generation-templates.js';
 import {
   type Conversation,
@@ -23,7 +25,7 @@ import {
   stepsJudge,
   stepsV1,
 } from '../src/index.js';
-import { fakeContext, fakeModel, judgeData, type Reply } from './helpers.js';
+import { fakeContext, fakeModel, judgeData, type Reply, rejection } from './helpers.js';
 
 interface GradeRow {
   grade: number;
@@ -56,6 +58,12 @@ const fixture = JSON.parse(
   acceptedGenerationReplies: ReplyRow[];
   rejectedGenerationReplies: ReplyRow[];
 };
+const envelopes = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/text-reply-envelopes.json', import.meta.url),
+    'utf8',
+  ),
+) as { id: string; fields: Record<string, unknown>; valid: boolean }[];
 const reply = (grade = 7): Reply => ({ json: { reason: 'evidence', grade } });
 const score = (judge: Scorer<unknown, unknown, unknown>, output: unknown = fixture.output) =>
   judge.score({ evalCase: fixture.case, output, ctx: fakeContext() });
@@ -409,6 +417,48 @@ describe('preparing frozen steps', () => {
     await expect(
       generateSteps({ model: fakeModel([row]), criteria: fixture.criteria }),
     ).rejects.toThrow('step generation reply unreadable');
+  });
+  it.each(envelopes)('checks the text reply envelope with structured steps: $id', async (row) => {
+    const generate = vi.fn(() => ({ ...row.fields, json: { steps: fixture.steps } }) as ModelReply);
+    const model = fromFunction('fake:steps', generate);
+    const draft = generateSteps({ model, criteria: fixture.criteria });
+    if (row.valid) {
+      await expect(draft).resolves.toEqual(fixture.steps);
+    } else {
+      const error = await rejection(draft);
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toMatch(/^step generation reply unreadable:/);
+    }
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it('treats an undefined client return as an unreadable reply', async () => {
+    const generate = vi.fn(() => undefined as unknown as ModelReply);
+    const model = fromFunction('fake:steps', generate);
+    const error = await rejection(generateSteps({ model, criteria: fixture.criteria }));
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(/^step generation reply unreadable:/);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it('reads structured steps but not the unused usage field', async () => {
+    const json = vi.fn(() => ({ steps: fixture.steps }));
+    const usage = vi.fn(() => {
+      throw new Error('usage is unreadable');
+    });
+    const model = fromFunction('fake:steps', () => ({
+      text: '',
+      model: 'draft',
+      get json() {
+        return json();
+      },
+      get usage() {
+        return usage();
+      },
+    }));
+    await expect(generateSteps({ model, criteria: fixture.criteria })).resolves.toEqual(
+      fixture.steps,
+    );
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(usage).not.toHaveBeenCalled();
   });
   it('takes criteria XOR steps, returns a copy, and passes cancellation', async () => {
     const source = [...fixture.steps];

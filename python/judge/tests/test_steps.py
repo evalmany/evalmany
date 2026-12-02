@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import pytest
 
+from python.judge.tests.support import TEXT_REPLY_ENVELOPES, draft_reply
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -329,6 +330,55 @@ def test_bad_generation_is_infrastructure_error(row: dict[str, Any]) -> None:
     model, _ = _model(row)
     with pytest.raises(InfrastructureError, match="step generation reply unreadable"):
         asyncio.run(generate_steps(model=model, criteria=FIXTURE["criteria"]))
+
+
+@pytest.mark.parametrize("row", TEXT_REPLY_ENVELOPES, ids=lambda row: row["id"])
+def test_text_reply_envelope_with_structured_steps(row: dict[str, Any]) -> None:
+    calls: list[ModelRequest] = []
+
+    async def generate(request: ModelRequest) -> ModelReply:
+        calls.append(request)
+        return draft_reply(row["fields"], {"steps": STEPS})
+
+    model = from_function("fake:steps", generate)
+    if row["valid"]:
+        assert asyncio.run(generate_steps(model=model, criteria="c")) == tuple(STEPS)
+    else:
+        with pytest.raises(InfrastructureError, match=r"^step generation reply unreadable:"):
+            asyncio.run(generate_steps(model=model, criteria="c"))
+    assert len(calls) == 1
+
+
+def test_none_client_return_is_an_unreadable_reply() -> None:
+    calls: list[ModelRequest] = []
+
+    async def generate(request: ModelRequest) -> Any:
+        calls.append(request)
+        return None
+
+    model = from_function("fake:steps", generate)
+    with pytest.raises(InfrastructureError, match=r"^step generation reply unreadable:"):
+        asyncio.run(generate_steps(model=model, criteria="c"))
+    assert len(calls) == 1
+
+
+def test_reads_structured_steps_but_not_the_unused_usage_field() -> None:
+    reads: list[str] = []
+
+    class Reply(ModelReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name in ("text", "model", "json", "usage"):
+                reads.append(name)
+            if name == "usage":
+                raise RuntimeError("usage is unreadable")
+            return super().__getattribute__(name)
+
+    async def generate(_request: ModelRequest) -> ModelReply:
+        return Reply(text="", model="draft", json={"steps": STEPS})
+
+    model = from_function("fake:steps", generate)
+    assert asyncio.run(generate_steps(model=model, criteria="c")) == tuple(STEPS)
+    assert reads == ["text", "model", "json"]
 
 
 def test_criteria_xor_steps_and_a_copied_frozen_result() -> None:

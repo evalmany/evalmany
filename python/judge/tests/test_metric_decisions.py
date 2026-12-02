@@ -7,8 +7,10 @@ import inspect
 import json
 import re
 from collections.abc import Coroutine
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -30,9 +32,18 @@ from trialkit.core import (
 )
 from trialkit.core.testing import trial_context
 from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import LabeledOutput, Metric, calibrate, metric_judge
+from trialkit.judge import (
+    LabeledOutput,
+    Metric,
+    ModelReply,
+    ModelRequest,
+    calibrate,
+    from_function,
+    metric_judge,
+)
 from trialkit.judge._metric_decisions import SETS
-from trialkit.judge.metrics import faithfulness_v1
+from trialkit.judge._templates import _as_data
+from trialkit.judge.metrics import abstention_v1, faithfulness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads(
@@ -44,8 +55,8 @@ VERDICT_EDGES = json.loads(
 VERDICT_RECIPES = json.loads(
     (ROOT / "spec/fixtures/decisions/metric-verdict-recipes.json").read_text(encoding="utf-8")
 )
-HASHES = json.loads(
-    (ROOT / "spec/fixtures/decisions/metric-set-hashes.json").read_text(encoding="utf-8")
+SNAPSHOT = json.loads(
+    (ROOT / "spec/fixtures/decisions/metric-sets.json").read_text(encoding="utf-8")
 )
 
 
@@ -80,16 +91,19 @@ def score(
     return result
 
 
-def test_every_metric_has_a_versioned_set_and_hash() -> None:
+def test_every_metric_version_has_the_pinned_set_and_digests() -> None:
     shipped = [getattr(metrics, name) for name in metrics.__all__]
     keys = sorted(f"{metric.template.id}@{metric.template.version}" for metric in shipped)
-    assert sorted(SETS) == sorted(HASHES) == keys
+    assert sorted(SETS) == sorted(SNAPSHOT) == keys
     for metric in shipped:
         key = f"{metric.template.id}@{metric.template.version}"
         question_set = SETS[key]
+        assert question_set == SNAPSHOT[key]
+        assert question_set["version"] == metric.template.version
         content = {name: question_set[name] for name in ("version", "threshold", "questions")}
-        assert (
-            question_set["hash"] == HASHES[key] == "sha256:" + sha256_hex(canonical_json(content))
+        assert question_set["hash"] == "sha256:" + sha256_hex(canonical_json(content))
+        assert question_set["templateHash"] == "sha256:" + sha256_hex(
+            canonical_json(_as_data(metric.template))
         )
         for question in question_set["questions"]:
             for field in metric.template.evidence or ():
@@ -425,13 +439,15 @@ def test_every_verdict_question_boundary(row: dict[str, Any]) -> None:
         assert not uncertain.passed
 
 
-@pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["metric"])
+@pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row.get("id", row["metric"]))
 def test_shared_metric_cases(row: dict[str, Any]) -> None:
     requests: list[DecisionRequest] = []
     judge = metric_judge(metric_of(row["metric"]), decisions=client(row["answers"], requests))
-    result = score(judge, row["evidence"])
+    result = score(judge, row["evidence"], spans=row.get("spans"))
     assert result.value == pytest.approx(row["value"])
     assert result.passed is row["pass"]
+    if "reason" in row:
+        assert result.reason == row["reason"]
     assert result.data["confidence"] == pytest.approx(row["confidence"])
     assert len(result.data["questions"]) == len(row["answers"])
     for question, answer in zip(result.data["questions"], row["answers"], strict=True):
@@ -448,10 +464,12 @@ def test_shared_metric_cases(row: dict[str, Any]) -> None:
     assert identity["template"] == row["metric"]
     assert identity["model"] == "fake:decisions"
     assert identity["replyModel"] == "snapshot"
-    assert identity["decisionSetVersion"] == "1"
-    assert identity["decisionSetHash"] == HASHES[row["metric"]]
+    assert identity["decisionSetVersion"] == SNAPSHOT[row["metric"]]["version"]
+    assert identity["decisionSetHash"] == SNAPSHOT[row["metric"]]["hash"]
     assert identity["evidence"] == "fields@1"
     assert identity["questionsHash"].startswith("sha256:")
+    if "identity" in row:
+        assert {key: identity[key] for key in row["identity"]} == row["identity"]
     assert len(requests) == 1
     assert requests[0].state == row["state"]
     assert [question["name"] for question in requests[0].questions] == [
@@ -558,6 +576,69 @@ def test_creation_checks() -> None:
         metric_judge(faithfulness_v1, decisions=cast(Any, object()))
 
 
+@pytest.mark.parametrize(
+    ("bad", "message"),
+    [
+        ("client", "client must be a DecisionClient"),
+        ("template", "unchanged built-in template"),
+        ("name", "name must be a nonblank string"),
+    ],
+)
+def test_checks_decision_options_before_the_choice_pass_rule(bad: str, message: str) -> None:
+    requests: list[DecisionRequest] = []
+    decisions = client([], requests)
+    metric = (
+        Metric(replace(abstention_v1.template, description="Other meaning."))
+        if bad == "template"
+        else abstention_v1
+    )
+    pass_calls: list[str] = []
+
+    def pass_label(label: str) -> bool:
+        pass_calls.append(label)
+        raise AssertionError("pass rule must not run")
+
+    with pytest.raises(TypeError, match=message):
+        metric_judge(
+            metric,
+            decisions=SimpleNamespace(decide=decisions.decide) if bad == "client" else decisions,
+            name=" \t " if bad == "name" else None,
+            pass_label=pass_label,
+        )
+    assert pass_calls == []
+    assert requests == []
+
+
+def test_runs_decision_pass_rule_once_per_label_at_creation_only() -> None:
+    requests: list[DecisionRequest] = []
+    pass_calls: list[str] = []
+
+    def pass_label(label: str) -> bool:
+        pass_calls.append(label)
+        return label == "answered"
+
+    judge = metric_judge(
+        abstention_v1,
+        decisions=client(
+            [
+                {
+                    "kind": "choice",
+                    "name": "q1",
+                    "probabilities": {"answered": 1, "abstained": 0, "fabricated": 0, "none": 0},
+                },
+            ],
+            requests,
+        ),
+        pass_label=pass_label,
+    )
+    labels = list(abstention_v1.template.choices or ())
+    assert pass_calls == labels
+    assert requests == []
+    assert score(judge, {"request": "q", "answer": "a", "sources": ["a"]}).passed
+    assert pass_calls == labels
+    assert len(requests) == 1
+
+
 def test_evidence_and_expected_label_validation_precede_the_call() -> None:
     requests: list[DecisionRequest] = []
     row = FIXTURE["cases"][0]
@@ -573,6 +654,174 @@ def test_evidence_and_expected_label_validation_precede_the_call() -> None:
     with pytest.raises(TypeError, match="expected_labels"):
         score(label_judge, choice["evidence"])
     assert requests == []
+
+
+@pytest.mark.parametrize("mode", ["text", "decision"])
+def test_shares_the_reference_picker_guard(mode: str) -> None:
+    row = FIXTURE["cases"][0]
+    requests: list[DecisionRequest] = []
+    model_requests: list[ModelRequest] = []
+    picks = 0
+
+    def generate(request: ModelRequest) -> ModelReply:
+        model_requests.append(request)
+        return ModelReply(text="", model="fake", json={"reason": "visible", "pass": True})
+
+    def pick(case: EvalCase[Any, Any], output: Any) -> dict[str, object]:
+        nonlocal picks
+        picks += 1
+        assert case.expected == "answer"
+        assert output == "task output"
+        return {"request": "q", "reference": "answer", "sources": ["answer"]}
+
+    options: dict[str, Any] = (
+        {"model": from_function("fake:text", generate)}
+        if mode == "text"
+        else {"decisions": client(row["answers"], requests)}
+    )
+    judge = metric_judge(metric_of("context-ranking@1"), evidence=pick, **options)
+    with pytest.raises(TypeError, match=r"evidence\.reference needs an expected value"):
+        score(judge, "task output", None)
+    assert picks == 0
+    assert requests == []
+    assert model_requests == []
+    assert score(judge, "task output", "answer").passed
+    assert picks == len(requests) + len(model_requests) == 1
+
+
+def test_isolates_nested_tool_state_from_the_caller_and_the_next_decision() -> None:
+    row = next(row for row in FIXTURE["cases"] if row.get("id") == "projected-tool")
+    evidence = deepcopy(row["evidence"])
+    seen: list[object] = []
+
+    def decide(request: DecisionRequest) -> DecisionReply:
+        seen.append(deepcopy(request.state))
+        schema = request.state["tools"][0]["inputSchema"]
+        schema["properties"]["path"]["enum"].append("provider edit")
+        return DecisionReply("snapshot", row["answers"])
+
+    judge = metric_judge(metric_of(row["metric"]), decisions=from_decision_function("fake", decide))
+    score(judge, evidence)
+    score(judge, evidence)
+    assert seen == [row["state"], row["state"]]
+    assert evidence == row["evidence"]
+
+
+@pytest.mark.parametrize(
+    ("depth", "error"),
+    [(497, None), (498, "state must be JSON for case c"), (500, "at most 499 levels")],
+)
+def test_counts_tool_depth_in_its_tool_and_state_frames(depth: int, error: str | None) -> None:
+    row = FIXTURE["cases"][2]
+    schema: dict[str, Any] = {}
+    for _ in range(depth - 1):
+        schema = {"nested": schema}
+    requests: list[DecisionRequest] = []
+    judge = metric_judge(metric_of(row["metric"]), decisions=client(row["answers"], requests))
+    evidence = {
+        **row["evidence"],
+        "tools": [{"name": "read", "description": "", "inputSchema": schema}],
+    }
+    if error is None:
+        assert score(judge, evidence).value == row["value"]
+    else:
+        with pytest.raises(TypeError, match=error):
+            score(judge, evidence)
+    assert len(requests) == (1 if error is None else 0)
+
+
+def test_refuses_lone_surrogates_in_decision_free_text_not_in_text_prompt() -> None:
+    row = FIXTURE["cases"][0]
+    evidence = {**row["evidence"], "answer": "\ud803"}
+    requests: list[DecisionRequest] = []
+    judge = metric_judge(faithfulness_v1, decisions=client(row["answers"], requests))
+    with pytest.raises(TypeError, match="state must be JSON"):
+        score(judge, evidence)
+    assert requests == []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        assert "\ud803" in request.messages[-1].content
+        return ModelReply(text="", model="fake", json={"reason": "visible", "pass": True})
+
+    model = from_function("fake:text", generate)
+    assert score(metric_judge(faithfulness_v1, model=model), evidence).passed
+
+
+def test_validates_a_trailing_turn_even_when_it_will_not_be_sent() -> None:
+    row = FIXTURE["cases"][3]
+    turns = row["evidence"]["conversation"]["turns"]
+    evidence = {**row["evidence"], "conversation": {"turns": [*turns, turns[0]]}}
+    requests: list[DecisionRequest] = []
+    judge = metric_judge(metric_of(row["metric"]), decisions=client(row["answers"], requests))
+    with pytest.raises(TypeError, match="turn ids must be unique"):
+        score(judge, evidence)
+    assert requests == []
+
+
+@pytest.mark.parametrize("port", ["text", "decisions"])
+@pytest.mark.parametrize("field", ["target", "mcp"])
+def test_uses_checked_conversation_after_reading_other_fields(port: str, field: str) -> None:
+    user = {"id": "u1", "role": "user", "content": "Read a file."}
+    call: dict[str, Any] = {"id": "c1", "name": "read", "arguments": {"path": "checked"}}
+    turn = {"id": "a1", "role": "assistant", "content": "Read it.", "toolCalls": [call]}
+    shown = {"turns": [{**user, "number": 1}, {**deepcopy(turn), "number": 2}]}
+    mcp: dict[str, Any] = {
+        "servers": [],
+        "calls": [
+            {
+                "id": "m1",
+                "server": "files",
+                "kind": "tool",
+                "name": "read",
+                "arguments": {},
+                "result": None,
+                "error": False,
+                "turnId": "a1",
+            }
+        ],
+    }
+    edits = 0
+
+    class Evidence(dict[str, Any]):
+        def get(self, key: str, default: Any = None, /) -> Any:
+            nonlocal edits
+            if key == "target":
+                if field == "target":
+                    edits += 1
+                    turn["role"] = "user"
+                return "a1"
+            if key == "mcp":
+                if field == "mcp":
+                    edits += 1
+                    call["privateNote"] = "NOT EVIDENCE"
+                    call["arguments"]["path"] = "changed"
+                return mcp
+            return super().get(key, default)
+
+    requests: list[DecisionRequest] = []
+    prompts: list[str] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        prompts.append(request.messages[1].content)
+        return ModelReply(text="", model="fake", json={"reason": "visible", "pass": True})
+
+    metric = metric_of("mcp-turn-use@1")
+    output = Evidence(conversation={"turns": [user, turn]})
+    if port == "text":
+        judge = metric_judge(metric, model=from_function("fake:text", generate))
+        assert score(judge, output).passed
+        assert f"<conversation>\n{canonical_json(shown)}\n</conversation>" in prompts[0]
+    else:
+        decisions = client(FIXTURE["cases"][4]["answers"], requests)
+        judge = metric_judge(metric, decisions=decisions)
+        assert score(judge, output).passed
+        assert requests[0].state == {
+            "conversation": shown,
+            "target": "a1",
+            "mcp": mcp,
+            "rubric": "(none)",
+        }
+    assert edits == 1
 
 
 def test_invalid_reply_is_infrastructure_and_usage_is_recorded() -> None:

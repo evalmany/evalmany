@@ -4,7 +4,14 @@ import { errorMessage } from '@trialkit/core/util';
 import { checkModel } from './engine.js';
 import { evaluationStepsV1 } from './generation-templates.js';
 import { temperatureOption } from './options.js';
-import { fieldsProblem, modelCallFailed, readObject, replyUnreadable } from './reply.js';
+import {
+  fieldsProblem,
+  modelCallFailed,
+  readObject,
+  readTextEnvelope,
+  readTextField,
+  replyUnreadable,
+} from './reply.js';
 import { frozenSteps, stepsText } from './steps-options.js';
 import { renderTemplate } from './template.js';
 
@@ -74,7 +81,8 @@ export async function generateSteps(options: GenerateStepsOptions): Promise<read
     throw modelCallFailed(SUBJECT, cause);
   }
   signal?.throwIfAborted();
-  const data = readObject(reply, SUBJECT);
+  const { text } = readTextEnvelope(reply, SUBJECT);
+  const data = readObject(text, readTextField(reply, 'json', SUBJECT), SUBJECT);
   const problem = fieldsProblem(data, ['steps']);
   if (problem !== undefined) throw replyUnreadable(SUBJECT, problem);
   try {

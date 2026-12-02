@@ -15,7 +15,8 @@ import {
   NoOutputGeneratedError,
   Output,
 } from 'ai';
-import { TextResponseError, tokenCount, tokenUsage } from './model-reply.js';
+import { tokenCount, tokenUsage } from './model-reply.js';
+import { MeteredResponseError } from './reply.js';
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.
@@ -194,7 +195,7 @@ function toReply(
     if (tokens) reply.usage = tokens;
     return reply;
   } catch (cause) {
-    throw new TextResponseError(cause, tokens);
+    throw new MeteredResponseError(cause, tokens);
   }
 }
 

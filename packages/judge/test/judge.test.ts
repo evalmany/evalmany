@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
+  defineEval,
   fromFunction,
   infrastructureError,
   isInfrastructureError,
   type ModelClient,
+  type ModelReply,
   runEval,
   type Scorer,
   type TokenUsage,
 } from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
-import { classifierJudge, rubricJudge, rubricV1 } from '../src/index.js';
+import { type AnthropicClient, anthropicModel } from '../src/anthropic.js';
+import { classifierJudge, type DagNode, dagJudge, rubricJudge, rubricV1 } from '../src/index.js';
+import { type OpenaiChatClient, openaiModel } from '../src/openai.js';
 import {
   aCase,
   caseIn,
@@ -285,6 +289,18 @@ describe('usage', () => {
       recorded: { inputTokens: 7, outputTokens: 2, cachedInputTokens: 3, reasoningTokens: 1 },
     },
     {
+      id: 'flat-zero-overrides-sdk-details',
+      counts: {
+        inputTokens: 8,
+        inputTokenDetails: { cacheReadTokens: 5 },
+        outputTokenDetails: { reasoningTokens: 4 },
+        cachedInputTokens: 0,
+        reasoningTokens: 0,
+      },
+      outcome: 'pass',
+      recorded: { inputTokens: 8, outputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0 },
+    },
+    {
       id: 'unreadable-detail',
       counts: {
         inputTokens: 7,
@@ -348,6 +364,107 @@ describe('usage', () => {
       ],
     });
     expect(result.cases[0]?.trials[0]?.usageBy).toBeUndefined();
+  });
+
+  it('retains the original cause of an unreadable count', async () => {
+    const cause = new Error('unreadable count');
+    const model = fromFunction('fake:judge', () => ({
+      text: verdictText(true),
+      model: 'fake',
+      usage: {
+        inputTokens: 8,
+        get outputTokens(): number {
+          throw cause;
+        },
+      },
+    }));
+    const ctx = fakeContext();
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const error = await rejection(
+      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.cause).toBe(cause);
+    expect(ctx.usage).toEqual([]);
+  });
+
+  it.each([undefined, 5])('does not read usage or payload after invalid text %s', async (text) => {
+    const usage = vi.fn(() => {
+      throw new Error('usage property is not readable');
+    });
+    const json = vi.fn(() => ({ pass: true, reason: 'valid' }));
+    const model = fromFunction(
+      'fake:judge',
+      () =>
+        ({
+          text,
+          model: 'fake',
+          get usage() {
+            return usage();
+          },
+          get json() {
+            return json();
+          },
+        }) as unknown as ModelReply,
+    );
+    const ctx = fakeContext();
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const error = await rejection(
+      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(/^judge reply unreadable:/);
+    expect(usage).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+    expect(ctx.usage).toEqual([]);
+  });
+
+  it.each(['text', 'model'] as const)('does not format invalid envelope %s', async (field) => {
+    const reads: string[] = [];
+    const reply = {
+      get usage() {
+        reads.push('usage');
+        return { inputTokens: 7 };
+      },
+      get json() {
+        reads.push('json');
+        return { pass: true, reason: 'valid' };
+      },
+      text: '',
+      model: 'fake',
+    };
+    Object.defineProperty(reply, field, { value: reply });
+    const ctx = fakeContext();
+    const judge = rubricJudge({ model: fromFunction('fake:judge', () => reply), rubric: RUBRIC });
+    const error = await rejection(
+      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toContain(`${field} must be`);
+    expect(reads).toEqual([]);
+    expect(ctx.usage).toEqual([]);
+  });
+
+  it('records usage before a structured-output getter throws and preserves its cause', async () => {
+    const cause = new Error('json property is not readable');
+    const ctx = fakeContext();
+    const usage = { inputTokens: 7, outputTokens: 2 };
+    const model = fromFunction('fake:judge', () => ({
+      text: '',
+      model: 'fake',
+      usage,
+      get json() {
+        expect(ctx.usage).toEqual([usage]);
+        throw cause;
+      },
+    }));
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const error = await rejection(
+      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.cause).toBe(cause);
+    expect(ctx.usage).toEqual([usage]);
   });
 
   it('goes to the trial context, also for a reply that cannot be read', async () => {
@@ -649,4 +766,96 @@ describe('prompt hash', () => {
       sha(model.systemPrompt()),
     ]);
   });
+});
+
+const refusals = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/text-refusals.json', import.meta.url), 'utf8'),
+) as {
+  api: 'chat' | 'responses' | 'anthropic';
+  body: Record<string, unknown>;
+  usage: TokenUsage;
+}[];
+const binary: DagNode[] = [
+  { id: 'q', kind: 'judgment', question: 'Correct?', edges: { true: 'yes', false: 'no' } },
+  { id: 'yes', kind: 'verdict', score: 1 },
+  { id: 'no', kind: 'verdict', score: 0 },
+];
+const run = (model: ModelClient, kind: 'rubric' | 'dag') =>
+  runEval(
+    defineEval({
+      name: 'text boundary',
+      dataset: { cases: [{ id: 'c', input: 'q' }] },
+      task: () => 'a',
+      scorers: [
+        kind === 'dag'
+          ? dagJudge({ model, graph: binary })
+          : rubricJudge({ model, rubric: 'Correct.' }),
+      ],
+    }),
+  );
+
+const refusalCases = refusals.flatMap((row) =>
+  (['rubric', 'dag'] as const).flatMap((kind) =>
+    [true, false].map((metered) => ({ ...row, kind, metered })),
+  ),
+);
+it.each(refusalCases)('retains $api $kind refusal usage (metered: $metered)', async (row) => {
+  const { kind, metered } = row;
+  const body = { ...row.body, usage: metered ? row.body['usage'] : undefined };
+  const create = async () => body;
+  const model =
+    row.api === 'anthropic'
+      ? anthropicModel({
+          client: { messages: { create } } as unknown as AnthropicClient,
+          model: 'm',
+        })
+      : openaiModel({
+          client: {
+            chat: { completions: { create } },
+            responses: { create },
+          } as unknown as OpenaiChatClient,
+          model: 'm',
+          api: row.api,
+        });
+  const result = await run(model, kind);
+  const trial = result.cases[0]?.trials[0];
+  expect(result.cases[0]?.outcome).toBe('error');
+  expect(trial?.error?.name).toBe('InfrastructureError');
+  expect(result.summary.usage.inputTokens).toBe(metered ? 17 : 0);
+  expect(result.summary.usage.outputTokens).toBe(metered ? 3 : 0);
+  expect(result.summary.usage.cost).toBe(metered ? row.usage.cost : undefined);
+  if (metered) expect(trial?.usageBy?.scorers).toMatchObject(row.usage);
+});
+
+it('classifies missing text envelopes as infrastructure without swallowing picker failures', async () => {
+  for (const kind of ['rubric', 'dag'] as const) {
+    const model = {
+      id: 'missing:reply',
+      async generate() {
+        return null;
+      },
+    } as unknown as ModelClient;
+    const result = await run(model, kind);
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.trials[0]?.error?.name).toBe('InfrastructureError');
+    const options = {
+      model,
+      output: () => {
+        throw new Error('ordinary picker failure');
+      },
+    };
+    const picked =
+      kind === 'dag'
+        ? dagJudge({ ...options, graph: binary })
+        : rubricJudge({ ...options, rubric: 'Correct.' });
+    const control = await runEval(
+      defineEval({
+        name: 'picker control',
+        dataset: { cases: [aCase('c', 'q')] },
+        task: () => 'a',
+        scorers: [picked],
+      }),
+    );
+    expect(control.cases[0]?.outcome).toBe('fail');
+  }
 });

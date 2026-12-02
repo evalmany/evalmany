@@ -153,8 +153,10 @@ function textOf(field: string, row: MetricRow, declared: readonly string[]): str
 }
 
 async function expectMetricPrompt(row: MetricRow) {
-  const metric = shippedMetrics().find((item) => item.template.id === row.id);
-  if (metric === undefined) throw new Error(`${row.id} is no built-in metric`);
+  const metric = shippedMetrics().find(
+    (item) => item.template.id === row.id && item.template.version === row.version,
+  );
+  if (metric === undefined) throw new Error(`${row.id}@${row.version} is no built-in metric`);
   const { template } = metric;
   const declared: readonly string[] = template.evidence ?? [];
   const [label] = Object.keys(row.choices ?? {});

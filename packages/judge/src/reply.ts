@@ -1,5 +1,17 @@
-import { infrastructureError, type ModelReply } from '@trialkit/core';
+import { infrastructureError, type ModelReply, type TokenUsage } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
+
+/** A rejected provider response can still report the usage it consumed. */
+export class MeteredResponseError extends Error {
+  readonly usage: TokenUsage | undefined;
+
+  constructor(cause: unknown, usage: TokenUsage | undefined) {
+    const message = errorMessage(cause);
+    super(message, { cause: infrastructureError(message, { cause }) });
+    this.usage = usage;
+    this.name = 'InfrastructureError';
+  }
+}
 
 export interface Verdict {
   reason: string;
@@ -53,27 +65,51 @@ export function parseGrade(reply: ModelReply): { reason: string; grade: number }
 }
 
 function readFields(reply: ModelReply, names: readonly string[]): Record<string, unknown> {
-  const object = readObject(reply, 'judge');
+  const object = readObject(reply.text, reply.json, 'judge');
   const problem = fieldsProblem(object, names);
   if (problem !== undefined) throw unreadable(problem);
   return object;
+}
+
+export function readTextField<K extends keyof ModelReply>(
+  reply: ModelReply,
+  field: K,
+  subject: string,
+): ModelReply[K] {
+  try {
+    return reply[field];
+  } catch (cause) {
+    throw replyUnreadable(subject, `cannot read ${field}: ${errorMessage(cause)}`, cause);
+  }
+}
+
+/** Check the envelope before a caller reads any usage or payload. */
+export function readTextEnvelope(reply: ModelReply, subject: string): ModelReply {
+  if (typeof reply !== 'object' || reply === null)
+    throw replyUnreadable(subject, 'expected a model reply object');
+  const text = readTextField(reply, 'text', subject);
+  if (typeof text !== 'string') throw replyUnreadable(subject, 'text must be a string');
+  const model = readTextField(reply, 'model', subject);
+  if (typeof model !== 'string' || model === '')
+    throw replyUnreadable(subject, 'model must be a nonempty string');
+  return { text, model };
 }
 
 /**
  * The structured output when it is an object, else the reply text as JSON. Anything else throws an
  * infrastructure error `<subject> reply unreadable: ...`, with the parse error as its cause.
  */
-export function readObject(reply: ModelReply, subject: string): Record<string, unknown> {
-  if (isPlainObject(reply.json)) return reply.json;
-  const text = typeof reply.text === 'string' ? trimText(reply.text) : '';
+export function readObject(text: string, json: unknown, subject: string): Record<string, unknown> {
+  if (isPlainObject(json)) return json;
+  const trimmed = trimText(text);
   let value: unknown;
   try {
-    value = JSON.parse(JSON_FENCE.exec(text)?.[1] ?? text);
+    value = JSON.parse(JSON_FENCE.exec(trimmed)?.[1] ?? trimmed);
   } catch (cause) {
-    throw replyUnreadable(subject, `the reply is not valid JSON: ${describeValue(text)}`, cause);
+    throw replyUnreadable(subject, `the reply is not valid JSON: ${describeValue(trimmed)}`, cause);
   }
   if (!isPlainObject(value)) {
-    throw replyUnreadable(subject, `the reply is not a JSON object: ${describeValue(text)}`);
+    throw replyUnreadable(subject, `the reply is not a JSON object: ${describeValue(trimmed)}`);
   }
   return value;
 }

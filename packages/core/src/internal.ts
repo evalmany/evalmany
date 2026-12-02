@@ -10,7 +10,7 @@ export { RUN_ATTACHMENT } from './recorder.js';
 export { validateSpans } from './spans.js';
 export { addPassRateCase } from './stats.js';
 export { percent, plural } from './text.js';
-export { normalizeUsage } from './usage.js';
+export { projectUsage } from './usage.js';
 export {
   MAX_TIMER_MS,
   optionNames,

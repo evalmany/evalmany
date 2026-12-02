@@ -7,7 +7,8 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError, trimText } from '@trialkit/core/util';
-import { addJson, TextResponseError, tokenCount, tokenUsage } from './model-reply.js';
+import { addJson, tokenCount, tokenUsage } from './model-reply.js';
+import { MeteredResponseError } from './reply.js';
 
 // A consumer can export an inferred model client without importing the core peer directly.
 export type { ModelClient } from '@trialkit/core';
@@ -128,7 +129,7 @@ function toReply(id: string, message: AnthropicReply, wantsJson: boolean): Model
     if (usage) reply.usage = usage;
     return reply;
   } catch (cause) {
-    throw new TextResponseError(cause, usage);
+    throw new MeteredResponseError(cause, usage);
   }
 }
 

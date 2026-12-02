@@ -13,6 +13,9 @@
 
 A conversation is valid when its wire shape holds and canonical JSON can write it. Unknown fields and invalid JSON are refused. An empty transcript, a transcript with no assistant decision, or an assistant decision before any user turn is caller misuse. An empty assistant content is valid evidence for a tool-call decision; an answer-level metric decides whether other empty answers fail.
 
+The reader takes a snapshot by reading each accepted conversation field once through the caller's object or sequence. It validates only that snapshot. Target selection, transcript rendering and MCP placement use the same checked turns, so reading a later evidence field cannot change them.
+When a refusal shows a conversation value, it uses the snapshot or the scalar supplied in its place. If the reader cannot take a snapshot of a container, it reports the rule without showing the input. An unreadable field is named without showing the error from its getter. A refusal never reads the caller's fields again.
+
 `fixtures/conversations.json` pins each accepted conversation with the text that a judge shows for it (the selected turn fields, numbered), and each refusal as a `reason` that the reader gives. A metric judge and the projection helpers wrap that reason in their own message. Both judge packages read these rows through an internal reader; neither package exports the reader or the renderer. The checks run in this order, and the first problem is the reason:
 
 1. A value that is not an object: `conversation must be an object`.
@@ -35,12 +38,12 @@ Use `input.conversation` for the seed prefix and `output.conversation` for the c
 - `toolDecisions` returns one object for each assistant turn, also one that calls no tool, in order: `turnId`, `request` (as above), `tools` (the `availableTools` of the turn) and `spans`, the spans that the turn and the results of its calls map through `spanIds`, in the order of the given spans. A span keeps its `parentSpanId` only when the parent is one of these spans. The metric reads `request` and `tools`; the trial that grades the decision records `spans`, and a calibration item has them as `spans`.
 - A result has no other key, and no metric reads `turnId`. The evidence of a decision has the same text for any other decision that has the same prefix: no snapshot of an earlier turn is pooled, and no later turn is shown.
 
-Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<value>` is the `describeValue` text. They check in this order, and the first problem is the message.
+Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<value>` is the `describeValue` text. When no safe conversation value is available, the message ends after the rule. They check in this order, and the first problem is the message.
 
 - `retrievalTurns`:
-  1. The conversation: `conversation must be a valid conversation: <reason>`, with the whole conversation as the value.
+  1. The conversation: `conversation must be a valid conversation: <reason>`, with the snapshot as the value when it is available.
   2. `references` that is not an object: `references must be an object of reference texts by turn ID`.
-  3. No assistant turn with a snapshot: `conversation must have an assistant turn with retrievedContexts`.
+  3. No assistant turn with a snapshot: `conversation must have an assistant turn with retrievedContexts`, with the checked conversation as the value.
   4. For each retrieval turn, a reference that the object does not have as its own key, or that is not a nonblank string: `references["a2"] must be a nonblank string`. An inherited key such as `constructor` is no reference.
 - `toolDecisions`:
   1. The conversation.

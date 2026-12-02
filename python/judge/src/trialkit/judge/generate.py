@@ -29,6 +29,9 @@ from ._reply import (
     fields_problem,
     is_model_client,
     read_object,
+    read_port_usage,
+    read_reply_field,
+    read_text_envelope,
     reply_unreadable,
 )
 from ._templates import cases_v1, render
@@ -48,6 +51,7 @@ _MAX_TIMER_MS = 2**31 - 1
 # The most bytes of the rendered prompts together. The reply text and the structured output each
 # have at most as many.
 _MAX_BYTES = 64 * 1024
+_MAX_REPLY_DETAIL = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,8 +65,7 @@ class GeneratedCases:
     rows: list[EvalCase[Any, Any]]
     # How many candidates were dropped because they repeated an existing case or an earlier one.
     discarded: int
-    # The usage that the reply reported. `None` when it reported none: the cost is then unknown,
-    # never zero.
+    # Checked port usage, without rounded or invented counts. None when unreported.
     usage: TokenUsage | None = None
 
 
@@ -349,33 +352,32 @@ async def _cancel(task: asyncio.Task[Any]) -> None:
     task.get_coro().close()
 
 
-def _read_reply(reply: object, settings: _Settings, prompt: _Prompt) -> GeneratedCases:
+def _read_reply(reply: ModelReply, settings: _Settings, prompt: _Prompt) -> GeneratedCases:
     """Checks the whole reply, then drops the candidates that repeat a case.
 
     One candidate that is not valid rejects the reply: nothing is kept from it.
     """
-    if not isinstance(reply, ModelReply):
-        raise _unreadable(f"the reply must be a ModelReply, got {describe_value(reply)}")
-    if not isinstance(reply.model, str):
-        raise _unreadable(f"the reply model must be a string, got {describe_value(reply.model)}")
-    candidates = _read_candidates(reply, settings.count)
-    rows = _check_rows(candidates, _provenance(settings, prompt, reply.model))
+    text, model = read_text_envelope(reply, _SUBJECT)
+    candidates = _reply_candidates(reply, text, settings.count)
+    rows = _check_rows(candidates, _provenance(settings, prompt, model))
+    usage = read_port_usage(read_reply_field(reply, "usage", _SUBJECT), _SUBJECT)
     kept = _without_repeats(rows, settings)
     if not kept:
         raise InfrastructureError(
             f"{_SUBJECT} produced no new case: all {len(rows)} candidates repeat an existing "
             "case or an earlier candidate"
         )
-    return GeneratedCases(rows=kept, discarded=len(rows) - len(kept), usage=reply.usage)
+    return GeneratedCases(rows=kept, discarded=len(rows) - len(kept), usage=usage)
 
 
 def _unreadable(detail: str) -> InfrastructureError:
+    if len(detail) > _MAX_REPLY_DETAIL:
+        detail = detail[:_MAX_REPLY_DETAIL] + "…"
     return reply_unreadable(_SUBJECT, detail)
 
 
-def _read_candidates(reply: ModelReply, count: int) -> list[tuple[Any, Any]]:
+def _read_candidates(data: dict[str, Any], count: int) -> list[dict[str, Any]]:
     """The cases of the reply: exactly `{cases}`, `count` items of exactly `{input, expected}`."""
-    data = _reply_object(reply)
     problem = fields_problem(data, ("cases",))
     if problem is not None:
         raise _unreadable(problem)
@@ -387,26 +389,23 @@ def _read_candidates(reply: ModelReply, count: int) -> list[tuple[Any, Any]]:
     return [_candidate(item, index) for index, item in enumerate(cases)]
 
 
-def _reply_object(reply: ModelReply) -> dict[str, Any]:
-    """The reply as an object, as a judge reads it.
-
-    The reply text and the structured output each have at most 64 KiB, and each is checked on its
-    own, also when the reader takes the other. The structured output is the `json` of the reply,
-    whatever its kind: the reader takes only a `dict`, but any value that is supplied must be JSON
-    and counts.
-    """
-    if isinstance(reply.text, str) and _size(reply.text) > _MAX_BYTES:
+def _reply_candidates(reply: ModelReply, text: str, count: int) -> list[dict[str, Any]]:
+    """Check independent byte limits and use only the checked values in the draft."""
+    if _size(text) > _MAX_BYTES:
         raise _unreadable(f"the reply text has more than {_MAX_BYTES} bytes")
-    if reply.json is not None:
+    value = read_reply_field(reply, "json", _SUBJECT)
+    if value is not None:
         try:
-            structured = canonical_json(reply.json)
-        except TypeError as error:
+            structured = canonical_json(value)
+        except Exception as error:
             raise _unreadable(
                 f"the structured output is not JSON: {error_message(error)}"
             ) from error
         if _size(structured) > _MAX_BYTES:
             raise _unreadable(f"the structured output has more than {_MAX_BYTES} bytes")
-    return read_object(reply, _SUBJECT)
+        if structured.startswith("{"):
+            text = structured
+    return _read_candidates(read_object(text, None, _SUBJECT), count)
 
 
 def _size(text: str) -> int:
@@ -414,13 +413,13 @@ def _size(text: str) -> int:
     return len(text.encode("utf-8", errors="surrogatepass"))
 
 
-def _candidate(item: object, index: int) -> tuple[Any, Any]:
+def _candidate(item: object, index: int) -> dict[str, Any]:
     if not isinstance(item, dict):
         raise _unreadable(f"cases[{index}] must be an object, got {describe_value(item)}")
     problem = fields_problem(item, ("input", "expected"))
     if problem is not None:
         raise _unreadable(f"cases[{index}]: {problem}")
-    return item["input"], item["expected"]
+    return item
 
 
 def _provenance(settings: _Settings, prompt: _Prompt, reply_model: str) -> dict[str, Any]:
@@ -437,7 +436,7 @@ def _provenance(settings: _Settings, prompt: _Prompt, reply_model: str) -> dict[
 
 
 def _check_rows(
-    candidates: Sequence[tuple[Any, Any]], metadata: Mapping[str, Any]
+    candidates: Sequence[Mapping[str, Any]], metadata: Mapping[str, Any]
 ) -> list[EvalCase[Any, Any]]:
     """Validates every candidate with `cases_from_rows`, the rule of the case files.
 
@@ -449,12 +448,12 @@ def _check_rows(
     rows = [
         {
             "id": str(index + 1),
-            "input": input_value,
-            **({"expected": expected} if expected is not None else {}),
+            "input": candidate["input"],
+            **({"expected": candidate["expected"]} if candidate["expected"] is not None else {}),
             "tags": [_TAG],
             "metadata": dict(metadata),
         }
-        for index, (input_value, expected) in enumerate(candidates)
+        for index, candidate in enumerate(candidates)
     ]
     try:
         checked = cases_from_rows(rows, source="cases")

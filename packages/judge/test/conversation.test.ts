@@ -3,9 +3,16 @@ import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';
-import { type Conversation, metricJudge } from '../src/index.js';
+import { type Conversation, metricJudge, retrievalTurns } from '../src/index.js';
 import { completenessV1, goalAccuracyV1, knowledgeRetentionV1 } from '../src/metrics.js';
-import { aCase, fakeContext, fakeModel, looseMetricJudge, verdictText } from './helpers.js';
+import {
+  aCase,
+  fakeContext,
+  fakeModel,
+  looseMetricJudge,
+  rejection,
+  verdictText,
+} from './helpers.js';
 
 // spec/fixtures/conversations.json pins what a conversation is, and the text that a judge shows for
 // it. The Python judge reads the same file. The messages of a metric judge about a conversation
@@ -20,6 +27,65 @@ const fixture = JSON.parse(
 describe('a conversation', () => {
   it.each(fixture.valid)('accepts: $why', ({ conversation, text }) => {
     expect(readConversation(conversation)).toMatchObject({ text });
+  });
+
+  it('uses the public value of a redacted conversation field once', () => {
+    let reads = 0;
+    const user = { id: 'u', role: 'user', content: 'Go' } as const;
+    const assistant = new Proxy(
+      { id: 'a', role: 'assistant', content: 'private record' },
+      {
+        get(turn, key, receiver) {
+          if (key === 'content') return ++reads === 1 ? '[redacted]' : 'later value';
+          return Reflect.get(turn, key, receiver);
+        },
+      },
+    );
+    const read = readConversation({ turns: [user, assistant] });
+    expect(read).toMatchObject({
+      turns: [user, { id: 'a', role: 'assistant', content: '[redacted]' }],
+      text: expect.stringContaining('"content":"[redacted]"'),
+    });
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    { id: 'projection', content: 5, rule: 'turn content must be a string' },
+    { id: 'metric', content: 5, rule: 'turn content must be a string' },
+    { id: 'no retrieval', content: '[redacted]', rule: 'with retrievedContexts' },
+    { id: 'unreadable', content: undefined, rule: 'cannot read conversation field "content"' },
+  ])('uses only snapshot data in a refusal: $id', async ({ id, content, rule }) => {
+    let reads = 0;
+    const assistant = new Proxy(
+      { id: 'a', role: 'assistant' as const, content: 'private record' },
+      {
+        get(turn, key, receiver) {
+          if (key !== 'content' || ++reads !== 1) return Reflect.get(turn, key, receiver);
+          if (content === undefined) throw new Error('private record');
+          return content;
+        },
+      },
+    );
+    const conversation: Conversation = {
+      turns: [{ id: 'u', role: 'user', content: 'Go' }, assistant],
+    };
+    const model = fakeModel([]);
+    const rejected = async () =>
+      id === 'metric'
+        ? looseMetricJudge(knowledgeRetentionV1, { model }).score({
+            evalCase: aCase('c', 'input'),
+            output: { conversation },
+            ctx: fakeContext(),
+          })
+        : retrievalTurns(conversation);
+    const error = await rejection(rejected());
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).not.toContain('private record');
+    expect(error.message).toContain(rule);
+    if (content === undefined) expect(error.message).not.toContain(', got ');
+    else expect(error.message).toContain(`"content":${JSON.stringify(content)}`);
+    expect(reads).toBe(1);
+    expect(model.requests).toEqual([]);
   });
 
   it.each(fixture.invalid)('refuses: $why', ({ conversation, reason }) => {

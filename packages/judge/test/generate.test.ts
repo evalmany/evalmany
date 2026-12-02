@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import {
   casesFromRows,
@@ -7,6 +8,7 @@ import {
   isInfrastructureError,
   type ModelClient,
   type ModelReply,
+  type TokenUsage,
 } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -15,6 +17,15 @@ import { casesV1 } from '../src/generation-templates.js';
 import { fakeModel, rejection } from './helpers.js';
 
 const SOURCE = { description: 'Short support tickets.' };
+const envelopes = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/text-reply-envelopes.json', import.meta.url),
+    'utf8',
+  ),
+) as { id: string; fields: Record<string, unknown>; valid: boolean }[];
+const usageCases = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/custom-model-usage.json', import.meta.url), 'utf8'),
+) as { id: string; raw?: unknown; counts?: unknown; outcome: string; draft?: TokenUsage }[];
 
 /** A reply with `count` cases that have the inputs `n 1` to `n <count>`. */
 function cases(count: number, name = 'n'): { cases: { input: string; expected: null }[] } {
@@ -141,6 +152,96 @@ describe('what a call asks and gives', () => {
 
     expect(first.usage).toEqual(usage);
     expect(Object.hasOwn(second, 'usage')).toBe(false);
+  });
+
+  it.each(usageCases)('checks candidate reply usage: $id', async (row) => {
+    const usage = 'raw' in row ? row.raw : row.counts;
+    const generate = vi.fn(() => ({
+      text: '',
+      model: 'draft',
+      json: cases(1),
+      ...(usage !== undefined && { usage: usage as TokenUsage }),
+    }));
+    const draft = generateCases({
+      model: fromFunction('fake:x', generate),
+      source: SOURCE,
+      count: 1,
+    });
+    if (row.outcome === 'error') {
+      const error = await rejection(draft);
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toMatch(/^case generation reply unreadable: invalid usage/);
+    } else {
+      const result = await draft;
+      expect(result.rows).toHaveLength(1);
+      if (row.draft === undefined) {
+        expect(Object.hasOwn(result, 'usage')).toBe(false);
+      } else {
+        expect(result.usage).toStrictEqual(row.draft);
+        expect(result.usage).not.toBe(usage);
+      }
+    }
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { flat: {}, cachedInputTokens: 5, reasoningTokens: 4 },
+    {
+      flat: { cachedInputTokens: 0, reasoningTokens: 0 },
+      cachedInputTokens: 0,
+      reasoningTokens: 0,
+    },
+  ])('projects detailed usage without filling in output tokens: $flat', async (row) => {
+    const usage = {
+      inputTokens: 8,
+      inputTokenDetails: { cacheReadTokens: 5 },
+      outputTokenDetails: { reasoningTokens: 4 },
+      ...row.flat,
+    };
+    const model = fakeModel([{ text: '', json: cases(1), usage }]);
+    const draft = await generateCases({ model, source: SOURCE, count: 1 });
+    expect(draft.usage).toStrictEqual({
+      inputTokens: 8,
+      cachedInputTokens: row.cachedInputTokens,
+      reasoningTokens: row.reasoningTokens,
+    });
+  });
+
+  it.each(['input', 'usage'] as const)('keeps the checked case when %s is read', async (field) => {
+    const input = { body: 'checked' };
+    const large = 'x'.repeat(70_000);
+    let inputReads = 0;
+    let usageReads = 0;
+    const model = fromFunction('fake:x', () => ({
+      text: '',
+      model: 'draft',
+      json: {
+        cases: [
+          {
+            get input() {
+              inputReads++;
+              return field === 'input' && inputReads > 1 ? { body: large } : input;
+            },
+            expected: input,
+          },
+        ],
+      },
+      usage: {
+        get cost() {
+          usageReads++;
+          if (field === 'usage') input.body = large;
+          return 0;
+        },
+      },
+    }));
+    const draft = await generateCases({ model, source: SOURCE, count: 1 });
+    const checked = { body: 'checked' };
+    const id = `generated-${createHash('sha256').update(canonicalJson(checked)).digest('hex')}`;
+    expect(draft.rows[0]?.id).toBe(id);
+    expect(draft.rows[0]).toMatchObject({ input: checked, expected: checked });
+    expect(draft.usage).toEqual({ cost: 0 });
+    expect(inputReads).toBe(1);
+    expect(usageReads).toBe(1);
   });
 });
 
@@ -310,24 +411,56 @@ describe('a reply that cannot be used', () => {
     ['a string', 'text'],
     ['null', null],
   ])('is an infrastructure error when the client returns %s', async (_name, reply) => {
-    const model: ModelClient = fromFunction('fake:x', async () => reply as unknown as ModelReply);
+    const generate = vi.fn(async () => reply as unknown as ModelReply);
+    const model = fromFunction('fake:x', generate);
 
     const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
 
     expect(isInfrastructureError(error)).toBe(true);
-    expect(error.message).toMatch(/^case generation reply unreadable: the reply must be an object/);
+    expect(error.message).toMatch(/^case generation reply unreadable:/);
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('is an infrastructure error when the reply has no model name', async () => {
-    const reply = { text: replyOf(1) } as unknown as ModelReply;
-    const model: ModelClient = fromFunction('fake:x', async () => reply);
+  it.each(envelopes)('checks the text reply envelope with structured cases: $id', async (row) => {
+    const generate = vi.fn(() => ({ ...row.fields, json: cases(1) }) as ModelReply);
+    const model = fromFunction('fake:x', generate);
+    const draft = generateCases({ model, source: SOURCE, count: 1 });
+    if (row.valid) {
+      const { rows } = await draft;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.metadata?.['generation.replyModel']).toBe('draft');
+    } else {
+      const error = await rejection(draft);
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toMatch(/^case generation reply unreadable:/);
+    }
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
 
-    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
-
-    expect(isInfrastructureError(error)).toBe(true);
-    expect(error.message).toBe(
-      'case generation reply unreadable: the reply model must be a string, got undefined',
-    );
+  it('uses each checked reply field without reading it again', async () => {
+    const reads: string[] = [];
+    const model = fromFunction('fake:x', () => ({
+      get text() {
+        reads.push('text');
+        return '';
+      },
+      get model() {
+        reads.push('model');
+        return 'draft';
+      },
+      get json() {
+        reads.push('json');
+        return cases(1);
+      },
+      get usage() {
+        reads.push('usage');
+        return { cost: 0 };
+      },
+    }));
+    const { rows, usage } = await generateCases({ model, source: SOURCE, count: 1 });
+    expect(rows[0]?.metadata?.['generation.replyModel']).toBe('draft');
+    expect(usage).toEqual({ cost: 0 });
+    expect(reads).toEqual(['text', 'model', 'json', 'usage']);
   });
 
   it('is an infrastructure error when the structured reply is not JSON', async () => {
@@ -354,6 +487,63 @@ describe('a reply that cannot be used', () => {
     );
   });
 
+  it.each([
+    { id: 'values', inputs: ['checked'] },
+    {
+      id: 'bytes',
+      inputs: ['x'.repeat(70_000)],
+      error: 'the structured output has more than 65536 bytes',
+    },
+    { id: 'count', inputs: ['one', 'two'], error: '"cases" must have exactly 1 items, got 2' },
+  ])('uses the canonical structured reply for $id', async (row) => {
+    const json = cases(1);
+    Object.defineProperty(json, 'toJSON', {
+      value: () => ({ cases: row.inputs.map((input) => ({ input, expected: null })) }),
+    });
+    const model = fakeModel([{ text: '', json }]);
+    const draft = generateCases({ model, source: SOURCE, count: 1 });
+    if (row.error !== undefined) {
+      const error = await rejection(draft);
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toBe(`case generation reply unreadable: ${row.error}`);
+    } else {
+      expect((await draft).rows.map(({ input }) => input)).toEqual(row.inputs);
+    }
+  });
+
+  it.each([4096, 70_000])('bounds an unexpected field of %i characters', async (size) => {
+    const key = 'x'.repeat(size);
+    const model = fakeModel([{ text: '', json: { ...cases(1), [key]: true } }]);
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message.length).toBeLessThan(512);
+    expect(error.message).toContain(
+      size > 65_536 ? 'the structured output has more than 65536 bytes' : 'unexpected field',
+    );
+  });
+
+  it.each(['candidate', 'nested'])('wraps a provider throw from the %s field', async (where) => {
+    const cause = { status: 503 };
+    const item = {
+      get input() {
+        if (where === 'candidate') throw cause;
+        return {
+          get member(): never {
+            throw cause;
+          },
+        };
+      },
+      expected: null,
+    };
+    const model = fakeModel([{ text: '', json: { cases: [item] } }]);
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(
+      /^case generation reply unreadable: the structured output is not JSON/,
+    );
+    expect(error.cause).toBe(cause);
+  });
+
   it('is an infrastructure error when a structured case has an undefined input', async () => {
     const model = fakeModel([
       { text: '', json: { cases: [{ input: undefined, expected: null }] } },
@@ -361,9 +551,8 @@ describe('a reply that cannot be used', () => {
 
     const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
 
-    expect(error.message).toBe(
-      'case generation reply unreadable: cases[0].input must be a JSON value',
-    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation reply unreadable: cases[0]: missing field "input"');
   });
 
   it('is an infrastructure error, not a stack overflow, when a case is nested 30000 levels', async () => {

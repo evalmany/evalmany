@@ -7,7 +7,7 @@ import io
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Awaitable, Coroutine
+from collections.abc import Awaitable, Coroutine, Iterator
 from email.message import Message
 from pathlib import Path
 from types import MappingProxyType
@@ -259,6 +259,83 @@ def test_client_mutations_cannot_change_reply_validation(kind: str) -> None:
     ):
         score(decision_judge(client=decisions, questions=questions))
     assert mutated
+
+
+@pytest.mark.parametrize("kind", ["yesNo", "score", "choice"])
+def test_grades_the_checked_probabilities_only_once(kind: str) -> None:
+    reads = 0
+
+    def probability() -> float:
+        nonlocal reads
+        reads += 1
+        return 0.75 if reads == 1 else 0
+
+    class YesNo(dict[str, Any]):
+        def get(self, key: str, default: Any = None, /) -> Any:
+            return probability() if key == "probability" else super().get(key, default)
+
+        def __getitem__(self, key: str) -> Any:
+            return probability() if key == "probability" else super().__getitem__(key)
+
+    class Levels(list[float]):
+        def __iter__(self) -> Iterator[float]:
+            yield 0.25
+            yield probability()
+
+    class Choices(dict[str, float]):
+        def __getitem__(self, key: str) -> float:
+            return probability() if key == "good" else super().__getitem__(key)
+
+    answer: dict[str, Any]
+    if kind == "yesNo":
+        questions = ONE
+        answer = YesNo(kind=kind, name="q1", probability=0.75)
+        expected: Any = {"yes": 0.75, "no": 0.25}
+    elif kind == "score":
+        questions = [{"kind": kind, "text": "Grade?", "levels": ["Bad", "Good"]}]
+        answer = {"kind": kind, "name": "q1", "probabilities": Levels([0.25, 0.75])}
+        expected = [0.25, 0.75]
+    else:
+        questions = [{"kind": kind, "text": "Pick?", "options": {"bad": 0, "good": 1}}]
+        answer = {
+            "kind": kind,
+            "name": "q1",
+            "probabilities": Choices(bad=0.25, good=0.75),
+        }
+        expected = {"bad": 0.25, "good": 0.75}
+    result = score(decision_judge(client=client([answer]), questions=questions))
+    assert result.passed
+    assert result.value == 0.75
+    assert result.data["confidence"] == 0.5
+    assert result.data["questions"][0]["probabilities"] == expected
+    assert reads == 1
+
+
+def test_uses_checked_provider_confidence_on_the_row_and_the_score() -> None:
+    reads = 0
+
+    class Answer(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            nonlocal reads
+            if key == "confidence":
+                reads += 1
+                return 0.8 if reads == 1 else 0.1
+            return super().__getitem__(key)
+
+        def get(self, key: str, default: Any = None, /) -> Any:
+            return self[key] if key == "confidence" else super().get(key, default)
+
+    answer = Answer(
+        kind="choice", name="q1", probabilities={"bad": 0.25, "good": 0.75}, confidence=0.8
+    )
+    judge = decision_judge(
+        client=client([answer]),
+        questions=[{"kind": "choice", "text": "Pick?", "options": {"bad": 0, "good": 1}}],
+    )
+    result = score(judge)
+    assert result.data["confidence"] == 0.8
+    assert result.data["questions"][0]["confidence"] == 0.8
+    assert reads == 1
 
 
 def test_call_error_and_cancellation() -> None:

@@ -61,7 +61,7 @@ def is_prompt_source(value: object) -> TypeGuard[PromptSource]:
 
 
 def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
-    data = read_object(reply, "judge")
+    data = read_object(reply.text, reply.json, "judge")
     problem = fields_problem(data, names)
     if problem is not None:
         raise reply_unreadable("judge", problem)

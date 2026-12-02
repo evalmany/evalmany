@@ -18,19 +18,29 @@
     "id": "zero-count",
     "counts": { "inputTokens": 0 },
     "outcome": "pass",
-    "recorded": { "inputTokens": 0, "outputTokens": 0 }
+    "recorded": { "inputTokens": 0, "outputTokens": 0 },
+    "draft": { "inputTokens": 0 }
   },
   {
     "id": "metered",
     "counts": { "inputTokens": null, "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 },
     "outcome": "pass",
-    "recorded": { "inputTokens": 0, "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 }
+    "recorded": { "inputTokens": 0, "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 },
+    "draft": { "outputTokens": 2, "cachedInputTokens": 0, "cost": 0.25 }
   },
   {
     "id": "cost-only",
     "counts": { "cost": 0.25 },
     "outcome": "pass",
-    "recorded": { "inputTokens": 0, "outputTokens": 0, "cost": 0.25 }
+    "recorded": { "inputTokens": 0, "outputTokens": 0, "cost": 0.25 },
+    "draft": { "cost": 0.25 }
+  },
+  {
+    "id": "fractional-counts",
+    "counts": { "inputTokens": 1.25, "reasoningTokens": 0.75 },
+    "outcome": "pass",
+    "recorded": { "inputTokens": 1, "outputTokens": 0, "reasoningTokens": 1 },
+    "draft": { "inputTokens": 1.25, "reasoningTokens": 0.75 }
   },
   { "id": "false-shape", "raw": false, "outcome": "error" },
   { "id": "string-shape", "raw": "bad", "outcome": "error" },

@@ -201,6 +201,8 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
     assert report.n == expected["n"]
     assert (None if math.isnan(report.agreement) else report.agreement) == expected["agreement"]
     assert report.agreement_interval == Interval(**expected["agreementInterval"])
+    if "kappa" in expected:
+        assert report.kappa == expected["kappa"]
     if "kappaInterval" in expected:
         assert report.kappa_interval == Interval(**expected["kappaInterval"])
     assert [error.case_id for error in report.errors] == expected["errors"]

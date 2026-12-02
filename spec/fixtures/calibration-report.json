@@ -236,6 +236,7 @@
         "judge": "base",
         "n": 10,
         "agreement": 0.9,
+        "kappa": 0,
         "agreementInterval": { "low": 0.5958499732047615, "high": 0.9821237869049271 },
         "kappaInterval": { "low": -1, "high": 0.8212378690492713 },
         "errors": []

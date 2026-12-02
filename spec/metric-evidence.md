@@ -38,11 +38,17 @@ A misuse message names the function, the metric, the place, the case and the val
 Other places and rules:
 
 - A tool `inputSchema` gets `a JSON object` when it is not a plain object, or when canonical JSON refuses it for a cause that has no rule of its own, such as a cycle or a value that is not JSON. Three causes have their own rule: a number that is not finite (`a JSON object with finite numbers`), a lone surrogate (`a JSON object without a lone surrogate`) and too many levels (`a JSON object of at most 499 levels`, counted with the tool as the first level).
-- A conversation gives `a valid conversation: <reason>`, where `<reason>` is the reason of the [conversation reader](conversation.md#conversation-evidence). Its `<value>` is the whole conversation as given.
+- A conversation gives `a valid conversation: <reason>`, where `<reason>` is the reason of the [conversation reader](conversation.md#conversation-evidence). Its `<value>` is the conversation snapshot or the scalar given in its place. If no safe value is available, the message ends after the case ID.
 - A `target` gives `the ID of an assistant turn of evidence.conversation`: one message for a string that is no turn ID, the ID of a user or a tool turn, an empty string, and a value that is not a string. A `target` that is absent, `undefined` or `null` is not given; that is not misuse.
 - A case without `expected` gives `{fn}: <id>@<version>: evidence.reference needs an expected value for case <case id>, got undefined`. `expected: null` and no `expected` are the same, as for every optional field.
 - A metric that declares `spans` and gets none gives `{fn}: <id>@<version>: recorded spans are required`, with no case and no value. It is the message of the transcript of the trajectory judges.
 - A metric that requires a rubric gives `{fn}: <id>@<version> requires a rubric` without one. A blank rubric gives `{fn}: rubric must be a non-empty string, got <value>`, as for the other judges.
+
+## Decision state
+
+Both model ports use the same picker and check fields in template order. The text model receives the rendered fragments; the decision model receives numbered sources, projected tools, the numbered conversation, the selected MCP evidence, a recorded span transcript, and a target string or null, as JSON values. `successCriteria` remains numbered text. A required reference picker does not run when `expected` is missing or null.
+
+A tool is checked with its own JSON frame (499 schema levels); the decision state's surrounding object and tools array also count toward its 500-level limit. The complete state is normalized and detached before calling the decision client. It cannot contain lone surrogates, even in free text that could appear as-is in a text prompt. Conversation and MCP data are checked in full before target selection. The shared [decision cases](fixtures/decisions/metric-cases.json) pin the projected state, including redacted keys, and score identity.
 
 ## Prompt override
 

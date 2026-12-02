@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import json
 from collections import UserList
@@ -12,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 
+from python.judge.tests.support import score_judge
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -95,12 +97,12 @@ def _heading_model() -> tuple[ModelClient, list[ModelRequest]]:
     return from_function("fake:judge", generate), requests
 
 
-def _binary() -> list[DagNode]:
+def _binary(question: str = "Is it correct?") -> list[DagNode]:
     return [
         {
             "id": "q",
             "kind": "judgment",
-            "question": "Is it correct?",
+            "question": question,
             "edges": {"true": "yes", "false": "no"},
         },
         {"id": "yes", "kind": "verdict", "score": 1},
@@ -700,3 +702,135 @@ def test_conversation_validates_all_turns_and_window_before_any_call() -> None:
             conversation_dag_judge(model=model, graph=_binary(), window=FIXTURE["window"]), invalid
         )
     assert requests == []
+
+
+BOUNDARY_GRAPH = _binary("Correct?")
+
+
+def test_returned_dag_identity_cannot_change_window_or_templates() -> None:
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(copy.deepcopy(request))
+        return ModelReply(text="", model="snapshot", json={"pass": True, "reason": "yes"})
+
+    conversation = {
+        "turns": [
+            {"id": "private", "role": "user", "content": "private first turn"},
+            {"id": "selected", "role": "assistant", "content": "selected answer"},
+        ]
+    }
+    judge = conversation_dag_judge(
+        model=from_function("fake:judge", generate),
+        graph=BOUNDARY_GRAPH,
+        window={"start": 2, "end": 2},
+    )
+    first = score_judge(judge, output=conversation)
+    identity = first.data["judge"]
+    before = copy.deepcopy(identity)
+    for target, key, value in [
+        (identity["window"], "start", 1),
+        (identity["templates"][0], "hash", "edited"),
+    ]:
+        with contextlib.suppress(TypeError):
+            target[key] = value
+    second = score_judge(judge, output=conversation)
+    assert requests[1].messages == requests[0].messages
+    assert "private first turn" not in requests[1].messages[1].content
+    assert second.data["judge"] == before
+
+
+CONVERSATION_JSON = json.loads(
+    (ROOT / "spec/fixtures/conversation-json.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("placement", CONVERSATION_JSON["placements"])
+@pytest.mark.parametrize("kind", CONVERSATION_JSON["invalid"])
+def test_complete_conversation_json_is_validated_before_call(placement: str, kind: str) -> None:
+    value: Any = float("nan") if kind == "nan" else float("inf") if kind == "infinity" else "\ud800"
+    if kind == "cycle":
+        value = {}
+        value["self"] = value
+    elif kind == "depth":
+        value = None
+        for _ in range(501):
+            value = [value]
+    assistant = {
+        "id": "a",
+        "role": "assistant",
+        "content": "a",
+        "availableTools": [
+            {
+                "name": "f",
+                "description": "Read.",
+                "inputSchema": {"minimum": value if placement == "hiddenSchema" else 0},
+            }
+        ],
+        "toolCalls": [
+            {
+                "id": "c",
+                "name": "f",
+                "arguments": {"minimum": value if placement == "displayedArguments" else 0},
+            }
+        ],
+    }
+    calls = 0
+
+    def generate(request: ModelRequest) -> ModelReply:
+        nonlocal calls
+        calls += 1
+        return ModelReply(text="", model="snapshot", json={"pass": True, "reason": "yes"})
+
+    judge = conversation_dag_judge(
+        model=from_function("fake:judge", generate), graph=BOUNDARY_GRAPH
+    )
+    with pytest.raises(TypeError):
+        score_judge(
+            judge, output={"turns": [{"id": "u", "role": "user", "content": "q"}, assistant]}
+        )
+    assert calls == 0
+
+
+FREE_TEXT = json.loads((ROOT / "spec/fixtures/dag-free-text.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("slot", FREE_TEXT["slots"])
+def test_dag_free_text_surrogates_are_escaped(slot: str) -> None:
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return ModelReply(text="", model="snapshot", json={"pass": True, "reason": "yes"})
+
+    options: Any = {}
+    if slot.endswith("Picker"):
+        options[slot.removesuffix("Picker")] = lambda value: FREE_TEXT["text"]
+    judge = dag_judge(model=from_function("fake:judge", generate), graph=BOUNDARY_GRAPH, **options)
+    result = score_judge(
+        judge,
+        input=FREE_TEXT["text"] if slot == "input" else "q",
+        output=FREE_TEXT["text"] if slot == "output" else "a",
+        expected=FREE_TEXT["text"] if slot == "expected" else "reference",
+    )
+    assert result.passed
+    evidence = json.loads(
+        requests[0].messages[1].content.split("<evidence>\n")[1].split("\n</evidence>")[0]
+    )
+    field = (
+        "input"
+        if slot.startswith("input")
+        else "output"
+        if slot.startswith("output")
+        else "expected"
+    )
+    assert evidence[field] == FREE_TEXT["text"]
+
+
+def test_dag_structured_defaults_remain_strict_json() -> None:
+    judge = dag_judge(
+        model=from_function("unused:model", lambda request: pytest.fail("model called")),
+        graph=BOUNDARY_GRAPH,
+    )
+    with pytest.raises(TypeError):
+        score_judge(judge, output={"invalid": float("nan")})

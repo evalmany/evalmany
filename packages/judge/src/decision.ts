@@ -4,6 +4,7 @@ import type {
   DecisionQuestion,
   EvalCase,
   JsonValue,
+  ScoreArgs,
   Scorer,
   Span,
 } from '@trialkit/core';
@@ -160,10 +161,9 @@ function requestQuestions(questions: readonly Question[]): DecisionQuestion[] {
 
 function choiceBreakdown(
   q: Extract<Question, { kind: 'choice' }>,
-  ps: Record<string, number>,
-): Pick<Breakdown, 'value' | 'probabilities' | 'passed'> {
+  probabilities: Readonly<Record<string, number>>,
+): { value: number | null; passed: boolean | null } {
   const labels = Object.keys(q.options).sort();
-  const probabilities = Object.fromEntries(labels.map((label) => [label, ps[label] as number]));
   let excluded = 0;
   let mass = 0;
   let credited = 0;
@@ -171,7 +171,7 @@ function choiceBreakdown(
   let bestCredit = 0;
   for (const label of labels) {
     const credit = q.options[label] as number | null;
-    const p = ps[label] as number;
+    const p = probabilities[label] as number;
     if (credit === null) excluded += p;
     else {
       mass += p;
@@ -188,34 +188,34 @@ function choiceBreakdown(
   const value = excluded >= 0.5 ? null : credited / mass;
   return {
     value,
-    probabilities,
     passed: value === null ? null : bestCredit === 1,
   };
 }
 
-function breakdown(q: Question, answer: Record<string, unknown>, strict: boolean): Breakdown {
-  const { probability: yes, probabilities: distribution } = answer;
+function breakdown(q: Question, answer: DecisionAnswer, strict: boolean): Breakdown {
   let value: number | null;
-  let probabilities: Record<string, number> | readonly number[];
-  const confidence = confidenceOf(answer as unknown as DecisionAnswer);
+  let probabilities: Readonly<Record<string, number>> | readonly number[];
+  const confidence = confidenceOf(answer);
   let passed: boolean | null;
-  if (q.kind === 'yesNo') {
-    const p = yes as number;
+  if (answer.kind === 'yesNo') {
+    const p = answer.probability;
     value = p;
     probabilities = { yes: p, no: 1 - p };
     // Strict mode accepts yes at probability 0.5, including a tie.
     passed = p >= 0.5;
-  } else if (q.kind === 'score') {
-    const ps = distribution as readonly number[];
+  } else if (answer.kind === 'score') {
+    const ps = answer.probabilities;
     probabilities = ps;
     value = Math.min(1, ps.reduce((sum, p, index) => sum + index * p, 0) / (ps.length - 1));
     const top = Math.max(...ps);
     // Strict mode uses the modal level; ties keep the first (lowest-index) level.
     passed = ps.indexOf(top) === ps.length - 1;
   } else {
-    const choice = choiceBreakdown(q, distribution as Record<string, number>);
-    ({ value, probabilities } = choice);
-    passed = choice.passed ?? null;
+    probabilities = answer.probabilities;
+    ({ value, passed } = choiceBreakdown(
+      q as Extract<Question, { kind: 'choice' }>,
+      probabilities,
+    ));
   }
   return {
     name: q.name,
@@ -230,40 +230,43 @@ function breakdown(q: Question, answer: Record<string, unknown>, strict: boolean
   };
 }
 
-function grade(
+export function gradeDecisionRows(
   rows: readonly Breakdown[],
   strict: boolean,
   threshold: number,
-): {
-  value: number;
-  pass: boolean;
-  reason: string;
-  confidence: number;
-} {
-  const applicable = rows.filter((row) => row.applicable);
+): { value: number; pass: boolean } {
+  if (strict) {
+    const pass = rows.every((row) => !row.applicable || row.passed);
+    return { value: Number(pass), pass };
+  }
   let scale = 0;
-  for (const row of applicable) scale = Math.max(scale, row.weight);
+  for (const row of rows) if (row.applicable) scale = Math.max(scale, row.weight);
   let total = 0;
   let weights = 0;
-  for (const row of applicable) {
+  for (const row of rows) {
+    if (row.value === null) continue;
     const weight = row.weight / scale;
-    total += (row.value as number) * weight;
+    total += row.value * weight;
     weights += weight;
   }
   // No applicable question has no failed requirement, so its score is 1.
-  let value = weights === 0 ? 1 : Math.min(1, total / weights);
-  if (strict) value = Number(applicable.every((row) => row.passed));
-  const pass = strict ? value === 1 : value >= threshold;
-  const reason = `${rows.map((row) => `${row.name}: ${row.applicable ? 'applicable' : 'not applicable'}.`).join(' ')} Decision score: ${pass ? 'pass' : 'fail'}.`;
-  let confidence = 1;
-  for (const row of rows) confidence = Math.min(confidence, row.confidence);
-  return { value, pass, reason, confidence };
+  const value = weights === 0 ? 1 : Math.min(1, total / weights);
+  return { value, pass: value >= threshold };
 }
 
-/** Scores one bounded decision request per trial, then applies the local question weights. */
-export function decisionJudge<I = unknown, O = unknown, E = unknown>(
-  options: DecisionJudgeOptions<I, O, E>,
-): Scorer<I, O, E> {
+export function decisionReason(
+  rows: readonly Breakdown[],
+  verdict: 'score' | 'label',
+  pass: boolean,
+): string {
+  const applicability = rows
+    .map((row) => `${row.name}: ${row.applicable ? 'applicable' : 'not applicable'}.`)
+    .join(' ');
+  return `${applicability} Decision ${verdict}: ${pass ? 'pass' : 'fail'}.`;
+}
+
+/** Prepare one checked decision runner for the generic or metric judge. */
+export function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I, O, E>) {
   rejectUnknownKeys('decisionJudge', options, OPTIONS);
   const client = decisionClientOf(options.client, 'decisionJudge: client');
   const { state } = options;
@@ -289,11 +292,13 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
       return Object.freeze(q);
     }),
   );
-  let hashes: Promise<[string, string]> | undefined;
+  let questionHash: Promise<string> | undefined;
   return {
     name,
     version,
-    async score({ evalCase, output, ctx, spans }) {
+    threshold,
+    strict,
+    async run({ evalCase, output, ctx, spans }: ScoreArgs<I, O, E>) {
       const selected = state
         ? state(evalCase, output, spans ?? ctx.spans)
         : { input: evalCase.input, output };
@@ -310,29 +315,47 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
         signal: ctx.signal,
         addUsage: (usage) => ctx.addUsage(usage),
       });
-      const rows = questions.map((q) =>
-        breakdown(q, answers.get(q.name) as Record<string, unknown>, strict),
-      );
-      const { value, pass, reason, confidence } = grade(rows, strict, threshold);
-      hashes ??= Promise.all([
-        sha256Hex(canonicalJson(questions)),
-        sha256Hex(canonicalJson({ threshold, strict })),
-      ]);
-      const [questionsHash, settingsHash] = await hashes;
+      const rows: Breakdown[] = [];
+      let confidence = 1;
+      for (const q of questions) {
+        const row = breakdown(q, answers.get(q.name) as DecisionAnswer, strict);
+        rows.push(row);
+        confidence = Math.min(confidence, row.confidence);
+      }
+      questionHash ??= sha256Hex(canonicalJson(questions));
+      const questionsHash = `sha256:${await questionHash}`;
+      return { rows, confidence, questionsHash, model: client.id, replyModel: model };
+    },
+  };
+}
+
+/** Scores one bounded decision request per trial, then applies the local question weights. */
+export function decisionJudge<I = unknown, O = unknown, E = unknown>(
+  options: DecisionJudgeOptions<I, O, E>,
+): Scorer<I, O, E> {
+  const { name, version, threshold, strict, run } = prepareDecision(options);
+  let settingsDigest: Promise<string> | undefined;
+  return {
+    name,
+    version,
+    async score(args) {
+      const { rows, confidence, model, replyModel, questionsHash } = await run(args);
+      const { value, pass } = gradeDecisionRows(rows, strict, threshold);
+      settingsDigest ??= sha256Hex(canonicalJson({ threshold, strict }));
       return {
         value,
         pass,
-        reason,
+        reason: decisionReason(rows, 'score', pass),
         data: {
           questions: rows,
           confidence,
           judge: {
             template: `decision@${version}`,
-            model: client.id,
-            replyModel: model,
-            promptHash: `sha256:${questionsHash}`,
-            questionsHash: `sha256:${questionsHash}`,
-            settingsHash: `sha256:${settingsHash}`,
+            model,
+            replyModel,
+            promptHash: questionsHash,
+            questionsHash,
+            settingsHash: `sha256:${await settingsDigest}`,
             promptSource: 'built-in',
           },
         },

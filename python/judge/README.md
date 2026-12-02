@@ -58,7 +58,9 @@ A lone surrogate in judge-owned text (`rubric`, `name`, fixed `expected`, templa
 
 - A `str` input or output stays as it is. Any other JSON value becomes canonical JSON. `None`, a value that JSON cannot write and a picker that returns anything but a `str` are misuse: the trial ends in `error`. Give a picker for such a value.
 - The reply is `ModelReply.json` (a `dict`) or `text` with one JSON object, in at most one `json` fence. The object has exactly `reason` and a `bool` `pass` (rubric and trajectory judges), or `reason` and a known `label` (classifier). Any other reply raises `InfrastructureError`, and so does a failed model call. [Reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
-- A score records the judge in `data["judge"]` (`temperature` is `None` when unset) and the label of a classifier in `data["label"]`. [What a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records) lists the keys. The judge counts reported usage before reading the reply, including known tokens and cost on a refused or unfinished text reply.
+  If the required `text` or `model` field is not valid, the judge reports the field without inspecting the rejected value or reading usage or `json`.
+  An exception reading a top-level reply field or a reported usage count or cost keeps its cause. This guarantee does not cover properties inside `ModelReply.json`.
+- A score records the judge in `data["judge"]` (`temperature` is `None` when unset) and the label of a classifier in `data["label"]`. [What a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records) lists the keys. The judge counts valid usage before reading `json`, including known tokens and cost on a refused or unfinished text reply.
 
 ### Trajectory judge
 
@@ -121,6 +123,8 @@ weighted_dialogue = conversation_steps_judge(decisions=decisions, steps=steps)
 
 `generate_steps` takes keyword-only `criteria` XOR `steps`, both `None` by default but exactly one required. Nonblank criteria need a `model` and make one call with `evaluation-steps@1`. `temperature` defaults to `None` (otherwise 0..2). Supplied steps are validated and copied without a call; do not set model or temperature on that path. The result is a tuple of nonblank strings. Review it before you save it. Async task cancellation propagates.
 
+The `ModelReply` must have string `text` (which can be empty) and a nonempty string `model`, even when it has structured output. Invalid replies are infrastructure errors. Step generation does not read usage.
+
 `steps_judge` grades one output with `steps@1`. `conversation_steps_judge` grades a full `Conversation` with `conversation-steps@1`, using the validated, numbered transcript of the conversation metrics. Its optional `output` picker returns the conversation (`None` is misuse); by default the output is the conversation. It has no `input`, `expected` or `context` option. `steps_v1` and `conversation_steps_v1` are the versioned templates.
 
 | Option                        | Default                             | Meaning                                                                                                                                                                                                                                                                                                          |
@@ -140,7 +144,7 @@ With `model`, the reply is exactly a string `reason` and an integer `grade` in 1
 
 With `decisions`, one `score` question named `grade` offers the permitted integer grades in ascending order, or all ten grades without bands. For example, bands 1–3 and 7–10 offer `{1, 2, 3, 7, 8, 9, 10}`. A single permitted grade is a creation error on this path; it remains valid with `model`. The shared runner sends a fresh deep copy of the questions and validates replies against the original definitions. Client mutations cannot change the required level count, later requests or identity hashes. JSON state holds the same selected evidence: `{input, output, expected, context}`, or `{output}` for a conversation transcript. The value is the probability-weighted expected grade on the full 1–10 scale, normalized to [0, 1], not the span or positions of the offered levels. `data["grade"]` holds the expected grade; `data["probabilities"]` follows ascending permitted-grade order; `data["confidence"]` uses provider confidence or `abs(2 * max(probabilities) - 1)`. Before strict mode, compare the expected grade with the smallest band `min` and largest `max`, with absolute boundary tolerance `1e-12`. Grades between bands are intended interpolation: bands 4–4 and 5–5 allow 4.5. The tolerance does not round the recorded grade or value. Excluded grades cannot receive probability. The model path still rejects an excluded integer grade. Invalid decision replies and failed calls are infrastructure errors; valid usage counts even when the reply is invalid. Async cancellation propagates.
 
-The decision identity records the client id, reply model and canonical question hash (`questionsHash`), also used as the prompt hash and included in the settings hash. Calibration distinguishes reply models. Without `decisions`, existing behavior and identity hashes stay unchanged. The [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md) fixes the rules.
+The decision identity records the client id, reply model and canonical question hash (`questionsHash`), also used as the prompt hash and included in the settings hash. A score records frozen bands: edits cannot change later questions, grades or identity. Calibration distinguishes reply models. Without `decisions`, existing behavior and identity hashes stay unchanged. The [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md) fixes the rules.
 
 ## Metric judges
 
@@ -225,6 +229,8 @@ A metric of the agent process also grades the spans that the trial recorded. The
 | `expected_labels` | `None`        | A function that picks one label or a nonempty sequence from the case's `expected`, instead of `pass_label`; label metrics only.                                                                                                                                                                                                          |
 | `prompt`          | `None`        | `{"system": ..., "user": ...}`: replaces the system and user text of the metric. Only for `model`. See [Replace the prompt](#replace-the-prompt).                                                                                                                                                                                        |
 
+A decision metric checks its client, name and built-in question set before calling `pass_label`.
+
 The evidence fields, with the Python value that each takes:
 
 | Field                                | Value                                                                                                                                                      |
@@ -248,7 +254,7 @@ version and hash. Use `calibrate` with human labels before relying on the result
 
 - A metric reads only the fields that it names, in its own order. It ignores another key and never sends it, so one mapping can serve several metrics.
 - Bad evidence is misuse: a missing field, a `None` field (but `target`), a value of the wrong kind, a blank text and the other cases of the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md). The trial ends in `error` before the model call. The message names the metric, the place, the case and the value, and the first problem in the order of the fields wins: `metric_judge: faithfulness@1: evidence.sources must be an array of strings for case c1, got "Pro."`.
-- A process metric sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. No metric trims, deduplicates or renumbers `sources`. Only `mcp` has explicit byte and depth limits; refuse other oversized evidence before the call.
+- A process metric sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. No metric trims, deduplicates or renumbers `sources`. MCP evidence has limits of 65,536 canonical UTF-8 bytes and 64 container levels. Other fields have no metric byte cap; JSON and recorded spans retain their own limits.
 
 | Constant                      | Evidence, in prompt order                 | Passes when                                                                                                                       |
 | ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -371,11 +377,12 @@ Custom reply schemas are snapshotted and deeply frozen at judge creation. Source
 Every accepted nested `Mapping`, including `UserDict`, and non-text sequence is copied into JSON dict/list containers before freezing.
 
 
-`JudgeTemplate(id, version, description, system, user, output, schema, requires=[], labels=[], evidence=None, rubric=None, pass_rule=None, choices=None)` is a versioned prompt. `output` is `"verdict"` or `"choice"`. `requires=["expected"]` requires a nonblank reference, and `labels` fixes the classifier labels and their order. A choice metric can set `pass_rule="required"` to require an explicit pass rule. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) defines each field.
+`JudgeTemplate(id, version, description, system, user, output, schema, requires=[], labels=[], evidence=None, rubric=None, pass_rule=None, choices=None)` is a versioned prompt. `output` is `verdict`, `choice` or `grade`. Step judges use `grade`; metric judges accept only `verdict` or `choice`. `requires=["expected"]` requires a nonblank reference, and `labels` fixes the classifier labels and their order. A choice metric can set `pass_rule="required"` to require an explicit pass rule. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) defines each field.
 
 - `load_template(data)` validates a mapping or a `JudgeTemplate`: its keys (a key that is no field, such as a misspelled `lables`, raises `TypeError` that names it), its placeholders and its reply `schema`, which must describe exactly the reply fields of the output kind. A template that names `responseA` in its `evidence` names `responseB` too.
 - `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2` and `trajectory_v1` are the built-in generic templates. `preference_v1` is the template of [`pairwise_judge`](#pairwise-judge): its `evidence` names `responseA` and `responseB`, so no other judge takes it. The built-in templates and their schemas are immutable.
 - Compare verdicts only when the scorer version, `template`, `promptHash`, `settingsHash`, `promptSource` and `model` agree.
+- When maintaining a built-in metric, keep its current YAML definition. The generator uses stored question sets only for older versions of that metric.
 
 ## Conversation metrics
 
@@ -408,6 +415,8 @@ Put the seed prefix in `input["conversation"]` and return the complete transcrip
 - Without a `target`, `knowledge_retention_v1`, `role_adherence_v1`, `topic_adherence_v1` and `turn_relevance_v1` grade every assistant reply against the turns before it. A later correction cannot erase an earlier violation.
 - With a `target`, the conversation ends at that turn and only that reply is graded. Every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. The `target` must be the ID (`str`) of an assistant turn. A number, a list, `""`, an unknown ID and the ID of a user or tool turn are misuse: `metric_judge: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case c1, got "u2"`. A bad turn after the target is misuse too, and a bad conversation is reported before a bad `target`. A missing key and `None` mean no target.
 - `completeness_v1`, `goal_accuracy_v1` and `request_resolution_v1` judge the conversation through its end. They ignore a `target` key.
+- The judge snapshots each conversation field through the caller's mapping or list. It uses that same checked snapshot for target selection, MCP placement, and the transcript shown to the model or decision client.
+- The judge and projection helpers describe only the snapshot in conversation errors. If no snapshot is available, they give the rule without reading the input again.
 
 In the definition form, your function gives the target of each case:
 
@@ -477,7 +486,7 @@ The [calibration example](https://github.com/lzehrung/trialkit/blob/main/example
 
 ## Pairwise judge
 
-TypeScript checks cancellation before each text-model invocation, including the second pairwise order. Python model calls propagate task cancellation.
+TypeScript checks cancellation before each text or decision invocation, including the second pairwise order. Python model calls propagate task cancellation.
 
 
 `pairwise_judge` decides whether a candidate response is better than a baseline response to the same request, for example the reply of a new prompt against the reply of the current one. A model often prefers the response in one position, so the judge asks twice, once with each response first. It uses the template `preference_v1` and has no `template` or `prompt` option.
@@ -578,7 +587,7 @@ print(report.agreement, report.agreement_interval, report.kappa_interval)
 ```
 
 - `LabeledOutput(eval_case, output, label, spans=None)`: `label` is a `bool` for a rubric score or a `str` for a classifier label. A `Sequence[Span]` in `spans` is replayed through `ctx.span` in record order before scoring, with the validation and the snapshots of core.
-- `CalibrationReport` has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `kappa_interval`, `confusion`, `results`, `disagreements`, `order_flips`, `errors`, `usage` and `stability` (`None` unless `repeats` is above 1). `order_flips` is a tuple of the scored cases whose first score has `data["orderConsistent"]` `False`: the pairwise judge preferred a position there, so its `tie` is no real tie; it is empty for every other judge. A case that the judge did not score is a `CalibrationError(case_id, message)` in `errors`, and in no other count. `agreement` is `math.nan` when no case was scored, and `kappa` is `math.nan` when it is undefined.
+- `CalibrationReport` has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `kappa_interval`, `confusion`, `results`, `disagreements`, `order_flips`, `errors`, `usage` and `stability` (`None` unless `repeats` is above 1). `order_flips` lists scored cases whose first score has `data["orderConsistent"]` set to `False`. The pairwise orders disagreed; the flag does not say why. A case that the judge did not score is a `CalibrationError(case_id, message)` in `errors`, and in no other count. `agreement` is `math.nan` when no case was scored, and `kappa` is `math.nan` when it is undefined.
 - `results` has a `CalibrationResult(case_id, human, judge_label)` for each scored case, in the order of `labeled`. A `Disagreement(case_id, human, judge_label, reason=None)` is a result where the labels differ, with the reason of the judge. `judge_label` is a label; the report's `judge` is an identity.
 - `agreement_interval` and `kappa_interval` are `Interval(low, high)` values over scored cases. Read both lower bounds before using a judge in a gate. The [calibration contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report) defines formulas, undefined values, sample-size examples and simulation evidence.
 - Text-judge `JudgeIdentity` contains `template`, `model`, `prompt_hash`, `settings_hash` and `prompt_source`. It excludes `reply_model`. Decision-judge identity also contains `questions_hash` and `reply_model`; the recorded `questionsHash` and `replyModel` must both be strings. Compare the complete identity with `data["judge"]` of the eval scores before you reuse calibration results. `judge` is `None` when `n` is 0 or no scorer records a judge. A custom scorer records `template`, `model`, `promptHash` and `settingsHash` as strings in `data["judge"]`; `promptSource` defaults to `"built-in"`.
@@ -645,15 +654,18 @@ write_cases("draft.yaml", result.rows)
 | `temperature`        | `None`    | A number from 0 to 2. `None` sends no temperature.                                                                                       |
 | `request_timeout_ms` | `120_000` | A number above 0 and at most 2147483647. At the deadline the call is cancelled, and a late reply is ignored.                             |
 
-It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id `generated-<sha256>`, the tag `generated` and the provenance metadata; the number of dropped candidates; and the usage of the reply (`None` when unknown, never zero).
+It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id `generated-<sha256>`, the tag `generated` and the provenance metadata; the number of dropped candidates; and a checked copy of reported usage. Missing counts stay `None`, and reported counts are not rounded. Unreported usage is `None`. Invalid usage rejects the draft.
 
 - Invalid options raise `TypeError` or `ValueError` before the call. A prompt of more than 64 KiB raises `ValueError` there too.
 - `InfrastructureError` (with the cause) is the error for a failed call, an unreadable reply, an invalid candidate and a reply with no new case. A reply text or a structured output of more than 64 KiB is unreadable; each is checked on its own. So is a case nested more than a case file allows (64 levels).
+- The `ModelReply` must have string `text` (which can be empty) and a nonempty string `model`, even when it has structured output.
+  The generator measures the whole structured reply before checking its fields and case count. It uses only the measured JSON for structured cases and reads usage afterward. Errors from measuring or validating the structured data show at most a preview. An exception from reading `json` itself keeps the provider's message and cause.
 - Cancellation of the task, `KeyboardInterrupt` and `SystemExit` pass through. The model is called once, with no reply repair and no cache; the HTTP client owns transient transport retries. The limits are not a cost cap: a failed call can cost money.
 
 ## Decision judge
 
 A decision distribution must include a probability for every level or option. Its total must be from `1 - 0.000001` through `1 + 0.000001`, including both endpoints. A missing probability is an infrastructure error.
+The judge grades and records only the probability and confidence values that passed validation. Valid usage still counts for a malformed answer.
 
 Decision question text, levels and option keys reject lone surrogates at construction, with the indexed option path in the error. No client call starts.
 
@@ -714,7 +726,7 @@ The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `Model
 
 Reply `TokenUsage` fields default to `None`: a missing input or output count stays unknown, while a reported zero stays zero. This matches TypeScript's absent fields. Trial and run totals still add missing counts as zero.
 
-For a custom text model or decision client, set `usage` to `None` or a `TokenUsage` instance with at least one count or cost. An invalid shape, invalid count or cost, or unreadable field is an infrastructure error. The judge returns no score and charges no usage for that reply. Cancellation and process-control exceptions propagate unchanged when reading usage, as when calling the model.
+For a custom text model or decision client, set `usage` to `None` or a `TokenUsage` instance with at least one count or cost. An invalid shape, invalid count or cost, or unreadable field is an infrastructure error. The judge returns no score and charges no usage for that reply, and case generation returns no draft. Cancellation and process-control exceptions propagate unchanged when reading usage, as when calling the model.
 
 ```python
 import os
@@ -829,6 +841,7 @@ decision_headings = dag_judge(decisions=dag_decisions, graph=graph)
 - **Nodes.** `DagTaskNode` has `id`, `kind="task"`, nonblank `question` and `next`; one model call returns exactly `reason` and `text` strings. `DagJudgmentNode` has `id`, `kind="judgment"`, `question` and `edges`. Without `decisions`, it reads a boolean `pass` without `labels`, or a known `label` with at least two distinct nonblank ordered labels. Each text-model reply also has exactly one string `reason`. Binary edges are `true` and `false`; label edges are exactly the declared labels. `DagVerdictNode` has `id`, `kind="verdict"` and exactly one of `score` (0 to 1) or `scorer` (receives the original case, output and context, including its spans). Creation checks all branches: one root, no cycles or dangling edges, every node reachable, at most 128 nodes and depth 32. It rejects unknown keys and snapshots the graph and delegate identity.
 - **Calls and windows.** Each node sees selected input, output, reference and preceding path answers. No unselected node is called. The whole conversation is validated, including unselected turns. The window preserves original turn IDs and numbers. By default both input and output contain only the window, not the raw case input. An explicit `input` picker and the expected reference add evidence; exclude outside-turn text from them when you need window isolation. Model and decision errors, malformed replies and reply strings with a lone surrogate raise `InfrastructureError`. Valid usage counts even for an unreadable reply or provider refusal; invalid decision usage is an infrastructure error. Cancellation propagates and prevents subsequent calls and delegation. No calls are cached.
   An already-cancelled node propagates task cancellation without reporting a model-call failure.
+  In TypeScript, a late model reply must have a valid envelope and valid or absent usage before the graph propagates the abort reason without reading `json`.
 - **Results.** `data["path"]` holds `DagPathEntry` values with `id`, `kind`, `question`, `answer` and `reason`. Decision judgments add `probabilities` and `confidence`. `data["label"]` is the last judgment answer. Conversation results add window bounds and turn IDs. Delegates keep value, pass and reason, with data under `data["delegated"]`. `data["judge"]` hashes the graph, delegate names and versions, versioned templates and settings, including the decision client ID when supplied. Omitting `decisions` preserves existing identity hashes, so text-model branches calibrate together. Decision paths also hash their visited decision-node and reply-model pairs and calibrate together only when those pairs match. Changed configurations do not calibrate together. Change a delegate's version when its behavior changes. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/dag.md).
 
 With `decisions`, a binary node asks `yesNo` and follows `true` at P(yes) >= 0.5. A label node asks `choice` and follows the most probable label; ties use the first declared label. The question name is the node ID. State is a JSON snapshot of `{ input, output, expected, path }`, including prior task outputs. Binary confidence is `abs(2*p - 1)`; label confidence uses the provider value if supplied, else `abs(2*max(probabilities) - 1)`. These nodes record `"Decision answer."` as their reason, not generated reasoning.

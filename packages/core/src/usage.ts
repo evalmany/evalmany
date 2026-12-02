@@ -12,6 +12,13 @@ type UsageUpdate = readonly [
   number | undefined,
   number | undefined,
 ];
+type ReportedCounts = [
+  input: number | undefined,
+  output: number | undefined,
+  cached: number | undefined,
+  reasoning: number | undefined,
+  cost: number | undefined,
+];
 
 /** Internal presence for an explicit all-zero contribution omitted from the public result. */
 export const ZERO_USAGE = Symbol('zero usage');
@@ -166,9 +173,9 @@ function requireUsageObject(value: unknown): asserts value is UsageInput {
 }
 
 /** Reads user fields once before presence, validation, rounding and atomic staging. */
-export function normalizeUsage(value: unknown, optional = true): UsageUpdate | undefined {
+function normalizeUsage(value: unknown, optional = true): UsageUpdate | undefined {
   try {
-    return readUsage(value, optional);
+    return readUsage(value, optional, roundedUsage);
   } catch (error) {
     if (isMisuse(error)) throw error;
     throw misuse(
@@ -180,7 +187,46 @@ export function normalizeUsage(value: unknown, optional = true): UsageUpdate | u
   }
 }
 
-function readUsage(value: unknown, optional: boolean): UsageUpdate | undefined {
+/** Checked flat port usage, without ledger rounding or default counts. */
+export function projectUsage(value: unknown): TokenUsage | undefined {
+  return readUsage(value, true, usageSnapshot);
+}
+
+const usageSnapshot: (...counts: ReportedCounts) => TokenUsage = (
+  input,
+  output,
+  cached,
+  reasoning,
+  cost,
+) => {
+  const result: TokenUsage = {};
+  if (input !== undefined) result.inputTokens = input;
+  if (output !== undefined) result.outputTokens = output;
+  if (cached !== undefined) result.cachedInputTokens = cached;
+  if (reasoning !== undefined) result.reasoningTokens = reasoning;
+  if (cost !== undefined) result.cost = cost;
+  return result;
+};
+
+const roundedUsage: (...counts: ReportedCounts) => UsageUpdate = (
+  input,
+  output,
+  cached,
+  reasoning,
+  cost,
+) => [
+  Math.round(input ?? 0),
+  Math.round(output ?? 0),
+  cached === undefined ? undefined : Math.round(cached),
+  reasoning === undefined ? undefined : Math.round(reasoning),
+  cost,
+];
+
+function readUsage<T>(
+  value: unknown,
+  optional: boolean,
+  project: (...counts: ReportedCounts) => T,
+): T | undefined {
   if (value === undefined && optional) return;
   requireUsageObject(value);
   const {
@@ -194,27 +240,21 @@ function readUsage(value: unknown, optional: boolean): UsageUpdate | undefined {
   } = value;
   requireUsageDetail('inputTokenDetails', inputTokenDetails);
   requireUsageDetail('outputTokenDetails', outputTokenDetails);
-  const input = rawInput ?? 0;
-  const output = rawOutput ?? 0;
+  const input = rawInput ?? undefined;
+  const output = rawOutput ?? undefined;
   const cached = rawCached ?? inputTokenDetails?.cacheReadTokens ?? undefined;
   const reasoning = rawReasoning ?? outputTokenDetails?.reasoningTokens ?? undefined;
   const cost = rawCost ?? undefined;
-  checkUsage(input, output, cached, reasoning, cost);
+  checkUsage(input ?? 0, output ?? 0, cached, reasoning, cost);
   if (
-    rawInput == null &&
-    rawOutput == null &&
+    input === undefined &&
+    output === undefined &&
     cached === undefined &&
     reasoning === undefined &&
     cost === undefined
   )
     return;
-  return [
-    Math.round(input),
-    Math.round(output),
-    cached === undefined ? undefined : Math.round(cached),
-    reasoning === undefined ? undefined : Math.round(reasoning),
-    cost,
-  ];
+  return project(input, output, cached, reasoning, cost);
 }
 
 function requireUsageDetail(name: string, detail: unknown): void {

@@ -52,7 +52,7 @@ def test_judge_wheel_contents_and_requirements(tmp_path: Path) -> None:
         assert {
             "trialkit/judge/_decision.py",
             "trialkit/judge/_decision_clients.py",
-            "trialkit/judge/_decision_error.py",
+            "trialkit/judge/_reply.py",
         }.issubset(names)
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name

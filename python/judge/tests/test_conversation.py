@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 import trialkit.judge as trialkit_judge
+from python.judge.tests.support import score_judge
 from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 from trialkit.judge import (
@@ -18,6 +19,7 @@ from trialkit.judge import (
     ModelRequest,
     from_function,
     metric_judge,
+    retrieval_turns,
 )
 from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
 from trialkit.judge.metrics import completeness_v1, goal_accuracy_v1, knowledge_retention_v1
@@ -32,6 +34,83 @@ FIXTURE = json.loads(
 @pytest.mark.parametrize("row", FIXTURE["valid"], ids=lambda row: row["why"])
 def test_render_valid_conversation(row: dict[str, Any]) -> None:
     assert read_conversation(row["conversation"]).text == row["text"]
+
+
+def test_uses_the_public_value_of_a_redacted_conversation_field_once() -> None:
+    reads = 0
+
+    class Turn(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            nonlocal reads
+            if key == "content":
+                reads += 1
+                return "[redacted]" if reads == 1 else "later value"
+            return super().__getitem__(key)
+
+    user = {"id": "u", "role": "user", "content": "Go"}
+    assistant = Turn(id="a", role="assistant", content="private record")
+    read = read_conversation({"turns": [user, assistant]})
+    assert read.turns == [user, {"id": "a", "role": "assistant", "content": "[redacted]"}]
+    assert json.loads(read.text)["turns"][1]["content"] == "[redacted]"
+    assert reads == 1
+
+
+@pytest.mark.parametrize(
+    ("consumer", "content", "rule"),
+    [
+        ("projection", 5, "turn content must be a string"),
+        ("metric", 5, "turn content must be a string"),
+        ("no retrieval", "[redacted]", "with retrievedContexts"),
+        ("unreadable", None, 'cannot read conversation field "content"'),
+    ],
+    ids=["projection", "metric", "no-retrieval", "unreadable"],
+)
+def test_uses_only_snapshot_data_in_a_refusal(
+    consumer: str, content: int | str | None, rule: str
+) -> None:
+    reads = 0
+
+    class Turn(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            nonlocal reads
+            if key == "content":
+                reads += 1
+                if reads == 1:
+                    if content is None:
+                        raise RuntimeError("private record")
+                    return content
+            return super().__getitem__(key)
+
+    conversation: Any = {
+        "turns": [
+            {"id": "u", "role": "user", "content": "Go"},
+            Turn(id="a", role="assistant", content="private record"),
+        ]
+    }
+
+    def generate(_: ModelRequest) -> ModelReply:
+        pytest.fail("an invalid conversation must not reach the model")
+
+    def reject() -> None:
+        if consumer == "metric":
+            model = from_function("fake", generate)
+            score_judge(
+                metric_judge(knowledge_retention_v1, model=model),
+                output={"conversation": conversation},
+            )
+        else:
+            retrieval_turns(conversation)
+
+    with pytest.raises(TypeError) as caught:
+        reject()
+    message = str(caught.value)
+    assert "private record" not in message
+    assert rule in message
+    if content is None:
+        assert ", got " not in message
+    else:
+        assert f'"content":{json.dumps(content)}' in message
+    assert reads == 1
 
 
 @pytest.mark.parametrize("row", FIXTURE["invalid"], ids=lambda row: row["why"])

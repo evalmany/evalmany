@@ -321,6 +321,38 @@ describe('validation and errors', () => {
     expect(isInfrastructureError(error)).toBe(true);
     expect(String(error)).toContain('offline');
   });
+  it.each(['direct score', 'calibration'])(
+    'does not dispatch after a state picker aborts %s',
+    async (mode) => {
+      const controller = new AbortController();
+      const reason = { message: 'stop before dispatch' };
+      let calls = 0;
+      const client = fromDecisionFunction('fake:model', () => {
+        calls++;
+        return { model: 'snapshot', answers: [answer] };
+      });
+      const judge = decisionJudge({
+        client,
+        questions: one,
+        state: () => {
+          controller.abort(reason);
+          return { answer: 'y' };
+        },
+      });
+      const item = { evalCase: { id: 'case', input: 'x' }, output: 'y' };
+      const result =
+        mode === 'direct score'
+          ? judge.score({ ...item, ctx: { ...fakeContext(), signal: controller.signal } })
+          : calibrate(judge, [{ ...item, label: true }], { signal: controller.signal });
+      const error = await Promise.resolve(result).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(calls).toBe(0);
+      expect(error).toBe(reason);
+    },
+  );
+
   it('aborts an in-flight decision', async () => {
     const controller = new AbortController();
     const ctx = { ...fakeContext(), signal: controller.signal };
@@ -542,6 +574,62 @@ it('uses one decision probability snapshot for grade, confidence and evidence', 
     pass: true,
     data: { confidence: 1, questions: [{ probabilities: [0, 1] }] },
   });
+  expect(reads).toBe(1);
+});
+
+it.each(['yesNo', 'choice'] as const)(
+  'grades the checked %s probability only once',
+  async (kind) => {
+    let reads = 0;
+    function probability() {
+      return ++reads === 1 ? 0.75 : 0;
+    }
+    const reply: DecisionAnswer =
+      kind === 'yesNo'
+        ? {
+            kind,
+            name: 'q1',
+            get probability() {
+              return probability();
+            },
+          }
+        : {
+            kind,
+            name: 'q1',
+            probabilities: {
+              bad: 0.25,
+              get good() {
+                return probability();
+              },
+            },
+          };
+    const { result } = await score(model([reply]), {
+      questions: kind === 'yesNo' ? one : [{ kind, text: 'Pick?', options: { bad: 0, good: 1 } }],
+    });
+    const probabilities = kind === 'yesNo' ? { yes: 0.75, no: 0.25 } : { bad: 0.25, good: 0.75 };
+    expect(result).toMatchObject({
+      value: 0.75,
+      pass: true,
+      data: { confidence: 0.5, questions: [{ probabilities }] },
+    });
+    expect(reads).toBe(1);
+  },
+);
+
+it('uses checked provider confidence on the row and the score', async () => {
+  let reads = 0;
+  const reply: DecisionAnswer = {
+    kind: 'choice',
+    name: 'q1',
+    probabilities: { bad: 0.25, good: 0.75 },
+    get confidence() {
+      return ++reads === 1 ? 0.8 : 0.1;
+    },
+  };
+  const { result } = await score(model([reply]), {
+    questions: [{ kind: 'choice', text: 'Pick?', options: { bad: 0, good: 1 } }],
+  });
+  expect(result.data).toMatchObject({ confidence: 0.8, questions: [{ confidence: 0.8 }] });
   expect(reads).toBe(1);
 });
 

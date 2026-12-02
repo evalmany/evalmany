@@ -9,7 +9,7 @@ from typing import Any, cast
 from trialkit.core import DecisionClient, EvalCase, Scorer, Span
 from trialkit.core.util import describe_value
 
-from ._evidence import EVIDENCE_RULE, read_evidence, reference_needed
+from ._evidence import EVIDENCE_RULE, EvidenceSelector, prepare_evidence, render_evidence
 from ._judge import PromptSource, Setup, judge_scorer
 from ._judge_options import (
     check_function,
@@ -19,7 +19,7 @@ from ._judge_options import (
     choices_text,
     resolve_pass_by_label,
 )
-from ._metric_decision import metric_decision
+from ._metric_decision import metric_decision, prepare_metric_decision
 from ._model import ModelClient
 from ._reply import check_temperature
 from ._templates import (
@@ -117,24 +117,16 @@ def _check_pass_rules(template: JudgeTemplate, pass_label: object, expected_labe
 
 def _renderer(
     template: JudgeTemplate,
-    fields: tuple[str, ...],
-    evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None,
+    select: EvidenceSelector,
     rubric: str | None,
 ) -> Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]:
     """The prompt of a case: the text of each evidence field, the rubric and the labels."""
-    version = f"{template.id}@{template.version}"
-    needs_reference = "reference" in fields
     fixed = {"rubric": _NO_RUBRIC if rubric is None else rubric}
     if template.choices is not None:
         fixed["choices"] = choices_text(template.choices)
 
     def prompt(case: EvalCase[Any, Any], output: Any, spans: Sequence[Span]) -> tuple[str, str]:
-        source: object = output
-        if evidence is not None:
-            if needs_reference and case.expected is None:
-                raise reference_needed(version, case.id)
-            source = evidence(case, output)
-        return render(template, {**fixed, **read_evidence(version, fields, source, case.id, spans)})
+        return render(template, {**fixed, **render_evidence(select(case, output, spans))})
 
     return prompt
 
@@ -160,11 +152,10 @@ def metric_judge(  # noqa: PLR0913 - documented options
     misuse, before the model call; the `target` of a conversation metric is the one field that can
     be left out (or `None`), and then every assistant reply is graded. A metric of a process
     (`task_completion_v1`) also grades the spans that the trial recorded: they are not part of the
-    evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt, and
-    a metric can require it (`forbidden_commitments_v1`, `instruction_following_v1`,
-    `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1`, `topic_adherence_v1`). A
-    label metric accepts `pass_label` or `expected_labels`, not both. The latter selects acceptable
-    labels from each case's `expected`.
+    evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt.
+    Some metrics require a rubric; see the metric options table in the package README.
+    A label metric accepts `pass_label` or `expected_labels`, not both. The latter selects
+    acceptable labels from each case's `expected`.
     A missing expected value or an invalid selection is misuse before the model call.
 
     `prompt` is a mapping with the keys `system` and `user`. It replaces the text of the template
@@ -190,19 +181,30 @@ def metric_judge(  # noqa: PLR0913 - documented options
     _check_rubric(template, rubric)
     texts = _check_prompt(template, fields, prompt)
     _check_pass_rules(template, pass_label, expected_labels)
+    scorer_name = template.id if name is None else name
+    selected_rubric = _NO_RUBRIC if rubric is None else rubric
+    select = prepare_evidence(f"{template.id}@{template.version}", fields, evidence)
+    prepared = (
+        prepare_metric_decision(
+            template=template,
+            name=scorer_name,
+            client=decisions,
+            rubric=selected_rubric,
+            select=select,
+        )
+        if decisions is not None
+        else None
+    )
     pass_by_label = (
         resolve_pass_by_label(_JUDGE, template.choices, pass_label)
         if expected_labels is None
         else None
     )
-    if decisions is not None:
+    if prepared is not None:
         return metric_decision(
+            prepared,
             template=template,
-            fields=fields,
-            name=template.id if name is None else name,
-            client=decisions,
-            rubric=_NO_RUBRIC if rubric is None else rubric,
-            evidence=evidence,
+            rubric=selected_rubric,
             pass_by_label=pass_by_label,
             expected_labels=expected_labels,
         )
@@ -212,7 +214,7 @@ def metric_judge(  # noqa: PLR0913 - documented options
     source: PromptSource = "built-in" if texts is None else "override"
     return judge_scorer(
         Setup(
-            name=template.id if name is None else name,
+            name=scorer_name,
             model=cast(ModelClient, model),
             template=used,
             prompt_source=source,
@@ -223,5 +225,5 @@ def metric_judge(  # noqa: PLR0913 - documented options
             expected_labels=expected_labels,
             expected_labels_prefix=f"{_JUDGE}: {template.id}@{template.version}",
         ),
-        _renderer(used, fields, evidence, rubric),
+        _renderer(used, select, rubric),
     )

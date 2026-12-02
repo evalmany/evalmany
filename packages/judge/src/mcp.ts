@@ -219,35 +219,35 @@ function jsonText(value: unknown): string {
   return encoded;
 }
 
-function checked(value: unknown): { evidence: McpEvidence; text: string } {
+function checked(value: unknown): { value: McpEvidence; text: string } {
   const encoded = jsonText(value);
   const entry = object(value, ['servers', 'calls'], 'mcp');
   unique(array(entry['servers'], 'servers').map(server), 'server names');
   unique(array(entry['calls'], 'calls').map(call), 'call ids');
-  return { evidence: JSON.parse(encoded) as McpEvidence, text: encoded };
+  return { value: entry as unknown as McpEvidence, text: encoded };
 }
 
-/** Render one validated field. Conversation placement is checked before any target selection. */
+/** Validate and select one field. Placement is checked before any target selection. */
 export function readMcp(
   value: unknown,
   turns?: readonly ConversationTurn[],
   target?: string | null,
-): { text: string } | { reason: string } {
+): { value: McpEvidence; text?: string } | { reason: string } {
   try {
     const read = checked(value);
-    if (turns === undefined) return { text: read.text };
+    if (turns === undefined) return read;
     const positions = new Map(turns.map((turn, index) => [turn.id, { role: turn.role, index }]));
-    for (const entry of read.evidence.calls) {
+    for (const entry of read.value.calls) {
       if (entry.turnId === undefined || positions.get(entry.turnId)?.role !== 'assistant') {
         invalid('each call turnId must name an assistant turn of conversation');
       }
     }
     const position = (entry: McpCall) => positions.get(entry.turnId ?? '')?.index ?? -1;
     const end = target == null ? turns.length : (positions.get(target)?.index ?? -1);
-    const calls = read.evidence.calls
+    const calls = read.value.calls
       .filter((entry) => position(entry) <= end)
       .sort((a, b) => position(a) - position(b));
-    return { text: canonicalJson({ servers: read.evidence.servers, calls }) };
+    return { value: { servers: read.value.servers, calls } };
   } catch (error) {
     if (error instanceof McpProblem) return { reason: error.message };
     throw error;
@@ -262,7 +262,7 @@ function refuse(fn: string, reason: string, value: unknown): TypeError {
 export function mcpEvidence(servers: readonly McpServer[], calls: readonly McpCall[]): McpEvidence {
   const value = { servers, calls };
   try {
-    return checked(value).evidence;
+    return JSON.parse(checked(value).text) as McpEvidence;
   } catch (error) {
     if (error instanceof McpProblem) throw refuse('mcpEvidence', error.message, value);
     throw error;
@@ -342,7 +342,7 @@ export function mcpEvidenceOf(
     if (Object.keys(values).some((id) => !used.has(id))) {
       invalid('values keys must name selected span IDs');
     }
-    return checked({ servers, calls }).evidence;
+    return JSON.parse(checked({ servers, calls }).text) as McpEvidence;
   } catch (error) {
     if (error instanceof McpProblem)
       throw refuse('mcpEvidenceOf', error.message, { servers, values });

@@ -5,13 +5,15 @@ import type {
   TokenUsage,
   TrialContext,
 } from '@trialkit/core';
-import { normalizeUsage } from '@trialkit/core/internal';
+import { projectUsage } from '@trialkit/core/internal';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { DecisionResponseError } from './decision-error.js';
-import { modelCallFailed, replyUnreadable } from './reply.js';
-
-/** A rejected text envelope can still report the tokens it consumed. */
-export class TextResponseError extends DecisionResponseError {}
+import {
+  MeteredResponseError,
+  modelCallFailed,
+  readTextEnvelope,
+  readTextField,
+  replyUnreadable,
+} from './reply.js';
 
 /** Account a text call at its judge boundary, including usage carried by a rejected envelope. */
 export async function askTextModel(
@@ -19,25 +21,21 @@ export async function askTextModel(
   request: ModelRequest,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
   subject: string,
+  beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void,
 ): Promise<ModelReply> {
   let reply: ModelReply;
   ctx.signal.throwIfAborted();
   try {
     reply = await model.generate(request, ctx.signal);
-    if (
-      typeof reply !== 'object' ||
-      reply === null ||
-      typeof reply.text !== 'string' ||
-      typeof reply.model !== 'string' ||
-      reply.model === ''
-    )
-      throw replyUnreadable(subject, 'model reply must have string text and a nonempty model');
   } catch (cause) {
-    if (cause instanceof TextResponseError) recordReplyUsage(cause, ctx, subject);
+    if (cause instanceof MeteredResponseError) recordReplyUsage(cause, ctx, subject);
     throw modelCallFailed(subject, cause);
   }
+  const checked = readTextEnvelope(reply, subject);
   recordReplyUsage(reply, ctx, subject);
-  return reply;
+  beforePayload?.(ctx);
+  checked.json = readTextField(reply, 'json', subject);
+  return checked;
 }
 
 /** Keep non-JSON text for the judge to interpret. */
@@ -85,7 +83,7 @@ export function recordReplyUsage(
   if (counts !== undefined) ctx.addUsage(counts);
 }
 
-function readPortUsage(
+export function readPortUsage(
   source: { readonly usage?: unknown } | null | undefined,
   subject: string,
 ): TokenUsage | undefined {
@@ -98,15 +96,10 @@ function readPortUsage(
       if (Object.hasOwn(raw, field))
         throw new TypeError(`${field} is a provider field; report TokenUsage fields instead`);
     }
-    const normalized = normalizeUsage(raw);
-    if (normalized === undefined)
+    const checked = projectUsage(raw);
+    if (checked === undefined)
       throw new TypeError('report at least one token count or cost, or omit usage');
-    const [inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost] = normalized;
-    const counts: TokenUsage = { inputTokens, outputTokens };
-    if (cachedInputTokens !== undefined) counts.cachedInputTokens = cachedInputTokens;
-    if (reasoningTokens !== undefined) counts.reasoningTokens = reasoningTokens;
-    if (cost !== undefined) counts.cost = cost;
-    return counts;
+    return checked;
   } catch (cause) {
     // Core prefixes the message with its caller. This boundary is the reply, not addUsage.
     const detail = errorMessage(cause).replace(/^addUsage: /, '');

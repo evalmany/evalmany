@@ -1,4 +1,4 @@
-import type { Span } from '@trialkit/core';
+import type { EvalCase, Span } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -7,7 +7,13 @@ import {
   misuseError,
   trimText,
 } from '@trialkit/core/util';
-import { type ConversationTurn, conversationText, readConversation } from './conversation.js';
+import {
+  ConversationProblem,
+  type ConversationTurn,
+  checkedConversationTurns,
+  conversationValue,
+  NO_CONVERSATION_SNAPSHOT,
+} from './conversation.js';
 import { readMcp } from './mcp.js';
 import type { EvidenceField } from './template.js';
 import { trajectoryText } from './trajectory.js';
@@ -33,45 +39,94 @@ export interface Problem {
  * model call. `prefix` names the function and the template, `pairwiseJudge: preference@1`.
  */
 export function evidenceMisuse(prefix: string, { place, rule, value }: Problem, caseId: string) {
-  return misuseError(
-    `${prefix}: ${place} must be ${rule} for case ${caseId}, got ${describeValue(value)}`,
-  );
+  const got = value === NO_CONVERSATION_SNAPSHOT ? '' : `, got ${describeValue(value)}`;
+  return misuseError(`${prefix}: ${place} must be ${rule} for case ${caseId}${got}`);
 }
 
-/**
- * The text of each evidence field, read in the order of the template, or the first problem. The
- * evidence is any object that has the fields, also an instance of a class. `spans` is no key of
- * the evidence: its text is the transcript of the spans that the trial recorded, and `prefix` begins
- * the message when it has none. `target` is read with `conversation`, which the template names
- * right before it.
- */
-export function readEvidence(
+type Part = string | { value: unknown; text?: string };
+type Evidence = Record<string, Part>;
+
+/** Share selection and reference preflight between both metric clients. */
+export function prepareEvidence(
+  prefix: string,
   fields: readonly EvidenceField[],
-  evidence: unknown,
+  pick: ((evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown) | undefined,
+) {
+  const needsReference = pick !== undefined && fields.includes('reference');
+  return (
+    evalCase: EvalCase<unknown, unknown>,
+    output: unknown,
+    spans: readonly Span[] | undefined,
+  ) => {
+    if (needsReference && evalCase.expected == null)
+      throw misuseError(
+        `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
+      );
+    const evidence = pick === undefined ? output : pick(evalCase, output);
+    if (!isObject(evidence)) {
+      throw evidenceMisuse(
+        prefix,
+        { place: 'the evidence', rule: 'an object', value: evidence },
+        evalCase.id,
+      );
+    }
+    return readEvidence(fields, evidence, spans, prefix, evalCase.id);
+  };
+}
+
+export function renderEvidence(evidence: Evidence): Record<string, string> {
+  const parts: Record<string, string> = {};
+  for (const [field, part] of Object.entries(evidence)) {
+    parts[field] = typeof part === 'string' ? part : (part.text ?? canonicalJson(part.value));
+  }
+  return parts;
+}
+
+export function decisionState(evidence: Evidence, rubric: string): Record<string, unknown> {
+  const state: Record<string, unknown> = { rubric };
+  for (const [field, part] of Object.entries(evidence)) {
+    state[field] = typeof part === 'string' ? part : part.value;
+  }
+  return state;
+}
+
+/** Framed JSON checks already encode tools and spans. Decode only when their values are needed. */
+function checkedJson(text: string): Part {
+  return {
+    text,
+    get value(): unknown {
+      return JSON.parse(text);
+    },
+  };
+}
+
+function readEvidence(
+  fields: readonly EvidenceField[],
+  evidence: object,
   spans: readonly Span[] | undefined,
   prefix: string,
-): { vars: Record<string, string> } | { problem: Problem } {
-  if (!isObject(evidence)) {
-    return { problem: { place: 'the evidence', rule: 'an object', value: evidence } };
-  }
-  const vars: Record<string, string> = {};
+  caseId: string,
+): Evidence {
+  const parts: Evidence = {};
   let turns: readonly ConversationTurn[] | undefined;
   let target: string | undefined;
   for (const field of fields) {
     if (field === 'target') continue;
     if (field === 'conversation') {
-      const read = readDialogue(evidence, fields.includes('target'));
-      if ('problem' in read) return read;
-      Object.assign(vars, read.vars);
+      const withTarget = fields.includes('target');
+      const read = readDialogue(evidence, withTarget);
+      if ('problem' in read) throw evidenceMisuse(prefix, read.problem, caseId);
       turns = read.turns;
       target = read.target;
+      parts['conversation'] = { value: conversationValue(turns, read.end) };
+      if (withTarget) parts['target'] = { value: target ?? null };
       continue;
     }
-    const text = readValue(field, evidence, spans, prefix, turns, target);
-    if (typeof text !== 'string') return { problem: text };
-    vars[field] = text;
+    const part = readValue(field, evidence, spans, prefix, turns, target);
+    if (typeof part !== 'string' && 'place' in part) throw evidenceMisuse(prefix, part, caseId);
+    parts[field] = part;
   }
-  return { vars };
+  return parts;
 }
 
 /** A non-dialogue field, with conversation context only for MCP placement and target selection. */
@@ -82,50 +137,39 @@ function readValue(
   prefix: string,
   turns: readonly ConversationTurn[] | undefined,
   target: string | undefined,
-): string | Problem {
-  if (field === 'spans') return trajectoryText(prefix, spans);
+): Part | Problem {
+  if (field === 'spans') return checkedJson(trajectoryText(prefix, spans));
   const value: unknown = Reflect.get(evidence, field);
   if (field !== 'mcp') return readField(field, value);
   const read = readMcp(value, turns, target);
   return 'reason' in read
     ? { place: 'evidence.mcp', rule: `valid MCP evidence: ${read.reason}`, value }
-    : read.text;
+    : read;
 }
 
-/**
- * The text of `conversation` and, when the metric reads one, of `target`. The conversation ends at
- * the target turn; without a target it has every turn. The target is a JSON string, or `null` when
- * it is not given (`undefined` and `null` both mean that). The first problem is the conversation's.
- */
+/** Validate all turns before checking an optional assistant target and selecting its prefix. */
 function readDialogue(
   evidence: object,
   withTarget: boolean,
-):
-  | { vars: Record<string, string>; turns: readonly ConversationTurn[]; target?: string }
-  | { problem: Problem } {
+): { turns: readonly ConversationTurn[]; target?: string; end?: number } | { problem: Problem } {
   const value: unknown = Reflect.get(evidence, 'conversation');
-  const read = readConversation(value);
-  if ('reason' in read) {
-    const rule = `a valid conversation: ${read.reason}`;
-    return { problem: { place: 'evidence.conversation', rule, value } };
+  let turns: readonly ConversationTurn[];
+  try {
+    turns = checkedConversationTurns(value);
+  } catch (error) {
+    if (!(error instanceof ConversationProblem)) throw error;
+    const rule = `a valid conversation: ${error.message}`;
+    return { problem: { place: 'evidence.conversation', rule, value: error.snapshot } };
   }
-  if (!withTarget) return { vars: { conversation: read.text }, turns: read.turns };
-  const target: unknown = Reflect.get(evidence, 'target');
-  if (target === undefined || target === null) {
-    return { vars: { conversation: read.text, target: 'null' }, turns: read.turns };
-  }
-  const index = read.turns.findIndex(({ id }) => id === target);
-  const turn = read.turns[index];
+  const target: unknown = withTarget ? Reflect.get(evidence, 'target') : undefined;
+  if (target == null) return { turns };
+  const index = turns.findIndex(({ id }) => id === target);
+  const turn = turns[index];
   if (turn?.role !== 'assistant') {
     const rule = 'the ID of an assistant turn of evidence.conversation';
     return { problem: { place: 'evidence.target', rule, value: target } };
   }
-  const shown = conversationText(read.turns.slice(0, index + 1));
-  return {
-    vars: { conversation: shown, target: canonicalJson(target) },
-    turns: read.turns,
-    target: turn.id,
-  };
+  return { turns, target: turn.id, end: index + 1 };
 }
 
 /** An object that is not an array, also an instance of a class. */
@@ -145,11 +189,11 @@ export function anyText(place: string, value: unknown): string | Problem {
   return typeof value === 'string' ? value : { place, rule: 'a string', value };
 }
 
-/** The text of a valid field value, or its problem. */
+/** The value of a valid field, or its problem. */
 function readField(
   field: Exclude<EvidenceField, 'spans' | 'conversation' | 'target' | 'mcp'>,
   value: unknown,
-): string | Problem {
+): Part | Problem {
   switch (field) {
     case 'request':
     case 'reference':
@@ -169,11 +213,12 @@ function readField(
   }
 }
 
-/** The sources as canonical JSON `[{"id":1,"text":"..."}]`: in order, blanks and duplicates kept. */
-function readSources(value: unknown): string | Problem {
+/** Numbered sources, in order, with blanks and duplicates kept. */
+function readSources(value: unknown): Part | Problem {
   if (!Array.isArray(value)) {
     return { place: 'evidence.sources', rule: 'an array of strings', value };
   }
+  const sources = [];
   for (const [index, item] of value.entries()) {
     const place = `evidence.sources[${index}]`;
     if (typeof item !== 'string') return { place, rule: 'a string', value: item };
@@ -181,15 +226,16 @@ function readSources(value: unknown): string | Problem {
     if (!item.isWellFormed()) {
       return { place, rule: 'a string without a lone surrogate', value: item };
     }
+    sources.push({ id: index + 1, text: item });
   }
-  return canonicalJson(value.map((text: string, index) => ({ id: index + 1, text })));
+  return { value: sources };
 }
 
 /**
  * The tools as canonical JSON `[{"description":"...","inputSchema":{...},"name":"..."}]`: in
  * order, duplicates kept, and no other key of a tool.
  */
-function readTools(value: unknown): string | Problem {
+function readTools(value: unknown): Part | Problem {
   if (!Array.isArray(value)) {
     return {
       place: 'evidence.tools',
@@ -203,7 +249,7 @@ function readTools(value: unknown): string | Problem {
     if (typeof text !== 'string') return text;
     texts.push(text);
   }
-  return `[${texts.join(',')}]`;
+  return checkedJson(`[${texts.join(',')}]`);
 }
 
 /** One tool as canonical JSON, or its first problem: the item, `name`, `description`, `inputSchema`. */
@@ -259,6 +305,7 @@ function readCriteria(value: unknown): string | Problem {
   if (!(Array.isArray(value) && value.length > 0)) {
     return { place: 'evidence.successCriteria', rule: 'a nonempty array of strings', value };
   }
+  const lines: string[] = [];
   for (const [index, item] of value.entries()) {
     if (typeof item !== 'string' || trimText(item) === '') {
       return {
@@ -267,6 +314,7 @@ function readCriteria(value: unknown): string | Problem {
         value: item,
       };
     }
+    lines.push(`${index + 1}. ${item}`);
   }
-  return value.map((text: string, index) => `${index + 1}. ${text}`).join('\n');
+  return lines.join('\n');
 }

@@ -8,7 +8,8 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
-import { addJson, TextResponseError, tokenUsage } from './model-reply.js';
+import { addJson, tokenUsage } from './model-reply.js';
+import { MeteredResponseError } from './reply.js';
 
 export type { DecisionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
@@ -307,7 +308,7 @@ function responsesReply(id: string, response: ResponsesReply, wantsJson: boolean
     if (usage) reply.usage = usage;
     return reply;
   } catch (cause) {
-    throw new TextResponseError(cause, usage);
+    throw new MeteredResponseError(cause, usage);
   }
 }
 
@@ -336,7 +337,7 @@ function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): M
     if (usage) reply.usage = usage;
     return reply;
   } catch (cause) {
-    throw new TextResponseError(cause, usage);
+    throw new MeteredResponseError(cause, usage);
   }
 }
 

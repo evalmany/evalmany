@@ -30,12 +30,13 @@ from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     LabeledOutput,
     ModelReply,
+    ScoreBand,
     calibrate,
     conversation_steps_judge,
     from_function,
     steps_judge,
 )
-from trialkit.judge._decision_error import DecisionResponseError
+from trialkit.judge._reply import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE: dict[str, Any] = json.loads((ROOT / "spec/fixtures/steps-judge.json").read_text("utf-8"))
@@ -474,7 +475,7 @@ def test_invalid_replies_are_errors_with_usage(patch: dict[str, Any]) -> None:
 
 def test_refusal_usage_invalid_usage_and_picker_failure_classification() -> None:
     def refuse(_: DecisionRequest) -> DecisionReply:
-        raise DecisionResponseError("refused", TokenUsage(input_tokens=7, output_tokens=1))
+        raise MeteredResponseError("refused", TokenUsage(input_tokens=7, output_tokens=1))
 
     def offline(_: DecisionRequest) -> DecisionReply:
         raise RuntimeError("offline")
@@ -541,6 +542,30 @@ def test_in_flight_decision_cancellation_propagates() -> None:
         assert cancelled.is_set()
 
     asyncio.run(check())
+
+
+def test_returned_score_cannot_change_the_recorded_bands_or_next_question() -> None:
+    requests: list[DecisionRequest] = []
+    band: ScoreBand = {"min": 9, "max": 10, "description": "High grades."}
+    judge = steps_judge(decisions=_client(requests=requests), steps=STEPS, score_bands=[band])
+    first = _score(judge)
+    identity = first.data["judge"]
+    recorded = identity["scoreBands"]
+    with pytest.raises(TypeError):
+        recorded[0]["min"] = 1
+    with pytest.raises(TypeError):
+        recorded[0] = {**band, "min": 1}
+
+    next_score = _score(judge)
+    assert next_score.value == 1
+    assert next_score.passed
+    assert next_score.data["grade"] == 10
+    assert next_score.data["judge"] == identity
+    assert next_score.data["judge"]["scoreBands"] == [band]
+    question = requests[0].questions[0]
+    assert question["kind"] == "score"
+    assert [level.split(":", 1)[0] for level in question["levels"]] == ["Grade 9", "Grade 10"]
+    assert requests[1] == requests[0]
 
 
 def test_distributions_are_detached_and_calibration_tracks_decision_identity() -> None:

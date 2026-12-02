@@ -18,8 +18,7 @@ from trialkit.core import InfrastructureError, ModelReply, ModelRequest, TokenUs
 from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value, trim_text
 
-from ._reply import loads_strict
-from ._text_response import TextResponseError
+from ._reply import MeteredResponseError, loads_strict
 
 # Messages needs a version header. From this version on, the API refuses `temperature`.
 ANTHROPIC_VERSION = "2026-10-21"
@@ -122,7 +121,7 @@ def chat_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         text = _chat_text(id, message, choice.get("finish_reason"))
         return _answer(text, model, tokens, wants_json=wants_json)
     except InfrastructureError as error:
-        raise TextResponseError(str(error), tokens) from error
+        raise MeteredResponseError(str(error), tokens) from error
 
 
 def _chat_text(id: str, message: Mapping[str, Any], finish_reason: object) -> str:
@@ -159,7 +158,7 @@ def responses_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         text = _responses_text(id, body.get("output"))
         return _answer(text, model, tokens, wants_json=wants_json)
     except InfrastructureError as error:
-        raise TextResponseError(str(error), tokens) from error
+        raise MeteredResponseError(str(error), tokens) from error
 
 
 def _status_reason(response: Mapping[str, Any]) -> str:
@@ -216,7 +215,7 @@ def messages_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
             raise InfrastructureError(f"{id}: the reply has no text content")
         return _answer(text, model, tokens, wants_json=wants_json)
     except InfrastructureError as error:
-        raise TextResponseError(str(error), tokens) from error
+        raise MeteredResponseError(str(error), tokens) from error
 
 
 def _messages_usage(usage: object) -> TokenUsage | None:

@@ -214,7 +214,7 @@ export function conversationDagJudge<I = unknown, O = unknown, E = unknown>(
   );
 }
 
-function checkActive(ctx: TrialContext): void {
+function checkActive(ctx: Pick<TrialContext, 'signal'>): void {
   ctx.signal.throwIfAborted();
 }
 
@@ -225,7 +225,6 @@ async function ask(
   temperature: number | undefined,
   ctx: TrialContext,
 ): Promise<ModelReply> {
-  checkActive(ctx);
   const reply = await askTextModel(
     model,
     {
@@ -238,6 +237,7 @@ async function ask(
     },
     ctx,
     'dagJudge',
+    checkActive,
   );
   checkActive(ctx);
   return reply;
@@ -253,7 +253,7 @@ function checkReplyText(answer: string | boolean, reason: string): void {
 }
 
 function taskReply(reply: ModelReply): { answer: string; reason: string } {
-  const data = readObject(reply, 'dagJudge');
+  const data = readObject(reply.text, reply.json, 'dagJudge');
   const problem = fieldsProblem(data, ['reason', 'text']);
   if (problem !== undefined) throw replyUnreadable('dagJudge', problem);
   const { reason, text: answer } = data;

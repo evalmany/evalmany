@@ -7,9 +7,8 @@ import type {
   TokenUsage,
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
-import { DecisionResponseError } from './decision-error.js';
 import { recordReplyUsage } from './model-reply.js';
-import { modelCallFailed, replyUnreadable } from './reply.js';
+import { MeteredResponseError, modelCallFailed, replyUnreadable } from './reply.js';
 
 export function decisionClientOf(value: unknown, option: string): DecisionClient {
   const client = value as DecisionClient | undefined;
@@ -58,23 +57,29 @@ function readScoreDistribution(
   return snapshot;
 }
 
-function validateChoiceDistribution(
+function readChoiceDistribution(
   q: Extract<DecisionQuestion, { kind: 'choice' }>,
   probabilities: unknown,
-): void {
+): Record<string, number> {
   if (
     !isPlainObject(probabilities) ||
     Object.keys(probabilities).length !== q.options.length ||
     q.options.some((label) => !Object.hasOwn(probabilities, label))
   )
     unreadable(`answer ${q.name} has wrong options`);
+  const snapshot: Record<string, number> = {};
+  const entry = { value: 0, enumerable: true, configurable: true, writable: true };
   let total = 0;
   for (const label of q.options) {
     const value = probabilities[label];
     if (!probability(value)) unreadable(`answer ${q.name} has an invalid distribution`);
+    // Keep even `__proto__` as an ordinary own option key.
+    entry.value = value;
+    Object.defineProperty(snapshot, label, entry);
     total += value;
   }
   checkDistributionTotal(q.name, total);
+  return snapshot;
 }
 
 function checkDistributionTotal(name: string, total: number): void {
@@ -82,44 +87,49 @@ function checkDistributionTotal(name: string, total: number): void {
     unreadable(`answer ${name} has an invalid distribution`);
 }
 
-function validateAnswer(
+function checkedAnswer(
   q: DecisionQuestion,
   answer: Record<string, unknown> | undefined,
-): Record<string, unknown> {
+): DecisionAnswer {
   if (!answer) unreadable(`answer ${q.name} has a missing or wrong kind`);
-  const { kind, probability: yes, confidence, probabilities } = answer;
-  if (kind !== q.kind) unreadable(`answer ${q.name} has a missing or wrong kind`);
+  const { kind, confidence } = answer;
+  const { name } = q;
+  if (kind !== q.kind) unreadable(`answer ${name} has a missing or wrong kind`);
   if (confidence !== undefined && !probability(confidence))
-    unreadable(`answer ${q.name} has an invalid confidence`);
+    unreadable(`answer ${name} has an invalid confidence`);
   if (q.kind === 'yesNo') {
-    if (!probability(yes)) unreadable(`answer ${q.name} has an invalid probability`);
-    return answer;
+    const { probability: yes } = answer;
+    if (!probability(yes)) unreadable(`answer ${name} has an invalid probability`);
+    return { kind: q.kind, name, probability: yes };
   }
+  const { probabilities } = answer;
   if (q.kind === 'score')
     return {
-      kind,
-      name: q.name,
-      confidence,
+      kind: q.kind,
+      name,
       probabilities: readScoreDistribution(q, probabilities),
+      ...(confidence !== undefined && { confidence }),
     };
-  validateChoiceDistribution(q, probabilities);
-  return answer;
+  return {
+    kind: q.kind,
+    name,
+    probabilities: readChoiceDistribution(q, probabilities),
+    ...(confidence !== undefined && { confidence }),
+  };
 }
 
 /** The single validation of the provider-neutral reply, before scoring. */
 function validateReply(
   reply: DecisionReply,
   questions: readonly DecisionQuestion[],
-): ReadonlyMap<string, DecisionAnswer> {
-  if (
-    !isPlainObject(reply) ||
-    typeof reply.model !== 'string' ||
-    reply.model === '' ||
-    !Array.isArray(reply.answers)
-  )
-    unreadable('model and answers are required');
+): { answers: ReadonlyMap<string, DecisionAnswer>; model: string } {
+  if (!isPlainObject(reply)) unreadable('model and answers are required');
+  const { model } = reply;
+  if (typeof model !== 'string' || model === '') unreadable('model and answers are required');
+  const { answers: rawAnswers } = reply;
+  if (!Array.isArray(rawAnswers)) unreadable('model and answers are required');
   const answers = new Map<string, Record<string, unknown>>();
-  for (const raw of reply.answers) {
+  for (const raw of rawAnswers) {
     if (!isPlainObject(raw)) unreadable('answers must have distinct question names');
     const { name } = raw;
     if (typeof name !== 'string' || answers.has(name))
@@ -127,19 +137,16 @@ function validateReply(
     answers.set(name, raw);
   }
   if (answers.size !== questions.length) unreadable('every question must be answered exactly once');
-  for (const q of questions) {
-    const answer = answers.get(q.name);
-    const validated = validateAnswer(q, answer);
-    if (validated !== answer) answers.set(q.name, validated);
-  }
-  return answers as unknown as ReadonlyMap<string, DecisionAnswer>;
+  for (const q of questions) answers.set(q.name, checkedAnswer(q, answers.get(q.name)));
+  return { answers: answers as unknown as ReadonlyMap<string, DecisionAnswer>, model };
 }
 
 export function confidenceOf(answer: DecisionAnswer): number {
   if (answer.kind === 'yesNo') return Math.abs(2 * answer.probability - 1);
+  if (answer.confidence !== undefined) return answer.confidence;
   const values =
     answer.kind === 'score' ? answer.probabilities : Object.values(answer.probabilities);
-  return answer.confidence ?? Math.abs(2 * Math.max(...values) - 1);
+  return Math.abs(2 * Math.max(...values) - 1);
 }
 
 /** Send one bounded request, account its usage and validate every answer. */
@@ -151,13 +158,15 @@ export async function askDecisions(options: {
   addUsage: (usage: TokenUsage) => void;
 }): Promise<{ answers: ReadonlyMap<string, DecisionAnswer>; model: string }> {
   const { client, state, questions, signal } = options;
+  const request = { state, questions: structuredClone(questions) };
   let reply: DecisionReply;
+  signal?.throwIfAborted();
   try {
-    reply = await client.decide({ state, questions: structuredClone(questions) }, signal);
+    reply = await client.decide(request, signal);
   } catch (error) {
-    if (error instanceof DecisionResponseError) recordReplyUsage(error, options, 'decision judge');
+    if (error instanceof MeteredResponseError) recordReplyUsage(error, options, 'decision judge');
     throw modelCallFailed('judge', error);
   }
   recordReplyUsage(reply, options, 'decision judge');
-  return { answers: validateReply(reply, questions), model: reply.model };
+  return validateReply(reply, questions);
 }

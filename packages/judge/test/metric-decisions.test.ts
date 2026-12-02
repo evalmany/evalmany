@@ -12,7 +12,7 @@ import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import { calibrate, type DecisionJudgeQuestion, metricJudge } from '../src/index.js';
 import { metricDecisionSets } from '../src/metric-decisions.js';
-import { faithfulnessV1 } from '../src/metrics.js';
+import { abstentionV1, faithfulnessV1 } from '../src/metrics.js';
 import {
   aCase,
   fakeContext,
@@ -23,15 +23,19 @@ import {
 } from './helpers.js';
 
 interface Row {
+  id?: string;
   metric: string;
   evidence: Record<string, unknown>;
   state: unknown;
+  spans?: Span[];
   answers: DecisionAnswer[];
   value: number;
   pass: boolean;
   confidence: number;
   label?: string;
   expectedValue?: number;
+  reason?: string;
+  identity?: Record<string, string>;
 }
 type EvidenceSelector =
   | string
@@ -93,12 +97,12 @@ const verdictRecipes = JSON.parse(
     'utf8',
   ),
 ) as { cases: VerdictRecipeRow[] };
-const hashes = JSON.parse(
+const snapshot = JSON.parse(
   readFileSync(
-    new URL('../../../spec/fixtures/decisions/metric-set-hashes.json', import.meta.url),
+    new URL('../../../spec/fixtures/decisions/metric-sets.json', import.meta.url),
     'utf8',
   ),
-) as Record<string, string>;
+) as Record<string, { version: string; hash: string }>;
 const metricOf = (id: string) => {
   const metric = shippedMetrics().find(
     ({ template }) => `${template.id}@${template.version}` === id,
@@ -121,6 +125,7 @@ const run = async (row: Row, options: object = {}) => {
   const result = await judge.score({
     evalCase: aCase('c', 'input', 'private expected'),
     output: row.evidence,
+    spans: row.spans,
     ctx,
   });
   return { result, requests, ctx, judge };
@@ -260,24 +265,26 @@ function boundaryAnswers(
 }
 
 describe('metric decision sets', () => {
-  it('covers every shipped metric and pins the generated set hashes', async () => {
+  it('pins the content and digests of every shipped metric version', async () => {
     const keys = shippedMetrics()
       .map(({ template }) => `${template.id}@${template.version}`)
       .sort();
     expect(Object.keys(metricDecisionSets).sort()).toEqual(keys);
-    expect(Object.keys(hashes).sort()).toEqual(keys);
+    expect(Object.keys(snapshot).sort()).toEqual(keys);
     for (const metric of shippedMetrics()) {
       const key = `${metric.template.id}@${metric.template.version}`;
       const set = metricDecisionSets[key];
       expect(set).toBeDefined();
       if (!set) throw new Error(key);
-      expect(set.hash).toBe(hashes[key]);
+      const { templateCanonical, ...compiled } = set;
+      expect(compiled).toEqual(snapshot[key]);
+      expect(set.version).toBe(metric.template.version);
       expect(set.hash).toBe(
         `sha256:${await sha256Hex(canonicalJson({ version: set.version, threshold: set.threshold, questions: set.questions }))}`,
       );
       expect(Object.isFrozen(set.questions)).toBe(true);
-      expect(set.templateCanonical).toBe(canonicalJson(metric.template));
-      expect(set.templateHash).toBe(`sha256:${await sha256Hex(set.templateCanonical)}`);
+      expect(templateCanonical).toBe(canonicalJson(metric.template));
+      expect(set.templateHash).toBe(`sha256:${await sha256Hex(templateCanonical)}`);
       for (const question of set.questions) {
         expect(question.text).toContain(`state fields ${metric.template.evidence?.join(', ')}.`);
       }
@@ -498,10 +505,11 @@ describe('metric decision sets', () => {
     });
   }
   for (const row of fixture.cases) {
-    it(`scores ${row.metric} and sends only its projected evidence`, async () => {
+    it(`scores ${row.id ?? row.metric} and sends only its projected evidence`, async () => {
       const { result, requests, ctx } = await run(row);
       expect(result.value).toBeCloseTo(row.value, 12);
       expect(result.pass).toBe(row.pass);
+      if (row.reason !== undefined) expect(result.reason).toBe(row.reason);
       const data = result.data as {
         questions: { probabilities: unknown; value: number }[];
         confidence: number;
@@ -525,9 +533,10 @@ describe('metric decision sets', () => {
         template: row.metric,
         model: 'fake:decisions',
         replyModel: 'snapshot',
-        decisionSetVersion: '1',
-        decisionSetHash: hashes[row.metric],
+        decisionSetVersion: snapshot[row.metric]?.version,
+        decisionSetHash: snapshot[row.metric]?.hash,
         evidence: 'fields@1',
+        ...row.identity,
       });
       expect(data.judge['questionsHash']).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(requests).toHaveLength(1);
@@ -649,6 +658,64 @@ describe('metric decision options and failures', () => {
     );
     expect(() => looseMetricJudge(faithfulnessV1, { decisions: {} })).toThrow('client');
   });
+  it.each([
+    { bad: 'client', expected: 'client must be a DecisionClient' },
+    { bad: 'template', expected: 'unchanged built-in template' },
+    { bad: 'name', expected: 'name must be a nonblank string' },
+  ])('checks the decision $bad before the choice pass rule', ({ bad, expected }) => {
+    const requests: DecisionRequest[] = [];
+    const decisions = client([], requests);
+    const metric =
+      bad === 'template'
+        ? { template: { ...abstentionV1.template, description: 'Other meaning.' } }
+        : abstentionV1;
+    const passCalls: string[] = [];
+    expect(() =>
+      looseMetricJudge(metric, {
+        decisions: bad === 'client' ? { decide: decisions.decide } : decisions,
+        name: bad === 'name' ? ' \t ' : undefined,
+        passLabel: (label: string) => {
+          passCalls.push(label);
+          throw new Error('pass rule must not run');
+        },
+      }),
+    ).toThrow(expected);
+    expect(passCalls).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+
+  it('runs the checked decision pass rule once per label at creation only', async () => {
+    const requests: DecisionRequest[] = [];
+    const passCalls: string[] = [];
+    const judge = metricJudge(abstentionV1, {
+      decisions: client(
+        [
+          {
+            kind: 'choice',
+            name: 'q1',
+            probabilities: { answered: 1, abstained: 0, fabricated: 0, none: 0 },
+          },
+        ],
+        requests,
+      ),
+      passLabel: (label) => {
+        passCalls.push(label);
+        return label === 'answered';
+      },
+    });
+    const labels = Object.keys(abstentionV1.template.choices ?? {});
+    expect(passCalls).toEqual(labels);
+    expect(requests).toEqual([]);
+    const result = await judge.score({
+      evalCase: aCase('c', 'input'),
+      output: { request: 'q', answer: 'a', sources: ['a'] },
+      ctx: fakeContext(),
+    });
+    expect(result.pass).toBe(true);
+    expect(passCalls).toEqual(labels);
+    expect(requests).toHaveLength(1);
+  });
+
   it('wraps a decision client failure as infrastructure', async () => {
     const failing = fromDecisionFunction('fake:failure', () => {
       throw new Error('offline');
@@ -686,6 +753,194 @@ describe('metric decision options and failures', () => {
       }),
     ).rejects.toThrow('expectedLabels');
     expect(requests).toEqual([]);
+  });
+  it.each(['text', 'decision'])('shares the %s reference-picker guard', async (mode) => {
+    const requests: DecisionRequest[] = [];
+    const decisions = client(verdict.answers, requests);
+    const model = fakeModel([{ json: { reason: 'visible', pass: true } }]);
+    let picks = 0;
+    const judge = looseMetricJudge(metricOf('context-ranking@1'), {
+      ...(mode === 'text' ? { model } : { decisions }),
+      evidence(evalCase: { expected: unknown }, output: unknown) {
+        picks++;
+        expect(evalCase.expected).toBe('answer');
+        expect(output).toBe('task output');
+        return { request: 'q', reference: 'answer', sources: ['answer'] };
+      },
+    });
+    const args = { output: 'task output', ctx: fakeContext() };
+    for (const missing of [undefined, null]) {
+      await expect(judge.score({ ...args, evalCase: aCase('c', 'q', missing) })).rejects.toThrow(
+        'evidence.reference needs an expected value',
+      );
+    }
+    expect(picks).toBe(0);
+    expect([...requests, ...model.requests]).toHaveLength(0);
+    await expect(
+      judge.score({ ...args, evalCase: aCase('c', 'q', 'answer') }),
+    ).resolves.toMatchObject({
+      pass: true,
+    });
+    expect(picks).toBe(1);
+    expect([...requests, ...model.requests]).toHaveLength(1);
+  });
+  it('isolates nested tool state from the caller and the next decision', async () => {
+    const row = fixture.cases.find(({ id }) => id === 'projected-tool') as Row;
+    const evidence = structuredClone(row.evidence);
+    const seen: unknown[] = [];
+    const decisions = fromDecisionFunction('fake:decisions', ({ state }) => {
+      seen.push(structuredClone(state));
+      const { tools } = state as {
+        tools: [{ inputSchema: { properties: { path: { enum: string[] } } } }];
+      };
+      tools[0].inputSchema.properties.path.enum.push('provider edit');
+      return { model: 'snapshot', answers: row.answers };
+    });
+    const judge = looseMetricJudge(metricOf(row.metric), { decisions });
+    for (const id of ['a', 'b']) {
+      await judge.score({ evalCase: aCase(id, 'input'), output: evidence, ctx: fakeContext() });
+    }
+    expect(seen).toEqual([row.state, row.state]);
+    expect(evidence).toEqual(row.evidence);
+  });
+  it.each([
+    [497, undefined],
+    [498, 'state must be JSON for case c'],
+    [500, 'a JSON object of at most 499 levels'],
+  ] as const)('checks tool depth %s in its tool and state frames', async (depth, error) => {
+    const row = fixture.cases[2] as Row;
+    let inputSchema = {};
+    for (let index = 1; index < depth; index++) inputSchema = { nested: inputSchema };
+    const requests: DecisionRequest[] = [];
+    const judge = looseMetricJudge(metricOf(row.metric), {
+      decisions: client(row.answers, requests),
+    });
+    const score = judge.score({
+      evalCase: aCase('c', 'input'),
+      output: { ...row.evidence, tools: [{ name: 'read', description: '', inputSchema }] },
+      ctx: fakeContext(),
+    });
+    if (error === undefined) await expect(score).resolves.toMatchObject({ value: row.value });
+    else await expect(score).rejects.toThrow(error);
+    expect(requests).toHaveLength(error === undefined ? 1 : 0);
+  });
+  it('normalizes omitted tool schema members and array slots', async () => {
+    const row = fixture.cases[2] as Row;
+    const { requests } = await run({
+      ...row,
+      evidence: {
+        ...row.evidence,
+        tools: [
+          {
+            name: 'read',
+            description: '',
+            inputSchema: { nested: { remove: undefined }, list: [undefined, 42] },
+          },
+        ],
+      },
+    });
+    expect(requests[0]?.state).toMatchObject({ tools: [{ inputSchema: { list: [null, 42] } }] });
+    const state = requests[0]?.state as { tools: [{ inputSchema: { nested: object } }] };
+    expect(Object.keys(state.tools[0].inputSchema.nested)).toEqual([]);
+  });
+  it('refuses lone surrogates in decision free text, not in a text prompt', async () => {
+    const row = { ...verdict, evidence: { ...verdict.evidence, answer: '\ud803' } };
+    await expect(run(row)).rejects.toThrow('state must be JSON');
+    const model = fakeModel([{ json: { reason: 'r', pass: true } }]);
+    const judge = looseMetricJudge(metricOf(row.metric), { model });
+    await judge.score({ evalCase: aCase('c', 'input'), output: row.evidence, ctx: fakeContext() });
+    expect(model.userPrompt()).toContain('\ud803');
+  });
+  it('validates a trailing turn even when it will not be sent', async () => {
+    const row = fixture.cases[3] as Row;
+    const { conversation } = row.evidence as { conversation: { turns: object[] } };
+    await expect(
+      run({
+        ...row,
+        evidence: {
+          ...row.evidence,
+          conversation: { turns: [...conversation.turns, { ...conversation.turns[0] }] },
+        },
+      }),
+    ).rejects.toThrow('turn ids must be unique');
+  });
+  it.each([
+    ['text', 'target'],
+    ['text', 'mcp'],
+    ['decisions', 'target'],
+    ['decisions', 'mcp'],
+  ] as const)('uses checked conversation in %s after reading %s', async (port, field) => {
+    const call = { id: 'c1', name: 'read', arguments: { path: 'checked' } };
+    const turn = {
+      id: 'a1',
+      role: 'assistant',
+      content: 'Read it.',
+      toolCalls: [call],
+    };
+    const user = { id: 'u1', role: 'user', content: 'Read a file.' };
+    const shown = {
+      turns: [
+        { ...user, number: 1 },
+        { ...structuredClone(turn), number: 2 },
+      ],
+    };
+    const mcp = {
+      servers: [],
+      calls: [
+        {
+          id: 'm1',
+          server: 'files',
+          kind: 'tool',
+          name: 'read',
+          arguments: {},
+          result: null,
+          error: false,
+          turnId: 'a1',
+        },
+      ],
+    };
+    let edits = 0;
+    const output = {
+      conversation: { turns: [user, turn] },
+      get target() {
+        if (field === 'target') {
+          edits++;
+          turn.role = 'user';
+        }
+        return 'a1';
+      },
+      get mcp() {
+        if (field === 'mcp') {
+          edits++;
+          Object.assign(call, { privateNote: 'NOT EVIDENCE' });
+          call.arguments.path = 'changed';
+        }
+        return mcp;
+      },
+    };
+    const requests: DecisionRequest[] = [];
+    const model = fakeModel([{ json: { reason: 'visible', pass: true } }]);
+    const decisions = client((fixture.cases[4] as Row).answers, requests);
+    const judge = looseMetricJudge(
+      metricOf('mcp-turn-use@1'),
+      port === 'text' ? { model } : { decisions },
+    );
+    await expect(
+      judge.score({ evalCase: aCase('c', 'input'), output, ctx: fakeContext() }),
+    ).resolves.toMatchObject({ pass: true });
+    expect(edits).toBe(1);
+    if (port === 'text') {
+      expect(model.userPrompt()).toContain(
+        `<conversation>\n${canonicalJson(shown)}\n</conversation>`,
+      );
+    } else {
+      expect(requests[0]?.state).toEqual({
+        conversation: shown,
+        target: 'a1',
+        mcp,
+        rubric: '(none)',
+      });
+    }
   });
   it('records usage before rejecting an invalid distribution as infrastructure', async () => {
     const ctx = fakeContext();

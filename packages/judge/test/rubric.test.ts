@@ -1,7 +1,15 @@
 import { type EvalCase, fromFunction, isInfrastructureError } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { loadTemplate, rubricJudge, rubricV1 } from '../src/index.js';
-import { aCase, fakeContext, fakeModel, type Reply, rejection, verdictText } from './helpers.js';
+import {
+  aCase,
+  fakeContext,
+  fakeModel,
+  judgeData,
+  type Reply,
+  rejection,
+  verdictText,
+} from './helpers.js';
 
 const refund = aCase('refund', 'Can I get a refund?', 'Yes, within 30 days.');
 const RUBRIC = 'The answer says that a refund is possible within 30 days.';
@@ -374,4 +382,31 @@ describe('rubricJudge: the fake model of the docs', () => {
     expect((await scored(right)).pass).toBe(true);
     expect((await scored(wrong)).pass).toBe(false);
   });
+});
+
+it('snapshots custom schemas without freezing caller data or accepting client edits', async () => {
+  const template = structuredClone(rubricV1);
+  // This schema is a caller-owned copy of the documented verdict schema.
+  const schema = template.schema as { properties: { pass: { type: string } }; required: string[] };
+  const schemas: unknown[] = [];
+  const model = fakeModel((request) => {
+    schemas.push(structuredClone(request.jsonSchema?.schema));
+    const supplied = request.jsonSchema?.schema as typeof schema;
+    try {
+      supplied.properties.pass.type = 'string';
+    } catch (error) {
+      expect(error).toBeInstanceOf(TypeError);
+    }
+    return { json: { pass: true, reason: 'yes' } };
+  });
+  const judge = rubricJudge({ model, rubric: 'Correct.', template });
+  const args = { evalCase: aCase('c', 'q'), output: 'a', ctx: fakeContext() };
+  const first = await judge.score(args);
+  schema.properties.pass.type = 'string';
+  schema.required.reverse();
+  const second = await judge.score(args);
+  expect(schemas[1]).toEqual(schemas[0]);
+  expect(model.requests[1]).toEqual(model.requests[0]);
+  expect(schemas[0]).toMatchObject({ properties: { pass: { type: 'boolean' } } });
+  expect(judgeData(second)).toEqual(judgeData(first));
 });

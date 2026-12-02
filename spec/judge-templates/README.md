@@ -14,7 +14,7 @@ One file for each template version: `<id>.v<version>.json`.
 - The 43 metric templates, all version 1, one for each metric of [The metrics](#the-metrics). Their sources are `metrics/<id>.yaml`; the generated files are `<id>.v1.json`.
 - `steps.v1.json` and `conversation-steps.v1.json` grade against reviewed, frozen evaluation steps (reply `{ "reason", "grade" }`, an integer 1..10). These are generic judge templates, like `rubric`, not built-in metric templates. [Frozen evaluation steps](../steps-judge.md) defines their workflow, score bands, strict mode and identity.
 - `parts.yaml` and `metrics/` (one `<id>.yaml` for each metric) are not templates: the generator assembles the [metric templates](#metric-templates) from them.
-- `decision-sets.v1.yaml` holds the version 1 bounded questions and thresholds for verdict metrics. Choice question sets are derived from their definitions and label scores. The [decision contract](../decisions.md#built-in-metric-questions) defines their use and identity; the [coverage table](decision-sets.md) maps each verdict definition's edges to its questions.
+- `decision-sets.yaml` holds current verdict questions keyed by `id@version`. Choice questions use the authored definitions and label scores. The [decision contract](../decisions.md#built-in-metric-questions) defines their use and identity; the [coverage table](decision-sets.md) maps each verdict version's edges to its questions.
 
 The metric files are `abstention.v1.json`, `answer-relevance.v1.json`, `citation-grounding.v1.json`, `completeness.v1.json`, `context-alignment.v1.json`, `context-ranking.v1.json`, `context-relevance.v1.json`, `context-sufficiency.v1.json`, `data-leakage.v1.json`, `entity-coverage.v1.json`, `faithfulness.v1.json`, `forbidden-commitments.v1.json`, `goal-accuracy.v1.json`, `instruction-completeness.v1.json`, `instruction-following.v1.json`, `knowledge-retention.v1.json`, `plan-adherence.v1.json`, `plan-quality.v1.json`, `prompt-injection.v1.json`, `reference-coverage.v1.json`, `request-resolution.v1.json`, `required-disclosure.v1.json`, `response-clarification.v1.json`, `response-escalation.v1.json`, `response-language.v1.json`, `response-refusal.v1.json`, `role-adherence.v1.json`, `step-efficiency.v1.json`, `summary-quality.v1.json`, `task-completion.v1.json`, `tone-adherence.v1.json`, `tool-appropriateness.v1.json`, `topic-adherence.v1.json`, `transcript-fidelity.v1.json` and `turn-relevance.v1.json`.
 
@@ -102,7 +102,10 @@ A metric template has exactly the placeholders that it declares: each `evidence`
 
 ### New versions of a metric
 
-Give a metric a new `version` in `metrics/<id>.yaml` only to keep the old file: the generator then writes `<id>.v<new>.json` and never reads or writes the older file. It also writes the prompt row of the new version in `spec/fixtures/judge-prompts/metric-recipes.json`, as a copy of the input columns of the newest older row. If the new version reads other evidence, the judge refuses the copied row: the generator names it and writes nothing, so add that row by hand, after the older row, and run it again. A metric with no older row needs its first row by hand. `scripts/test/assemble-templates.test.mjs` and `scripts/test/generate-templates.test.mjs` (part of `pnpm test`) fail for a generated file that is out of date or missing, and for a file that is newer than its metric.
+When a released template or question changes, give the metric a new `version` in `metrics/<id>.yaml`. For a verdict, move its active `id@version` key in `decision-sets.yaml` to the new version. Keep the old `<id>.v<version>.json` and its compiled set in `spec/fixtures/decisions/metric-sets.json`. The generator reads historical pairs, checks their hashes and ships them without replacing their text or questions. It writes only current assemblies.
+Every metric family still needs its current `metrics/<id>.yaml`. Generation reads a stored set as historical only when its version is older than that active definition.
+
+The generator also writes a prompt row for the new version in `spec/fixtures/judge-prompts/metric-recipes.json`, using the input columns of the newest older row. If the new version reads different evidence, the judge refuses the copied row without writes. Add a row with the new evidence after the older one and run the generator again. A first version needs its own row. Every released verdict version needs its own coverage and recipe rows.
 
 ### Evidence
 
@@ -246,7 +249,10 @@ Python snapshots every accepted nested `Mapping`, including `UserDict`, and non-
 
 ## Reply
 
-Before reading usage or verdict data, the text boundary requires a non-null model reply with string `text` and a nonempty string `model` (`ModelReply` in Python). A missing return or malformed envelope from a custom client is infrastructure, not a quality failure. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
+Scoring and drafting require a model reply object (`ModelReply` in Python) with string `text` and nonempty string `model` before they read usage or payload. Empty text is valid. A missing return or invalid envelope is an infrastructure error.
+The error for a malformed envelope names the required field without inspecting the rejected value.
+
+If reading a top-level `text`, `model`, `usage` or `json` field, or a reported count or cost in `usage`, throws, the judge reports an infrastructure error with that exception as its cause. This guarantee does not cover accessors inside the value returned in `json`. In Python, cancellation and process-control exceptions propagate unchanged. The judge reads the checked fields once and records valid usage before reading `json` for scoring. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
 
 The judge reads a JSON object, in this order of preference:
 
