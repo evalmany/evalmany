@@ -99,7 +99,7 @@ export default studio({
 The studio makes live model calls. The offline launcher rejects those calls, but `pnpm test` still runs without credentials.
 
 - Open the address that `pnpm studio` prints. A full run makes 21 SDK calls: 3 trials for each of 7 tickets. The SDK can send more than 21 provider requests if it retries. The page estimates saved trial attempts, not provider requests. Runs go to `eval-studio/`, which Git ignores.
-- A save writes `db.json`, rejects stale edits and never writes `production`. Use one transaction or a revision check in a real database. A config field used in the model request or new ticket text can miss the cassette. Changing only `expected` or tags can reuse the replies. See [Record again](#record-again).
+- A save writes `db.json` and never writes `production`. `writeCandidate` compares the store to the config Studio originally loaded and rejects stale edits. Use one transaction or a revision check in a real database. A config field used in the model request or new ticket text can miss the cassette. Changing only `expected` or tags can reuse the replies. See [Record again](#record-again).
 - The studio does not promote. After a save, `pnpm promote candidate --live` runs both configs, and `trialkit compare` decides.
 
 ## The result

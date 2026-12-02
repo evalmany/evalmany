@@ -139,6 +139,7 @@ Each definition-form trial gets fresh copies of the exact built-in `dict`, `list
 | `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                   |
 
 Every optional keyword accepts `None` as its default. `summary.stopped_by` is `"tokenBudget"`, `"runTimeout"`, `"maxErrors"`, `"signal"` or `"error"`, set only when that cause prevented or cut work; the run is then not `ok`. Work that settled before a guard fired keeps its result. A run with no case verdict or a check made partial by a covered runtime skip is also not `ok`.
+A trial that returns in response to its own deadline still records a timeout, with no scores.
 
 `filter` is synchronous. Async functions and returned awaitables are refused before truthiness conversion. When `filter` raises, `run_eval` finishes the run and reraises.
 
@@ -165,7 +166,7 @@ Concurrent calls of the same suite test join one in-flight execution and get the
 Suite `close()` cancels active definition cases and test bodies, including serial work. It waits for the trial's bounded cleanup before closing reporters and prevents later task or body calls. A scheduled case or set-check test skips without opening a run after closing. If run initialization has already begun, `close()` joins it, waits for its reporters and returns its problems. `Run.finish()` alone does not cancel active cases.
 Closing is the designed end of the suite, not caller cancellation: it adds no `stopped_by="signal"`, including with concurrency above one. Unfinished cases and trials have no completion events.
 `close()` reports completed look-ahead failures that their runner tests did not report. It does not repeat a native pytest failure or count a case cancelled by close as a failure.
-Look-ahead counts towards the case concurrency limit.
+Requested definition cases and look-ahead share the same capacity. At the default of one, overlapping requests run one at a time without look-ahead. When all slots are in use, a requested case waits for a slot rather than skipping.
 
 ## Trial context
 

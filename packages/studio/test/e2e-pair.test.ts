@@ -266,6 +266,34 @@ it.each(['/run', '/run-pair'])('refuses Save after %s recorded another config', 
   expect(finished).toContain('Recorded config does not match the requested config');
 });
 
+it.each(['normalize-loaded-eval', 'normalize-loaded-options'])(
+  'keeps the original store snapshot when %s changes the working config',
+  async (mode) => {
+    const store = await readStore();
+    await studio.close();
+    store.config = { prompt: ' saved ', mode };
+    await writeStore(store);
+    studio = await startStudio(fixture);
+    const loaded = await until('/workspace', `value="${mode}"`);
+    expect.soft(loaded).toContain('value=" saved "');
+
+    const body = form(mode);
+    const finished = await pair(body);
+    expect.soft(finished).toContain('Comparison unavailable.');
+    expect.soft(finished).toContain('Recorded config does not match the requested config');
+    expect.soft(finished).not.toContain('Comparison completed.');
+    const { runs } = await readHistory([join(folder, 'eval-studio')]);
+    expect
+      .soft(runs.map((run) => run.config?.['prompt']).toSorted())
+      .toEqual(['candidate', 'saved']);
+    expect.soft((await readStore()).config).toEqual(store.config);
+
+    expect((await post('/save', body)).status).toBe(200);
+    expect.soft(await finish()).toContain('Saved.');
+    expect((await readStore()).config).toEqual({ prompt: 'candidate', mode });
+  },
+);
+
 it('keeps Stop and polling available without rereading history during a pair', async () => {
   const store = await readStore();
   await studio.close();

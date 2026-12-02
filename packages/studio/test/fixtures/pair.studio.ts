@@ -44,6 +44,7 @@ async function waitForRelease(store: Store): Promise<void> {
 
 export default studio({
   eval: (config: Config) => {
+    if (config.mode === 'normalize-loaded-eval') config.prompt = config.prompt.trim();
     return defineEval({
       name:
         config.mode === 'different-name' && config.prompt !== 'saved' ? 'other eval' : 'pair eval',
@@ -111,6 +112,7 @@ export default studio({
     });
   },
   runOptions: (config) => {
+    if (config.mode === 'normalize-loaded-options') config.prompt = config.prompt.trim();
     if (config.mode === 'throw-saved' && config.prompt === 'saved') throw new Error('saved failed');
     if (config.mode === 'normalize-candidate' && config.prompt === 'candidate') {
       config.prompt = 'saved';
@@ -128,8 +130,14 @@ export default studio({
   },
   config: {
     load: async () => (await readStore()).config,
-    save: async (next) => {
+    save: async (next, { loaded }) => {
       const store = await readStore();
+      if (
+        store.config.mode.startsWith('normalize-loaded-') &&
+        (store.config.prompt !== loaded.prompt || store.config.mode !== loaded.mode)
+      ) {
+        throw new Error('Config store changed');
+      }
       store.config = next;
       await writeStore(store);
     },

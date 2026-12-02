@@ -218,7 +218,8 @@ export async function runTrial<I, E>(
       onSettled();
       throw error;
     }
-    const verdict = await untilAborted(pending, controller.signal, onSettled);
+    // App listeners can stop propagation on the public signal, not on this private view.
+    const verdict = await untilAborted(pending, AbortSignal.any([controller.signal]), onSettled);
     refused = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {
@@ -290,7 +291,7 @@ export async function scoreTask<I, O, E>(
       if (!isFailure(error)) throw error;
       return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
     }
-    if (frame.ended) return { outcome: 'pass', scores: [] };
+    if (frame.ended) throw frame.ctx.signal.reason;
     const ctx = frame.scorerCtx;
     const spans = frame.ctx.spans;
     const scores = await Promise.all(

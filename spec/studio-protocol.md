@@ -23,6 +23,8 @@ When the editor shows a rejected submission, a posted text value stays a string.
 
 The editor parses each submitted form once. For an ordinary field, the first value wins; selection keeps all submitted case indices in order, and a duplicate version is stale. A checked box is present; an unmarked number needs finite text. Blank JSON `expected` and `tags` fields mean absent, but blank text remains the empty string. Size checks count URL-encoded field values, normalized textarea line endings, JSON markers and the full selection.
 
+Load keeps an unchanged snapshot of `config.load()` for the editor, saved-side requests and the config save precondition. It gives `runOptions` and `eval` a separate working copy to discover run settings.
+
 Load resolves the saved config's run labels, including `studio: "true"`. The test runner must record the same string map as the draft, and saved-run reuse requires the same string map as the saved settings. Key order does not matter and lone surrogate strings are compared as written. An absent or malformed map is not evidence. The fresh load before reuse rechecks the saved labels; draft-side labels can differ.
 If load cannot resolve run options, it omits label identity and cannot authorize reuse; the run action reports the options error.
 Studio captures each supported own `runOptions` field once before validation, including non-enumerable fields. Inherited fields do not set run options.

@@ -7,12 +7,13 @@ import { validate, validateRunOptions } from '../src/validate.js';
 import { isolatedTests } from './adapter-support.js';
 import { equals, memoryReporter, readSpec } from './helpers.js';
 
-const { outOfWindow } = readSpec<{
+const { outOfWindow, requestedCases } = readSpec<{
   outOfWindow: {
     caseIds: [string, string, string];
     concurrency: number;
     cutoffs: { cause: 'signal' | 'tokenBudget' | 'runTimeout' | 'none'; reason: string }[];
   };
+  requestedCases: { concurrency: number; requestOrder: string[]; beforeRelease: string[] }[];
 }>('fixtures/suite-close.json');
 
 describe('definition suite concurrency', () => {
@@ -67,6 +68,55 @@ describe('definition suite concurrency', () => {
     const completed = reporter.events.at(-1);
     expect(completed?.type).toBe('RunCompleted');
   });
+
+  it.each(requestedCases)(
+    'does not drop a requested failure at capacity: $requestOrder/$concurrency',
+    async ({ concurrency, requestOrder, beforeRelease }) => {
+      const full = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const reporter = memoryReporter();
+      const entered: string[] = [];
+      let running = 0;
+      let peak = 0;
+      const suite = createSuite(
+        {
+          name: 'requested failure',
+          dataset: { cases: outOfWindow.caseIds.map((id) => ({ id, input: id, expected: id })) },
+          async task(id) {
+            entered.push(id);
+            peak = Math.max(peak, ++running);
+            if (entered.length === concurrency) full.resolve();
+            await release.promise;
+            running--;
+            return id === 'c' ? 'wrong' : id;
+          },
+          scorers: [equals],
+        },
+        { concurrency, reporters: [reporter] },
+      );
+      const byName = new Map(isolatedTests(suite).map((test) => [test.name, test]));
+      const reports = Promise.all(requestOrder.map((name) => byName.get(name)?.run()));
+      try {
+        await full.promise;
+        expect(entered).toEqual(beforeRelease);
+        release.resolve();
+        expect((await reports).map((report) => report?.status)).toEqual(
+          requestOrder.map((name) => (name === 'c' ? 'fail' : 'pass')),
+        );
+        expect(entered.toSorted()).toEqual(outOfWindow.caseIds);
+        expect(peak).toBe(concurrency);
+      } finally {
+        release.resolve();
+        await suite.close();
+      }
+      expect(reporter.events.find((event) => event.type === 'RunCompleted')?.summary).toMatchObject(
+        {
+          cases: { pass: 2, fail: 1, skip: 0 },
+          ok: false,
+        },
+      );
+    },
+  );
 
   it.each(['first', 'full', 'close'])('bounds an out-of-window request: %s', async (mode) => {
     const { caseIds, concurrency } = outOfWindow;

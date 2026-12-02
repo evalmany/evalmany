@@ -26,6 +26,7 @@ export async function createTriageStudio(createClient: () => OpenAI) {
     }),
     config: {
       load: () => readConfig(CANDIDATE),
+      // Use the original loaded config as the compare-and-swap precondition.
       save: (next, { loaded }) => writeCandidate(next, { expect: loaded }),
     },
     cases: {

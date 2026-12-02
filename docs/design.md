@@ -137,7 +137,7 @@ Give each scorer the task's output without sharing a writable argument record. T
 
 Core sets a finite trial limit because an adapter may turn off the runner's timeout. Check deadlines at dispatch and settlement: a queued callback cannot rely on an earlier scheduling decision, and a blocked event loop can deliver a late timer. Reporter delivery has a separate bound because finishing a file or HTTP request is not trial work. The [guard contract](../spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff and delivery order.
 Python checks the terminal cancellation of a reporter callback. Self-cancellation is a reporter error; it does not stop the queue from reaching close.
-Requested and look-ahead cases share the TypeScript suite's concurrency limit. A queued request blocked by a cutoff records a skip without running its filter. Close accounts for existing cutoffs before it stops work, so it cannot erase the cause or the skip.
+Requested and look-ahead cases share a suite's concurrency limit. A full window queues the request; it cannot skip it. In TypeScript, a queued request blocked by a cutoff records a skip without running its filter. Close accounts for existing cutoffs before it stops work, so it cannot erase the cause or the skip.
 The close-time deadline check uses one clock reading for the whole queue.
 
 ### Spans and trajectories
@@ -352,6 +352,7 @@ The studio is a local page for the inner loop: edit the config or the cases, run
 ### Contract
 
 Use app functions rather than file paths. The data stays in the app's store, and Studio writes a candidate, not production. Require evidence for each edited row before saving it: a passing subset does not show that an untested edit works. See the [Studio reference](../packages/studio/README.md#the-studio-file) and [save contract](../spec/studio-protocol.md).
+Keep the loaded config separate from the working copy passed to discovery callbacks. The loaded snapshot also guards a save against stale writes.
 
 ### Runtime
 

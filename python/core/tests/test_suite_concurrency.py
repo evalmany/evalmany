@@ -5,12 +5,76 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from typing import Any
 
 import pytest
 
 from python.core.tests.support import SPEC, MemoryReporter, asynctest, equals
 from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
 from trialkit.core.adapter import create_suite
+
+_CAPACITY = json.loads((SPEC / "fixtures/suite-close.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("row", _CAPACITY["requestedCases"])
+@asynctest
+async def test_requested_failure_is_not_dropped_at_capacity(row: dict[str, Any]) -> None:
+    case_ids = _CAPACITY["outOfWindow"]["caseIds"]
+    limit = row["concurrency"]
+    full = asyncio.Event()
+    release = asyncio.Event()
+    reporter = MemoryReporter()
+    entered: list[str] = []
+    running = peak = 0
+
+    async def task(case_id: str) -> str:
+        nonlocal peak, running
+        entered.append(case_id)
+        running += 1
+        peak = max(peak, running)
+        if len(entered) == limit:
+            full.set()
+        await release.wait()
+        running -= 1
+        return "wrong" if case_id == "c" else case_id
+
+    suite = create_suite(
+        EvalDefinition(
+            "requested failure",
+            Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in case_ids]),
+            task,
+            [equals],
+        ),
+        concurrency=limit,
+        reporters=[reporter],
+    )
+    by_name = {test.name: test for test in suite.tests}
+    requested = [asyncio.create_task(by_name[name].run()) for name in row["requestOrder"]]
+    try:
+        await full.wait()
+        before_release = entered.copy()
+        release.set()
+        reports = await asyncio.gather(*requested, return_exceptions=True)
+    finally:
+        release.set()
+        problems = await suite.close()
+    assert before_release == row["beforeRelease"]
+    assert peak == limit
+    assert sorted(entered) == case_ids
+    by_name_report = dict(zip(row["requestOrder"], reports, strict=True))
+    assert isinstance(by_name_report["c"], AssertionError)
+    for name in ("a", "b"):
+        report = by_name_report[name]
+        assert not isinstance(report, BaseException)
+        assert report.status == "pass"
+    assert problems == []
+    summary = reporter.events[-1]["summary"]
+    assert not summary["ok"]
+    assert {key: summary["cases"][key] for key in ("pass", "fail", "skip")} == {
+        "pass": 2,
+        "fail": 1,
+        "skip": 0,
+    }
 
 
 @asynctest

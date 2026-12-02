@@ -146,6 +146,7 @@ On direct core calls, once core checks the option keys, it reads each supported 
 
 `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause kept work from starting or cut unsettled work before finish began. A caller abort that cuts a running trial before finish makes the run non-OK, even after a decided verdict or with no retries left. Work that settled before the abort keeps its result and adds no stop flag.
 Passing the same caller signal to `runCase` does not make a run-wide abort case-only.
+A trial that returns in response to its own deadline still records a timeout, with no scores.
 
 Suite `close()` stops new dispatch immediately. If a serial case's filter closes the suite, that case fails its runner test without starting a task or recording a result. Closing aborts active cases and prevents fresh tests from opening a run. If a test already started initialization, `close()` waits for that run and its reporters. `Run.finish()` alone disarms the run deadline, but does not cancel active trials or disarm their own deadlines.
 Closing is the designed end of the suite, not caller cancellation: it adds no `stoppedBy: 'signal'`, including with concurrency above one. TypeScript look-ahead cases settle in `error` before `RunCompleted`; `close()` reports a failure that a look-ahead case's test did not report.

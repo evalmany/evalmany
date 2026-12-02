@@ -321,13 +321,13 @@ class _SuiteBase:
 
 
 @dataclass(slots=True)
-class _LookAheadCase:
-    task: asyncio.Task[CaseResult]
+class _ScheduledCase:
+    task: asyncio.Task[CaseResult | None]
     failure: BaseException | None = None
     reported: bool = False
 
 
-class _LookAheadTest(SuiteTest):
+class _CaseTest(SuiteTest):
     def __init__(self, suite: Suite, case: EvalCase[Any, Any]) -> None:
         super().__init__(case.id, functools.partial(suite._run_case, case))
         self._suite = suite
@@ -359,18 +359,14 @@ class Suite(_SuiteBase):
     ) -> None:
         super().__init__(name, checked, options)
         self._limit = concurrency
+        self._slots = asyncio.Semaphore(int(min(concurrency, len(self._dataset))))
         self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
         self._by_id = checked.by_id
-        self._pending: dict[str, _LookAheadCase] = {}
-        self._active = 0
+        self._pending: dict[str, _ScheduledCase] = {}
+        self._scheduled = 0
         self._next = 0
         self._aborted = False
-        tests: list[SuiteTest] = [
-            SuiteTest(case.id, functools.partial(self._run_case, case))
-            if concurrency == 1
-            else _LookAheadTest(self, case)
-            for case in self._dataset
-        ]
+        tests: list[SuiteTest] = [_CaseTest(self, case) for case in self._dataset]
         if checked.checks:
             tests.append(_ChecksTest(self))
         self.tests: tuple[SuiteTest, ...] = tuple(tests)
@@ -390,31 +386,62 @@ class Suite(_SuiteBase):
         if self._run is None and self._limit != 1:
             self._queue = [self._by_id[name] for name in names if name in self._by_id]
 
-    def _look_ahead(self, run: Run[Any, Any]) -> None:
-        while self._active < self._limit and self._next < len(self._queue) and not self._aborted:
+    def _look_ahead(self, run: Run[Any, Any], requested: str) -> None:
+        while self._scheduled < self._limit and self._next < len(self._queue):
             case = self._queue[self._next]
-            self._next += 1
             if case.id in self._pending:
+                self._next += 1
                 continue
-            self._active += 1
-            task = self._case_task(run, case)
-            self._pending[case.id] = _LookAheadCase(task)
-            task.add_done_callback(self._case_ended)
+            # Keep the last free slot for the runner's request if it is outside the window.
+            if (
+                self._scheduled + 1 == self._limit
+                and case.id != requested
+                and requested not in self._pending
+            ):
+                break
+            self._next += 1
+            self._schedule(run, case)
 
-    def _case_ended(self, task: asyncio.Task[CaseResult]) -> None:
-        self._active -= 1
-        if (task.cancelled() or task.exception() is not None) and not self._closed:
-            self._cancel_pending()
+    def _schedule(self, run: Run[Any, Any], case: EvalCase[Any, Any]) -> _ScheduledCase:
+        self._scheduled += 1
+        task = asyncio.create_task(self._run_with_slot(run, case))
+        entry = self._pending[case.id] = _ScheduledCase(task)
+        task.add_done_callback(self._case_ended)
+        return entry
+
+    def _case_ended(self, task: asyncio.Task[CaseResult | None]) -> None:
+        self._scheduled -= 1
+        if not task.cancelled():
+            task.exception()  # The runner may not await a look-ahead failure until later.
+
+    async def _run_with_slot(
+        self, run: Run[Any, Any], case: EvalCase[Any, Any]
+    ) -> CaseResult | None:
+        async with self._slots:
+            if self._aborted:
+                return None
+            task = asyncio.current_task()
+            assert task is not None
+            self._active_cases.add(task)
+            try:
+                return await run._run_case(case)
+            except BaseException:
+                if self._limit != 1 and not self._aborted:
+                    self._cancel_pending()
+                raise
+            finally:
+                self._active_cases.discard(task)
 
     def _cancel_pending(self) -> None:
         self._aborted = True
-        for entry in self._pending.values():
-            task = entry.task
-            if not task.done():
+        current = asyncio.current_task()
+        for task in self._active_cases:
+            if task is not current:
                 task.cancel()
 
     async def _run_checks(self) -> TestReport:
         __tracebackhide__ = True
+        self._checks_started = True
         await asyncio.gather(
             *(entry.task for entry in self._pending.values()), return_exceptions=True
         )
@@ -425,13 +452,16 @@ class Suite(_SuiteBase):
         __tracebackhide__ = True
         self._aborted = True
         lines = await super().close()
+        await asyncio.gather(
+            *(entry.task for entry in self._pending.values()), return_exceptions=True
+        )
         unreported: list[str] = []
         for case_id, entry in self._pending.items():
             if entry.reported or entry.task.cancelled():
                 continue
             try:
                 result = entry.task.result()
-                if result.outcome in ("fail", "error"):
+                if result is not None and result.outcome in ("fail", "error"):
                     case_report(result, self._needs)
             except Exception as error:
                 unreported.append(f"{case_id}: {error_message(error)}")
@@ -446,17 +476,24 @@ class Suite(_SuiteBase):
             return TestReport("skip", "run aborted")
         if self._checks_started:
             raise RuntimeError(_out_of_order(self.name, case.id))
-        if self._limit == 1:
-            return case_report(await self._case_task(run, case), self._needs)
-        self._look_ahead(run)
+        if not self._aborted and self._limit != 1:
+            self._look_ahead(run, case.id)
         entry = self._pending.get(case.id)
         if entry is None:
-            # A sibling raised before this case started. It must not start a paid call.
-            return TestReport("skip", "run aborted")
+            if self._aborted:
+                return TestReport("skip", "run aborted")
+            entry = self._schedule(run, case)
         try:
-            return case_report(await entry.task, self._needs)
+            result = await entry.task
+            if result is None:
+                return TestReport("skip", "run aborted")
+            return case_report(result, self._needs)
         except BaseException as error:
             entry.failure = error
+            if not self._aborted and entry.task.cancelled():
+                run._stop("signal")
+                if self._limit != 1:
+                    self._cancel_pending()
             raise
 
 

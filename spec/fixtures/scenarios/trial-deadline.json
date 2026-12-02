@@ -34,6 +34,13 @@
     "outcome": "error",
     "reason": "TimeoutError: trial timed out after 50 ms"
   },
+  "returnOnCancellation": {
+    "outcome": "error",
+    "errorClass": "infrastructure",
+    "errorName": "TimeoutError",
+    "scores": [],
+    "ok": false
+  },
   "expected": {
     "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:ad4b28725ff7b0bb40a162f0b259db40c8b61abfbefa85b6e78c18a5a9c0f82e",

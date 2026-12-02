@@ -26,6 +26,13 @@ import { readSpec, revive } from './helpers.js';
 const deadline = readSpec<{
   boundary: { elapsedMs: number; outcome: string; scorerCalls: number }[];
   testForm: { blockMs: number; outcome: string; reason: string };
+  returnOnCancellation: {
+    outcome: string;
+    errorClass: string;
+    errorName: string;
+    scores: unknown[];
+    ok: boolean;
+  };
   options: { trialTimeoutMs: number };
 }>('fixtures/scenarios/trial-deadline.json');
 
@@ -220,6 +227,57 @@ describe('record snapshots', () => {
 });
 
 describe('trial deadlines and case identity', () => {
+  it.each([
+    { stop: false, dispatch: false },
+    { stop: true, dispatch: false },
+    { stop: true, dispatch: true },
+  ])(
+    'keeps the actual deadline (stop propagation: $stop, dispatch own event: $dispatch)',
+    async ({ stop, dispatch }) => {
+      let aborts = 0;
+      let scorerCalls = 0;
+      const expected = deadline.returnOnCancellation;
+      const result = await runEval(
+        {
+          ...definition((_input, ctx) => {
+            const { promise, resolve } = Promise.withResolvers<string>();
+            if (dispatch) ctx.signal.dispatchEvent(new Event('abort'));
+            // The real trial timer dispatches this event. The task returns only after it fires.
+            ctx.signal.addEventListener(
+              'abort',
+              (event) => {
+                aborts++;
+                if (stop) event.stopImmediatePropagation();
+                resolve('wrong');
+              },
+              { once: true, capture: true },
+            );
+            return promise;
+          }),
+          scorers: [
+            {
+              ...pass,
+              score: () => {
+                scorerCalls++;
+                return { value: 0, pass: false };
+              },
+            },
+          ],
+        },
+        deadline.options,
+      );
+      expect(aborts).toBe(1);
+      expect(scorerCalls).toBe(0);
+      expect(result.cases[0]?.trials[0]).toMatchObject({
+        outcome: expected.outcome,
+        errorClass: expected.errorClass,
+        error: { name: expected.errorName },
+        scores: expected.scores,
+      });
+      expect(result.summary.ok).toBe(expected.ok);
+    },
+  );
+
   it.each(['task', 'scorer'] as const)(
     'errors when %s returns after its deadline before the timer can fire',
     async (where) => {

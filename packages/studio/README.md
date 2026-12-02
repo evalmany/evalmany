@@ -75,6 +75,8 @@ A bad argument exits with code 2. A server that cannot start exits with code 1.
 
 Each load, run and save imports the file in a new child process. Code edits apply to the next action. The child sends protocol on stdout and redirects `console.log` to stderr; errors show the child output. See the [protocol](https://github.com/lzehrung/trialkit/blob/main/spec/studio-protocol.md#studio-protocol).
 
+Studio keeps the original loaded config for comparison and passes it to `config.save` as `loaded`. During load, `runOptions` and `eval` receive a working copy.
+
 Config is displayed and recorded, so do not put secrets in it. Validate config fields used by your eval, such as endpoints and tools.
 
 ## Run options

@@ -584,6 +584,43 @@ async def test_guard_flag_only_marks_work_that_was_cut(yields: int) -> None:
 
 
 @asynctest
+async def test_deadline_wins_when_cancelled_task_returns() -> None:
+    fixture = read_spec("fixtures/scenarios/trial-deadline.json")
+    expected = fixture["returnOnCancellation"]
+    cancelled = False
+    scorer_calls = 0
+
+    async def task(_: str) -> str:
+        nonlocal cancelled
+        try:
+            # The real trial timer cancels this task; no duration is asserted.
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled = True
+        return "wrong"
+
+    @scorer(name="reject", version="1")
+    async def reject(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+        nonlocal scorer_calls
+        scorer_calls += 1
+        return ScoreValue(0, passed=False)
+
+    result = await run_eval(
+        single_case_eval(task, scorers=[reject]),
+        trial_timeout_ms=fixture["options"]["trialTimeoutMs"],
+    )
+    trial = result.cases[0].trials[0]
+    assert cancelled
+    assert scorer_calls == 0
+    assert trial.outcome == expected["outcome"]
+    assert trial.error_class == expected["errorClass"]
+    assert trial.error is not None
+    assert trial.error.name == expected["errorName"]
+    assert list(trial.scores) == expected["scores"]
+    assert result.summary.ok is expected["ok"]
+
+
+@asynctest
 async def test_blocking_test_body_obeys_the_trial_deadline() -> None:
     fixture = read_spec("fixtures/scenarios/trial-deadline.json")
     reporter = MemoryReporter()

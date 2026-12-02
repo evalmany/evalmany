@@ -99,10 +99,11 @@ function configObject(value: unknown, name: string): JsonObject {
 
 async function load(definition: Definition): Promise<LoadValue> {
   const config = configObject(await definition.config.load(), 'config.load result');
+  const working = structuredClone(config);
   let labels: Record<string, string> | undefined;
   try {
     labels = resolveRunOptions(
-      definition.runOptions === undefined ? {} : definition.runOptions(config),
+      definition.runOptions === undefined ? {} : definition.runOptions(working),
       { test: definition.test !== undefined },
     ).labels;
   } catch {
@@ -127,7 +128,7 @@ async function load(definition: Definition): Promise<LoadValue> {
       scorers: [],
     };
   }
-  const evaluation = definition.eval(config);
+  const evaluation = definition.eval(working);
   const rows = definition.cases ? await definition.cases.load() : evaluation.dataset.cases;
   // The core validator returns new JSON-compatible objects, not the original rows.
   const cases = casesFromRows(rows, { source: 'cases.load' }) as (EvalCase<unknown, unknown> &

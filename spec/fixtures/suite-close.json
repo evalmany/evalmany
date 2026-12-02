@@ -7,6 +7,11 @@
     "reason": "look-ahead case failed",
     "outcomes": ["fail", "error"]
   },
+  "requestedCases": [
+    { "concurrency": 1, "requestOrder": ["a", "b", "c"], "beforeRelease": ["a"] },
+    { "concurrency": 2, "requestOrder": ["a", "b", "c"], "beforeRelease": ["a", "b"] },
+    { "concurrency": 2, "requestOrder": ["c", "a", "b"], "beforeRelease": ["a", "c"] }
+  ],
   "outOfWindow": {
     "caseIds": ["a", "b", "c"],
     "concurrency": 2,
