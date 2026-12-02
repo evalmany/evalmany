@@ -25,21 +25,23 @@ def dataset_hash(dataset: Dataset[Any, Any]) -> str:
     return "sha256:" + sha256_hex(canonical_cases(dataset))
 
 
+def case_json_problem(value: object) -> str | None:
+    """The hash's JSON rule for one case field, including the levels around it."""
+    return json_problem(value, RUN_VALUE_LEVELS, canonical=True)
+
+
 def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0) -> str:
     """The canonical JSON of `hashed_cases`, which `dataset_hash` hashes.
 
     A value that is not JSON raises the `TypeError` of `dataset_hash`. `first_index` is the index of
-    the first case in the dataset that the message names: a reader that checks one row at a time
-    gives the index of the row.
+    the first case in the dataset that the message names.
     """
     __tracebackhide__ = True
     try:
         rows = hashed_cases(dataset)
         for row in rows:
             for field in ("input", "expected"):
-                if field in row and (
-                    problem := json_problem(row[field], RUN_VALUE_LEVELS, canonical=True)
-                ):
+                if field in row and (problem := case_json_problem(row[field])):
                     raise TypeError(f"canonical_json: {problem}")
         return canonical_json(rows)
     except TypeError as error:
@@ -114,7 +116,7 @@ def _where(dataset: Dataset[Any, Any], error: TypeError, first_index: int) -> st
             if field not in content:
                 continue
             if field in ("input", "expected"):
-                problem_text = json_problem(content[field], RUN_VALUE_LEVELS, canonical=True)
+                problem_text = case_json_problem(content[field])
                 if problem_text is not None:
                     return f"dataset.cases[{index}].{field} must be a JSON value: {problem_text}"
             try:

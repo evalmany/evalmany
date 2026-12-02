@@ -365,11 +365,11 @@ BAD_CASES: list[tuple[list[Any], str]] = [
     ),
     (
         [("a", wrong(metadata=["x"]))],
-        'dataset.cases[0].metadata must be an object of strings, numbers or booleans, got ["x"]',
+        "dataset.cases[0].metadata must map strings to strings, finite numbers or booleans",
     ),
     (
         [("a", wrong(metadata={"k": Missing()}))],
-        "dataset.cases[0].metadata must be a JSON value: a Missing is not a JSON value",
+        "dataset.cases[0].metadata must map strings to strings, finite numbers or booleans",
     ),
     ([("a", wrong(skip=5))], "dataset.cases[0].skip must be a non-empty string, got 5"),
     ([("a", wrong(xfail=5))], "dataset.cases[0].xfail must be a non-empty string, got 5"),

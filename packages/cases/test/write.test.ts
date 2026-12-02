@@ -196,6 +196,52 @@ describe.each(['jsonl', 'yaml'] as const)('the materialized %s draft', (format) 
     },
   );
 
+  it.each(['own', 'nested', 'non-record'] as const)(
+    'rejects %s enumerable metadata hooks without calling them',
+    async (position) => {
+      const path = target();
+      const toJSON = vi.fn(() => ({ source: 'changed' }));
+      const method = { toJSON };
+      const metadata = {
+        own: method,
+        nested: { value: method },
+        'non-record': Object.assign([], method),
+      }[position];
+      const thrown = await failure(
+        writeCases(path, [{ id: 'a', input: null, metadata: metadata as never }]),
+      );
+      expect(toJSON).not.toHaveBeenCalled();
+      expect(thrown.message).toBe(
+        'writeCases rows: row 1: dataset.cases[0].metadata must map strings to strings, finite numbers or booleans',
+      );
+      expect(existsSync(path)).toBe(false);
+    },
+  );
+
+  it('does not serialize a value thrown by a metadata getter', async () => {
+    const path = target();
+    const toJSON = vi.fn(() => ({ source: 'changed' }));
+    const getPrototypeOf = vi.fn((): never => {
+      throw new Error('a thrown value must not be inspected');
+    });
+    const thrownValue = new Proxy({ toJSON }, { getPrototypeOf });
+    const metadata = {
+      toJSON,
+      get other(): never {
+        throw thrownValue;
+      },
+    };
+    const thrown = await failure(
+      writeCases(path, [{ id: 'a', input: null, metadata: metadata as never }]),
+    );
+    expect(toJSON).not.toHaveBeenCalled();
+    expect(getPrototypeOf).not.toHaveBeenCalled();
+    expect(thrown.message).toBe(
+      'writeCases rows: row 1: dataset.cases[0].metadata could not be read',
+    );
+    expect(existsSync(path)).toBe(false);
+  });
+
   it('omits a null expected before conversion, not after a JSON hook', async () => {
     const path = target();
     await writeCases(path, [

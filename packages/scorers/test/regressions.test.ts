@@ -495,3 +495,44 @@ it.each(fixture.exactAccess)('exact reference access: $why', async (row) => {
   else expect(item?.trials[0]?.scores).toMatchObject([{ value: 0, pass: false }]);
   expect(reads).toBe(row.reads);
 });
+
+describe.each(['expected', 'output'] as const)('exact with invalid %s array lengths', (side) => {
+  it.each([
+    { length: [], why: 'list of keys' },
+    { length: -1, why: 'negative' },
+    { length: 1.5, why: 'fractional' },
+    { length: 2 ** 32, why: 'above the array length limit' },
+    { length: Number.NaN, why: 'NaN' },
+  ])('rejects a length that is $why', async ({ length }) => {
+    const invalid = new Proxy([1], {
+      get(target, key, receiver) {
+        return key === 'length' ? length : Reflect.get(target, key, receiver);
+      },
+    });
+    let outputReads = 0;
+    const run = await runEval(
+      defineEval({
+        name: 'exact-array-length',
+        dataset: { cases: [{ id: 'c', input: '' }] },
+        task: () => 'raw',
+        scorers: [
+          exact({
+            expected: side === 'expected' ? invalid : {},
+            output: () => {
+              outputReads++;
+              return side === 'output' ? invalid : {};
+            },
+          }),
+        ],
+      }),
+    );
+    const item = run.cases[0];
+    expect(item?.trials[0]).toMatchObject(
+      side === 'expected'
+        ? { outcome: 'error', errorClass: 'misuse', scores: [] }
+        : { outcome: 'fail', scores: [{ value: 0, pass: false }] },
+    );
+    expect(item?.reason).toContain(`exact: ${side} array length`);
+    expect(outputReads).toBe(side === 'expected' ? 0 : 1);
+  });
+});

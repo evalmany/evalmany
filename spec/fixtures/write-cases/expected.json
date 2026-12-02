@@ -289,7 +289,7 @@
       ],
       "error": {
         "class": "TypeError",
-        "message": "{fn} rows: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"k\":{\"deep\":1}}"
+        "message": "{fn} rows: row 1: dataset.cases[0].metadata must map strings to strings, finite numbers or booleans"
       }
     },
     {

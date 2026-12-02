@@ -7,7 +7,7 @@ import {
   misuseError,
   trimText,
 } from '@trialkit/core/util';
-import { expectedFrom, pickOutput } from './common.js';
+import { expectedFrom, isArrayLength, pickOutput } from './common.js';
 import { lowercase } from './lowercase.js';
 
 export interface ExactOptions<O, E, X> {
@@ -63,7 +63,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '6',
+    version: '7',
     score({ evalCase, output: raw }) {
       return compareJson(wanted(evalCase), raw, output, fold, name);
     },
@@ -166,7 +166,11 @@ function membersOf(value: unknown, name: string, side: 'expected' | 'output'): M
   if (value === null) return undefined;
   switch (typeof value) {
     case 'object':
-      if (Array.isArray(value)) return value.length;
+      if (Array.isArray(value)) {
+        const length: unknown = value.length;
+        if (!isArrayLength(length)) throw invalidArrayLength(name, side, length);
+        return length;
+      }
       if (isPlainObject(value)) return Object.keys(value);
       throw new TypeError(
         `${name}: exact compares plain JSON values, got ${Object.prototype.toString.call(value)}`,
@@ -187,6 +191,13 @@ function membersOf(value: unknown, name: string, side: 'expected' | 'output'): M
         `${name}: expected must be a plain JSON value, got ${describeValue(value)}; use a JSON value`,
       );
   }
+}
+
+function invalidArrayLength(name: string, side: 'expected' | 'output', length: unknown): TypeError {
+  const received = typeof length === 'number' ? describeValue(length) : typeof length;
+  return new TypeError(
+    `${name}: ${side} array length must be an unsigned 32-bit integer, got ${received}; use a JSON array`,
+  );
 }
 
 function shapeDifference(

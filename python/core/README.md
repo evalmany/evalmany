@@ -89,12 +89,12 @@ Baseline counts must fit finite double-precision numbers. `over="trials"` is ref
 
 `rate` requires a non-empty name and checks it before `where` and `over`.
 
-`Metadata` is a mapping from string keys to strings, finite numbers or booleans.
+`Metadata` is a mapping from string keys to strings, finite numbers or booleans. Invalid nested values are rejected without reading or formatting their contents.
 
 Synchronous callback options also refuse callable objects with an async `__call__` method when supplied. A plain callable that returns an awaitable is misuse when called.
 
 `run_case` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
-Registration snapshots ordered case membership before hashing. Removing, appending or reordering the caller's list cannot change dispatch, results or check coverage.
+Registration snapshots ordered case membership, tags and metadata before hashing. The run uses the marks that it validated and hashed. Later edits to the caller's case list, tags or metadata cannot change dispatch, results or check coverage.
 Built-in trial-rate checks require fixed trials when the requested count exceeds one.
 The JSONL file reporter writes complete event lines. Write failure closes the file and appears in `reporter_errors`.
 Only reported contributions affect usage totals. A task-free or no-usage trial keeps known cost and token details; an explicit zero-token call without details makes those details unknown.
@@ -300,7 +300,7 @@ Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wal
 
 ## Cases from rows
 
-`cases_from_rows(rows, *, source, lines=None)` validates case rows that your app already has (a database, an API) with the rules of [`read_cases`](#cases-from-a-file), and returns `EvalCase` values in row order. It reads no file and does not change `rows`: a case is a new `EvalCase` that shares its values with its row. An optional field that is `None` counts as not given.
+`cases_from_rows(rows, *, source, lines=None)` validates case rows that your app already has (a database, an API) with the rules of [`read_cases`](#cases-from-a-file), and returns new `EvalCase` values in row order. It reads no file and does not change `rows`. It copies tags and metadata; input and expected values are shared with the row. An optional field that is `None` counts as not given.
 
 | Argument | Default  | Meaning                                                                                                                |
 | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |

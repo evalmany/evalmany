@@ -13,7 +13,7 @@ import {
 } from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
-import { describeValue, errorMessage } from './text.js';
+import { describeValue } from './text.js';
 import type {
   Dataset,
   EvalCase,
@@ -554,27 +554,30 @@ function snapshotCaseTags(tags: unknown, prefix: string): string[] {
 }
 
 function snapshotCaseMetadata(metadata: unknown, prefix: string): Metadata {
-  let checked = metadata;
-  if (isPlainObject(metadata)) {
-    let snapshot: Record<string, unknown>;
-    try {
-      snapshot = { ...metadata };
-      canonicalAt(snapshot, 2);
-    } catch (error) {
-      throw new TypeError(`${prefix}metadata must be a JSON value: ${errorMessage(error)}`);
-    }
-    if (
-      Object.values(snapshot).every(
-        (value) =>
-          typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number',
-      )
-    )
-      return snapshot as Metadata;
-    checked = snapshot;
+  let snapshot: Record<string, unknown> | undefined;
+  try {
+    if (isPlainObject(metadata) && !Array.isArray(metadata)) snapshot = { ...metadata };
+  } catch (cause) {
+    throw new TypeError(`${prefix}metadata could not be read`, { cause });
   }
-  throw new TypeError(
-    `${prefix}metadata must be an object of strings, numbers or booleans, got ${describeValue(checked)}`,
-  );
+  if (
+    snapshot === undefined ||
+    !Object.values(snapshot).every(
+      (value) =>
+        typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number',
+    )
+  ) {
+    throw new TypeError(
+      `${prefix}metadata must map strings to strings, finite numbers or booleans`,
+    );
+  }
+  try {
+    canonicalAt(snapshot, 2);
+  } catch (cause) {
+    if (!(cause instanceof NotJson)) throw cause;
+    throw new TypeError(`${prefix}metadata must be a JSON value: ${cause.reason}`, { cause });
+  }
+  return snapshot as Metadata;
 }
 
 /** Throws when two items have one name: reports key scores and checks by name, so they would merge. */

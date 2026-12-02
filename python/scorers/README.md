@@ -64,11 +64,11 @@ definition = EvalDefinition(
 
 Case-insensitive `exact`, `includes`, `edit_distance` and loop stagnation use Unicode 17.0.0 lowercase. Python accepts tuples in array comparisons, including `exact` against a list.
 
-Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker and validator share one worker call. An async validator runs on the event loop after output selection. Result fields use normal Python attribute lookup: if a getter raises `AttributeError` and lookup finds no value, the field is absent, just as with `getattr` and a default. Other read exceptions are errors.
+Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker and validator share one worker call. An async validator runs on the event loop after output selection. Mappings supply result fields by key, never by attribute. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
 
 ## Lexical similarity and membership
 
-ROUGE takes one string reference; BLEU and membership also take lists or tuples of 1 to 100 strings. The limit applies to the references actually read. Each text has at most 10,000 code points and 1,000 tokens. Thresholds are finite numbers from 0 to 1; equality passes.
+ROUGE takes one string reference; BLEU and membership also take lists or tuples of 1 to 100 strings. The limit applies to the references actually read. At construction, a fixed reference with a custom `__len__` that returns a negative count raises Python's `ValueError` before reading any entry. Each text has at most 10,000 code points and 1,000 tokens. Thresholds are finite numbers from 0 to 1; equality passes.
 
 See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) for tokenization, limits and exact threshold reasons.
 

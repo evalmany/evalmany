@@ -376,6 +376,20 @@ def test_schema_reads_issues_from_getattr(member: str) -> None:
     assert calls == ["issues"]
 
 
+def test_schema_uses_mapping_keys_without_falling_back_to_attributes() -> None:
+    class Result(dict[str, Any]):
+        @property
+        def issues(self) -> Any:
+            pytest.fail("schema must not look up attributes on a mapping")
+
+    result = Result(value=1)
+    assert _schema_run(lambda _: result).cases[0].outcome == "pass"
+    result["issues"] = [{"message": "bad"}]
+    trial = _schema_run(lambda _: result).cases[0].trials[0]
+    assert trial.outcome == "fail"
+    assert trial.scores[0].reason == "expected output to match the schema; 1 issue: bad"
+
+
 @pytest.mark.parametrize(
     "result",
     [

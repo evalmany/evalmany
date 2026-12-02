@@ -179,7 +179,7 @@ describe('scorers under runEval', () => {
     const crashed = await runEval({ ...base, scorers: [throwing(new Error('validator crashed'))] });
     expect(crashed.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
     expect(crashed.cases[0]?.trials[0]?.scores).toEqual([
-      { name: 'schema', version: '3', value: 0, pass: false, reason: 'validator crashed' },
+      { name: 'schema', version: '4', value: 0, pass: false, reason: 'validator crashed' },
     ]);
 
     const outage = await runEval({

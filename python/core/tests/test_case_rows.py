@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+from collections import UserDict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -96,4 +98,107 @@ def test_cases_from_rows_names_the_index_of_a_row_whose_value_is_not_json(
         cases_from_rows(rows, source="tickets table", lines=lines)
     assert str(caught.value) == (
         f"{place}: dataset.cases[2].input must be a JSON value: Infinity is not valid JSON"
+    )
+
+
+def test_cases_from_rows_refuses_nested_metadata_without_inspecting_its_contents() -> None:
+    class Nested(dict[str, str]):
+        def __iter__(self) -> Iterator[str]:
+            pytest.fail("invalid metadata members must not be traversed")
+
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows(
+            [{"id": "a", "input": None, "metadata": {"k": Nested(secret="value")}}],
+            source="tickets",
+        )
+    assert str(caught.value) == (
+        "tickets: row 1: dataset.cases[0].metadata must map strings to "
+        "strings, finite numbers or booleans"
+    )
+
+
+def test_cases_from_rows_rejects_an_unknown_key_without_loading_it() -> None:
+    class Row(UserDict[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key == "extra":
+                pytest.fail("unknown fields must not be read")
+            return super().__getitem__(key)
+
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([Row(id="a", input=None, extra=True)], source="tickets")
+    assert str(caught.value) == 'tickets: row 1: dataset.cases[0] has unknown field "extra"'
+
+
+def test_cases_from_rows_names_only_the_type_of_a_non_string_key() -> None:
+    class Row(UserDict[str | int, object]):
+        def __getitem__(self, key: str | int) -> object:
+            pytest.fail("no field can be read before the keys pass validation")
+
+    row = Row({"extra": "private", "id": None, 123: "hidden"})
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([row], source="tickets")
+    assert str(caught.value) == "tickets: row 1: dataset.cases[0] key must be a string, not an int"
+
+
+@pytest.mark.parametrize(
+    ("field", "bad", "later", "reason"),
+    [
+        ("id", "\ud83d", "input", "a string has a lone surrogate"),
+        ("input", {1}, "expected", "a set is not a JSON value"),
+    ],
+)
+def test_cases_from_rows_checks_json_before_looking_up_the_next_field(
+    field: str, bad: object, later: str, reason: str
+) -> None:
+    class Row(dict[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key == later:
+                pytest.fail(f"{later} must not be read after an invalid {field}")
+            return super().__getitem__(key)
+
+    row = Row(id="a", input=None, expected=None)
+    row[field] = bad
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([row], source="tickets")
+    assert str(caught.value) == (
+        f"tickets: row 1: dataset.cases[0].{field} must be a JSON value: {reason}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "bad", "reason"),
+    [
+        ("id", None, "id must be a non-empty string, got null"),
+        ("tags", False, "tags must be a list or tuple of strings, got false"),
+        ("skip", False, "skip must be a non-empty string, got false"),
+        ("xfail", False, "xfail must be a non-empty string, got false"),
+    ],
+)
+def test_cases_from_rows_stops_at_the_first_invalid_field(
+    field: str, bad: object, reason: str
+) -> None:
+    class Row(UserDict[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key in {"metadata", "input"}:
+                pytest.fail(f"later field {key} must not be read")
+            return super().__getitem__(key)
+
+    row = Row(id="a", tags=["tag"], skip="s", xfail="x", metadata={}, input=None)
+    row[field] = bad
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([row], source="tickets")
+    assert str(caught.value) == f"tickets: row 1: dataset.cases[0].{reason}"
+
+
+def test_cases_from_rows_validates_metadata_keys_before_reading_values() -> None:
+    class Metadata(UserDict[str | int, object]):
+        def __getitem__(self, key: str | int) -> object:
+            pytest.fail("metadata values must not be read with an invalid key")
+
+    metadata = Metadata({"ok": "value", 1: 2})
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([{"id": "a", "input": None, "metadata": metadata}], source="tickets")
+    assert str(caught.value) == (
+        "tickets: row 1: dataset.cases[0].metadata must map strings to "
+        "strings, finite numbers or booleans"
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +62,14 @@ def _format_of(file: str) -> str:
 def _checked_rows(rows: object, fmt: str) -> list[dict[str, Any]]:
     """The rows as the readers read them, with only the fields that have a value."""
     if isinstance(rows, list | tuple):
-        rows = [case_row(row) if isinstance(row, EvalCase) else row for row in rows]
+        # Leave marks untouched for the reader to validate and capture.
+        case_fields = fields(EvalCase)
+        rows = [
+            {field.name: getattr(row, field.name) for field in case_fields}
+            if isinstance(row, EvalCase)
+            else row
+            for row in rows
+        ]
     cases = [case_row(case) for case in cases_from_rows(rows, source=f"{_WHO} rows")]
     if fmt == "yaml":
         for index, row in enumerate(cases):

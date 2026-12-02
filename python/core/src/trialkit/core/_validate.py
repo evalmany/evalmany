@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import inspect
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Literal, TypeGuard, cast
 
@@ -21,6 +22,7 @@ from trialkit.core._definitions import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    InputlessDataset,
     PartialChecks,
 )
 from trialkit.core._events import Reporter
@@ -165,10 +167,8 @@ def check_definition(definition: object) -> CheckedDefinition:
     task_takes_context = takes_context(definition.task)
     _check_scorers(definition.name, definition.scorers)
     _check_checks(definition.checks)
-    dataset_id = _check_dataset(definition.name, definition.dataset)
-    definition = replace(
-        definition, dataset=replace(definition.dataset, cases=tuple(definition.dataset.cases))
-    )
+    dataset_id, dataset = _check_dataset(definition.name, definition.dataset)
+    definition = replace(definition, dataset=dataset)
     policy = resolve_policy(
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
@@ -220,42 +220,59 @@ def check_case_marks(
     booleans, and `skip` and `xfail` are non-empty reasons. A mark that is `None` is not given.
     """
     __tracebackhide__ = True
+    marks = {"tags": tags, "skip": skip, "xfail": xfail, "metadata": metadata}
+    _read_case_marks(marks.get, path)
+
+
+def _read_case_marks(read: Callable[[str], object], path: str) -> dict[str, Any]:
+    """Read and retain each mark in validation order."""
+    __tracebackhide__ = True
+    tags = read("tags")
+    if isinstance(tags, list):
+        tags = list(tags)
+    elif isinstance(tags, tuple):
+        tags = tuple(tags)
     if tags is not None and not (
         isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)
     ):
         raise TypeError(
             f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}"
         )
-    _check_reasons(skip, xfail, path)
-    if metadata is not None:
-        if is_plain_object(metadata):
-            try:
-                canonical_json([{"metadata": metadata}])
-            except TypeError as error:
-                reason = str(error).removeprefix("canonical_json: ")
-                raise TypeError(f"{path}.metadata must be a JSON value: {reason}") from error
-        if not is_plain_object(metadata) or any(
-            not isinstance(value, str | int | float | bool) for value in metadata.values()
-        ):
-            raise TypeError(
-                f"{path}.metadata must be an object of strings, numbers or booleans, "
-                f"got {describe_value(metadata)}"
-            )
+    skip = read("skip")
+    if skip is not None:
+        require_text(f"{path}.skip", skip)
+    xfail = read("xfail")
+    if xfail is not None:
+        require_text(f"{path}.xfail", xfail)
+    metadata = read("metadata")
+    return {
+        "tags": tags,
+        "skip": skip,
+        "xfail": xfail,
+        "metadata": None if metadata is None else _read_case_metadata(metadata, path),
+    }
 
 
-def _check_reasons(skip: object, xfail: object, path: str) -> None:
-    """Checks the `skip` and the `xfail` of one case: each is `None` (not given), or a non-empty
-    string, the reason. `path` names the case in the message, as in `check_case_marks`.
-
-    A `False`, a `0` and an empty string are no reasons: a case from a row of data with `xfail:
-    false` must not become a case that is known to fail.
-    """
+def _read_case_metadata(metadata: object, path: str) -> dict[str, str | int | float | bool]:
     __tracebackhide__ = True
-    for mark, reason in (("skip", skip), ("xfail", xfail)):
-        if reason is not None and not (isinstance(reason, str) and reason != ""):
-            raise TypeError(
-                f"{path}.{mark} must be a non-empty string, got {describe_value(reason)}"
-            )
+    invalid = f"{path}.metadata must map strings to strings, finite numbers or booleans"
+    if not isinstance(metadata, Mapping):
+        raise TypeError(invalid)
+    keys = tuple(metadata)
+    if any(not isinstance(key, str) for key in keys):
+        raise TypeError(invalid)
+    snapshot: dict[str, str | int | float | bool] = {}
+    for key in keys:
+        value = metadata[key]
+        if not isinstance(value, str | int | float | bool):
+            raise TypeError(invalid)
+        snapshot[key] = value
+    try:
+        canonical_json([{"metadata": snapshot}])
+    except TypeError as error:
+        reason = str(error).removeprefix("canonical_json: ")
+        raise TypeError(f"{path}.metadata must be a JSON value: {reason}") from error
+    return snapshot
 
 
 def require_text(path: str, value: object) -> None:
@@ -448,11 +465,8 @@ def _check_checks(checks: object) -> None:
     _require_unique_names("check", [check.name for check in checks])
 
 
-def _check_dataset(eval_name: str, dataset: object) -> str:
-    """Raises a `TypeError` for a dataset that is not valid, and returns the id of the dataset.
-
-    The id is `dataset.id`, or else the name of the eval, when `id` is `None`.
-    """
+def _check_dataset(eval_name: str, dataset: object) -> tuple[str, Dataset[Any, Any]]:
+    """Checks a dataset and returns its id and the cases the run will hash and use."""
     __tracebackhide__ = True
     if not isinstance(dataset, Dataset):
         raise TypeError(f"dataset must be a Dataset, got {describe_value(dataset)}")
@@ -466,18 +480,28 @@ def _check_dataset(eval_name: str, dataset: object) -> str:
     if len(cases) == 0:
         raise TypeError(f'dataset "{dataset_id}" has no cases')
     ids: set[str] = set()
+    registered: list[EvalCase[Any, Any]] = []
+    with_input = not isinstance(dataset, InputlessDataset)
     for index, case in enumerate(cases):
+        path = f"dataset.cases[{index}]"
         if not isinstance(case, EvalCase):
-            raise TypeError(
-                f"dataset.cases[{index}] must be an EvalCase, got {describe_value(case)}"
-            )
-        require_text(f"dataset.cases[{index}].id", case.id)
-        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
+            raise TypeError(f"{path} must be an EvalCase, got {describe_value(case)}")
+        case_id = case.id
+        require_text(f"{path}.id", case_id)
+        marks = _read_case_marks(partial(getattr, case), path)
         _check_case_fields(index, case)
-        if case.id in ids:
-            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case.id}"')
-        ids.add(case.id)
-    return dataset_id
+        if case_id in ids:
+            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case_id}"')
+        ids.add(case_id)
+        registered.append(
+            EvalCase(
+                id=case_id,
+                input=case.input if with_input else None,
+                expected=case.expected if with_input else None,
+                **marks,
+            )
+        )
+    return dataset_id, replace(dataset, cases=tuple(registered))
 
 
 def _check_case_fields(index: int, case: EvalCase[Any, Any]) -> None:

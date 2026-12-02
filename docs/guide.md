@@ -320,11 +320,11 @@ ROUGE and BLEU also validate the reference before the output picker. Edit-distan
 
 `includes` owns its fixed expected list, so later configuration-list changes cannot alter the check.
 
-In Python, a schema scorer's plain output picker and validator run off the event loop, so blocking selection does not block other trials. Async validators remain on the event loop. Result fields use Python attribute lookup: `AttributeError` means absent, while other read exceptions are errors.
+In Python, a schema scorer's plain output picker and validator run off the event loop, so blocking selection does not block other trials. Async validators remain on the event loop. Read mappings by key and other objects by attribute. For attribute reads, `AttributeError` means absent; other read exceptions are errors. In either language, a malformed validator result records misuse, not a failing score.
 
 Loop checks treat a missing or non-string message-part type as invalid evidence, not as a model call without text. A valid tool-call part can still end a text run.
 
-`exact` treats a nonfinite expected number as misuse when it reaches that value. In TypeScript the same rule applies to expected `bigint`, `undefined`, symbols and functions. A non-JSON atom in the task output cannot match a valid reference.
+`exact` treats a nonfinite expected number as misuse when it reaches that value. In TypeScript the same rule applies to expected `bigint`, `undefined`, symbols, functions and arrays with invalid lengths. A non-JSON value in the task output cannot match a valid reference.
 
 An ordinary exception selecting the expected reference is dataset misuse, with scorer and case context. An ordinary exception while validating that reference during a trial is also misuse and records no score. Selecting or validating output can still cause a quality failure. Infrastructure and cancellation keep their original classification.
 
@@ -746,7 +746,7 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 
 ## Cases from a database or API
 
-Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file.
+Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file. It copies tags and metadata before validation. Metadata must be a flat object of strings, finite numbers or booleans; a method or nested value in that copy is rejected without serializing it.
 
 TypeScript preserves the input and expected types of a typed row array, so a task still infers its input after `casesFromRows`. Unknown JSON remains unknown unless you supply trusted type parameters; runtime validation still checks case and JSON rules, not an application-specific schema.
 

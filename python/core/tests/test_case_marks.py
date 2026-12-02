@@ -62,6 +62,41 @@ async def test_shared_marks_have_one_verdict_for_each_entry_point(row: dict[str,
     assert verdicts == [row["valid"]] * 3
 
 
+@asynctest
+async def test_registration_hashes_and_runs_only_the_validated_marks() -> None:
+    reads: list[str] = []
+
+    class Metadata(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            reads.append(key)
+            return "public" if len(reads) == 1 else ["changed"]
+
+    metadata = Metadata(label=["private"])
+    tags = ["registered"]
+    selected: list[tuple[object, tuple[str, ...]]] = []
+
+    def select(case: EvalCase[Any, Any]) -> bool:
+        selected.append((case.metadata.get("label"), tuple(case.tags)))
+        tags.append("later")
+        metadata["label"] = ["later"]
+        return True
+
+    @scorer(name="snapshot", version="1")
+    def check(case: EvalCase[Any, Any], output: Any, ctx: Any) -> ScoreValue:
+        passed = case.metadata.get("label") == "public" and tuple(case.tags) == ("registered",)
+        return ScoreValue(1.0 if passed else 0.0, passed=passed)
+
+    dataset = Dataset(cases=[EvalCase("case", 0, tags=tags, metadata=metadata)])
+    definition = EvalDefinition("snapshot", dataset, lambda value: value, [check])
+    result = await run_eval(definition, filter=select)
+    assert result.summary.ok
+    assert selected == [("public", ("registered",))]
+    assert result.dataset_hash == dataset_hash(
+        Dataset(cases=[EvalCase("case", 0, tags=["registered"], metadata={"label": "public"})])
+    )
+    assert reads == ["label"]
+
+
 def test_empty_string_metadata_has_the_shared_hash_even_though_it_is_not_a_valid_mark() -> None:
     block = FIXTURE["invalidMetadataHash"]
     case = EvalCase(**block["dataset"]["cases"][0])

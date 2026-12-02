@@ -1392,7 +1392,7 @@
       ],
       "error": {
         "kind": "type",
-        "message": "dataset.cases[2].metadata must be a JSON value: nested deeper than 500 levels"
+        "message": "dataset.cases[2].metadata must map strings to strings, finite numbers or booleans"
       }
     },
     {

@@ -317,6 +317,39 @@ it.each([{ issues: new Array(1) }, { issues: [{ message: 'bad', path: new Array(
   },
 );
 
+describe.each(['issues', 'issues[0].path'] as const)('schema %s array lengths', (location) => {
+  it.each(['private count', -1, 1.5, 2 ** 32])('refuses an invalid count (%j)', async (length) => {
+    let lengthReads = 0;
+    let itemReads = 0;
+    const withLength = <T>(items: T[]) =>
+      new Proxy(items, {
+        get(target, key, receiver) {
+          if (key === 'length') {
+            lengthReads++;
+            return length;
+          }
+          itemReads++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    const issues =
+      location === 'issues'
+        ? withLength([{ message: 'bad' }])
+        : [{ message: 'bad', path: withLength(['where']) }];
+    const run = await issueRun(() => ({ issues }));
+    expect(run.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+    });
+    expect(run.cases[0]?.trials[0]?.error?.message).toBe(
+      `schema: validator returned invalid ${location}; expected an array or null`,
+    );
+    expect(lengthReads).toBe(1);
+    expect(itemReads).toBe(0);
+  });
+});
+
 it('reads class message, path, and key getters once each', async () => {
   const reads = new Set<string>();
   const once = (key: string) => {

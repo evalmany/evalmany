@@ -8,6 +8,8 @@ import os
 import re
 import sys
 import tempfile
+from collections import UserDict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +109,98 @@ def test_takes_eval_cases_and_rows(tmp_path: Path) -> None:
     write_cases(tmp_path / "rows.jsonl", rows)
 
     assert (tmp_path / "cases.jsonl").read_bytes() == (tmp_path / "rows.jsonl").read_bytes()
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_writes_the_metadata_values_the_reader_validated(tmp_path: Path, suffix: str) -> None:
+    class ChangingMetadata(UserDict[str, object]):
+        reads = 0
+
+        def __getitem__(self, key: str) -> object:
+            self.reads += 1
+            return "checked" if self.reads == 1 else ["not flat"]
+
+    metadata = ChangingMetadata(label="unused")
+    path = tmp_path / f"draft.{suffix}"
+    write_cases(path, [{"id": "a", "input": None, "metadata": metadata}])
+
+    reader = read_cases if suffix == "jsonl" else read_yaml_cases
+    (case,) = reader(path)
+    assert case.metadata == {"label": "checked"}
+    assert metadata.reads == 1
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_writes_the_tag_values_the_reader_validated(tmp_path: Path, suffix: str) -> None:
+    class ChangingTags(list[object]):
+        reads = 0
+
+        def __iter__(self) -> Iterator[object]:
+            self.reads += 1
+            return iter(["checked"] if self.reads == 1 else [False])
+
+    tags = ChangingTags(["unused"])
+    path = tmp_path / f"draft.{suffix}"
+    write_cases(path, [{"id": "a", "input": None, "tags": tags}])
+
+    reader = read_cases if suffix == "jsonl" else read_yaml_cases
+    (case,) = reader(path)
+    assert case.tags == ["checked"]
+    assert tags.reads == 1
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_writes_the_row_fields_the_reader_validated(tmp_path: Path, suffix: str) -> None:
+    class ChangingRow(UserDict[str, object]):
+        reads = 0
+
+        def __getitem__(self, key: str) -> object:
+            if key != "skip":
+                return super().__getitem__(key)
+            self.reads += 1
+            return "checked" if self.reads == 1 else False
+
+    row = ChangingRow(id="a", input=None, skip="unused")
+    path = tmp_path / f"draft.{suffix}"
+    write_cases(path, [row])
+
+    reader = read_cases if suffix == "jsonl" else read_yaml_cases
+    (case,) = reader(path)
+    assert case.skip == "checked"
+    assert row.reads == 1
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+@pytest.mark.parametrize("as_case", [False, True], ids=["mapping", "eval_case"])
+def test_writes_public_mapping_values_in_validation_order(
+    tmp_path: Path, suffix: str, *, as_case: bool
+) -> None:
+    reads: list[str] = []
+
+    class PublicView(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            reads.append(key)
+            value = super().__getitem__(key)
+            if key == "input":
+                return int(value)
+            return "public" if key == "label" else value
+
+    metadata = PublicView(label="private")
+    raw = PublicView(
+        expected="answer", input="42", metadata=metadata, xfail="x", skip="s", tags=["t"], id="a"
+    )
+    row = EvalCase("a", 42, metadata=metadata) if as_case else raw
+    path = tmp_path / f"draft.{suffix}"
+    write_cases(path, [row])
+
+    reader = read_cases if suffix == "jsonl" else read_yaml_cases
+    (case,) = reader(path)
+    assert case.input == 42
+    assert case.metadata == {"label": "public"}
+    if as_case:
+        assert reads == ["label"]
+    else:
+        assert reads == ["id", "tags", "skip", "xfail", "metadata", "label", "input", "expected"]
 
 
 def test_does_not_change_the_rows_that_it_was_given(tmp_path: Path) -> None:

@@ -81,6 +81,8 @@ write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.j
 
 `write_cases(path, rows)` makes a new file for a person to review. `rows` are `EvalCase` values or case rows. The extension chooses the format: `.yaml` and `.yml` write one `cases` array (this needs `ruamel.yaml`; a missing parser raises `ImportError`), and `.jsonl` writes the canonical JSON of each row on its own line. Read the file back with `read_yaml_cases` or `read_cases`, review and edit it, then copy the approved rows into your dataset.
 
+Metadata values must be strings, finite numbers or booleans. Invalid nested values are rejected without converting them.
+
 - The writer validates the rows before creating a draft. A problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must fit in 64 levels. The writer keeps `input: null` and omits `None` optional fields, empty `tags` and empty `metadata`.
 - The directory must exist. The writer creates a new file and never changes an existing one. An existing file raises `FileExistsError`; an invalid row or a missing parser leaves no file.
 - A failed write deletes the file that it created, and no other. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note).

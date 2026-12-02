@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
 
-from trialkit.core._definitions import Dataset, EvalCase
-from trialkit.core._hashing import canonical_cases
+from trialkit.core._definitions import EvalCase
+from trialkit.core._hashing import case_json_problem
 from trialkit.core._jsonl import Unreadable, content_lines, parse_json_line
-from trialkit.core._jsontext import describe_value, whole_number
-from trialkit.core._util import is_plain_object
-from trialkit.core._validate import check_case_marks, require_text
+from trialkit.core._jsontext import describe_value, json_kind, whole_number
+from trialkit.core._validate import _read_case_marks, require_text
 
 _CASE_FIELDS = frozenset({"id", "input", "expected", "tags", "metadata", "skip", "xfail"})
 _CSV_FIELDS = frozenset({"id", "input", "expected", "tags"})
@@ -215,36 +214,47 @@ def _add_case(
 ) -> None:
     index = len(cases)
     try:
-        if not is_plain_object(value):
-            raise TypeError(
-                f"dataset.cases[{index}] must be an EvalCase, got {describe_value(value)}"
-            )
-        fields = value
-        if "id" not in fields:
-            raise TypeError(f"dataset.cases[{index}].id must be a non-empty string, got undefined")
-        require_text(f"dataset.cases[{index}].id", fields["id"])
-        check_case_marks(
-            fields.get("tags"),
-            fields.get("metadata"),
-            fields.get("skip"),
-            fields.get("xfail"),
-            f"dataset.cases[{index}]",
-        )
-        unknown = next((field for field in fields if field not in _CASE_FIELDS), None)
+        path = f"dataset.cases[{index}]"
+        if not isinstance(value, Mapping):
+            raise TypeError(f"{path} must be an EvalCase, got {describe_value(value)}")
+        row = value
+        keys: list[str] = []
+        for key in row:
+            if not isinstance(key, str):
+                raise TypeError(f"{path} key must be a string, not {json_kind(key)}")
+            keys.append(key)
+        unknown = next((key for key in keys if key not in _CASE_FIELDS), None)
+        if "id" not in keys:
+            raise TypeError(f"{path}.id must be a non-empty string, got undefined")
+        case_id = row["id"]
+        require_text(f"{path}.id", case_id)
+        marks = _read_case_marks(lambda key: row[key] if key in keys else None, path)
+        # Keep unknown fields after the marks in error precedence without looking up their values.
         if unknown is not None:
-            raise TypeError(f'dataset.cases[{index}] has unknown field "{unknown}"')
-        if "input" not in fields:
-            raise TypeError(f"dataset.cases[{index}].input is required")
-        if fields["id"] in ids:
-            raise TypeError(f'dataset "{file}" has two cases with id "{fields["id"]}"')
-        case = EvalCase(
-            **{key: item for key, item in fields.items() if item is not None or key == "input"}
-        )
-        # The dataset hash checks the same value and nesting limits, and names the row by `index`.
-        canonical_cases(Dataset(cases=[case]), index)
+            raise TypeError(f'{path} has unknown field "{unknown}"')
+        if "input" not in keys:
+            raise TypeError(f"{path}.input is required")
+        if case_id in ids:
+            raise TypeError(f'dataset "{file}" has two cases with id "{case_id}"')
+        _require_case_json(case_id, f"{path}.id")
+        case_input = row["input"]
+        _require_case_json(case_input, f"{path}.input")
+        expected = row["expected"] if "expected" in keys else None
+        if expected is not None:
+            _require_case_json(expected, f"{path}.expected")
+        # The mark validator already checked metadata's JSON validity.
+        for key in ("tags", "skip", "xfail"):
+            if marks[key] is not None:
+                _require_case_json(marks[key], f"{path}.{key}")
+        case = EvalCase(id=case_id, input=case_input, expected=expected, **marks)
         ids.add(case.id)
         cases.append(case)
     except TypeError as error:
         if line is None:
             raise TypeError(f"{file}: row {index + 1}: {error}") from error
         raise _problem(file, line, str(error)) from error
+
+
+def _require_case_json(value: object, path: str) -> None:
+    if problem := case_json_problem(value):
+        raise TypeError(f"{path} must be a JSON value: {problem}")

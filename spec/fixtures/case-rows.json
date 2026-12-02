@@ -23,7 +23,7 @@
       "why": "scalar metadata has the same refusal as nested metadata",
       "rows": [{ "id": "a", "input": 1, "metadata": 5 }],
       "options": { "source": "tickets-api" },
-      "error": "tickets-api: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got 5"
+      "error": "tickets-api: row 1: dataset.cases[0].metadata must map strings to strings, finite numbers or booleans"
     },
     {
       "why": "an integral float is a valid line",
@@ -119,7 +119,7 @@
       "why": "metadata that holds a list",
       "rows": [{ "id": "a", "input": 1, "metadata": { "k": [1] } }],
       "options": { "source": "tickets-api" },
-      "error": "tickets-api: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"k\":[1]}"
+      "error": "tickets-api: row 1: dataset.cases[0].metadata must map strings to strings, finite numbers or booleans"
     },
     {
       "why": "an input that is not JSON",

@@ -37,7 +37,7 @@ def schema(
         raise TypeError(f"{name}: schema must be a validator callable")
     validator = schema
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))

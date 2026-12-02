@@ -187,7 +187,7 @@ describe('createTestSuite: declaration', () => {
       'metadata that is not an object',
       (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
         evalIt('a', { metadata: 'text' as never }, () => {}),
-      'it("a"): metadata must be an object of strings, numbers or booleans, got "text"',
+      'it("a"): metadata must map strings to strings, finite numbers or booleans',
     ],
     [
       'a skip mark that is not a string',

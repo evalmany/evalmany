@@ -1,7 +1,7 @@
 import { isInfrastructureError, type Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { misuseError } from '@trialkit/core/util';
-import { pickOutput } from './common.js';
+import { isArrayLength, pickOutput } from './common.js';
 
 /**
  * The part of the Standard Schema v1 interface that trialkit uses (https://standardschema.dev).
@@ -53,7 +53,7 @@ export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, 
   }
   return {
     name,
-    version: '3',
+    version: '4',
     async score({ output: raw }) {
       const result = await validator.validate(pickOutput(raw, output));
       const summary = validatorSummary(name, result);
@@ -111,7 +111,8 @@ function summarizeResult(result: unknown, location: Location): string | undefine
   const { issues } = result;
   if (issues == null) return undefined;
   if (!Array.isArray(issues)) throw INVALID;
-  const count = issues.length;
+  const count: unknown = issues.length;
+  if (!isArrayLength(count)) throw INVALID;
   const shown: string[] = [];
   for (let index = 0; index < count; index++) {
     const reason = issueReason(issues, index, location);
@@ -139,7 +140,8 @@ function issueReason(issues: unknown[], index: number, location: Location): stri
 function issuePath(path: unknown, location: Location, show: boolean): string | undefined {
   if (path == null) return undefined;
   if (!Array.isArray(path)) throw INVALID;
-  const length = path.length;
+  const length: unknown = path.length;
+  if (!isArrayLength(length)) throw INVALID;
   if (length === 0) return undefined;
   const keys: string[] | undefined = show ? [] : undefined;
   location.field = 'segment';

@@ -179,7 +179,7 @@ Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValu
 
 `runCase` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
 Registration snapshots the ordered case rows, IDs and declared marks before hashing. For `evalSuite`, registration happens at declaration. Later edits to the caller's list or row fields cannot change dispatch, results or check coverage; `filter` and `where` still run at dispatch and check time.
-Tags and metadata are copied before validation; the copy supplies the registered case.
+Tags and metadata are copied before validation; the copy supplies the registered case. Metadata values must be strings, finite numbers or booleans. Validation rejects an own enumerable `toJSON` method and omits a non-enumerable one. It calls neither.
 
 The fixed-trial safeguard applies across ESM and CommonJS imports of rate checks.
 
@@ -382,7 +382,7 @@ Dataset fields, config, attachments, and score and check data must be JSON: plai
 
 ### Cases from rows
 
-`casesFromRows(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns cases in row order. A known readonly row array infers its input and expected types, excluding null optional expectations. The fallback `casesFromRows<I = unknown, E = unknown>(rows: unknown, options): EvalCase<I, E>[]` keeps unknown sources unknown; optional type parameters state the caller's trust without validating those types. It reads no file and does not change `rows`: a case is a new object that shares its values with its row. An optional field that is `null` counts as not given.
+`casesFromRows(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns new cases in row order. A known readonly row array infers its input and expected types, excluding null optional expectations. The fallback `casesFromRows<I = unknown, E = unknown>(rows: unknown, options): EvalCase<I, E>[]` keeps unknown sources unknown; optional type parameters state the caller's trust without validating those types. It reads no file and does not change `rows`. It copies tags and metadata; input and expected values are shared with the row. An optional field that is `null` counts as not given.
 
 `CaseRowsOptions` has these fields:
 

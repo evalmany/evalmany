@@ -165,7 +165,7 @@ def exact(
         text = trim_text(text) if trim else text
         return lowercase(text) if ignore_case else text
 
-    @scorer(name=name, version="6")
+    @scorer(name=name, version="7")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         return _compare_json(name, wanted(case), raw, output, fold)
 

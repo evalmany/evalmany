@@ -14,7 +14,7 @@ A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCa
 
 ## Cases from rows
 
-`casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file. They use the case-file rules and return cases in row order. A null optional field is absent; null `input` remains a value. Each case is a new object, but its values are shared with the row. The call does not change `rows`, even when it throws.
+`casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file. They use the case-file rules and return cases in row order. A null optional field is absent; null `input` remains a value. Each case is a new object. The reader validates and keeps its own tags and metadata. Input and expected values are shared with the row. The call does not change `rows`, even when it throws.
 
 TypeScript infers input and expected types from structurally known readonly row arrays without generic arguments. Null and undefined optional expectations are absent from the inferred expected type. An unknown source still returns unknown input/expected types unless the caller supplies type parameters; those assertions do not add runtime type validation.
 
@@ -29,7 +29,9 @@ TypeScript infers input and expected types from structurally known readonly row 
 
 Within a row, the checks run in this order: object, id, tags, skip, xfail, metadata, unknown fields, required input, duplicate id, then JSON/hash validation. Python names an array of tags a “list or tuple of strings”; the rest of the row messages match.
 
-The definition form, test form and case rows use the same mark validator. Metadata is an object whose values are strings, finite numbers or booleans; nested values are not accepted. `fixtures/case-marks.json` gives the shared acceptance verdicts, including null marks and invalid metadata.
+In Python, the reader checks the mapping's keys without loading values. It rejects a non-string key before any lookup and reports only its type. It looks up each given field once at its check and does not load unknown fields. It checks metadata keys before reading their values and checks that `input` is JSON before looking up `expected`.
+
+The definition form, test form and case rows use the same mark validator. The run hashes and uses the marks that passed validation, not the caller's containers. Metadata is an object whose values are strings, finite numbers or booleans. Check the value types before JSON conversion. A method or nested value is invalid; neither serialization nor an error message reads its contents. `fixtures/case-marks.json` gives the shared acceptance verdicts, including null marks and invalid metadata.
 
 `fixtures/case-rows.json` has `description` and `calls`. A call has `why`, `rows`, `options` (`source`, and `lines` when the call gives them) and either `cases`, what the call returns, or `error`, the whole message of the `TypeError`. `{fn}` in an error stands for the name of the function: `casesFromRows` or `cases_from_rows`. The TypeScript test is `packages/core/test/cases.test.ts`, and the Python test is `python/core/tests/test_case_rows.py`.
 

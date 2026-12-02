@@ -104,3 +104,8 @@ export function assertUnit(name: string, option: string, value: number): void {
     throw new RangeError(`${name}: ${option} must be from 0 to 1, got ${describeValue(value)}`);
   }
 }
+
+/** A length read from an array may have come from a proxy. */
+export function isArrayLength(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
+}

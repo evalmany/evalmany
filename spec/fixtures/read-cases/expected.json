@@ -104,7 +104,7 @@
     "bad-metadata.jsonl": {
       "error": {
         "line": 1,
-        "reason": "dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"nested\":{}}"
+        "reason": "dataset.cases[0].metadata must map strings to strings, finite numbers or booleans"
       }
     },
     "unknown-field.jsonl": {
