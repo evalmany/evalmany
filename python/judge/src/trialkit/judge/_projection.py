@@ -15,13 +15,13 @@ from trialkit.core.internal import validate_spans
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
 from ._conversation import (
-    NO_CONVERSATION_SNAPSHOT,
     Conversation,
     ConversationProblem,
+    _Tool,
     checked_conversation_turns,
     conversation_text,
 )
-from ._templates import Tool
+from ._snapshot import NO_SNAPSHOT, raise_refusal, snapshot_spans
 
 # What a message shows as `undefined`: a key that is not there, as in TypeScript.
 _MISSING: Any = object()
@@ -56,7 +56,7 @@ class ToolDecision(TypedDict):
     # The conversation before the decision, as the `conversation` field of a metric shows it.
     request: str
     # The `availableTools` snapshot of the decision.
-    tools: list[Tool]
+    tools: list[_Tool]
     # The spans that the decision and the results of its calls map, in record order.
     spans: list[Span]
 
@@ -67,7 +67,7 @@ def _refuse(fn: str, rule: str, value: object = _MISSING) -> TypeError:
     It is misuse, so a trial that calls the function ends in `error`. Without a `value` the
     message says `undefined`.
     """
-    if value is NO_CONVERSATION_SNAPSHOT:
+    if value is NO_SNAPSHOT:
         return misuse(TypeError(f"{fn}: {rule}"))
     shown = "undefined" if value is _MISSING else describe_value(value)
     return misuse(TypeError(f"{fn}: {rule}, got {shown}"))
@@ -79,7 +79,8 @@ def _turns_of(fn: str, conversation: object) -> list[dict[str, Any]]:
         return checked_conversation_turns(conversation)
     except ConversationProblem as problem:
         rule = f"conversation must be a valid conversation: {problem}"
-        raise _refuse(fn, rule, problem.snapshot) from None
+        refusal = _refuse(fn, rule, problem.snapshot)
+    return raise_refusal(refusal)
 
 
 def retrieval_turns(
@@ -151,9 +152,12 @@ def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[To
     """
     fn = "tool_decisions"
     turns = _turns_of(fn, conversation)
-    if not isinstance(spans, list | tuple) or not spans:
+    if not issubclass(type(spans), list | tuple):
         raise _refuse(fn, "spans must be a nonempty array", spans)
-    recorded = validate_spans(spans, fn)
+    inputs = snapshot_spans(spans, fn)
+    if not inputs:
+        raise _refuse(fn, "spans must be a nonempty array", inputs)
+    recorded = validate_spans(inputs, fn)
     mappings = _index_mappings(turns)
     decisions: list[ToolDecision] = []
     for index, turn in enumerate(turns):

@@ -732,6 +732,59 @@ describe('calibrate: recorded spans', () => {
     expect(report.errors[0]?.message).toContain('spanId must be unique');
     expect(report.results).toEqual([{ caseId: 'b', human: true, judgeLabel: true }]);
   });
+
+  it('refuses accessor-backed spans before replaying labeled evidence', async () => {
+    let reads = 0;
+    const raw = {
+      ...span('raw'),
+      get attributes() {
+        reads++;
+        return {};
+      },
+    };
+    const input = { ...(labeled[0] as Labeled), spans: [raw] };
+    const report = await calibrate(fixedJudge({ a: true }), [input]);
+    expect(report.errors[0]?.message).toContain('spans[0].attributes');
+    expect(report.n).toBe(0);
+    expect(reads).toBe(0);
+  });
+
+  it.each(['data', 'getter'] as const)('refuses inherited spans (%s)', async (kind) => {
+    let reads = 0;
+    const prototype = Object.defineProperty(
+      {},
+      'spans',
+      kind === 'data'
+        ? { value: [span('raw')] }
+        : {
+            get() {
+              reads++;
+              return [span('raw')];
+            },
+          },
+    );
+    const input: Labeled = { evalCase: aCase('a', 'in a'), output: 'out a', label: true };
+    Object.setPrototypeOf(input, prototype);
+    const report = await calibrate(fixedJudge({ a: true }), [input]);
+    expect(report.errors).toEqual([
+      { caseId: 'a', message: 'calibrate: labeled.spans must be plain JSON data' },
+    ]);
+    expect(report.n).toBe(0);
+    expect(reads).toBe(0);
+  });
+
+  it('replays a span at the byte limit when its optional fields are null', async () => {
+    const attributes = { fill: '' };
+    const raw: Span = { ...span('raw'), attributes };
+    attributes.fill = 'x'.repeat(1_048_576 - JSON.stringify([raw]).length);
+    const input = {
+      ...(labeled[0] as Labeled),
+      spans: [{ ...raw, parentSpanId: null, start: null, end: null } as unknown as Span],
+    };
+    const report = await calibrate(fixedJudge({ a: true }), [input]);
+    expect(report.errors).toEqual([]);
+    expect(report.n).toBe(1);
+  });
 });
 
 describe('calibrate: the judge of the report', () => {

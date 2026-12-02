@@ -97,6 +97,37 @@ describe('trajectoryJudge', () => {
     },
   );
 
+  it('rejects accessor-backed span evidence before calling the getter or model', () => {
+    let reads = 0;
+    const span = {
+      ...modelSpan,
+      get attributes() {
+        reads++;
+        return modelSpan.attributes;
+      },
+    };
+    const model = fakeModel([verdictText(true)]);
+    const judge = trajectoryJudge({ model, rubric: 'Use the result.' });
+    expect(() =>
+      judge.score({ evalCase: aCase('case', 'q'), output: '', ctx: fakeContext(), spans: [span] }),
+    ).toThrow('spans[0].attributes');
+    expect(reads).toBe(0);
+    expect(model.requests).toEqual([]);
+  });
+
+  it('validates the entire span before selecting the trajectory attributes', () => {
+    const span: Span = {
+      ...modelSpan,
+      attributes: { ...modelSpan.attributes, unused: Number.NaN },
+    };
+    const model = fakeModel([verdictText(true)]);
+    const judge = trajectoryJudge({ model, rubric: 'Use the result.' });
+    expect(() =>
+      judge.score({ evalCase: aCase('case', 'q'), output: '', ctx: fakeContext(), spans: [span] }),
+    ).toThrow('attributes["unused"] must be a JSON value, got NaN');
+    expect(model.requests).toEqual([]);
+  });
+
   it('checks its template when it is made, and defaults an explicit undefined one', () => {
     const common = { model: fakeModel([]), rubric: 'Assess recorded evidence.' };
     expect(() => trajectoryJudge({ ...common, template: classifierV1 })).toThrow('needs "verdict"');

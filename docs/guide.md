@@ -365,6 +365,7 @@ export const summary = rubricJudge({
 - A real model replaces the fake: `openaiModel({ client, model })` from `@trialkit/judge/openai` wraps the app's OpenAI-compatible client. Core caches no task or judge response, and sends no `temperature` unless you set it.
 - Use it like any scorer: `await score(summary, triage)` in a test, or in the `scorers` of a definition. The judge sees only selected evidence. Conversation judges validate hidden fields without disclosing them, and a returned DAG score cannot change its configured window. DAG free text uses JSON escaping; structured defaults remain strict JSON.
 - A failed call, broken HTTP stream or missing or unreadable reply is infrastructure `error`, not a bad answer. Known refusal tokens and cost still count. A picker that returns invalid evidence is misuse; an ordinary picker exception remains a quality failure.
+  The judge does not inspect invalid envelope values when naming a required field.
   An exception from a top-level reply field or a usage count or cost keeps its cause. The same guarantee does not apply to custom accessors inside the structured payload.
 
 Each score records the template, system-prompt hash and judge model. Custom schemas are snapshotted at creation; later edits cannot change requests. Do not edit a released template. Where possible, use another model family than the model under test.
@@ -451,7 +452,8 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 
 - Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v1, model=model)`, with `faithfulness_v1` from `trialkit.judge.metrics`.
 - Refusal and escalation labels describe behavior, so their judges require `passLabel` or a per-case `expectedLabels` picker (`pass_label` or `expected_labels` in Python). Clarification also identifies needless questions; request resolution grades the whole conversation. For scope adherence, use `topicAdherenceV1` with a scope rubric and the reply's target.
-- A conversation metric snapshots the values exposed by the caller before reading the target or MCP evidence. Later evidence fields cannot change the checked transcript. Conversation errors never read the original transcript again.
+- Use [plain JSON data](../spec/metric-evidence.md#plain-data) for conversation, MCP and span evidence. Pass an assistant turn ID as the target, not the turn object. Invalid data is misuse before a model call.
+  A conversation has at most 500 container levels. MCP checks depth and canonical UTF-8 size during the copy, including calls after a target. Span limits count only recorded fields. Projection stops before reading the next span if the projected calls exceed the byte limit.
 - A decision metric checks its client, name and built-in question set before it calls your pass rule. It uses the same checked probabilities for the grade, confidence and recorded evidence.
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules; the [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; CI runs none.
@@ -777,6 +779,7 @@ The writer checks the draft rows before it creates the new file. Use YAML for dr
 - Pass the dataset that the draft will join as `existing`, so that the model does not repeat it. Keep the generation metadata of each row after the review: it records the origin.
 - A custom model must return string `text` and a nonempty `model` even with structured output. Empty text is valid. An invalid envelope stops generation before reading usage or the structured payload. Invalid usage also produces no draft.
 - The generator checks the whole structured reply's size before its fields and count. The returned case values and IDs use only that checked JSON.
+  A bounded validation message does not bound its cause. Logging the full error can show the provider's original message.
 - There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
 
 The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.

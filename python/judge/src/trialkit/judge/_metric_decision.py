@@ -52,6 +52,7 @@ def prepare_metric_decision(
         threshold=question_set["threshold"],
         state=state,
         strict=False,
+        preserve_mcp="mcp" in (template.evidence or ()),
     )
     return name, run, question_set
 

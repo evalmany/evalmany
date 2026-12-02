@@ -15,6 +15,20 @@
   - `invalid`: an option that creating the judge refuses, with the whole `error`. A row may also have a `rubric`.
   - `misuse`: an override whose evidence is misuse (the whole `error`), so that the rules of the evidence are the ones of the template.
 
+## Plain data
+
+Pass plain JSON data for `conversation`, `target`, MCP evidence (including server menus and overrides), and span inputs to judges, calibration and projection helpers. The judge checks these values before it uses them and names the path of invalid data in a misuse error.
+
+- In TypeScript, objects have a realm's `Object.prototype` or a `null` prototype and only own enumerable string-keyed data properties. Arrays have a realm's `Array.prototype` or a `null` prototype, own enumerable data elements at every index and no other own property except `length`. The reader checks descriptors, without invoking getters, array iterators or `toJSON`. A `toJSON` property is not allowed.
+- In Python, use `dict`, `list` or `tuple` containers with JSON scalar values and string keys. The reader uses the base types to read the stored data; it ignores subclass method overrides. Tuples are copied as lists. Other mappings or sequences are not JSON containers. A dictionary change that interrupts the read is misuse and names the path.
+- Span inputs follow the [recorded span rule](agent-spans.md): `null` optional `parentSpanId`, `start` and `end` (also `undefined` in TypeScript) are absent from the recorded span and do not count toward its size. When the same object is used as ordinary JSON evidence, a `null` field remains `null` and an `undefined` field is misuse. The reader does not change the supplied data or another consumer's copy.
+
+In TypeScript, an undefined `target` is absent. An optional evidence field that is inherited, such as `spans` on a labeled case, is misuse rather than absent.
+
+The metric reads only its declared fields. For a metric that declares `conversation` or `mcp`, give it a plain object or dict of those fields. Exceptions thrown by the picker itself follow the [error classification rules](errors.md).
+
+## Misuse messages
+
 A misuse message names the function, the metric, the place, the case and the value:
 
 ```text
@@ -39,7 +53,8 @@ Other places and rules:
 
 - A tool `inputSchema` gets `a JSON object` when it is not a plain object, or when canonical JSON refuses it for a cause that has no rule of its own, such as a cycle or a value that is not JSON. Three causes have their own rule: a number that is not finite (`a JSON object with finite numbers`), a lone surrogate (`a JSON object without a lone surrogate`) and too many levels (`a JSON object of at most 499 levels`, counted with the tool as the first level).
 - A conversation gives `a valid conversation: <reason>`, where `<reason>` is the reason of the [conversation reader](conversation.md#conversation-evidence). Its `<value>` is the conversation snapshot or the scalar given in its place. If no safe value is available, the message ends after the case ID.
-- A `target` gives `the ID of an assistant turn of evidence.conversation`: one message for a string that is no turn ID, the ID of a user or a tool turn, an empty string, and a value that is not a string. A `target` that is absent, `undefined` or `null` is not given; that is not misuse.
+- A `target` gives `the ID of an assistant turn of evidence.conversation`: one message for a string that is no turn ID, the ID of a user or a tool turn, an empty string, and a value that is not a string. The message shows a scalar as given, but names an array, object or function without reading its contents. A `target` that is absent, `undefined` or `null` is not given; that is not misuse.
+- MCP evidence gives `valid MCP evidence: <reason>` (see [MCP evidence](mcp.md#shape-and-validation)). If no safe value is available, the message ends after the case ID.
 - A case without `expected` gives `{fn}: <id>@<version>: evidence.reference needs an expected value for case <case id>, got undefined`. `expected: null` and no `expected` are the same, as for every optional field.
 - A metric that declares `spans` and gets none gives `{fn}: <id>@<version>: recorded spans are required`, with no case and no value. It is the message of the transcript of the trajectory judges.
 - A metric that requires a rubric gives `{fn}: <id>@<version> requires a rubric` without one. A blank rubric gives `{fn}: rubric must be a non-empty string, got <value>`, as for the other judges.

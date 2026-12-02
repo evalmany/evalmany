@@ -13,15 +13,14 @@
 
 A conversation is valid when its wire shape holds and canonical JSON can write it. Unknown fields and invalid JSON are refused. An empty transcript, a transcript with no assistant decision, or an assistant decision before any user turn is caller misuse. An empty assistant content is valid evidence for a tool-call decision; an answer-level metric decides whether other empty answers fail.
 
-The reader takes a snapshot by reading each accepted conversation field once through the caller's object or sequence. It validates only that snapshot. Target selection, transcript rendering and MCP placement use the same checked turns, so reading a later evidence field cannot change them.
-When a refusal shows a conversation value, it uses the snapshot or the scalar supplied in its place. If the reader cannot take a snapshot of a container, it reports the rule without showing the input. An unreadable field is named without showing the error from its getter. A refusal never reads the caller's fields again.
+The reader checks and copies [plain evidence data](metric-evidence.md#plain-data). Target selection, transcript rendering and MCP placement use the same checked turns. A refusal can show the snapshot or a scalar supplied in its place, but not an unreadable input.
 
 `fixtures/conversations.json` pins each accepted conversation with the text that a judge shows for it (the selected turn fields, numbered), and each refusal as a `reason` that the reader gives. A metric judge and the projection helpers wrap that reason in their own message. Both judge packages read these rows through an internal reader; neither package exports the reader or the renderer. The checks run in this order, and the first problem is the reason:
 
 1. A value that is not an object: `conversation must be an object`.
-2. Values that are not JSON.
+2. The snapshot walk refuses non-JSON data and cycles. It stops at a path `nested deeper than 500 levels`, including paths through shared data. The conversation object is level 1. A scalar inside the last container is valid.
 3. The conversation object and its turns, in order.
-4. Canonical JSON writes the text of all the turns once. When it refuses, the reason is its own, without the name of the function: `NaN is not valid JSON` (also `Infinity is not valid JSON` and `-Infinity is not valid JSON`), `a string has a lone surrogate` or `nested deeper than 500 levels`.
+4. Canonical JSON checks the owned data. When it refuses, the reason is its own, without the name of the function: for example `NaN is not valid JSON` or `a string has a lone surrogate`.
 
 A metric judge shows the `conversation` field as canonical JSON of `{ "turns": [...] }`. Each turn has `id`, `role`, `content`, the `toolCalls`, `callId` and `status` that it has, and a 1-based `number`: its position in the whole conversation. The text has no `retrievedContexts`, `availableTools` or `spanIds`: they are snapshots and span links for the [projection helpers](#conversation-projection), not dialogue. An optional `target` ends the text with the target turn; the numbers stay the same. The whole conversation is checked and written first, so a bad turn after the target is still misuse.
 

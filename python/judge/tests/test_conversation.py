@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,6 @@ from trialkit.judge import (
     ModelRequest,
     from_function,
     metric_judge,
-    retrieval_turns,
 )
 from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
 from trialkit.judge.metrics import completeness_v1, goal_accuracy_v1, knowledge_retention_v1
@@ -36,81 +36,37 @@ def test_render_valid_conversation(row: dict[str, Any]) -> None:
     assert read_conversation(row["conversation"]).text == row["text"]
 
 
-def test_uses_the_public_value_of_a_redacted_conversation_field_once() -> None:
-    reads = 0
+def test_conversation_and_target_use_only_stored_dict_values() -> None:
+    class Stored(dict[str, Any]):
+        def get(self, key: str, default: Any = None) -> Any:
+            raise AssertionError("must not call get")
 
-    class Turn(dict[str, Any]):
         def __getitem__(self, key: str) -> Any:
-            nonlocal reads
-            if key == "content":
-                reads += 1
-                return "[redacted]" if reads == 1 else "later value"
-            return super().__getitem__(key)
+            raise AssertionError("must not call __getitem__")
 
-    user = {"id": "u", "role": "user", "content": "Go"}
-    assistant = Turn(id="a", role="assistant", content="private record")
-    read = read_conversation({"turns": [user, assistant]})
-    assert read.turns == [user, {"id": "a", "role": "assistant", "content": "[redacted]"}]
-    assert json.loads(read.text)["turns"][1]["content"] == "[redacted]"
-    assert reads == 1
+        def __iter__(self) -> Iterator[str]:
+            raise AssertionError("must not call __iter__")
 
+    class Turns(list[dict[str, Any]]):
+        def __iter__(self) -> Iterator[dict[str, Any]]:
+            raise AssertionError("must not iterate via the subclass")
 
-@pytest.mark.parametrize(
-    ("consumer", "content", "rule"),
-    [
-        ("projection", 5, "turn content must be a string"),
-        ("metric", 5, "turn content must be a string"),
-        ("no retrieval", "[redacted]", "with retrievedContexts"),
-        ("unreadable", None, 'cannot read conversation field "content"'),
-    ],
-    ids=["projection", "metric", "no-retrieval", "unreadable"],
-)
-def test_uses_only_snapshot_data_in_a_refusal(
-    consumer: str, content: int | str | None, rule: str
-) -> None:
-    reads = 0
+    conversation = Stored(
+        turns=Turns(
+            [
+                {"id": "u", "role": "user", "content": "Go"},
+                Stored(id="a", role="assistant", content="actual answer"),
+            ]
+        )
+    )
+    assert "actual answer" in read_conversation(conversation).text
 
-    class Turn(dict[str, Any]):
-        def __getitem__(self, key: str) -> Any:
-            nonlocal reads
-            if key == "content":
-                reads += 1
-                if reads == 1:
-                    if content is None:
-                        raise RuntimeError("private record")
-                    return content
-            return super().__getitem__(key)
+    def reply(request: ModelRequest) -> ModelReply:
+        assert "actual answer" in request.messages[1].content
+        return ModelReply(text="", model="fake", json={"reason": "r", "pass": True})
 
-    conversation: Any = {
-        "turns": [
-            {"id": "u", "role": "user", "content": "Go"},
-            Turn(id="a", role="assistant", content="private record"),
-        ]
-    }
-
-    def generate(_: ModelRequest) -> ModelReply:
-        pytest.fail("an invalid conversation must not reach the model")
-
-    def reject() -> None:
-        if consumer == "metric":
-            model = from_function("fake", generate)
-            score_judge(
-                metric_judge(knowledge_retention_v1, model=model),
-                output={"conversation": conversation},
-            )
-        else:
-            retrieval_turns(conversation)
-
-    with pytest.raises(TypeError) as caught:
-        reject()
-    message = str(caught.value)
-    assert "private record" not in message
-    assert rule in message
-    if content is None:
-        assert ", got " not in message
-    else:
-        assert f'"content":{json.dumps(content)}' in message
-    assert reads == 1
+    judge = metric_judge(knowledge_retention_v1, model=from_function("fake", reply))
+    assert score_judge(judge, output=Stored(conversation=conversation, target="a")).passed
 
 
 @pytest.mark.parametrize("row", FIXTURE["invalid"], ids=lambda row: row["why"])
@@ -162,18 +118,8 @@ def test_unknown_fields_and_non_json_arguments() -> None:
         read_conversation(non_json)
 
 
-@pytest.mark.parametrize(
-    ("argument", "reason"),
-    [
-        ((1, 2), "values must be JSON"),
-        ({"nested": (1,)}, "values must be JSON"),
-        ({1: "not a string key"}, "JSON object keys must be strings"),
-    ],
-    ids=["a tuple", "a tuple inside an object", "a key that is not a string"],
-)
-def test_reject_non_json_values_that_canonical_json_would_transform(
-    argument: Any, reason: str
-) -> None:
+def test_reject_non_string_json_keys_at_their_path() -> None:
+    argument = {1: "not a string key"}
     conversation: Any = {
         "turns": [
             {"id": "u", "role": "user", "content": "Go"},
@@ -187,7 +133,61 @@ def test_reject_non_json_values_that_canonical_json_would_transform(
     }
     with pytest.raises(ConversationProblem) as caught:
         read_conversation(conversation)
-    assert str(caught.value) == reason
+    assert str(caught.value) == (
+        "conversation.turns[1].toolCalls[0].arguments: JSON object keys must be strings"
+    )
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_checks_the_conversation_depth_of_500(*, valid: bool) -> None:
+    # The root, turns, assistant, calls, and call take five levels above arguments.
+    argument: dict[str, Any] | None = None
+    for _ in range(495 if valid else 496):
+        argument = {"next": argument}
+
+    conversation = {
+        "turns": [
+            {"id": "u", "role": "user", "content": "Go"},
+            {
+                "id": "a",
+                "role": "assistant",
+                "content": "",
+                "toolCalls": [{"id": "c", "name": "go", "arguments": argument}],
+            },
+        ]
+    }
+    if valid:
+        assert read_conversation(conversation).text
+    else:
+        with pytest.raises(ConversationProblem, match=r"^nested deeper than 500 levels$"):
+            read_conversation(conversation)
+
+
+def test_counts_the_longer_path_through_a_shared_container() -> None:
+    shared: dict[str, Any] = {"leaf": {}}
+    deep: dict[str, Any] = shared
+    for _ in range(492):
+        deep = {"next": deep}
+
+    def read(nested: dict[str, Any]) -> str:
+        call = {"id": "c", "name": "go", "arguments": {"shared": shared, "deep": nested}}
+        return read_conversation(
+            {
+                "turns": [
+                    {"id": "u", "role": "user", "content": "Go"},
+                    {
+                        "id": "a",
+                        "role": "assistant",
+                        "content": "",
+                        "toolCalls": [call],
+                    },
+                ]
+            }
+        ).text
+
+    assert read(deep)
+    with pytest.raises(ConversationProblem, match=r"^nested deeper than 500 levels$"):
+        read({"next": deep})
 
 
 @pytest.mark.parametrize("metric", [completeness_v1, goal_accuracy_v1])
@@ -226,6 +226,29 @@ def test_score_complete_conversation_from_test_form_run(metric: Any) -> None:
     asyncio.run(main())
     assert '"content":"Tell me the time."' in requests[0].messages[1].content
     assert '"content":"Noon."' in requests[0].messages[1].content
+
+
+def test_refuses_a_turn_as_target_without_comparing_its_contents() -> None:
+    class Turn(dict[str, Any]):
+        def __eq__(self, other: object) -> bool:
+            pytest.fail("must not compare a target object")
+
+    turn = Turn(id="a", role="assistant", content="backing content")
+    output = {
+        "conversation": {"turns": [{"id": "u", "role": "user", "content": "Go"}, turn]},
+        "target": turn,
+    }
+
+    def generate(_: ModelRequest) -> ModelReply:
+        pytest.fail("a target that is not an ID must not reach the model")
+
+    judge = metric_judge(knowledge_retention_v1, model=from_function("fake", generate))
+    with pytest.raises(TypeError) as caught:
+        score_judge(judge, output=output)
+    assert str(caught.value).endswith(
+        "evidence.target must be the ID of an assistant turn of evidence.conversation "
+        "for case c, got an object"
+    )
 
 
 def test_a_picker_gives_the_target_of_each_case_and_a_bad_target_ends_the_case_in_error() -> None:

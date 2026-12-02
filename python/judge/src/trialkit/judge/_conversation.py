@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, NamedTuple, NoReturn, NotRequired, TypedDict
 
-from trialkit.core.util import canonical_json, describe_value, trim_text
+from trialkit.core.util import canonical_json, trim_text
+
+from ._snapshot import NO_SNAPSHOT, JsonSnapshot, SnapshotProblem
 
 
 class _ToolCall(TypedDict):
@@ -40,74 +42,29 @@ class Conversation(TypedDict):
     turns: list[ConversationTurn]
 
 
-NO_CONVERSATION_SNAPSHOT = object()
+_MAX_CONVERSATION_DEPTH = 500
 
 
 class ConversationProblem(Exception):
     """The rule a conversation breaks, and the owned value if the reader could copy it."""
 
-    snapshot: object = NO_CONVERSATION_SNAPSHOT
+    snapshot: object = NO_SNAPSHOT
 
 
 def _invalid(reason: str) -> NoReturn:
     raise ConversationProblem(reason)
 
 
-def _read_field(source: Any, key: str | int) -> Any:
-    try:
-        return source[key]
-    except Exception:
-        name = str.__str__(key) if isinstance(key, str) else key
-        reason = f"cannot read conversation field {describe_value(name)}"
-        raise ConversationProblem(reason) from None
-
-
-def _json_snapshot(value: dict[Any, Any]) -> dict[str, Any]:
-    """Read fields through the caller's mapping or sequence, then check the owned copy."""
-    pending: list[tuple[dict[Any, Any] | list[Any], Any]] = []
-    copies: dict[int, Any] = {}
-
-    def own(member: Any) -> Any:
-        if member is None or type(member) in (str, bool, int, float):
-            return member
-        if isinstance(member, str):
-            return str.__str__(member)
-        if isinstance(member, int):
-            return int.__int__(member)
-        if isinstance(member, float):
-            return float.__float__(member)
-        if not isinstance(member, dict | list):
-            _invalid("values must be JSON")
-        key = id(member)
-        if key not in copies:
-            owned: Any = {} if isinstance(member, dict) else []
-            copies[key] = owned
-            pending.append((member, owned))
-        return copies[key]
-
-    root: dict[str, Any] = own(value)
-    # This visits every new container without recursion, retaining cycles for the JSON check.
-    for source, owned in pending:
-        if isinstance(source, dict):
-            for key in source:
-                if not isinstance(key, str):
-                    _invalid("JSON object keys must be strings")
-                owned[str.__str__(key)] = own(_read_field(source, key))
-        else:
-            owned.extend(own(_read_field(source, index)) for index in range(len(source)))
-    return root
-
-
-def _conversation_snapshot(value: object) -> object:
-    if value is None or type(value) in (str, bool, int, float):
+def _conversation_snapshot(value: object, reader: JsonSnapshot) -> object:
+    kind = type(value)
+    if value is None or kind is str or kind is bool or kind is int or kind is float:
         return value
-    try:
-        if isinstance(value, dict):
-            return _json_snapshot(value)
-    except ConversationProblem:
-        raise
-    except Exception:
-        raise ConversationProblem("cannot read conversation fields") from None
+    if issubclass(kind, dict):
+        try:
+            return reader.read(value, "conversation", _MAX_CONVERSATION_DEPTH)
+        except SnapshotProblem as problem:
+            reason = str(problem)
+        _invalid(reason)
     _invalid("conversation must be an object")
 
 
@@ -268,9 +225,11 @@ def conversation_text(turns: Sequence[Mapping[str, Any]]) -> str:
         _invalid(str(error).removeprefix("canonical_json: "))
 
 
-def checked_conversation_turns(value: object) -> list[dict[str, Any]]:
+def checked_conversation_turns(
+    value: object, reader: JsonSnapshot | None = None
+) -> list[dict[str, Any]]:
     """Check the complete conversation, including fields and turns a metric will not show."""
-    snapshot = _conversation_snapshot(value)
+    snapshot = _conversation_snapshot(value, JsonSnapshot() if reader is None else reader)
     try:
         turns = _valid_turns(snapshot)
         canonical_json(snapshot)

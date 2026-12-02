@@ -1429,7 +1429,7 @@
               }
             ]
           },
-          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: nested deeper than 500 levels for case case-1, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Go.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"toolCalls\":[{\"id\":\"c1\",\"name\":\"find\",\"arguments\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":…"
+          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: nested deeper than 500 levels for case case-1"
         }
       ]
     },
@@ -1534,14 +1534,14 @@
         {
           "why": "a list of IDs",
           "value": ["a1"],
-          "error": "{fn}: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case case-1, got [\"a1\"]"
+          "error": "{fn}: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case case-1, got an array"
         },
         {
           "why": "an object",
           "value": {
             "id": "a1"
           },
-          "error": "{fn}: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case case-1, got {\"id\":\"a1\"}"
+          "error": "{fn}: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case case-1, got an object"
         },
         {
           "why": "the ID of a turn is not the ID of a call",
@@ -2132,7 +2132,7 @@
         },
         "target": "a1"
       },
-      "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: nested deeper than 500 levels for case case-1, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Hi.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"Hello.\"},{\"id\":\"u2\",\"role\":\"user\",\"content\":\"More.\"},{\"id\":\"a2\",\"role\":\"assistant\",\"content\":\"\",\"toolCalls\"…"
+      "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: nested deeper than 500 levels for case case-1"
     }
   ],
   "rubric": [

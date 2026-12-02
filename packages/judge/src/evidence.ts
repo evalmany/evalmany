@@ -12,9 +12,15 @@ import {
   type ConversationTurn,
   checkedConversationTurns,
   conversationValue,
-  NO_CONVERSATION_SNAPSHOT,
 } from './conversation.js';
-import { readMcp } from './mcp.js';
+import { copyMcpSnapshot, readMcp } from './mcp.js';
+import {
+  dataProperty,
+  JsonSnapshot,
+  NO_SNAPSHOT,
+  requirePlainObject,
+  SnapshotProblem,
+} from './snapshot.js';
 import type { EvidenceField } from './template.js';
 import { trajectoryText } from './trajectory.js';
 
@@ -34,17 +40,31 @@ export interface Problem {
   value: unknown;
 }
 
+/** A target can alias a turn. Report a non-scalar's kind without reading its contents. */
+function showTarget(value: unknown): string {
+  if (typeof value === 'function') return 'a function';
+  if (value === null || typeof value !== 'object') return describeValue(value);
+  try {
+    return Array.isArray(value) ? 'an array' : 'an object';
+  } catch {
+    return 'an object';
+  }
+}
+
 /**
  * The misuse error of a problem of the evidence of a case: the trial ends in `error` before the
  * model call. `prefix` names the function and the template, `pairwiseJudge: preference@1`.
  */
-export function evidenceMisuse(prefix: string, { place, rule, value }: Problem, caseId: string) {
-  const got = value === NO_CONVERSATION_SNAPSHOT ? '' : `, got ${describeValue(value)}`;
+export function evidenceMisuse(prefix: string, problem: Problem, caseId: string) {
+  const { place, rule, value } = problem;
+  const shown = place === 'evidence.target' ? showTarget : describeValue;
+  const got = value === NO_SNAPSHOT ? '' : `, got ${shown(value)}`;
   return misuseError(`${prefix}: ${place} must be ${rule} for case ${caseId}${got}`);
 }
 
 type Part = string | { value: unknown; text?: string };
 type Evidence = Record<string, Part>;
+type EvidenceReader = (field: EvidenceField) => unknown;
 
 /** Share selection and reference preflight between both metric clients. */
 export function prepareEvidence(
@@ -53,6 +73,7 @@ export function prepareEvidence(
   pick: ((evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown) | undefined,
 ) {
   const needsReference = pick !== undefined && fields.includes('reference');
+  const plain = fields.includes('conversation') || fields.includes('mcp');
   return (
     evalCase: EvalCase<unknown, unknown>,
     output: unknown,
@@ -63,6 +84,7 @@ export function prepareEvidence(
         `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
       );
     const evidence = pick === undefined ? output : pick(evalCase, output);
+    if (plain) return readPlainEvidence(fields, evidence, spans, prefix, evalCase.id);
     if (!isObject(evidence)) {
       throw evidenceMisuse(
         prefix,
@@ -70,7 +92,13 @@ export function prepareEvidence(
         evalCase.id,
       );
     }
-    return readEvidence(fields, evidence, spans, prefix, evalCase.id);
+    return readEvidence(
+      fields,
+      (field) => Reflect.get(evidence, field),
+      spans,
+      prefix,
+      evalCase.id,
+    );
   };
 }
 
@@ -85,7 +113,8 @@ export function renderEvidence(evidence: Evidence): Record<string, string> {
 export function decisionState(evidence: Evidence, rubric: string): Record<string, unknown> {
   const state: Record<string, unknown> = { rubric };
   for (const [field, part] of Object.entries(evidence)) {
-    state[field] = typeof part === 'string' ? part : part.value;
+    const value = typeof part === 'string' ? part : part.value;
+    state[field] = field === 'mcp' ? copyMcpSnapshot(value) : value;
   }
   return state;
 }
@@ -100,12 +129,30 @@ function checkedJson(text: string): Part {
   };
 }
 
-function readEvidence(
+function readPlainEvidence(
   fields: readonly EvidenceField[],
-  evidence: object,
+  evidence: unknown,
   spans: readonly Span[] | undefined,
   prefix: string,
   caseId: string,
+): Evidence {
+  try {
+    requirePlainObject(evidence, 'evidence');
+    const get: EvidenceReader = (field) => dataProperty(evidence, field, 'evidence', true);
+    return readEvidence(fields, get, spans, prefix, caseId, new JsonSnapshot());
+  } catch (error) {
+    if (!(error instanceof SnapshotProblem)) throw error;
+    throw misuseError(`${prefix}: ${error.message} for case ${caseId}`);
+  }
+}
+
+function readEvidence(
+  fields: readonly EvidenceField[],
+  get: EvidenceReader,
+  spans: readonly Span[] | undefined,
+  prefix: string,
+  caseId: string,
+  reader?: JsonSnapshot,
 ): Evidence {
   const parts: Evidence = {};
   let turns: readonly ConversationTurn[] | undefined;
@@ -114,60 +161,65 @@ function readEvidence(
     if (field === 'target') continue;
     if (field === 'conversation') {
       const withTarget = fields.includes('target');
-      const read = readDialogue(evidence, withTarget);
-      if ('problem' in read) throw evidenceMisuse(prefix, read.problem, caseId);
+      const read = readDialogue(get, withTarget, prefix, caseId, reader);
       turns = read.turns;
       target = read.target;
       parts['conversation'] = { value: conversationValue(turns, read.end) };
       if (withTarget) parts['target'] = { value: target ?? null };
       continue;
     }
-    const part = readValue(field, evidence, spans, prefix, turns, target);
+    const part = readValue(field, get, spans, prefix, turns, target, reader);
     if (typeof part !== 'string' && 'place' in part) throw evidenceMisuse(prefix, part, caseId);
     parts[field] = part;
   }
   return parts;
 }
 
-/** A non-dialogue field, with conversation context only for MCP placement and target selection. */
 function readValue(
   field: Exclude<EvidenceField, 'conversation' | 'target'>,
-  evidence: object,
+  get: EvidenceReader,
   spans: readonly Span[] | undefined,
   prefix: string,
   turns: readonly ConversationTurn[] | undefined,
   target: string | undefined,
+  reader: JsonSnapshot | undefined,
 ): Part | Problem {
   if (field === 'spans') return checkedJson(trajectoryText(prefix, spans));
-  const value: unknown = Reflect.get(evidence, field);
-  if (field !== 'mcp') return readField(field, value);
-  const read = readMcp(value, turns, target);
+  if (field !== 'mcp') return readField(field, get(field));
+  const read = readMcp(get(field), turns, target, reader);
   return 'reason' in read
-    ? { place: 'evidence.mcp', rule: `valid MCP evidence: ${read.reason}`, value }
+    ? { place: 'evidence.mcp', rule: `valid MCP evidence: ${read.reason}`, value: read.snapshot }
     : read;
 }
 
 /** Validate all turns before checking an optional assistant target and selecting its prefix. */
 function readDialogue(
-  evidence: object,
+  get: EvidenceReader,
   withTarget: boolean,
-): { turns: readonly ConversationTurn[]; target?: string; end?: number } | { problem: Problem } {
-  const value: unknown = Reflect.get(evidence, 'conversation');
+  prefix: string,
+  caseId: string,
+  reader: JsonSnapshot | undefined,
+): { turns: readonly ConversationTurn[]; target?: string; end?: number } {
+  const value = get('conversation');
   let turns: readonly ConversationTurn[];
   try {
-    turns = checkedConversationTurns(value);
+    turns = checkedConversationTurns(value, reader);
   } catch (error) {
     if (!(error instanceof ConversationProblem)) throw error;
     const rule = `a valid conversation: ${error.message}`;
-    return { problem: { place: 'evidence.conversation', rule, value: error.snapshot } };
+    throw evidenceMisuse(
+      prefix,
+      { place: 'evidence.conversation', rule, value: error.snapshot },
+      caseId,
+    );
   }
-  const target: unknown = withTarget ? Reflect.get(evidence, 'target') : undefined;
+  const target = withTarget ? get('target') : undefined;
   if (target == null) return { turns };
-  const index = turns.findIndex(({ id }) => id === target);
+  const index = typeof target === 'string' ? turns.findIndex(({ id }) => id === target) : -1;
   const turn = turns[index];
   if (turn?.role !== 'assistant') {
     const rule = 'the ID of an assistant turn of evidence.conversation';
-    return { problem: { place: 'evidence.target', rule, value: target } };
+    throw evidenceMisuse(prefix, { place: 'evidence.target', rule, value: target }, caseId);
   }
   return { turns, target: turn.id, end: index + 1 };
 }

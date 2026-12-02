@@ -15,8 +15,8 @@ import {
   type ConversationTurn,
   checkedConversationTurns,
   conversationText,
-  NO_CONVERSATION_SNAPSHOT,
 } from './conversation.js';
+import { NO_SNAPSHOT, snapshotSpans } from './snapshot.js';
 import type { Tool } from './template.js';
 
 /**
@@ -62,7 +62,7 @@ export type References = Readonly<Record<string, string>>;
  * a trial that calls the function ends in `error`.
  */
 function refuse(fn: string, rule: string, value: unknown): TypeError {
-  const got = value === NO_CONVERSATION_SNAPSHOT ? '' : `, got ${describeValue(value)}`;
+  const got = value === NO_SNAPSHOT ? '' : `, got ${describeValue(value)}`;
   return misuseError(`${fn}: ${rule}${got}`);
 }
 
@@ -154,10 +154,12 @@ function referenceOf(fn: string, references: References, turnId: string): string
 export function toolDecisions(conversation: Conversation, spans: readonly Span[]): ToolDecision[] {
   const fn = 'toolDecisions';
   const turns = turnsOf(fn, conversation);
-  if (!Array.isArray(spans) || spans.length === 0) {
+  if (spans === null || typeof spans !== 'object') {
     throw refuse(fn, 'spans must be a nonempty array', spans);
   }
-  const recorded = validateSpans(spans, fn);
+  const inputs = snapshotSpans(spans, fn);
+  if (inputs.length === 0) throw refuse(fn, 'spans must be a nonempty array', inputs);
+  const recorded = validateSpans(inputs, fn);
   const mappings = indexMappings(turns);
   const decisions = turns.flatMap((turn, index) => {
     const mapping = mappings.get(turn);

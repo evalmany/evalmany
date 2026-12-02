@@ -31,16 +31,19 @@ export function prepareMetricDecision(options: MetricDecisionOptions): PreparedM
   if (canonicalJson(template) !== set.templateCanonical) {
     throw new TypeError(`${prefix}: decision questions require the unchanged built-in template`);
   }
-  const decision = prepareDecision({
-    client,
-    name,
-    version,
-    questions: set.questions,
-    threshold: set.threshold,
-    state(evalCase, output, spans) {
-      return decisionState(select(evalCase, output, spans), rubric);
+  const decision = prepareDecision(
+    {
+      client,
+      name,
+      version,
+      questions: set.questions,
+      threshold: set.threshold,
+      state(evalCase, output, spans) {
+        return decisionState(select(evalCase, output, spans), rubric);
+      },
     },
-  });
+    template.evidence?.includes('mcp'),
+  );
   return { decision, set, prefix, rubric };
 }
 

@@ -62,7 +62,8 @@
         "status": "ok"
       }
     ],
-    "problem": "ctx.span: attributes exceed 500 JSON levels, got 501"
+    "problem": "ctx.span: attributes exceed 500 JSON levels, got 501",
+    "projectionProblem": "nested deeper than 498 levels"
   },
   {
     "value": { "$spanList": { "count": 1001 } },
@@ -81,7 +82,8 @@
         "status": "ok"
       }
     ],
-    "problem": "ctx.span: attributes[\"bad\"] must be a JSON value, got {}"
+    "problem": "ctx.span: attributes[\"bad\"] must be a JSON value, got {}",
+    "projectionProblem": "spans[0].attributes.bad must be plain JSON data"
   },
   {
     "value": [
@@ -92,7 +94,8 @@
         "status": "ok"
       }
     ],
-    "problem": "ctx.span: spans must not exceed 1048576 UTF-8 bytes, got 1048577"
+    "problem": "ctx.span: spans must not exceed 1048576 UTF-8 bytes, got 1048577",
+    "projectionProblem": "spans must not exceed 1048576 UTF-8 bytes"
   },
   {
     "value": [{ "name": "chat", "spanId": "", "attributes": {}, "status": "ok" }],
@@ -147,7 +150,8 @@
         "status": "ok"
       }
     ],
-    "problem": "ctx.span: attributes[\"a\"] must be a JSON value, got {}"
+    "problem": "ctx.span: attributes[\"a\"] must be a JSON value, got {}",
+    "projectionProblem": "spans[0].attributes.a must be plain JSON data"
   },
   {
     "value": [

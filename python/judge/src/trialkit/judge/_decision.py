@@ -230,6 +230,7 @@ def prepare_decision(  # noqa: PLR0913 - the checked judge options
     state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None,
     threshold: float,
     strict: bool,
+    preserve_mcp: bool = False,
 ) -> RunDecision:
     """Prepare one checked decision runner for the generic or metric judge."""
     client = decision_client_of(client, "decision_judge: client")
@@ -254,7 +255,11 @@ def prepare_decision(  # noqa: PLR0913 - the checked judge options
             else {"input": case.input, "output": output}
         )
         try:
+            # The metric already checked and copied MCP. Parsing its JSON can change integers.
+            mcp = selected.pop("mcp") if preserve_mcp else None
             selected = json.loads(canonical_json(selected))
+            if preserve_mcp:
+                selected["mcp"] = mcp
         except (TypeError, ValueError, RecursionError) as error:
             raise misuse(
                 TypeError(f"decision_judge: state must be JSON for case {case.id}")

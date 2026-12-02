@@ -28,6 +28,7 @@ from trialkit.core.internal import call_in_thread, utf16_order, whole_number
 from trialkit.core.util import describe_value
 
 from ._judge import PromptSource, is_prompt_source
+from ._snapshot import snapshot_spans
 
 Label = bool | str
 
@@ -255,7 +256,7 @@ async def calibrate(
     async def task(_input: Any, ctx: TrialContext) -> Any:
         item = outputs[ctx.case_id]
         if item.spans is not None:
-            for span in item.spans:
+            for span in snapshot_spans(item.spans, "calibrate"):
                 ctx.span(span)
         return item.output
 

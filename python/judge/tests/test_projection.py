@@ -8,13 +8,14 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from trialkit.core import EvalCase
+from trialkit.core import EvalCase, Span
 from trialkit.core._errors import error_class
 from trialkit.judge import (
+    Conversation,
     LabeledOutput,
     ModelReply,
     ModelRequest,
@@ -95,6 +96,58 @@ def test_a_tuple_of_spans_and_any_mapping_of_references_are_valid() -> None:
     references = MappingProxyType(BASE["references"])
     assert retrieval_turns(BASE["conversation"], references) == FIXTURE["referencedRetrievalTurns"]
     assert tool_decisions(BASE["conversation"], tuple(BASE["spans"])) == FIXTURE["toolDecisions"]
+
+
+@pytest.mark.parametrize("optional", ["absent", "null"])
+def test_tool_decisions_counts_only_recorded_span_fields(optional: str) -> None:
+    dialogue: Conversation = {
+        "turns": [
+            {"id": "u", "role": "user", "content": "q"},
+            {
+                "id": "a",
+                "role": "assistant",
+                "content": "a",
+                "availableTools": [],
+                "spanIds": ["s"],
+            },
+        ]
+    }
+    attributes = {"fill": ""}
+    span: dict[str, Any] = {"name": "step", "spanId": "s", "status": "ok", "attributes": attributes}
+    limit = 1_048_576
+    attributes["fill"] = "x" * (limit - len(json.dumps([span], separators=(",", ":"))))
+    if optional == "null":
+        span.update(parentSpanId=None, start=None, end=None)
+    recorded = tool_decisions(dialogue, [cast(Span, span)])[0]["spans"]
+    assert set(recorded[0]) == {"attributes", "name", "spanId", "status"}
+    assert len(json.dumps(recorded, separators=(",", ":"))) == limit
+    attributes["fill"] += "x"
+    with pytest.raises(TypeError, match="spans must not exceed 1048576 UTF-8 bytes"):
+        tool_decisions(dialogue, [cast(Span, span)])
+
+
+def test_projection_and_calibration_read_stored_span_containers() -> None:
+    class StoredSpan(dict[str, Any]):
+        def get(self, key: str, default: Any = None) -> Any:
+            pytest.fail("must not call get on the span")
+
+    class StoredSpans(list[Any]):
+        def __iter__(self) -> Any:
+            pytest.fail("must not call the span iterator")
+
+    spans = StoredSpans([StoredSpan(span) for span in BASE["spans"]])
+    assert tool_decisions(BASE["conversation"], spans) == FIXTURE["toolDecisions"]
+    requests: list[ModelRequest] = []
+    judge = metric_judge(tool_appropriateness_v1, model=from_function("fake", _model(requests)))
+    decision = FIXTURE["toolDecisions"][0]
+    labeled = LabeledOutput(
+        EvalCase("span", "input"),
+        {"request": decision["request"], "tools": decision["tools"]},
+        label=True,
+        spans=StoredSpans([StoredSpan(span) for span in decision["spans"]]),
+    )
+    report = asyncio.run(calibrate(judge, [labeled]))
+    assert report.n == len(requests) == 1
 
 
 def _model(requests: list[ModelRequest]) -> Callable[[ModelRequest], ModelReply]:

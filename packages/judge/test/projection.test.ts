@@ -165,6 +165,50 @@ describe('toolDecisions', () => {
     expect(fixture.toolDecisions.map(({ turnId }) => turnId)).toEqual(['a1', 'a2', 'a3']);
   });
 
+  it.each(['absent', 'null'] as const)('counts only recorded span fields (%s)', (optional) => {
+    const dialogue: Conversation = {
+      turns: [
+        { id: 'u', role: 'user', content: 'q' },
+        { id: 'a', role: 'assistant', content: 'a', availableTools: [], spanIds: ['s'] },
+      ],
+    };
+    const attributes = { fill: '' };
+    const span: Span = { name: 'step', spanId: 's', status: 'ok', attributes };
+    const limit = 1_048_576;
+    attributes.fill = 'x'.repeat(limit - JSON.stringify([span]).length);
+    const input =
+      optional === 'null'
+        ? ({ ...span, parentSpanId: null, start: null, end: null } as unknown as Span)
+        : span;
+    const decision = toolDecisions(dialogue, [input])[0];
+    expect(Object.keys(decision?.spans[0] ?? {}).sort()).toEqual([
+      'attributes',
+      'name',
+      'spanId',
+      'status',
+    ]);
+    expect(JSON.stringify(decision?.spans)).toHaveLength(limit);
+    attributes.fill += 'x';
+    expect(() => toolDecisions(dialogue, [input])).toThrow(
+      'spans must not exceed 1048576 UTF-8 bytes',
+    );
+  });
+
+  it('rejects an accessor on a supplied span before calling it', () => {
+    let reads = 0;
+    const copy = structuredClone(spans);
+    const first = copy[0] as Span;
+    const attributes = first.attributes;
+    Object.defineProperty(first, 'attributes', {
+      get() {
+        reads++;
+        return attributes;
+      },
+    });
+    expect(() => toolDecisions(conversation, copy)).toThrow('spans[0].attributes');
+    expect(reads).toBe(0);
+  });
+
   it.each(rowsOf(fixture.variants, 'toolDecisions'))('accepts $why', (row) => {
     expect(looseToolDecisions(row.conversation ?? conversation, row.spans ?? spans)).toEqual(
       row.expected,

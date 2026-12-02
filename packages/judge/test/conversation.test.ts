@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { runEval } from '@trialkit/core';
 import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';
-import { type Conversation, metricJudge, retrievalTurns } from '../src/index.js';
+import { type Conversation, metricJudge } from '../src/index.js';
 import { completenessV1, goalAccuracyV1, knowledgeRetentionV1 } from '../src/metrics.js';
 import {
   aCase,
@@ -29,62 +30,47 @@ describe('a conversation', () => {
     expect(readConversation(conversation)).toMatchObject({ text });
   });
 
-  it('uses the public value of a redacted conversation field once', () => {
+  it('rejects a nested conversation accessor without calling it', () => {
     let reads = 0;
-    const user = { id: 'u', role: 'user', content: 'Go' } as const;
-    const assistant = new Proxy(
-      { id: 'a', role: 'assistant', content: 'private record' },
-      {
-        get(turn, key, receiver) {
-          if (key === 'content') return ++reads === 1 ? '[redacted]' : 'later value';
-          return Reflect.get(turn, key, receiver);
-        },
+    const conversation = structuredClone(fixture.valid[0]?.conversation) as Conversation;
+    Object.defineProperty(conversation.turns[1], 'content', {
+      get() {
+        reads++;
+        return 'not plain data';
       },
-    );
-    const read = readConversation({ turns: [user, assistant] });
-    expect(read).toMatchObject({
-      turns: [user, { id: 'a', role: 'assistant', content: '[redacted]' }],
-      text: expect.stringContaining('"content":"[redacted]"'),
     });
-    expect(reads).toBe(1);
+    expect(readConversation(conversation)).toMatchObject({
+      reason: expect.stringContaining('conversation.turns[1].content'),
+    });
+    expect(reads).toBe(0);
   });
 
-  it.each([
-    { id: 'projection', content: 5, rule: 'turn content must be a string' },
-    { id: 'metric', content: 5, rule: 'turn content must be a string' },
-    { id: 'no retrieval', content: '[redacted]', rule: 'with retrievedContexts' },
-    { id: 'unreadable', content: undefined, rule: 'cannot read conversation field "content"' },
-  ])('uses only snapshot data in a refusal: $id', async ({ id, content, rule }) => {
+  it.each(['conversation', 'target'] as const)('refuses an accessor on %s', async (field) => {
     let reads = 0;
-    const assistant = new Proxy(
-      { id: 'a', role: 'assistant' as const, content: 'private record' },
-      {
-        get(turn, key, receiver) {
-          if (key !== 'content' || ++reads !== 1) return Reflect.get(turn, key, receiver);
-          if (content === undefined) throw new Error('private record');
-          return content;
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(knowledgeRetentionV1, {
+      model,
+      evidence: () => ({
+        conversation: fixture.valid[0]?.conversation as Conversation,
+        get [field]() {
+          reads++;
+          return field === 'target' ? 'a1' : fixture.valid[0]?.conversation;
         },
-      },
-    );
-    const conversation: Conversation = {
-      turns: [{ id: 'u', role: 'user', content: 'Go' }, assistant],
-    };
-    const model = fakeModel([]);
-    const rejected = async () =>
-      id === 'metric'
-        ? looseMetricJudge(knowledgeRetentionV1, { model }).score({
-            evalCase: aCase('c', 'input'),
-            output: { conversation },
-            ctx: fakeContext(),
-          })
-        : retrievalTurns(conversation);
-    const error = await rejection(rejected());
-    expect(error).toBeInstanceOf(TypeError);
-    expect(error.message).not.toContain('private record');
-    expect(error.message).toContain(rule);
-    if (content === undefined) expect(error.message).not.toContain(', got ');
-    else expect(error.message).toContain(`"content":${JSON.stringify(content)}`);
-    expect(reads).toBe(1);
+      }),
+    });
+    const run = await runEval({
+      name: 'accessor evidence',
+      dataset: { cases: [aCase('c', 'input')] },
+      task: () => 'unused',
+      scorers: [judge],
+    });
+    expect(run.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+      error: { message: expect.stringContaining(`evidence.${field} must be plain JSON data`) },
+    });
+    expect(reads).toBe(0);
     expect(model.requests).toEqual([]);
   });
 
@@ -134,9 +120,51 @@ describe('a conversation', () => {
           },
         ],
       };
-      expect(readConversation(conversation)).toEqual({ reason: 'values must be JSON' });
+      expect(readConversation(conversation)).toMatchObject({
+        reason: expect.stringContaining('conversation.turns[1].toolCalls[0].arguments'),
+      });
     },
   );
+
+  it.each([true, false])('checks the conversation depth of 500 (valid: %s)', (valid) => {
+    // The root, turns, assistant, calls, and call take five levels above arguments.
+    let argument: object | null = null;
+    for (let levels = valid ? 495 : 496; levels > 0; levels--) argument = { next: argument };
+    const conversation = {
+      turns: [
+        { id: 'u', role: 'user', content: 'Go' },
+        {
+          id: 'a',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'c', name: 'go', arguments: argument }],
+        },
+      ],
+    };
+    const read = readConversation(conversation);
+    expect(read).toHaveProperty(valid ? 'text' : 'reason');
+    if (!valid) expect(read).toEqual({ reason: 'nested deeper than 500 levels' });
+  });
+
+  it('counts the longer path through a shared container', () => {
+    const shared = { leaf: {} };
+    const read = (nested: object) =>
+      readConversation({
+        turns: [
+          { id: 'u', role: 'user', content: 'Go' },
+          {
+            id: 'a',
+            role: 'assistant',
+            content: '',
+            toolCalls: [{ id: 'c', name: 'go', arguments: { shared, deep: nested } }],
+          },
+        ],
+      });
+    let deep: object = shared;
+    for (let index = 0; index < 492; index++) deep = { next: deep };
+    expect(read(deep)).toHaveProperty('text');
+    expect(read({ next: deep })).toEqual({ reason: 'nested deeper than 500 levels' });
+  });
 
   it('keeps its renderer and its reader internal: they are not exports of the package', () => {
     const exported = Object.keys(api);
@@ -251,6 +279,15 @@ describe('the target of a conversation metric', () => {
       expect(user).toContain('"id":"a2","number":4,"role":"assistant"');
       expect(user).toContain('<target>\nnull\n</target>');
     }
+  });
+
+  it('refuses a turn object as the target and describes only its kind', async () => {
+    const turn = { id: 'a', role: 'assistant', content: 'private content' };
+    const output = { conversation: { turns: [conversation.turns[0], turn] }, target: turn };
+    const error = await rejection(grade(output));
+    expect(error.message).toBe(
+      'metricJudge: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case c, got an object',
+    );
   });
 
   it('checks the whole conversation, also the turns after the target', async () => {

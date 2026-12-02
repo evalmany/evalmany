@@ -266,7 +266,10 @@ export function decisionReason(
 }
 
 /** Prepare one checked decision runner for the generic or metric judge. */
-export function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I, O, E>) {
+export function prepareDecision<I, O, E>(
+  options: DecisionJudgeOptions<I, O, E>,
+  preserveMcp = false,
+) {
   rejectUnknownKeys('decisionJudge', options, OPTIONS);
   const client = decisionClientOf(options.client, 'decisionJudge: client');
   const { state } = options;
@@ -304,7 +307,12 @@ export function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I, O, E>)
         : { input: evalCase.input, output };
       let json: JsonValue;
       try {
+        // The metric already checked and copied MCP. Encoding it again can change its values.
+        const fields = selected as Record<string, JsonValue>;
+        const mcp = preserveMcp ? fields['mcp'] : undefined;
+        if (mcp !== undefined) delete fields['mcp'];
         json = JSON.parse(configText(selected, 0)) as JsonValue;
+        if (mcp !== undefined) (json as Record<string, JsonValue>)['mcp'] = mcp;
       } catch {
         throw misuseError(`decisionJudge: state must be JSON for case ${evalCase.id}`);
       }

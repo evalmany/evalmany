@@ -523,7 +523,8 @@ describe('a reply that cannot be used', () => {
   });
 
   it.each(['candidate', 'nested'])('wraps a provider throw from the %s field', async (where) => {
-    const cause = { status: 503 };
+    const detail = 'x'.repeat(8192);
+    const cause = { status: 503, message: detail };
     const item = {
       get input() {
         if (where === 'candidate') throw cause;
@@ -541,6 +542,8 @@ describe('a reply that cannot be used', () => {
     expect(error.message).toMatch(
       /^case generation reply unreadable: the structured output is not JSON/,
     );
+    expect(error.message.length).toBeLessThan(512);
+    expect(error.message).not.toContain(detail);
     expect(error.cause).toBe(cause);
   });
 

@@ -1,13 +1,8 @@
 import type { Span } from '@trialkit/core';
 import { validateSpans } from '@trialkit/core/internal';
-import {
-  canonicalJson,
-  describeValue,
-  isPlainObject,
-  misuseError,
-  trimText,
-} from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
 import type { ConversationTurn } from './conversation.js';
+import { Budget, JsonSnapshot, NO_SNAPSHOT, SnapshotProblem } from './snapshot.js';
 import type { Tool } from './template.js';
 
 /** A resource that a server offers. Its URI is the name of a resource call. */
@@ -62,7 +57,9 @@ export type McpSpanValues = Partial<Omit<McpCall, 'id' | 'kind' | 'arguments'>> 
   readonly arguments?: object | string;
 };
 
-class McpProblem extends Error {}
+class McpProblem extends Error {
+  snapshot: unknown = NO_SNAPSHOT;
+}
 
 function invalid(reason: string): never {
   throw new McpProblem(reason);
@@ -149,82 +146,57 @@ function call(value: unknown): string {
   return entry['id'];
 }
 
-interface JsonVisit {
-  value: unknown;
-  depth: number;
-  leave: boolean;
-}
+const MCP_DEPTH = 64;
+const MCP_BYTES = 65_536;
 
-/** Inspect data properties without reading accessors or accepting holes and extra array keys. */
-function jsonMembers(value: object): unknown[] {
-  const keys = Reflect.ownKeys(value);
-  if (Array.isArray(value) && keys.length !== value.length + 1) {
-    invalid('values must be plain JSON data');
-  }
-  const members: unknown[] = [];
-  for (const key of keys) {
-    if (Array.isArray(value) && key === 'length') continue;
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (typeof key !== 'string' || !descriptor?.enumerable || !('value' in descriptor)) {
-      invalid('values must be plain JSON data');
-    }
-    if (Array.isArray(value) && !/^(0|[1-9][0-9]*)$/.test(key)) {
-      invalid('values must be plain JSON data');
-    }
-    members.push(descriptor.value);
-  }
-  return members;
-}
+type McpLimits = Parameters<JsonSnapshot['read']>[2] & { budget: Budget };
 
-function visitJson(item: JsonVisit, pending: JsonVisit[], active: Set<object>): void {
-  const next = item.value;
-  if (typeof next !== 'object' || next === null) {
-    if (next !== null && !['string', 'boolean', 'number'].includes(typeof next)) {
-      invalid('values must be plain JSON data');
-    }
-    return;
-  }
-  if (item.leave) {
-    active.delete(next);
-    return;
-  }
-  if (active.has(next)) invalid('values must be plain JSON data');
-  if (item.depth > 64) invalid('mcp must have at most 64 container levels');
-  if (!(Array.isArray(next) || isPlainObject(next))) invalid('values must be plain JSON data');
-  active.add(next);
-  pending.push({ ...item, leave: true });
-  for (const member of jsonMembers(next)) {
-    pending.push({ value: member, depth: item.depth + 1, leave: false });
-  }
-}
-
-/** Check JSON data iteratively, before canonical encoding. No getter or toJSON is called. */
-function jsonText(value: unknown): string {
-  const pending: JsonVisit[] = [{ value, depth: 1, leave: false }];
-  const active = new Set<object>();
-  while (pending.length > 0) {
-    const item = pending.pop();
-    if (!item) break;
-    visitJson(item, pending, active);
-  }
-  let encoded: string;
+function mcpSnapshot(
+  reader: JsonSnapshot,
+  value: unknown,
+  limits: McpLimits = { depth: MCP_DEPTH, budget: new Budget(MCP_BYTES) },
+  subject = 'mcp',
+): unknown {
   try {
-    encoded = canonicalJson(value);
-  } catch {
-    invalid('values must be JSON with finite numbers and no lone surrogate');
+    return reader.read(value, subject, limits);
+  } catch (error) {
+    if (!(error instanceof SnapshotProblem)) throw error;
+    if (error.kind === 'depth') {
+      invalid('mcp must have at most 64 container levels');
+    }
+    if (error.kind === 'encoding') {
+      invalid('values must be JSON with finite numbers and no lone surrogate');
+    }
+    invalid(error.message);
   }
-  if (new TextEncoder().encode(encoded).length > 65_536) {
-    invalid('mcp must be at most 65536 UTF-8 bytes');
-  }
-  return encoded;
 }
 
-function checked(value: unknown): { value: McpEvidence; text: string } {
-  const encoded = jsonText(value);
-  const entry = object(value, ['servers', 'calls'], 'mcp');
-  unique(array(entry['servers'], 'servers').map(server), 'server names');
-  unique(array(entry['calls'], 'calls').map(call), 'call ids');
-  return { value: entry as unknown as McpEvidence, text: encoded };
+function checked(snapshot: unknown): McpEvidence {
+  try {
+    const entry = object(snapshot, ['servers', 'calls'], 'mcp');
+    unique(array(entry['servers'], 'servers').map(server), 'server names');
+    unique(array(entry['calls'], 'calls').map(call), 'call ids');
+    return entry as unknown as McpEvidence;
+  } catch (error) {
+    if (error instanceof McpProblem) error.snapshot = snapshot;
+    throw error;
+  }
+}
+
+/** Copy checked, byte-bounded data. Each JSON occurrence gets its own container. */
+export function copyMcpSnapshot<T>(snapshot: T): T {
+  if (snapshot === null || typeof snapshot !== 'object') return snapshot;
+  if (Array.isArray(snapshot)) return snapshot.map(copyMcpSnapshot) as T;
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(snapshot)) {
+    Object.defineProperty(copy, key, {
+      value: copyMcpSnapshot((snapshot as Record<string, unknown>)[key]),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return copy as T;
 }
 
 /** Validate and select one field. Placement is checked before any target selection. */
@@ -232,39 +204,41 @@ export function readMcp(
   value: unknown,
   turns?: readonly ConversationTurn[],
   target?: string | null,
-): { value: McpEvidence; text?: string } | { reason: string } {
+  reader = new JsonSnapshot(),
+): { value: McpEvidence } | { reason: string; snapshot: unknown } {
   try {
-    const read = checked(value);
-    if (turns === undefined) return read;
+    const evidence = checked(mcpSnapshot(reader, value));
+    if (turns === undefined) return { value: evidence };
     const positions = new Map(turns.map((turn, index) => [turn.id, { role: turn.role, index }]));
-    for (const entry of read.value.calls) {
+    for (const entry of evidence.calls) {
       if (entry.turnId === undefined || positions.get(entry.turnId)?.role !== 'assistant') {
         invalid('each call turnId must name an assistant turn of conversation');
       }
     }
     const position = (entry: McpCall) => positions.get(entry.turnId ?? '')?.index ?? -1;
     const end = target == null ? turns.length : (positions.get(target)?.index ?? -1);
-    const calls = read.value.calls
+    const calls = evidence.calls
       .filter((entry) => position(entry) <= end)
       .sort((a, b) => position(a) - position(b));
-    return { value: { servers: read.value.servers, calls } };
+    return { value: { servers: evidence.servers, calls } };
   } catch (error) {
-    if (error instanceof McpProblem) return { reason: error.message };
+    if (error instanceof McpProblem) return { reason: error.message, snapshot: error.snapshot };
     throw error;
   }
 }
 
-function refuse(fn: string, reason: string, value: unknown): TypeError {
-  return misuseError(`${fn}: ${reason}, got ${describeValue(value)}`);
+function refuse(fn: string, problem: McpProblem): TypeError {
+  const got = problem.snapshot === NO_SNAPSHOT ? '' : `, got ${describeValue(problem.snapshot)}`;
+  return misuseError(`${fn}: ${problem.message}${got}`);
 }
 
 /** Validate app-supplied evidence and return a detached JSON snapshot. No SDK is required. */
 export function mcpEvidence(servers: readonly McpServer[], calls: readonly McpCall[]): McpEvidence {
   const value = { servers, calls };
   try {
-    return JSON.parse(checked(value).text) as McpEvidence;
+    return copyMcpSnapshot(checked(mcpSnapshot(new JsonSnapshot(), value)));
   } catch (error) {
-    if (error instanceof McpProblem) throw refuse('mcpEvidence', error.message, value);
+    if (error instanceof McpProblem) throw refuse('mcpEvidence', error);
     throw error;
   }
 }
@@ -319,6 +293,20 @@ function projectedCall(span: Span, kind: McpCall['kind'], values: Record<string,
   return entry;
 }
 
+/** Projection can measure the owned input; core checks every record before any call is returned. */
+function callOf(value: unknown, overrides: Record<string, unknown>, used: Set<string>): unknown {
+  if (!isPlainObject(value) || typeof value['spanId'] !== 'string') return undefined;
+  if (!isPlainObject(value['attributes'])) return undefined;
+  const span = value as unknown as Span;
+  const supplied = Object.hasOwn(overrides, span.spanId)
+    ? object(overrides[span.spanId], VALUE_KEYS, 'span values')
+    : {};
+  const kind = kindOf(span, supplied);
+  if (kind === undefined) return undefined;
+  used.add(span.spanId);
+  return projectedCall(span, kind, supplied);
+}
+
 /** Project selected MCP/GenAI spans. Missing capture data must be supplied in `values`. */
 export function mcpEvidenceOf(
   spans: readonly Span[],
@@ -326,26 +314,34 @@ export function mcpEvidenceOf(
   values: Readonly<Record<string, McpSpanValues>> = {},
 ): McpEvidence {
   try {
-    if (!isPlainObject(values)) invalid('values must be an object by span ID');
-    jsonText(values);
+    const reader = new JsonSnapshot();
+    const overrides = mcpSnapshot(reader, values, undefined, 'values');
+    if (!isPlainObject(overrides)) invalid('values must be an object by span ID');
+    // Reserve the JSON framing bytes before reading the menu.
+    const budget = new Budget(MCP_BYTES);
+    const menu = mcpSnapshot(reader, { servers, calls: [] }, { depth: MCP_DEPTH, budget }) as {
+      servers: unknown;
+    };
+    const callLimits = { depth: MCP_DEPTH - 2, budget, owned: true };
     const used = new Set<string>();
     const calls: unknown[] = [];
-    for (const span of validateSpans(spans, 'mcpEvidenceOf')) {
-      const supplied = Object.hasOwn(values, span.spanId)
-        ? object(values[span.spanId], VALUE_KEYS, 'span values')
-        : {};
-      const kind = kindOf(span, supplied);
-      if (kind === undefined) continue;
-      used.add(span.spanId);
-      calls.push(projectedCall(span, kind, supplied));
+    const recorded: unknown[] = [];
+    for (const owned of reader.spanRecords(spans)) {
+      recorded.push(owned);
+      const entry = callOf(owned, overrides, used);
+      if (entry !== undefined) {
+        budget.take(Number(calls.length > 0));
+        calls.push(mcpSnapshot(reader, entry, callLimits, `mcp.calls[${calls.length}]`));
+      }
     }
-    if (Object.keys(values).some((id) => !used.has(id))) {
+    validateSpans(recorded, 'mcpEvidenceOf');
+    if (Object.keys(overrides).some((id) => !used.has(id))) {
       invalid('values keys must name selected span IDs');
     }
-    return JSON.parse(checked({ servers, calls }).text) as McpEvidence;
+    return copyMcpSnapshot(checked({ servers: menu.servers, calls }));
   } catch (error) {
-    if (error instanceof McpProblem)
-      throw refuse('mcpEvidenceOf', error.message, { servers, values });
+    if (error instanceof McpProblem) throw refuse('mcpEvidenceOf', error);
+    if (error instanceof SnapshotProblem) throw misuseError(`mcpEvidenceOf: ${error.message}`);
     throw error;
   }
 }

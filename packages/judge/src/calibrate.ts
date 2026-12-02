@@ -11,8 +11,9 @@ import {
   wilson,
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
 import { isPromptSource, type PromptSource } from './engine.js';
+import { dataProperty, SnapshotProblem, snapshotSpans } from './snapshot.js';
 
 const DEFAULT_CONCURRENCY = 4;
 /** The most calls for each output. See `CalibrateOptions.repeats` for why. */
@@ -299,8 +300,14 @@ export async function calibrate<I, O, E>(
       // The ids are unique (`runEval` checks), so each case finds its own output.
       task: (_input, ctx) => {
         const item = outputs.get(ctx.caseId) as LabeledOutput<I, O, E>;
-        if (item.spans) {
-          for (const span of item.spans) ctx.span(span);
+        try {
+          const spans = dataProperty(item, 'spans', 'labeled', true) as LabeledOutput['spans'];
+          if (spans != null) {
+            for (const span of snapshotSpans(spans, 'calibrate')) ctx.span(span);
+          }
+        } catch (error) {
+          if (!(error instanceof SnapshotProblem)) throw error;
+          throw misuseError(`calibrate: ${error.message}`);
         }
         return item.output;
       },

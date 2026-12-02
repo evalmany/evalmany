@@ -1,5 +1,7 @@
 import type { Span } from '@trialkit/core';
+import { validateSpans } from '@trialkit/core/internal';
 import { canonicalJson, errorMessage, misuseError } from '@trialkit/core/util';
+import { snapshotSpans } from './snapshot.js';
 
 const ATTRIBUTES = [
   'gen_ai.operation.name',
@@ -16,11 +18,12 @@ const ATTRIBUTES = [
 
 /** Record order is evidence. Do not sort spans by timestamps or infer missing attributes. */
 export function trajectoryText(name: string, spans: readonly Span[] | undefined): string {
-  if (spans === undefined || spans.length === 0) {
+  const recorded = spans === undefined ? [] : validateSpans(snapshotSpans(spans, name), name);
+  if (recorded.length === 0) {
     throw misuseError(`${name}: recorded spans are required`);
   }
   try {
-    return canonicalJson(spans.map(transcriptSpan));
+    return canonicalJson(recorded.map(transcriptSpan));
   } catch (cause) {
     throw misuseError(`${name}: recorded spans cannot be rendered: ${errorMessage(cause)}`, {
       cause,

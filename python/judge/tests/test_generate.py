@@ -328,7 +328,8 @@ def test_bounds_an_unexpected_field(size: int) -> None:
 
 
 def test_wraps_a_provider_exception_with_its_cause() -> None:
-    cause = RuntimeError("cannot read input")
+    detail = "x" * 8192
+    cause = RuntimeError(detail)
 
     class Candidate(dict[str, Any]):
         def __getitem__(self, key: str) -> Any:
@@ -341,6 +342,8 @@ def test_wraps_a_provider_exception_with_its_cause() -> None:
     )
     with pytest.raises(InfrastructureError, match="the structured output is not JSON") as caught:
         run(Script(reply))
+    assert len(str(caught.value)) < 512
+    assert detail not in str(caught.value)
     assert caught.value.__cause__ is cause
 
 

@@ -9,10 +9,12 @@ import pytest
 from trialkit.core import Span
 from trialkit.judge import (
     Conversation,
+    McpServer,
     Metric,
     RetrievalTurn,
     Tool,
     ToolDecision,
+    mcp_evidence,
     retrieval_turns,
     tool_decisions,
 )
@@ -101,6 +103,18 @@ def test_each_projection_helper_returns_its_public_type() -> None:
     assert with_reference[0].get("reference") == "Pro."
     assert decisions[0]["tools"] == [TOOL]
     assert decisions[0]["spans"] == [SPAN]
+
+
+def test_a_projected_menu_can_be_used_as_mcp_evidence() -> None:
+    decision = tool_decisions(RETRIEVAL, [SPAN])[0]
+    server: McpServer = {
+        "name": "shelf",
+        "tools": decision["tools"],
+        "resources": [],
+        "prompts": [],
+    }
+    evidence = mcp_evidence([server], [])
+    assert evidence["servers"][0]["tools"] == [TOOL]
 
 
 def test_each_conversation_metric_has_the_evidence_type_of_its_fields() -> None:

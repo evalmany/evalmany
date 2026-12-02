@@ -251,6 +251,7 @@ Python snapshots every accepted nested `Mapping`, including `UserDict`, and non-
 
 Scoring and drafting require a model reply object (`ModelReply` in Python) with string `text` and nonempty string `model` before they read usage or payload. Empty text is valid. A missing return or invalid envelope is an infrastructure error.
 The error for a malformed envelope names the required field without inspecting the rejected value.
+In Python, the envelope and its strings must have the required types, not just claim them through `__class__`. The content of a string subclass is used without calling its overrides.
 
 If reading a top-level `text`, `model`, `usage` or `json` field, or a reported count or cost in `usage`, throws, the judge reports an infrastructure error with that exception as its cause. This guarantee does not cover accessors inside the value returned in `json`. In Python, cancellation and process-control exceptions propagate unchanged. The judge reads the checked fields once and records valid usage before reading `json` for scoring. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
 

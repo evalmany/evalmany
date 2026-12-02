@@ -1,4 +1,5 @@
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { JsonSnapshot, NO_SNAPSHOT, SnapshotProblem } from './snapshot.js';
 
 /** One recorded user message, assistant decision or tool result. */
 export interface ConversationTurn {
@@ -18,87 +19,26 @@ export interface Conversation {
   turns: ConversationTurn[];
 }
 
-export const NO_CONVERSATION_SNAPSHOT = Symbol('no conversation snapshot');
+const MAX_CONVERSATION_DEPTH = 500;
 
 /** The rule that a conversation breaks, and the owned value if the reader could copy it. */
 export class ConversationProblem extends Error {
-  snapshot: unknown = NO_CONVERSATION_SNAPSHOT;
+  snapshot: unknown = NO_SNAPSHOT;
 }
 
 function invalid(reason: string): never {
   throw new ConversationProblem(reason);
 }
 
-function readField(source: object, key: string): unknown {
-  try {
-    return Reflect.get(source, key);
-  } catch {
-    return invalid(`cannot read conversation field ${describeValue(key)}`);
-  }
-}
-
-function arrayKeys(value: unknown[], keys: (string | symbol)[]): void {
-  const length = readField(value, 'length');
-  if (typeof length !== 'number') invalid('JSON arrays must not have holes or extra fields');
-  if (keys.length !== length + 1 || keys[length] !== 'length') {
-    invalid('JSON arrays must not have holes or extra fields');
-  }
-  for (let index = 0; index < length; index++) {
-    if (keys[index] !== String(index)) invalid('JSON arrays must not have holes or extra fields');
-  }
-}
-
-/** Read accepted fields from the caller's view, then check and render the owned copy. */
-function jsonSnapshot(value: Record<string, unknown>): object {
-  const copies = new Map<object, object>();
-  function own(member: unknown): unknown {
-    if (
-      member === null ||
-      typeof member === 'string' ||
-      typeof member === 'boolean' ||
-      typeof member === 'number'
-    ) {
-      return member;
-    }
-    if (typeof member !== 'object') invalid('values must be JSON');
-    const prior = copies.get(member);
-    if (prior !== undefined) return prior;
-    const owned = Array.isArray(member) ? [] : {};
-    copies.set(member, owned);
-    return owned;
-  }
-  const root = own(value) as object;
-  // The map visits newly added containers too; cycles are preserved for the canonical JSON check.
-  for (const [source, owned] of copies) {
-    const keys = Reflect.ownKeys(source);
-    if (Array.isArray(source)) {
-      arrayKeys(source, keys);
-      keys.pop(); // length
-    } else if (!isPlainObject(source)) {
-      invalid('values must be JSON');
-    }
-    for (const key of keys) {
-      if (typeof key !== 'string') invalid('JSON object keys must be strings');
-      const descriptor = Object.getOwnPropertyDescriptor(source, key);
-      if (!(descriptor?.enumerable && 'value' in descriptor)) invalid('values must be JSON data');
-      descriptor.value = own(readField(source, key));
-      descriptor.writable = true;
-      descriptor.configurable = true;
-      Object.defineProperty(owned, key, descriptor);
-    }
-  }
-  return root;
-}
-
-function conversationSnapshot(value: unknown): unknown {
+function conversationSnapshot(value: unknown, reader: JsonSnapshot): unknown {
   if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+  if (typeof value === 'function') return invalid('conversation must be an object');
   try {
-    if (isPlainObject(value)) return jsonSnapshot(value);
+    return reader.read(value, 'conversation', { depth: MAX_CONVERSATION_DEPTH, objectRoot: true });
   } catch (error) {
-    if (error instanceof ConversationProblem) throw error;
-    invalid('cannot read conversation fields');
+    if (error instanceof SnapshotProblem) return invalid(error.message);
+    throw error;
   }
-  return invalid('conversation must be an object');
 }
 
 function object(value: unknown, keys: readonly string[], label: string): Record<string, unknown> {
@@ -263,8 +203,11 @@ export function conversationText(turns: readonly ConversationTurn[]): string {
 }
 
 /** Check the complete conversation, including fields and turns that a metric will not show. */
-export function checkedConversationTurns(value: unknown): readonly ConversationTurn[] {
-  const snapshot = conversationSnapshot(value);
+export function checkedConversationTurns(
+  value: unknown,
+  reader = new JsonSnapshot(),
+): readonly ConversationTurn[] {
+  const snapshot = conversationSnapshot(value, reader);
   try {
     const turns = validConversation(snapshot);
     canonicalJson(snapshot);

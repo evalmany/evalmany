@@ -26,6 +26,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
+from trialkit.core._errors import to_error_info
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     DagNode,
@@ -701,6 +702,24 @@ def test_conversation_validates_all_turns_and_window_before_any_call() -> None:
         _score(
             conversation_dag_judge(model=model, graph=_binary(), window=FIXTURE["window"]), invalid
         )
+    assert requests == []
+
+
+def test_conversation_dag_discards_invalid_evidence_context() -> None:
+    model, requests = _script([])
+    judge = conversation_dag_judge(model=model, graph=_binary())
+
+    async def check() -> None:
+        try:
+            raise RuntimeError("private caller")
+        except RuntimeError:
+            with pytest.raises(TypeError, match=r"conversation\.turns") as caught:
+                await _score_async(judge, {"turns": object()})
+        assert caught.value.__cause__ is None
+        assert caught.value.__context__ is None
+        assert to_error_info(caught.value).cause is None
+
+    asyncio.run(check())
     assert requests == []
 
 

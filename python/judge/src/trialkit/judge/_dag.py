@@ -30,6 +30,7 @@ from ._judge import read_choice
 from ._judge_options import check_function, check_model, check_name, choices_text
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import check_temperature, fields_problem, read_object, reply_unreadable
+from ._snapshot import raise_refusal
 from ._templates import (
     GenerationTemplate,
     JudgeTemplate,
@@ -500,8 +501,11 @@ def _check_window(window: DagTurnWindow | None) -> dict[str, int]:
 def _select_conversation(value: Any, window: Mapping[str, int]) -> dict[str, Any]:
     try:
         read = read_conversation(value)
-    except ConversationProblem as cause:
-        raise misuse(TypeError(f"conversation_dag_judge: {cause}")) from cause
+    except ConversationProblem as problem:
+        refusal = misuse(TypeError(f"conversation_dag_judge: {problem}"))
+        read = None
+    if read is None:
+        raise_refusal(refusal)
     start, end = window.get("start", 1), window.get("end", len(read.turns))
     if start > len(read.turns) or end > len(read.turns):
         raise misuse(

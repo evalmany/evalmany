@@ -42,6 +42,7 @@ from ._reply import (
     read_text_envelope,
     reply_unreadable,
 )
+from ._snapshot import raise_refusal
 from ._templates import (
     JudgeTemplate,
     conversation_steps_v1,
@@ -368,14 +369,14 @@ def conversation_steps_judge(  # noqa: PLR0913 - documented judge options
     def transcript(case: EvalCase[Any, Any], result: Any) -> dict[str, str]:
         selected = result if output is None else output(result)
         try:
-            text = read_conversation(selected).text
+            return {"output": read_conversation(selected).text}
         except ConversationProblem as error:
-            raise misuse(
+            refusal = misuse(
                 TypeError(
                     f"conversation_steps_judge: invalid conversation for case {case.id}: {error}"
                 )
-            ) from error
-        return {"output": text}
+            )
+        return raise_refusal(refusal)
 
     if decisions is not None:
         return _decision_steps(decisions, conversation_steps_v1, fixed, name, transcript)

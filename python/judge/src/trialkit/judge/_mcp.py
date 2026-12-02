@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, cast
 
@@ -12,9 +11,10 @@ from trialkit.core.internal import validate_spans
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._reply import loads_strict
+from ._snapshot import NO_SNAPSHOT, JsonSnapshot, SnapshotProblem, _Budget, raise_refusal
 
 if TYPE_CHECKING:
-    from ._templates import Tool
+    from ._conversation import _Tool
 
 
 class McpResource(TypedDict):
@@ -36,7 +36,7 @@ class McpPrompt(TypedDict):
 
 class McpServer(TypedDict):
     name: str
-    tools: list[Tool]
+    tools: list[_Tool]
     resources: list[McpResource]
     prompts: list[McpPrompt]
 
@@ -46,7 +46,7 @@ class McpCall(TypedDict):
     server: str
     kind: Literal["tool", "resource", "prompt"]
     name: str
-    arguments: Mapping[str, Any]
+    arguments: dict[str, Any]
     result: Any
     error: bool
     turnId: NotRequired[str]
@@ -60,7 +60,7 @@ class McpEvidence(TypedDict):
 class McpSpanValues(TypedDict, total=False):
     server: str
     name: str
-    arguments: Mapping[str, Any] | str
+    arguments: dict[str, Any] | str
     result: Any
     error: bool
     turnId: str
@@ -68,6 +68,8 @@ class McpSpanValues(TypedDict, total=False):
 
 class McpProblem(Exception):
     """The first broken rule, without a function or case prefix."""
+
+    snapshot: object = NO_SNAPSHOT
 
 
 def _object(value: object, keys: Sequence[str], label: str) -> dict[str, Any]:
@@ -161,52 +163,77 @@ def _call(value: object) -> str:
     return call_id
 
 
-def _json_text(value: object) -> str:
-    pending: list[tuple[object, int, bool]] = [(value, 1, False)]
-    active: set[int] = set()
-    while pending:
-        item, depth, leave = pending.pop()
-        if not isinstance(item, dict | list):
-            if item is not None and not isinstance(item, str | bool | int | float):
-                raise McpProblem("values must be plain JSON data")
-            continue
-        if type(item) not in (dict, list):
-            raise McpProblem("values must be plain JSON data")
-        if leave:
-            active.remove(id(item))
-            continue
-        if id(item) in active:
-            raise McpProblem("values must be plain JSON data")
-        if depth > 64:
-            raise McpProblem("mcp must have at most 64 container levels")
-        active.add(id(item))
-        pending.append((item, depth, True))
-        members = item.values() if isinstance(item, dict) else item
-        pending.extend((member, depth + 1, False) for member in members)
+_MCP_DEPTH = 64
+_MCP_BYTES = 65_536
+
+
+def _mcp_snapshot(
+    reader: JsonSnapshot,
+    value: object,
+    subject: str = "mcp",
+    *,
+    depth: int = _MCP_DEPTH,
+    budget: _Budget | None = None,
+) -> object:
+    bound = _Budget(_MCP_BYTES) if budget is None else budget
     try:
-        encoded = canonical_json(value)
-    except (TypeError, ValueError):
-        raise McpProblem("values must be JSON with finite numbers and no lone surrogate") from None
-    if len(encoded.encode("utf-8")) > 65_536:
-        raise McpProblem("mcp must be at most 65536 UTF-8 bytes")
-    return encoded
+        return reader.read(value, subject, depth, budget=bound)
+    except SnapshotProblem as problem:
+        if problem.kind == "depth":
+            reason = "mcp must have at most 64 container levels"
+        elif problem.kind == "encoding":
+            reason = "values must be JSON with finite numbers and no lone surrogate"
+        else:
+            reason = str(problem)
+    raise McpProblem(reason)
 
 
-def _checked(value: object) -> tuple[McpEvidence, str]:
-    encoded = _json_text(value)
-    entry = _object(value, ("servers", "calls"), "mcp")
-    _unique([_server(item) for item in _array(entry.get("servers"), "servers")], "server names")
-    _unique([_call(item) for item in _array(entry.get("calls"), "calls")], "call ids")
-    return cast(McpEvidence, entry), encoded
+def _checked(snapshot: object) -> McpEvidence:
+    try:
+        entry = _object(snapshot, ("servers", "calls"), "mcp")
+        _unique([_server(item) for item in _array(entry.get("servers"), "servers")], "server names")
+        _unique([_call(item) for item in _array(entry.get("calls"), "calls")], "call ids")
+    except McpProblem as problem:
+        problem.snapshot = snapshot
+        raise
+    return cast(McpEvidence, entry)
+
+
+def copy_mcp_snapshot(evidence: McpEvidence) -> McpEvidence:
+    """Copy checked, byte-bounded data without depending on interpreter recursion depth."""
+    pending: list[tuple[Any, Any]] = []
+
+    def own(value: Any) -> Any:
+        if type(value) is list:
+            copied: Any = []
+        elif type(value) is dict:
+            copied = {}
+        else:
+            return value
+        pending.append((value, copied))
+        return copied
+
+    result = own(evidence)
+    while pending:
+        source, copied = pending.pop()
+        if type(source) is list:
+            copied.extend(own(value) for value in source)
+        else:
+            for key, value in source.items():
+                copied[key] = own(value)
+    return cast(McpEvidence, result)
 
 
 def read_mcp(
-    value: object, turns: Sequence[Mapping[str, Any]] | None = None, target: str | None = None
+    value: object,
+    turns: Sequence[Mapping[str, Any]] | None = None,
+    target: str | None = None,
+    reader: JsonSnapshot | None = None,
 ) -> tuple[McpEvidence, str | None]:
-    """Validate all evidence before selecting calls, reusing the byte-check text when unchanged."""
-    evidence, encoded = _checked(value)
+    """Validate all evidence before selecting calls."""
+    evidence = _checked(_mcp_snapshot(JsonSnapshot() if reader is None else reader, value))
     if turns is None:
-        return evidence, encoded
+        return evidence, canonical_json(evidence)
     positions = {turn["id"]: (index, turn["role"]) for index, turn in enumerate(turns)}
     for entry in evidence["calls"]:
         if positions.get(entry.get("turnId"), (-1, None))[1] != "assistant":
@@ -219,21 +246,21 @@ def read_mcp(
     return {"servers": evidence["servers"], "calls": calls}, None
 
 
-def _refuse(fn: str, reason: str, value: object) -> TypeError:
-    return misuse(TypeError(f"{fn}: {reason}, got {describe_value(value)}"))
+def _refuse(fn: str, reason: str, value: object = NO_SNAPSHOT) -> TypeError:
+    got = "" if value is NO_SNAPSHOT else f", got {describe_value(value)}"
+    return misuse(TypeError(f"{fn}: {reason}{got}"))
 
 
-def mcp_evidence(servers: Sequence[McpServer], calls: Sequence[McpCall]) -> McpEvidence:
-    """Validate app-supplied values and return a detached JSON snapshot."""
-    if not isinstance(servers, Sequence) or isinstance(servers, str | bytes):
-        raise _refuse("mcp_evidence", "servers must be an array", servers)
-    if not isinstance(calls, Sequence) or isinstance(calls, str | bytes):
-        raise _refuse("mcp_evidence", "calls must be an array", calls)
-    value = {"servers": list(servers), "calls": list(calls)}
+def mcp_evidence(
+    servers: list[McpServer] | tuple[McpServer, ...], calls: list[McpCall] | tuple[McpCall, ...]
+) -> McpEvidence:
+    """Validate server and call lists or tuples and return a detached JSON snapshot."""
     try:
-        return cast(McpEvidence, json.loads(_checked(value)[1]))
+        value = _mcp_snapshot(JsonSnapshot(), {"servers": servers, "calls": calls})
+        return copy_mcp_snapshot(_checked(value))
     except McpProblem as problem:
-        raise _refuse("mcp_evidence", str(problem), value) from None
+        refusal = _refuse("mcp_evidence", str(problem), problem.snapshot)
+    return raise_refusal(refusal)
 
 
 _VALUE_KEYS = ("server", "name", "arguments", "result", "error", "turnId")
@@ -266,12 +293,7 @@ def _projected_call(span: Span, kind: str, values: Mapping[str, Any]) -> dict[st
             ("result", "gen_ai.tool.call.result"),
         ):
             if attribute in attributes:
-                member = attributes[attribute]
-                entry[key] = (
-                    json.loads(canonical_json(member))
-                    if isinstance(member, Mapping | tuple)
-                    else member
-                )
+                entry[key] = attributes[attribute]
     elif kind == "resource" and "mcp.resource.uri" in attributes:
         entry["name"] = attributes["mcp.resource.uri"]
         entry["arguments"] = {"uri": attributes["mcp.resource.uri"]}
@@ -283,41 +305,67 @@ def _projected_call(span: Span, kind: str, values: Mapping[str, Any]) -> dict[st
             raise McpProblem("call arguments must be JSON text of an object") from None
     if "error" not in values:
         result = entry.get("result")
-        entry["error"] = span["status"] == "error" or (
+        entry["error"] = span.get("status") == "error" or (
             isinstance(result, dict) and result.get("isError") is True
         )
     return entry
 
 
+def _call_of(value: object, overrides: dict[str, Any], used: set[str]) -> dict[str, Any] | None:
+    # Core checks every owned record before any calls are returned.
+    if type(value) is not dict or not isinstance(value.get("spanId"), str):
+        return None
+    if type(value.get("attributes")) is not dict:
+        return None
+    span = cast(Span, value)
+    span_id = span["spanId"]
+    supplied = (
+        _object(overrides[span_id], _VALUE_KEYS, "span values") if span_id in overrides else {}
+    )
+    kind = _kind(span, supplied)
+    if kind is None:
+        return None
+    used.add(span_id)
+    return _projected_call(span, kind, supplied)
+
+
 def mcp_evidence_of(
-    spans: Sequence[Span],
-    servers: Sequence[McpServer],
-    values: Mapping[str, McpSpanValues] | None = None,
+    spans: list[Span] | tuple[Span, ...],
+    servers: list[McpServer] | tuple[McpServer, ...],
+    values: dict[str, McpSpanValues] | None = None,
 ) -> McpEvidence:
-    """Project selected MCP/GenAI spans; supply missing capture fields explicitly in values."""
+    """Project MCP/GenAI spans from lists or tuples; use a dict for any overrides."""
     supplied_values = {} if values is None else values
     try:
-        if not isinstance(supplied_values, Mapping):
+        reader = JsonSnapshot()
+        overrides = _mcp_snapshot(reader, supplied_values, "values")
+        if not isinstance(overrides, dict):
             raise McpProblem("values must be an object by span ID")
-        _json_text(dict(supplied_values))
+        # Reserve the JSON framing bytes before reading the menu.
+        budget = _Budget(_MCP_BYTES)
+        menu = cast(
+            dict[str, object],
+            _mcp_snapshot(reader, {"servers": servers, "calls": []}, budget=budget),
+        )
         used: set[str] = set()
-        calls: list[dict[str, Any]] = []
-        for span in validate_spans(spans, "mcp_evidence_of"):
-            supplied = (
-                _object(supplied_values[span["spanId"]], _VALUE_KEYS, "span values")
-                if span["spanId"] in supplied_values
-                else {}
-            )
-            kind = _kind(span, supplied)
-            if kind is None:
-                continue
-            used.add(span["spanId"])
-            calls.append(_projected_call(span, kind, supplied))
-        if any(key not in used for key in supplied_values):
+        calls: list[object] = []
+
+        recorded: list[object] = []
+        for owned in reader.span_records(spans):
+            recorded.append(owned)
+            entry = _call_of(owned, overrides, used)
+            if entry is not None:
+                budget.take(int(bool(calls)))
+                subject = f"mcp.calls[{len(calls)}]"
+                calls.append(
+                    _mcp_snapshot(reader, entry, subject, depth=_MCP_DEPTH - 2, budget=budget)
+                )
+        validate_spans(recorded, "mcp_evidence_of")
+        if any(key not in used for key in overrides):
             raise McpProblem("values keys must name selected span IDs")
-        _, encoded = _checked({"servers": list(servers), "calls": calls})
-        return cast(McpEvidence, json.loads(encoded))
+        return copy_mcp_snapshot(_checked({"servers": menu["servers"], "calls": calls}))
     except McpProblem as problem:
-        raise _refuse(
-            "mcp_evidence_of", str(problem), {"servers": servers, "values": supplied_values}
-        ) from None
+        refusal = _refuse("mcp_evidence_of", str(problem), problem.snapshot)
+    except SnapshotProblem as problem:
+        refusal = _refuse("mcp_evidence_of", str(problem))
+    return raise_refusal(refusal)

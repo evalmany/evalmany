@@ -167,6 +167,73 @@ def test_does_not_format_invalid_envelope_objects(field: str) -> None:
     assert reads == []
 
 
+@pytest.mark.parametrize("field", ["reply", "text", "model", "empty model"])
+def test_malformed_envelope_is_infrastructure_without_running_type_hooks(field: str) -> None:
+    reads: list[str] = []
+
+    class NotAReplyOrString:
+        def __getattribute__(self, name: str) -> Any:
+            if name == "__class__":
+                reads.append(name)
+                raise RuntimeError("inspected an invalid field")
+            return super().__getattribute__(name)
+
+    class String(str):
+        def __bool__(self) -> bool:
+            reads.append("__bool__")
+            return True
+
+    reply: object = NotAReplyOrString()
+    if field != "reply":
+        reply = ModelReply(
+            text=cast("str", NotAReplyOrString()) if field == "text" else "",
+            model=String("") if field == "empty model" else cast("str", NotAReplyOrString()),
+            json={"pass": True, "reason": "should not be read"},
+            usage=TokenUsage(input_tokens=7),
+        )
+
+    class Client:
+        id = "fake:judge"
+
+        async def generate(self, request: ModelRequest) -> ModelReply:
+            return cast("ModelReply", reply)
+
+    judge = rubric_judge(model=Client(), rubric="Correct.")
+    definition = EvalDefinition(
+        name="malformed envelope",
+        dataset=Dataset(cases=[EvalCase("c", "q")]),
+        task=lambda _: "a",
+        scorers=[judge],
+    )
+    trial = asyncio.run(run_eval(definition)).cases[0].trials[0]
+    assert (trial.outcome, trial.error_class) == ("error", "infrastructure")
+    assert trial.error is not None
+    expected = "expected a ModelReply" if field == "reply" else f"{field.split()[-1]} must be"
+    assert f"judge reply unreadable: {expected}" in trial.error.message
+    assert trial.usage is None
+    assert not trial.scores
+    assert reads == []
+
+
+def test_uses_envelope_strings_without_calling_subclass_methods() -> None:
+    class String(str):
+        def __bool__(self) -> bool:
+            raise AssertionError("must not call the string subclass")
+
+        def __str__(self) -> str:
+            raise AssertionError("must not call the string subclass")
+
+        def strip(self, chars: str | None = None, /) -> str:
+            raise AssertionError("must not call the string subclass")
+
+    reply = ModelReply(text=String('{"reason":"yes","pass":true}'), model=String("fake"))
+    judge = rubric_judge(model=from_function("fake:judge", lambda _: reply), rubric="Correct.")
+    score = score_judge(judge)
+    assert score.passed
+    assert score.data is not None
+    assert score.data["judge"]["replyModel"] == "fake"
+
+
 def test_bad_reply_usage_is_attributed_to_scorers() -> None:
     model = from_function(
         "fake:judge",

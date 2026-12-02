@@ -59,15 +59,15 @@ def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any:
 
 def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]:
     """Check the envelope before a caller reads any usage or payload."""
-    if not isinstance(reply, ModelReply):
+    if not issubclass(type(reply), ModelReply):
         raise reply_unreadable(subject, "expected a ModelReply")
     text = read_reply_field(reply, "text", subject)
-    if not isinstance(text, str):
+    if not issubclass(type(text), str):
         raise reply_unreadable(subject, "text must be a string")
     model = read_reply_field(reply, "model", subject)
-    if not isinstance(model, str) or not model:
+    if not issubclass(type(model), str) or str.__len__(model) == 0:
         raise reply_unreadable(subject, "model must be a nonempty string")
-    return text, model
+    return str.__str__(text), str.__str__(model)
 
 
 def finite_number(value: object) -> TypeGuard[int | float]:

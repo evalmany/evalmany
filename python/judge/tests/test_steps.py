@@ -21,6 +21,7 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
+from trialkit.core._errors import to_error_info
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     Conversation,
@@ -305,6 +306,29 @@ def test_complete_conversation_and_output_picker() -> None:
     with pytest.raises(TypeError, match="invalid conversation"):
         _score(judge, {"turns": [{"id": "u", "role": "user", "content": "q"}]})
     assert len(requests) == 2
+
+
+def test_conversation_steps_discard_invalid_evidence_context() -> None:
+    model, requests = _model({"json": {"reason": "r", "grade": 10}})
+    judge = conversation_steps_judge(model=model, steps=STEPS)
+
+    async def check() -> None:
+        try:
+            raise RuntimeError("private caller")
+        except RuntimeError:
+            with pytest.raises(TypeError, match=r"conversation\.turns") as caught:
+                await cast(
+                    "Awaitable[ScoreValue]",
+                    judge.score(
+                        CASE, {"turns": object()}, TrialContext(CASE.id, 1, lambda *_: None)
+                    ),
+                )
+        assert caught.value.__cause__ is None
+        assert caught.value.__context__ is None
+        assert to_error_info(caught.value).cause is None
+
+    asyncio.run(check())
+    assert requests == []
 
 
 @pytest.mark.parametrize("row", FIXTURE["acceptedGenerationReplies"])
