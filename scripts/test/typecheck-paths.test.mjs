@@ -72,6 +72,144 @@ describe('typecheck paths', () => {
     ]);
   });
 
+  it('does not require a path for a callback parameter named require', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'callback.ts': [
+        'export function hasPackage(require: (name: string) => boolean) {',
+        "  return require('@trialkit/core');",
+        '}',
+        "export const lookup = (require: (name: string) => boolean) => require('@trialkit/judge');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([]);
+  });
+
+  it('finds an inline load and one through a const with any name', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'direct.mts': [
+        "import { createRequire } from 'node:module';",
+        "import { createRequire as makeRequire } from 'module';",
+        "createRequire(import.meta.url)('@trialkit/core');",
+        'const load = makeRequire(import.meta.url);',
+        "load('@trialkit/judge');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+      'packages/thing/tsconfig.json: no path for @trialkit/judge',
+    ]);
+  });
+
+  it('does not follow copies, reassigned bindings, or returned loaders', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'indirect.mts': [
+        "import { createRequire } from 'node:module';",
+        'const copiedFactory = createRequire;',
+        "copiedFactory(import.meta.url)('@trialkit/copied-factory');",
+        'const load = createRequire(import.meta.url);',
+        'const copiedLoader = load;',
+        "copiedLoader('@trialkit/copied-loader');",
+        'let require = createRequire(import.meta.url);',
+        "require('@trialkit/mutable-loader');",
+        'require = (id) => id;',
+        "require('@trialkit/reassigned-loader');",
+        'const identity = (value) => value;',
+        "identity(load)('@trialkit/passed-loader');",
+        "identity(createRequire)(import.meta.url)('@trialkit/passed-factory');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([]);
+  });
+
+  it('does not mistake a local function or property for a Node factory', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'local.mts': [
+        'function createRequire() { return (id) => id; }',
+        'const require = createRequire();',
+        "require('@trialkit/local-factory');",
+        "createRequire()('@trialkit/local-inline');",
+        '{',
+        '  const nodeModule = { createRequire };',
+        '  const require = nodeModule.createRequire();',
+        "  require('@trialkit/local-object');",
+        '}',
+        "{ function require(id) { return id; } require('@trialkit/local-require'); }",
+      ].join('\n'),
+      'foreign.mts': [
+        "import { createRequire } from './local-factory.mjs';",
+        'const require = createRequire();',
+        "require('@trialkit/foreign-factory');",
+      ].join('\n'),
+      'shadowed.cts': [
+        'function load(require) {',
+        "  const { createRequire } = require('node:module');",
+        "  return createRequire(__filename)('@trialkit/shadowed-factory');",
+        '}',
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([]);
+  });
+
+  it('does not follow cyclic factory bindings', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'cycle.mts': [
+        'var factory = factory;',
+        'factory ??= () => () => 1;',
+        'const callback = factory();',
+        "export const value = callback('@trialkit/core');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([]);
+  });
+
+  it.each([
+    ['namespace.mts', "import * as m from 'node:module';", 'm.createRequire(import.meta.url)'],
+    ['default.mts', "import m from 'node:module';", 'm.createRequire(import.meta.url)'],
+    ['import-equals.cts', "import m = require('node:module');", 'm.createRequire(__filename)'],
+    ['commonjs.cts', "const m = require('node:module');", 'm.createRequire(__filename)'],
+    [
+      'destructured.cts',
+      "const { createRequire: create } = require('module');",
+      'create(__filename)',
+    ],
+    ['export.cts', "const create = require('module').createRequire;", 'create(__filename)'],
+  ])('requires a path for a createRequire load in %s', (file, binding, factoryCall) => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      [file]: [
+        binding,
+        'function load() {',
+        `  const require = ${factoryCall};`,
+        "  return require('@trialkit/core');",
+        '}',
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+    ]);
+  });
+
+  it('still requires a path for a CommonJS require and for createRequire', () => {
+    const root = repo({ imports: [], paths: {} });
+    writeFiles(join(root, 'packages/thing/src'), {
+      'cjs.cts': "require('@trialkit/core');\n",
+      'created.ts': [
+        "import { createRequire } from 'node:module';",
+        'const require = createRequire(import.meta.url);',
+        "export const loaded = require('@trialkit/judge');",
+      ].join('\n'),
+    });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core',
+      'packages/thing/tsconfig.json: no path for @trialkit/judge',
+    ]);
+  });
+
   it('requires a path when a declaration only describes the CommonJS module binding', () => {
     const root = repo({ imports: [], paths: {} });
     writeFiles(join(root, 'packages/thing/src'), {

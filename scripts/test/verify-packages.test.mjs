@@ -235,6 +235,27 @@ describe('the package rules', () => {
   it.each([
     ['esm/index.js', "import 'left-pad';\nexport const a = 1;\n"],
     ['cjs/index.js', "exports.load = () => module.require('left-pad');\n"],
+    [
+      'cjs/index.js',
+      [
+        "const nodeModule = require('node:module');",
+        'exports.load = () => {',
+        '  const load = nodeModule.createRequire(__filename);',
+        "  return load('left-pad');",
+        '};',
+      ].join('\n'),
+    ],
+    [
+      'cjs/index.js',
+      "exports.load = () => require('module').createRequire(__filename)('left-pad');\n",
+    ],
+    [
+      'esm/index.js',
+      [
+        "import { createRequire as create } from 'node:module';",
+        "export const load = () => create(import.meta.url)('left-pad');",
+      ].join('\n'),
+    ],
   ])('rejects an undeclared peer reference in %s', (file, source) => {
     const { pkg, dir } = validPackage();
     writeFiles(dir, { [`dist/${file}`]: source });
@@ -242,6 +263,21 @@ describe('the package rules', () => {
     expect(problemsOf(pkg, dir)).toEqual([
       `dist imports left-pad, which is not a peer (in ${file})`,
     ]);
+  });
+
+  it('does not count a callback from a local createRequire factory as a peer', () => {
+    const { pkg, dir } = validPackage();
+    writeFiles(dir, {
+      'dist/cjs/index.js': [
+        'function createRequire() { return (name) => name; }',
+        'exports.lookup = () => {',
+        '  const require = createRequire();',
+        "  return require('not-a-peer');",
+        '};',
+      ].join('\n'),
+    });
+
+    expect(problemsOf(pkg, dir)).toEqual([]);
   });
 
   it('counts CommonJS lookups but not calls on locally shadowed module objects', () => {

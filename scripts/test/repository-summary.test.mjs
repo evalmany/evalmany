@@ -22,6 +22,7 @@ function runComparison({
   stale = false,
   baseReplay = 'success',
   summaryError = false,
+  partial = false,
 } = {}) {
   const dir = scratch('trialkit-repo-summary-');
   const summary = join(dir, 'summary.md');
@@ -37,10 +38,19 @@ const { deepStrictEqual } = require('node:assert/strict');
 const { copyFileSync, readFileSync, readdirSync } = require('node:fs');
 const args = process.argv.slice(2);
 (async () => {
-  if (args[0] === 'compare') {
+  if (args[0] === 'compare' || args[0] === '_compare-workflow') {
     deepStrictEqual(readdirSync(args[1]), ['base.jsonl']);
     deepStrictEqual(readdirSync(args[2]), ['head.jsonl']);
-    if (process.env.COMPARE_FILE === 'true') copyFileSync('comparison-source.md', args.at(-1));
+    const out = args.at(-1);
+    if (process.env.COMPARE_PARTIAL === 'true') {
+      require('node:fs').writeFileSync(out, '1 eval compared; gate passed.\\n');
+      process.exitCode = 1;
+      return;
+    }
+    if (process.env.COMPARE_FILE === 'true') {
+      copyFileSync('comparison-source.md', out);
+      if (args[0] === '_compare-workflow') process.stdout.write('complete=' + out + '\\n');
+    }
     process.exitCode = Number(process.env.COMPARE_EXIT);
   } else if (args[0] === 'report') {
     process.stdout.write(readFileSync('report-source.md'));
@@ -68,8 +78,9 @@ const args = process.argv.slice(2);
       RUNNER_TEMP: dir.replaceAll('\\', '/'),
       GITHUB_STEP_SUMMARY: summary.replaceAll('\\', '/'),
       GITHUB_OUTPUT: receipt.replaceAll('\\', '/'),
-      COMPARE_FILE: String(compareFile),
+      COMPARE_FILE: String(compareFile && !partial),
       COMPARE_EXIT: String(compareExit),
+      COMPARE_PARTIAL: String(partial),
       REPORT_EXIT: String(reportExit),
     },
   });
@@ -102,6 +113,19 @@ it.each([0, 9])('does not fabricate a missing comparison (compare exits %i)', (c
   expect(run.artifact).toBeDefined();
   expect(existsSync(run.compare)).toBe(false);
   expect(readFileSync(run.summary, 'utf8')).toBe(head);
+});
+
+it('publishes a complete failed gate and drops a partial comparison', () => {
+  const failed = runComparison({ compareExit: 1 });
+  expect(failed.status, failed.stderr).toBe(1);
+  expect(readFileSync(failed.compare, 'utf8')).toBe(comparison);
+
+  const partial = runComparison({ partial: true });
+  expect(partial.status, partial.stderr).toBe(1);
+  expect(partial.artifact === undefined || !existsSync(partial.compare)).toBe(true);
+  const summary = existsSync(partial.summary) ? readFileSync(partial.summary, 'utf8') : '';
+  expect(summary).toBe(head);
+  expect(summary).not.toContain('gate passed');
 });
 
 it('writes no upload receipt when neither command produced an artifact', () => {

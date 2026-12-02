@@ -93,7 +93,13 @@ describe('the workflows that run the action of this repository', () => {
     const [download] = using(comment, 'actions/download-artifact@');
     const [post] = using(comment, './action');
 
-    expect(download.with.name).toBe(upload.with.name);
+    expect(upload.id).toBe('keep');
+    expect(check.outputs.comparison_artifact).toBe(expression('steps.keep.outputs.artifact-id'));
+    expect(download.if).toBe(expression("needs.check.outputs.comparison_artifact != ''"));
+    expect(download.with.name).toBeUndefined();
+    expect(download.with['artifact-ids']).toBe(
+      expression('needs.check.outputs.comparison_artifact'),
+    );
     expect(upload.with.path.trim().split('\n')).toEqual([
       `${expression('steps.verdict.outputs.artifact')}/comparison.md`,
       `${expression('steps.verdict.outputs.artifact')}/head-report.md`,
@@ -166,9 +172,10 @@ import assert from 'node:assert/strict';
 const args = process.argv.slice(2);
 if (args[0] !== 'install' && args[0] !== 'build') {
   assert.deepEqual(args, ['--filter=./examples/*', '--workspace-concurrency=1', 'test']);
-  assert.equal(process.env.TRIALKIT_LIVE, undefined);
-  assert.equal(process.env.TRIALKIT_RECORD, undefined);
-  assert.equal(process.env.OPENROUTER_API_KEY, undefined);
+  assert.equal(process.env.TRIALKIT_LIVE, '0');
+  assert.equal(process.env.TRIALKIT_RECORD, '0');
+  assert.equal(process.env.TRIALKIT_OFFLINE, '1');
+  assert.equal(process.env.OPENROUTER_API_KEY, '');
   await import(new URL('probe.mjs', 'file:///' + process.cwd().replaceAll('\\\\', '/') + '/'));
 }
 `,

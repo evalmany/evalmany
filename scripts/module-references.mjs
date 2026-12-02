@@ -37,13 +37,25 @@ export function moduleName(specifier) {
 export function moduleReferences(source) {
   const imports = [];
   let checker;
-  const isFree = (id) => {
+  const declarations = (id) => {
     checker ??= scopeOf(source);
-    const symbol = checker.resolveName(id.text, id, ts.SymbolFlags.Value, false);
-    return !symbol?.declarations?.some(shadowsCommonJs);
+    const flags = ts.SymbolFlags.Value | ts.SymbolFlags.Alias;
+    return checker.resolveName(id.text, id, flags, false)?.declarations;
+  };
+  const isFree = (id) => !declarations(id)?.some(shadowsCommonJs);
+  const isFactoryCall = (node) => isCreateRequireCall(node, declarations, isFree);
+  const isCreatedRequire = (callee) => {
+    if (ts.isCallExpression(callee)) return isFactoryCall(callee);
+    if (!ts.isIdentifier(callee)) return false;
+    // Follow only a const initialized by the factory, not copies or reassignments.
+    return (
+      declarations(callee)?.some(
+        (declaration) => isConstVariable(declaration) && isFactoryCall(declaration.initializer),
+      ) ?? false
+    );
   };
   const visit = (node) => {
-    const specifier = moduleSpecifier(node, isFree);
+    const specifier = moduleSpecifier(node, isFree, isCreatedRequire);
     if (specifier && ts.isStringLiteralLike(specifier)) imports.push(specifier.text);
     ts.forEachChild(node, visit);
   };
@@ -70,7 +82,7 @@ function shadowsCommonJs(declaration) {
   );
 }
 
-/** Bind the already parsed file only when a CommonJS identifier needs scope resolution. */
+/** Bind the already parsed file only when a loader identifier needs scope resolution. */
 function scopeOf(source) {
   const host = ts.createCompilerHost(SCOPE);
   host.getSourceFile = (file) => (file === source.fileName ? source : undefined);
@@ -98,20 +110,109 @@ function recordAugmentations(node, external, imports) {
   }
 }
 
-function moduleSpecifier(node, isFree) {
+function moduleSpecifier(node, isFree, isCreatedRequire) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
   if (ts.isExternalModuleReference(node)) return node.expression;
   if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
     return node.argument.literal;
   if (!ts.isCallExpression(node)) return undefined;
+  const specifier = node.arguments[0];
+  if (!(specifier && ts.isStringLiteralLike(specifier))) return undefined;
   const callee = node.expression;
-  return callee.kind === ts.SyntaxKind.ImportKeyword || isRequire(callee, isFree)
-    ? node.arguments[0]
+  return callee.kind === ts.SyntaxKind.ImportKeyword ||
+    isRequire(callee, isFree) ||
+    isCreatedRequire(callee)
+    ? specifier
     : undefined;
 }
 
+function isConstVariable(declaration) {
+  return (
+    ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const) !== 0
+  );
+}
+
+function isNodeModule(specifier) {
+  return (
+    specifier &&
+    ts.isStringLiteralLike(specifier) &&
+    (specifier.text === 'node:module' || specifier.text === 'module')
+  );
+}
+
+function isNodeModuleRequire(node, isFree) {
+  if (!(node && ts.isCallExpression(node) && isNodeModule(node.arguments[0]))) return false;
+  const callee = node.expression;
+  return ts.isIdentifier(callee) && callee.text === 'require' && isFree(callee);
+}
+
+function isCreateRequireProperty(node) {
+  return node && ts.isPropertyAccessExpression(node) && node.name.text === 'createRequire';
+}
+
+function isCreateRequireCall(node, declarations, isFree) {
+  if (!(node && ts.isCallExpression(node))) return false;
+  const callee = node.expression;
+  if (isCreateRequireProperty(callee)) {
+    const receiver = callee.expression;
+    return (
+      isNodeModuleRequire(receiver, isFree) ||
+      (ts.isIdentifier(receiver) &&
+        declarations(receiver)?.some((declaration) => isNodeModuleBinding(declaration, isFree)))
+    );
+  }
+  return (
+    ts.isIdentifier(callee) &&
+    declarations(callee)?.some((declaration) => isCreateRequireImport(declaration, isFree))
+  );
+}
+
+function isNodeModuleBinding(declaration, isFree) {
+  if (ts.isNamespaceImport(declaration)) {
+    const clause = declaration.parent;
+    return !clause.isTypeOnly && isNodeModule(clause.parent.moduleSpecifier);
+  }
+  if (ts.isImportClause(declaration)) {
+    return !declaration.isTypeOnly && isNodeModule(declaration.parent.moduleSpecifier);
+  }
+  if (ts.isImportEqualsDeclaration(declaration)) {
+    const reference = declaration.moduleReference;
+    return (
+      !declaration.isTypeOnly &&
+      ts.isExternalModuleReference(reference) &&
+      isNodeModule(reference.expression)
+    );
+  }
+  return isConstVariable(declaration) && isNodeModuleRequire(declaration.initializer, isFree);
+}
+
+function isCreateRequireImport(declaration, isFree) {
+  if (ts.isImportSpecifier(declaration)) {
+    const clause = declaration.parent.parent;
+    return (
+      !(declaration.isTypeOnly || clause.isTypeOnly) &&
+      (declaration.propertyName ?? declaration.name).text === 'createRequire' &&
+      isNodeModule(clause.parent.moduleSpecifier)
+    );
+  }
+  if (ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent)) {
+    const variable = declaration.parent.parent;
+    return (
+      !declaration.dotDotDotToken &&
+      (declaration.propertyName ?? declaration.name).text === 'createRequire' &&
+      isConstVariable(variable) &&
+      isNodeModuleRequire(variable.initializer, isFree)
+    );
+  }
+  return (
+    isConstVariable(declaration) &&
+    isCreateRequireProperty(declaration.initializer) &&
+    isNodeModuleRequire(declaration.initializer.expression, isFree)
+  );
+}
+
 function isRequire(node, isFree) {
-  if (ts.isIdentifier(node)) return node.text === 'require';
+  if (ts.isIdentifier(node)) return node.text === 'require' && isFree(node);
   if (!(ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))) return false;
   const receiver = node.expression;
   const native =

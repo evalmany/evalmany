@@ -41,6 +41,9 @@ jobs:
           - { node: "22.23.4", python: "3.11.18", lowest: true }
           - { node: "26.13.0", python: "3.15.2", gate: true }
     runs-on: ${{ matrix.os }}
+    # Only the gate leg uploads, so only that leg sets this. An empty output does not replace it.
+    outputs:
+      comparison_artifact: ${{ steps.keep.outputs.artifact-id }}
     # A normal Windows leg takes about 20 minutes. When the Actions cache service was down, three
     # setup steps waited 5 minutes each, and one leg took 29 of its 30 minutes (run 43095103730).
     # The limit of the job leaves room for such an outage. Steps have limits of their own, so that
@@ -227,11 +230,18 @@ jobs:
           cp examples/*/eval-results/*.jsonl "$work/head/"
           status=0
           remember_failure() { if [ "$status" -eq 0 ]; then status=$1; fi; }
-          trialkit compare "$work/base" "$work/head" --fail-on-regression \
-            --format markdown --out "$comparison" || status=$?
-          if [ ! -f "$comparison" ] && [ "$status" -eq 0 ]; then
-            echo "trialkit compare succeeded without writing comparison.md" >&2
-            status=1
+          draft="$work/comparison.draft.md"
+          rm -f "$draft"
+          completed=$(trialkit _compare-workflow "$work/base" "$work/head" --fail-on-regression \
+            --format markdown --out "$draft") || status=$?
+          if [ -f "$draft" ] && grep -Fxq -- "complete=$draft" <<< "$completed"; then
+            mv -f "$draft" "$comparison" || remember_failure $?
+          else
+            rm -f "$draft"
+            if [ "$status" -eq 0 ]; then
+              echo "trialkit compare exited 0 without a completion receipt" >&2
+              status=1
+            fi
           fi
           trialkit report "$work/head" --format markdown > "$work/report.tmp" &&
             node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' \
@@ -256,6 +266,7 @@ jobs:
       # The comparison is text that the code of this pull request wrote. This job only keeps it: the
       # `comment` job, which can write to the pull request, posts it.
       - name: Keep the comparison for the comment job
+        id: keep
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -288,10 +299,11 @@ jobs:
           sparse-checkout: action
           persist-credentials: false
       - name: Get the comparison
+        if: ${{ needs.check.outputs.comparison_artifact != '' }}
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: trialkit-comparison
+          artifact-ids: ${{ needs.check.outputs.comparison_artifact }}
           path: ${{ runner.temp }}/comparison
       - name: Post the comparison to the pull request
         continue-on-error: true

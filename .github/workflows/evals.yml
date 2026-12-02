@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: evals
+    outputs:
+      records: ${{ steps.keep.outputs.artifact-id }}
     steps:
       # Nothing in this job pushes, so the token stays out of .git/config.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +62,7 @@ jobs:
         run: pnpm eval
 
       - name: Keep the records
+        id: keep
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-results
@@ -70,8 +73,8 @@ jobs:
         if: steps.eval.outcome == 'failure'
         run: exit 1
 
-  # Also after a failed eval: its records belong in the history. When the eval kept no records, the
-  # download below fails, and so does this job.
+  # Also after a failed eval: its records belong in the history. Download this attempt's upload by
+  # id. A missing id fails the job, including when an older attempt left an artifact of the same name.
   publish:
     needs: eval
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -84,11 +87,18 @@ jobs:
       # code of the repository: the records are files, and Git does the rest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.eval.outputs.records != '' }}
         with:
-          name: eval-results
+          artifact-ids: ${{ needs.eval.outputs.records }}
           path: ${{ runner.temp }}/eval-results
       - name: Append the records to the eval-history branch
+        env:
+          ARTIFACT_ID: ${{ needs.eval.outputs.records }}
         run: |
+          if [ -z "$ARTIFACT_ID" ]; then
+            echo "This attempt uploaded no eval-results artifact, so nothing is published." >&2
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin refs/heads/eval-history; then

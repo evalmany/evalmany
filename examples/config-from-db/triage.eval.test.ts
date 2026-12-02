@@ -5,9 +5,21 @@
 // not hold: the replay answers 404, and the case ends in `error`. README.md shows how to record
 // again.
 import { evalSuite } from '@trialkit/vitest';
+import { expect, it, vi } from 'vitest';
 import { clientFor } from './openrouter.ts';
 import { PRODUCTION, readConfig } from './src/db.ts';
 import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
+
+it.each(['', 'test-key'])('refuses a live or record client offline with key %j', (apiKey) => {
+  vi.stubEnv('TRIALKIT_OFFLINE', '1');
+  vi.stubEnv('OPENROUTER_API_KEY', apiKey);
+  try {
+    expect(() => clientFor('live')).toThrow('TRIALKIT_OFFLINE');
+    expect(() => clientFor('record')).toThrow('TRIALKIT_OFFLINE');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 const production = readConfig(PRODUCTION);
 evalSuite(

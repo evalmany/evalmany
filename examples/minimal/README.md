@@ -4,12 +4,12 @@ Run a small Vitest eval with the app's SDK. A deterministic scorer checks the ti
 
 Run these in this directory, after `pnpm install && pnpm build` at the repository root: the example imports the built packages. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
-| Command                                                  | What it does                                                                                 | Cost           |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------- |
-| `node ../../scripts/run-offline.mjs "pnpm test"`         | Replay only, even when the shell has live or recording settings.                             | Nothing        |
-| `TRIALKIT_LIVE=1 OPENROUTER_API_KEY=sk-or-... pnpm test` | The same eval calls the real models.                                                         | Under one cent |
-| `OPENROUTER_API_KEY=sk-or-... pnpm record`               | Replay known calls and add each new reply to `cassette.json`.                                | New calls only |
-| `pnpm report`                                            | Reads `eval-results/` and writes `trialkit-report.html`. `--format markdown` prints a table. | Nothing        |
+| Command                                                  | What it does                                                                                     | Cost           |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- |
+| `node ../../scripts/run-offline.mjs "pnpm test"`         | Replay only. A live setting, a credential, a dotenv file, or a Node preload cannot call a model. | Nothing        |
+| `TRIALKIT_LIVE=1 OPENROUTER_API_KEY=sk-or-... pnpm test` | The same eval calls the real models.                                                             | Under one cent |
+| `OPENROUTER_API_KEY=sk-or-... pnpm record`               | Replay known calls and add each new reply to `cassette.json`.                                    | New calls only |
+| `pnpm report`                                            | Reads `eval-results/` and writes `trialkit-report.html`. `--format markdown` prints a table.     | Nothing        |
 
 `node ../../scripts/run-offline.mjs "pnpm test" -t crash` runs the case `crash`. The verbose reporter prints:
 

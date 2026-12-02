@@ -6,9 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { casesFromRows, runEval } from '@trialkit/core';
+import OpenAI from 'openai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clientFor } from './openrouter.ts';
 import { CANDIDATE, PRODUCTION, queryTickets, readConfig } from './src/db.ts';
-import definition from './triage.studio.ts';
+import definition, { createTriageStudio } from './triage.studio.ts';
 
 const COMMITTED = fileURLToPath(new URL('./db.json', import.meta.url));
 let folder = '';
@@ -17,13 +19,12 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'studio-db-'));
   copyFileSync(COMMITTED, join(folder, 'db.json'));
   vi.stubEnv('DB_FILE', join(folder, 'db.json'));
-  // `eval` makes the client of a live run. It gets a key, and a fake `fetch` where a test needs one.
-  vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
+  vi.stubEnv('TRIALKIT_OFFLINE', '1');
+  vi.stubEnv('OPENROUTER_API_KEY', '');
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -42,23 +43,31 @@ it('loads the row candidate, and the rows of the table tickets', async () => {
   expect(await cases.load()).toEqual((await queryTickets()).rows);
 });
 
+it('refuses a real Studio run offline', async () => {
+  const candidate = await config.load();
+  expect(() => definition.eval(candidate)).toThrow('TRIALKIT_OFFLINE');
+});
+
 it('builds the eval from the config that the page sends, and from the table', async () => {
   const requests: unknown[] = [];
-  vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
-    requests.push(JSON.parse(String(init?.body)));
-    return Response.json({
-      id: 'reply-1',
-      object: 'chat.completion',
-      created: 0,
-      model: 'some/model',
-      choices: [
-        {
-          index: 0,
-          finish_reason: 'stop',
-          message: { role: 'assistant', content: '{"category":"billing"}' },
-        },
-      ],
-    });
+  const client = new OpenAI({
+    apiKey: 'test-key',
+    fetch: async (_url, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return Response.json({
+        id: 'reply-1',
+        object: 'chat.completion',
+        created: 0,
+        model: 'some/model',
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'stop',
+            message: { role: 'assistant', content: '{"category":"billing"}' },
+          },
+        ],
+      });
+    },
   });
   const draft = {
     ...(await config.load()),
@@ -67,7 +76,8 @@ it('builds the eval from the config that the page sends, and from the table', as
   };
   const { revision, rows } = await queryTickets();
 
-  const result = await runEval({ ...definition.eval(draft), trials: 1 }, { reporters: [] });
+  const studio = await createTriageStudio(() => client);
+  const result = await runEval({ ...studio.eval(draft), trials: 1 }, { reporters: [] });
 
   // A request for each ticket, and each one carries the draft, not the saved row.
   expect(requests).toHaveLength(rows.length);
@@ -153,7 +163,8 @@ it('saves the row and the tickets to the database: the next action loads them, a
   // The next action is a new child process: it imports the studio file again. A dynamic import,
   // because a static one is evaluated once and this test needs the fresh evaluation.
   vi.resetModules();
-  const { default: after } = await import('./triage.studio.ts');
+  const { createTriageStudio: reload } = await import('./triage.studio.ts');
+  const after = await reload(() => clientFor('replay').client);
   expect(await after.config.load()).toEqual(nextConfig);
   expect(casesFromRows(await after.cases?.load(), { source: 'tickets table' })).toEqual(next);
   expect(after.eval(nextConfig).dataset.id).toBe(`tickets-r${revision + 1}`);

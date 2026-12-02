@@ -5,9 +5,21 @@ const [pipeline, ...scriptArgs] = process.argv.slice(2);
 if (!pipeline) throw new Error('Usage: node scripts/run-offline.mjs "command" [args...]');
 
 const paidSetting = /^TRIALKIT_|(?:API_KEY|_TOKEN|_SECRET|AUTH_TOKEN)$/i;
-const env = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !paidSetting.test(name)),
-);
+const env = {};
+for (const [name, value] of Object.entries(process.env)) {
+  // Drop every spelling. A quoted --import can survive filtering, and pnpm can restore
+  // NODE_OPTIONS from either npm_config_node_options or PNPM_CONFIG_NODE_OPTIONS.
+  if (/^(?:node_options|(?:npm|pnpm)_config_node_options)$/i.test(name)) continue;
+  if (!paidSetting.test(name)) env[name] = value;
+  // A blank credential stays set, so a later dotenv load cannot fill it in.
+  else if (!name.toUpperCase().startsWith('TRIALKIT_')) env[name] = '';
+}
+env.npm_config_node_options = '';
+// Pin the switches examples read. Deleting them lets loadEnvFile set them again.
+env.TRIALKIT_LIVE = '0';
+env.TRIALKIT_RECORD = '0';
+env.TRIALKIT_CASSETTES = 'replay';
+env.TRIALKIT_OFFLINE = '1';
 
 // GitHub's default labels describe the event, not necessarily this checkout.
 const { TRIALKIT_REPLAY_SHA: expected, TRIALKIT_REPLAY_REF: branch } = process.env;

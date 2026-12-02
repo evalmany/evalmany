@@ -33,7 +33,7 @@ The Linux Node.js 26 job verifies the two checkout SHAs before replay. Support-t
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment on each push. A missing comparison replaces it with a "Not compared" notice. Fork pull requests do not run this job.
 
-The job keeps the complete comparison and the head report, when available, in the artifact. Download it when the job summary is truncated.
+The job keeps the complete comparison and the head report, when available, in the artifact. Compare writes a draft and the job publishes that file only after the completion receipt. An interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
 
 This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `trialkit init`. Review `trialkit init --dry-run` before updating such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
 

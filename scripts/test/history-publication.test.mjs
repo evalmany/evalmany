@@ -6,7 +6,10 @@ import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 import { readWorkflows } from './workflows.mjs';
 
 const scratch = scratchFolders();
-const { publish, report } = readWorkflows().find(({ name }) => name === 'evals.yml').workflow.jobs;
+const jobs = readWorkflows().find(({ name }) => name === 'evals.yml').workflow.jobs;
+const { publish, report } = jobs;
+const evaluate = jobs.eval;
+const expression = (value) => `\${{ ${value} }}`;
 const step = publish.steps.find(
   (entry) => entry.name === 'Append the records to the eval-history branch',
 );
@@ -20,7 +23,11 @@ function remote() {
   return dir;
 }
 
-function publication(origin, record, { fault = 'none', inheritedEnv = process.env } = {}) {
+function publication(
+  origin,
+  record,
+  { fault = 'none', inheritedEnv = process.env, artifactId = 'attempt-2', decoy } = {},
+) {
   const dir = scratch('trialkit-history-checkout-');
   const work = join(dir, 'work');
   mkdirSync(work);
@@ -32,7 +39,10 @@ function publication(origin, record, { fault = 'none', inheritedEnv = process.en
   setup('config', 'core.hooksPath', join(dir, 'hooks'));
   setup('commit', '--allow-empty', '--quiet', '-m', 'main');
   setup('remote', 'add', 'origin', origin);
-  writeFiles(dir, { 'eval-results/run.jsonl': record });
+  writeFiles(dir, {
+    'eval-results/run.jsonl': record,
+    ...(decoy === undefined ? {} : { 'old-name/run.jsonl': decoy }),
+  });
   const shim = `git() {
   echo "$*" >> "$RUNNER_TEMP/git-calls"
   if [ "$FAULT" = "$1" ] || [ "$FAULT" = "$3" ]; then
@@ -53,12 +63,14 @@ function publication(origin, record, { fault = 'none', inheritedEnv = process.en
         GITHUB_SHA: 'head',
         TRIAGE_EVAL_MODELS: 'probe',
         FAULT: fault,
+        ARTIFACT_ID: artifactId,
       },
       encoding: 'utf8',
       timeout: 15_000,
     },
   );
-  const calls = readFileSync(join(dir, 'git-calls'), 'utf8');
+  const callsPath = join(dir, 'git-calls');
+  const calls = existsSync(callsPath) ? readFileSync(callsPath, 'utf8') : '';
   return { ...result, calls, work };
 }
 
@@ -111,6 +123,39 @@ it.each(['ls-remote', 'fetch', 'diff', 'commit'])(
   },
 );
 
+it('uses this attempt’s artifact id and does not republish an older same-name artifact', () => {
+  const upload = evaluate.steps.find((entry) => entry.uses?.startsWith('actions/upload-artifact@'));
+  const download = publish.steps.find((entry) =>
+    entry.uses?.startsWith('actions/download-artifact@'),
+  );
+  const fail = evaluate.steps.find((entry) => entry.name === 'Fail when the eval failed');
+  expect(upload.id).toBe('keep');
+  expect(evaluate.outputs.records).toBe(expression('steps.keep.outputs.artifact-id'));
+  expect(evaluate.steps.indexOf(upload)).toBeLessThan(evaluate.steps.indexOf(fail));
+  expect(publish.if).not.toContain('needs.eval.result');
+  expect(download.if).toBe(expression("needs.eval.outputs.records != ''"));
+  expect(download.with.name).toBeUndefined();
+  expect(download.with['artifact-ids']).toBe(expression('needs.eval.outputs.records'));
+  expect(step.env.ARTIFACT_ID).toBe(expression('needs.eval.outputs.records'));
+
+  const origin = remote();
+  const first = publication(origin, '{"sample":1}\n');
+  expect(first.status, first.stderr).toBe(0);
+  const commit = git(origin, 'rev-parse', ref);
+  const missed = publication(origin, '{"sample":9}\n', { artifactId: '' });
+  expect(missed.status, missed.stderr).not.toBe(0);
+  expect(missed.stderr).toContain('no eval-results artifact');
+  expect(git(origin, 'rev-parse', ref)).toBe(commit);
+
+  const again = remote();
+  const published = publication(again, '{"sample":2}\n', {
+    artifactId: '200',
+    decoy: '{"sample":1}\n',
+  });
+  expect(published.status, published.stderr).toBe(0);
+  expect(git(again, 'show', `${ref}:support-triage/run.jsonl`)).toBe('{"sample":2}');
+});
+
 it('fails when the remote rejects a push, and only a successful publish enables the report', () => {
   const origin = remote();
   const first = publication(origin, '{"sample":1}\n');
@@ -128,5 +173,5 @@ it('fails when the remote rejects a push, and only a successful publish enables 
   expect(report.needs).toBe('publish');
   expect(report.if).toContain("needs.publish.result == 'success'");
   expect(publish.steps.filter((entry) => entry.run)).toEqual([step]);
-  expect(step.env).toBeUndefined();
+  expect(step.env).toEqual({ ARTIFACT_ID: expression('needs.eval.outputs.records') });
 });

@@ -3,7 +3,7 @@
 import { fromFunction, type ModelClient, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { labeledSummaries } from '../evals/calibration.ts';
-import { cassetteMode, evalSetup } from '../evals/setup.ts';
+import { cassetteMode, evalSetup, liveJudge } from '../evals/setup.ts';
 import { runLabels, triageEval } from '../evals/triage.eval.ts';
 import type { ModelTarget } from '../src/model.ts';
 import { triageTicket } from '../src/triage.ts';
@@ -99,6 +99,13 @@ describe('runLabels', () => {
 describe('TRIALKIT_CASSETTES', () => {
   it('is live when unset, and rejects a value that is not record or replay', () => {
     expect(cassetteMode({})).toBeUndefined();
+    expect(cassetteMode({ TRIALKIT_OFFLINE: '1', TRIALKIT_CASSETTES: 'record' })).toBe('replay');
+    expect(
+      cassetteMode({ TRIALKIT_OFFLINE: '1', TRIALKIT_LIVE: '1', TRIALKIT_CASSETTES: 'record' }),
+    ).toBe('replay');
+    expect(() =>
+      liveJudge({ TRIALKIT_OFFLINE: '1', TRIALKIT_LIVE: '1', OPENROUTER_API_KEY: 'present' }),
+    ).toThrow('TRIALKIT_OFFLINE');
     expect(cassetteMode({ TRIALKIT_CASSETTES: 'record' })).toBe('record');
     expect(() => cassetteMode({ TRIALKIT_CASSETTES: 'on' })).toThrow('"record" or "replay"');
   });

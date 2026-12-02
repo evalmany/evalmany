@@ -4,6 +4,7 @@
 //   unset    live: real requests, real fees
 //   record   live, and every response is also written to a cassette in `evals/cassettes/`
 //   replay   no network and no key: the cassette answers (a replayed run is labeled `replay:<model>`)
+// `TRIALKIT_OFFLINE=1` is replay even when `TRIALKIT_CASSETTES` says record. `scripts/run-offline.mjs` sets it.
 //
 // `TRIAGE_JUDGE_MODEL` picks the judge model (default: `DEFAULT_JUDGE`).
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ export const DEFAULT_JUDGE = 'openrouter:anthropic/claude-haiku-5.5';
 export type CassetteMode = 'record' | 'replay';
 
 export function cassetteMode(env: NodeJS.ProcessEnv = process.env): CassetteMode | undefined {
+  if (env['TRIALKIT_OFFLINE'] === '1') return 'replay';
   const { TRIALKIT_CASSETTES: mode } = env;
   if (!mode) return undefined;
   if (mode !== 'record' && mode !== 'replay') {
@@ -135,6 +137,11 @@ export function calibrationJudge(env: NodeJS.ProcessEnv = process.env) {
  * live calls and has no cassette: the model calls of that service cannot be replayed from here.
  */
 export function liveJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
+  if (env['TRIALKIT_OFFLINE'] === '1') {
+    throw new Error(
+      'TRIALKIT_OFFLINE=1: scripts/run-offline.mjs does not allow a live model call. Replay this example, or run it directly to call the models.',
+    );
+  }
   return judgeModel(judgeSpec(env), {
     env,
     fetch: undefined,

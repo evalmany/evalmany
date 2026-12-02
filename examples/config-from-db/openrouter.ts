@@ -23,6 +23,12 @@ function modelFetch(mode: Mode): typeof fetch & { close?(): Promise<void> } {
 }
 
 export function clientFor(mode: Mode) {
+  // A dotenv file can put TRIALKIT_LIVE back, but it must not select the network while offline.
+  if (process.env['TRIALKIT_OFFLINE'] === '1' && mode !== 'replay') {
+    throw new Error(
+      'TRIALKIT_OFFLINE=1: scripts/run-offline.mjs does not allow a live model call. Replay this example, or run it directly to call the models.',
+    );
+  }
   const { OPENROUTER_API_KEY } = process.env;
   const apiKey = mode === 'replay' ? 'replay' : OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');

@@ -16,7 +16,7 @@ import { readRuns } from '@trialkit/core/node';
 import { replayFetch } from '@trialkit/replay';
 import { exact } from '@trialkit/scorers';
 import OpenAI from 'openai';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   compareModels,
   historyDir,
@@ -25,7 +25,19 @@ import {
   withoutStacks,
   withoutVerdict,
 } from './compare-models.ts';
+import { clientFor } from './openrouter.ts';
 import { routingEval } from './routing.eval.ts';
+
+it.each(['', 'test-key'])('refuses a live or record client offline with key %j', (apiKey) => {
+  vi.stubEnv('TRIALKIT_OFFLINE', '1');
+  vi.stubEnv('OPENROUTER_API_KEY', apiKey);
+  try {
+    expect(() => clientFor('live', 'unused.json', 'classify')).toThrow('TRIALKIT_OFFLINE');
+    expect(() => clientFor('record', 'unused.json', 'classify')).toThrow('TRIALKIT_OFFLINE');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 const CASE_OUTCOMES = { pass: true, fail: true, error: true, skip: true, xfail: true, xpass: true };
 const CHECK_OUTCOMES = { pass: true, fail: true, error: true, skip: true };
