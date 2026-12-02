@@ -9,9 +9,12 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime, timedelta
 
+from trialkit.core.util import describe_value
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-_NS_PER_MS = 1_000_000
+NS_PER_MS = 1_000_000
 _NS_PER_SECOND = 1_000_000_000
+_OTLP_MAX_NS = 2**64 - 1
 
 
 def epoch_ms(text: str) -> int:
@@ -23,10 +26,16 @@ def epoch_ms(text: str) -> int:
 
 def event_ns(text: str) -> int:
     """Nanoseconds since the epoch of the `time` of an event: it has whole milliseconds."""
-    return epoch_ms(text) * _NS_PER_MS
+    value = epoch_ms(text) * NS_PER_MS
+    if not 0 <= value <= _OTLP_MAX_NS:
+        raise ValueError(
+            f"OpenTelemetry event time {describe_value(text)} is outside the OTLP uint64 "
+            "nanosecond range; use a timestamp in range"
+        )
+    return value
 
 
-def offset_ns(origin_ms: int, offset_ms: float) -> int:
+def offset_ns(origin_ms: int, offset_ms: float, *, field: str) -> int:
     """Nanoseconds since the epoch of the point `offset_ms` after `origin_ms` (epoch milliseconds).
 
     An offset has nanosecond precision (`979.999999`). Adding it to the epoch in milliseconds first
@@ -35,11 +44,18 @@ def offset_ns(origin_ms: int, offset_ms: float) -> int:
     These are the steps and the rounding of `spanTime`, on doubles, so both languages give the same
     nanosecond for any offset. A half nanosecond goes up.
     """
-    origin_seconds = origin_ms // 1000
-    seconds = origin_seconds + math.floor(offset_ms / 1000)
-    nanos = js_round((origin_ms - origin_seconds * 1000 + math.fmod(offset_ms, 1000)) * 1e6)
-    carry, rest = divmod(nanos, _NS_PER_SECOND)
-    return (seconds + carry) * _NS_PER_SECOND + rest
+    if math.isfinite(offset_ms) and offset_ms >= 0:
+        origin_seconds = origin_ms // 1000
+        seconds = origin_seconds + math.floor(offset_ms / 1000)
+        nanos = js_round((origin_ms - origin_seconds * 1000 + math.fmod(offset_ms, 1000)) * 1e6)
+        carry, rest = divmod(nanos, _NS_PER_SECOND)
+        value = (seconds + carry) * _NS_PER_SECOND + rest
+        if 0 <= value <= _OTLP_MAX_NS:
+            return value
+    raise ValueError(
+        f"OpenTelemetry {field} {describe_value(offset_ms)} ms produces a timestamp outside "
+        "the OTLP uint64 nanosecond range; use a smaller offset"
+    )
 
 
 def js_round(value: float) -> int:

@@ -193,6 +193,12 @@ def test_supports_the_span_limits_of_the_event_schema() -> None:
     assert "at most 1000 items" in event_problems(changed(event, "spans", to=[span] * 1001))[0]
 
 
+def test_cutoff_case_ids_must_be_distinct() -> None:
+    assert_valid_event({**RUN_COMPLETED, "openCaseIds": ["a", "b"]})
+    with pytest.raises(SchemaError, match=r"openCaseIds.*unique"):
+        assert_valid_event({**RUN_COMPLETED, "openCaseIds": ["a", "a"]})
+
+
 def test_raises_for_a_keyword_that_it_does_not_know() -> None:
     schema = Schema({"type": "object", "allOf": [{"required": ["a"]}]})
     with pytest.raises(NotImplementedError, match="allOf"):

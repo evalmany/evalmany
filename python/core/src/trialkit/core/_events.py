@@ -197,6 +197,7 @@ class CheckCompleted(_EventBase):
 class RunCompleted(_EventBase):
     type: Literal["RunCompleted"]
     summary: SummaryEvent
+    openCaseIds: NotRequired[list[str]]
 
 
 Event = (

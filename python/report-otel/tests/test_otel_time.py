@@ -44,12 +44,12 @@ class TestEventTimes:
 class TestOffsets:
     def test_keeps_the_nanoseconds_of_an_offset_across_a_second(self) -> None:
         # 20 ms and 979.999999 ms are 999.999999 ms into the second: the last nanosecond of it.
-        assert offset_ns(ORIGIN_MS, 979.999999) == 1_793_448_000_999_999_999
-        assert offset_ns(ORIGIN_MS, 980.000001) == 1_793_448_001_000_000_001
+        assert offset_ns(ORIGIN_MS, 979.999999, field="offsetMs") == 1_793_448_000_999_999_999
+        assert offset_ns(ORIGIN_MS, 980.000001, field="offsetMs") == 1_793_448_001_000_000_001
 
     def test_adds_an_offset_to_a_trial_that_starts_late_in_a_second(self) -> None:
         origin = 1_793_448_001_999  # 999 ms into the second
-        assert offset_ns(origin, 1.000001) == 1_793_448_002_000_000_001
+        assert offset_ns(origin, 1.000001, field="offsetMs") == 1_793_448_002_000_000_001
 
     @pytest.mark.parametrize(
         ("offset", "nanoseconds"),
@@ -66,7 +66,7 @@ class TestOffsets:
         ],
     )
     def test_gives_each_offset_its_nanosecond(self, offset: float, nanoseconds: int) -> None:
-        assert offset_ns(ORIGIN_MS, offset) == ORIGIN_MS * 1_000_000 + nanoseconds
+        assert offset_ns(ORIGIN_MS, offset, field="offsetMs") == ORIGIN_MS * 1_000_000 + nanoseconds
 
     @pytest.mark.parametrize(
         ("value", "rounded"),
@@ -101,4 +101,4 @@ def test_gives_the_exact_nanosecond_of_an_offset_with_six_decimals(
     # milliseconds first gives a nanosecond that is off by hundreds: a double has 15 digits.
     offset_ms = nanoseconds / 10**6
 
-    assert offset_ns(origin_ms, offset_ms) == origin_ms * 10**6 + nanoseconds
+    assert offset_ns(origin_ms, offset_ms, field="offsetMs") == origin_ms * 10**6 + nanoseconds

@@ -104,6 +104,7 @@ class Run(Generic[InputT, ExpectedT]):
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
         self._started_ids: set[str] = set()
+        self._open_case_ids: dict[str, None] | None = {} if bus.has_reporters else None
         self._clock = time.perf_counter
         self._started = self._clock()
         self._dataset_cases = checked.by_id
@@ -175,6 +176,8 @@ class Run(Generic[InputT, ExpectedT]):
             if self._guard.closed:
                 return result
             self._results[case_id] = result
+            if self._open_case_ids is not None:
+                self._open_case_ids.pop(case_id, None)
             completed: dict[str, Any] = {
                 "type": "CaseCompleted",
                 "caseId": result.case_id,
@@ -265,6 +268,8 @@ class Run(Generic[InputT, ExpectedT]):
     async def _run_trials(
         self, case: EvalCase[InputT, ExpectedT], program: CaseProgram
     ) -> CaseResult:
+        if self._open_case_ids is not None and not self._guard.closed:
+            self._open_case_ids[case.id] = None
         self._bus.emit({"type": "CaseStarted", "caseId": case.id, "tags": list(case.tags)})
         state = _CaseState()
         # After finish() no trial starts: nobody records it, and its model calls still cost money.
@@ -430,7 +435,10 @@ class Run(Generic[InputT, ExpectedT]):
             self._bus.emit(completed)
         partial = bool(self._coverage.skipped or self._coverage.trials)
         summary = self._summarize(cases, checks, partial=partial)
-        self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
+        terminal: dict[str, Any] = {"type": "RunCompleted", "summary": summary_event(summary)}
+        if self._open_case_ids:
+            terminal["openCaseIds"] = list(self._open_case_ids)
+        self._bus.emit(terminal)
         reporter_errors = await self._bus.close(max(self._timeout_ms, 120_000))
         return RunResult(
             run_id=self._id,

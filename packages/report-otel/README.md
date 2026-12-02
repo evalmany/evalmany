@@ -54,13 +54,15 @@ A case skipped before it starts gets a zero-duration case span at its completion
 
 RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
 
+The reporter refuses event, span or log timestamps outside OTLP's unsigned 64-bit nanosecond range, including nonfinite recorded offsets read from history. If an event time is invalid, open spans end at their own start times with error status.
+
 Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Its attributes are `trialkit.log.sequence`, `trialkit.log.message` and optional JSON text `trialkit.log.data`. Logs before a skip remain on the trial span. No OpenTelemetry logging provider is needed.
 
 Recorded `TrialCompleted.spans` become trial descendants using recorded parent ids. Missing parents attach to the trial; parents start first and children end first. Offsets are milliseconds from trial start with nanosecond precision: absent start uses trial start, absent end uses the later of trial completion and start, and end before start is clamped. Primitive attributes and homogeneous primitive arrays remain attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
 
 Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
 
-Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded key and does not publish partial completion attributes for an invalid scorer. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
+Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded key and does not publish partial completion attributes for an invalid scorer. It also refuses an empty recorded key or the literal recorded key `__proto__` because the JavaScript SDK would drop them. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
 
 Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
 

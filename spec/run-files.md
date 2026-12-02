@@ -8,6 +8,8 @@ File reporters finish each UTF-8 event line before starting the next one. A shor
 
 After the reporter's drain deadline, JSON Lines does not dispatch queued lines or remaining chunks. An issued open, write or flush may finish; its owner then closes that run's file. An open that completes after abandonment does not start a write. The reporter does not roll back a terminal line already written. Readers can report `complete` even without a final newline if the terminal record is valid. A write error takes precedence over a subsequent close error.
 
+`RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run. Core omits the field when there are no such cases. Already published trial evidence stays in the file, but the open cases do not enter the summary case counts. `finish()` neither waits for those trials nor admits later work events.
+
 The reader's `check` callback is synchronous. Async functions fail when the reader is created. TypeScript observes and refuses returned promises and thenables. Python refuses returned awaitables under the [disposal rule](scenarios.md#guards-late-work-and-late-reporters). An awaitable cannot be a problem reason.
 
 Path selection follows [Folders that a reader reads](#folders-that-a-reader-reads).

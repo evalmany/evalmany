@@ -106,6 +106,10 @@ See [assessment ordering, failures and timestamps](https://github.com/lzehrung/t
 
 Omitted or `null` usage measurements emit no metrics; reported zeros do.
 
+Summary count maps must use only outcome names. A run with only skipped cases has no case or trial pass rate.
+
+A completed history can declare cases still open at `finish()`. Their already recorded trials remain available for trace assessments; only completed cases contribute to pass rates.
+
 Check `UploadResult.runs` before retrying a damaged history. If the run was not uploaded, upload the restored file alone. See [upload validation and recovery](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#run-upload).
 
 ## loadPrompt(options)

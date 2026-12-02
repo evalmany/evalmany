@@ -19,7 +19,14 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
-import { equals, memoryReporter, type Step, scriptedEval, single } from './helpers.js';
+import {
+  assertValidEvent,
+  equals,
+  memoryReporter,
+  type Step,
+  scriptedEval,
+  single,
+} from './helpers.js';
 
 describe('runEval outcomes', () => {
   it('reports pass, fail and error, and the summary', async () => {
@@ -1117,6 +1124,11 @@ describe('a case that an abort or finish() kept from its verdict', () => {
     const finished = await run.finish();
     expect(finished.cases).toEqual([]);
     expect(reporter.events.map((event) => event.type)).not.toContain('CaseCompleted');
+    const completed = reporter.events.find((event) => event.type === 'RunCompleted');
+    expect(completed).toMatchObject({ openCaseIds: [only.id] });
+    expect(() => assertValidEvent({ ...completed, openCaseIds: [only.id, only.id] })).toThrow(
+      /openCaseIds.*duplicate items/,
+    );
   });
 
   it('does not show an error that a later trial superseded', async () => {

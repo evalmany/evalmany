@@ -238,6 +238,7 @@ class Schema:
             "additionalProperties": self._additional_properties,
             "propertyNames": self._property_names,
             "items": self._items,
+            "uniqueItems": self._unique_items,
             "oneOf": self._one_of,
             "minimum": self._minimum,
             "maximum": self._maximum,
@@ -357,6 +358,21 @@ class Schema:
             for index, item in enumerate(instance)
             for problem in self._check(item, rule, f"{path}[{index}]")
         ]
+
+    def _unique_items(
+        self, instance: Any, enabled: object, schema: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not enabled or not isinstance(instance, list | tuple):
+            return []
+        if schema.get("items") != {"type": "string"}:
+            raise NotImplementedError("the test validator checks uniqueItems for strings only")
+        seen: set[str] = set()
+        for item in instance:
+            if isinstance(item, str):
+                if item in seen:
+                    return [f"{path} must have unique items"]
+                seen.add(item)
+        return []
 
     def _max_items(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
         if not isinstance(instance, list | tuple) or len(instance) <= rule:

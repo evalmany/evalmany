@@ -47,13 +47,15 @@ Omitted or `null` trial usage and token counts emit no token attributes. A repor
 
 RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
 
+The reporter refuses event, span or log timestamps outside OTLP's unsigned 64-bit nanosecond range, including nonfinite recorded offsets read from history. If an event time is invalid, open spans end at their own start times with error status.
+
 A skipped trial stays `skip` in both outcome attributes, even when earlier trials decided a passing or failing case. The case span keeps that verdict; no score or trial completion is invented.
 
 A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
 
 Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
 
-Attribute keys must be lossless UTF-8 text. A valid native surrogate pair uses its scalar spelling. The reporter refuses lone surrogates and distinct aliases that are still visible, and does not publish partial completion attributes for an invalid scorer. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
+Attribute keys must be lossless UTF-8 text. A valid native surrogate pair uses its scalar spelling. The reporter refuses empty recorded keys, lone surrogates and distinct aliases that are still visible, and does not publish partial completion attributes for an invalid scorer. Python can export the recorded key `__proto__`; the JavaScript SDK cannot. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
 
 In Python:
 

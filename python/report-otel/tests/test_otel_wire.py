@@ -11,7 +11,9 @@ from typing import Any
 
 import pytest
 from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
-from opentelemetry.sdk.trace import Span, SpanLimits, TracerProvider
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
+from opentelemetry.sdk.trace import ReadableSpan, Span, SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
@@ -134,6 +136,79 @@ def deliver(reporter: Reporter, events: Sequence[Any]) -> None:
         reporter.on_event(event)
 
 
+def wire_spans(spans: Sequence[ReadableSpan]) -> dict[str, WireSpan]:
+    payload = encode_spans(spans).SerializeToString()
+    request = ExportTraceServiceRequest.FromString(payload)
+    return {
+        span.name: span
+        for resource in request.resource_spans
+        for scope in resource.scope_spans
+        for span in scope.spans
+    }
+
+
+def timestamp_events(row: dict[str, Any]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = copy.deepcopy(WIRE["events"])
+    if "terminalTime" in row:
+        events = [
+            event
+            for event in events
+            if event["type"] in ("RunStarted", "CaseStarted", "TrialStarted", "RunCompleted")
+        ]
+    for event in events:
+        if "terminalTime" not in row or event["type"] == "TrialStarted":
+            event["time"] = row.get("time", event["time"])
+        if event["type"] == "AttachmentAdded":
+            event["value"] = {"sequence": 1, "offsetMs": row.get("logOffset", 0), "message": "wire"}
+        elif event["type"] == "TrialCompleted":
+            event["spans"] = [
+                {"name": "ordinary", "spanId": "ordinary", "status": "ok", "attributes": {}},
+                {
+                    "name": "candidate",
+                    "spanId": "candidate",
+                    "status": "ok",
+                    "start": row["start"],
+                    "end": row["end"],
+                    "attributes": {},
+                },
+            ]
+        elif event["type"] == "RunCompleted":
+            event["time"] = row.get("terminalTime", event["time"])
+    return events
+
+
+@pytest.mark.parametrize("row", WIRE["timestampCases"], ids=lambda row: row["name"])
+def test_keeps_the_otlp_batch_encodable(
+    row: dict[str, Any], capture: tuple[Tracer, InMemorySpanExporter]
+) -> None:
+    tracer, exporter = capture
+    events = timestamp_events(row)
+
+    reporter = otel_reporter(tracer=tracer)
+    error_at = row.get("errorAt")
+    if error_at is None:
+        deliver(reporter, events)
+    else:
+        with pytest.raises(ValueError, match=f"{error_at}.*OTLP uint64"):
+            deliver(reporter, events)
+    spans = wire_spans(exporter.get_finished_spans())
+    if "terminalTime" in row:
+        assert list(spans) == [TRIAL, "trialkit.case case � 😀", OWNERS["labels"]]
+        for span in spans.values():
+            assert span.status.code == 2  # OTLP STATUS_CODE_ERROR
+            assert span.end_time_unix_nano == span.start_time_unix_nano
+        return
+    if error_at != "trial log offsetMs":
+        assert "ordinary" in spans
+    if error_at is None:
+        candidate = spans["candidate"]
+        assert str(candidate.start_time_unix_nano) == row["startNs"]
+        assert str(candidate.end_time_unix_nano) == row["endNs"]
+        assert [str(event.time_unix_nano) for event in spans[TRIAL].events] == [row["endNs"]]
+    elif error_at != "event time":
+        assert "candidate" not in spans
+
+
 def events_with_keys(target: str, keys: Sequence[str]) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = copy.deepcopy(WIRE["events"])
     values = {key: str(index) for index, key in enumerate(keys)}
@@ -193,6 +268,8 @@ def test_preserves_attribute_key_identity(
                 **({"gen_ai.operation.name": "invoke_agent"} if gen_ai else {}),
             }
             assert sdk_events(trial.events) == WIRE["spans"][TRIAL]["events"]
+        if target == "recorded":
+            assert OWNERS[target] not in {span.name for span in spans}
     else:
         deliver(reporter, events)
         owner = next(span for span in exporter.get_finished_spans() if span.name == OWNERS[target])
@@ -200,6 +277,11 @@ def test_preserves_attribute_key_identity(
             assert (owner.attributes or {})[attribute_name(target, key)] == (
                 index if target == "scores" else str(index)
             )
+        if target == "recorded":
+            wire = wire_spans(exporter.get_finished_spans())[owner.name]
+            assert {item.key: item.value.string_value for item in wire.attributes} == {
+                key: str(index) for index, key in enumerate(row["keys"])
+            }
     assert json.dumps(events) == original
 
 

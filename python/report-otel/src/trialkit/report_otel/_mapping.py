@@ -156,7 +156,12 @@ def recorded_attributes(attributes: SpanAttributes) -> dict[str, AttributeValue]
     mixed values and `null` become JSON text.
     """
     spellings: dict[str, str] = {}
-    return {_claim_key(key, spellings): _recorded_value(value) for key, value in attributes.items()}
+    recorded: dict[str, AttributeValue] = {}
+    for key, value in attributes.items():
+        if not key:
+            raise TypeError('OpenTelemetry recorded attribute key "" is empty; use a nonempty key')
+        recorded[_claim_key(key, spellings)] = _recorded_value(value)
+    return recorded
 
 
 def _recorded_value(value: object) -> AttributeValue:

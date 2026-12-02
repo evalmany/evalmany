@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { SpanStatusCode } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
@@ -25,6 +26,7 @@ interface WireFixture {
     usage?: { inputTokens: number | null; outputTokens: number | null } | null;
     tokens: Partial<Record<'input' | 'output', number>>;
   }[];
+  timestampCases: TimestampFixture[];
   spans: Record<
     string,
     {
@@ -36,9 +38,117 @@ interface WireFixture {
   >;
 }
 
+interface TimestampFixture {
+  name: string;
+  time?: string;
+  terminalTime?: string;
+  start: number;
+  end: number;
+  logOffset?: number;
+  startNs?: string;
+  endNs?: string;
+  errorAt?: string;
+}
+
 const WIRE = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/otel-wire.json', import.meta.url), 'utf8'),
 ) as WireFixture;
+
+const require = createRequire(import.meta.url);
+const { ProtobufTraceSerializer } = createRequire(
+  require.resolve('@opentelemetry/exporter-trace-otlp-proto'),
+)('@opentelemetry/otlp-transformer') as {
+  ProtobufTraceSerializer: { serializeRequest(spans: ReadableSpan[]): Uint8Array };
+};
+
+function timestampEvents(row: TimestampFixture): TrialkitEvent[] {
+  if (row.terminalTime !== undefined)
+    return WIRE.events.flatMap<TrialkitEvent>((event) => {
+      switch (event.type) {
+        case 'RunStarted':
+        case 'CaseStarted':
+          return [event];
+        case 'TrialStarted':
+          return [{ ...event, time: row.time ?? event.time }];
+        case 'RunCompleted':
+          return [{ ...event, time: row.terminalTime ?? event.time }];
+        default:
+          return [];
+      }
+    });
+  return WIRE.events.map((source) => {
+    const event = { ...source, time: row.time ?? source.time };
+    if (event.type === 'AttachmentAdded')
+      return { ...event, value: { sequence: 1, offsetMs: row.logOffset ?? 0, message: 'wire' } };
+    if (event.type === 'TrialCompleted')
+      return {
+        ...event,
+        spans: [
+          { name: 'ordinary', spanId: 'ordinary', status: 'ok', attributes: {} },
+          {
+            name: 'candidate',
+            spanId: 'candidate',
+            status: 'ok',
+            start: row.start,
+            end: row.end,
+            attributes: {},
+          },
+        ],
+      };
+    return event;
+  });
+}
+
+function nanos([seconds, remainder]: [number, number]): string {
+  return (BigInt(seconds) * 1_000_000_000n + BigInt(remainder)).toString();
+}
+
+it.each(WIRE.timestampCases)('keeps the OTLP batch encodable: $name', async (row) => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  try {
+    const reporter = otelReporter({ tracer: provider.getTracer('timestamps') });
+    const deliver = async () => {
+      for (const event of timestampEvents(row)) await reporter.onEvent(event);
+    };
+    if (row.errorAt === undefined) await deliver();
+    else await expect(deliver()).rejects.toThrow(new RegExp(`${row.errorAt}.*OTLP uint64`));
+
+    const spans = exporter.getFinishedSpans();
+    expect(ProtobufTraceSerializer.serializeRequest(spans).byteLength).toBeGreaterThan(0);
+    if (row.terminalTime !== undefined) {
+      expect(spans.map((span) => span.name)).toEqual([
+        TRIAL,
+        'trialkit.case case � 😀',
+        OWNERS.labels,
+      ]);
+      for (const span of spans) {
+        expect(span.status.code).toBe(SpanStatusCode.ERROR);
+        expect(nanos(span.endTime)).toBe(nanos(span.startTime));
+      }
+      return;
+    }
+    if (row.errorAt !== 'trial log offsetMs') {
+      const siblings = spans.filter((span) => span.name === 'ordinary');
+      expect(siblings).toHaveLength(1);
+      const startTime = siblings[0]?.startTime;
+      expect(startTime && nanos(startTime)).toBe(
+        (BigInt(Date.parse(row.time ?? '2026-10-31T12:00:00.020Z')) * 1_000_000n).toString(),
+      );
+    }
+    const candidate = spans.find((span) => span.name === 'candidate');
+    if (row.errorAt === undefined) {
+      expect(candidate && nanos(candidate.startTime)).toBe(row.startNs);
+      expect(candidate && nanos(candidate.endTime)).toBe(row.endNs);
+      const trial = spans.find((span) => span.name === TRIAL);
+      expect(trial?.events.map((event) => nanos(event.time))).toEqual([row.endNs]);
+    } else if (row.errorAt !== 'event time') {
+      expect(candidate).toBeUndefined();
+    }
+  } finally {
+    await provider.shutdown();
+  }
+});
 
 const usageModes = WIRE.usageCases.flatMap((row) =>
   [false, true].map((genAi) => ({ ...row, genAi })),
@@ -122,6 +232,7 @@ interface KeyFixture {
   target: 'labels' | 'scores' | 'recorded';
   keys: string[];
   error?: string;
+  typescriptError?: string;
 }
 
 const KEY_FIXTURES = JSON.parse(
@@ -194,11 +305,13 @@ it.each(keyModes)('preserves $name (genAi=$genAi)', async (row) => {
     expect(JSON.stringify(events)).toBe(original);
     const spans = exporter.getFinishedSpans();
     const owner = spans.find((span) => span.name === OWNERS[row.target]);
-    if (row.error !== undefined) {
+    const expectedError = row.typescriptError ?? row.error;
+    if (expectedError !== undefined) {
       expect(problem).toBeInstanceOf(TypeError);
-      expect(problem instanceof Error ? problem.message : undefined).toBe(row.error);
+      expect(problem instanceof Error ? problem.message : undefined).toBe(expectedError);
       if (row.target === 'labels') expect(spans).toEqual([]);
-      if (row.target === 'scores') expectStartOnly(owner, row.error, row.genAi);
+      if (row.target === 'scores') expectStartOnly(owner, expectedError, row.genAi);
+      if (row.target === 'recorded') expect(owner).toBeUndefined();
       return;
     }
     expect(problem).toBeUndefined();

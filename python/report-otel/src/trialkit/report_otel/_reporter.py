@@ -7,6 +7,7 @@ This is the Python twin of `index.ts` in `@trialkit/report-otel`: the files in
 from __future__ import annotations
 
 import contextlib
+import math
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,7 +44,7 @@ from ._mapping import (
     trial_gen_ai_attributes,
     wire_text,
 )
-from ._time import epoch_ms, event_ns, offset_ns
+from ._time import NS_PER_MS, event_ns, offset_ns
 
 # The instrumentation scope of the default tracer: the name of the module, as the name of the npm
 # package is the scope in TypeScript.
@@ -51,29 +52,23 @@ SCOPE = "trialkit.report_otel"
 
 
 @dataclass(slots=True)
-class _Trial:
+class _OpenSpan:
     span: trace.Span
     ctx: Context
-    # Epoch milliseconds of `TrialStarted`: the origin of the offsets of recorded spans and logs.
-    start_ms: int
+    # Validated epoch nanoseconds, also the origin of recorded trial offsets.
+    start_ns: int
 
 
 @dataclass(slots=True)
-class _Case:
-    span: trace.Span
-    # The context of the case span. Trial spans are its children.
-    ctx: Context
+class _Case(_OpenSpan):
     # The trial spans that have not ended yet, by trial number.
-    trials: dict[int, _Trial] = field(default_factory=dict)
+    trials: dict[int, _OpenSpan] = field(default_factory=dict)
     # The message of the first trial that ended in `error`.
     error: str | None = None
 
 
 @dataclass(slots=True)
-class _Run:
-    span: trace.Span
-    # The context of the run span. Case spans are its children.
-    ctx: Context
+class _Run(_OpenSpan):
     # What the `_dd.ml_obs.metadata` of every span of the run repeats.
     identity: dict[str, Any]
     cases: dict[str, _Case] = field(default_factory=dict)
@@ -142,6 +137,7 @@ class _OtelReporter:
         with _ends_on_error(span, start):
             self._runs[event["runId"]] = _Run(
                 span=span,
+                start_ns=start,
                 ctx=trace.set_span_in_context(span, parent),
                 identity={
                     "eval": event["evalName"],
@@ -162,7 +158,9 @@ class _OtelReporter:
             },
         )
         with _ends_on_error(span, start):
-            run.cases[event["caseId"]] = _Case(span, trace.set_span_in_context(span, run.ctx))
+            run.cases[event["caseId"]] = _Case(
+                span, trace.set_span_in_context(span, run.ctx), start
+            )
 
     def _start_trial(self, run: _Run, event: TrialStarted) -> None:
         case = run.cases.get(event["caseId"])
@@ -180,8 +178,8 @@ class _OtelReporter:
             },
         )
         with _ends_on_error(span, start):
-            case.trials[event["trial"]] = _Trial(
-                span, trace.set_span_in_context(span, case.ctx), epoch_ms(event["time"])
+            case.trials[event["trial"]] = _OpenSpan(
+                span, trace.set_span_in_context(span, case.ctx), start
             )
 
     def _add_log(self, run: _Run, event: AttachmentAdded) -> None:
@@ -194,7 +192,9 @@ class _OtelReporter:
             trial.span.add_event(
                 "trialkit.log",
                 log_attributes(entry),
-                offset_ns(trial.start_ms, entry["offsetMs"]),
+                offset_ns(
+                    trial.start_ns // NS_PER_MS, entry["offsetMs"], field="trial log offsetMs"
+                ),
             )
 
     def _complete_trial(self, run: _Run, event: TrialCompleted) -> None:
@@ -202,6 +202,7 @@ class _OtelReporter:
         trial = case.trials.get(event["trial"]) if case is not None else None
         if case is None or trial is None:
             return
+        end = event_ns(event["time"])
         trial.span.set_attributes(trial_attributes(event))
         if self._gen_ai:
             trial.span.set_attributes(trial_gen_ai_attributes(event, run.identity))
@@ -213,8 +214,8 @@ class _OtelReporter:
                 case.error = message
         spans = event.get("spans")
         if spans is not None:
-            _record_spans(self._tracer, trial, spans, epoch_ms(event["time"]))
-        _end_span(trial.span, event_ns(event["time"]), message)
+            _record_spans(self._tracer, trial, spans, end // NS_PER_MS)
+        _end_span(trial.span, end, message)
         # The trial stays known until its span has ended: after a tracer error, `_abandon_run`
         # ends it.
         del case.trials[event["trial"]]
@@ -256,6 +257,7 @@ class _OtelReporter:
         del run.cases[event["caseId"]]
 
     def _complete_run(self, run: _Run, event: RunCompleted) -> None:
+        end = event_ns(event["time"])
         del self._runs[event["runId"]]
         summary = event["summary"]
         run.span.set_attribute("trialkit.ok", summary["ok"])
@@ -266,8 +268,7 @@ class _OtelReporter:
             fields["stopped_by"] = stopped_by
         if self._gen_ai:
             run.span.set_attributes(metadata(run.identity, fields))
-        end = event_ns(event["time"])
-        _end_run(run, lambda span: _end_span(span, end))
+        _end_run(run, lambda opened: _end_span(opened.span, end))
 
     def _abandon_run(self, run: _Run, event: Event, error: Exception) -> None:
         """Ends a run after a tracer error.
@@ -277,9 +278,12 @@ class _OtelReporter:
         second tracer error is ignored: the first one is the error that core records.
         """
         self._runs.pop(event["runId"], None)
-        end = event_ns(event["time"])
+        try:
+            end = event_ns(event["time"])
+        except ValueError:
+            end = 0  # Each span ends at its own validated start.
         status = Status(StatusCode.ERROR, _stopped(error))
-        _end_run(run, lambda span: _settle(span, end, status))
+        _end_run(run, lambda opened: _settle(opened.span, max(end, opened.start_ns), status))
 
 
 def otel_reporter(*, tracer: Tracer | None = None, gen_ai: bool | None = False) -> Reporter:
@@ -323,7 +327,7 @@ def _error_reason(event: CaseCompleted) -> str:
 
 
 def _record_spans(
-    tracer: Tracer, trial: _Trial, spans: Sequence[RecordedSpan], completed_ms: int
+    tracer: Tracer, trial: _OpenSpan, spans: Sequence[RecordedSpan], completed_ms: int
 ) -> None:
     """Start in record order so that every parent context exists, then end in reverse order.
 
@@ -331,31 +335,38 @@ def _record_spans(
     error every span that started ends with status `ERROR`, each on its own, and the first error
     is raised.
     """
+    origin = trial.start_ns // NS_PER_MS
     contexts: dict[str, Context] = {}
-    started: list[tuple[trace.Span, float, Status]] = []
+    started: list[tuple[trace.Span, int, Status]] = []
     failure: Exception | None = None
     try:
         for recorded in spans:
             start = recorded.get("start")
             start = 0 if start is None else start
             end = recorded.get("end")
-            end = completed_ms - trial.start_ms if end is None else end
+            end = completed_ms - origin if end is None else end
+            start_ns = offset_ns(origin, start, field="recorded span start")
+            end_ns = (
+                start_ns
+                if math.isfinite(end) and end <= start
+                else offset_ns(origin, end, field="recorded span end")
+            )
             parent_id = recorded.get("parentSpanId")
             span = tracer.start_span(
                 wire_text(recorded["name"]),
                 context=contexts.get(parent_id, trial.ctx) if parent_id else trial.ctx,
-                start_time=offset_ns(trial.start_ms, start),
+                start_time=start_ns,
                 attributes=recorded_attributes(recorded["attributes"]),
             )
             status = Status(StatusCode.OK if recorded["status"] == "ok" else StatusCode.ERROR)
-            started.append((span, max(start, end), status))
+            started.append((span, end_ns, status))
             contexts[recorded["spanId"]] = trace.set_span_in_context(span, trial.ctx)
     except Exception as error:
         failure = error
-    for span, end_offset, status in reversed(started):
+    for span, end_ns, status in reversed(started):
         if failure is not None:
             status = Status(StatusCode.ERROR, _stopped(failure))
-        problem = _settle(span, offset_ns(trial.start_ms, end_offset), status)
+        problem = _settle(span, end_ns, status)
         if failure is None:
             failure = problem
     if failure is not None:
@@ -404,11 +415,11 @@ def _ends_on_error(span: trace.Span, end: int) -> Iterator[None]:
         raise
 
 
-def _end_run(run: _Run, end: Callable[[trace.Span], object]) -> None:
+def _end_run(run: _Run, end: Callable[[_OpenSpan], object]) -> None:
     """Calls `end` for each open span of the run, the children first, and forgets the cases."""
     for case in run.cases.values():
         for trial in case.trials.values():
-            end(trial.span)
-        end(case.span)
+            end(trial)
+        end(case)
     run.cases.clear()
-    end(run.span)
+    end(run)

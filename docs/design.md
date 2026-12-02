@@ -271,7 +271,7 @@ Every event has `type`, `schemaVersion`, `runId` and an ISO 8601 `time`. The [ev
 | `AttachmentAdded` | A value that a trial attached: the `run` call, logs                       |
 | `CaseCompleted`   | A case's outcome, counts, reason and input hash                           |
 | `CheckCompleted`  | A set check's outcome, reason and optional `errorClass`                   |
-| `RunCompleted`    | The summary, with the first `stoppedBy` cause                             |
+| `RunCompleted`    | The summary, first `stoppedBy` cause and any case ids open at cutoff      |
 
 Record the error class while the original exception is still available. History consumers cannot recover a brand or HTTP status from message text. The [event error contract](../spec/errors.md#recorded-error-class) and [comparison gate](../spec/cli.md#failure-categories-and-error-evidence) keep quality, infrastructure, misuse and coverage apart.
 
@@ -301,9 +301,13 @@ Keep quality, errors, coverage and cost as separate decisions. A comparison over
 
 JUnit and OpenTelemetry are optional views, not another source of truth. CI can read JUnit and tracing systems can read OpenTelemetry, so the core need not carry their SDKs, storage or provider state. The app configures and flushes its tracer. See the [reporter contract](../spec/reporters.md) and the [exporter setup](../packages/report-otel/README.md#sdk-limits).
 
+The OpenTelemetry reporters reject timestamps outside OTLP's nanosecond range and recorded keys the SDK cannot retain. When an event time is invalid, each open span ends at its recorded start rather than at the exporter's wall clock. JSON Lines keeps the original event evidence.
+
 ### MLflow
 
 Live reporting and history upload use the same mapping for open-source MLflow and Databricks. REST keeps the reporter independent of an MLflow SDK. The app supplies its connection, token and transport policy. History upload checks structure and totals before it writes: it must not publish rates derived from different evidence, but it must not recompute the original verdict. See the [MLflow contract](../spec/mlflow.md) and the [TypeScript](../packages/report-mlflow/README.md) and [Python](../python/report-mlflow/README.md) references.
+
+Only outcome counts become count metrics. A history cannot supply a derived rate as a summary count.
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 

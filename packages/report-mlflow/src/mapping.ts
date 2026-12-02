@@ -2,7 +2,13 @@ import { type ErrorInfo, type Score, wilson } from '@trialkit/core';
 import { addPassRateCase } from '@trialkit/core/internal';
 import { isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Entry, Metric } from './client.js';
-import type { HistoryEnd, HistoryStart, HistoryTrial } from './history.js';
+import {
+  CASE_OUTCOMES,
+  CHECK_OUTCOMES,
+  type HistoryEnd,
+  type HistoryStart,
+  type HistoryTrial,
+} from './history.js';
 
 type RateCounts = Parameters<typeof addPassRateCase>[0];
 type RatedCase = Parameters<typeof addPassRateCase>[1];
@@ -226,8 +232,8 @@ export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Met
   // The event schema leaves `usage` and its two counts optional, so another writer may omit them.
   const usage = summary.usage ?? {};
   const values: [string, number | null | undefined][] = [
-    ...counts('cases', summary.cases),
-    ...counts('checks', summary.checks),
+    ...counts('cases', summary.cases, CASE_OUTCOMES),
+    ...counts('checks', summary.checks, CHECK_OUTCOMES),
     ['tokens.input', usage.inputTokens],
     ['tokens.output', usage.outputTokens],
     ['tokens.cached', usage.cachedInputTokens],
@@ -245,8 +251,16 @@ export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Met
   );
 }
 
-function counts(prefix: string, record: Record<string, number>): [string, number][] {
-  return Object.entries(record).map(([outcome, count]) => [`${prefix}.${outcome}`, count]);
+function counts(
+  prefix: string,
+  record: Record<string, number>,
+  allowed: readonly string[],
+): [string, number][] {
+  const values: [string, number][] = [];
+  for (const [outcome, count] of Object.entries(record)) {
+    if (allowed.includes(outcome)) values.push([`${prefix}.${outcome}`, count]);
+  }
+  return values;
 }
 
 /** The pass rate of the cases and the pass rate of their trials, each with its bounds. */

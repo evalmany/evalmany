@@ -1,4 +1,43 @@
 [
+  {
+    "name": "skip-only run has no pass rate",
+    "source": "mlflow/skip-only.events.jsonl",
+    "valid": true,
+    "trialRate": null,
+    "caseRate": null
+  },
+  {
+    "name": "case count cannot impersonate pass rate",
+    "source": "mlflow/skip-only.events.jsonl",
+    "field": "summary.cases.pass_rate",
+    "value": 1,
+    "reason": "summary.cases.pass_rate"
+  },
+  {
+    "name": "check count must name a check outcome",
+    "source": "mlflow/skip-only.events.jsonl",
+    "field": "summary.checks.xpass",
+    "value": 1,
+    "reason": "summary.checks.xpass"
+  },
+  {
+    "name": "open cases must be listed as strings",
+    "field": "openCaseIds",
+    "value": [1],
+    "reason": "RunCompleted.openCaseIds"
+  },
+  {
+    "name": "a completed case cannot be declared open",
+    "field": "openCaseIds",
+    "value": ["pass"],
+    "reason": "RunCompleted.openCaseIds"
+  },
+  {
+    "name": "an open case declaration requires a recorded start",
+    "field": "openCaseIds",
+    "value": ["not-started"],
+    "reason": "RunCompleted.openCaseIds"
+  },
   { "name": "missing completion", "remove": "fail", "reason": "summary.cases.fail" },
   {
     "name": "missing failing case completion with adjusted summary",

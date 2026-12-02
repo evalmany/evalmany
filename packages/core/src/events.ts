@@ -73,6 +73,8 @@ export interface CheckCompleted extends EventBase, CheckResult {
 export interface RunCompleted extends EventBase {
   type: 'RunCompleted';
   summary: RunSummary;
+  /** Cases with a recorded start and no completion when the run closed. */
+  openCaseIds?: readonly string[];
 }
 
 export type TrialkitEvent =

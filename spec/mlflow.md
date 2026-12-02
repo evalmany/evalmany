@@ -33,9 +33,11 @@ After abandonment, the reporter waits at most the request timeout plus the clean
 
 ## Run upload
 
-Before any request for a completed history, check the fields used by the mapping and match summary case and check counts to distinct completion events. Match each case's pass/fail/error counts to its observed `TrialCompleted` events. Every case with a `TrialCompleted` needs a `CaseCompleted`, even if the summary omits it. Require `CaseStarted` unless the case was skipped before starting with no observed trials. A started trial can lack `TrialCompleted`; do not require a full trial schedule.
+Before any request for a completed history, check the fields used by the mapping and match summary case and check counts to distinct completion events. Match each case's pass/fail/error counts to its observed `TrialCompleted` events. A case with a completed trial needs a `CaseCompleted` unless the terminal `openCaseIds` lists it. When present, that list must contain each open `CaseStarted` id exactly once and no other id. Histories without the list still reject a missing `CaseCompleted` for a case with completed trials. Require `CaseStarted` unless the case was skipped before starting with no observed trials. A started trial can lack `TrialCompleted`; do not require a full trial schedule.
 
 Validate JSONL structure, not verdict policy: reject trial events after their case completion, duplicate completed trial numbers within a case and `pass`/`fail` cases with no counted trial verdict. Do not recompute the outcome. A missing or duplicate completion, missing required start, nonnumeric count or nonboolean `ok` skips that run with its file and event in the diagnostic. Unknown optional fields and valid early stopping remain accepted. [Upload cases](fixtures/mlflow-invalid-histories.json) pin these checks and a stopped run with start-only trials and no trial rate.
+
+Case and check count maps allow only their respective outcome keys. Other keys are not count metrics, and an upload that contains one is refused. In particular, `pass_rate` is a derived metric, not an outcome. A run with only skipped cases has no case or trial pass rate.
 
 An omitted or `null` summary `usage` object or measurement means unreported. Emit no metric for it; emit an explicit zero. Other malformed values in the usage object or its mapped measurements still skip the run before any request.
 

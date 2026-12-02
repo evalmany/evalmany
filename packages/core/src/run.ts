@@ -152,6 +152,7 @@ interface RunState<I, E> {
   readonly bus: EventBus;
   readonly guards: Guards;
   readonly usage: UsageTotals;
+  readonly openCaseIds: Set<string> | undefined;
   /** The time limit of each trial. */
   readonly timeoutMs: number;
   /** The clock of the start of the run: fake timers that a test installs later replace `performance`. */
@@ -185,6 +186,7 @@ export async function openRun<I, E>(
     bus,
     guards: startGuards(options, usage.all, clock, started),
     usage,
+    openCaseIds: bus.hasReporters ? new Set() : undefined,
     timeoutMs: options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS,
     clock,
     started,
@@ -326,6 +328,7 @@ function recordCase<I, E>(
 ): void {
   results.set(result.caseId, result);
   const { caseId, outcome, reason, passes, failures, errors, inputHash } = result;
+  state.openCaseIds?.delete(caseId);
   state.bus.emit({
     type: 'CaseCompleted',
     caseId,
@@ -346,6 +349,7 @@ async function runTrials<I, E>(
 ): Promise<CaseRun> {
   const { bus, guards } = state;
   const caseStop = caseSignal ? AbortSignal.any([caseSignal]) : undefined;
+  if (!state.finished()) state.openCaseIds?.add(evalCase.id);
   bus.emit({ type: 'CaseStarted', caseId: evalCase.id, tags: [...(evalCase.tags ?? [])] });
   const result = emptyResult(evalCase);
   // After finish() no trial starts: nobody records it, and its model calls would still cost money.
@@ -563,7 +567,14 @@ async function finishRun<I, E>(
     ...(usageBy !== undefined && { usageBy }),
     ...(stoppedBy !== undefined && { stoppedBy }),
   });
-  if (bus.hasReporters) bus.emit({ type: 'RunCompleted', summary });
+  if (bus.hasReporters) {
+    const openCaseIds = state.openCaseIds;
+    bus.emit({
+      type: 'RunCompleted',
+      summary,
+      ...(openCaseIds?.size && { openCaseIds: [...openCaseIds] }),
+    });
+  }
   // A short trial limit says nothing about how long a file or network reporter needs to flush.
   const reporterErrors = await bus.close(Math.max(state.timeoutMs, DEFAULT_TRIAL_TIMEOUT_MS));
   return {

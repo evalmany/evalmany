@@ -5,7 +5,9 @@ The files are those that `run_eval` and `jsonl_file` write, so the reader meets 
 
 from __future__ import annotations
 
+import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +22,20 @@ from mlflow_support import (
     capitals,
     deliver,
     event_of,
+    exact,
     only_run,
 )
 
 import trialkit.report_mlflow as package
-from trialkit.core import EvalDefinition, Event, InfrastructureError, jsonl_file, run_eval
+from trialkit.core import (
+    EvalDefinition,
+    Event,
+    InfrastructureError,
+    TrialContext,
+    jsonl_file,
+    run_eval,
+)
+from trialkit.core.adapter import start_run
 from trialkit.report_mlflow import (
     HttpResponse,
     Skipped,
@@ -83,6 +94,20 @@ async def check_recovery(
     assert only_run(fake).status == "FINISHED"
 
 
+def check_history_metrics(fake: FakeMlflow, mutation: dict[str, Any]) -> None:
+    assert fake.calls[-1].body["status"] == "FINISHED"
+    metrics = latest_metrics(only_run(fake))
+    assert metrics.get("trials.pass_rate") == mutation["trialRate"]
+    if "caseRate" in mutation:
+        assert metrics.get("cases.pass_rate") == mutation["caseRate"]
+    if "usageMetrics" in mutation:
+        assert {
+            key: value
+            for key, value in metrics.items()
+            if key.startswith("tokens.") or key == "cost"
+        } == mutation["usageMetrics"]
+
+
 class TestUploadJsonl:
     @asynctest
     async def test_sends_the_run_of_a_file_in_the_same_requests_as_the_reporter(
@@ -104,6 +129,65 @@ class TestUploadJsonl:
         assert requests(uploaded) == requests(live)
         assert latest_metrics(only_run(uploaded))["cases.pass"] == 3
         assert len(uploaded.assessments) == 13
+
+    @asynctest
+    async def test_recovers_core_history_when_finish_cuts_off_an_active_case(
+        self, tmp_path: Path
+    ) -> None:
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def task(text: str, ctx: TrialContext) -> str:
+            if text == "lion" and ctx.trial == 2:
+                entered.set()
+                await release.wait()
+            ctx.trace_id = f"tr-{text}-{ctx.trial}"
+            return "wrong" if text == "cat" else text
+
+        definition = replace(animals(), trials=2, early_stop=False, task=task, scorers=[exact])
+        live = server()
+        file = tmp_path / "cutoff.jsonl"
+        run = await start_run(
+            definition, reporters=[jsonl_file(path=file), mlflow_reporter(**options(live))]
+        )
+        closed, open_case = definition.dataset.cases
+        assert (await run.run_case(closed)).outcome == "fail"
+        pending = asyncio.create_task(run.run_case(open_case))
+        try:
+            await entered.wait()
+            result = await run.finish()
+            assert not result.reporter_errors
+            assert [case.case_id for case in result.cases] == ["cat"]
+        finally:
+            release.set()
+            await pending
+
+        uploaded = server()
+        assert await upload_jsonl([file], **options(uploaded)) == UploadResult(
+            runs=(UploadedRun(run.id, "run-1"),), skipped=()
+        )
+        assert requests(uploaded) == requests(live)
+        assert only_run(uploaded).status == "FINISHED"
+        assert len(uploaded.assessments) == 3
+        metrics = latest_metrics(only_run(uploaded))
+        assert metrics["cases.fail"] == 1
+        assert metrics["cases.pass_rate"] == metrics["trials.pass_rate"] == 0
+        events = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+        assert events[-1]["type"] == "RunCompleted"
+        assert events[-1]["openCaseIds"] == ["lion"]
+        assert [
+            event["trial"]
+            for event in events
+            if event["type"] == "TrialCompleted" and event["caseId"] == "lion"
+        ] == [1]
+        for open_case_ids in ([], ["lion", "lion"]):
+            invalid = tmp_path / "invalid.jsonl"
+            invalid.write_text(
+                lines_of([*events[:-1], {**events[-1], "openCaseIds": open_case_ids}]), "utf-8"
+            )
+            fake = server()
+            rejected = await upload_jsonl([invalid], **options(fake))
+            assert "RunCompleted.openCaseIds" in rejected.skipped[0].reason
+            assert not fake.calls
 
     @asynctest
     async def test_sends_each_run_of_several_files_in_the_order_of_the_file_names(
@@ -312,15 +396,7 @@ class TestUploadJsonl:
         if mutation.get("valid"):
             assert result.skipped == ()
             assert len(result.runs) == 1
-            assert fake.calls[-1].body["status"] == "FINISHED"
-            metrics = latest_metrics(only_run(fake))
-            assert metrics.get("trials.pass_rate") == mutation["trialRate"]
-            if "usageMetrics" in mutation:
-                assert {
-                    key: value
-                    for key, value in metrics.items()
-                    if key.startswith("tokens.") or key == "cost"
-                } == mutation["usageMetrics"]
+            check_history_metrics(fake, mutation)
             return
         assert result.runs == ()
         assert len(result.skipped) == 1

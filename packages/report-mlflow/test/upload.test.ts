@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type EvalDefinition, runEval, type TrialkitEvent } from '@trialkit/core';
+import { startRun } from '@trialkit/core/adapter';
 import { jsonlFile } from '@trialkit/core/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as root from '../src/index.js';
@@ -88,6 +89,79 @@ describe('uploadJsonl', () => {
     expect(requests(uploaded)).toEqual(requests(live));
     expect(latestMetrics(onlyRun(uploaded))['cases.pass']).toBe(3);
     expect(uploaded.assessments).toHaveLength(13);
+  });
+
+  it('recovers core history when finish cuts off an active case', async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const definition: EvalDefinition<string, string, string> = {
+      ...animals(),
+      trials: 2,
+      earlyStop: false,
+      async task(input, ctx) {
+        if (input === 'lion' && ctx.trial === 2) {
+          entered.resolve();
+          await release.promise;
+        }
+        ctx.traceId = `tr-${input}-${ctx.trial}`;
+        return input === 'cat' ? 'wrong' : input;
+      },
+    };
+    const live = server();
+    const file = join(dir, 'cutoff.jsonl');
+    const run = await startRun(definition, {
+      reporters: [jsonlFile({ path: file }), mlflowReporter(options(live))],
+    });
+    const [closed, open] = definition.dataset.cases;
+    if (closed === undefined || open === undefined) throw new Error('missing fixture cases');
+    expect((await run.runCase(closed)).outcome).toBe('fail');
+    const pending = run.runCase(open);
+    try {
+      await entered.promise;
+      const result = await run.finish();
+      expect(result.reporterErrors).toEqual([]);
+      expect(result.cases.map((item) => item.caseId)).toEqual(['cat']);
+    } finally {
+      release.resolve();
+      await pending;
+    }
+
+    const uploaded = server();
+    expect(await uploadJsonl([file], options(uploaded))).toEqual({
+      runs: [{ runId: run.id, mlflowRunId: 'run-1' }],
+      skipped: [],
+    });
+    expect(requests(uploaded)).toEqual(requests(live));
+    expect(onlyRun(uploaded).status).toBe('FINISHED');
+    expect(latestMetrics(onlyRun(uploaded))).toMatchObject({
+      'cases.fail': 1,
+      'cases.pass_rate': 0,
+      'trials.pass_rate': 0,
+    });
+    expect(uploaded.assessments).toHaveLength(3);
+    const events = (await readFile(file, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line)) as TrialkitEvent[];
+    expect(events.at(-1)).toMatchObject({ type: 'RunCompleted', openCaseIds: ['lion'] });
+    expect(
+      events.flatMap((event) =>
+        event.type === 'TrialCompleted' && event.caseId === 'lion' ? [event.trial] : [],
+      ),
+    ).toEqual([1]);
+    for (const openCaseIds of [[], ['lion', 'lion']]) {
+      const invalid = join(dir, 'invalid.jsonl');
+      await writeFile(
+        invalid,
+        [...events.slice(0, -1), { ...events.at(-1), openCaseIds }]
+          .map((event) => `${JSON.stringify(event)}\n`)
+          .join(''),
+      );
+      const fake = server();
+      const result = await uploadJsonl([invalid], options(fake));
+      expect(result.skipped[0]?.reason).toContain('RunCompleted.openCaseIds');
+      expect(fake.calls).toEqual([]);
+    }
   });
 
   it('sends each run of several files, in the order of the file names', async () => {
@@ -199,6 +273,7 @@ interface HistoryMutation {
   source?: string;
   valid?: boolean;
   trialRate?: number | null;
+  caseRate?: number | null;
   usageMetrics?: Record<string, number>;
   recover?: boolean;
   duplicate?: string;
@@ -301,6 +376,21 @@ async function checkRecovery(
   expect(onlyRun(fake).status).toBe('FINISHED');
 }
 
+function checkHistoryMetrics(fake: FakeMlflow, mutation: HistoryMutation): void {
+  expect(fake.calls.at(-1)?.body).toMatchObject({ status: 'FINISHED' });
+  const metrics = latestMetrics(onlyRun(fake));
+  expect(metrics['trials.pass_rate']).toBe(mutation.trialRate ?? undefined);
+  if (mutation.caseRate !== undefined)
+    expect(metrics['cases.pass_rate']).toBe(mutation.caseRate ?? undefined);
+  if (mutation.usageMetrics !== undefined) {
+    expect(
+      Object.fromEntries(
+        Object.entries(metrics).filter(([key]) => key.startsWith('tokens.') || key === 'cost'),
+      ),
+    ).toEqual(mutation.usageMetrics);
+  }
+}
+
 describe('uploadJsonl skips', () => {
   it.each(
     JSON.parse(
@@ -334,16 +424,7 @@ describe('uploadJsonl skips', () => {
     if (mutation.valid) {
       expect(result.skipped).toEqual([]);
       expect(result.runs).toHaveLength(1);
-      expect(fake.calls.at(-1)?.body).toMatchObject({ status: 'FINISHED' });
-      const metrics = latestMetrics(onlyRun(fake));
-      expect(metrics['trials.pass_rate']).toBe(mutation.trialRate ?? undefined);
-      if (mutation.usageMetrics !== undefined) {
-        expect(
-          Object.fromEntries(
-            Object.entries(metrics).filter(([key]) => key.startsWith('tokens.') || key === 'cost'),
-          ),
-        ).toEqual(mutation.usageMetrics);
-      }
+      checkHistoryMetrics(fake, mutation);
       return;
     }
     expect(result.runs).toEqual([]);

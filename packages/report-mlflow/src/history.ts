@@ -27,6 +27,7 @@ export type HistoryCase = Pick<
 export type HistoryCaseStart = Pick<CaseStarted, 'type' | 'caseId' | 'tags'> & Timing;
 export type HistoryEnd = Timing & {
   type: 'RunCompleted';
+  openCaseIds?: readonly string[];
   summary: {
     cases: Record<string, number>;
     checks: Record<string, number>;
@@ -46,8 +47,8 @@ type CheckedEvent =
   | Pick<TrialStarted, 'type' | 'caseId' | 'trial'>
   | Pick<CheckCompleted, 'type' | 'name' | 'outcome'>;
 
-const CASE_OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'];
-const CHECK_OUTCOMES = ['pass', 'fail', 'error', 'skip'];
+export const CASE_OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'];
+export const CHECK_OUTCOMES = ['pass', 'fail', 'error', 'skip'];
 
 type TrialCounts = Record<TrialCompleted['outcome'], number> & { completed?: Set<number> };
 const CASE_COUNTS = [
@@ -93,7 +94,7 @@ export function decodeHistory(events: readonly ReadEvent[]): HistoryEvent[] | st
         case 'RunCompleted':
           reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
           reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
-          reconcileTrials(trials);
+          reconcileTrials(trials, started, event.openCaseIds);
           accepted.push(event);
           break;
       }
@@ -104,7 +105,20 @@ export function decodeHistory(events: readonly ReadEvent[]): HistoryEvent[] | st
   return accepted;
 }
 
-function reconcileTrials(trials: Map<string, TrialCounts>): void {
+function reconcileTrials(
+  trials: Map<string, TrialCounts>,
+  started: Set<string>,
+  openCaseIds: readonly string[] | undefined,
+): void {
+  const path = 'RunCompleted.openCaseIds';
+  if (openCaseIds !== undefined) {
+    for (const id of openCaseIds) {
+      if (!started.delete(id)) invalid(path, id, 'a distinct open CaseStarted id');
+      trials.delete(id);
+    }
+    for (const id of started)
+      throw new Error(`${path} is missing ${describeValue(id)}; restore an intact history`);
+  }
   for (const [caseId, counts] of trials) {
     if (counts.completed?.size)
       throw new Error(
@@ -249,6 +263,7 @@ function checkEvent(event: ReadEvent): CheckedEvent | undefined {
       return event as ReadEvent & Pick<CheckCompleted, 'type' | 'name' | 'outcome'>;
     case 'RunCompleted':
       checkSummary(event['summary']);
+      if (event['openCaseIds'] !== undefined) texts(event['openCaseIds'], `${path}.openCaseIds`);
       return event as ReadEvent & HistoryEnd;
     case 'TrialStarted':
       text(caseId, `${path}.caseId`);
@@ -304,9 +319,14 @@ function checkSummary(raw: unknown): void {
   const path = 'RunCompleted.summary';
   const summary = object(raw, path);
   flag(summary['ok'], `${path}.ok`);
-  for (const kind of ['cases', 'checks']) {
-    for (const [key, value] of Object.entries(object(summary[kind], `${path}.${kind}`)))
+  for (const [kind, outcomes] of [
+    ['cases', CASE_OUTCOMES],
+    ['checks', CHECK_OUTCOMES],
+  ] as const) {
+    for (const [key, value] of Object.entries(object(summary[kind], `${path}.${kind}`))) {
+      checkOutcome(key, `${path}.${kind}.${key}`, outcomes);
       number(value, `${path}.${kind}.${key}`, true);
+    }
   }
   if (summary['stoppedBy'] !== undefined) text(summary['stoppedBy'], `${path}.stoppedBy`);
   const reported = summary['usage'];

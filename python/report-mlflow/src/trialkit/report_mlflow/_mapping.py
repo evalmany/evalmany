@@ -35,6 +35,8 @@ from trialkit.core.internal import (
 )
 from trialkit.core.util import is_plain_object
 
+from ._history import CASE_OUTCOMES, CHECK_OUTCOMES
+
 if TYPE_CHECKING:
     from ._history import HistoryEnd, HistoryError, HistoryStart, HistoryTrial
 
@@ -310,8 +312,8 @@ def run_metrics(tally: RateTally, event: RunCompleted | HistoryEnd) -> list[Metr
     # The event schema leaves `usage` and its two counts optional, so another writer may omit them.
     usage = summary.get("usage") or {}
     values: list[tuple[str, Any]] = [
-        *_counts("cases", summary["cases"]),
-        *_counts("checks", summary["checks"]),
+        *_counts("cases", summary["cases"], CASE_OUTCOMES),
+        *_counts("checks", summary["checks"], CHECK_OUTCOMES),
         ("tokens.input", usage.get("inputTokens")),
         ("tokens.output", usage.get("outputTokens")),
         ("tokens.cached", usage.get("cachedInputTokens")),
@@ -334,8 +336,10 @@ def _is_finite(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _counts(prefix: str, record: Mapping[str, float]) -> list[tuple[str, float]]:
-    return [(f"{prefix}.{outcome}", count) for outcome, count in record.items()]
+def _counts(
+    prefix: str, record: Mapping[str, float], allowed: tuple[str, ...]
+) -> list[tuple[str, float]]:
+    return [(f"{prefix}.{key}", count) for key, count in record.items() if key in allowed]
 
 
 def _rates(prefix: str, rates: PassRateCounts) -> list[tuple[str, float]]:

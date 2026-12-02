@@ -247,6 +247,8 @@ A JSON line has at most 500 nested arrays and objects, and the event around a va
 
 Events are dicts with the camelCase fields of the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json). Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent` and `SCHEMA_VERSION`. The library version is in `RunStarted.library`.
 
+`RunCompleted.openCaseIds` lists started cases that had not completed when `finish()` closed the run. It is omitted when there are none. Earlier trial events stay in the history, but the open cases do not enter the terminal case counts. `finish()` does not wait for these cases or admit late work events.
+
 Error outcomes record optional `errorClass: "infrastructure" | "misuse"` on `TrialCompleted` and
 `CheckCompleted`, before serialization loses exception brands and HTTP status fields. Results
 expose `TrialResult.error_class` and `CheckResult.error_class` (`None` when absent). Ordinary

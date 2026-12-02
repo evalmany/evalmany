@@ -43,5 +43,27 @@
     "name": "distinct Unicode recorded keys",
     "target": "recorded",
     "keys": ["😀", "�"]
+  },
+  {
+    "name": "empty recorded key is refused",
+    "target": "recorded",
+    "keys": ["constructor", ""],
+    "error": "OpenTelemetry recorded attribute key \"\" is empty; use a nonempty key"
+  },
+  {
+    "name": "literal __proto__ has an SDK-specific limit",
+    "target": "recorded",
+    "keys": ["constructor", "__proto__"],
+    "typescriptError": "OpenTelemetry recorded attribute key \"__proto__\" is not supported by the JavaScript SDK; use a different key"
+  },
+  {
+    "name": "constructor is a valid recorded key",
+    "target": "recorded",
+    "keys": ["constructor"]
+  },
+  {
+    "name": "prefixed label keys remain valid",
+    "target": "labels",
+    "keys": ["", "__proto__"]
   }
 ]

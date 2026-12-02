@@ -258,11 +258,13 @@ Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Event
 | `AttachmentAdded` | Case id, trial, name and value.                                                                                                                                                                                                                             |
 | `CaseCompleted`   | Case outcome, optional reason and input hash, and counts.                                                                                                                                                                                                   |
 | `CheckCompleted`  | A `CheckResult`, including optional `errorClass` for an error outcome.                                                                                                                                                                                      |
-| `RunCompleted`    | The `RunSummary`.                                                                                                                                                                                                                                           |
+| `RunCompleted`    | The `RunSummary` and optional `openCaseIds` for cases that had started but not completed when `finish()` closed the run.                                                                                                                                    |
 | `Reporter`        | `onEvent(event, signal?)` and optional `close()`. The run-scoped signal aborts when delivery times out. `close()` runs once per run after its last event, unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
 | `SCHEMA_VERSION`  | `1`; bump it only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                                                                                    |
 
 `time` comes from a monotonic clock (`performance.timeOrigin` plus `performance.now()`), so a changed system clock cannot reorder events. The schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
+
+Open cases do not enter the terminal case counts. Their earlier trial events stay in the history, but `finish()` does not wait for them or admit late work events.
 
 Each reporter receives its own event evidence, detached from the results and from other deliveries.
 

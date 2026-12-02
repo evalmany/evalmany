@@ -142,6 +142,65 @@
       "tokens": { "input": 0, "output": 0 }
     }
   ],
+  "timestampCases": [
+    {
+      "name": "last OTLP nanosecond",
+      "time": "2554-07-21T23:34:33.709Z",
+      "start": 0.551614,
+      "end": 0.551615,
+      "logOffset": 0.551615,
+      "startNs": "18446744073709551614",
+      "endNs": "18446744073709551615"
+    },
+    {
+      "name": "rounded span start exceeds the limit",
+      "time": "2554-07-21T23:34:33.709Z",
+      "start": 0.5516155,
+      "end": 0.551616,
+      "errorAt": "recorded span start"
+    },
+    {
+      "name": "span end exceeds the limit",
+      "time": "2554-07-21T23:34:33.709Z",
+      "start": 0.551615,
+      "end": 0.551616,
+      "errorAt": "recorded span end"
+    },
+    {
+      "name": "large recorded offset",
+      "start": 20000000000000,
+      "end": 20000000000001,
+      "errorAt": "recorded span start"
+    },
+    {
+      "name": "nonfinite replay span start",
+      "start": 1e400,
+      "end": 0,
+      "errorAt": "recorded span start"
+    },
+    {
+      "name": "nonfinite replay span end",
+      "start": 0,
+      "end": -1e400,
+      "errorAt": "recorded span end"
+    },
+    {
+      "name": "log offset exceeds the limit",
+      "time": "2554-07-21T23:34:33.709Z",
+      "start": 0,
+      "end": 0,
+      "logOffset": 0.551616,
+      "errorAt": "trial log offsetMs"
+    },
+    {
+      "name": "terminal event time exceeds the limit",
+      "time": "2554-07-21T23:34:33.709Z",
+      "terminalTime": "2554-07-21T23:34:33.710Z",
+      "start": 0,
+      "end": 0,
+      "errorAt": "event time"
+    }
+  ],
   "spans": {
     "trialkit.run wire � 😀": {
       "attributes": {
