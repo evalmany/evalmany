@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
-from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +15,8 @@ from mlflow_support import (
     HOST,
     LOG,
     UPDATE,
-    Recorder,
     asynctest,
     deliver,
-    run_with,
-    tiny,
 )
 
 from trialkit.core import InfrastructureError
@@ -29,77 +24,32 @@ from trialkit.core import InfrastructureError
 # This integration test needs the bus's explicit short deadline, which run_eval does not expose.
 from trialkit.core._events import EventBus
 from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow._reporter import MlflowReporter, check_options
 
 _DEADLINE_FIXTURE = Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-deadlines.json"
 _DEADLINE_CASES = json.loads(_DEADLINE_FIXTURE.read_text("utf-8"))
 
 
 @asynctest
-@pytest.mark.parametrize("batch_number", [1, 2], ids=["initial params", "final metrics"])
-async def test_cancellation_marks_created_run_failed_and_forgets_it(batch_number: int) -> None:
-    events = traced_events()
-    if batch_number == 1:
-        events[0]["labels"] = {f"l{n}": "v" for n in range(250)}
-    else:
-        for event in events:
-            if event["type"] == "CaseStarted" and event["caseId"] == "refund":
-                event["tags"] = [f"tag-{n}" for n in range(175)]
-    fake = FakeMlflow(experiments=[("7", "evals")])
-    entered, release = asyncio.Event(), asyncio.Event()
-    batches = 0
-
-    async def transport(request: HttpRequest) -> HttpResponse:
-        nonlocal batches
-        reply = fake.transport(request)
-        if request.url.endswith(LOG):
-            batches += 1
-            if batches == batch_number:
-                entered.set()
-                await release.wait()
-        return reply
-
-    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
-    target = events[0] if batch_number == 1 else events[-1]
-    if batch_number == 2:
-        for event in events[:-1]:
-            await deliver(reporter, event)
-    delivery = asyncio.create_task(deliver(reporter, target))
-    await entered.wait()
-    delivery.cancel("original cancellation")
-    with pytest.raises(asyncio.CancelledError) as raised:
-        await delivery
-    assert raised.value.args == ("original cancellation",)
-    release.set()
-    assert fake.runs[0].status == "FAILED"
-    assert vars(reporter)["_runs"] == {}
-    calls = len(fake.calls)
-    await deliver(reporter, events[-1])
-    assert len(fake.calls) == calls
-    assert batches == batch_number
-    assert [call.body["status"] for call in fake.calls if call.path == UPDATE] == ["FAILED"]
-    assert fake.assessments == []
-
-
-@asynctest
 async def test_repeated_cancellation_does_not_cancel_terminal_update() -> None:
-    events, _ = await run_with(Recorder(), tiny())
+    event = traced_events()[0]
     fake = FakeMlflow(experiments=[("7", "evals")])
-    entered, cleanup_entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    entered, release_request = asyncio.Event(), asyncio.Event()
+    cleanup_entered, release = asyncio.Event(), asyncio.Event()
 
     async def transport(request: HttpRequest) -> HttpResponse:
         if request.url.endswith(LOG):
             entered.set()
-            await asyncio.Future[Any]()
+            await release_request.wait()
         if request.url.endswith(UPDATE):
             cleanup_entered.set()
             await release.wait()
         return fake.transport(request)
 
     reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
-    delivery = asyncio.create_task(deliver(reporter, events[0]))
+    delivery = asyncio.create_task(deliver(reporter, event))
     await entered.wait()
     delivery.cancel("original cancellation")
+    release_request.set()
     # A real timer is the deadlock guard; cleanup is coordinated by events, not sleeps.
     try:
         done, _ = await asyncio.wait(
@@ -118,54 +68,74 @@ async def test_repeated_cancellation_does_not_cancel_terminal_update() -> None:
 
 
 @asynctest
-async def test_terminal_cleanup_has_a_bound_even_with_a_long_request_timeout() -> None:
-    events, _ = await run_with(Recorder(), tiny())
+async def test_terminal_cleanup_gives_the_transport_a_short_budget(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    event = traced_events()[0]
     fake = FakeMlflow(experiments=[("7", "evals")])
-    entered, release, cleanup_entered = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    entered, release = asyncio.Event(), asyncio.Event()
+    cleanup_budgets: list[float] = []
 
     async def transport(request: HttpRequest) -> HttpResponse:
         if request.url.endswith(LOG):
             entered.set()
-            await asyncio.Future[Any]()
-        if request.url.endswith(UPDATE):
-            cleanup_entered.set()
             await release.wait()
+        if request.url.endswith(UPDATE):
+            cleanup_budgets.append(request.timeout)
+            raise TimeoutError("cleanup timed out")
         return fake.transport(request)
 
     reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
-    delivery = asyncio.create_task(deliver(reporter, events[0]))
+    delivery = asyncio.create_task(deliver(reporter, event))
     await entered.wait()
     delivery.cancel()
-    try:
-        # This test covers the real 250 ms cleanup timer, not throughput or machine speed.
-        done, _ = await asyncio.wait({delivery}, timeout=1)
-        assert delivery in done
-        assert cleanup_entered.is_set()
-        assert vars(reporter)["_runs"] == {}
-    finally:
-        release.set()
-        with contextlib.suppress(asyncio.CancelledError):
-            await delivery
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await delivery
+    assert f"{fake.runs[0].id} may remain RUNNING" in caplog.text
+    (budget,) = cleanup_budgets
+    assert 0 < budget <= 0.250
+    assert vars(reporter)["_runs"] == {}
 
 
 @asynctest
-async def test_bus_deadline_cancellation_sends_terminal_update() -> None:
-    events, _ = await run_with(Recorder(), tiny())
+async def test_bus_deadline_cancellation_sends_terminal_update(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = traced_events()[0]
     fake = FakeMlflow(experiments=[("7", "evals")])
+    elapsed = 0.0
+    monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: elapsed)
     entered = asyncio.Event()
+    release = asyncio.Event()
 
     async def transport(request: HttpRequest) -> HttpResponse:
         if request.url.endswith(LOG):
             entered.set()
-            await asyncio.Future[Any]()
+            await release.wait()
         return fake.transport(request)
 
-    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
-    bus = EventBus(events[0]["runId"], [reporter])
-    bus.emit(events[0])
-    await entered.wait()
-    # The test is about the bus's real deadline and the cancellation that it sends.
-    errors = await bus.close(timeout_ms=20)
+    reporter = mlflow_reporter(
+        host=HOST, experiment_id="7", transport=transport, request_timeout_ms=100
+    )
+    bus = EventBus(event["runId"], [reporter])
+    bus.emit(event)
+    closing = asyncio.create_task(bus.close(timeout_ms=20))
+    try:
+        await entered.wait()
+        delivery = bus._deliveries[0].tail
+        assert isinstance(delivery, asyncio.Task)
+        for _ in range(16):
+            await asyncio.sleep(0)
+        elapsed = 0.03
+        for _ in range(16):
+            if delivery.cancelling():
+                break
+            await asyncio.sleep(0)
+        assert delivery.cancelling(), "the bus must cancel before the transport replies"
+    finally:
+        release.set()
+    errors = await closing
     assert len(errors) == 1
     assert "20 ms" in errors[0].message
     assert fake.runs[0].status == "FAILED"
@@ -179,116 +149,55 @@ def traced_events() -> list[dict[str, Any]]:
 
 
 @asynctest
-@pytest.mark.parametrize("hold", ["finished", "assessment"])
-async def test_run_finishes_only_when_its_reply_is_accepted(hold: str) -> None:
-    events = traced_events()
+@pytest.mark.parametrize("use_provider", [False, True])
+async def test_pending_cancel_prevents_dispatch_but_a_handled_cancel_does_not(
+    *, use_provider: bool
+) -> None:
     fake = FakeMlflow(experiments=[("7", "evals")])
-    entered, release = asyncio.Event(), asyncio.Event()
+    lookups = 0
 
-    async def transport(request: HttpRequest) -> HttpResponse:
-        reply = fake.transport(request)
-        if (
-            hold == "finished"
-            and request.url.endswith(UPDATE)
-            and fake.calls[-1].body["status"] == "FINISHED"
-        ) or (hold == "assessment" and request.url.endswith("/assessments")):
-            entered.set()
-            await release.wait()
-        return reply
+    class Transport:
+        async def __call__(self, request: HttpRequest) -> HttpResponse:
+            return fake.transport(request)
 
-    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
-    for event in events[:-1]:
-        await deliver(reporter, event)
-    delivery = asyncio.create_task(deliver(reporter, events[-1]))
-    await entered.wait()
-    assert fake.runs[0].status == "FINISHED"
-    before = len(fake.calls)
-    delivery.cancel("original cancellation")
-    try:
-        with pytest.raises(asyncio.CancelledError, match="original cancellation"):
-            await delivery
-    finally:
-        release.set()
-    sent = fake.calls[before:]
-    assert [(call.path, call.body["status"]) for call in sent] == (
-        [(UPDATE, "FAILED")] if hold == "finished" else []
+    def token() -> str:
+        nonlocal lookups
+        lookups += 1
+        return "token"
+
+    reporter = mlflow_reporter(
+        host=HOST,
+        experiment_id="7",
+        token=token if use_provider else "token",
+        transport=Transport(),
     )
-    assert len(fake.assessments) == (0 if hold == "finished" else 1)
-    assert vars(reporter)["_runs"] == {}
+    event = traced_events()[0]
+    task = asyncio.current_task()
+    assert task is not None
+    task.cancel("before dispatch")
+    with pytest.raises(asyncio.CancelledError, match="before dispatch"):
+        await deliver(reporter, event)
+    assert fake.calls == []
+    assert lookups == 0
+    assert task.cancelling()
+    await deliver(reporter, event)
+    assert [call.path for call in fake.calls] == [CREATE, LOG]
+    assert lookups == (2 if use_provider else 0)
 
 
 @asynctest
-@pytest.mark.parametrize("kind", ["valid", "expired", "malformed", "rejected"])
-async def test_abandoned_create_is_cleanup_only_within_original_deadline(
-    monkeypatch: pytest.MonkeyPatch, kind: str
-) -> None:
-    events = traced_events()
+async def test_pending_cancellation_on_completion_fails_an_idle_run() -> None:
     fake = FakeMlflow(experiments=[("7", "evals")])
-    token_entered, token_release = asyncio.Event(), asyncio.Event()
-    entered, release, cancelled = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    returned = asyncio.Event()
-    reported: list[tuple[str, str]] = []
-    loop = asyncio.get_running_loop()
-    real_time = loop.time
-    offset = 0.0
-    monkeypatch.setattr(loop, "time", lambda: real_time() + offset)
-
-    async def token() -> str:
-        token_entered.set()
-        await token_release.wait()
-        return "token"
-
-    async def transport(request: HttpRequest) -> HttpResponse:
-        reply = fake.transport(request)
-        if request.url.endswith(CREATE):
-            entered.set()
-            try:
-                await release.wait()
-            except asyncio.CancelledError:
-                cancelled.set()
-                await release.wait()  # Even a transport that ignores expiry cannot revive delivery.
-            returned.set()
-            if kind == "rejected":
-                raise OSError("connection closed")
-            if kind == "malformed":
-                return HttpResponse(200, b'{"run":{"info":{}}}')
-        return reply
-
-    settings = check_options(
-        "mlflow_reporter",
-        host=HOST,
-        token=token,
-        experiment_id="7",
-        experiment_name=None,
-        run_name=None,
-        request_timeout_ms=10_000,
-        transport=transport,
-    )
-    reporter = MlflowReporter(settings, on_run=lambda *pair: reported.append(pair))
-    delivery = asyncio.create_task(deliver(reporter, events[0]))
-    await token_entered.wait()
-    offset += 6  # Count token time against the create deadline without a wall-clock sleep.
-    token_release.set()
-    await entered.wait()
-    delivery.cancel("original cancellation")
-    try:
-        with pytest.raises(asyncio.CancelledError, match="original cancellation"):
-            await delivery
-        assert not cancelled.is_set()
-        (continuation,) = reporter._api._late_creates
-        if kind == "expired":
-            offset += 5  # 11 seconds from token lookup, only 5 since dispatch.
-            await asyncio.wait_for(cancelled.wait(), timeout=2)
-    finally:
-        release.set()
-        await asyncio.wait_for(returned.wait(), timeout=2)
-    await asyncio.wait_for(continuation, timeout=2)
-    await deliver(reporter, events[-1])
-    assert [(call.path, (call.body or {}).get("status")) for call in fake.calls] == (
-        [(CREATE, None), (UPDATE, "FAILED")] if kind == "valid" else [(CREATE, None)]
-    )
-    assert reported == []
-    assert vars(reporter)["_runs"] == {}
+    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=fake.transport)
+    events = traced_events()
+    await deliver(reporter, events[0])
+    task = asyncio.current_task()
+    assert task is not None
+    task.cancel("before completion")
+    with pytest.raises(asyncio.CancelledError, match="before completion"):
+        await deliver(reporter, events[-1])
+    assert [call.path for call in fake.calls] == [CREATE, LOG, UPDATE]
+    assert fake.runs[0].status == "FAILED"
 
 
 @pytest.mark.parametrize("case", _DEADLINE_CASES["cases"], ids=lambda case: str(case["atMs"]))
@@ -300,36 +209,25 @@ async def test_dispatches_create_only_before_the_request_deadline(
     loop = asyncio.get_running_loop()
     elapsed = 0.0
     monkeypatch.setattr(loop, "time", lambda: elapsed)
+    monkeypatch.setattr(loop, "_clock_resolution", 0.015625)
     fake = FakeMlflow(experiments=[("7", "evals")])
     timeout = _DEADLINE_CASES["timeoutMs"]
 
-    def advance(turns: int) -> None:
-        nonlocal elapsed
-        if turns:
-            loop.call_soon(advance, turns - 1)
-        else:
-            elapsed = case["atMs"] / 1000
-
     async def token() -> str:
-        if not asynchronous:
-            # Advance after token settlement queues the worker, but before the transport runs.
-            loop.call_soon(advance, 2)
+        nonlocal elapsed
+        elapsed = case["atMs"] / 1000
         return "token"
 
-    async def transport(request: HttpRequest) -> HttpResponse:
-        return fake.transport(request)
-
-    def deferred(request: HttpRequest) -> Awaitable[HttpResponse]:
-        reply = transport(request)
-        advance(0)  # The transport was called on time; its coroutine may still be too late.
-        return reply
+    class Transport:
+        async def __call__(self, request: HttpRequest) -> HttpResponse:
+            return fake.transport(request)
 
     reporter = mlflow_reporter(
         host=HOST,
         experiment_id="7",
         request_timeout_ms=timeout,
         token=token,
-        transport=deferred if asynchronous else fake.transport,
+        transport=Transport() if asynchronous else fake.transport,
     )
     first = traced_events()[0]
     if case["dispatched"]:
@@ -342,28 +240,39 @@ async def test_dispatches_create_only_before_the_request_deadline(
 
 
 @asynctest
-async def test_abandoning_token_lookup_does_not_dispatch_create() -> None:
+async def test_abandonment_does_not_cancel_the_future_returned_by_a_sync_token_provider() -> None:
     fake = FakeMlflow(experiments=[("7", "evals")])
-    entered, release, returned = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    loop = asyncio.get_running_loop()
+    credential: asyncio.Future[str] = loop.create_future()
+    entered = asyncio.Event()
+    requests = 0
 
-    async def token() -> str:
-        entered.set()
-        with contextlib.suppress(asyncio.CancelledError):
-            await release.wait()
-        returned.set()
-        return "token"
+    def token() -> str | asyncio.Future[str]:
+        nonlocal requests
+        requests += 1
+        if requests == 1:
+            loop.call_soon_threadsafe(entered.set)
+            return credential
+        return "cleanup-token"
 
     reporter = mlflow_reporter(host=HOST, experiment_id="7", token=token, transport=fake.transport)
     delivery = asyncio.create_task(deliver(reporter, traced_events()[0]))
     await entered.wait()
-    delivery.cancel()
+    delivery.cancel("during token lookup")
     try:
-        with pytest.raises(asyncio.CancelledError):
-            await delivery
+        await asyncio.sleep(0)
+        assert not delivery.done()
+        assert not credential.done()
+        assert fake.calls == []
     finally:
-        release.set()
-        await asyncio.wait_for(returned.wait(), timeout=2)
-    assert fake.calls == []
+        credential.set_result("create-token")
+    with pytest.raises(asyncio.CancelledError, match="during token lookup"):
+        await delivery
+    assert [(call.path, call.headers["authorization"]) for call in fake.calls] == [
+        (CREATE, "Bearer create-token"),
+        (UPDATE, "Bearer cleanup-token"),
+    ]
+    assert fake.runs[0].status == "FAILED"
 
 
 @asynctest
@@ -384,13 +293,172 @@ async def test_shared_experiment_lookup_survives_one_abandoned_waiter() -> None:
     second = asyncio.create_task(deliver(reporter, {**events[0], "runId": "survivor"}))
     await entered.wait()
     first.cancel()
+    release.set()
     try:
         with pytest.raises(asyncio.CancelledError):
             await first
     finally:
-        release.set()
         await second
     await deliver(reporter, {**events[-1], "runId": "survivor"})
     assert [call.path for call in fake.calls].count(GET_BY_NAME) == 1
     assert [call.path for call in fake.calls].count(CREATE) == 1
     assert [run.status for run in fake.runs] == ["FINISHED"]
+
+
+@asynctest
+@pytest.mark.parametrize("hold", ["create", "initial", "final", "finished", "assessment"])
+async def test_abandonment_drains_the_current_request_without_interrupting_it(hold: str) -> None:
+    events = traced_events()
+    if hold == "initial":
+        events[0]["labels"] = {f"label{n}": "v" for n in range(250)}
+    elif hold == "final":
+        for event in events:
+            if event["type"] == "CaseStarted" and event["caseId"] == "refund":
+                event["tags"] = [f"tag-{n}" for n in range(175)]
+    fake = FakeMlflow(experiments=[("7", "evals")])
+    entered, release = asyncio.Event(), asyncio.Event()
+    interrupted = False
+    batches = 0
+
+    async def transport(request: HttpRequest) -> HttpResponse:
+        nonlocal batches, interrupted
+        response = fake.transport(request)
+        if request.url.endswith(LOG):
+            batches += 1
+        if not entered.is_set() and (
+            (hold == "create" and request.url.endswith(CREATE))
+            or (request.url.endswith(LOG) and (hold, batches) in {("initial", 1), ("final", 2)})
+            or (hold == "finished" and request.url.endswith(UPDATE))
+            or (hold == "assessment" and request.url.endswith("/assessments"))
+        ):
+            entered.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                interrupted = True
+                raise
+        return response
+
+    token_calls = 0
+
+    async def token() -> str:
+        nonlocal token_calls
+        token_calls += 1
+        return f"token-{token_calls}"
+
+    reporter = mlflow_reporter(host=HOST, experiment_id="7", token=token, transport=transport)
+    if hold not in {"create", "initial"}:
+        for event in events[:-1]:
+            await deliver(reporter, event)
+    delivery = asyncio.create_task(
+        deliver(reporter, events[0 if hold in {"create", "initial"} else -1])
+    )
+    await entered.wait()
+    before = len(fake.calls)
+    marker = object()
+    delivery.cancel(marker)
+    try:
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert not interrupted
+        assert not delivery.done()
+        assert len(fake.calls) == before
+    finally:
+        release.set()
+        with pytest.raises(asyncio.CancelledError) as raised:
+            await delivery
+    assert raised.value.args[0] is marker
+    await deliver(reporter, events[-1])
+    if hold in {"create", "initial", "final"}:
+        (call,) = fake.calls[before:]
+        assert call.body["status"] == "FAILED"
+        assert call.headers["authorization"] == f"Bearer token-{token_calls}"
+    else:
+        assert fake.calls[before:] == []
+        assert fake.runs[0].status == "FINISHED"
+
+
+@asynctest
+@pytest.mark.parametrize(
+    ("run_id", "shown"),
+    [
+        ("run_1-valid", "run run_1-valid"),
+        ("run-secret\n", "a run with an unprintable ID"),
+        ("z" * 65, "a run with an unprintable ID"),
+        ("r🚧", "a run with an unprintable ID"),
+        ("run-printable-secret", "a run with an unprintable ID"),
+    ],
+)
+async def test_only_prints_a_safe_server_id_in_warnings(
+    caplog: pytest.LogCaptureFixture, run_id: str, shown: str
+) -> None:
+    def transport(request: HttpRequest) -> HttpResponse:
+        if request.url.endswith(CREATE):
+            return HttpResponse(200, json.dumps({"run": {"info": {"run_id": run_id}}}).encode())
+        raise OSError("offline")
+
+    reporter = mlflow_reporter(
+        host=HOST, experiment_id="7", token=lambda: "printable-secret", transport=transport
+    )
+    with pytest.raises(InfrastructureError, match="failed: transport failed"):
+        await deliver(reporter, traced_events()[0])
+    assert caplog.messages == [f"mlflow: {shown} may remain RUNNING; FAILED was not acknowledged"]
+
+
+@asynctest
+@pytest.mark.parametrize("stall", ["request", "cleanup token"])
+async def test_abandonment_stops_waiting_and_warns_with_the_run_id(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, stall: str
+) -> None:
+    fake = FakeMlflow(experiments=[("7", "evals")])
+    elapsed = 0.0
+    monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: elapsed)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    token_calls = 0
+
+    async def token() -> str:
+        nonlocal token_calls
+        token_calls += 1
+        if token_calls == 3 and stall == "cleanup token":
+            await release.wait()
+        return "fake-token"
+
+    async def transport(request: HttpRequest) -> HttpResponse:
+        reply = fake.transport(request)
+        if request.url.endswith(LOG):
+            entered.set()
+            if stall == "request":
+                await release.wait()
+        return reply
+
+    event = traced_events()[0]
+    reporter = mlflow_reporter(
+        host=HOST, experiment_id="7", token=token, transport=transport, request_timeout_ms=50
+    )
+    delivery = asyncio.create_task(deliver(reporter, event))
+    await entered.wait()
+    delivery.cancel("original stop")
+    try:
+        for _ in range(16):
+            await asyncio.sleep(0)
+        elapsed = 0.025
+        for _ in range(16):
+            await asyncio.sleep(0)
+        assert not delivery.done()
+        elapsed = 0.1
+        for _ in range(16):
+            await asyncio.sleep(0)
+        assert delivery.done(), "delivery outlived the 50 ms request plus 50 ms cleanup budget"
+        with pytest.raises(asyncio.CancelledError, match="original stop"):
+            await delivery
+        running = fake.runs[0]
+        assert running.status == "RUNNING"
+        assert running.id in caplog.text
+        assert "RUNNING" in caplog.text
+        assert "fake-token" not in caplog.text
+        assert token_calls == (3 if stall == "cleanup token" else 2)
+    finally:
+        release.set()
+    await asyncio.sleep(0)
+    assert [call.path for call in fake.calls] == [CREATE, LOG]

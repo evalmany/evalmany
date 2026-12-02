@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { EntryCursor, MlflowApi } from '../src/client.js';
+import { batches, EntryCursor, MlflowApi } from '../src/client.js';
 import { fakeMlflow } from './fake-mlflow.js';
 import { host, onlyRun } from './helpers.js';
 
 it('serializes each metric once before sending its request body', async () => {
   const server = fakeMlflow({ experiments: [{ id: '7', name: 'once' }] });
   const api = new MlflowApi(host, undefined, () => server.fetch, 1000);
-  const runId = await api.createRun({
+  const { id: runId } = await api.createRun({
     experimentId: '7',
     name: 'once',
     startTime: 0,
@@ -23,7 +23,9 @@ it('serializes each metric once before sending its request body', async () => {
       return { key: this.key, value: this.value, timestamp: this.timestamp, step: this.step };
     },
   }));
-  await api.logBatch(runId, { metrics: new EntryCursor(metrics) });
+  for (const body of batches({ metrics: new EntryCursor(metrics) }, runId)) {
+    await api.logBatch(body);
+  }
   expect(new Set(counts)).toEqual(new Set([1]));
   expect(onlyRun(server).metrics).toHaveLength(2500);
 });
@@ -44,13 +46,15 @@ it('serializes tags once across creation overflow and log-batch boundaries', asy
     },
   }));
   const cursor = new EntryCursor(tags);
-  const runId = await api.createRun({
+  const { id: runId } = await api.createRun({
     experimentId: '7',
     name: 'once',
     startTime: 0,
     tags: cursor,
   });
-  await api.logBatch(runId, { tags: cursor });
+  for (const body of batches({ tags: cursor }, runId)) {
+    await api.logBatch(body);
+  }
   expect(new Set(counts)).toEqual(new Set([1]));
   expect(onlyRun(server).tags.size).toBe(150);
 });

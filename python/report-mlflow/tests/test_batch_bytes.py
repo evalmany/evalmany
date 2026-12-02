@@ -34,7 +34,7 @@ async def test_delivers_every_field_within_encoded_byte_limits(row: dict[str, An
         return fake.transport(request)
 
     api = MlflowApi("http://mlflow.test", None, transport, 1000)
-    run_id = await api.create_run(
+    run_id, _ = await api.create_run(
         experiment_id="1", name="bytes", start_time=0, tags=EntryCursor([])
     )
     tags: list[Entry] = [
@@ -44,7 +44,8 @@ async def test_delivers_every_field_within_encoded_byte_limits(row: dict[str, An
         {"key": f"param{i}", "value": row["text"] * min(row["repeat"], 6000)}
         for i in range(row["params"])
     ]
-    await api.log_batch(run_id, tags=EntryCursor(tags), params=EntryCursor(params))
+    for body in batches(tags=EntryCursor(tags), params=EntryCursor(params), run_id=run_id):
+        await api.log_batch(body)
     assert len(sizes) > 1
     assert all(size <= 1_000_000 for size in sizes)
     assert list(fake.runs[0].tags.items()) == [(item["key"], item["value"]) for item in tags]
@@ -83,7 +84,7 @@ async def test_fits_exactly_one_mb_including_run_id_and_splits_the_next_byte() -
         return fake.transport(request)
 
     api = MlflowApi("http://mlflow.test", None, transport, 1000)
-    run_id = await api.create_run(
+    run_id, _ = await api.create_run(
         experiment_id="1", name="bytes", start_time=0, tags=EntryCursor([])
     )
     tags: list[Entry] = [{"key": f"t{i}", "value": '"' * 8000} for i in range(62)]
@@ -92,7 +93,8 @@ async def test_fits_exactly_one_mb_including_run_id_and_splits_the_next_byte() -
     assert 0 < room <= 8000
     tags[62]["value"] = "x" * room
     tags.append({"key": "next", "value": "x"})
-    await api.log_batch(run_id, tags=EntryCursor(tags))
+    for body in batches(tags=EntryCursor(tags), run_id=run_id):
+        await api.log_batch(body)
     assert sizes[0] == 1_000_000
     assert len(sizes) == 2
     assert len(fake.runs[0].tags) == len(tags)

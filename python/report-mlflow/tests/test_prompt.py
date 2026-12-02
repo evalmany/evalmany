@@ -1,14 +1,13 @@
 """Tests of `load_prompt`. They mirror `prompt.test.ts`.
 
 The server is the fake of the REST API, with the registry of MLflow: its checks and the shape of its
-replies are those of a real MLflow 3.17.2. The test of a time limit is about a real timer, so it
-waits for 20 ms.
+replies are those of a real MLflow 3.17.2.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-import threading
 import traceback
 import urllib.request
 from collections.abc import Iterator
@@ -27,7 +26,7 @@ from mlflow_support import HOST, asynctest
 from trialkit.core import InfrastructureError, is_infrastructure_error
 from trialkit.core.util import canonical_json
 from trialkit.report_mlflow import HttpRequest, HttpResponse, Prompt, load_prompt
-from trialkit.report_mlflow import _connection as connection_module
+from trialkit.report_mlflow import _api as api_module
 
 BY_VERSION = "/api/2.0/mlflow/model-versions/get"
 BY_ALIAS = "/api/2.0/mlflow/registered-models/alias"
@@ -351,9 +350,7 @@ class TestAServerThatSaysNo:
         assert len(fake.calls) == 1
 
     @asynctest
-    async def test_is_an_infrastructure_error_when_the_transport_raises_with_the_error_as_cause(
-        self,
-    ) -> None:
+    async def test_reports_infrastructure_when_an_anonymous_transport_raises(self) -> None:
         cause = ConnectionRefusedError("connect ECONNREFUSED 127.0.0.1:5000")
 
         def transport(request: HttpRequest) -> HttpResponse:
@@ -363,10 +360,10 @@ class TestAServerThatSaysNo:
             await load_prompt(host=HOST, name="triage", version=1, transport=transport)
 
         assert str(error.value) == (
-            f"mlflow: GET {BY_VERSION}?name=triage&version=1 failed: "
-            "connect ECONNREFUSED 127.0.0.1:5000"
+            f"mlflow: GET {BY_VERSION}?name=triage&version=1 failed: transport failed"
         )
-        assert error.value.__cause__ is cause
+        assert error.value.__cause__ is None
+        assert error.value.__context__ is None
 
     @asynctest
     async def test_is_an_infrastructure_error_when_the_reply_is_not_json_for_example_a_proxy(
@@ -466,21 +463,6 @@ def printed(error: BaseException) -> list[str]:
     return [str(error), repr(error), "".join(traceback.format_exception(error))]
 
 
-def chain_texts(error: BaseException | None) -> list[str]:
-    """The message of the error and of each error in its `__cause__` and `__context__` chains."""
-    texts: list[str] = []
-    seen: set[int] = set()
-    pending = [error]
-    while pending:
-        item = pending.pop()
-        if item is None or id(item) in seen:
-            continue
-        seen.add(id(item))
-        texts.append(str(item))
-        pending += [item.__cause__, item.__context__]
-    return texts
-
-
 async def load_with(transport: Any, token: Any = TOKEN) -> Prompt:
     return await load_prompt(host=HOST, name="triage", version=1, token=token, transport=transport)
 
@@ -514,9 +496,7 @@ class TestTheTokenInAnError:
         assert fake.calls == []
 
     @asynctest
-    async def test_is_replaced_in_a_transport_error_and_in_its_causes_which_are_copies(
-        self,
-    ) -> None:
+    async def test_transport_errors_omit_the_callback_message_and_drop_the_cause(self) -> None:
         original = ConnectionRefusedError(f"refused for Bearer {TOKEN}")
         original.__cause__ = OSError(f"connect ECONNREFUSED, header Bearer {TOKEN}")
 
@@ -526,12 +506,9 @@ class TestTheTokenInAnError:
         with pytest.raises(InfrastructureError) as error:
             await load_with(transport)
 
-        assert str(error.value) == f"mlflow: GET {TOKEN_PATH} failed: refused for Bearer [redacted]"
-        cause = error.value.__cause__
-        assert cause is not None
-        assert cause is not original
-        assert str(cause) == "refused for Bearer [redacted]"
-        assert str(cause.__cause__) == "connect ECONNREFUSED, header Bearer [redacted]"
+        assert str(error.value) == f"mlflow: GET {TOKEN_PATH} failed: transport failed"
+        assert error.value.__cause__ is None
+        assert error.value.__context__ is None
         assert all(TOKEN not in text for text in printed(error.value))
 
     @asynctest
@@ -546,9 +523,8 @@ class TestTheTokenInAnError:
             await load_with(transport)
 
         assert error.value.__context__ is None
-        texts = chain_texts(error.value)
-        assert len(texts) >= 2
-        assert all(TOKEN not in text for text in texts)
+        assert error.value.__cause__ is None
+        assert all(TOKEN not in text for text in printed(error.value))
 
     @asynctest
     async def test_is_replaced_in_the_text_of_a_valid_reply_that_the_client_refuses(self) -> None:
@@ -715,7 +691,7 @@ class TestTheRequest:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fake = registry()
-        monkeypatch.setattr(connection_module, "urllib_transport", fake.transport)
+        monkeypatch.setattr(api_module, "urllib_transport", fake.transport)
 
         prompt = await load_prompt(
             host=HOST,
@@ -729,33 +705,13 @@ class TestTheRequest:
         assert prompt["version"] == 1
         assert len(fake.calls) == 1
 
-    # The next test is about a real timer, so it waits for 20 ms.
     @asynctest
-    async def test_stops_waiting_for_a_server_that_does_not_answer_after_request_timeout_ms(
-        self,
-    ) -> None:
-        release = threading.Event()
+    async def test_reports_a_transport_timeout_as_infrastructure(self) -> None:
+        def transport(_: HttpRequest) -> HttpResponse:
+            raise TimeoutError("socket wait expired")
 
-        def transport(request: HttpRequest) -> HttpResponse:
-            # A function that ignores its time limit: the worker thread waits, the call does not.
-            release.wait(30)
-            return HttpResponse(200, b"{}")
-
-        try:
-            with pytest.raises(InfrastructureError) as error:
-                await load_prompt(
-                    host=HOST,
-                    name="triage",
-                    version=1,
-                    request_timeout_ms=20,
-                    transport=transport,
-                )
-        finally:
-            release.set()
-
-        assert str(error.value) == (
-            f"mlflow: GET {BY_VERSION}?name=triage&version=1 failed: no reply within 20 ms"
-        )
+        with pytest.raises(InfrastructureError, match="failed: transport failed"):
+            await load_prompt(host=HOST, name="triage", version=1, transport=transport)
 
 
 class TestTheOptions:
@@ -866,21 +822,22 @@ class TestTheOptions:
         assert prompt["version"] == 1
 
     @asynctest
-    async def test_accept_a_request_timeout_ms_of_1_which_a_server_that_does_not_answer_exceeds(
-        self,
+    async def test_accept_a_one_millisecond_budget_and_refuse_dispatch_when_it_is_used(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        elapsed = 0.0
+        monkeypatch.setattr(loop, "time", lambda: elapsed)
+        fake = registry()
 
-        def transport(request: HttpRequest) -> HttpResponse:
-            release.wait(30)
-            return HttpResponse(200, b"{}")
+        def token() -> str:
+            nonlocal elapsed
+            elapsed = 0.001
+            return "t"
 
-        try:
-            with pytest.raises(InfrastructureError) as error:
-                await load(registry(), version=1, request_timeout_ms=1, transport=transport)
-        finally:
-            release.set()
-
+        with pytest.raises(InfrastructureError) as error:
+            await load(fake, version=1, request_timeout_ms=1, token=token)
+        assert fake.calls == []
         assert str(error.value) == (
             f"mlflow: GET {BY_VERSION}?name=triage&version=1 failed: no reply within 1 ms"
         )

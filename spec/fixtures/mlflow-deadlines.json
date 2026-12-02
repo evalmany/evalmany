@@ -1,4 +1,8 @@
 {
   "timeoutMs": 100,
-  "cases": [{ "atMs": 99, "dispatched": true }, { "atMs": 100, "dispatched": false }]
+  "cases": [{ "atMs": 99, "dispatched": true }, { "atMs": 100, "dispatched": false }],
+  "replyCases": [
+    { "replyAtMs": 99, "resumeAtMs": 100, "accepted": true },
+    { "replyAtMs": 100, "resumeAtMs": 101, "accepted": false }
+  ]
 }

@@ -1,7 +1,6 @@
 """Tests of the requests that the reporter sends, and of what it does when a request fails.
 
-They mirror `requests.test.ts`. The tests of a time limit are about a real timer: each waits
-for 20 ms or a little more.
+The wire and error cases mirror `requests.test.ts`; Python passes the budget to the transport.
 """
 
 from __future__ import annotations
@@ -13,12 +12,14 @@ import json
 import threading
 import traceback
 import urllib.parse
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from mlflow_fake import Call, FakeExperiment, FakeMlflow, error_reply, latest_metrics
 from mlflow_support import (
+    CREATE,
     CREATE_EXPERIMENT,
     GET_BY_NAME,
     HOST,
@@ -38,7 +39,7 @@ from mlflow_support import (
 
 from trialkit.core import InfrastructureError
 from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow import _connection as connection_module
+from trialkit.report_mlflow import _api as api_module
 
 EXPERIMENTS = [("7", "evals")]
 
@@ -375,30 +376,77 @@ class TestTheRequests:
         ]
 
     @asynctest
-    async def test_call_a_token_function_in_a_worker_thread_so_that_it_may_block(self) -> None:
+    async def test_calls_plain_token_providers_and_transports_off_the_event_loop(self) -> None:
         fake = FakeMlflow(experiments=EXPERIMENTS)
-        threads: set[str] = set()
+        token_threads: set[threading.Thread] = set()
+        transport_threads: set[threading.Thread] = set()
 
         def token() -> str:
-            threads.add(threading.current_thread().name)
+            token_threads.add(threading.current_thread())
             return "t"
 
-        await run_with(reporter_for(fake, token=token), tiny())
+        def transport(request: HttpRequest) -> HttpResponse:
+            transport_threads.add(threading.current_thread())
+            return fake.transport(request)
 
-        assert threads
-        assert threading.current_thread().name not in threads
+        await run_with(
+            mlflow_reporter(host=HOST, experiment_id="7", token=token, transport=transport),
+            tiny(),
+        )
+
+        assert token_threads
+        assert transport_threads
+        assert threading.current_thread() not in token_threads | transport_threads
 
     @asynctest
-    async def test_report_a_token_function_that_raises_with_its_own_message(self) -> None:
+    async def test_reports_a_token_provider_failure_without_the_providers_message(self) -> None:
         fake = FakeMlflow(experiments=EXPERIMENTS)
 
         def token() -> str:
-            raise RuntimeError("the vault is sealed")
+            raise RuntimeError("the vault is sealed: private-provider-credential")
 
         _, result = await run_with(reporter_for(fake, token=token), tiny())
 
-        assert result.reporter_errors[0].message == "the vault is sealed"
+        assert result.reporter_errors[0].name == "InfrastructureError"
+        assert result.reporter_errors[0].message == (
+            f"mlflow: POST {CREATE} failed: token provider failed"
+        )
         assert fake.calls == []
+
+    @pytest.mark.parametrize("returns_coroutine", [False, True])
+    @asynctest
+    async def test_deferred_provider_cancellation_cannot_reach_transport(
+        self, *, returns_coroutine: bool
+    ) -> None:
+        async def token() -> str:
+            provider = asyncio.current_task()
+            assert provider is not None
+            provider.cancel("provider-only private refresh credential")
+            return "unrelated-bearer"
+
+        def sync_token() -> Awaitable[str]:
+            return token()
+
+        dispatched: list[str] = []
+
+        async def transport(request: HttpRequest) -> HttpResponse:
+            dispatched.append(request.url)
+            await asyncio.sleep(0)
+            return HttpResponse(500)
+
+        reporter = mlflow_reporter(
+            host=HOST,
+            experiment_id="7",
+            token=sync_token if returns_coroutine else token,
+            transport=transport,
+        )
+        _, result = await run_with(reporter, tiny())
+
+        (error,) = result.reporter_errors
+        assert error.name == "InfrastructureError"
+        assert error.message == f"mlflow: POST {CREATE} failed: token provider failed"
+        assert error.cause is None
+        assert dispatched == []
 
     @asynctest
     async def test_report_a_token_function_that_returns_no_text(self) -> None:
@@ -410,7 +458,11 @@ class TestTheRequests:
         assert fake.calls == []
 
     @asynctest
-    async def test_give_the_transport_the_time_limit_in_seconds(self) -> None:
+    async def test_give_the_transport_the_time_limit_in_seconds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        monkeypatch.setattr(loop, "time", lambda: 0.0)
         fake = FakeMlflow(experiments=EXPERIMENTS)
         limits: list[float] = []
 
@@ -432,8 +484,10 @@ class TestTheRequests:
     )
     @asynctest
     async def test_give_the_default_or_a_whole_float_as_the_time_limit(
-        self, value: Any, seconds: float
+        self, value: Any, seconds: float, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        loop = asyncio.get_running_loop()
+        monkeypatch.setattr(loop, "time", lambda: 0.0)
         fake = FakeMlflow(experiments=EXPERIMENTS)
         limits: list[float] = []
 
@@ -450,26 +504,18 @@ class TestTheRequests:
         assert set(limits) == {seconds}
 
     @asynctest
-    async def test_give_a_function_a_worker_thread_and_a_coroutine_function_the_loop(
-        self,
-    ) -> None:
-        # A function runs in a worker thread, and a coroutine function in the loop.
+    async def test_calls_an_async_transport_on_the_event_loop(self) -> None:
         fake = FakeMlflow(experiments=EXPERIMENTS)
         loop_thread = threading.current_thread()
-        seen: dict[str, set[bool]] = {"function": set(), "coroutine": set()}
-
-        def function(request: HttpRequest) -> HttpResponse:
-            seen["function"].add(threading.current_thread() is loop_thread)
-            return fake.transport(request)
+        on_loop: set[bool] = set()
 
         async def coroutine(request: HttpRequest) -> HttpResponse:
-            seen["coroutine"].add(threading.current_thread() is loop_thread)
+            on_loop.add(threading.current_thread() is loop_thread)
             return fake.transport(request)
 
-        await run_with(mlflow_reporter(host=HOST, experiment_id="7", transport=function), tiny())
         await run_with(mlflow_reporter(host=HOST, experiment_id="7", transport=coroutine), tiny())
 
-        assert seen == {"function": {False}, "coroutine": {True}}
+        assert on_loop == {True}
 
     @asynctest
     async def test_give_a_transport_the_context_variables_of_the_caller(self) -> None:
@@ -491,7 +537,7 @@ class TestTheRequests:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fake = FakeMlflow(experiments=EXPERIMENTS)
-        monkeypatch.setattr(connection_module, "urllib_transport", fake.transport)
+        monkeypatch.setattr(api_module, "urllib_transport", fake.transport)
 
         _, result = await run_with(mlflow_reporter(host=HOST, experiment_id="7"), tiny())
 
@@ -608,9 +654,13 @@ class TestAnError:
         assert len(fake.calls) == calls
 
     @asynctest
-    async def test_from_the_network_names_the_method_and_the_path_and_keeps_the_cause(self) -> None:
+    async def test_from_the_network_names_the_method_and_path_without_retaining_the_error(
+        self,
+    ) -> None:
+        marker = RuntimeError("failure details not for logs")
+
         def transport(request: HttpRequest) -> HttpResponse:
-            raise ConnectionRefusedError("connect ECONNREFUSED 127.0.0.1:5000")
+            raise ConnectionRefusedError("connect ECONNREFUSED 127.0.0.1:5000") from marker
 
         reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
 
@@ -618,16 +668,11 @@ class TestAnError:
 
         (error,) = result.reporter_errors
         assert error.name == "InfrastructureError"
-        assert error.message == (
-            "mlflow: POST /api/2.0/mlflow/runs/create failed: connect ECONNREFUSED 127.0.0.1:5000"
-        )
-        assert error.cause is not None
-        assert error.cause.name == "ConnectionRefusedError"
+        assert error.message == f"mlflow: POST {CREATE} failed: transport failed"
+        assert error.cause is None
 
     @asynctest
-    async def test_from_a_transport_that_raises_an_error_without_a_message_names_its_class(
-        self,
-    ) -> None:
+    async def test_from_a_transport_that_raises_an_empty_error_uses_fixed_text(self) -> None:
         def transport(request: HttpRequest) -> HttpResponse:
             raise TimeoutError
 
@@ -635,100 +680,53 @@ class TestAnError:
 
         _, result = await run_with(reporter, tiny())
 
-        assert result.reporter_errors[0].message == (
-            "mlflow: POST /api/2.0/mlflow/runs/create failed: TimeoutError"
+        assert (
+            result.reporter_errors[0].message == f"mlflow: POST {CREATE} failed: transport failed"
         )
 
     @asynctest
-    async def test_from_a_function_that_gets_no_reply_within_the_time_limit_names_the_limit(
-        self,
+    async def test_does_not_dispatch_if_token_lookup_uses_the_whole_budget(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        release = threading.Event()
-
-        def transport(request: HttpRequest) -> HttpResponse:
-            # A function that ignores its time limit: the worker thread waits, the reporter not.
-            release.wait(30)
-            return HttpResponse(200, b"{}")
-
-        reporter = mlflow_reporter(
-            host=HOST, experiment_id="7", request_timeout_ms=20, transport=transport
-        )
-
-        try:
-            _, result = await run_with(reporter, tiny())
-        finally:
-            release.set()
-
-        assert result.reporter_errors[0].name == "InfrastructureError"
-        assert result.reporter_errors[0].message == (
-            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 20 ms"
-        )
-
-    @asynctest
-    async def test_from_a_coroutine_function_that_gets_no_reply_in_time_names_the_limit(
-        self,
-    ) -> None:
-        cancelled = asyncio.Event()
-
-        async def transport(request: HttpRequest) -> HttpResponse:
-            try:
-                await asyncio.sleep(3600)
-            except asyncio.CancelledError:
-                cancelled.set()
-                raise
-            return HttpResponse(200, b"{}")
-
-        # 200 ms, not 20: on Windows the clock of the event loop ticks every 15.6 ms, so a limit of
-        # 20 ms can pass before the coroutine has started. This test needs it to start.
-        reporter = mlflow_reporter(
-            host=HOST, experiment_id="7", request_timeout_ms=200, transport=transport
-        )
-
-        _, result = await run_with(reporter, tiny())
-
-        assert result.reporter_errors[0].message == (
-            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 200 ms"
-        )
-        # The limit cancelled the coroutine of the transport.
-        assert cancelled.is_set()
-
-    @asynctest
-    async def test_from_a_token_function_that_gets_no_reply_in_time_names_the_limit(
-        self,
-    ) -> None:
-        release = threading.Event()
         fake = FakeMlflow(experiments=EXPERIMENTS)
+        loop = asyncio.get_running_loop()
+        elapsed = 0.0
+        monkeypatch.setattr(loop, "time", lambda: elapsed)
 
         def token() -> str:
-            # A token function that ignores the time limit: the thread waits, the reporter does not.
-            release.wait(30)
+            nonlocal elapsed
+            elapsed = 0.100
             return "t"
 
         reporter = reporter_for(fake, token=token, request_timeout_ms=100)
 
-        try:
-            _, result = await run_with(reporter, tiny())
-        finally:
-            release.set()
+        _, result = await run_with(reporter, tiny())
 
         assert result.reporter_errors[0].message == (
             "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 100 ms"
         )
         assert fake.calls == []
 
+    @pytest.mark.parametrize("asynchronous", [False, True])
     @asynctest
-    async def test_from_a_transport_that_times_out_itself_has_the_text_of_the_transport(
-        self,
+    async def test_from_a_transport_that_times_out_itself_uses_fixed_text(
+        self, *, asynchronous: bool
     ) -> None:
         def transport(request: HttpRequest) -> HttpResponse:
             raise TimeoutError("timed out")
 
-        reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
+        async def async_transport(request: HttpRequest) -> HttpResponse:
+            return transport(request)
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", transport=async_transport if asynchronous else transport
+        )
 
         _, result = await run_with(reporter, tiny())
 
-        assert result.reporter_errors[0].message == (
-            "mlflow: POST /api/2.0/mlflow/runs/create failed: timed out"
+        assert result.reporter_errors[0].name == "InfrastructureError"
+        assert (
+            result.reporter_errors[0].message == f"mlflow: POST {CREATE} failed: transport failed"
         )
 
     @asynctest

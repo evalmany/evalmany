@@ -318,7 +318,7 @@ describe('a server that says no', () => {
     expect(server.calls).toHaveLength(1);
   });
 
-  it('is an infrastructure error when fetch throws, with the error as the cause', async () => {
+  it('reports an infrastructure error when an anonymous fetch throws', async () => {
     const cause = new TypeError('fetch failed');
 
     const error = await failure(
@@ -329,7 +329,7 @@ describe('a server that says no', () => {
     expect(error.message).toBe(
       `mlflow: GET ${BY_VERSION}?name=triage&version=1 failed: fetch failed`,
     );
-    expect(error.cause).toBe(cause);
+    expect(error.cause).toBeUndefined();
   });
 
   it('is an infrastructure error when the reply is not JSON, for example the page of a proxy', async () => {
@@ -465,7 +465,7 @@ describe('the request', () => {
       expect(server.calls).toEqual([]);
     });
 
-    it('is replaced in a fetch error and in its causes, which are copies that keep the texts', async () => {
+    it('redacts the transport message and drops the original exception', async () => {
       const original = Object.assign(
         new TypeError(`fetch failed for Bearer ${TOKEN}`, {
           cause: new Error(`connect ECONNREFUSED, header Bearer ${TOKEN}`),
@@ -477,11 +477,7 @@ describe('the request', () => {
 
       expect(isInfrastructureError(error)).toBe(true);
       expect(error.message).toBe(`mlflow: GET ${PATH} failed: fetch failed for Bearer [redacted]`);
-      expect(error.cause).not.toBe(original);
-      expect(error.cause).toMatchObject({
-        message: 'fetch failed for Bearer [redacted]',
-        cause: { message: 'connect ECONNREFUSED, header Bearer [redacted]' },
-      });
+      expect(error.cause).toBeUndefined();
       for (const text of printed(error)) expect(text).not.toContain(TOKEN);
     });
 

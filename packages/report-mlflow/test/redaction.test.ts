@@ -27,17 +27,13 @@ describe.each(fixtures)('$name', ({ token, body, shown }) => {
     expect(inspect(error, { depth: 8 })).not.toContain(token.trim());
   });
 
-  it('redacts JSON strings in nested transport causes', async () => {
+  it('redacts transport error text and discards the original exception', async () => {
     const error: unknown = await create(async () => {
       throw new Error(body, { cause: new Error(body, { cause: new Error(body) }) });
     }, token).catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(Error);
-    let cause = (error as Error).cause;
-    for (let depth = 0; depth < 3; depth++) {
-      expect(cause).toBeInstanceOf(Error);
-      expect((cause as Error).message).toBe(shown);
-      cause = (cause as Error).cause;
-    }
+    expect((error as Error).message).toContain(shown);
+    expect((error as Error).cause).toBeUndefined();
     expect(inspect(error, { depth: 8 })).not.toContain(token.trim());
   });
 });

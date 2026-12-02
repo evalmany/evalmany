@@ -211,7 +211,7 @@ Both languages give a function the same name, in `camelCase` or `snake_case`. A 
 
 The MLflow and case-generation request deadlines use `requestTimeoutMs`; calibration bounds a trial with `trialTimeoutMs`. Python uses `request_timeout_ms` and `trial_timeout_ms`. Python MLflow accepts an integer or `None` for its request timeout, while its OpenAI client accepts a float. Add the missing parity APIs when a caller needs them.
 
-In both MLflow clients, the request deadline ends at the complete response body, before local parsing or error formatting.
+Both MLflow clients count token lookup against the request budget. TypeScript enforces it through receipt of the complete body. Python gives its transport the remaining time as a timeout budget and awaits its result without a second timer.
 
 ## 7. Trials, outcomes and statistics
 
@@ -448,11 +448,11 @@ JUnit label properties and MLflow run-label tags share JavaScript property order
 
 MLflow trial rates describe observed trials. Under multi-trial early stopping, start tags mark sampling as adaptive and explicitly mark all trial Wilson bounds inappropriate for inference. This does not change case metrics or turn an adaptively weighted trial fraction into an equally sampled rate.
 
-Both clients redact the request token in plain text, decoded JSON strings and percent-encoded forms before clipping server errors. Unrelated encoded text stays unchanged. Nested transport causes use the same redaction.
+Both clients redact the request token in plain text, decoded JSON strings and percent-encoded forms before displaying an error. Transport errors retain only the redacted diagnostic, not the original cause chain.
 
-Python MLflow owns callback tasks separately from request delivery. A callback that ignores cancellation cannot resume dispatch. An already-dispatched create may supply a late id within its original deadline, for cleanup only.
+Abandoning MLflow delivery leaves a request in flight until it settles or reaches its own deadline. The reporter does not start another ordinary request.
 
-The default Python MLflow transport rejects early EOF with a known remaining response length. A valid JSON prefix is not a complete acknowledgement.
+Python bounds the caller's wait for each request, including executor queue time, without cancelling underlying work. The default transport uses socket timeouts and rejects early EOF with a known remaining response length. A valid JSON prefix is not a complete acknowledgement.
 
 MLflow assessment times use protobuf JSON's uppercase separators and nanosecond precision. The mapper keeps the original timezone offset and drops extra fractional digits without rounding.
 
@@ -470,7 +470,7 @@ MLflow uploads reconcile each case's pass/fail/error counts with its observed tr
 
 The upload validator checks JSONL structure, not verdict policies: trial events cannot follow their case completion, completed trial numbers are unique within a case, and pass/fail cases need at least one counted trial verdict. Omitted and null usage is unreported, not zero or an invalid count.
 
-MLflow abandonment attempts one bounded `FAILED` update for a known remote id, unless the client has already accepted a successful `FINISHED` reply. See [MLflow cancellation](../spec/mlflow.md#connection-and-cancellation) for the late-create and cleanup limits.
+MLflow abandonment attempts one short `FAILED` update for a known run that has not acknowledged `FINISHED`. It uses the configured token provider and warns with the MLflow run ID if cleanup does not complete. See the [MLflow cancellation contract](../spec/mlflow.md#connection-and-cancellation).
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 

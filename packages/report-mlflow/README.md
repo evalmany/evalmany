@@ -50,7 +50,9 @@ The reporter validates options at construction; experiment selectors and `runNam
 
 The reporter, uploader and prompt loader reject option keys they do not declare before any request.
 
-Local parsing of a complete, timely reply does not count toward the request deadline.
+The client must observe the complete reply body before the request deadline. Parsing and reporter delivery can finish later.
+
+Abandoning delivery leaves the current request alone and starts no new ordinary request. The reporter attempts one short `FAILED` update for a known run that has not acknowledged `FINISHED`, using the configured token provider if any. After its request plus cleanup budget, it stops waiting. If `FAILED` was not acknowledged, it warns with the MLflow run ID that may remain `RUNNING`.
 
 See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#connection-and-cancellation) for host validation, anonymous requests, credential redaction and when a run gets a `FAILED` attempt.
 

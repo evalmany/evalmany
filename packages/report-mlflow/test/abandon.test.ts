@@ -19,7 +19,11 @@ const end = eventOf(events, 'RunCompleted');
 
 const deadline = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/mlflow-deadlines.json', import.meta.url), 'utf8'),
-) as { timeoutMs: number; cases: { atMs: number; dispatched: boolean }[] };
+) as {
+  timeoutMs: number;
+  cases: { atMs: number; dispatched: boolean }[];
+  replyCases: { replyAtMs: number; resumeAtMs: number; accepted: boolean }[];
+};
 
 it.each(deadline.cases)(
   'dispatches create only before the request deadline: $atMs ms',
@@ -62,6 +66,186 @@ it.each(deadline.cases)(
     }
   },
 );
+
+it('makes no token or transport call for a delivery already cancelled', async () => {
+  const token = vi.fn(() => 'token');
+  const fetch = vi.fn(async () => Response.json({}));
+  const reason = new Error('cancelled before delivery');
+  const reporter = createReporter(
+    { host, experimentName: 'evals', token, fetch },
+    'mlflowReporter',
+  );
+
+  await expect(reporter.onEvent(start, AbortSignal.abort(reason))).rejects.toBe(reason);
+  expect(token).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('finishes a known run when abort arrives as start hands off to idle', async () => {
+  const abort = new AbortController();
+  const reason = new Error('start is handing off');
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  const reporter = createReporter(
+    { host, experimentId: '7', fetch: fake.fetch },
+    'mlflowReporter',
+    () => queueMicrotask(() => queueMicrotask(() => abort.abort(reason))),
+  );
+
+  await expect(reporter.onEvent(start, abort.signal)).rejects.toBe(reason);
+  expect(fake.calls.map(({ path }) => path)).toEqual([CREATE, LOG, UPDATE]);
+  expect(fake.runs[0]?.status).toBe('FAILED');
+});
+
+it('bounds the wait for a FAILED update begun during the handoff to idle', async () => {
+  vi.useFakeTimers();
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  const cleanup = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<Response>();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const abort = new AbortController();
+  const reason = new Error('start is handing off');
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      requestTimeoutMs: 100,
+      fetch: async (url, init) => {
+        if (!url.endsWith(UPDATE)) return fake.fetch(url, init);
+        cleanup.resolve();
+        return release.promise;
+      },
+    },
+    'mlflowReporter',
+    () =>
+      queueMicrotask(() =>
+        queueMicrotask(() => {
+          abort.abort(reason);
+          vi.advanceTimersByTime(160);
+        }),
+      ),
+  );
+  let settled = false;
+  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal))
+    .catch((error: unknown) => error)
+    .then((outcome) => {
+      settled = true;
+      return outcome;
+    });
+  try {
+    await cleanup.promise;
+    await vi.advanceTimersByTimeAsync(39);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    expect(await delivery).toBe(reason);
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledWith(
+      'mlflow: run run-1 may remain RUNNING; FAILED was not acknowledged',
+    );
+  } finally {
+    release.resolve(Response.json({}));
+    await delivery;
+    warning.mockRestore();
+  }
+});
+
+it.each([
+  { id: 'run_1-valid', shown: 'run run_1-valid' },
+  { id: 'run-secret\n', shown: 'a run with an unprintable ID' },
+  { id: 'z'.repeat(65), shown: 'a run with an unprintable ID' },
+  { id: 'r🚧', shown: 'a run with an unprintable ID' },
+  { id: 'run-printable-secret', shown: 'a run with an unprintable ID' },
+])('only prints a safe server ID in warnings: $shown', async ({ id, shown }) => {
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      token: () => 'printable-secret',
+      fetch: async (url) => {
+        if (url.endsWith(CREATE)) return Response.json({ run: { info: { run_id: id } } });
+        throw new Error('offline');
+      },
+    },
+    'mlflowReporter',
+  );
+  try {
+    await expect(reporter.onEvent(start)).rejects.toThrow('offline');
+    expect(warning.mock.calls).toEqual([
+      [`mlflow: ${shown} may remain RUNNING; FAILED was not acknowledged`],
+    ]);
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+it('drops events for an abandoned run while its request is still in flight', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      fetch: async (url, init) => {
+        if (url.endsWith(LOG)) {
+          entered.resolve();
+          await release.promise;
+        }
+        return fake.fetch(url, init);
+      },
+    },
+    'mlflowReporter',
+  );
+  const abort = new AbortController();
+  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(
+    (error: unknown) => error,
+  );
+  await entered.promise;
+  abort.abort();
+  try {
+    await reporter.onEvent(end);
+    expect(fake.calls.map(({ path }) => path)).toEqual([CREATE]);
+  } finally {
+    release.resolve();
+    expect(await delivery).toBe(abort.signal.reason);
+  }
+  expect(fake.calls.map(({ path }) => path)).toEqual([CREATE, LOG, UPDATE]);
+  expect(fake.runs[0]?.status).toBe('FAILED');
+});
+
+it('does not dispatch after its own timer has expired while a token was pending', async () => {
+  vi.useFakeTimers();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const entered = Promise.withResolvers<void>();
+  const token = Promise.withResolvers<string>();
+  const fetch = vi.fn(async () => Response.json({}));
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      requestTimeoutMs: 100,
+      token: () => {
+        entered.resolve();
+        return token.promise;
+      },
+      fetch,
+    },
+    'mlflowReporter',
+  );
+  const delivery = Promise.resolve(reporter.onEvent(start)).catch((error: unknown) => error);
+  try {
+    await entered.promise;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await delivery).toHaveProperty('message', expect.stringContaining('within 100 ms'));
+    token.resolve('late-token');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    token.resolve('late-token');
+    clock.mockRestore();
+  }
+});
 
 it.each(['initial', 'final', 'finished', 'assessment'] as const)(
   'abandons only the timed-out run during %s',
@@ -129,20 +313,20 @@ it.each(['initial', 'final', 'finished', 'assessment'] as const)(
       expect((await closing).map((error) => error.message)).toEqual([
         'reporter did not settle within 20 ms',
       ]);
-      expect({ aborted: signal.aborted, settled }).toEqual({ aborted: true, settled: true });
+      expect({ aborted: signal.aborted, settled }).toEqual({ aborted: false, settled: false });
       for (const input of inputs) independent.emit(input);
       expect(await independent.close(1000)).toEqual([]);
       expect(fake.runs[1]?.status).toBe('FINISHED');
     } finally {
       release.resolve();
-      await pending;
+      await pending.catch(() => undefined); // The bus has already observed the abort reason.
     }
     await reporter.onEvent({ ...end, runId: 'abandoned' });
     const sent = fake.calls.slice(before);
     const attempts = sent
       .filter((call) => call.path === UPDATE && bodyOf(call)['run_id'] === 'run-1')
       .map((call) => bodyOf(call)['status']);
-    expect(attempts).toEqual(phase === 'assessment' ? [] : ['FAILED']);
+    expect(attempts).toEqual(phase === 'assessment' || phase === 'finished' ? [] : ['FAILED']);
     expect(sent.filter((call) => call.path === LOG && bodyOf(call)['run_id'] === 'run-1')).toEqual(
       [],
     );
@@ -159,7 +343,7 @@ it.each(['initial', 'final', 'finished', 'assessment'] as const)(
 );
 
 it.each(['initial', 'final'] as const)(
-  'bounds a failure update already in flight when delivery is abandoned: %s',
+  'lets an in-flight failure update finish without attempting another: %s',
   async (phase) => {
     vi.useFakeTimers();
     const entered = Promise.withResolvers<AbortSignal>();
@@ -199,177 +383,117 @@ it.each(['initial', 'final'] as const)(
     const signal = await entered.promise;
     try {
       abort.abort();
-      await vi.advanceTimersByTimeAsync(250);
-      expect({ aborted: signal.aborted, settled }).toEqual({ aborted: true, settled: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect({ aborted: signal.aborted, settled }).toEqual({ aborted: false, settled: false });
     } finally {
       release.resolve();
       await pending;
     }
-    expect(await pending).toBeUndefined();
+    expect(await pending).toBe(abort.signal.reason);
     expect(
       fake.calls.filter(({ path }) => path === UPDATE).map((call) => bodyOf(call)['status']),
     ).toEqual(['FAILED']);
   },
 );
 
-it('does not rearm a completed failure update when delivery is abandoned', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const abort = new AbortController();
-  const updates: AbortSignal[] = [];
-  // Abandon after the response settles but before delivery clears its deadline callback.
-  const abandonAfter = (turns: number): void => {
-    if (turns === 0) abort.abort();
-    else queueMicrotask(() => abandonAfter(turns - 1));
-  };
-  const reporter = createReporter(
-    {
-      host,
-      experimentId: '7',
-      requestTimeoutMs: 3000,
-      fetch: async (url, init) => {
-        if (url.endsWith(LOG)) throw new Error('offline');
-        if (url.endsWith(CREATE)) return Response.json({ run: { info: { run_id: '1' } } });
-        updates.push(init.signal);
-        return {
-          ok: true,
-          status: 200,
-          async text() {
-            abandonAfter(5);
-            return '{}';
-          },
-        };
-      },
-    },
-    'mlflowReporter',
-  );
-  await reporter.onEvent(start, abort.signal);
-  expect(abort.signal.aborted).toBe(true);
-  expect(updates).toHaveLength(1);
-  const timers = vi.getTimerCount();
-  await vi.advanceTimersByTimeAsync(250);
-  expect({ timers, aborted: updates[0]?.aborted }).toEqual({ timers: 0, aborted: false });
-});
-
-it.each([
-  { hold: 'token', timeout: 3000, releaseAt: 259, sent: true, aborted: false },
-  { hold: 'token', timeout: 3000, releaseAt: 260, sent: false, aborted: false },
-  { hold: 'reply', timeout: 3000, releaseAt: 260, sent: true, aborted: true },
-  { hold: 'token', timeout: 100, releaseAt: 100, sent: false, aborted: false },
-])('honors the shortened deadline before its timer: $hold at $releaseAt ms', async (row) => {
+it.each([100, 3000])('caps cleanup on a %s ms request budget', async (timeout) => {
   vi.useFakeTimers();
-  let elapsed = 0;
-  const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
-  const entered = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
-  let failBatch = false;
-  let failed = false;
-  let updateSignal: AbortSignal | undefined;
+  const logging = Promise.withResolvers<void>();
+  const cleanup = Promise.withResolvers<AbortSignal>();
+  const reply = Promise.withResolvers<Response>();
+  const release = Promise.withResolvers<Response>();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const abort = new AbortController();
+  const reason = new Error('cancel while logging');
   const reporter = createReporter(
     {
       host,
       experimentId: '7',
-      requestTimeoutMs: row.timeout,
-      token: async () => {
-        if (failed && row.hold === 'token') {
-          entered.resolve();
-          await release.promise;
-        }
-        return 'token';
-      },
+      requestTimeoutMs: timeout,
       fetch: async (url, init) => {
-        if (url.endsWith(LOG) && failBatch) {
-          failed = true;
-          throw new Error('offline');
+        if (url.endsWith(CREATE)) return Response.json({ run: { info: { run_id: '1' } } });
+        if (url.endsWith(LOG)) {
+          logging.resolve();
+          return reply.promise;
         }
-        const reply = await fake.fetch(url, init);
-        if (url.endsWith(UPDATE)) {
-          updateSignal = init.signal;
-          if (row.hold === 'reply') {
-            entered.resolve();
-            await release.promise;
-          }
-        }
-        return reply;
+        cleanup.resolve(init.signal);
+        return release.promise;
       },
     },
     'mlflowReporter',
   );
-  const abort = new AbortController();
+  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(
+    (error: unknown) => error,
+  );
+  await logging.promise;
+  abort.abort(reason);
+  reply.resolve(Response.json({}));
+  const signal = await cleanup.promise;
+  const budget = Math.min(250, timeout);
   try {
-    await reporter.onEvent(start, abort.signal);
-    failBatch = true;
-    const delivery = reporter.onEvent(end);
-    await entered.promise;
-    elapsed = 10;
-    abort.abort();
-    elapsed = row.releaseAt; // Move only the clock; neither timeout callback runs.
-    release.resolve();
-    await expect(delivery).resolves.toBeUndefined();
-    const updates = fake.calls.filter(({ path }) => path === UPDATE);
-    expect(updates.map((call) => bodyOf(call)['status'])).toEqual(row.sent ? ['FAILED'] : []);
-    expect(updateSignal?.aborted ?? false).toBe(row.aborted);
+    await vi.advanceTimersByTimeAsync(budget - 1);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal.aborted).toBe(true);
+    expect(await delivery).toBe(reason);
+    expect(warning.mock.calls.flat().join(' ')).toMatch(/run 1.*RUNNING/);
   } finally {
-    release.resolve();
-    clock.mockRestore();
+    release.resolve(Response.json({}));
+    warning.mockRestore();
   }
 });
 
-it.each(['valid', 'expired', 'malformed', 'rejected'] as const)(
-  'uses a dispatched create reply only for cleanup: %s',
-  async (replyKind) => {
+it.each(deadline.replyCases)(
+  'decides whether the create id was received before cancellation: $replyAtMs ms',
+  async ({ replyAtMs, resumeAtMs, accepted }) => {
     vi.useFakeTimers();
-    const token = Promise.withResolvers<string>();
-    const entered = Promise.withResolvers<AbortSignal>();
-    const release = Promise.withResolvers<void>();
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const reading = Promise.withResolvers<string>();
+    const body = Promise.withResolvers<string>();
     const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
-    const onRun = vi.fn();
     const reporter = createReporter(
       {
         host,
         experimentId: '7',
-        requestTimeoutMs: 100,
-        token: () => token.promise,
+        requestTimeoutMs: deadline.timeoutMs,
         fetch: async (url, init) => {
           const reply = await fake.fetch(url, init);
           if (!url.endsWith(CREATE)) return reply;
-          entered.resolve(init.signal);
-          await release.promise;
-          if (replyKind === 'rejected') throw new Error('connection closed');
-          if (replyKind === 'malformed') {
-            return { ok: reply.ok, status: reply.status, text: async () => '{"run":{"info":{}}}' };
-          }
-          return reply;
+          const text = await reply.text();
+          return {
+            ok: reply.ok,
+            status: reply.status,
+            text() {
+              reading.resolve(text);
+              return body.promise;
+            },
+          };
         },
       },
       'mlflowReporter',
-      onRun,
     );
     const abort = new AbortController();
-    let settled = false;
-    const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).finally(() => {
-      settled = true;
-    });
-    void delivery.catch(() => undefined); // The assertion below still observes a rejection.
-    try {
-      await vi.advanceTimersByTimeAsync(65);
-      token.resolve('token');
-      const signal = await entered.promise;
-      abort.abort();
-      await vi.advanceTimersByTimeAsync(replyKind === 'expired' ? 36 : 34);
-      expect(signal.aborted).toBe(replyKind === 'expired');
-      expect(settled).toBe(true);
-    } finally {
-      release.resolve();
-      await vi.advanceTimersByTimeAsync(0);
-      await delivery;
-    }
-    await reporter.onEvent(end);
-    expect(fake.calls.map(({ path }) => path)).toEqual(
-      replyKind === 'valid' ? [CREATE, UPDATE] : [CREATE],
+    const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(
+      (error: unknown) => error,
     );
-    if (replyKind === 'valid') expect(bodyOf(fake.calls[1])['status']).toBe('FAILED');
-    expect(onRun).not.toHaveBeenCalled();
+    try {
+      const text = await reading.promise;
+      elapsed = replyAtMs;
+      body.resolve(text);
+      queueMicrotask(() => {
+        elapsed = resumeAtMs;
+        abort.abort();
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await delivery).toBe(abort.signal.reason);
+      expect(fake.calls.map(({ path }) => path)).toEqual(accepted ? [CREATE, UPDATE] : [CREATE]);
+      if (accepted) expect(bodyOf(fake.calls[1])['status']).toBe('FAILED');
+    } finally {
+      abort.abort();
+      body.resolve('');
+      clock.mockRestore();
+    }
   },
 );
 
@@ -439,11 +563,12 @@ it.each(['token', 'late token rejection', 'timely token rejection', 'reply body'
         expect(fake.calls).toEqual([]);
       } else {
         const signal = await bodyEntered.promise;
-        abort.abort();
-        expect(await delivery).toBeUndefined();
         elapsed = 101; // Only 41 ms since dispatch; no timer callback has run.
         body.resolve();
-        await vi.advanceTimersByTimeAsync(0);
+        expect(await delivery).toHaveProperty(
+          'message',
+          `mlflow: POST ${CREATE} failed: no reply within 100 ms`,
+        );
         expect(fake.calls.map(({ path }) => path)).toEqual([CREATE]);
         expect(signal.aborted).toBe(true);
       }
@@ -456,8 +581,9 @@ it.each(['token', 'late token rejection', 'timely token rejection', 'reply body'
   },
 );
 
-it('cleans up a late create without removing the replacement with the same run ID', async () => {
+it('does not remove a replacement with the same run ID while cleanup is still in flight', async () => {
   const entered = Promise.withResolvers<void>();
+  const releaseRequest = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const cleaned = Promise.withResolvers<void>();
   const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
@@ -468,15 +594,18 @@ it('cleans up a late create without removing the replacement with the same run I
       host,
       experimentId: '7',
       fetch: async (url, init) => {
-        if (url.endsWith(CREATE) && !held) {
+        if (url.endsWith(LOG) && !held) {
           held = true;
           const reply = await fake.fetch(url, init);
           entered.resolve();
-          await release.promise;
+          await releaseRequest.promise;
           return reply;
         }
         const reply = await fake.fetch(url, init);
-        if (url.endsWith(UPDATE)) cleaned.resolve();
+        if (url.endsWith(UPDATE)) {
+          cleaned.resolve();
+          await release.promise;
+        }
         return reply;
       },
     },
@@ -484,16 +613,19 @@ it('cleans up a late create without removing the replacement with the same run I
     onRun,
   );
   const abort = new AbortController();
-  const abandoned = reporter.onEvent(start, abort.signal);
+  const abandoned = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(
+    (error: unknown) => error,
+  );
   await entered.promise;
   abort.abort();
+  releaseRequest.resolve();
   try {
-    await abandoned;
+    await cleaned.promise;
     await reporter.onEvent(start);
   } finally {
     release.resolve();
   }
-  await cleaned.promise;
+  expect(await abandoned).toBe(abort.signal.reason);
   await reporter.onEvent(end);
   expect(
     fake.calls
@@ -506,7 +638,7 @@ it('cleans up a late create without removing the replacement with the same run I
   expect(onRun.mock.calls).toEqual([[start.runId, 'run-2']]);
 });
 
-it('does not dispatch create after abandoning token lookup', async () => {
+it('drains token lookup and the request it belongs to before making the terminal update', async () => {
   vi.useFakeTimers();
   const entered = Promise.withResolvers<void>();
   const token = Promise.withResolvers<string>();
@@ -525,19 +657,22 @@ it('does not dispatch create after abandoning token lookup', async () => {
   );
   const abort = new AbortController();
   let settled = false;
-  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).finally(() => {
-    settled = true;
-  });
+  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal))
+    .catch((error: unknown) => error)
+    .finally(() => {
+      settled = true;
+    });
   await entered.promise;
   abort.abort();
   try {
     await vi.advanceTimersByTimeAsync(0);
-    expect(settled).toBe(true);
+    expect(settled).toBe(false);
   } finally {
     token.resolve('token');
-    await delivery;
+    expect(await delivery).toBe(abort.signal.reason);
   }
-  expect(fake.calls).toEqual([]);
+  expect(fake.calls.map(({ path }) => path)).toEqual([CREATE, UPDATE]);
+  expect(fake.runs[0]?.status).toBe('FAILED');
 });
 
 it('keeps a held experiment-name lookup for the surviving run', async () => {
@@ -557,22 +692,141 @@ it('keeps a held experiment-name lookup for the surviving run', async () => {
   const reporter = createReporter({ host, experimentName: 'evals', fetch: fake.fetch }, 'mlflow');
   const abort = new AbortController();
   let settled = false;
-  const abandoned = Promise.resolve(reporter.onEvent(start, abort.signal)).finally(() => {
-    settled = true;
-  });
+  const abandoned = Promise.resolve(reporter.onEvent(start, abort.signal))
+    .catch((error: unknown) => error)
+    .finally(() => {
+      settled = true;
+    });
   const survivor = reporter.onEvent({ ...start, runId: 'survivor' });
   await entered.promise;
   abort.abort();
   try {
     await vi.advanceTimersByTimeAsync(0);
-    expect(settled).toBe(true);
+    expect(settled).toBe(false);
   } finally {
     release.resolve();
-    await abandoned;
+    expect(await abandoned).toBe(abort.signal.reason);
     await survivor;
   }
   await reporter.onEvent({ ...end, runId: 'survivor' });
   expect(fake.calls.filter(({ path }) => path === LOOKUP)).toHaveLength(1);
   expect(fake.calls.filter(({ path }) => path === CREATE)).toHaveLength(1);
   expect(fake.runs.map(({ status }) => status)).toEqual(['FINISHED']);
+});
+
+it.each(['create', 'initial', 'finished', 'assessment'] as const)(
+  'drains the current %s request without interrupting it',
+  async (hold) => {
+    const entered = Promise.withResolvers<AbortSignal>();
+    const release = Promise.withResolvers<void>();
+    const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const token = vi.fn(() => 'fake-token');
+    const reporter = createReporter(
+      {
+        host,
+        experimentId: '7',
+        token,
+        fetch: async (url, init) => {
+          const reply = await fake.fetch(url, init);
+          if (
+            (hold === 'create' && url.endsWith(CREATE)) ||
+            (hold === 'initial' && url.endsWith(LOG)) ||
+            (hold === 'finished' && url.endsWith(UPDATE)) ||
+            (hold === 'assessment' && url.endsWith('/assessments'))
+          ) {
+            entered.resolve(init.signal);
+            await release.promise;
+          }
+          return reply;
+        },
+      },
+      'mlflowReporter',
+    );
+    const abort = new AbortController();
+    if (hold === 'finished' || hold === 'assessment') {
+      for (const event of events.slice(0, -1)) await reporter.onEvent(event, abort.signal);
+    }
+    let settled = false;
+    const delivery = Promise.resolve(
+      reporter.onEvent(hold === 'create' || hold === 'initial' ? start : end, abort.signal),
+    )
+      .catch((error: unknown) => error)
+      .finally(() => {
+        settled = true;
+      });
+    const requestSignal = await entered.promise;
+    const before = fake.calls.length;
+    const reason = new Error('stop this delivery');
+    abort.abort(reason);
+    try {
+      await Promise.resolve();
+      expect(requestSignal.aborted).toBe(false);
+      expect(settled).toBe(false);
+      expect(fake.calls).toHaveLength(before);
+    } finally {
+      release.resolve();
+      expect(await delivery).toBe(reason);
+    }
+    await reporter.onEvent(end);
+    const after = fake.calls.slice(before);
+    expect(after.map(({ path }) => path)).toEqual(
+      hold === 'create' || hold === 'initial' ? [UPDATE] : [],
+    );
+    if (after.length > 0) expect(bodyOf(after[0])['status']).toBe('FAILED');
+    expect(token).toHaveBeenCalledTimes(fake.calls.length);
+  },
+);
+
+it('caps abandoned delivery at the request plus cleanup budgets and warns with the run ID', async () => {
+  vi.useFakeTimers();
+  const logging = Promise.withResolvers<AbortSignal>();
+  const reply = Promise.withResolvers<Response>();
+  const cleanupToken = Promise.withResolvers<string>();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  let tokenCalls = 0;
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      requestTimeoutMs: 100,
+      token: () => (++tokenCalls === 3 ? cleanupToken.promise : 'fake-token'),
+      fetch: async (url, init) => {
+        if (!url.endsWith(LOG)) return fake.fetch(url, init);
+        logging.resolve(init.signal);
+        return reply.promise;
+      },
+    },
+    'mlflowReporter',
+  );
+  const abort = new AbortController();
+  const terminal = vi.fn();
+  const delivery = Promise.resolve(reporter.onEvent(start, abort.signal))
+    .catch((error: unknown) => error)
+    .then(terminal);
+  const signal = await logging.promise;
+  const reason = new Error('stop while logging');
+  try {
+    abort.abort(reason);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(signal.aborted).toBe(false);
+    expect(tokenCalls).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal.aborted).toBe(true);
+    expect(tokenCalls).toBe(3);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(terminal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await delivery;
+    expect(terminal).toHaveBeenCalledWith(reason);
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning.mock.calls.flat().join(' ')).toMatch(/run-1.*RUNNING/);
+    expect(warning.mock.calls.flat().join(' ')).not.toContain('fake-token');
+    expect(fake.calls.map(({ path }) => path)).toEqual([CREATE]);
+  } finally {
+    cleanupToken.resolve('late-token');
+    reply.resolve(Response.json({}));
+    await vi.advanceTimersByTimeAsync(0);
+    warning.mockRestore();
+  }
 });

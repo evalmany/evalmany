@@ -10,17 +10,19 @@ import contextlib
 import inspect
 import json
 import re
+import urllib.error
 import urllib.parse
 from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from threading import Lock
 from types import UnionType
-from typing import Any, Literal, NoReturn, TypeAlias, TypeVar
+from typing import Any, Generic, Literal, NoReturn, TypeAlias, TypeVar
 
 from trialkit.core import InfrastructureError
-from trialkit.core.internal import call_in_thread, retrieve_exception, valid_json_syntax
-from trialkit.core.util import describe_value, error_message, is_plain_object
+from trialkit.core.internal import retrieve_exception, valid_json_syntax
+from trialkit.core.util import describe_value, is_plain_object
 
-from ._http import HttpRequest, HttpResponse, Transport
+from ._http import HttpRequest, HttpResponse, Transport, urllib_transport
 from ._mapping import Entry, Metric, PendingAssessment
 
 # A bearer token, or a function that returns one. The client calls the function for each request.
@@ -34,8 +36,6 @@ MAX_TAGS = 100
 MAX_TOTAL = 1000
 
 _REDACTED = "[redacted]"
-# How many causes of an error that carried the token are copied with redacted messages.
-_CAUSE_DEPTH = 3
 
 _MAX_BODY_SHOWN = 300
 # The characters that `encodeURIComponent` of JavaScript leaves as they are, besides letters,
@@ -49,39 +49,181 @@ MAX_VERSION = 2**53 - 1
 
 _T = TypeVar("_T")
 
+# asyncio only keeps weak references to tasks; keep abandoned exchanges alive until they settle.
+_EXCHANGES: set[asyncio.Task[Any]] = set()
+
+
+def _exchange_done(task: asyncio.Task[Any]) -> None:
+    _EXCHANGES.discard(task)
+    retrieve_exception(task)
+
+
+def request_still_running(error: BaseException) -> bool:
+    return getattr(error, "_mlflow_request_still_running", False) is True
+
 
 class _RequestExpired(Exception):
-    """Only the request deadline expired, not a callback's own timeout."""
+    """The caller's deadline for the exchange expired."""
 
 
-async def _task_result(task: asyncio.Task[_T], deadline: float) -> _T:
+# Asyncio can include a finished Future's result in its debug log.
+@dataclass(slots=True)
+class _Returned(Generic[_T]):
+    value: _T = field(repr=False)
+
+
+@dataclass(slots=True)
+class _Failed:
+    error: BaseException = field(repr=False)
+
+
+class _RequestBudget:
+    def __init__(self, now: Callable[[], float], seconds: float) -> None:
+        self._now = now
+        self._deadline = now() + seconds
+        self.lock = Lock()
+        self._abandoned = False
+        self._reply_ready = False
+
+    def abandon(self) -> None:
+        with self.lock:
+            self._abandoned = True
+
+    def _remaining(self) -> float:
+        return 0.0 if self._abandoned else self._deadline - self._now()
+
+    def remaining(self) -> float:
+        with self.lock:
+            return self._remaining()
+
+    def wait_time(self) -> float | None:
+        with self.lock:
+            return None if self._reply_ready else self._remaining()
+
+    def settle_reply(self) -> None:
+        with self.lock:
+            self._reply_ready = True
+
+    def check(self, *, reply: bool = False) -> float:
+        with self.lock:
+            remaining = self._remaining()
+            if remaining <= 0:
+                raise _RequestExpired
+            if reply:
+                self._reply_ready = True
+            return remaining
+
+
+def _discard_awaitable(result: Awaitable[object], *, in_worker: bool = False) -> None:
+    # Closing an abandoned callback or coroutine must not raise into the executor or the loop.
+    with contextlib.suppress(BaseException):
+        if isinstance(result, Coroutine):
+            result.close()
+        elif isinstance(result, asyncio.Future):
+            if result.done():
+                retrieve_exception(result)
+            elif (loop := result.get_loop()).is_closed():
+                return
+            elif in_worker:
+                loop.call_soon_threadsafe(_discard_awaitable, result)
+            else:
+                result.add_done_callback(retrieve_exception)
+
+
+async def _from_worker(
+    call: Callable[[], _T | Awaitable[_T]], budget: _RequestBudget, *, expect_reply: bool
+) -> _Returned[_T | Awaitable[_T]] | _Failed:
     loop = asyncio.get_running_loop()
-    done, _ = await asyncio.wait({task}, timeout=max(0, deadline - loop.time()))
-    if not done or loop.time() >= deadline:
-        raise _RequestExpired
-    return task.result()
+    handed_off: Awaitable[_T] | None = None
+    cancelled = False
 
+    def in_worker() -> _Returned[_T | Awaitable[_T]] | _Failed:
+        nonlocal handed_off
+        try:
+            value = call()
+            if not inspect.isawaitable(value):
+                if expect_reply:
+                    # Use the request's clock before the executor hands the reply to the loop.
+                    budget.check(reply=True)
+                return _Returned(value)
+            with budget.lock:
+                if not cancelled and not loop.is_closed():
+                    handed_off = value
+                    return _Returned(value)
+            _discard_awaitable(value, in_worker=True)
+        except BaseException as error:
+            # Return an outcome, never an executor failure (which could hold credentials).
+            if budget.remaining() > 0 and not loop.is_closed():
+                return _Failed(error)
+        return _Failed(_RequestExpired())
 
-async def _within_deadline(
-    work: Coroutine[Any, Any, _T],
-    deadline: float,
-    handoff: Callable[[asyncio.Task[_T]], bool] | None = None,
-) -> _T:
-    if asyncio.get_running_loop().time() >= deadline:
-        work.close()
-        raise _RequestExpired
-    task = asyncio.create_task(work)
-    task.add_done_callback(retrieve_exception)
-    handed_off = False
     try:
-        return await _task_result(task, deadline)
+        return await asyncio.to_thread(in_worker)
     except asyncio.CancelledError:
-        if handoff is not None:
-            handed_off = handoff(task)
+        # Shutdown may drop a value already returned by the worker but not yet used by the loop.
+        with budget.lock:
+            cancelled = True
+            pending = handed_off
+        if pending is not None:
+            _discard_awaitable(pending)
         raise
-    finally:
-        if not handed_off and not task.done():
-            task.cancel()
+
+
+async def _invoke(
+    call: Callable[[], _T | Awaitable[_T]],
+    budget: _RequestBudget,
+    on_error: Callable[[BaseException], InfrastructureError],
+    *,
+    asynchronous: bool,
+    expect_reply: bool = False,
+) -> _T:
+    try:
+        pending: Awaitable[_T] | None = None
+        if not asynchronous:
+            result = await _from_worker(call, budget, expect_reply=expect_reply)
+            if isinstance(result, _Failed):
+                raise result.error
+            value = result.value
+            if not inspect.isawaitable(value):
+                if not expect_reply:
+                    budget.check()
+                return value
+            pending = value
+
+        started = False
+
+        async def _await() -> _Returned[_T] | _Failed:
+            nonlocal started
+            started = True
+            try:
+                if pending is not None and budget.remaining() <= 0:
+                    _discard_awaitable(pending)
+                    raise _RequestExpired
+                value = call() if pending is None else pending
+                received = await value if inspect.isawaitable(value) else value
+                budget.check(reply=expect_reply)
+                return _Returned(received)
+            except BaseException as error:
+                # A task result, not an unhandled exception during loop shutdown.
+                return _Failed(on_error(error))
+
+        # A callback can cancel itself without suspending. Its task must settle before
+        # the exchange advances to another callback.
+        try:
+            received = await asyncio.create_task(_await())
+        finally:
+            if not started and pending is not None:
+                _discard_awaitable(pending)
+        if not isinstance(received, _Failed):
+            return received.value
+        failure = received.error
+    except BaseException as error:
+        failure = on_error(error)
+    raise failure from None
+
+
+def _is_async(call: Callable[..., object]) -> bool:
+    return inspect.iscoroutinefunction(call) or inspect.iscoroutinefunction(type(call).__call__)
 
 
 def quote(text: str) -> str:
@@ -192,13 +334,12 @@ class MlflowApi:
     """
 
     def __init__(
-        self, base: str, token: Token | None, transport: Transport, timeout_ms: int
+        self, base: str, token: Token | None, transport: Transport | None, timeout_ms: int
     ) -> None:
         self._base = base
         self._token = token
         self._transport = transport
         self._timeout_ms = timeout_ms
-        self._late_creates: set[asyncio.Task[None]] = set()
 
     async def experiment_by_name(self, name: str) -> str:
         """The id of the experiment with this name. Creates the experiment when there is none."""
@@ -206,17 +347,28 @@ class MlflowApi:
         if found is not None:
             return found
         path = "/api/2.0/mlflow/experiments/create"
-        reply = await self._request("POST", path, _json({"name": name}).encode("ascii"))
-        if reply.ok:
-            return _required(_parse_reply("POST", path, reply), ("experiment_id",), f"POST {path}")
+
+        def created(reply: _Reply) -> str | tuple[bool, InfrastructureError]:
+            if reply.ok:
+                return _required(
+                    _parse_reply("POST", path, reply), ("experiment_id",), f"POST {path}"
+                )
+            return _error_code(reply.text) in _EXISTS, _failure("POST", path, reply)
+
+        result = await self._request(
+            "POST", path, _json({"name": name}).encode("ascii"), read=created
+        )
+        if isinstance(result, str):
+            return result
+        exists, failure = result
         # Another process can create the experiment between our lookup and our create. Databricks
         # may report this as ALREADY_EXISTS:
         # https://docs.databricks.com/api/experiments/v1/create-experiment
-        if _error_code(reply.text) in _EXISTS:
+        if exists:
             raced = await self._find_experiment(name)
             if raced is not None:
                 return raced
-        raise _failure("POST", path, reply)
+        raise failure
 
     async def create_run(
         self,
@@ -225,8 +377,7 @@ class MlflowApi:
         name: str,
         start_time: int,
         tags: EntryCursor,
-        on_late_id: Callable[[str], Awaitable[None]] | None = None,
-    ) -> str:
+    ) -> tuple[str, str | None]:
         """Create the run and leave tags that did not fit for initial log batches."""
         prefix = (
             _json({"experiment_id": experiment_id, "run_name": name, "start_time": start_time})[:-1]
@@ -249,44 +400,37 @@ class MlflowApi:
             size += extra
         path = "/api/2.0/mlflow/runs/create"
 
-        def run_id(reply: _Reply) -> str:
+        def run_id(reply: _Reply) -> tuple[str, str | None]:
             if not reply.ok:
                 raise _failure("POST", path, reply)
-            return _required(
+            value = _required(
                 _parse_reply("POST", path, reply), ("run", "info", "run_id"), f"POST {path}"
             )
+            printable = re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) and (
+                reply.token is None or reply.token.strip() not in value
+            )
+            return value, value if printable else None
 
-        async def late(reply: _Reply) -> None:
-            assert on_late_id is not None
-            await on_late_id(run_id(reply))
-
-        reply = await self._request(
+        return await self._request(
             "POST",
             path,
             (prefix + ",".join(selected) + "]}").encode("ascii"),
-            late=late if on_late_id is not None else None,
+            read=run_id,
         )
-        return run_id(reply)
 
-    async def log_batch(
-        self,
-        run_id: str,
-        *,
-        metrics: EntryCursor | None = None,
-        params: EntryCursor | None = None,
-        tags: EntryCursor | None = None,
-    ) -> None:
-        """Logs the metrics, params and tags in as many calls as the limits of MLflow need."""
-        for body in batches(metrics, params, tags, run_id=run_id):
-            await self._call("POST", "/api/2.0/mlflow/runs/log-batch", body)
+    async def log_batch(self, body: bytes) -> None:
+        await self._call("POST", "/api/2.0/mlflow/runs/log-batch", body)
 
     async def update_run(
-        self, run_id: str, status: Literal["FINISHED", "FAILED"], end_time: int
+        self,
+        run_id: str,
+        status: Literal["FINISHED", "FAILED"],
+        end_time: int,
     ) -> None:
-        await self._send(
+        await self._call(
             "POST",
             "/api/2.0/mlflow/runs/update",
-            {"run_id": run_id, "status": status, "end_time": end_time},
+            _json({"run_id": run_id, "status": status, "end_time": end_time}).encode("ascii"),
         )
 
     async def model_version(self, name: str, version: int) -> ModelVersion:
@@ -296,81 +440,61 @@ class MlflowApi:
         https://mlflow.org/docs/latest/api_reference/rest-api.html#get-modelversion
         """
         path = f"/api/2.0/mlflow/model-versions/get?name={quote(name)}&version={version}"
-        found, token = await self._call("GET", path)
-        return _model_version(found, f"GET {path}", token, name, version)
+        return await self._read_model_version(path, name, version)
 
     async def model_version_by_alias(self, name: str, alias: str) -> ModelVersion:
         """The version of a registered model that an alias points to:
         https://mlflow.org/docs/latest/api_reference/rest-api.html#get-model-version-by-alias
         """
         path = f"/api/2.0/mlflow/registered-models/alias?name={quote(name)}&alias={quote(alias)}"
-        found, token = await self._call("GET", path)
-        return _model_version(found, f"GET {path}", token, name)
+        return await self._read_model_version(path, name)
 
-    async def create_assessments(self, items: Sequence[PendingAssessment]) -> None:
-        """Sends the assessments one after the other.
+    async def _read_model_version(
+        self, path: str, name: str, version: int | None = None
+    ) -> ModelVersion:
+        return await self._request(
+            "GET",
+            path,
+            read=lambda reply: _model_version(
+                _success("GET", path, reply), f"GET {path}", reply.token, name, version
+            ),
+        )
 
-        When the server answers an assessment with an error (for example 404, because the trace
-        belongs to another backend), the others still go out. When there is no answer (the server
-        is not reachable, or the request timed out), the rest would wait as long, so the loop
-        stops. At the end, one error says how many were not sent.
-        """
-        failures: list[Exception] = []
-        unsent = 0
-        for index, item in enumerate(items):
-            path = f"/api/3.0/mlflow/traces/{quote(item.trace_id)}/assessments"
-            try:
-                reply = await self._request("POST", path, _json(item.body).encode("ascii"))
-                if reply.ok:
-                    # A reply that is no JSON is no answer of MLflow.
-                    _parse_reply("POST", path, reply)
-            except Exception as error:
-                failures.append(error)
-                unsent = len(items) - index - 1
-                break
+    async def create_assessment(self, item: PendingAssessment) -> InfrastructureError | None:
+        path = f"/api/3.0/mlflow/traces/{quote(item.trace_id)}/assessments"
+
+        def read(reply: _Reply) -> InfrastructureError | None:
             if not reply.ok:
-                failures.append(_failure("POST", path, reply))
-        if not failures:
-            return
-        failed = len(failures) + unsent
-        raise InfrastructureError(
-            f"mlflow: {failed} of {len(items)} assessments were not sent. "
-            f"The first error: {error_message(failures[0])}"
-        ) from ExceptionGroup("assessments that were not sent", failures)
+                return _failure("POST", path, reply)
+            _parse_reply("POST", path, reply)
+            return None
+
+        return await self._request("POST", path, _json(item.body).encode("ascii"), read=read)
 
     async def _find_experiment(self, name: str) -> str | None:
         """The id of the active experiment with this name, or `None` when there is none."""
         path = f"/api/2.0/mlflow/experiments/get-by-name?experiment_name={quote(name)}"
-        reply = await self._request("GET", path)
-        if not reply.ok:
-            if _error_code(reply.text) == "RESOURCE_DOES_NOT_EXIST":
-                return None
-            raise _failure("GET", path, reply)
-        found = _parse_reply("GET", path, reply)
-        # The endpoint also returns an experiment that was deleted, and a new run cannot go into it.
-        if _pick(found, ("experiment", "lifecycle_stage")) == "deleted":
-            raise RuntimeError(
-                f"mlflow: experiment {describe_value(name)} is deleted; "
-                "restore it or use another name"
-            )
-        return _required(found, ("experiment", "experiment_id"), f"GET {path}")
 
-    async def _send(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> Any:
-        """Sends the request and returns the JSON of the reply. A status that is not 2xx raises."""
-        return (
-            await self._call(method, path, None if body is None else _json(body).encode("ascii"))
-        )[0]
+        def read(reply: _Reply) -> str | None:
+            if not reply.ok:
+                if _error_code(reply.text) == "RESOURCE_DOES_NOT_EXIST":
+                    return None
+                raise _failure("GET", path, reply)
+            found = _parse_reply("GET", path, reply)
+            # A deleted experiment cannot receive new runs.
+            if _pick(found, ("experiment", "lifecycle_stage")) == "deleted":
+                raise RuntimeError(
+                    f"mlflow: experiment {describe_value(name)} is deleted; "
+                    "restore it or use another name"
+                )
+            return _required(found, ("experiment", "experiment_id"), f"GET {path}")
 
-    async def _call(
-        self, method: Literal["GET", "POST"], path: str, body: bytes | None = None
-    ) -> tuple[Any, str | None]:
-        """Like `_send`, and gives the token of the request too, for the errors that the caller
-        makes from the reply.
-        """
-        reply = await self._request(method, path, body)
-        if not reply.ok:
-            raise _failure(method, path, reply)
-        return _parse_reply(method, path, reply), reply.token
+        return await self._request("GET", path, read=read)
+
+    async def _call(self, method: Literal["GET", "POST"], path: str, body: bytes) -> Any:
+        return await self._request(
+            method, path, body, read=lambda reply: _success(method, path, reply)
+        )
 
     async def _request(
         self,
@@ -378,130 +502,150 @@ class MlflowApi:
         path: str,
         body: bytes | None = None,
         *,
-        late: Callable[[_Reply], Awaitable[None]] | None = None,
-    ) -> _Reply:
-        """Send prepared bytes and return the answer, with any status. No answer raises."""
+        read: Callable[[_Reply], _T],
+    ) -> _T:
+        loop = asyncio.get_running_loop()
+        budget = _RequestBudget(loop.time, self._timeout_ms / 1000)
+
+        async def exchange() -> _Returned[_T] | _Failed:
+            try:
+                return _Returned(await self._exchange(method, path, body, read=read, budget=budget))
+            except BaseException as error:
+                # The owner task returns an outcome even if shutdown cancels the callback.
+                error.__traceback__ = error.__context__ = None
+                return _Failed(error)
+
+        work = loop.create_task(exchange())
+        _EXCHANGES.add(work)
+        work.add_done_callback(_exchange_done)
+
+        try:
+            while not work.done():
+                # A timely reply leaves only local handoff and parsing, with no transport wait.
+                remaining = budget.wait_time()
+                if remaining is not None and remaining <= 0:
+                    break
+                # Asyncio's timer can fire up to one clock tick before its deadline.
+                await asyncio.wait({work}, timeout=remaining)
+            running = not work.done()
+            description = f"{method} {path}"
+            error: BaseException
+            if running:
+                error = self._callback_failure(description, budget, _RequestExpired())
+                error.__dict__["_mlflow_request_still_running"] = True
+            elif work.cancelled():
+                error = self._callback_failure(description, budget, None)
+            else:
+                result = work.result()
+                if not isinstance(result, _Failed):
+                    return result.value
+                error = result.error
+                if isinstance(error, _RequestExpired):
+                    error = self._callback_failure(description, budget, error)
+        finally:
+            budget.abandon()
+            # Neither a timeout nor caller cancellation retains the authenticated exchange.
+            del work
+        try:
+            raise error from None
+        finally:
+            # Python can implicitly chain an exception that the caller is already handling.
+            error.__context__ = None
+
+    def _callback_failure(
+        self,
+        description: str,
+        budget: _RequestBudget,
+        error: BaseException | None,
+        *,
+        token_lookup: bool = False,
+    ) -> InfrastructureError:
+        remaining = budget.wait_time()
+        if (
+            isinstance(error, _RequestExpired)
+            or (remaining is not None and remaining <= 0)
+            or (
+                error is not None
+                and not token_lookup
+                and _timed_out(error, default=self._transport is None)
+            )
+        ):
+            detail = f"no reply within {self._timeout_ms} ms"
+        elif error is None:
+            detail = "exchange cancelled"
+        elif token_lookup:
+            detail = "token provider failed"
+        else:
+            budget.settle_reply()
+            detail = "transport failed"
+        return InfrastructureError(f"mlflow: {description} failed: {detail}")
+
+    async def _exchange(
+        self,
+        method: Literal["GET", "POST"],
+        path: str,
+        body: bytes | None,
+        *,
+        read: Callable[[_Reply], _T],
+        budget: _RequestBudget,
+    ) -> _T:
+        description = f"{method} {path}"
+        token = await self._token_value(description, budget)
+
         headers = {"accept": "application/json"}
         if body is not None:
             headers["content-type"] = "application/json"
-
-        timeout = self._timeout_ms / 1000
-        deadline = asyncio.get_running_loop().time() + timeout
-        token: str | None = None
-        try:
-            # Each callback has an owned task: swallowing its cancellation cannot resume delivery.
-            token = await _within_deadline(self._token_value(), deadline)
-            if token is not None:
-                headers["authorization"] = f"Bearer {token}"
-            request = HttpRequest(method, self._base + path, headers, body, timeout)
-            failure: tuple[str, BaseException] | None = None
-            try:
-                if late is None:
-                    reply = await _within_deadline(self._response(request, deadline), deadline)
-                else:
-                    reply = await self._receive_create(request, token, deadline, late)
-            except _RequestExpired:
-                raise
-            except Exception as error:
-                # With a token, the cause is a redacted copy: the original can hold the token.
-                cause = error if token is None else _redacted_cause(error, token)
-                failure = (f"mlflow: {method} {path} failed: {error_message(cause)}", cause)
-            if failure is not None:
-                # Raise outside `except`, without exposing the original error through context.
-                raise InfrastructureError(failure[0]) from failure[1]
-        except _RequestExpired:
-            raise InfrastructureError(
-                f"mlflow: {method} {path} failed: no reply within {self._timeout_ms} ms"
-            ) from None
-        return _decoded_reply(reply, token)
-
-    async def _receive_create(
-        self,
-        request: HttpRequest,
-        token: str | None,
-        deadline: float,
-        late: Callable[[_Reply], Awaitable[None]],
-    ) -> Any:
-        dispatched = False
-
-        async def dispatch() -> Any:
-            nonlocal dispatched
-            dispatched = True
-            return await self._response(request, deadline)
-
-        async def accept_late(task: asyncio.Task[Any]) -> None:
-            try:
-                with contextlib.suppress(Exception):
-                    reply = await _task_result(task, deadline)
-                    await late(_decoded_reply(reply, token))
-            finally:
-                if not task.done():
-                    task.cancel()
-
-        def handoff(task: asyncio.Task[Any]) -> bool:
-            if not dispatched:
-                return False
-            continuation = asyncio.create_task(accept_late(task))
-            self._late_creates.add(continuation)
-            continuation.add_done_callback(self._late_creates.discard)
-            return True
-
-        return await _within_deadline(dispatch(), deadline, handoff)
-
-    async def _response(self, request: HttpRequest, deadline: float) -> Any:
-        loop = asyncio.get_running_loop()
-        now = loop.time
-        owner = asyncio.current_task()
-        assert owner is not None
-
-        def track_future(reply: asyncio.Future[HttpResponse]) -> None:
-            if reply.done():
-                retrieve_exception(reply)
-                return
-            reply.add_done_callback(retrieve_exception)
-            if owner.done() or now() >= deadline:
-                reply.cancel()
-            else:
-                owner.add_done_callback(lambda _: None if reply.done() else reply.cancel())
+        transport = urllib_transport if self._transport is None else self._transport
 
         def send() -> HttpResponse | Awaitable[HttpResponse]:
-            if now() >= deadline:
-                raise _RequestExpired
-            reply = self._transport(request)
-            if isinstance(reply, asyncio.Future):
-                # The worker can return after cancellation has dropped its result.
-                with contextlib.suppress(RuntimeError):  # The caller's loop may have closed.
-                    loop.call_soon_threadsafe(track_future, reply)
-            return reply
+            remaining = budget.check()
+            if token is not None:
+                headers["authorization"] = f"Bearer {token}"
+            return transport(HttpRequest(method, self._base + path, headers, body, remaining))
 
-        reply = await call_in_thread(send)
-        if not inspect.isawaitable(reply):
-            return reply
-        # Calling an async transport makes its coroutine; it dispatches when awaited.
-        if now() >= deadline:
-            if inspect.iscoroutine(reply):
-                reply.close()
-            raise _RequestExpired
-        return await reply
+        response: HttpResponse | None = None
+        try:
+            response = await _invoke(
+                send,
+                budget,
+                lambda error: self._callback_failure(description, budget, error),
+                asynchronous=_is_async(transport),
+                expect_reply=True,
+            )
+            return read(_decoded_reply(response, token))
+        finally:
+            headers.pop("authorization", None)
+            response = token = None
 
-    async def _token_value(self) -> str | None:
-        """The token of one request: the value of the function for this request, or the token."""
-        token = self._token
-        if token is None:
+    async def _token_value(self, description: str, budget: _RequestBudget) -> str | None:
+        value = self._token
+        if value is None:
             return None
-        if callable(token):
-            # A function may block (it may fetch a new token), so it runs in a worker thread. A
-            # coroutine function only makes its coroutine there, and the loop runs it.
-            value: Any = await call_in_thread(token)
-            if inspect.isawaitable(value):
-                value = await value
-        else:
-            value = token
+        if callable(value):
+            provider = value
+
+            def lookup() -> str | Awaitable[str]:
+                budget.check()
+                return provider()
+
+            value = await _invoke(
+                lookup,
+                budget,
+                lambda error: self._callback_failure(description, budget, error, token_lookup=True),
+                asynchronous=_is_async(provider),
+            )
         if not isinstance(value, str) or value.strip() == "":
             raise TypeError(
                 f"mlflow: the token must be a non-empty string, got {describe_kind(value)}"
             )
         return value
+
+
+def _timed_out(error: BaseException, *, default: bool) -> bool:
+    return default and (
+        isinstance(error, TimeoutError)
+        or (isinstance(error, urllib.error.URLError) and isinstance(error.reason, TimeoutError))
+    )
 
 
 def batches(
@@ -597,6 +741,12 @@ def _decode_reply_json(text: str) -> Any:
     raise ValueError("replied with text that is not JSON")
 
 
+def _success(method: str, path: str, reply: _Reply) -> Any:
+    if not reply.ok:
+        raise _failure(method, path, reply)
+    return _parse_reply(method, path, reply)
+
+
 def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
     if reply.text.strip() == "":
         return {}
@@ -652,19 +802,6 @@ def _redact(text: str, token: str | None) -> str:
 
     safe = re.sub(r'"(?:[^"\\]|\\[\s\S])*("|\\?$)', redact_string, text)
     return secret.sub(_REDACTED, safe)
-
-
-def _redacted_cause(value: BaseException, token: str, depth: int = 0) -> Exception:
-    """Copy the root error and up to three cause links, with redacted messages.
-
-    The original can hold the token in its message or its arguments, and a traceback prints the
-    chain. The copy keeps what a reader needs: the texts.
-    """
-    copy = Exception(_redact(error_message(value), token))
-    cause = value.__cause__ or value.__context__
-    if depth < _CAUSE_DEPTH and cause is not None:
-        copy.__cause__ = _redacted_cause(cause, token, depth + 1)
-    return copy
 
 
 def _pick(reply: Any, path: Sequence[str]) -> Any:

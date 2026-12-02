@@ -57,7 +57,7 @@ describe('the shared JUnit fixtures', () => {
   it.each(['\u0001\u0002', '_x0001_x0002_', '_xAbCd', '_xAbCd_\u0002', 'ordinary _X0001_ text'])(
     'round-trips identity %j with a single decode pass',
     (value) => {
-      const decoded = identity(value).replace(/_x([0-9a-f]{4})_/g, (_, hex: string) =>
+      const decoded = identity(value).replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) =>
         String.fromCharCode(Number.parseInt(hex, 16)),
       );
       expect(decoded).toBe(value);

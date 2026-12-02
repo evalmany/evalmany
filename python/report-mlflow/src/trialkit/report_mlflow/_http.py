@@ -8,6 +8,7 @@ import urllib.request
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from http.client import IncompleteRead
+from socket import SocketIO
 from typing import IO, Any, TypeAlias
 
 _CHUNK = 64 * 1024
@@ -26,9 +27,7 @@ class HttpRequest:
     headers: Mapping[str, str] = field(repr=False)
     # The JSON text as UTF-8 bytes for a `POST`, and `None` for a `GET`.
     body: bytes | None
-    # The time that the reply may take, in seconds: `request_timeout_ms` of the reporter divided by
-    # 1000. Stop the request when it passes. The reporter does not wait longer, but it cannot stop
-    # your function.
+    # The remaining request budget in seconds. The transport enforces its own timeout.
     timeout: float
 
 
@@ -40,9 +39,7 @@ class HttpResponse:
     body: bytes = b""
 
 
-# A function from a request to a reply. It may be a plain function or a coroutine function. The
-# reporter calls a plain function in a worker thread, so that a slow request does not block the
-# event loop.
+# A transport can return a complete reply or an awaitable; synchronous calls use a worker thread.
 Transport: TypeAlias = Callable[[HttpRequest], HttpResponse | Awaitable[HttpResponse]]
 
 
@@ -77,21 +74,51 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
     deadline = time.monotonic() + request.timeout
     opener = urllib.request.build_opener(_NoRedirect)
     try:
-        with opener.open(prepared, timeout=request.timeout) as reply:
+        with opener.open(prepared, timeout=_remaining(deadline, request.timeout)) as reply:
             return HttpResponse(reply.status, _read(reply, deadline, request.timeout))
     except urllib.error.HTTPError as error:
         with error:
-            return HttpResponse(error.code, _read(error, deadline, request.timeout))
+            return HttpResponse(error.code, _read(error.fp, deadline, request.timeout))
+
+
+def _remaining(deadline: float, timeout: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f"no reply within {round(timeout * 1000)} ms")
+    return remaining
+
+
+class _BudgetedSocket:
+    """Set the deadline before each receive, including reads of chunk framing."""
+
+    def __init__(self, sock: Any, deadline: float, timeout: float) -> None:
+        self._socket = sock
+        self._deadline = deadline
+        self._timeout = timeout
+
+    def recv_into(self, buffer: memoryview) -> int:
+        self._socket.settimeout(_remaining(self._deadline, self._timeout))
+        count: int = self._socket.recv_into(buffer)
+        return count
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._socket, name)
 
 
 def _read(reply: Any, deadline: float, timeout: float) -> bytes:
     """The whole body. The limit holds for the body too: a server that sends it one byte at a time
     does not keep the request alive for ever."""
+    # Keep the buffered HTTPResponse (it can already hold body bytes). Its SocketIO owns
+    # a reference to the socket even after urllib closes the HTTPConnection.
+    raw: Any = getattr(reply.fp, "raw", None)
+    if isinstance(raw, SocketIO):
+        socket_io: Any = raw  # The connection field is not part of typeshed's public SocketIO.
+        socket_io._sock = _BudgetedSocket(socket_io._sock, deadline, timeout)
     chunks: list[bytes] = []
     while True:
-        if time.monotonic() > deadline:
-            raise TimeoutError(f"no reply within {round(timeout * 1000)} ms")
-        chunk: bytes = reply.read(_CHUNK)
+        _remaining(deadline, timeout)
+        chunk: bytes = reply.read1(_CHUNK)
+        _remaining(deadline, timeout)
         if not chunk:
             remaining = getattr(reply, "length", None)
             if isinstance(remaining, int) and remaining > 0:

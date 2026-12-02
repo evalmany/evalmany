@@ -6,14 +6,15 @@ This is the Python twin of `reporter.ts` in `@trialkit/report-mlflow`.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import inspect
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
-from trialkit.core import Event, Reporter, RunCompleted, RunStarted
+from trialkit.core import Event, InfrastructureError, Reporter, RunCompleted, RunStarted
+from trialkit.core.internal import retrieve_exception
+from trialkit.core.util import error_message
 
-from ._api import EntryCursor, MlflowApi, Token
+from ._api import EntryCursor, MlflowApi, Token, batches, request_still_running
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
 from ._http import Transport
 from ._mapping import (
@@ -43,9 +44,13 @@ class _Settings:
 class _RunState:
     """What the reporter keeps of one run until the run completes."""
 
-    mlflow_run_id: str
     # Who made the assessment of an error: the library that ran the eval.
     source: str
+    # Empty until create succeeds, and again after a terminal update is acknowledged.
+    mlflow_run_id: str = ""
+    warning_id: str | None = None
+    cleanup_started: bool = False
+    warned: bool = False
     # The tags of the cases that started and have not completed.
     case_tags: dict[str, tuple[str, ...]] = field(default_factory=dict)
     rates: RateTally = field(default_factory=RateTally)
@@ -76,20 +81,39 @@ class MlflowReporter:
         self._lookup: asyncio.Task[str] | None = None
 
     async def on_event(self, event: Event) -> None:
-        if event["type"] == "RunStarted":
-            await self._start(event)
-            return
-        run = self._runs.get(event["runId"])
-        if run is None:
-            return
-        if event["type"] == "RunCompleted":
-            # Events that come after this one find no state, and do nothing.
-            del self._runs[event["runId"]]
-            await self._finish(run, event)
-        elif event["type"] in ("CaseStarted", "TrialCompleted", "CaseCompleted"):
-            await self._guarded(
-                event["runId"], run.mlflow_run_id, event["time"], lambda: self._collect(run, event)
-            )
+        caller = asyncio.current_task()
+        assert caller is not None
+        before = caller.cancelling()
+        abandoned = False
+
+        def stopped() -> bool:
+            return abandoned or caller.cancelling() > before
+
+        run_id = event["runId"]
+        run = self._runs.get(run_id)
+        work: asyncio.Task[None] | None = None
+        try:
+            if before:
+                # A handled cancellation also counts; asyncio only delivers a pending one.
+                await asyncio.sleep(0)
+            if event["type"] == "RunStarted":
+                library = event["library"]
+                run = _RunState(source=f"{library['name']}@{library['version']}")
+            if run is None:
+                return
+            if event["type"] == "RunCompleted":
+                del self._runs[run_id]
+            work = asyncio.create_task(self._deliver(run, event, stopped))
+            work.add_done_callback(retrieve_exception)
+            await asyncio.shield(work)
+            if event["type"] == "RunStarted":
+                self._runs[run_id] = run
+        except asyncio.CancelledError:
+            abandoned = True
+            if run is not None:
+                self._forget(run_id, run)
+                await self._drain(work, run, millis(event["time"]))
+            raise
 
     async def _experiment_id(self) -> str:
         settings = self._settings
@@ -115,74 +139,103 @@ class MlflowReporter:
         else:
             self._found = lookup.result()
 
-    async def _fail_run(self, run_id: str, time: str, *, abandoned: bool = False) -> None:
-        api = self._api
-        if abandoned:
-            connection = self._settings.connection
-            api = MlflowApi(
-                connection.base,
-                connection.token,
-                connection.transport,
-                min(250, connection.timeout_ms),
+    def _forget(self, run_id: str, run: _RunState) -> None:
+        if self._runs.get(run_id) is run:
+            del self._runs[run_id]
+
+    def _warn_running(self, run: _RunState) -> None:
+        if run.mlflow_run_id and not run.warned:
+            run.warned = True
+            run_id = run.warning_id
+            shown = f"run {run_id}" if run_id is not None else "a run with an unprintable ID"
+            logging.getLogger(__name__).warning(
+                "mlflow: %s may remain RUNNING; FAILED was not acknowledged", shown
             )
-        with contextlib.suppress(Exception):
-            await api.update_run(run_id, "FAILED", millis(time))
 
-    async def _guarded(
-        self,
-        run_id: str,
-        mlflow_run_id: str,
-        time: str,
-        work: Callable[[], Awaitable[None] | None],
-    ) -> None:
-        """Ends the run as failed and forgets it when `work` raises.
+    @property
+    def _cleanup_timeout_ms(self) -> int:
+        return min(250, self._settings.connection.timeout_ms)
 
-        State is always removed. Failure updates are best effort; cancellation cleanup also has a
-        short bound so an unreachable server cannot delay shutdown.
-        """
+    async def _fail(self, run: _RunState, time: int) -> None:
+        if not run.mlflow_run_id or run.cleanup_started:
+            return
+        run.cleanup_started = True
+        connection = self._settings.connection
+        api = MlflowApi(
+            connection.base, connection.token, connection.transport, self._cleanup_timeout_ms
+        )
         try:
-            result = work()
-            if inspect.isawaitable(result):
-                await result
-        except asyncio.CancelledError:
-            self._runs.pop(run_id, None)
-            cleanup = asyncio.create_task(self._fail_run(mlflow_run_id, time, abandoned=True))
-            # The request has its own short deadline. Repeated cancellation cannot cut it short.
-            while not cleanup.done():
-                with contextlib.suppress(asyncio.CancelledError):
-                    await asyncio.shield(cleanup)
-            raise
-        except Exception:
-            self._runs.pop(run_id, None)
-            await self._fail_run(mlflow_run_id, time)
+            await api.update_run(run.mlflow_run_id, "FAILED", time)
+        except (Exception, asyncio.CancelledError):
+            self._warn_running(run)
+        else:
+            run.mlflow_run_id = ""
+
+    async def _drain(self, work: asyncio.Task[None] | None, run: _RunState, time: int) -> None:
+        now = asyncio.get_running_loop().time
+        deadline = now() + (self._settings.connection.timeout_ms + self._cleanup_timeout_ms) / 1000
+
+        async def finish() -> None:
+            if work is not None:
+                await asyncio.wait({work})
+            if now() < deadline:
+                await self._fail(run, time)
+            else:
+                self._warn_running(run)
+
+        closing = asyncio.create_task(finish())
+        closing.add_done_callback(retrieve_exception)
+        while not closing.done() and now() < deadline:
+            try:
+                await asyncio.wait({closing}, timeout=deadline - now())
+            except asyncio.CancelledError:
+                continue  # Repeated cancellation cannot interrupt the request or extend the wait.
+        if not closing.done():
+            self._warn_running(run)
+
+    async def _deliver(self, run: _RunState, event: Event, stopped: Callable[[], bool]) -> None:
+        if stopped():
+            return
+        try:
+            if event["type"] == "RunStarted":
+                await self._start(run, event, stopped)
+            elif event["type"] == "RunCompleted":
+                await self._finish(run, event, stopped)
+            else:
+                self._collect(run, event)
+        except Exception as error:
+            self._forget(event["runId"], run)
+            if request_still_running(error):
+                # Do not overlap a terminal update with an exchange that may still be running.
+                run.cleanup_started = True
+                self._warn_running(run)
+            elif not stopped():
+                await self._fail(run, millis(event["time"]))
             raise
 
-    async def _start(self, event: RunStarted) -> None:
+    async def _start(self, run: _RunState, event: RunStarted, stopped: Callable[[], bool]) -> None:
+        experiment_id = await self._experiment_id()
+        if stopped():
+            return
         tags = EntryCursor(run_tags(event))
-
-        async def fail_late_create(run_id: str) -> None:
-            await self._fail_run(run_id, event["time"], abandoned=True)
-
-        mlflow_run_id = await self._api.create_run(
-            experiment_id=await self._experiment_id(),
+        run.mlflow_run_id, run.warning_id = await self._api.create_run(
+            experiment_id=experiment_id,
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
             start_time=millis(event["time"]),
             tags=tags,
-            on_late_id=fail_late_create,
         )
-
-        async def log_params() -> None:
-            await self._api.log_batch(
-                mlflow_run_id, params=EntryCursor(run_params(event)), tags=tags
-            )
-
-        await self._guarded(event["runId"], mlflow_run_id, event["time"], log_params)
-        library = event["library"]
-        self._runs[event["runId"]] = _RunState(
-            mlflow_run_id, source=f"{library['name']}@{library['version']}"
+        await self._log(
+            batches(params=EntryCursor(run_params(event)), tags=tags, run_id=run.mlflow_run_id),
+            stopped,
         )
-        if self._on_run is not None:
-            self._on_run(event["runId"], mlflow_run_id)
+        if not stopped() and self._on_run is not None:
+            self._on_run(event["runId"], run.mlflow_run_id)
+
+    async def _log(self, bodies: Iterable[bytes], stopped: Callable[[], bool]) -> None:
+        for body in bodies:
+            if stopped():
+                return
+            await self._api.log_batch(body)
 
     def _collect(self, run: _RunState, event: Event) -> None:
         """Keeps what the run needs from an event. Sends nothing."""
@@ -206,20 +259,43 @@ class MlflowReporter:
                 run.case_tags.pop(event["caseId"], ()),
             )
 
-    async def _finish(self, run: _RunState, event: RunCompleted) -> None:
-        async def complete() -> None:
-            await self._api.log_batch(
-                run.mlflow_run_id,
+    async def _finish(
+        self, run: _RunState, event: RunCompleted, stopped: Callable[[], bool]
+    ) -> None:
+        await self._log(
+            batches(
                 metrics=EntryCursor(run_metrics(run.rates, event)),
                 params=EntryCursor(judge_params(run.judges)),
                 tags=EntryCursor(completion_tags(event)),
-            )
-            await self._api.update_run(run.mlflow_run_id, "FINISHED", millis(event["time"]))
+                run_id=run.mlflow_run_id,
+            ),
+            stopped,
+        )
+        if stopped():
+            return
+        await self._api.update_run(run.mlflow_run_id, "FINISHED", millis(event["time"]))
+        run.mlflow_run_id = ""
+        await self._assess(run.assessments, stopped)
 
-        await self._guarded(event["runId"], run.mlflow_run_id, event["time"], complete)
-        # The assessments come last: the run is complete without them, and the tracing of the app
-        # has had the whole run to send its traces. An error here leaves the run `FINISHED`.
-        await self._api.create_assessments(run.assessments)
+    async def _assess(self, items: list[PendingAssessment], stopped: Callable[[], bool]) -> None:
+        failures: list[Exception] = []
+        unsent = 0
+        for index, item in enumerate(items):
+            if stopped():
+                return
+            try:
+                failure = await self._api.create_assessment(item)
+            except Exception as error:
+                failures.append(error)
+                unsent = len(items) - index - 1
+                break
+            if failure is not None:
+                failures.append(failure)
+        if failures:
+            raise InfrastructureError(
+                f"mlflow: {len(failures) + unsent} of {len(items)} assessments were not sent. "
+                f"The first error: {error_message(failures[0])}"
+            ) from ExceptionGroup("assessments that were not sent", failures)
 
 
 def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword for each
@@ -245,21 +321,20 @@ def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword
     - `host`: the URL of the tracking server or of the Databricks workspace, for example
       `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no user
       name, no password, no query and no fragment. It may have a path, for a server behind a proxy.
-    - `token`: a string, or a function that returns one (it may be a coroutine function). The
-      reporter sends it as `Authorization: Bearer <token>`, and calls a function before each
-      request, so a token that expires can be renewed. Default: no `Authorization` header.
+    - `token`: a string, or a function that returns one or an awaitable producing one. The client
+      calls the function before every request, on a worker thread if synchronous.
+      Default: no `Authorization` header.
     - `experiment_id`: the id of an existing experiment.
     - `experiment_name`: the name of the experiment. The reporter uses the experiment that has the
       name, and creates it when there is none.
     - `run_name`: the name of each MLflow run. Default: `<eval name> <time>`, with the time of the
       start of the run.
-    - `request_timeout_ms`: the time that one request may take, in milliseconds, from the call of
-      the token function (or of the transport) to the end of the reply body: an integer from 1 to
-      2147483647, or a whole number such as `60000.0`. A request that takes longer raises, like any
-      request that fails. Default: 30000. `None` also means the default.
-    - `transport`: the function that sends one request. It gets an `HttpRequest` and returns an
-      `HttpResponse`, and it may be a coroutine function. Use it to add retries, a proxy, another
-      header, or a fake in a test. Default: a function that uses `urllib.request`.
+    - `request_timeout_ms`: the budget for one request, including token lookup. An integer from
+      1 to 2147483647, or a whole number such as `60000.0`. Default: 30000, also used for `None`.
+      The transport gets the remaining seconds and is responsible for enforcing its timeout.
+    - `transport`: sends one `HttpRequest` and returns an `HttpResponse` or an awaitable for one.
+      Synchronous transports use the default executor, including `urllib.request`. The reporter
+      awaits async transports and awaitables returned by synchronous transports on the event loop.
     """
     return MlflowReporter(
         check_options(

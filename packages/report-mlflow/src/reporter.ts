@@ -1,13 +1,15 @@
-import type {
-  CaseCompleted,
-  CaseStarted,
-  Reporter,
-  RunCompleted,
-  RunStarted,
-  TrialCompleted,
+import {
+  type CaseCompleted,
+  type CaseStarted,
+  infrastructureError,
+  type Reporter,
+  type RunCompleted,
+  type RunStarted,
+  type TrialCompleted,
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { EntryCursor, MlflowApi } from './client.js';
+import { errorMessage } from '@trialkit/core/util';
+import { type Batch, batches, EntryCursor, MlflowApi } from './client.js';
 import {
   type Connection,
   type ConnectionSettings,
@@ -52,7 +54,9 @@ const OPTIONS = optionNames<MlflowReporterOptions>({
 
 /** What the reporter keeps of one run until the run completes. */
 interface RunState {
+  /** Empty until creation, and again after a terminal update is acknowledged. */
   mlflowRunId: string;
+  warningId: string | undefined;
   /** Who made the assessment of an error: the library that ran the eval. */
   source: string;
   /** The tags of the cases that started and have not completed. */
@@ -60,16 +64,10 @@ interface RunState {
   rates: RateTally;
   judges: Map<string, Judge>;
   assessments: PendingAssessment[];
-  delivery: RunDelivery;
-}
-
-interface RunDelivery {
   signal: AbortSignal | undefined;
-  abandoned: Promise<void>;
-  created(id: string): void;
-  acknowledge(): void;
-  fail(time: number): Promise<void>;
-  detach(): void;
+  detachIdle?: () => void;
+  drainDeadline: number;
+  warned: boolean;
 }
 
 interface Settings extends ConnectionSettings {
@@ -102,58 +100,45 @@ export function createReporter(
   let cleanupApi: MlflowApi | undefined;
   const cleanupTimeout = Math.min(250, settings.timeoutMs);
 
-  function deliveryFor(runId: string, signal: AbortSignal | undefined): RunDelivery {
-    const { promise: abandoned, resolve } = Promise.withResolvers<void>();
-    let remoteId: string | undefined;
-    let terminal = false;
-    let shortenFailure: ((timeoutMs: number) => void) | undefined;
-    const fail = async (time: number) => {
-      if (runs.get(runId)?.delivery === delivery) runs.delete(runId);
-      if (remoteId === undefined || terminal) return;
-      terminal = true;
-      let client = api;
-      if (signal?.aborted) {
-        cleanupApi ??= new MlflowApi(settings.base, settings.token, settings.fetch, cleanupTimeout);
-        client = cleanupApi;
-      }
-      try {
-        const scope =
-          signal !== undefined && !signal.aborted
-            ? {
-                signal: undefined,
-                trackDeadline(shorten: (timeoutMs: number) => void) {
-                  shortenFailure = shorten;
-                },
-              }
-            : undefined;
-        await client.updateRun(remoteId, 'FAILED', time, scope).catch(() => undefined);
-      } finally {
-        shortenFailure = undefined;
-      }
+  function forget(runId: string, run: RunState): void {
+    if (runs.get(runId) === run) runs.delete(runId);
+  }
+
+  function warnRunning(run: RunState): void {
+    if (run.mlflowRunId && !run.warned) {
+      run.warned = true;
+      const shown =
+        run.warningId === undefined ? 'a run with an unprintable ID' : `run ${run.warningId}`;
+      // biome-ignore lint/suspicious/noConsole: warn the app when a remote run may remain open.
+      console.warn(`mlflow: ${shown} may remain RUNNING; FAILED was not acknowledged`);
+    }
+  }
+
+  async function fail(run: RunState, time: number): Promise<void> {
+    if (!run.mlflowRunId) return;
+    if (performance.now() >= run.drainDeadline) {
+      warnRunning(run);
+      return;
+    }
+    cleanupApi ??= new MlflowApi(settings.base, settings.token, settings.fetch, cleanupTimeout);
+    try {
+      await cleanupApi.updateRun(run.mlflowRunId, 'FAILED', time);
+      run.mlflowRunId = '';
+    } catch {
+      warnRunning(run);
+    }
+  }
+
+  // Idle runs have no request to drain. An active delivery takes ownership before its first call.
+  function watchIdle(runId: string, run: RunState): void {
+    const { signal } = run;
+    if (!signal) return;
+    const abort = () => {
+      forget(runId, run);
+      void fail(run, Date.now());
     };
-    const abandon = () => {
-      resolve();
-      if (shortenFailure !== undefined) {
-        shortenFailure(cleanupTimeout);
-      } else {
-        void fail(Date.now());
-      }
-    };
-    const delivery: RunDelivery = {
-      signal,
-      abandoned,
-      created(id) {
-        remoteId = id;
-        if (signal?.aborted) void fail(Date.now());
-      },
-      acknowledge() {
-        terminal = true;
-      },
-      fail,
-      detach: () => signal?.removeEventListener('abort', abandon),
-    };
-    signal?.addEventListener('abort', abandon, { once: true });
-    return delivery;
+    signal.addEventListener('abort', abort, { once: true });
+    run.detachIdle = () => signal.removeEventListener('abort', abort);
   }
 
   // One lookup serves every run. A lookup that failed is not kept: the next run tries again.
@@ -168,68 +153,95 @@ export function createReporter(
     return byName;
   };
 
-  async function guarded(
-    delivery: RunDelivery,
-    time: string,
-    work: () => void | Promise<void>,
+  async function deliver(
+    run: RunState,
+    event: RunStarted | RunCompleted,
+    work: () => Promise<void>,
   ): Promise<void> {
-    try {
-      delivery.signal?.throwIfAborted();
-      await work();
-    } catch (error) {
-      if (delivery.signal?.aborted) return;
+    const { signal } = run;
+    const guarded = async () => {
       try {
-        await delivery.fail(millis(time));
-      } finally {
-        delivery.detach();
+        signal?.throwIfAborted();
+        await work();
+        signal?.throwIfAborted();
+      } catch (error) {
+        await fail(run, millis(event.time));
+        signal?.throwIfAborted();
+        throw error;
       }
-      if (!delivery.signal?.aborted) throw error;
+    };
+    if (!signal) {
+      await guarded();
+    } else {
+      // This timer bounds the caller's wait. It does not cancel the request or its token lookup.
+      const { promise: expired, resolve } = Promise.withResolvers<false>();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const abort = () => {
+        const budget = Math.min(settings.timeoutMs + cleanupTimeout, 2_147_483_647);
+        run.drainDeadline = performance.now() + budget;
+        timer = setTimeout(() => {
+          warnRunning(run);
+          resolve(false);
+        }, budget);
+      };
+      if (signal.aborted) abort();
+      else signal.addEventListener('abort', abort, { once: true });
+      try {
+        const completed = await Promise.race([guarded().then(() => true), expired]);
+        // Abort can arrive after guarded work succeeds but before this waiter resumes.
+        if (completed && signal.aborted) {
+          await Promise.race([fail(run, millis(event.time)), expired]);
+        }
+        signal.throwIfAborted();
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+      }
+    }
+    if (event.type === 'RunStarted') {
+      runs.set(event.runId, run);
+      watchIdle(event.runId, run);
     }
   }
 
-  async function start(event: RunStarted, signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) return;
-    const delivery = deliveryFor(event.runId, signal);
-    try {
-      await Promise.race([prepare(event, delivery), delivery.abandoned]);
-    } catch (error) {
-      if (!signal?.aborted) throw error;
-    } finally {
-      if (runs.get(event.runId)?.delivery !== delivery) delivery.detach();
-    }
-  }
-
-  async function prepare(event: RunStarted, delivery: RunDelivery): Promise<void> {
-    const { signal } = delivery;
-    const experiment = await experimentId();
-    if (signal?.aborted) return;
-    const tags = new EntryCursor(await runTags(event));
-    if (signal?.aborted) return;
-    const mlflowRunId = await api.createRun(
-      {
-        experimentId: experiment,
-        name: settings.runName ?? `${event.evalName} ${event.time}`,
-        startTime: millis(event.time),
-        tags,
-      },
-      signal,
-    );
-    delivery.created(mlflowRunId);
-    if (signal?.aborted) return;
+  async function start(event: RunStarted, signal: AbortSignal | undefined): Promise<void> {
+    signal?.throwIfAborted();
     const run: RunState = {
-      mlflowRunId,
+      mlflowRunId: '',
+      warningId: undefined,
       source: `${event.library.name}@${event.library.version}`,
       caseTags: new Map(),
       rates: new RateTally(),
       judges: new Map(),
       assessments: [],
-      delivery,
+      signal,
+      drainDeadline: Number.POSITIVE_INFINITY,
+      warned: false,
     };
-    runs.set(event.runId, run);
-    await guarded(delivery, event.time, async () => {
-      await api.logBatch(mlflowRunId, { params: new EntryCursor(runParams(event)), tags }, signal);
-      if (!signal?.aborted) onRun?.(event.runId, mlflowRunId);
+    await deliver(run, event, async () => {
+      const experiment = await experimentId();
+      signal?.throwIfAborted();
+      const tags = new EntryCursor(await runTags(event));
+      signal?.throwIfAborted();
+      const created = await api.createRun({
+        experimentId: experiment,
+        name: settings.runName ?? `${event.evalName} ${event.time}`,
+        startTime: millis(event.time),
+        tags,
+      });
+      run.mlflowRunId = created.id;
+      run.warningId = created.warningId;
+      await log(run, { params: new EntryCursor(runParams(event)), tags });
+      signal?.throwIfAborted();
+      onRun?.(event.runId, run.mlflowRunId);
     });
+  }
+
+  async function log(run: RunState, batch: Batch): Promise<void> {
+    for (const body of batches(batch, run.mlflowRunId)) {
+      run.signal?.throwIfAborted();
+      await api.logBatch(body);
+    }
   }
 
   /** Keeps what the run needs from an event. Sends nothing. */
@@ -253,30 +265,43 @@ export function createReporter(
   }
 
   async function finish(run: RunState, event: RunCompleted): Promise<void> {
-    const { delivery, mlflowRunId } = run;
-    const { signal } = delivery;
-    try {
-      await guarded(delivery, event.time, async () => {
-        const params = await judgeParams(run.judges);
-        signal?.throwIfAborted();
-        await api.logBatch(
-          mlflowRunId,
-          {
-            metrics: new EntryCursor(runMetrics(run.rates, event)),
-            params: new EntryCursor(params),
-            tags: new EntryCursor(completionTags(event)),
-          },
-          signal,
-        );
-        await api.updateRun(mlflowRunId, 'FINISHED', millis(event.time), {
-          signal,
-          accepted: delivery.acknowledge,
-        });
-        // Assessments come last. Failure here cannot undo acknowledged completion.
-        await api.createAssessments(run.assessments, signal);
+    await deliver(run, event, async () => {
+      const params = await judgeParams(run.judges);
+      run.signal?.throwIfAborted();
+      await log(run, {
+        metrics: new EntryCursor(runMetrics(run.rates, event)),
+        params: new EntryCursor(params),
+        tags: new EntryCursor(completionTags(event)),
       });
-    } finally {
-      delivery.detach();
+      run.signal?.throwIfAborted();
+      await api.updateRun(run.mlflowRunId, 'FINISHED', millis(event.time));
+      run.mlflowRunId = '';
+      await assess(run.assessments, run.signal);
+    });
+  }
+
+  async function assess(
+    items: PendingAssessment[],
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const failures: unknown[] = [];
+    let unsent = 0;
+    for (const [index, { traceId, body }] of items.entries()) {
+      signal?.throwIfAborted();
+      try {
+        const failure = await api.createAssessment(traceId, body);
+        if (failure) failures.push(failure);
+      } catch (error) {
+        failures.push(error);
+        unsent = items.length - index - 1;
+        break;
+      }
+    }
+    if (failures.length > 0) {
+      throw infrastructureError(
+        `mlflow: ${failures.length + unsent} of ${items.length} assessments were not sent. The first error: ${errorMessage(failures[0])}`,
+        { cause: new AggregateError(failures) },
+      );
     }
   }
 
@@ -289,10 +314,22 @@ export function createReporter(
         case 'CaseStarted':
         case 'TrialCompleted':
         case 'CaseCompleted':
-          return guarded(run.delivery, event.time, () => collect(run, event));
+          try {
+            (signal ?? run.signal)?.throwIfAborted();
+            collect(run, event);
+          } catch (error) {
+            runs.delete(event.runId);
+            run.detachIdle?.();
+            await fail(run, millis(event.time));
+            (signal ?? run.signal)?.throwIfAborted();
+            throw error;
+          }
+          return;
         case 'RunCompleted':
           // Events that come after this one find no state, and do nothing.
           runs.delete(event.runId);
+          run.detachIdle?.();
+          run.signal = signal ?? run.signal;
           return finish(run, event);
       }
     },

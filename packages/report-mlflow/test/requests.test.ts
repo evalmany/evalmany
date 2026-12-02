@@ -501,7 +501,7 @@ describe('an error', () => {
     expect(server.calls).toHaveLength(calls);
   });
 
-  it('from the network names the method and the path, and keeps the cause', async () => {
+  it('from the network names the method and path without retaining the error', async () => {
     const reporter = mlflowReporter({
       host,
       experimentId: '7',
@@ -517,12 +517,8 @@ describe('an error', () => {
     expect(result.reporterErrors[0]).toMatchObject({
       name: 'InfrastructureError',
       message: 'mlflow: POST /api/2.0/mlflow/runs/create failed: fetch failed',
-      // The network error is the cause of `fetch failed`.
-      cause: {
-        message: 'fetch failed',
-        cause: { message: expect.stringContaining('ECONNREFUSED') },
-      },
     });
+    expect(result.reporterErrors[0]?.cause).toBeUndefined();
   });
 
   // The next four tests are about a real timer, so they wait for 20 ms.

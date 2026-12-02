@@ -642,7 +642,8 @@ class TestTheAssessments:
         assert len(result.reporter_errors) == 1
         message = result.reporter_errors[0].message
         assert "13 of 13 assessments were not sent" in message
-        assert "refused" in message
+        assert "/assessments failed: transport failed" in message
+        assert "refused" not in message
 
     @asynctest
     async def test_send_no_assessment_when_no_trial_has_a_trace(self) -> None:

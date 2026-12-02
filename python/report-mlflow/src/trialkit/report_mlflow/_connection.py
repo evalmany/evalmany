@@ -14,7 +14,7 @@ from trialkit.core.internal import whole_number
 from trialkit.core.util import describe_value
 
 from ._api import Token, describe_kind
-from ._http import Transport, urllib_transport
+from ._http import Transport
 
 DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 # The same upper limit as `trial_timeout_ms` of the runner, and as `requestTimeoutMs` in TypeScript.
@@ -29,7 +29,7 @@ class Connection:
     # `repr` leaves the token out. It is a secret, and the `repr` of a function can show what the
     # function holds (`functools.partial` shows its arguments).
     token: Token | None = field(repr=False)
-    transport: Transport
+    transport: Transport | None
     timeout_ms: int
 
 
@@ -55,7 +55,7 @@ def check_connection(
     return Connection(
         base=_check_host(host, who),
         token=cast("Token | None", token),
-        transport=cast("Transport", transport) if transport is not None else urllib_transport,
+        transport=cast("Transport | None", transport),
         timeout_ms=timeout,
     )
 

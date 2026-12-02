@@ -8,9 +8,6 @@ from __future__ import annotations
 
 import io
 import json
-import subprocess
-import sys
-import textwrap
 import threading
 import time
 import urllib.error
@@ -19,9 +16,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from socket import socket
+from socket import SocketIO, socket
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pytest
 from mlflow_fake import Call, FakeMlflow, MlflowHttpServer, latest_metrics
@@ -236,8 +233,7 @@ class TestAnErrorOverHttp:
         (error,) = result.reporter_errors
         assert error.name == "InfrastructureError"
         assert error.message.startswith("mlflow: POST /api/2.0/mlflow/runs/create failed: ")
-        assert error.cause is not None
-        assert error.cause.name == "RemoteDisconnected"
+        assert error.cause is None
 
     @asynctest
     async def test_is_clear_when_the_server_replies_with_a_page_that_is_not_json(self) -> None:
@@ -368,58 +364,6 @@ class TestTheUrllibTransport:
         assert plain.fake.calls == []
 
 
-class TestAHungTransportDoesNotKeepTheProcessAlive:
-    def test_ends_the_process_when_a_function_never_returns(self) -> None:
-        # A function that ignores its time limit leaves a thread behind. The thread is a daemon
-        # thread, so that Python does not wait for it when the process ends. With another kind of
-        # thread, this process would not end: the function waits for ever.
-        script = textwrap.dedent(
-            """
-            import asyncio
-            import threading
-
-            from trialkit.report_mlflow import mlflow_reporter
-
-            forever = threading.Event()
-
-            def transport(request):
-                forever.wait()
-
-            reporter = mlflow_reporter(
-                host="http://mlflow.test", experiment_id="7", request_timeout_ms=100,
-                transport=transport,
-            )
-            event = {
-                "schemaVersion": 1, "runId": "r", "time": "2026-01-01T00:00:00.000Z",
-                "type": "RunStarted", "evalName": "e",
-                "dataset": {"id": "d", "hash": "sha256:" + "0" * 64, "size": 1},
-                "library": {"name": "l", "version": "1"},
-                "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
-                "labels": {},
-            }
-            try:
-                asyncio.run(reporter.on_event(event))
-            except Exception as error:
-                print(type(error).__name__ + ": " + str(error))
-            """
-        )
-
-        done = subprocess.run(
-            [sys.executable, "-c", script],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-
-        assert done.returncode == 0, done.stderr
-        assert done.stdout.strip() == (
-            "InfrastructureError: mlflow: POST /api/2.0/mlflow/runs/create failed: "
-            "no reply within 100 ms"
-        )
-        assert issubclass(InfrastructureError, Exception)
-
-
 class WireSocket:
     def __init__(self, wire: bytes) -> None:
         self.wire = wire
@@ -460,7 +404,7 @@ async def test_public_request_refuses_a_truncated_body_that_is_valid_json(
         "build_opener",
         lambda *args: SimpleNamespace(open=lambda *args, **kwargs: response),
     )
-    with pytest.raises(InfrastructureError, match="IncompleteRead"):
+    with pytest.raises(InfrastructureError, match="failed: transport failed"):
         await load_prompt(host="http://mlflow.test", name="one", version=1)
 
 
@@ -478,3 +422,79 @@ def test_body_reader_preserves_complete_empty_unknown_and_chunked_bodies(
 ) -> None:
     response = response_of(b"HTTP/1.1 200 OK\r\n" + framing + b"\r\n" + body)
     assert _read(response, time.monotonic() + 1, 1) == (b"{}" if body else b"")
+
+
+@pytest.mark.parametrize("last_read_at", [0.099, 0.1, 0.16])
+def test_body_reader_checks_budget_even_when_read_returns_eof(
+    monkeypatch: pytest.MonkeyPatch, last_read_at: float
+) -> None:
+    from trialkit.report_mlflow import _http
+
+    now = 0.0
+
+    class Reply:
+        length = None
+        fp = None
+
+        def read1(self, _size: int) -> bytes:
+            nonlocal now
+            if now == 0:
+                now = 0.08
+                return b"{}"
+            now = last_read_at
+            return b""
+
+    monkeypatch.setattr(_http, "time", SimpleNamespace(monotonic=lambda: now))
+    if last_read_at >= 0.1:
+        with pytest.raises(TimeoutError, match="100 ms"):
+            _read(Reply(), 0.1, 0.1)
+    else:
+        assert _read(Reply(), 0.1, 0.1) == b"{}"
+
+
+def test_chunk_framing_cannot_spend_the_body_budget_on_several_socket_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from trialkit.report_mlflow import _http
+
+    now = 0.0
+    timeouts: list[float] = []
+    wire = iter(
+        (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"0",
+            b"\r",
+            b"\n",
+            b"\r\n",
+        )
+    )
+
+    class DripSocket:
+        def makefile(self, mode: Literal["rb"]) -> io.BufferedReader:
+            return io.BufferedReader(SocketIO(cast("socket", self), mode))
+
+        def settimeout(self, timeout: float) -> None:
+            timeouts.append(timeout)
+
+        def recv_into(self, buffer: memoryview) -> int:
+            nonlocal now
+            interval = 0.04
+            if timeouts and timeouts[-1] < interval:
+                now += timeouts[-1]
+                raise TimeoutError("socket timed out")
+            now += interval
+            chunk = next(wire)
+            buffer[: len(chunk)] = chunk
+            return len(chunk)
+
+        def _decref_socketios(self) -> None:
+            pass  # The socket owns no OS resources.
+
+    response = HTTPResponse(cast("socket", DripSocket()))
+    response.begin()
+    now = 0.0
+    monkeypatch.setattr(_http, "time", SimpleNamespace(monotonic=lambda: now))
+    with response, pytest.raises(TimeoutError):
+        _read(response, 0.1, 0.1)
+    assert now == pytest.approx(0.1)
+    assert timeouts == pytest.approx([0.1, 0.06, 0.02])

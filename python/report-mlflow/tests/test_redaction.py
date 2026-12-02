@@ -1,7 +1,8 @@
-"""Credential echoes must stay redacted after JSON decoding, including transport causes."""
+"""Server diagnostics redact credentials; transport exceptions omit callback text."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import traceback
 from pathlib import Path
@@ -35,7 +36,9 @@ async def test_redacts_server_json_strings(row: dict[str, str]) -> None:
 
 @asynctest
 @pytest.mark.parametrize("row", FIXTURES, ids=lambda row: row["name"])
-async def test_redacts_nested_transport_causes(row: dict[str, str]) -> None:
+async def test_omits_transport_message_and_discards_the_original_exception(
+    row: dict[str, str],
+) -> None:
     def transport(request: HttpRequest) -> HttpResponse:
         inner = RuntimeError(row["body"])
         outer = RuntimeError(row["body"])
@@ -47,12 +50,57 @@ async def test_redacts_nested_transport_causes(row: dict[str, str]) -> None:
         await api.create_run(
             experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
         )
-    cause: BaseException | None = raised.value.__cause__
-    for _ in range(2):
-        assert cause is not None
-        assert str(cause) == row["shown"]
-        cause = cause.__cause__
+    assert str(raised.value).endswith("failed: transport failed")
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
+    assert all(
+        frame.f_code is not transport.__code__
+        for frame, _ in traceback.walk_tb(raised.value.__traceback__)
+    )
     assert row["token"].strip() not in "".join(traceback.format_exception(raised.value))
+
+
+@asynctest
+@pytest.mark.parametrize("suspends", [False, True])
+async def test_transport_self_cancellation_is_not_the_caller_cancellation(
+    *, suspends: bool
+) -> None:
+    async def transport(request: HttpRequest) -> HttpResponse:
+        exchange = asyncio.current_task()
+        assert exchange is not None
+        exchange.cancel(f"stop {request.headers['authorization']}")
+        if suspends:
+            await asyncio.sleep(0)
+        return HttpResponse(200, b"{}")
+
+    api = MlflowApi("http://mlflow.test", "private-probe", transport, 1000)
+    caller = asyncio.current_task()
+    assert caller is not None
+    with pytest.raises(InfrastructureError, match="failed: transport failed") as raised:
+        await api.update_run("one", "FINISHED", 0)
+    assert caller.cancelling() == 0
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
+    assert "private-probe" not in "".join(traceback.format_exception(raised.value))
+
+
+@asynctest
+async def test_sync_transport_failure_does_not_chain_the_active_caller_exception() -> None:
+    def transport(request: HttpRequest) -> HttpResponse:
+        raise BaseException(f"disconnected with {request.headers['authorization']}")
+
+    api = MlflowApi("http://mlflow.test", "private-probe", transport, 1000)
+    try:
+        raise RuntimeError("private error already being handled by the caller")
+    except RuntimeError:
+        with pytest.raises(InfrastructureError, match="failed: transport failed") as raised:
+            await api.update_run("one", "FINISHED", 0)
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
+    assert all(
+        frame.f_code is not transport.__code__
+        for frame, _ in traceback.walk_tb(raised.value.__traceback__)
+    )
 
 
 @asynctest

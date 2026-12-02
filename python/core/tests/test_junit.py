@@ -101,8 +101,16 @@ def test_keeps_forbidden_identity_characters_and_literal_encodings_distinct(
         "a_x005f_x0001_",
         "_x0001_x0002_",
         "_x005f_x0001_x0002_",
+        "_x005f_xAbCd_x0002_",
     ]
-    assert [case.find("failure") is not None for case in cases] == [False, True, False, False, True]
+    assert [case.find("failure") is not None for case in cases] == [
+        False,
+        True,
+        False,
+        False,
+        True,
+        False,
+    ]
     failure = cases[1].find("failure")
     assert failure is not None
     assert failure.attrib["message"] == "wrong\u2028answer"
@@ -115,7 +123,7 @@ def test_keeps_forbidden_identity_characters_and_literal_encodings_distinct(
     "value", ["\x01\x02", "_x0001_x0002_", "_xAbCd", "_xAbCd_\x02", "ordinary _X0001_ text"]
 )
 def test_identity_round_trips_with_one_decode_pass(value: str) -> None:
-    decoded = re.sub(r"_x([0-9a-f]{4})_", lambda match: chr(int(match[1], 16)), _identity(value))
+    decoded = re.sub(r"_x([0-9a-fA-F]{4})_", lambda match: chr(int(match[1], 16)), _identity(value))
     assert decoded == value
 
 

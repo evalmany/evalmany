@@ -23,7 +23,7 @@ it.each(fixtures)('delivers all fields within encoded byte limits: $name', async
     },
     1000,
   );
-  const runId = await api.createRun({
+  const { id: runId } = await api.createRun({
     experimentId: '1',
     name: 'bytes',
     startTime: 0,
@@ -37,7 +37,12 @@ it.each(fixtures)('delivers all fields within encoded byte limits: $name', async
     key: `param${i}`,
     value: row.text.repeat(Math.min(row.repeat, 6000)),
   }));
-  await api.logBatch(runId, { tags: new EntryCursor(tags), params: new EntryCursor(params) });
+  for (const body of batches(
+    { tags: new EntryCursor(tags), params: new EntryCursor(params) },
+    runId,
+  )) {
+    await api.logBatch(body);
+  }
   expect(sizes.length).toBeGreaterThan(1);
   expect(sizes.every((size) => size <= 1_000_000)).toBe(true);
   const run = server.runs[0];
@@ -86,7 +91,7 @@ it('fits exactly 1 MB including the run id and splits the next byte', async () =
     },
     1000,
   );
-  const runId = await api.createRun({
+  const { id: runId } = await api.createRun({
     experimentId: '1',
     name: 'bytes',
     startTime: 0,
@@ -103,7 +108,9 @@ it('fits exactly 1 MB including the run id and splits the next byte', async () =
   expect(room).toBeLessThanOrEqual(8000);
   boundary.value = 'x'.repeat(room);
   tags.push({ key: 'next', value: 'x' });
-  await api.logBatch(runId, { tags: new EntryCursor(tags) });
+  for (const body of batches({ tags: new EntryCursor(tags) }, runId)) {
+    await api.logBatch(body);
+  }
   expect(sizes).toEqual([
     1_000_000,
     encoder.encode(JSON.stringify({ run_id: runId, tags: tags.slice(63) })).length,

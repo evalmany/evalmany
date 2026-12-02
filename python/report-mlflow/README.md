@@ -40,32 +40,36 @@ result = asyncio.run(
 
 `mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one.
 
-| Option               | Default  | Meaning                                                                                                                             |
-| -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no user name, password, query or fragment, optional path.               |
-| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                       |
-| `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                              |
-| `token`              | `None`   | A nonblank bearer token, or a plain or async function that returns one. The reporter calls the function before every request.       |
-| `run_name`           | `None`   | Name of each MLflow run. Default: `<eval name> <RunStarted time>`.                                                                  |
-| `request_timeout_ms` | `30_000` | Deadline for one request, token lookup, transport and response body included: 1 to 2,147,483,647 ms. An integral float is accepted. |
-| `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                      |
+| Option               | Default  | Meaning                                                                                                                       |
+| -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no user name, password, query or fragment, optional path.         |
+| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                 |
+| `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                        |
+| `token`              | `None`   | A nonblank bearer token, or a plain or async function that returns one. The reporter calls the function before every request. |
+| `run_name`           | `None`   | Name of each MLflow run. Default: `<eval name> <RunStarted time>`.                                                            |
+| `request_timeout_ms` | `30_000` | Budget for one request, including token lookup: 1 to 2,147,483,647 ms. An integral float is accepted.                         |
+| `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                |
 
 The options are checked when you call the function. One reporter can serve concurrent runs. A stopped eval can still be `FINISHED`: read the `trialkit.ok` and `trialkit.stopped_by` tags.
 
-Local parsing of a complete, timely reply does not count toward the request deadline.
+The client waits within one request budget, including token lookup, time in the executor queue, and transport. It reports a timeout as an infrastructure error. The [connection contract](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#connection-and-cancellation) explains what happens to work past the deadline.
+
+Synchronous token providers and transports run on an executor thread. The client awaits any awaitable they return. If the transport returns a reply before the deadline, the client uses it even if the event loop receives it later. The Python executor cannot stop a blocked thread.
+
+An exception from a token provider or transport, including its own cancellation, becomes an infrastructure error with fixed text. The client does not include the original message or exception.
 
 See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#connection-and-cancellation) for host validation, anonymous requests, redaction, deadline enforcement and Python's handling of truncated response bodies.
 
 ## Transport
 
-`Transport` accepts an `HttpRequest` and returns an `HttpResponse` or an awaitable that produces one. A plain function runs in a daemon thread.
+`Transport` accepts an `HttpRequest` and returns an `HttpResponse` or an awaitable that produces one. A custom transport must honor `HttpRequest.timeout`.
 
-The client checks the deadline before it calls the transport or starts a returned coroutine. On timeout it calls `cancel()` on a returned `asyncio.Future` or `Task` and ignores late results. The transport must enforce its own timeout on work it defers. The client cannot stop a running thread, detached work or a task that ignores cancellation.
+Cancellation leaves the current request alone. The reporter starts no further ordinary request and waits at most the request timeout plus the cleanup timeout. For a known run that has not acknowledged `FINISHED`, it attempts one short `FAILED` update once its current exchange settles, using the configured token provider if any. If the reporter stops waiting while the exchange is still in flight, it skips the `FAILED` update. In that case, or if the update is not acknowledged, it warns that the run may remain `RUNNING`. Work abandoned at its timeout may still overlap a `FAILED` update.
 
-- `HttpRequest(method, url, headers, body, timeout)`: `method` is `GET` or `POST`, header names are lowercase, `body` is UTF-8 JSON bytes or `None`, and `timeout` is in seconds. Its `repr` hides the headers, which can hold the token.
+- `HttpRequest(method, url, headers, body, timeout)`: `method` is `GET` or `POST`, header names are lowercase, `body` is UTF-8 JSON bytes or `None`, and `timeout` is the remaining budget in seconds. Its `repr` hides the headers. The client removes the bearer header when the request ends; do not retain or log it.
 - `HttpResponse(status, body=b"")`: return the complete response for any HTTP status. Raise if there is no response.
 
-The default transport follows the proxy settings of `urllib`, makes one connection per request and follows no redirect. Supply a transport for retries, another proxy policy, a session or client certificates.
+The default transport follows `urllib` proxy settings, makes one connection per request, and follows no redirect. Its socket timeout applies per operation, including while reading headers. The client's wait for the reply is bounded separately. Supply a transport for retries, another proxy policy, a session or client certificates.
 
 ## What it sends
 
