@@ -1,7 +1,7 @@
 // One component-eval suite per model. Without `TRIAGE_EVAL_MODELS` the file skips.
 import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
-import { test } from 'vitest';
+import { afterAll, test } from 'vitest';
 import { evalSetup } from './setup.ts';
 import { runLabels, triageEval } from './triage.eval.ts';
 
@@ -13,7 +13,8 @@ const results = jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' });
 if (models.length === 0) test.skip('support-triage: set TRIAGE_EVAL_MODELS to run the eval');
 
 for (const spec of models) {
-  const { target, judge } = evalSetup(spec);
+  const { target, judge, closeRecording } = evalSetup(spec);
+  if (closeRecording) afterAll(closeRecording);
   evalSuite(triageEval(target, judge), {
     name: `support-triage [${target.id}]`,
     reporters: [results],

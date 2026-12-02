@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 
@@ -29,6 +31,98 @@ it.each(['replay', 'auto', 'record'] as const)(
     );
   },
 );
+
+it.each(['replay', 'auto'] as const)('rejects invalid signals before %s dispatch', async (mode) => {
+  let upstreamCalls = 0;
+  const auto = recordingFetch(
+    async () => {
+      upstreamCalls++;
+      return Response.json('unexpected upstream call');
+    },
+    seeded(),
+    { mode: 'auto' },
+  );
+  const fetch = mode === 'auto' ? auto : replayFetch(seeded());
+  const query = { method: 'POST', body: 'one' };
+  for (const value of [new EventTarget(), new AbortController(), false]) {
+    const signal = value as unknown as AbortSignal;
+    await expect(globalThis.fetch('data:text/plain,ok', { signal })).rejects.toHaveProperty(
+      'name',
+      'TypeError',
+    );
+    await expect(fetch(url, { ...query, signal })).rejects.toMatchObject({
+      name: 'TypeError',
+      message: expect.stringMatching(/signal.*AbortSignal/),
+    });
+  }
+  expect(await (await fetch(url, query)).json()).toBe('saved');
+  expect(upstreamCalls).toBe(0);
+  await auto.close();
+});
+
+it.each([false, true])('keeps an auto reply on abort (sealed=%s)', async (sealed) => {
+  let calls = 0;
+  const record = recordingFetch(
+    async () => {
+      calls++;
+      return Response.json('live');
+    },
+    seeded(),
+    { mode: 'auto' },
+  );
+  const controller = new AbortController();
+  const { signal } = controller;
+  signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+  if (sealed) Object.seal(signal);
+  const reason = new Error('cancelled');
+  const query = { method: 'POST', body: 'one' };
+  const pending = record(url, { ...query, signal });
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(await (await record(url, query)).json()).toBe('saved');
+  expect(calls).toBe(0);
+  await record.close();
+});
+
+it('releases completed replay timeout signals and contexts before their deadline', () => {
+  const script = `
+    import assert from 'node:assert/strict';
+    import { AsyncLocalStorage } from 'node:async_hooks';
+    import { setImmediate as tick } from 'node:timers/promises';
+    import { replayFetch } from '@trialkit/replay';
+    const replay = replayFetch([]);
+    const storage = new AsyncLocalStorage();
+    async function sample(useReplay) {
+      const refs = [];
+      for (let index = 0; index < 16; index++) {
+        const context = { index };
+        await storage.run(context, () => {
+          const signal = AbortSignal.timeout(60_000);
+          refs.push([new WeakRef(signal), new WeakRef(context)]);
+          if (useReplay) return replay('https://model.test/', { signal });
+        });
+      }
+      return refs;
+    }
+    const control = await sample(false);
+    const used = await sample(true);
+    for (let step = 0; step < 6; step++) {
+      await tick();
+      globalThis.gc();
+    }
+    const alive = (refs, index) => refs.filter((pair) => pair[index].deref() !== undefined).length;
+    const counts = [0, 1].map((index) => [alive(control, index), alive(used, index)]);
+    for (const [baseline, afterReplay] of counts) {
+      assert.ok(baseline < 3 && afterReplay <= baseline + 1, JSON.stringify(counts));
+    }
+  `;
+  const child = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
+  expect(child.status, `${child.error ?? ''}${child.stderr}`).toBe(0);
+});
 
 it('rejects a cancelled queued slot before its predecessor finishes without consuming a reply', async () => {
   const start = Promise.withResolvers<void>();

@@ -66,6 +66,7 @@ export async function ask(client: OpenAI, content: string, signal?: AbortSignal)
 export interface Recording {
   client: OpenAI;
   cassette: Cassette;
+  close(): Promise<void>;
 }
 
 /** A client that records into a new cassette. One wrapper owns that cassette. */
@@ -78,7 +79,7 @@ export function openRecording(
     save === undefined
       ? recordingFetch(fetchLocal(origin), cassette)
       : recordingFetch(fetchLocal(origin), cassette, { save });
-  return { client: createClient(recorded), cassette };
+  return { client: createClient(recorded), cassette, close: recorded.close };
 }
 
 /** Records two replies for each scripted prompt, in order. */
@@ -86,11 +87,32 @@ export async function recordCalls(
   origin: string,
   save?: (cassette: Cassette) => void | Promise<void>,
 ): Promise<Cassette> {
-  const { client, cassette } = openRecording(origin, save);
-  await ask(client, CYCLE_PROMPT);
-  await ask(client, CYCLE_PROMPT);
-  await ask(client, OTHER_PROMPT);
-  await ask(client, OTHER_PROMPT);
+  const { client, cassette, close } = openRecording(origin, save);
+  let failure: { error: unknown } | undefined;
+  try {
+    await ask(client, CYCLE_PROMPT);
+    await ask(client, CYCLE_PROMPT);
+    await ask(client, OTHER_PROMPT);
+    await ask(client, OTHER_PROMPT);
+  } catch (error) {
+    failure = { error };
+  } finally {
+    try {
+      await close();
+    } catch (cleanup) {
+      failure = {
+        error:
+          failure === undefined
+            ? cleanup
+            : new AggregateError(
+                [failure.error, cleanup],
+                'Recording and cassette finalization failed',
+                { cause: failure.error },
+              ),
+      };
+    }
+  }
+  if (failure !== undefined) throw failure.error;
   return cassette;
 }
 

@@ -70,4 +70,11 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
     except urllib.error.HTTPError as error:
         response = error
     with response:
-        return HttpResponse(response.status, dict(response.headers.items()), response.read())
+        headers = dict(response.headers.items())
+        content_types = response.headers.get_all("content-type", [])
+        if len(content_types) > 1:
+            headers = {
+                name: value for name, value in headers.items() if name.lower() != "content-type"
+            }
+            headers["Content-Type"] = ", ".join(content_types)
+        return HttpResponse(response.status, headers, response.read())

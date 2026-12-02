@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": { "ignored": true },
+  "entries": [
+    {
+      "request": { "method": "GET", "url": "https://model.test/extras", "trace": [1, null] },
+      "responses": [{ "status": 200, "body": "kept", "provider": "fixture" }],
+      "label": "keep this"
+    }
+  ]
+}

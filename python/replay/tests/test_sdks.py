@@ -5,22 +5,23 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
-import os
 import tomllib
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from anthropic import Anthropic, AsyncAnthropic
 from openai import AsyncOpenAI, OpenAI
 
+from python.replay.tests.support import FAMILIES, MATRIX_GROUP, ByteChunks, native_backend
 from trialkit.core import InfrastructureError
-from trialkit.replay import Cassette
+from trialkit.replay import Cassette, _state
+from trialkit.replay._types import _StreamResponse
 
-GROUP = os.environ.get("TRIALKIT_REPLAY_SDK_GROUP", "replay-httpx2-current")
-HTTP = importlib.import_module("httpx" if GROUP == "replay-httpx" else "httpx2")
-ADAPTER = importlib.import_module(f"trialkit.replay.{HTTP.__name__}")
+GROUP = MATRIX_GROUP or "replay-httpx2-current"
+HTTP, ADAPTER = native_backend("httpx2" if MATRIX_GROUP is None else FAMILIES[0])
+OPENAI_TRAILER = b": trailing upstream bytes\n\n"
 OPENAI_REPLY = {
     "id": "chatcmpl-fake",
     "object": "chat.completion",
@@ -56,7 +57,7 @@ def test_pinned_sdk_generation_and_transport_are_installed() -> None:
         assert version(name) == expected, f"{GROUP}: {pin} is required; run pnpm sync:replay-sdks"
 
 
-def _events(provider: str) -> bytes:
+def _events(provider: str) -> list[bytes]:
     if provider == "openai":
         chunks = [
             {
@@ -80,10 +81,11 @@ def _events(provider: str) -> bytes:
                 "choices": [{"index": 0, "delta": {"content": "ing"}, "finish_reason": "stop"}],
             },
         ]
-        return (
-            "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
-            + "data: [DONE]\n\n: trailing upstream bytes\n\n"
-        ).encode()
+        return [
+            "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks).encode(),
+            b"data: [DONE]\n\n",
+            OPENAI_TRAILER,
+        ]
     events: list[dict[str, object]] = [
         {
             "type": "message_start",
@@ -103,9 +105,11 @@ def _events(provider: str) -> bytes:
         },
         {"type": "message_stop"},
     ]
-    return "".join(
-        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
-    ).encode()
+    return [
+        "".join(
+            f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
+        ).encode()
+    ]
 
 
 def _sync(provider: str, transport: Any, *, streamed: bool, retries: int = 0) -> str:
@@ -149,13 +153,15 @@ def _sync(provider: str, transport: Any, *, streamed: bool, retries: int = 0) ->
 
 
 async def _async(provider: str, transport: Any, *, streamed: bool, retries: int = 0) -> str:
-    if provider == "openai":
-        async with AsyncOpenAI(
-            api_key="unused",
-            base_url="https://model.test/v1",
-            max_retries=retries,
-            http_client=HTTP.AsyncClient(transport=transport, trust_env=False),
-        ) as chat_model:
+    # Own the native context: SDK wrappers call aclose() without the exception being unwound.
+    async with HTTP.AsyncClient(transport=transport, trust_env=False) as native:
+        if provider == "openai":
+            chat_model = AsyncOpenAI(
+                api_key="unused",
+                base_url="https://model.test/v1",
+                max_retries=retries,
+                http_client=native,
+            )
             if streamed:
                 chat_stream = await chat_model.chat.completions.create(
                     model="fake",
@@ -170,12 +176,12 @@ async def _async(provider: str, transport: Any, *, streamed: bool, retries: int 
                 model="fake", messages=[{"role": "user", "content": "charged twice"}], stream=False
             )
             return reply.choices[0].message.content or ""
-    async with AsyncAnthropic(
-        api_key="unused",
-        base_url="https://model.test",
-        max_retries=retries,
-        http_client=HTTP.AsyncClient(transport=transport, trust_env=False),
-    ) as messages_model:
+        messages_model = AsyncAnthropic(
+            api_key="unused",
+            base_url="https://model.test",
+            max_retries=retries,
+            http_client=native,
+        )
         if streamed:
             async with messages_model.messages.stream(
                 model="fake", max_tokens=16, messages=[{"role": "user", "content": "charged twice"}]
@@ -194,10 +200,7 @@ async def _async(provider: str, transport: Any, *, streamed: bool, retries: int 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("streamed", [False, True])
-@pytest.mark.parametrize("mode", ["record", "auto"])
-def test_real_sdk_records_and_replays(
-    provider: str, *, asynchronous: bool, streamed: bool, mode: str
-) -> None:
+def test_real_sdk_records_and_replays(provider: str, *, asynchronous: bool, streamed: bool) -> None:
     calls: list[Any] = []
     saved: list[int] = []
     cassette: Cassette = []
@@ -212,7 +215,7 @@ def test_real_sdk_records_and_replays(
             return HTTP.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
-                stream=HTTP.ByteStream(_events(provider)),
+                stream=ByteChunks(_events(provider)),
             )
         return HTTP.Response(200, json=OPENAI_REPLY if provider == "openai" else ANTHROPIC_REPLY)
 
@@ -221,7 +224,6 @@ def test_real_sdk_records_and_replays(
             ADAPTER.recording_transport(
                 HTTP.MockTransport(upstream),
                 cassette,
-                mode=mode,
                 save=lambda rows: saved.append(len(rows)),
             )
             if recording
@@ -238,6 +240,52 @@ def test_real_sdk_records_and_replays(
     assert len(cassette) == 1
     assert "unused" not in repr(cassette)
     assert ("chunks" in cassette[0]["responses"][0]) is streamed
+    if streamed:
+        events = _events(provider)
+        if provider == "openai":
+            assert events[-2:] == [b"data: [DONE]\n\n", OPENAI_TRAILER]
+        expected = b"".join(events)
+        stored = cast(_StreamResponse, cassette[0]["responses"][0])
+        assert "".join(stored["chunks"]).encode() == expected
+        with ADAPTER.replay_transport(cassette) as transport:
+            assert transport.handle_request(calls[0]).read() == expected
+
+
+def test_sdk_reads_oversize_reply_once_and_close_reports_capture_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_state, "MAX_STREAM_BYTES", 8)
+    monkeypatch.setattr(
+        importlib.import_module("anthropic._base_client").BaseClient,
+        "_calculate_retry_timeout",
+        lambda *_: 0,
+    )
+    rows: Cassette = []
+    calls: list[Any] = []
+
+    def upstream(request: Any) -> Any:
+        calls.append(request)
+        return HTTP.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=ByteChunks(_events("anthropic")),
+        )
+
+    transport = ADAPTER.recording_transport(HTTP.MockTransport(upstream), rows)
+    model = Anthropic(
+        api_key="unused",
+        base_url="https://model.test",
+        max_retries=2,
+        http_client=HTTP.Client(transport=transport, trust_env=False),
+    )
+    with model.messages.stream(
+        model="fake", max_tokens=16, messages=[{"role": "user", "content": "charged twice"}]
+    ) as response:
+        assert "".join(response.text_stream) == "billing"
+    with pytest.raises(InfrastructureError, match="decoded-response cap"):
+        model.close()
+    assert len(calls) == 1
+    assert rows == []
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])
@@ -280,7 +328,7 @@ def test_sdk_save_failure_fails_closed_without_a_second_paid_call(
             return HTTP.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
-                stream=HTTP.ByteStream(_events(provider)),
+                stream=ByteChunks(_events(provider)),
             )
         return HTTP.Response(200, json=OPENAI_REPLY if provider == "openai" else ANTHROPIC_REPLY)
 
@@ -309,10 +357,12 @@ def test_sdk_save_failure_fails_closed_without_a_second_paid_call(
             assert error.__cause__ is not None
             error = error.__cause__
         errors.append(error)
-        assert error.__cause__ is failure
+        assert error.__cause__ is None
+        assert f"{failure_type.__name__}: full disk" in str(error)
         assert len(calls) == 1
         assert saved == [1]
-    assert errors[0] is errors[1]
+    assert errors[0] is not errors[1]
+    assert str(errors[0]) == str(errors[1])
     assert len(cassette[0]["responses"]) == 1
 
     request = HTTP.Request("GET", "https://different.test/another-request")
@@ -322,7 +372,7 @@ def test_sdk_save_failure_fails_closed_without_a_second_paid_call(
             if asynchronous
             else transport.handle_request(request)
         )
-    assert later.value is errors[0]
+    assert str(later.value) == str(errors[0])
     assert len(calls) == 1
     assert saved == [1]
 
@@ -349,7 +399,7 @@ def test_cancelled_sdk_save_propagates_cancellation_and_blocks_later_paid_calls(
             return HTTP.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
-                stream=HTTP.ByteStream(_events(provider)),
+                stream=ByteChunks(_events(provider)),
             )
         return HTTP.Response(200, json=OPENAI_REPLY if provider == "openai" else ANTHROPIC_REPLY)
 
@@ -370,6 +420,7 @@ def test_cancelled_sdk_save_propagates_cancellation_and_blocks_later_paid_calls(
         task.cancel("cancel cassette save")
         with pytest.raises(asyncio.CancelledError) as cancelled:
             await task
+        assert str(cancelled.value) == "cancel cassette save"
         assert len(calls) == 1
         assert saved == [1]
         errors: list[InfrastructureError] = []
@@ -381,16 +432,18 @@ def test_cancelled_sdk_save_propagates_cancellation_and_blocks_later_paid_calls(
                 assert error.__cause__ is not None
                 error = error.__cause__
             errors.append(error)
-            assert error.__cause__ is cancelled.value
+            assert error.__cause__ is None
+            assert "CancelledError: cancel cassette save" in str(error)
             assert len(calls) == 1
             assert saved == [1]
-        assert errors[0] is errors[1]
+        assert errors[0] is not errors[1]
+        assert str(errors[0]) == str(errors[1])
         assert len(cassette[0]["responses"]) == 1
         with pytest.raises(InfrastructureError) as later:
             await transport.handle_async_request(
                 HTTP.Request("GET", "https://different.test/another-request")
             )
-        assert later.value is errors[0]
+        assert str(later.value) == str(errors[0])
         assert len(calls) == 1
         assert saved == [1]
 

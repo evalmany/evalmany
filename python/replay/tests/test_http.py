@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import equals
+from python.judge.tests.support import server
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -20,8 +22,9 @@ from trialkit.core import (
     run_eval,
 )
 from trialkit.judge import anthropic_model, openai_model, rubric_judge
-from trialkit.judge.http import HttpRequest, HttpResponse
+from trialkit.judge.http import HttpRequest, HttpResponse, urllib_transport
 from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
+from trialkit.replay._state import State
 
 URL = "https://model.test/v1/chat/completions"
 REPLY = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"billing"}}]}'
@@ -69,6 +72,48 @@ def test_protocol_record_replay_auto_and_save_share_the_cassette_contract(
     )
     assert [json.loads(auto(request).body) for _ in range(3)] == [1, 2, 3]
     assert len(calls) == 3
+
+
+def test_auto_selection_does_not_keep_unrecorded_keys() -> None:
+    state = State([], recording=True, mode="auto")
+    for path in ("a", "b", "a"):
+        request, key = state.request("GET", f"{URL}/{path}", {}, b"")
+        assert state.select(request, key) is None
+        assert not any(isinstance(value, dict) and key in value for value in vars(state).values())
+
+
+def test_non_latin1_live_stream_header_passes_through_without_saving() -> None:
+    cassette: Cassette = []
+    live = HttpResponse(200, {"Content-Type": "text/event-stream; note=€"}, b"data: ok\n\n")
+    record = recording_http(lambda _: live, cassette, save=lambda _: pytest.fail("must not save"))
+    assert record(HttpRequest("GET", URL, {}, b"")) is live
+    assert cassette == []
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_urllib_replay_checks_every_content_type_field(*, reverse: bool) -> None:
+    values = ["text/plain", "application/json; charset=utf-8"]
+    if reverse:
+        values.reverse()
+
+    class DuplicateContentType(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            for value in values:
+                self.send_header("Content-Type", value)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    rows: Cassette = []
+    record = recording_http(urllib_transport, rows)
+    with server(DuplicateContentType) as host:
+        response = record(HttpRequest("GET", host, {}, b""))
+    assert response.body == b"{}"
+    assert response.headers["Content-Type"] == ", ".join(values)
+    assert rows == []
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])

@@ -1,5 +1,5 @@
 const { describeEval } = require('@trialkit/jest');
-const { expect } = require('@jest/globals');
+const { afterAll, expect } = require('@jest/globals');
 const OpenAI = require('openai');
 const { existsSync } = require('node:fs');
 const { recordingFetch, replayFetch } = require('@trialkit/replay');
@@ -14,9 +14,12 @@ if (!(record || existsSync(CASSETTE))) {
   );
 }
 const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const modelFetch = record
+const recorder = record
   ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
+  : undefined;
+if (recorder) afterAll(recorder.close);
+const modelFetch =
+  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
 const apiKey = record ? process.env.OPENROUTER_API_KEY : 'replay';
 if (!apiKey) throw new Error('A recording or live run needs OPENROUTER_API_KEY.');
 // Change baseURL and MODEL to use another OpenAI-compatible provider.

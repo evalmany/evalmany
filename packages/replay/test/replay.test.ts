@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Cassette, replayFetch } from '../src/index.js';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { ask, CHAT, entryOf } from './helpers.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -86,12 +86,42 @@ describe('replayFetch', () => {
       expect(message).toContain('record the cassette again');
     });
 
-    it('says when the cassette has no recordings at all, with no text after it when there is no hint', async () => {
+    it('tells an empty cassette reader to close the recorder first', async () => {
       const message = await missMessage(await ask(replayFetch([]), 'a'));
 
       expect(message).toBe(
-        `No recording matches POST ${CHAT} with the body {"question":"a"}. The cassette has no recordings. Record the cassette first.`,
+        `No recording matches POST ${CHAT} with the body {"question":"a"}. The cassette has no recordings. If you are recording, close the recorder and create a new replayer.`,
       );
+    });
+
+    it('replays an initially empty cassette after one recording run and close', async () => {
+      const rows: Cassette = [];
+      const finish = Promise.withResolvers<(value: string) => void>();
+      const upstream = vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                finish.resolve((text) => {
+                  controller.enqueue(new TextEncoder().encode(text));
+                  controller.close();
+                });
+              },
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+      );
+      const record = recordingFetch(upstream, rows);
+      const live = await ask(record, 'a');
+      const early = replayFetch(rows);
+      const miss = await missMessage(await ask(early, 'a'));
+      (await finish.promise)('"recorded"');
+      expect(await live.json()).toBe('recorded');
+      await record.close();
+      expect(miss).toContain('close the recorder');
+      expect(miss).not.toContain('Record the cassette first');
+      expect(await (await ask(replayFetch(rows), 'a')).json()).toBe('recorded');
+      expect(upstream).toHaveBeenCalledOnce();
     });
 
     it('says when the cassette has no recording for the method and the URL', async () => {

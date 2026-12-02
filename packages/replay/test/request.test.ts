@@ -15,7 +15,9 @@ interface Options {
  */
 async function isSameRequest(first: Call, second: Call, options: Options = {}): Promise<boolean> {
   const cassette: Cassette = [];
-  await recordingFetch(numberedFetch(), cassette, options)(...first);
+  const record = recordingFetch(numberedFetch(), cassette, options);
+  await (await record(...first)).text();
+  await record.close();
   const response = await replayFetch(cassette, options)(...second);
   return response.status === 200;
 }
@@ -48,6 +50,12 @@ describe('the body of a request', () => {
     expect(await isSameRequest([CHAT], [CHAT, { method: 'GET', body: null }])).toBe(true);
   });
 
+  it('matches JSON null apart from an absent body on the same target', async () => {
+    expect(await isSameRequest(post(''), post('null'))).toBe(false);
+    expect(await isSameRequest(post('null'), post(''))).toBe(false);
+    expect(await isSameRequest(post('null'), post(' null '))).toBe(true);
+  });
+
   it('is compared as text when it is not JSON', async () => {
     expect(await isSameRequest(post('a=1&b=2'), post('a=1&b=2'))).toBe(true);
     expect(await isSameRequest(post('a=1&b=2'), post('a=1&b=3'))).toBe(false);
@@ -72,6 +80,14 @@ describe('the body of a request', () => {
     expect(await isSameRequest(post(deep), post(deep))).toBe(true);
     expect(await isSameRequest(post(deep), post(`${deep} `))).toBe(false);
   });
+
+  it.each(['1e400', '\ufeff{}'])(
+    'matches noncanonical JSON %j only as exact text',
+    async (text) => {
+      expect(await isSameRequest(post(text), post(text))).toBe(true);
+      expect(await isSameRequest(post(text), post(`${text} `))).toBe(false);
+    },
+  );
 
   it('can be a URLSearchParams, or bytes of UTF-8 text, as it can be a string', async () => {
     const text = '{"q":"héllo"}';
@@ -158,10 +174,9 @@ describe('the method and the URL of a request', () => {
     const cassette: Cassette = [];
     const real: typeof fetch = async () => json({ ok: true });
 
-    await recordingFetch(
-      real,
-      cassette,
-    )('https://user:secret@api.example.test/v1/chat?b=2&a=1#top');
+    const record = recordingFetch(real, cassette);
+    await (await record('https://user:secret@api.example.test/v1/chat?b=2&a=1#top')).text();
+    await record.close();
 
     expect(cassette[0]?.request.url).toBe('https://api.example.test/v1/chat?a=1&b=2');
   });
@@ -182,9 +197,11 @@ describe('a Request as the input', () => {
     const real = numberedFetch();
     const request = new Request(CHAT, { method: 'POST', body: '{"question":"a"}' });
 
-    await recordingFetch(real, cassette)(request);
+    const record = recordingFetch(real, cassette);
+    await (await record(request)).text();
+    await record.close();
 
-    // The fake `fetch` read the body of the same `Request` that the wrapper had read.
+    expect(request.bodyUsed).toBe(false);
     expect(real.calls.map(({ body }) => body)).toEqual(['{"question":"a"}']);
     expect(cassette[0]?.request).toEqual({ method: 'POST', url: CHAT, body: { question: 'a' } });
     const response = await replayFetch(cassette)(CHAT, {
@@ -200,7 +217,9 @@ describe('a Request as the input', () => {
 
   it('does not use up the body of the request in a replay either', async () => {
     const cassette: Cassette = [];
-    await recordingFetch(numberedFetch(), cassette)(...post('{"question":"a"}'));
+    const record = recordingFetch(numberedFetch(), cassette);
+    await (await record(...post('{"question":"a"}'))).text();
+    await record.close();
     const request = new Request(CHAT, { method: 'POST', body: '{"question":"a"}' });
 
     await replayFetch(cassette)(request);
@@ -305,9 +324,11 @@ describe('the matchHeaders option', () => {
   it('stores the value of a named header in the entry, with its name in lower case', async () => {
     const cassette: Cassette = [];
 
-    await recordingFetch(numberedFetch(), cassette, { matchHeaders: ['X-Tenant', 'x-missing'] })(
-      ...tenant('one'),
-    );
+    const record = recordingFetch(numberedFetch(), cassette, {
+      matchHeaders: ['X-Tenant', 'x-missing'],
+    });
+    await (await record(...tenant('one'))).text();
+    await record.close();
 
     expect(cassette[0]?.request).toEqual({
       method: 'POST',
@@ -319,9 +340,9 @@ describe('the matchHeaders option', () => {
 
   it('must be the same when the cassette is recorded and when it is replayed', async () => {
     const cassette: Cassette = [];
-    await recordingFetch(numberedFetch(), cassette, { matchHeaders: ['x-tenant'] })(
-      ...tenant('one'),
-    );
+    const record = recordingFetch(numberedFetch(), cassette, { matchHeaders: ['x-tenant'] });
+    await (await record(...tenant('one'))).text();
+    await record.close();
 
     const without = await replayFetch(cassette)(...tenant('one'));
     const withIt = await replayFetch(cassette, { matchHeaders: ['x-tenant'] })(...tenant('one'));
@@ -350,7 +371,9 @@ describe('the query of a request', () => {
     const cassette: Cassette = [];
     const query = 'api-version=1&author=2&design=3&sigma=4&signal=5';
 
-    await recordingFetch(numberedFetch(), cassette)(`${withQuery(query)}#access_token=s3cr3t`);
+    const record = recordingFetch(numberedFetch(), cassette);
+    await (await record(`${withQuery(query)}#access_token=s3cr3t`)).text();
+    await record.close();
 
     expect(cassette[0]?.request.url).toBe(withQuery(query));
     expect((await replayFetch(cassette)(withQuery(query))).status).toBe(200);
@@ -360,7 +383,9 @@ describe('the query of a request', () => {
     const cassette: Cassette = [];
     const real = numberedFetch();
 
-    await recordingFetch(real, cassette, { redactQuery: ['key'] })(withQuery('q=1&key=s3cr3t'));
+    const record = recordingFetch(real, cassette, { redactQuery: ['key'] });
+    await (await record(withQuery('q=1&key=s3cr3t'))).text();
+    await record.close();
 
     expect(real.calls.map(({ url }) => url)).toEqual([withQuery('q=1&key=s3cr3t')]);
     expect(cassette[0]?.request.url).toBe(withQuery('key=REDACTED&q=1'));
@@ -379,7 +404,9 @@ describe('the query of a request', () => {
 
   it('must be named when the cassette is replayed, as when it is recorded', async () => {
     const cassette: Cassette = [];
-    await recordingFetch(numberedFetch(), cassette, { redactQuery: ['key'] })(withQuery('key=a'));
+    const record = recordingFetch(numberedFetch(), cassette, { redactQuery: ['key'] });
+    await (await record(withQuery('key=a'))).text();
+    await record.close();
 
     await expect(replayFetch(cassette)(withQuery('key=b'))).rejects.toThrow(
       'replayFetch: the request URL has the query parameter "key"',
@@ -394,7 +421,8 @@ describe('the query of a request', () => {
       redactQuery: ['API_KEY', 'session'],
     });
 
-    await record(withQuery('apiKey=a&x=1&apiKey=b&session=c'));
+    await (await record(withQuery('apiKey=a&x=1&apiKey=b&session=c'))).text();
+    await record.close();
 
     expect(cassette[0]?.request.url).toBe(
       withQuery('apiKey=REDACTED&apiKey=REDACTED&session=REDACTED&x=1'),
@@ -415,7 +443,9 @@ describe('names that are special in an object', () => {
     const call: Call = [CHAT, { method: 'POST', headers, body }];
     const cassette: Cassette = [];
 
-    await recordingFetch(numberedFetch(), cassette, options)(...call);
+    const record = recordingFetch(numberedFetch(), cassette, options);
+    await (await record(...call)).text();
+    await record.close();
 
     const request = cassette[0]?.request;
     expect(Object.keys(request?.headers ?? {})).toEqual(['__proto__', 'constructor']);
@@ -432,9 +462,11 @@ describe('names that are special in an object', () => {
     const cassette: Cassette = [];
     const url = `${CHAT}?__proto__=a&constructor=b&toString=c`;
 
-    await recordingFetch(numberedFetch(), cassette, { redactQuery: ['__proto__', 'constructor'] })(
-      url,
-    );
+    const record = recordingFetch(numberedFetch(), cassette, {
+      redactQuery: ['__proto__', 'constructor'],
+    });
+    await (await record(url)).text();
+    await record.close();
     await recordingFetch(numberedFetch(), [])(url);
 
     expect(cassette[0]?.request.url).toBe(

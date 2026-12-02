@@ -1,0 +1,53 @@
+{
+  "limitBytes": 8,
+  "cases": [
+    {
+      "name": "json-at-cap",
+      "media": "application/json",
+      "hexChunks": ["7b226f6b22", "3a317d"],
+      "failure": null
+    },
+    {
+      "name": "json-over-cap",
+      "media": "application/json",
+      "hexChunks": ["7b226f6b22", "3a31307d", "20"],
+      "failure": "decoded-response cap"
+    },
+    {
+      "name": "stream-over-cap",
+      "media": "text/event-stream",
+      "hexChunks": ["646174613a20", "616263", "0a0a"],
+      "failure": "decoded-response cap"
+    },
+    {
+      "name": "invalid-utf8-json",
+      "media": "application/json",
+      "hexChunks": ["22ff22"],
+      "failure": "UTF-8"
+    },
+    {
+      "name": "invalid-utf8-stream",
+      "media": "text/event-stream",
+      "hexChunks": ["646174613a", "ff", "0a0a"],
+      "failure": "UTF-8"
+    },
+    {
+      "name": "truncated-utf8-stream",
+      "media": "text/event-stream",
+      "hexChunks": ["646174613a", "c3"],
+      "failure": "UTF-8"
+    },
+    {
+      "name": "invalid-json-shape",
+      "media": "application/json",
+      "hexChunks": ["7b5d"],
+      "failure": "invalid JSON"
+    },
+    {
+      "name": "save-failure",
+      "media": "text/event-stream",
+      "hexChunks": ["646174613a", "3a"],
+      "failure": "cannot save cassette"
+    }
+  ]
+}

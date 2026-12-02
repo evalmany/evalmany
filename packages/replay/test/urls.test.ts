@@ -26,7 +26,8 @@ for (const row of [...cases, ...nonAsciiHosts]) {
   it(`normalizes and selects ${row.url}`, async () => {
     const cassette: Cassette = [];
     const record = recordingFetch(async () => Response.json('reply'), cassette);
-    await record(row.url);
+    await (await record(row.url)).text();
+    await record.close();
     expect(cassette[0]?.request.url).toBe(canonical);
     for (const url of [row.url, canonical, ...row.equivalent]) {
       expect(await (await replayFetch(cassette)(url)).json()).toBe('reply');

@@ -73,6 +73,7 @@ it('does not serialize network calls or saves after reserving requests', async (
   await saved.promise;
   saving.resolve();
   await Promise.all([first, second]);
+  await fetch.close();
   expect(calls).toBe(2);
   expect(saves).toBe(2);
   expect(cassette[0]?.responses).toEqual([

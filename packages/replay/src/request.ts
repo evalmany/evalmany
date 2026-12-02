@@ -1,11 +1,14 @@
 // Captures matching and forwarding inputs together before asynchronous normalization.
 import { infrastructureError } from '@trialkit/core';
+import { validateSignal } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
 import { type CassetteRequest, canonicalUrl, requestKey, urlProblem } from './cassette.js';
 import { isCredentialName, queryKey } from './credentials.js';
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_REQUEST_READ_MS = 30_000;
+// Both the import and require entry points must recognize a repaired native clone.
+const REPAIRED_DISPATCHER = Symbol.for('trialkit:replay:dispatcher');
 
 const INIT_FIELDS = new Set<PropertyKey>([
   'body',
@@ -32,80 +35,183 @@ export interface ReadRequest {
   /** The canonical JSON of `request`. Two calls with the same key are the same request. */
   key: string;
   input: string | Request;
-  init: RequestInit;
+  init: RequestInit | undefined;
+  signal: AbortSignal | undefined;
+  discard: (() => void) | undefined;
 }
 
-/** Orders potentially equivalent requests without holding unrelated targets, upstream, or saves. */
+/** Orders potentially equivalent requests through dispatch, without waiting for upstream or saves. */
 export function orderedRequests<T>(
   names: readonly string[],
   redacted: ReadonlySet<string>,
   who: string,
-  reserve: (read: ReadRequest) => T,
+  dispatch: (read: ReadRequest) => T | Promise<T>,
+  recording?: { stopPreflight: AbortSignal },
 ): (input: string | URL | Request, init?: RequestInit) => Promise<T> {
   const queues = new Map<string, Promise<void>>();
   const idle = Promise.resolve();
+  const stop = recording?.stopPreflight;
   return (input, init) => {
     const source = isRequest(input) ? input : undefined;
     const text = source === undefined ? String(input) : source.url;
-    const snapshot = snapshotInit(init, source);
-    const signal = snapshot.signal;
-    signal?.throwIfAborted();
-    const url = canonicalUrl(text, redacted);
-    if (url === undefined) {
-      throw misuseError(`${who}: the request URL ${urlProblem(text)}`);
-    }
-    refuseCredentials(url, redacted, who);
+    const { snapshot, overrides, extensions } = copyInit(init);
+    const signal = checkedSignal(snapshot.signal, source);
+    const url = checkedUrl(text, redacted, who);
     const method = (snapshot.method ?? source?.method ?? 'GET').toUpperCase();
     const target = `${method} ${url}`;
-    let committed = false;
-    const current = (queues.get(target) ?? idle).then(async () => {
-      const read = await readRequest({ method, url }, source, snapshot, names, who);
-      signal?.throwIfAborted();
-      committed = true;
-      return reserve({ ...read, input: source ?? text, init: snapshot });
-    });
-    const finished = () => {
-      if (queues.get(target) === tail) queues.delete(target);
+    const owned = recording !== undefined && !overrides ? cloneForForwarding(source) : undefined;
+    const inputSnapshot = owned ?? source;
+    const headers = owned?.headers ?? snapshotHeaders(snapshot, source);
+    const forwardInit = owned === undefined || extensions ? snapshot : undefined;
+    const discard = discardRequest(owned);
+    const result = Promise.withResolvers<T>();
+    const reject = (error: unknown) => {
+      discard?.();
+      result.reject(signal?.aborted ? signal.reason : error);
     };
-    const tail = current.then(finished, finished);
+    const stopWaiting = listenForAbort(signal, stop, reject);
+    const tail = (queues.get(target) ?? idle).then(async () => {
+      try {
+        stopWaiting?.();
+        throwIfAborted(signal, stop);
+        const request: CassetteRequest = { method, url };
+        const picked = pickHeaders(headers, names, who);
+        if (picked !== undefined) request.headers = picked;
+        const key = keyWithBody(
+          request,
+          await bodyText(snapshot.body, inputSnapshot, signal, stop, who),
+        );
+        throwIfAborted(signal, stop);
+        result.resolve(
+          dispatch({
+            request,
+            key,
+            input: inputSnapshot ?? text,
+            init: forwardInit,
+            signal,
+            discard,
+          }),
+        );
+      } catch (error) {
+        reject(error);
+      } finally {
+        if (queues.get(target) === tail) queues.delete(target);
+      }
+    });
     queues.set(target, tail);
-    return observeAbort(current, signal, () => committed);
+    return result.promise;
   };
 }
 
-/** Reject a queued call promptly, but leave its queue slot ordered behind the predecessor. */
-function observeAbort<T>(
-  pending: Promise<T>,
-  signal: AbortSignal | null | undefined,
-  committed: () => boolean,
-): Promise<T> {
-  if (signal == null) return pending;
-  const result = Promise.withResolvers<T>();
-  const abort = () => {
-    if (!committed()) result.reject(signal.reason);
-  };
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  void pending.then(
-    (value) => {
-      signal.removeEventListener('abort', abort);
-      result.resolve(value);
-    },
-    (error: unknown) => {
-      signal.removeEventListener('abort', abort);
-      result.reject(error);
-    },
-  );
-  return result.promise;
+function throwIfAborted(signal: AbortSignal | undefined, stop?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason;
+  if (stop?.aborted) throw stop.reason;
 }
 
-/** Copy caller-owned mutable values once; retain the unread original opaque Request body. */
-function snapshotInit(init: RequestInit | undefined, source: Request | undefined): RequestInit {
-  const snapshot = copyInit(init);
-  snapshot.headers = new Headers(
-    snapshot.headers === undefined ? source?.headers : snapshot.headers,
-  );
-  if (snapshot.signal === undefined && source !== undefined) snapshot.signal = source.signal;
+/** Omission inherits the Request's signal; explicit null disables it. */
+function checkedSignal(given: RequestInit['signal'], source: Request | undefined) {
+  const signal = given === undefined ? source?.signal : (given ?? undefined);
+  validateSignal(signal, 'init.signal');
+  throwIfAborted(signal);
+  return signal;
+}
+
+/** Observe caller abort and recorder shutdown without linking their signals. */
+function listenForAbort(
+  signal: AbortSignal | undefined,
+  stop: AbortSignal | undefined,
+  cancel: (reason: unknown) => void,
+): (() => void) | undefined {
+  if (signal === undefined && stop === undefined) return undefined;
+  const detach = () => {
+    signal?.removeEventListener('abort', forward);
+    stop?.removeEventListener('abort', forward);
+  };
+  const forward = () => {
+    const aborted = signal?.aborted ? signal : stop;
+    if (!aborted?.aborted) return;
+    detach();
+    cancel(aborted.reason);
+  };
+  signal?.addEventListener('abort', forward);
+  stop?.addEventListener('abort', forward);
+  forward();
+  return detach;
+}
+
+/** Check the native Undici layout, or the key marked on an already repaired clone. */
+function droppedUndiciField(source: Request, keys: symbol[], clone: Request): symbol | undefined {
+  const repaired: unknown = Object.getOwnPropertyDescriptor(source, REPAIRED_DISPATCHER)?.value;
+  if (typeof repaired === 'symbol') return repaired;
+  const [dispatcher, state, signal, headers] = keys;
+  if (
+    dispatcher?.description === 'dispatcher' &&
+    state?.description === 'state' &&
+    signal?.description === 'signal' &&
+    headers?.description === 'headers' &&
+    Object.hasOwn(clone, state) &&
+    Object.hasOwn(clone, signal) &&
+    Object.hasOwn(clone, headers)
+  ) {
+    return dispatcher;
+  }
+  return undefined;
+}
+
+function droppedDispatcher(
+  key: symbol,
+  source: Request,
+  clone: Request,
+): PropertyDescriptor | undefined {
+  if (key.description !== 'dispatcher') return undefined;
+  const field = Object.getOwnPropertyDescriptor(source, key);
+  const value: unknown = field?.value;
+  if (
+    ((typeof value === 'object' && value !== null) || typeof value === 'function') &&
+    'dispatch' in value &&
+    Object.getOwnPropertyDescriptor(clone, key)?.value !== value
+  ) {
+    return field;
+  }
+  return undefined;
+}
+
+/** Keep the request-scoped dispatcher on Undici versions whose clone drops it. */
+function cloneForForwarding(source: Request | undefined): Request | undefined {
+  if (source === undefined) return undefined;
+  const clone = source.clone();
+  const keys = Object.getOwnPropertySymbols(source);
+  for (const key of keys) {
+    const field = droppedDispatcher(key, source, clone);
+    if (field === undefined) continue;
+    if (key !== droppedUndiciField(source, keys, clone)) {
+      discardRequest(clone)?.();
+      throw misuseError(
+        "recordingFetch: cannot preserve this Request's dispatcher; pass the dispatcher in init instead.",
+      );
+    }
+    Object.defineProperty(clone, key, field);
+    Object.defineProperty(clone, REPAIRED_DISPATCHER, { value: key });
+  }
+  return clone;
+}
+
+/** Dispose a branch we own and did not dispatch. Its tee siblings have their own lifetimes. */
+function discardRequest(request: Request | undefined): (() => void) | undefined {
+  if (request?.body == null) return undefined;
+  let discarded = false;
+  return () => {
+    if (discarded) return;
+    discarded = true;
+    // Preflight can replace the owned Request's body with a tee branch.
+    void request.body?.cancel().catch(() => undefined);
+  };
+}
+
+/** Copy caller-owned mutable overrides and derive the effective headers once. */
+function snapshotHeaders(snapshot: RequestInit, source: Request | undefined): Headers {
+  const given = snapshot.headers;
+  const headers = new Headers(given === undefined ? source?.headers : given);
   const body = snapshot.body;
   if (ArrayBuffer.isView(body)) {
     snapshot.body = new Uint8Array(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
@@ -114,24 +220,32 @@ function snapshotInit(init: RequestInit | undefined, source: Request | undefined
   } else if (Object.prototype.toString.call(body) === '[object URLSearchParams]') {
     snapshot.body = new URLSearchParams(String(body));
   }
-  if (snapshot.headers.has('content-type')) return snapshot;
-  if (typeof snapshot.body === 'string') {
-    snapshot.headers.set('content-type', 'text/plain;charset=UTF-8');
-  } else if (Object.prototype.toString.call(snapshot.body) === '[object URLSearchParams]') {
-    snapshot.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+  if (!headers.has('content-type')) {
+    if (typeof snapshot.body === 'string') {
+      headers.set('content-type', 'text/plain;charset=UTF-8');
+    } else if (Object.prototype.toString.call(snapshot.body) === '[object URLSearchParams]') {
+      headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+    }
   }
-  return snapshot;
+  snapshot.headers = headers;
+  return headers;
 }
 
-function copyInit(init: RequestInit | undefined): RequestInit {
+function copyInit(init: RequestInit | undefined) {
   const snapshot: RequestInit = {};
-  if (init == null) return snapshot;
+  let overrides = false;
+  let extensions = false;
+  if (init == null) return { snapshot, overrides, extensions };
   for (const name of INIT_FIELDS) {
     const value: unknown = Reflect.get(init, name);
-    if (value !== undefined) Reflect.set(snapshot, name, value);
+    if (value !== undefined) {
+      Reflect.set(snapshot, name, value);
+      overrides = true;
+    }
   }
   for (const name of Reflect.ownKeys(init)) {
     if (INIT_FIELDS.has(name) || !Object.prototype.propertyIsEnumerable.call(init, name)) continue;
+    extensions = true;
     Object.defineProperty(snapshot, name, {
       value: Reflect.get(init, name),
       enumerable: true,
@@ -139,35 +253,13 @@ function copyInit(init: RequestInit | undefined): RequestInit {
       writable: true,
     });
   }
-  return snapshot;
+  return { snapshot, overrides, extensions };
 }
 
-/** Finishes a normalized request by reading its body and selected headers without consuming it. */
-async function readRequest(
-  request: CassetteRequest,
-  source: Request | undefined,
-  init: RequestInit | undefined,
-  headerNames: readonly string[],
-  who: string,
-): Promise<Pick<ReadRequest, 'request' | 'key'>> {
-  const signal = init?.signal;
-  signal?.throwIfAborted();
-  const effectiveHeaders = new Headers(init?.headers ?? source?.headers);
-  if (effectiveHeaders.get('content-type')?.toLowerCase().startsWith('multipart/')) {
-    throw misuseError(`${who}: cannot read a multipart request body. Send a text body.`);
-  }
-  const headers = pickHeaders(effectiveHeaders, headerNames);
-  if (headers !== undefined) request.headers = headers;
-  Object.assign(request, bodyOf(await bodyText(init, source, who)));
-  signal?.throwIfAborted();
-  return { request, key: requestKey(request) };
-}
-
-/**
- * Throws when the query of the URL has a parameter that can hold a credential and that `redacted`
- * does not name: a cassette would keep its value. The message names the parameter, never its value.
- */
-function refuseCredentials(url: string, redacted: ReadonlySet<string>, who: string): void {
+/** Canonicalize the target and refuse any unredacted credential query name. */
+function checkedUrl(text: string, redacted: ReadonlySet<string>, who: string): string {
+  const url = canonicalUrl(text, redacted);
+  if (url === undefined) throw misuseError(`${who}: the request URL ${urlProblem(text)}`);
   for (const name of new URL(url).searchParams.keys()) {
     if (isCredentialName(name) && !redacted.has(queryKey(name))) {
       throw misuseError(
@@ -175,10 +267,11 @@ function refuseCredentials(url: string, redacted: ReadonlySet<string>, who: stri
       );
     }
   }
+  return url;
 }
 
 /** True for a `Request`, also one from another realm (Jest, Vitest `vmThreads`), where `instanceof` fails. */
-export function isRequest(input: string | URL | Request): input is Request {
+function isRequest(input: string | URL | Request): input is Request {
   return typeof input === 'object' && 'clone' in input && typeof input.clone === 'function';
 }
 
@@ -186,7 +279,11 @@ export function isRequest(input: string | URL | Request): input is Request {
 function pickHeaders(
   headers: Headers,
   names: readonly string[],
+  who: string,
 ): Record<string, string> | undefined {
+  if (headers.get('content-type')?.toLowerCase().startsWith('multipart/')) {
+    throw misuseError(`${who}: cannot read a multipart request body. Send a text body.`);
+  }
   if (names.length === 0) return undefined;
   const picked: [string, string][] = [];
   for (const name of names) {
@@ -198,50 +295,49 @@ function pickHeaders(
 
 /** The body of the call as text: `''` for no body. */
 async function bodyText(
-  init: RequestInit | undefined,
+  given: RequestInit['body'],
   source: Request | undefined,
+  signal: AbortSignal | undefined,
+  stop: AbortSignal | undefined,
   who: string,
 ): Promise<string> {
-  const given = init?.body;
   if (given !== undefined && given !== null) return textOf(given, who);
   if (source === undefined || source.body === null) return '';
-  return bufferedRequestText(source, init?.signal ?? undefined, who);
+  return bufferedRequestText(source, signal, stop, who);
 }
 
 /** Buffer an opaque Request body with finite memory and time, without consuming its original. */
 async function bufferedRequestText(
   source: Request,
   signal: AbortSignal | undefined,
+  stop: AbortSignal | undefined,
   who: string,
 ): Promise<string> {
   const reader = source.clone().body?.getReader();
   if (reader === undefined) return '';
-  const capture = new AbortController();
-  const abort = () => capture.abort(signal?.reason);
-  const cancel = () => {
-    void reader.cancel(capture.signal.reason).catch(() => undefined);
+  let finished = false;
+  const cancel = (reason?: unknown) => {
+    if (finished) return;
+    finished = true;
+    void reader.cancel(reason).catch(() => undefined);
   };
-  capture.signal.addEventListener('abort', cancel, { once: true });
-  signal?.addEventListener('abort', abort, { once: true });
-  if (signal?.aborted) abort();
-  const timer = setTimeout(
-    () =>
-      capture.abort(
-        infrastructureError(
-          `${who}: Request body exceeded the 30 s preflight cap; upstream was not called. Pass a buffered text or UTF-8 byte init.body.`,
-        ),
-      ),
-    MAX_REQUEST_READ_MS,
-  );
+  const detach = listenForAbort(signal, stop, cancel);
+  let deadline: Error | undefined;
+  const timer = setTimeout(() => {
+    deadline = infrastructureError(
+      `${who}: Request body exceeded the 30 s preflight cap; upstream was not called. Pass a buffered text or UTF-8 byte init.body.`,
+    );
+    cancel(deadline);
+  }, MAX_REQUEST_READ_MS);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const chunks: string[] = [];
   let size = 0;
-  let complete = false;
   try {
-    capture.signal.throwIfAborted();
+    throwIfAborted(signal, stop);
     while (true) {
       const next = await reader.read();
-      capture.signal.throwIfAborted();
+      throwIfAborted(signal, stop);
+      if (deadline !== undefined) throw deadline;
       if (next.done) break;
       size += next.value.byteLength;
       if (size > MAX_REQUEST_BYTES) {
@@ -252,13 +348,12 @@ async function bufferedRequestText(
       chunks.push(decode(next.value, who, decoder, true));
     }
     chunks.push(decode(undefined, who, decoder));
-    complete = true;
+    finished = true;
     return chunks.join('');
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
-    capture.signal.removeEventListener('abort', cancel);
-    if (!complete) void reader.cancel(capture.signal.reason).catch(() => undefined);
+    detach?.();
+    cancel();
     reader.releaseLock();
   }
 }
@@ -293,19 +388,20 @@ function decode(
   }
 }
 
-/**
- * The body as a cassette keeps it: the parsed value when the text is JSON that the key can hold,
- * else the text. No member for no body.
- */
-function bodyOf(text: string): Pick<CassetteRequest, 'body' | 'text'> {
-  if (text === '') return {};
+/** Retain either the parsed body with its canonical key or the exact Fetch text. */
+function keyWithBody(request: CassetteRequest, text: string): string {
+  if (text === '') return requestKey(request, undefined);
+  let body: unknown;
+  let fragment: string;
   try {
-    const body: unknown = JSON.parse(text);
-    // The key refuses a value that has a lone surrogate or is nested too deep. Such a body is a text.
-    canonicalJson(body);
-    return { body };
+    body = JSON.parse(text);
+    fragment = canonicalJson(body);
   } catch {
     // `fetch` sends a lone surrogate as U+FFFD, and the key cannot hold a lone surrogate.
-    return { text: text.toWellFormed() };
+    request.text = text.toWellFormed();
+    return requestKey(request, undefined);
   }
+  const key = requestKey(request, fragment);
+  request.body = body;
+  return key;
 }

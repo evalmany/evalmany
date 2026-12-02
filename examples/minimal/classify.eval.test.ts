@@ -2,9 +2,11 @@
 import { rubricJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
-import { expect } from 'vitest';
-import { client, replaying } from './openrouter.ts';
+import { afterAll, expect } from 'vitest';
+import { client, closeRecording, replaying } from './openrouter.ts';
 import { type Classification, classify } from './src/classify.ts';
+
+if (closeRecording) afterAll(closeRecording);
 
 const TASK_MODEL = 'z-ai/glm-5.3-flash';
 const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';

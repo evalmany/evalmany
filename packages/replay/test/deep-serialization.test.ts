@@ -22,6 +22,7 @@ it('replays and records a reader-accepted 12000-level response without using the
       [],
     );
     expect(await (await recorded('https://model.test/')).text()).toBe(body);
+    await recorded.close();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

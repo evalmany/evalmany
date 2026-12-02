@@ -11,6 +11,6 @@ import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
 
 const production = readConfig(PRODUCTION);
 evalSuite(
-  triageEval(clientFor('replay'), production, await ticketsDataset()),
+  triageEval(clientFor('replay').client, production, await ticketsDataset()),
   runOptions('replay', PRODUCTION, production),
 );

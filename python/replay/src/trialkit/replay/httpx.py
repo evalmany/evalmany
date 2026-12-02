@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from types import TracebackType
 from typing import cast
 
 import httpx
 
 from ._errors import validate_keywords
 from ._state import State
-from ._transport import RecordingStream, ReplayStream, Save, Transport
+from ._transport import ReplayStream, Save, Transport, WireRemainder
 from ._types import Cassette
 
 __all__ = ["recording_transport", "replay_transport"]
@@ -19,13 +20,13 @@ class _ReplayStream(ReplayStream, httpx.SyncByteStream, httpx.AsyncByteStream):
     """Give the shared replay stream httpx's concrete stream bases."""
 
 
-class _RecordingStream(RecordingStream, httpx.SyncByteStream, httpx.AsyncByteStream):
-    """Give the shared recording stream httpx's concrete stream bases."""
+class _WireRemainder(WireRemainder, httpx.SyncByteStream, httpx.AsyncByteStream):
+    """Give the live continuation httpx's concrete stream bases."""
 
 
 class _Transport(httpx.BaseTransport, httpx.AsyncBaseTransport):
     def __init__(self, state: State, inner: object = None, save: Save | None = None) -> None:
-        self.core = Transport(httpx, _ReplayStream, _RecordingStream, state, inner, save)
+        self.core = Transport(httpx, (_ReplayStream, _WireRemainder), state, inner, save)
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         return cast(httpx.Response, self.core.handle_request(request))
@@ -38,6 +39,22 @@ class _Transport(httpx.BaseTransport, httpx.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         await self.core.aclose()
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc_value: BaseException | None = None,
+        traceback: TracebackType | None = None,
+    ) -> None:
+        self.core.close(exc_value)
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc_value: BaseException | None = None,
+        traceback: TracebackType | None = None,
+    ) -> None:
+        await self.core.aclose(exc_value)
 
 
 @validate_keywords
@@ -54,10 +71,8 @@ def recording_transport(  # noqa: PLR0913 - one keyword per documented recording
 
     `mode="record"` always calls upstream; `auto` consumes saved replies once before recording more.
     Query redaction does not redact bodies. Call `save` after each complete reply is recorded.
-    An early close drains the complete stream before save, up to 16 MiB and the smaller of 30 s
-    or the read timeout. The drain cap bounds the wait for upstream reads, not the whole `close()`
-    call. Synchronous upstream `response.close()` has no deadline and can still block.
-    A failed native save closes the recorder to later attempts.
+    Replies are buffered up to the capture limits, then passed through. The next request and
+    transport close report a capture or save failure. Replay remains streaming.
     See python/replay/README.md for the full option table and storage limits.
     """
     state = State(

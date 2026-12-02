@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { describe, expect, it, vi } from 'vitest';
+import * as cassetteIndex from '../src/cassette.js';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { ask, CHAT, entryOf, fakeFetch, json, numberedFetch } from './helpers.js';
 
@@ -9,7 +11,8 @@ describe('recordingFetch', () => {
       json({ answer: 'hi' }, { status: 201, headers: { 'x-id': 'abc' } }),
     );
 
-    const response = await recordingFetch(real, cassette)(CHAT, {
+    const record = recordingFetch(real, cassette);
+    const response = await record(CHAT, {
       method: 'POST',
       body: '{"question":"hello"}',
     });
@@ -18,6 +21,7 @@ describe('recordingFetch', () => {
     expect(response.status).toBe(201);
     expect(response.headers.get('x-id')).toBe('abc');
     expect(await response.json()).toEqual({ answer: 'hi' });
+    await record.close();
     expect(cassette).toEqual([
       {
         request: { method: 'POST', url: CHAT, body: { question: 'hello' } },
@@ -49,9 +53,8 @@ describe('recordingFetch', () => {
     const cassette: Cassette = [];
     const fetch = recordingFetch(numberedFetch(), cassette);
 
-    await ask(fetch, 'a');
-    await ask(fetch, 'b');
-    await ask(fetch, 'a');
+    for (const name of ['a', 'b', 'a']) await (await ask(fetch, name)).text();
+    await fetch.close();
 
     expect(cassette).toEqual([
       entryOf('a', { reply: 1 }, { reply: 3 }),
@@ -73,7 +76,8 @@ describe('recordingFetch', () => {
     const calls = [ask(fetch, 'a'), ask(fetch, 'a')];
     await Promise.all(arrived.map(({ promise }) => promise));
     answer.resolve();
-    await Promise.all(calls);
+    await Promise.all(calls.map(async (call) => (await call).text()));
+    await fetch.close();
 
     // Two responses can arrive in either order, so the test does not fix their order.
     expect(cassette).toHaveLength(1);
@@ -87,6 +91,50 @@ describe('recordingFetch', () => {
     );
   });
 
+  it('discards an in-flight recording at close without waiting for headers', async () => {
+    const arrived = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const rows: Cassette = [];
+    const save = vi.fn();
+    const upstream = vi.fn(async () => {
+      arrived.resolve();
+      await release.promise;
+      return Response.json('late live reply');
+    });
+    const record = recordingFetch(upstream, rows, { save });
+    const call = record(CHAT);
+    await arrived.promise;
+    const closed = record.close().catch((error: unknown) => error);
+    try {
+      expect(await Promise.race([closed, nextTurn('blocked')])).toHaveProperty(
+        'message',
+        expect.stringContaining('response not received before close'),
+      );
+      expect(rows).toEqual([]);
+    } finally {
+      release.resolve();
+      await closed;
+    }
+    expect(await (await call).json()).toBe('late live reply');
+    await nextTurn();
+    expect(save).not.toHaveBeenCalled();
+    expect(rows).toEqual([]);
+    expect(upstream).toHaveBeenCalledOnce();
+  });
+
+  it('refuses new and preflight-pending work when close starts', async () => {
+    const upstream = vi.fn(async () => Response.json('late'));
+    const record = recordingFetch(upstream, [entryOf('a', 'seed')], { mode: 'auto' });
+    const queued = ask(record, 'a').catch((error: unknown) => error);
+    const close = record.close();
+    await expect(ask(record, 'new')).rejects.toThrow(/recorder is closed/);
+    await close;
+    expect(await queued).toHaveProperty('message', expect.stringContaining('recorder is closed'));
+    await expect(ask(record, 'a')).rejects.toThrow(/recorder is closed/);
+    await record.close();
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   it('adds to the entries that the cassette already has', async () => {
     const kept = {
       request: { method: 'GET', url: 'https://api.example.test/other' },
@@ -95,8 +143,9 @@ describe('recordingFetch', () => {
     const cassette: Cassette = [kept, entryOf('a', { old: true })];
     const fetch = recordingFetch(numberedFetch(), cassette);
 
-    await ask(fetch, 'a');
-    await ask(fetch, 'new');
+    await (await ask(fetch, 'a')).text();
+    await (await ask(fetch, 'new')).text();
+    await fetch.close();
 
     expect(cassette).toEqual([
       kept,
@@ -120,6 +169,7 @@ describe('recordingFetch', () => {
     expect(real.calls).toEqual([]);
     expect(await (await ask(fetch, 'new')).json()).toEqual({ reply: 1 });
     expect(real.calls).toHaveLength(1);
+    await fetch.close();
     expect(cassette).toEqual([entryOf('known', { reply: 'kept' }), entryOf('new', { reply: 1 })]);
     expect(saves).toBe(1);
   });
@@ -134,6 +184,7 @@ describe('recordingFetch', () => {
     const live: unknown[] = [];
 
     for (let trial = 0; trial < 3; trial++) live.push(await (await ask(record, 'a')).json());
+    await record.close();
 
     expect(live).toEqual([{ reply: 1 }, { reply: 2 }, { reply: 3 }]);
     expect(cassette).toEqual([entryOf('a', { reply: 1 }, { reply: 2 }, { reply: 3 })]);
@@ -155,6 +206,7 @@ describe('recordingFetch', () => {
     const answers: unknown[] = [];
 
     for (let call = 0; call < 3; call++) answers.push(await (await ask(fetch, 'known')).json());
+    await fetch.close();
 
     expect(answers).toEqual([{ reply: 'first' }, { reply: 'second' }, { reply: 1 }]);
     expect(real.calls).toHaveLength(1);
@@ -162,6 +214,36 @@ describe('recordingFetch', () => {
       entryOf('known', { reply: 'first' }, { reply: 'second' }, { reply: 1 }),
     ]);
     expect(saves).toBe(1);
+  });
+
+  it('does not retain cursor keys on failed auto misses', async () => {
+    const cassette = [entryOf('known', 'seed')];
+    const upstream = fakeFetch((_call, n) => json(n, { status: n <= 3 ? 503 : 200 }));
+    const save = vi.fn();
+    const index = vi.spyOn(cassetteIndex, 'indexCassette');
+    let fetch: typeof globalThis.fetch & { close(): Promise<void> };
+    let slots: ReadonlyMap<string, cassetteIndex.SeedSlot>;
+    try {
+      fetch = recordingFetch(upstream, cassette, { mode: 'auto', save });
+      slots = index.mock.results[0]?.value;
+    } finally {
+      index.mockRestore();
+    }
+    expect(await (await ask(fetch, 'known')).json()).toBe('seed');
+
+    for (const prompt of ['known', 'distinct', 'known']) {
+      expect((await ask(fetch, prompt)).status).toBe(503);
+    }
+    expect([...slots.values()]).toMatchObject([{ next: 1, seedLimit: 1 }]);
+    expect(save).not.toHaveBeenCalled();
+    expect(await (await ask(fetch, 'known')).json()).toBe(4);
+    expect(await (await ask(fetch, 'known')).json()).toBe(5);
+    expect(upstream.calls).toHaveLength(5);
+    await fetch.close();
+    expect(save).toHaveBeenCalledTimes(2);
+    const fresh = replayFetch(cassette);
+    for (const answer of ['seed', 4, 5])
+      expect(await (await ask(fresh, 'known')).json()).toBe(answer);
   });
 
   it('reserves auto replies in call order and keeps counters per wrapper', async () => {
@@ -206,13 +288,12 @@ describe('recordingFetch', () => {
 
   it('keeps the status of a 2xx response that is not 200', async () => {
     const cassette: Cassette = [];
-    await ask(
-      recordingFetch(
-        fakeFetch(() => json({ id: 7 }, { status: 202 })),
-        cassette,
-      ),
-      'a',
+    const record = recordingFetch(
+      fakeFetch(() => json({ id: 7 }, { status: 202 })),
+      cassette,
     );
+    await (await ask(record, 'a')).text();
+    await record.close();
     expect(cassette[0]?.responses).toEqual([{ status: 202, body: { id: 7 } }]);
   });
 
@@ -225,7 +306,9 @@ describe('recordingFetch', () => {
           headers: { 'content-type': 'application/json' },
         }),
     );
-    await ask(recordingFetch(real, cassette), 'a');
+    const record = recordingFetch(real, cassette);
+    await (await ask(record, 'a')).text();
+    await record.close();
 
     const replayed = await ask(replayFetch(cassette), 'a');
 
@@ -243,7 +326,8 @@ describe('recordingFetch', () => {
     );
 
     // `json()` gives `unknown`; the test made up this body above.
-    const live = (await (await ask(recordingFetch(real, cassette), 'a')).json()) as {
+    const record = recordingFetch(real, cassette);
+    const live = (await (await ask(record, 'a')).json()) as {
       zero: number;
       huge: number;
       low: number;
@@ -251,6 +335,7 @@ describe('recordingFetch', () => {
     expect(Object.is(live.zero, -0)).toBe(true);
     expect(live.huge).toBe(Number.POSITIVE_INFINITY);
     expect(live.low).toBe(Number.NEGATIVE_INFINITY);
+    await record.close();
     expect(cassette[0]?.responses[0]).toEqual({
       status: 200,
       body: { zero: -0, huge: null, low: null, fine: -0.5 },
@@ -269,7 +354,9 @@ describe('recordingFetch', () => {
     const cassette: Cassette = [];
     const real = fakeFetch(() => json({ a: 1 }, { headers: { 'content-type': type } }));
 
-    await ask(recordingFetch(real, cassette), 'a');
+    const record = recordingFetch(real, cassette);
+    await (await ask(record, 'a')).text();
+    await record.close();
 
     expect(cassette).toEqual([entryOf('a', { a: 1 })]);
   });
@@ -282,7 +369,8 @@ describe('recordingFetch', () => {
       cassette,
     );
 
-    for (const question of ['a', 'b', 'c', 'd', 'e']) await ask(fetch, question);
+    for (const question of ['a', 'b', 'c', 'd', 'e']) await (await ask(fetch, question)).text();
+    await fetch.close();
 
     expect(
       cassette.map((entry) => {
@@ -313,11 +401,17 @@ describe('recordingFetch', () => {
     const cassette: Cassette = [];
     const expected = await answer().text();
 
-    const response = await ask(recordingFetch(fakeFetch(answer), cassette), 'a');
-
-    expect(cassette).toEqual([]);
+    const record = recordingFetch(fakeFetch(answer), cassette);
+    const response = await ask(record, 'a');
     expect(response.status).toBe(status);
     expect(await response.text()).toBe(expected);
+    if (expected === '<html>') {
+      await expect(record.close()).rejects.toThrow(/invalid JSON response/);
+    } else {
+      await record.close();
+    }
+
+    expect(cassette).toEqual([]);
   });
 
   // The recorder reads a clone, so the caller gets the first event before a later event exists.
@@ -360,6 +454,7 @@ describe('recordingFetch', () => {
     const second = await reader.read();
     expect(new TextDecoder().decode(second.value)).toBe('data: two\n\n');
     expect((await reader.read()).done).toBe(true);
+    await saved.promise;
 
     expect(cassette).toEqual([
       {
@@ -373,7 +468,6 @@ describe('recordingFetch', () => {
         ],
       },
     ]);
-    await saved.promise;
     expect(saves).toBe(1);
   });
 
@@ -397,7 +491,7 @@ describe('recordingFetch', () => {
   });
 
   describe('save', () => {
-    it('is called with the cassette after each recorded response, before the caller gets it', async () => {
+    it('is called with the cassette after each recorded response', async () => {
       const cassette: Cassette = [];
       const saved: unknown[] = [];
       const fetch = recordingFetch(numberedFetch(), cassette, {
@@ -407,9 +501,9 @@ describe('recordingFetch', () => {
         },
       });
 
-      await ask(fetch, 'a');
-      expect(saved).toEqual([[entryOf('a', { reply: 1 })]]);
-      await ask(fetch, 'a');
+      await (await ask(fetch, 'a')).text();
+      await (await ask(fetch, 'a')).text();
+      await fetch.close();
       expect(saved).toEqual([
         [entryOf('a', { reply: 1 })],
         [entryOf('a', { reply: 1 }, { reply: 2 })],
@@ -432,22 +526,28 @@ describe('recordingFetch', () => {
       expect(saved).toEqual([]);
     });
 
-    it('is awaited: the caller gets the response after it ends', async () => {
-      const events: string[] = [];
+    it('waits for saves at recorder close, not live response delivery', async () => {
+      const saving = Promise.withResolvers<void>();
+      const save = Promise.withResolvers<void>();
       const fetch = recordingFetch(numberedFetch(), [], {
-        save: async () => {
-          await Promise.resolve();
-          events.push('saved');
+        save: () => {
+          saving.resolve();
+          return save.promise;
         },
       });
-
-      await ask(fetch, 'a');
-      events.push('response');
-
-      expect(events).toEqual(['saved', 'response']);
+      const response = await ask(fetch, 'a');
+      expect(await response.json()).toEqual({ reply: 1 });
+      await saving.promise;
+      const close = fetch.close().then(() => 'closed');
+      try {
+        expect(await Promise.race([close, nextTurn('pending')])).toBe('pending');
+      } finally {
+        save.resolve();
+        await close;
+      }
     });
 
-    it('makes the call reject when it throws, and when it rejects', async () => {
+    it('reports both thrown and rejected save errors from close', async () => {
       const throwing = recordingFetch(numberedFetch(), [], {
         save: () => {
           throw new Error('disk is full');
@@ -457,12 +557,12 @@ describe('recordingFetch', () => {
         save: () => Promise.reject(new Error('disk is full')),
       });
 
-      await expect(ask(throwing, 'a')).rejects.toMatchObject({
-        cause: { message: 'disk is full' },
-      });
-      await expect(ask(rejecting, 'a')).rejects.toMatchObject({
-        cause: { message: 'disk is full' },
-      });
+      for (const record of [throwing, rejecting]) {
+        const reply = await ask(record, 'a');
+        expect(reply.ok).toBe(true);
+        await reply.text();
+        await expect(record.close()).rejects.toThrow(/cannot save cassette.*Error: disk is full/);
+      }
     });
   });
 });

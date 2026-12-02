@@ -118,6 +118,73 @@ it('keeps overflow numbers, escaped lone surrogates, and repeated references as 
   );
 });
 
+it.each(['method', 'body', 'request', 'nested number'] as const)(
+  'refuses an invisible or invalid request field: %s',
+  (field) => {
+    const { path } = target();
+    const previous = readFileSync(path);
+    const request = { method: 'POST', url: 'https://model.test/v1' };
+    const entry = { request, responses: [{ status: 200, body: 'reply' }] };
+    if (field === 'request') {
+      Object.defineProperty(entry, 'request', { enumerable: false });
+    } else if (field === 'nested number') {
+      Object.assign(request, { body: { n: Infinity } });
+    } else {
+      Object.defineProperty(request, field, {
+        enumerable: false,
+        value: field === 'method' ? 'POST' : Infinity,
+      });
+    }
+    const expected = field === 'nested number' ? /\.request/ : new RegExp(`\\.${field}\\b`);
+    const upstream = vi.fn<typeof fetch>();
+    const save = vi.fn();
+    expect(() => replayFetch([entry])).toThrow(expected);
+    expect(() => recordingFetch(upstream, [entry], { save })).toThrow(expected);
+    expect(() => writeCassette(path, [entry])).toThrow(expected);
+    expect(upstream).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(readFileSync(path)).toEqual(previous);
+  },
+);
+
+it('still writes a stable own enumerable request getter', () => {
+  const { path } = target();
+  const request = {
+    get method() {
+      return 'GET';
+    },
+    url: 'https://model.test/v1',
+  };
+  writeCassette(path, [{ request, responses: [{ status: 200, body: 'reply' }] }]);
+  expect(readCassette(path)[0]?.request).toEqual({ method: 'GET', url: 'https://model.test/v1' });
+});
+
+it('does not brand an exception from a writer serialization hook', () => {
+  const { path } = target();
+  const previous = readFileSync(path);
+  const failure = new TypeError('user hook');
+  const keys = Reflect.ownKeys(failure);
+  const body = { answer: 'original' };
+  const hook = () => {
+    throw failure;
+  };
+  Object.defineProperty(body, 'toJSON', { value: hook });
+  let caught: unknown;
+  try {
+    writeCassette(path, [
+      {
+        request: { method: 'GET', url: 'https://model.test/v1' },
+        responses: [{ status: 200, body }],
+      },
+    ]);
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(Reflect.ownKeys(failure)).toEqual(keys);
+  expect(readFileSync(path)).toEqual(previous);
+});
+
 it('rejects cyclic response JSON before replacing a cassette', () => {
   const { path } = target();
   const previous = readFileSync(path);

@@ -61,7 +61,8 @@ describe.each(CREDENTIAL_NAMES)('the name %s', (name) => {
     const cassette: Cassette = [];
     const real = numberedFetch();
     const record = recordingFetch(real, cassette, { matchHeaders: ['x-tenant'] });
-    await record(CHAT, { headers: { [name]: SECRET, 'x-tenant': 'one' } });
+    await (await record(CHAT, { headers: { [name]: SECRET, 'x-tenant': 'one' } })).text();
+    await record.close();
 
     // The call carries the value to the server, and the cassette has the other header only.
     expect(real.calls[0]?.headers[name.toLowerCase()]).toBe(SECRET);
@@ -86,7 +87,9 @@ describe.each(CREDENTIAL_NAMES)('the name %s', (name) => {
     expect(real.calls).toEqual([]);
 
     const cassette: Cassette = [];
-    await recordingFetch(real, cassette, { redactQuery: [name] })(url);
+    const record = recordingFetch(real, cassette, { redactQuery: [name] });
+    await (await record(url)).text();
+    await record.close();
 
     expect(real.calls[0]?.url).toContain(SECRET);
     expect(cassette[0]?.request.url).toContain('REDACTED');
@@ -100,9 +103,12 @@ describe.each(ORDINARY_NAMES)('the name %s', (name) => {
     const real = numberedFetch();
     const cassette: Cassette = [];
 
-    await recordingFetch(real, cassette, { matchHeaders: [name] })(`${CHAT}?${name}=value`, {
+    const record = recordingFetch(real, cassette, { matchHeaders: [name] });
+    const response = await record(`${CHAT}?${name}=value`, {
       headers: { [name]: 'one' },
     });
+    await response.text();
+    await record.close();
 
     expect(cassette[0]?.request).toEqual({
       method: 'GET',

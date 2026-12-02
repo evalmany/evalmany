@@ -7,6 +7,8 @@ async function checkMetadata(original: Response, requestUrl: string): Promise<vo
   const rows: Cassette = [];
   const record = recordingFetch(async () => original, rows);
   const live = await record(requestUrl);
+  expect(live === original).toBe(true);
+  expect(original.bodyUsed).toBe(false);
   const copy = live.clone();
   const nested = copy.clone();
   for (const response of [live, copy, nested]) {
@@ -17,6 +19,7 @@ async function checkMetadata(original: Response, requestUrl: string): Promise<vo
   expect(await live.text()).toBe('data: ok\n\n');
   expect(await copy.text()).toBe('data: ok\n\n');
   expect(await nested.text()).toBe('data: ok\n\n');
+  await record.close();
   const replay = await replayFetch(rows)(requestUrl);
   expect(replay.url).toBe('');
   expect(replay.redirected).toBe(false);
@@ -27,6 +30,18 @@ it('retains native data-response metadata on live streams and their clones', asy
   const original = await globalThis.fetch(url);
   expect(original.type).toBe('basic');
   await checkMetadata(original, url);
+});
+
+it('preserves native abort after a completed capture', async () => {
+  const url = 'data:application/json,42';
+  const abort = new AbortController();
+  const saved = Promise.withResolvers<void>();
+  const recorder = recordingFetch(globalThis.fetch, [], { save: () => saved.resolve() });
+  const response = await recorder(url, { signal: abort.signal });
+  await saved.promise;
+  abort.abort();
+  await expect(response.text()).rejects.toBeInstanceOf(Error);
+  await recorder.close();
 });
 
 it('retains a native live stream final URL and redirected flag through clones', async () => {

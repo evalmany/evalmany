@@ -64,6 +64,8 @@ The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile
 
 For a real model, record the cassette first with `TRIALKIT_RECORD=1` and the provider key. This costs money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; a key alone does not enable live calls. A real model with `--no-replay` gets no workflow because pull-request jobs must not have a key.
 
+The generated eval closes the recorder after testing so a capture or save failure on the last model call still fails the run.
+
 Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals. The [regression rule](#the-regression-rule) defines acceptance conditions.
 
 If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.

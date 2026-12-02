@@ -2,12 +2,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { type Cassette, recordingFetch } from '../src/index.js';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette } from '../src/node/index.js';
 
 const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/utf8.json', import.meta.url), 'utf8'),
-) as { cases: { name: string; hex: string; record: boolean }[] };
+) as {
+  cases: { name: string; hex: string; record: boolean }[];
+  streams: { name: string; hexChunks: string[]; textChunks: string[] | null }[];
+};
 for (const row of fixture.cases) {
   it(`strictly decodes recorded JSON: ${row.name}`, async () => {
     const bytes = Buffer.from(row.hex, 'hex');
@@ -25,6 +28,8 @@ for (const row of fixture.cases) {
     expect(new Uint8Array(await (await record('https://model.test/')).arrayBuffer())).toEqual(
       new Uint8Array(bytes),
     );
+    if (row.record) await record.close();
+    else await expect(record.close()).rejects.toThrow(/UTF-8/);
     expect(rows).toHaveLength(Number(row.record));
     expect(saves).toHaveLength(Number(row.record));
   });
@@ -54,3 +59,40 @@ for (const row of fixture.cases) {
     }
   });
 }
+
+it.each(fixture.streams)('strictly decodes a stream with $name UTF-8', async (row) => {
+  const url = 'https://model.test/stream';
+  const chunks = row.hexChunks.map((chunk) => Buffer.from(chunk, 'hex'));
+  const wire = Buffer.concat(chunks);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  const rows: Cassette = [];
+  const saves: number[] = [];
+  const record = recordingFetch(
+    async () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }),
+    rows,
+    {
+      save: () => {
+        saves.push(1);
+      },
+    },
+  );
+  const live = await record(url);
+  expect(Buffer.from(await live.arrayBuffer())).toEqual(wire);
+  if (row.textChunks === null) {
+    await expect(record.close()).rejects.toThrow(/UTF-8/);
+    expect(rows).toEqual([]);
+    expect(saves).toEqual([]);
+    return;
+  }
+  await record.close();
+  expect(saves).toEqual([1]);
+  expect(rows[0]?.responses).toEqual([
+    { status: 200, headers: { 'content-type': 'text/event-stream' }, chunks: row.textChunks },
+  ]);
+  expect(Buffer.from(await (await replayFetch(rows)(url)).arrayBuffer())).toEqual(wire);
+});

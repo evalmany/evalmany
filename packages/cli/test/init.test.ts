@@ -432,6 +432,7 @@ describe('trialkit init', () => {
     expect(example).toContain("process.env.TRIALKIT_RECORD === '1'");
     expect(example).toContain('is missing: run with TRIALKIT_RECORD=1');
     expect(example).toContain('recordingFetch(fetch, cassette');
+    expect(example).toContain('afterAll(recorder.close)');
     expect(example).toContain('replayFetch(cassette');
     expect(example).toContain('{ readCassette, writeCassette }');
     expect(example).toContain('readCassette(CASSETTE)');

@@ -39,7 +39,7 @@ function streamedRequest(stream: ReadableStream<Uint8Array>, signal?: AbortSigna
   return new Request(url, { method: 'POST', body: stream, signal, duplex: 'half' } as RequestInit);
 }
 
-it('buffers a streamed Request without consuming the body forwarded to upstream', async () => {
+it('leaves hits, refusals, and a caller-owned Request body unread', async () => {
   const cassette: Cassette = [];
   const source = streamedRequest(
     new ReadableStream({
@@ -51,14 +51,35 @@ it('buffers a streamed Request without consuming the body forwarded to upstream'
     }),
   );
   const fetch = recordingFetch(async (input) => {
-    expect(input).toBe(source);
-    expect(await source.text()).toBe('firstsecond');
+    const upstream = new Request(input);
+    expect(await upstream.text()).toBe('firstsecond');
     return Response.json('reply');
   }, cassette);
-  await fetch(source);
+  await (await fetch(source)).text();
+  await fetch.close();
   expect(cassette[0]?.request.text).toBe('firstsecond');
-  const replayed = await replayFetch(cassette)(url, { method: 'POST', body: 'firstsecond' });
+  expect(source.bodyUsed).toBe(false);
+  const replayer = recordingFetch(
+    async () => {
+      throw new Error('unexpected upstream');
+    },
+    cassette,
+    { mode: 'auto' },
+  );
+  const replayed = await replayer(source);
   expect(await replayed.json()).toBe('reply');
+  expect(source.bodyUsed).toBe(false);
+
+  const refused = new Request(url, {
+    method: 'POST',
+    body: 'not buffered',
+    headers: { 'content-type': 'multipart/form-data' },
+  });
+  await expect(replayer(refused)).rejects.toThrow(/multipart/);
+  expect(refused.bodyUsed).toBe(false);
+  expect(await refused.text()).toBe('not buffered');
+  expect(await source.text()).toBe('firstsecond');
+  await replayer.close();
 });
 
 it('honors an effective non-multipart override on a Request body', async () => {
@@ -68,13 +89,27 @@ it('honors an effective non-multipart override on a Request body', async () => {
     headers: { 'content-type': 'multipart/form-data' },
     body: 'text',
   });
-  await recordingFetch(async () => Response.json('reply'), cassette)(source, {
+  const record = recordingFetch(async () => Response.json('reply'), cassette);
+  const response = await record(source, {
     headers: { 'content-type': 'text/plain' },
   });
+  await response.text();
+  await record.close();
   expect(cassette[0]?.request.text).toBe('text');
 });
 
-it('aborts a pending Request clone read before upstream, even if the source stalls', async () => {
+it('forwards a sealed caller signal with native Fetch', async () => {
+  const signal = Object.seal(new AbortController().signal);
+  const record = recordingFetch((input, init) => {
+    expect(init?.signal).toBe(signal);
+    return globalThis.fetch(input, init);
+  }, []);
+  const response = await record('data:text/plain,ok', { signal });
+  expect(await response.text()).toBe('ok');
+  await record.close();
+});
+
+it.each([false, true])('aborts a stalled clone read (sealed=%s)', async (sealed) => {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const abort = new AbortController();
@@ -91,6 +126,7 @@ it('aborts a pending Request clone read before upstream, even if the source stal
     }),
     abort.signal,
   );
+  if (sealed) Object.seal(source.signal);
   const pending = recordingFetch(async () => {
     calls++;
     return Response.json('reply');
@@ -112,6 +148,87 @@ it('aborts a pending Request clone read before upstream, even if the source stal
     release.resolve();
     await pending;
     await source.body?.cancel();
+  }
+});
+
+it.each([false, true])('keeps the seed during preflight abort (sealed=%s)', async (sealed) => {
+  const ready = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+  const source = streamedRequest(
+    new ReadableStream({ start: (controller) => ready.resolve(controller) }),
+  );
+  let calls = 0;
+  const record = recordingFetch(
+    async () => {
+      calls++;
+      return Response.json('live');
+    },
+    [
+      {
+        request: { method: 'POST', url, text: 'one' },
+        responses: [{ status: 200, body: 'saved' }],
+      },
+    ],
+    { mode: 'auto' },
+  );
+  const abort = new AbortController();
+  const { signal } = abort;
+  signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+  if (sealed) Object.seal(signal);
+  const reason = new Error('cancelled');
+  const pending = record(source, { signal }).catch((error: unknown) => error);
+  const body = await ready.promise;
+  try {
+    // The caller suppresses the abort event and deliberately keeps the body open.
+    await setImmediate();
+    abort.abort(reason);
+    body.enqueue(new TextEncoder().encode('one'));
+    expect(await Promise.race([pending, setImmediate('still waiting')])).toBe(reason);
+  } finally {
+    body.close();
+    expect(await pending).toBe(reason);
+    expect(await source.text()).toBe('one');
+  }
+  expect(await (await record(url, { method: 'POST', body: 'one' })).json()).toBe('saved');
+  expect(calls).toBe(0);
+  await record.close();
+});
+
+it('close cancels a stalled preflight without consuming the caller body', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  const source = streamedRequest(
+    new ReadableStream({
+      async pull(controller) {
+        started.resolve();
+        await release.promise;
+        controller.enqueue(new TextEncoder().encode('caller body'));
+        controller.close();
+      },
+    }),
+  );
+  const record = recordingFetch(async () => {
+    calls++;
+    return Response.json('reply');
+  }, []);
+  const pending = record(source).catch((error: unknown) => error);
+  try {
+    await started.promise;
+    await setImmediate();
+    expect(vi.getTimerCount()).toBe(1);
+    await record.close();
+    expect(await Promise.race([pending, setImmediate('still waiting')])).toHaveProperty(
+      'message',
+      expect.stringContaining('recorder is closed'),
+    );
+    expect(source.bodyUsed).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(calls).toBe(0);
+  } finally {
+    release.resolve();
+    await pending;
+    expect(await source.text()).toBe('caller body');
   }
 });
 

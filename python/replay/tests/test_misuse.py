@@ -11,7 +11,13 @@ import pytest
 from python.core.tests.support import equals
 from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import cassette_saver, read_cassette, recording_http, replay_http
+from trialkit.replay import (
+    cassette_saver,
+    read_cassette,
+    recording_http,
+    replay_http,
+    write_cassette,
+)
 
 
 @pytest.mark.parametrize("kind", ["credential", "body", "cassette"])
@@ -149,3 +155,46 @@ def test_shared_invalid_version_is_misuse_through_public_core() -> None:
     assert case.trials[0].error is not None
     assert case.trials[0].error.name == "TypeError"
     assert "unsupported cassette version 2" in case.trials[0].error.message
+
+
+@pytest.mark.parametrize("boundary", ["record", "replay", "write"])
+def test_unsupported_cassette_extra_is_misuse(tmp_path: Path, boundary: str) -> None:
+    path = tmp_path / "kept.json"
+    write_cassette(path, [])
+    previous = path.read_bytes()
+    cassette: Any = [
+        {
+            "request": {"method": "GET", "url": "https://model.test/"},
+            "responses": [{"status": 200, "body": "reply"}],
+            "extra": object(),
+        }
+    ]
+
+    def task(_: str) -> str:
+        if boundary == "record":
+            recording_http(
+                lambda _: pytest.fail("unexpected upstream"),
+                cassette,
+                save=lambda _: pytest.fail("unexpected save"),
+            )
+        elif boundary == "replay":
+            replay_http(cassette)
+        else:
+            write_cassette(path, cassette)
+        return ""
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="unsupported cassette extra",
+                dataset=Dataset(cases=[EvalCase("one", "")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    case = result.cases[0]
+    assert case.outcome == "error"
+    assert case.failures == 0
+    assert case.trials[0].error_class == "misuse"
+    assert path.read_bytes() == previous

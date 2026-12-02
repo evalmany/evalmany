@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterable, Iterator
-from typing import Any, NoReturn, cast
+from typing import Any, Literal, NoReturn, cast
 
 from trialkit.core.internal import javascript_items, json_text, valid_json_syntax
 
@@ -13,10 +13,21 @@ from ._errors import misuse_error
 
 
 def copy_plain_json(value: object, who: str) -> object:
-    """Check every member without calling custom containers. Split repeated references."""
+    """Copy every member without calling custom containers. Split repeated references."""
+    return _plain_json(value, who, copying=True)
+
+
+def check_file_json(value: object, who: str) -> None:
+    """Validate writer input without making a copy; response numbers may overflow."""
+    _plain_json(value, who, copying=False)
+
+
+def _plain_json(value: object, who: str, *, copying: bool) -> object:
     path = ["cassette"]
     ancestors: set[int] = set()
-    frames: list[tuple[int, list[object] | dict[str, object], Iterator[tuple[object, object]]]] = []
+    frames: list[
+        tuple[int, list[object] | dict[str, object] | None, Iterator[tuple[object, object]], bool]
+    ] = []
 
     def refuse(detail: str) -> NoReturn:
         raise misuse_error(
@@ -27,6 +38,8 @@ def copy_plain_json(value: object, who: str) -> object:
         if item is None or type(item) is bool or type(item) is str:
             return item
         if type(item) is float or type(item) is int:
+            if not copying and type(item) is float:
+                return item
             try:
                 if math.isfinite(item):
                     return item
@@ -36,24 +49,25 @@ def copy_plain_json(value: object, who: str) -> object:
         identity = id(item)
         if identity in ancestors:
             refuse("cycles are not allowed")
-        target: list[object] | dict[str, object]
+        target: list[object] | dict[str, object] | None
         children: Iterator[tuple[object, object]]
+        array = type(item) is list
         if type(item) is list:
-            target = []
+            target = [] if copying else None
             children = enumerate(item)
         elif type(item) is dict:
-            target = {}
+            target = {} if copying else None
             children = iter(item.items())
         else:
             refuse("expected a plain list, dict, or finite JSON scalar")
         ancestors.add(identity)
-        frames.append((identity, target, children))
+        frames.append((identity, target, children, array))
         return target
 
     result = copy(value)
     while frames:
         frame = frames[-1]
-        identity, target, children = frame
+        identity, target, children, array = frame
         member = next(children, None)
         if member is None:
             ancestors.remove(identity)
@@ -61,14 +75,18 @@ def copy_plain_json(value: object, who: str) -> object:
             path.pop()
             continue
         key, item = member
-        if isinstance(target, list):
+        if array:
             path.append(f"[{key}]")
-            target.append(copy(item))
+            child = copy(item)
+            if isinstance(target, list):
+                target.append(child)
         else:
             if type(key) is not str:
                 refuse("object keys must be strings")
             path.append(f".{key}")
-            target[key] = copy(item)
+            child = copy(item)
+            if isinstance(target, dict):
+                target[key] = child
         if frames[-1] is frame:
             path.pop()
     return result
@@ -149,26 +167,29 @@ def _loads_nested(text: str) -> Any:
     return root[0]
 
 
-def dumps(value: object) -> str:
-    """Write response JSON without charging the request-key depth limit to its containers."""
+_Part = tuple[object, Literal["value", "text", "close"]]
+
+
+def dumps(value: object, *, pretty: bool = False) -> str:
+    """Emit compact or indented JSON without using the language stack."""
     out: list[str] = []
-    todo: list[tuple[object, bool]] = [(value, False)]
+    todo: list[_Part] = [(value, "value")]
     ancestors: set[int] = set()
     parents: list[int] = []
     while todo:
-        item, literal = todo.pop()
-        if literal:
-            text = cast(str, item)
-            out.append(text)
-            if text in ("]", "}"):
+        item, kind = todo.pop()
+        if kind != "value":
+            out.append(cast(str, item))
+            if kind == "close":
                 ancestors.remove(parents.pop())
-        elif isinstance(item, dict | list | tuple):
+        elif isinstance(item, dict | list):
             identity = id(item)
             if identity in ancestors:
                 raise ValueError("response JSON contains a cycle; use a parsed JSON body")
             ancestors.add(identity)
+            depth = len(parents) if pretty else None
             parents.append(identity)
-            _open_container(item, out, todo)
+            _open_container(item, out, todo, depth)
         elif isinstance(item, float) and not math.isfinite(item):
             out.append("null")
         else:
@@ -177,64 +198,35 @@ def dumps(value: object) -> str:
 
 
 def _open_container(
-    item: dict[Any, Any] | list[Any] | tuple[Any, ...],
+    item: dict[Any, Any] | list[Any],
     out: list[str],
-    todo: list[tuple[object, bool]],
+    todo: list[_Part],
+    depth: int | None,
 ) -> None:
+    indent = "\n" + "  " * (depth + 1) if depth is not None and item else ""
+    closing = "\n" + "  " * depth if depth is not None and item else ""
+    separator = "," + indent
     if isinstance(item, dict):
         if any(not isinstance(name, str) for name in item):
             raise TypeError("JSON object keys must be strings")
         out.append("{")
-        todo.append(("}", True))
+        todo.append((closing + "}", "close"))
+        colon = ": " if depth is not None else ":"
         members = javascript_items(item)
         for index in range(len(members) - 1, -1, -1):
             name, child = members[index]
-            todo.append((child, False))
-            todo.append((json_text(name) + ":", True))
-            if index > 0:
-                todo.append((",", True))
+            todo.append((child, "value"))
+            prefix = separator if index > 0 else indent
+            todo.append((prefix + json_text(name) + colon, "text"))
     else:
         out.append("[")
-        todo.append(("]", True))
+        todo.append((closing + "]", "close"))
         for index in range(len(item) - 1, -1, -1):
-            todo.append((item[index], False))
+            todo.append((item[index], "value"))
             if index > 0:
-                todo.append((",", True))
-
-
-def pretty(value: object) -> str:
-    """Indent compact JSON without changing ECMAScript numbers or escaped strings."""
-    text = dumps(value)
-    out: list[str] = []
-    depth = 0
-    quoted = False
-    escaped = False
-    for index, char in enumerate(text):
-        if quoted:
-            out.append(char)
-            if char == '"' and not escaped:
-                quoted = False
-            escaped = char == "\\" and not escaped
-        elif char == '"':
-            quoted = True
-            out.append(char)
-        elif char in "[{":
-            out.append(char)
-            depth += 1
-            if text[index + 1] not in "]}":
-                out.append("\n" + "  " * depth)
-        elif char in "]}":
-            depth -= 1
-            if text[index - 1] not in "[{":
-                out.append("\n" + "  " * depth)
-            out.append(char)
-        elif char == ",":
-            out.append(",\n" + "  " * depth)
-        elif char == ":":
-            out.append(": ")
-        else:
-            out.append(char)
-    return "".join(out) + "\n"
+                todo.append((separator, "text"))
+            elif indent:
+                todo.append((indent, "text"))
 
 
 def utf8(text: str) -> bytes:

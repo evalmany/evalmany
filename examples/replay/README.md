@@ -20,7 +20,7 @@ missing: 404 No recording matches POST https://replay.invalid/v1/chat/completion
 ```
 
 - The client always uses `https://replay.invalid/v1`. During a recording, `fetchLocal` sends that call to the local server, and the cassette keeps the placeholder URL, so the port is not part of the request. Replay uses `replayFetch` and no network.
-- The server returns each reply from `src/replies.ts` once, in order. The cassette does not keep HTTP errors. If a client, prompt or reply change makes the committed cassette stale, run `pnpm record`, then `pnpm format` at the repository root.
+- The server returns each reply from `src/replies.ts` once, in order. The cassette does not keep HTTP errors. The recorder always closes, including when an SDK call fails. If a client, prompt or reply change makes the committed cassette stale, run `pnpm record`, then `pnpm format` at the repository root.
 - Each `replayFetch` counts calls per prompt. A call after the last reply gets HTTP 404 and a message that the recorded responses are used up. A missing prompt also gets 404, with the request and recording hint. The client throws `NotFoundError`, and `runEval` marks the case `error`. `maxRetries` is 0 because a retry would get the same 404.
 
 See [what a reviewer sees on a pull request](../../docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a replay miss after a prompt edit, beside a quality regression and a provider outage, with the next action for each.

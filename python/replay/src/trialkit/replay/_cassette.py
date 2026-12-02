@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from ipaddress import IPv6Address
-from typing import cast
+from typing import TypeVar, cast
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from trialkit.core.adapter import misuse
@@ -13,12 +13,13 @@ from trialkit.core.internal import utf16_order
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._errors import misuse_error
-from ._json import dumps
-from ._types import CassetteRequest
+from ._types import CassetteEntry, CassetteRequest
 
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
+_NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21}
+_Slot = TypeVar("_Slot")
 
 
 def query_key(name: str) -> str:
@@ -177,29 +178,29 @@ def _path(path: str) -> str:
     return "/".join(segments) or "/"
 
 
-def normalize(request: CassetteRequest) -> CassetteRequest:
+def _saved_metadata(request: CassetteRequest, url: str) -> CassetteRequest:
     result: CassetteRequest = {
         "method": request["method"].upper(),
-        "url": canonical_url(request["url"]) or request["url"],
+        "url": url,
     }
     if request.get("headers"):
         result["headers"] = {key.lower(): value for key, value in request["headers"].items()}
-    if "body" in request:
-        result["body"] = request["body"]
     if "text" in request:
         result["text"] = request["text"]
     return result
 
 
-def request_key(normal: CassetteRequest) -> str:
-    """Count canonical JSON depth on the body, not its key envelope."""
-    if "body" not in normal:
-        return canonical_json(normal)
-    metadata = {name: value for name, value in normal.items() if name != "body"}
-    return '{"body":' + canonical_json(normal["body"]) + "," + canonical_json(metadata)[1:]
+def request_key(metadata: CassetteRequest, fragment: str | None) -> str:
+    """Combine normal metadata with an already canonical body fragment."""
+    key = canonical_json(metadata)
+    return key if fragment is None else '{"body":' + fragment + "," + key[1:]
 
 
-def _headers(value: object, path: str) -> None:
+def portable_header_value(value: str) -> bool:
+    return _NONPORTABLE_HEADER.search(value) is None
+
+
+def _headers(value: object, path: str, *, stream: bool = False) -> None:
     if not isinstance(value, dict):
         raise misuse_error(
             f"{path} must be an object of header values, got {describe_value(value)}"
@@ -208,18 +209,29 @@ def _headers(value: object, path: str) -> None:
     for name, text in value.items():
         if not isinstance(name, str) or not isinstance(text, str):
             raise misuse_error(f"{path}[{describe_value(name)}] must be a string")
-        if name.lower() in seen:
+        lower = name.lower()
+        if lower in seen:
             raise misuse_error(f"{path} has the header {describe_value(name)} twice, in two cases")
-        seen.add(name.lower())
+        seen.add(lower)
+        if stream and (_HEADER.fullmatch(name) is None or not portable_header_value(text)):
+            raise misuse_error(
+                f"{path}[{describe_value(name)}] needs an HTTP token name and a Latin-1 "
+                "value without NUL, CR, or LF"
+            )
+        if stream and lower == "content-encoding" and text.strip(" \t").lower() != "identity":
+            raise misuse_error(
+                f"{path}.content-encoding must be absent or identity for decoded chunks"
+            )
 
 
-def _request(value: object, path: str) -> None:
+def _request(value: object, path: str) -> str:
     if not isinstance(value, dict):
         raise misuse_error(f"{path} must be an object, got {describe_value(value)}")
     method, url = value.get("method"), value.get("url")
     if not isinstance(method, str) or not trim_text(method):
         raise misuse_error(f"{path}.method must be an HTTP method, got {describe_value(method)}")
-    if not isinstance(url, str) or canonical_url(url) is None:
+    canonical = canonical_url(url) if isinstance(url, str) else None
+    if canonical is None:
         raise misuse_error(f"{path}.url {url_problem(url)}")
     if "body" in value and "text" in value:
         raise misuse_error(f"{path} has a body and a text: it can have only one of them")
@@ -227,9 +239,10 @@ def _request(value: object, path: str) -> None:
         raise misuse_error(f"{path}.text must be a string, got {describe_value(value['text'])}")
     if "headers" in value:
         _headers(value["headers"], f"{path}.headers")
+    return canonical
 
 
-def _response(value: object, path: str, *, json_checked: bool) -> None:
+def _response(value: object, path: str) -> None:
     if not isinstance(value, dict):
         raise misuse_error(f"{path} must be an object with a status and a body")
     status = value.get("status")
@@ -244,17 +257,10 @@ def _response(value: object, path: str, *, json_checked: bool) -> None:
     if "chunks" not in value:
         if "body" not in value:
             raise misuse_error(f"{path}.body is missing: a response has a JSON body")
-        if not json_checked:
-            try:
-                dumps(value["body"])
-            except (TypeError, ValueError, OverflowError) as error:
-                raise misuse_error(
-                    f"{path}.body must contain JSON values without cycles; use a parsed JSON body"
-                ) from error
         return
     if "body" in value:
         raise misuse_error(f"{path} has a body and chunks: it can have only one")
-    _headers(value.get("headers"), f"{path}.headers")
+    _headers(value.get("headers"), f"{path}.headers", stream=True)
     chunks = value["chunks"]
     if not isinstance(chunks, list):
         raise misuse_error(f"{path}.chunks must be an array of text chunks")
@@ -263,35 +269,34 @@ def _response(value: object, path: str, *, json_checked: bool) -> None:
             raise misuse_error(f"{path}.chunks[{index}] must be a string")
 
 
-def index_cassette(value: object, who: str, *, json_checked: bool = False) -> dict[str, int]:
+def index_cassette(
+    value: object, who: str, make_slot: Callable[[int, CassetteEntry], _Slot]
+) -> dict[str, _Slot]:
     if not isinstance(value, list):
         raise misuse_error(
             f"{who}: the cassette must be an array of entries, got {describe_value(value)}"
         )
-    positions: dict[str, int] = {}
+    slots: dict[str, _Slot] = {}
     for position in range(len(value)):
         entry = value[position]
         path = f"{who}: cassette[{position}]"
         if not isinstance(entry, dict):
             raise misuse_error(f"{path} must be an object with a request and responses")
-        request = entry.get("request")
-        _request(request, f"{path}.request")
+        request = cast(CassetteRequest, entry.get("request"))
+        url = _request(request, f"{path}.request")
         responses = entry.get("responses")
         if not isinstance(responses, list) or not responses:
             raise misuse_error(f"{path}.responses must be an array with at least one response")
-        for response_position in range(len(responses)):
-            _response(
-                responses[response_position],
-                f"{path}.responses[{response_position}]",
-                json_checked=json_checked,
-            )
+        for response_position, response in enumerate(responses):
+            _response(response, f"{path}.responses[{response_position}]")
         try:
-            key = request_key(normalize(cast(CassetteRequest, request)))
+            fragment = canonical_json(request["body"]) if "body" in request else None
+            key = request_key(_saved_metadata(request, url), fragment)
         except (TypeError, ValueError) as error:
             raise misuse_error(f"{path}.request is not JSON: {error}") from error
-        if key in positions:
+        if key in slots:
             raise misuse_error(
                 f"{path} has the same request as an earlier cassette entry; keep one entry"
             )
-        positions[key] = position
-    return positions
+        slots[key] = make_slot(position, cast(CassetteEntry, entry))
+    return slots

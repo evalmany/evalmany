@@ -18,14 +18,16 @@ for (const mode of ['record', 'auto'] as const) {
       const text = `${'['.repeat(row.levels)}0${']'.repeat(row.levels)}`;
       const cassette: Cassette = [];
       let calls = 0;
-      await recordingFetch(
+      const record = recordingFetch(
         async () => {
           calls++;
           return Response.json('reply');
         },
         cassette,
         { mode },
-      )(fixture.url, { method: 'POST', body: text });
+      );
+      await (await record(fixture.url, { method: 'POST', body: text })).text();
+      await record.close();
       expect(calls).toBe(1);
       expect(cassette[0]?.request).toHaveProperty(row.storedAs);
       const path = join(tempFolder('trialkit-request-depth-'), 'cassette.json');

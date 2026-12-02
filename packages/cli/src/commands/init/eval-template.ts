@@ -30,15 +30,20 @@ function imports(options: TemplateOptions): string {
     syntax === 'cts' ||
     ((syntax === 'js' || syntax === 'ts') && moduleType !== 'module' && runner !== 'vitest');
   const lines: [string, string][] = [[`{ describeEval }`, `@${BRAND}/${runner}`]];
-  if (runner === 'node-test') lines.push(['assert', 'node:assert/strict']);
-  else if (runner === 'vitest') lines.push(['{ expect }', 'vitest']);
-  else lines.push(['{ expect }', '@jest/globals']);
+  const records = model !== 'fake' && replay;
+  const testNames = records ? '{ afterAll, expect }' : '{ expect }';
+  if (runner === 'node-test') {
+    lines.push(['assert', 'node:assert/strict']);
+  } else {
+    lines.push([testNames, runner === 'vitest' ? 'vitest' : '@jest/globals']);
+  }
+  if (records && runner === 'node-test') lines.push(['{ after }', 'node:test']);
   if (model === 'openai') lines.push(['OpenAI', 'openai']);
   if (model === 'ai-sdk') {
     lines.push(['{ createGateway }', 'ai']);
     lines.push(['{ aiSdkModel }', `@${BRAND}/judge/ai-sdk`]);
   }
-  if (model !== 'fake' && replay) {
+  if (records) {
     lines.push(['{ existsSync }', 'node:fs']);
     lines.push(['{ recordingFetch, replayFetch }', `@${BRAND}/replay`]);
     lines.push(['{ readCassette, writeCassette }', `@${BRAND}/replay/node`]);
@@ -61,7 +66,7 @@ function fake(typed: boolean): string {
   return `// Replace this fake with the function that your app evaluates.\nconst replies = ['billing', 'billing', 'billing'];\nlet next = 0;\nfunction classify(${parameter}) {\n  void ticket;\n  void signal;\n  return replies[next++ % replies.length] ?? 'billing';\n}`;
 }
 
-function liveClient(model: Model, replay: boolean, typed: boolean): string {
+function liveClient(model: Model, replay: boolean, typed: boolean, runner: Runner): string {
   const key = model === 'ai-sdk' ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY';
   const setup = replay
     ? `const CASSETTE = 'evals/cassette.json';
@@ -72,9 +77,12 @@ if (!(record || existsSync(CASSETTE))) {
   );
 }
 const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const modelFetch = record
+const recorder = record
   ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
+  : undefined;
+if (recorder) ${runner === 'node-test' ? 'after' : 'afterAll'}(recorder.close);
+const modelFetch =
+  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
 const apiKey = record ? process.env.${key} : 'replay';`
     : `const record = true;
 const modelFetch = fetch;
@@ -106,7 +114,9 @@ async function classify(${parameter}) {
 export function evalTemplate(options: TemplateOptions): string {
   const typed = ['ts', 'mts', 'cts'].includes(options.syntax);
   const task =
-    options.model === 'fake' ? fake(typed) : liveClient(options.model, options.replay, typed);
+    options.model === 'fake'
+      ? fake(typed)
+      : liveClient(options.model, options.replay, typed, options.runner);
   const provider = options.model === 'ai-sdk' ? 'gateway' : 'openrouter';
   const modelLabel =
     options.model === 'fake'

@@ -3,12 +3,13 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
 import { isPlainObject } from '@trialkit/core/util';
 import type { Cassette, CassetteEntry } from '@trialkit/replay';
 import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Backend, NO_FURTHER_REPLY, startBackend } from './src/backend.ts';
 import {
   CYCLE_PROMPT,
@@ -178,10 +179,11 @@ describe('replay', () => {
 
   it('does not record the HTTP error after the scripted replies', async () => {
     await withBackend(async (backend) => {
-      const { client, cassette } = openRecording(backend.origin);
+      const { client, cassette, close } = openRecording(backend.origin);
       await ask(client, CYCLE_PROMPT);
       await ask(client, CYCLE_PROMPT);
       const error = await ask(client, CYCLE_PROMPT).catch((thrown: unknown) => thrown);
+      await close();
 
       expect(error).toBeInstanceOf(OpenAI.NotFoundError);
       expect(error).toMatchObject({ status: 404 });
@@ -191,6 +193,54 @@ describe('replay', () => {
       expect(cassette).toHaveLength(1);
       expect(backend.requests).toBe(3);
     });
+  });
+
+  it('reports a last-save failure before the recording script can succeed', async () => {
+    const cause = new Error('disk is full');
+    await withBackend(async (backend) => {
+      let saves = 0;
+      await expect(
+        recordCalls(backend.origin, () => {
+          if (++saves === 4) throw cause;
+        }),
+      ).rejects.toThrow(/cannot save cassette.*Error: disk is full/);
+      expect(saves).toBe(4);
+      expect(backend.requests).toBe(4);
+    });
+  });
+
+  it.each([false, true])('finalizes saves after SDK error (save fails=%s)', async (fails) => {
+    const started = Promise.withResolvers<void>();
+    const save = Promise.withResolvers<void>();
+    const error = new Error('disk is full');
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'ok' } }] }))
+      .mockResolvedValueOnce(Response.json({ error: { message: 'stop' } }, { status: 400 }));
+    const recording = recordCalls('http://127.0.0.1:0', () => {
+      started.resolve();
+      return save.promise;
+    }).catch((cause: unknown) => cause);
+    try {
+      await started.promise;
+      expect(await Promise.race([recording, nextTurn('saving')])).toBe('saving');
+    } finally {
+      if (fails) save.reject(error);
+      else save.resolve();
+      await recording;
+      const calls = fetch.mock.calls.length;
+      fetch.mockRestore();
+      expect(calls).toBe(2);
+    }
+    const result = await recording;
+    if (fails) {
+      expect(result).toMatchObject({
+        cause: { status: 400 },
+        errors: [{ status: 400 }, { message: expect.stringContaining('disk is full') }],
+      });
+    } else {
+      expect(result).toMatchObject({ status: 400 });
+    }
   });
 
   it('reloads a cassette file and replays it after the server has closed', async () => {

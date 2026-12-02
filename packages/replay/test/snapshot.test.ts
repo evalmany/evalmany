@@ -1,3 +1,4 @@
+import { Request as UndiciRequest, fetch as undiciFetch } from 'undici';
 import { expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 
@@ -17,13 +18,14 @@ it('snapshots each mutable URL before matching and forwarding without forwarding
   const two = record(url);
   expect(await (await one).json()).toBe('/one');
   expect(await (await two).json()).toBe('/two');
+  await record.close();
   expect(seen).toEqual(['/one', '/two']);
   const replay = replayFetch(rows, { redactQuery: ['token'] });
   expect(await (await replay('https://model.test/one?token=other')).json()).toBe('/one');
   expect(await (await replay('https://model.test/two?token=other')).json()).toBe('/two');
 });
 
-it.each(['headers', 'params', 'bytes', 'init'] as const)(
+it.each(['params', 'bytes'] as const)(
   'snapshots mutable %s for matching and forwarding',
   async (kind) => {
     const rows: Cassette = [];
@@ -52,6 +54,7 @@ it.each(['headers', 'params', 'bytes', 'init'] as const)(
       text: kind === 'params' ? 'value=one' : 'one',
     };
     expect(await (await pending).json()).toEqual(expected);
+    await record.close();
     const replay = replayFetch(rows, { matchHeaders: ['x-tenant'] });
     expect(
       await (
@@ -188,6 +191,221 @@ it.each([undefined, null])('preserves native empty init semantics for %s', async
   expect(await (await replayFetch(rows)(url, init)).json()).toBe(expected);
 });
 
+it.each(['replay', 'auto', 'record'] as const)(
+  'refuses explicit null headers before selection or dispatch in %s',
+  async (mode) => {
+    const url = 'https://model.test/';
+    const request = new Request(url, { headers: { 'x-tenant': 'original' } });
+    const init = { headers: null } as unknown as RequestInit;
+    expect(() => new Request(url, init)).toThrow(TypeError);
+    const rows: Cassette = [
+      { request: { method: 'GET', url }, responses: [{ status: 200, body: 'seed' }] },
+    ];
+    let calls = 0;
+    let saves = 0;
+    const upstream = async () => {
+      calls++;
+      return Response.json('live');
+    };
+    const fetch =
+      mode === 'replay'
+        ? replayFetch(rows)
+        : recordingFetch(upstream, rows, {
+            mode,
+            save: () => {
+              saves++;
+            },
+          });
+    await expect(fetch(url, init)).rejects.toBeInstanceOf(TypeError);
+    await expect(fetch(request, init)).rejects.toBeInstanceOf(TypeError);
+    expect(calls).toBe(0);
+    expect(saves).toBe(0);
+    expect(await (await fetch(request)).json()).toBe(mode === 'record' ? 'live' : 'seed');
+  },
+);
+
+it.each([
+  { name: 'omitted', init: undefined, reusable: true },
+  { name: 'null', init: null as unknown as RequestInit, reusable: true },
+  { name: 'empty', init: {}, reusable: true },
+  {
+    name: 'undefined fields',
+    init: { referrer: undefined } as unknown as RequestInit,
+    reusable: true,
+  },
+  { name: 'explicit override', init: { method: 'PUT' }, reusable: false },
+])('forwards a native Request with $name init', async ({ init, reusable }) => {
+  const url = 'https://model.test/';
+  const source = new Request(url, {
+    method: 'POST',
+    body: 'héllo',
+    headers: { 'x-tenant': 'one' },
+    referrer: 'https://model.test/page',
+    referrerPolicy: 'origin',
+  });
+  const observed = async (request: Request) => ({
+    referrer: request.referrer,
+    referrerPolicy: request.referrerPolicy,
+    method: request.method,
+    headers: Object.fromEntries(request.headers),
+    body: [...new Uint8Array(await request.arrayBuffer())],
+  });
+  const expected = await observed(new Request(source.clone(), init));
+  const rows: Cassette = [];
+  const record = recordingFetch(
+    async (input, given) => Response.json(await observed(new Request(input, given))),
+    rows,
+    { matchHeaders: ['x-tenant'] },
+  );
+  const pending = record(source, init);
+  source.headers.set('x-tenant', 'changed');
+  expect(await (await pending).json()).toEqual(expected);
+  if (reusable) {
+    expect(source.bodyUsed).toBe(false);
+    source.headers.set('x-tenant', 'one');
+    expect(await (await record(source, init)).json()).toEqual(expected);
+    expect(source.bodyUsed).toBe(false);
+  }
+  await record.close();
+  expect(rows[0]?.request.headers).toEqual({ 'x-tenant': 'one' });
+  expect(rows[0]?.responses).toHaveLength(reusable ? 2 : 1);
+});
+
+it.each([
+  ['bundled', Request, globalThis.fetch],
+  ['npm', UndiciRequest, undiciFetch],
+] as const)(
+  'keeps the %s Undici dispatcher through nested recording clones',
+  async (_, NativeRequest, nativeFetch) => {
+    const failure = new Error('request-scoped dispatcher');
+    let dispatches = 0;
+    const init = {
+      method: 'POST',
+      body: 'hello',
+      dispatcher: {
+        dispatch() {
+          dispatches++;
+          throw failure;
+        },
+      },
+    };
+    // The default dispatcher has only a loopback target if this regression returns.
+    const request = new NativeRequest('http://127.0.0.1:0/', init as never);
+    const rows: Cassette = [];
+    const inner = recordingFetch(nativeFetch as typeof fetch, []);
+    const record = recordingFetch(inner, rows);
+    await expect(record(request as Request)).rejects.toMatchObject({
+      cause: failure,
+    });
+    expect(dispatches).toBe(1);
+    expect(request.bodyUsed).toBe(false);
+    expect(rows).toEqual([]);
+  },
+);
+
+it('does not construct an application Request while checking its dispatcher', async () => {
+  const constructed: string[] = [];
+  class AppRequest extends Request {
+    constructor(target: string) {
+      super(target);
+      constructed.push(target);
+    }
+  }
+  Object.defineProperty(AppRequest.prototype, 'clone', { value: Request.prototype.clone });
+  const url = 'https://model.test/';
+  const record = recordingFetch(async () => Response.json('ok'), []);
+  expect(await (await record(new AppRequest(url))).json()).toBe('ok');
+  await record.close();
+  expect(constructed).toEqual([url]);
+});
+
+it('uses a replacement body without inspecting the consumed request body', async () => {
+  const request = new Request('https://model.test/', { method: 'POST', body: 'old' });
+  await request.text();
+  const rows: Cassette = [];
+  const record = recordingFetch(
+    async (input, init) => Response.json(await new Request(input, init).text()),
+    rows,
+  );
+  expect(await (await record(request, { body: 'new' })).json()).toBe('new');
+  await record.close();
+  expect(rows[0]?.request.text).toBe('new');
+});
+
+it('refuses a look-alike dispatcher on an application Request or its clone', async () => {
+  const dispatcher = Symbol('dispatcher');
+  class UnknownRequest extends Request {
+    constructor() {
+      super('https://model.test/');
+    }
+  }
+  Object.defineProperty(UnknownRequest.prototype, 'clone', { value: Request.prototype.clone });
+  const record = recordingFetch(async () => {
+    throw new Error('upstream must not be called');
+  }, []);
+  for (const request of [new UnknownRequest(), new Request('https://model.test/').clone()]) {
+    Object.defineProperty(request, dispatcher, {
+      value: { dispatch() {} },
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+    await expect(record(request)).rejects.toThrow(/cannot preserve .*dispatcher/);
+  }
+});
+
+it('trusts an unfamiliar Request clone that keeps its dispatcher', async () => {
+  const cause = new Error('request-scoped dispatcher');
+  const init = {
+    dispatcher: {
+      dispatch() {
+        throw cause;
+      },
+    },
+  };
+  class Scoped extends UndiciRequest {
+    constructor(url: string) {
+      super(url, init as never);
+    }
+
+    override clone = (): UndiciRequest => new Scoped(this.url);
+  }
+  Object.defineProperty(Scoped.prototype, 'clone', { value: UndiciRequest.prototype.clone });
+  const request = new Scoped('http://127.0.0.1:0/');
+  const record = recordingFetch(undiciFetch as typeof fetch, []);
+  await expect(record(request as Request)).rejects.toHaveProperty('cause', cause);
+});
+
+it.each(['value', 'accessor', 'unknown-accessor'] as const)(
+  'does not forward or read an unrelated Request %s named dispatcher',
+  async (kind) => {
+    const tag = Symbol('dispatcher');
+    class Unfamiliar extends Request {
+      constructor() {
+        super('https://model.test/');
+      }
+    }
+    Object.defineProperty(Unfamiliar.prototype, 'clone', { value: Request.prototype.clone });
+    const request =
+      kind === 'unknown-accessor' ? new Unfamiliar() : new Request('https://model.test/');
+    const property =
+      kind === 'value'
+        ? { value: 'private application metadata' }
+        : {
+            get() {
+              throw new Error('unrelated accessor must not be read');
+            },
+          };
+    Object.defineProperty(request, tag, property);
+    expect(Object.hasOwn(request.clone(), tag)).toBe(false);
+    const record = recordingFetch(async (input) => {
+      expect(typeof input !== 'string' && Object.hasOwn(input, tag)).toBe(false);
+      return Response.json('ok');
+    }, []);
+    expect(await (await record(request)).json()).toBe('ok');
+  },
+);
+
 it.each(['record', 'auto'] as const)(
   'forwards enumerable own init extensions in %s without rereading Fetch getters',
   async (mode) => {
@@ -237,6 +455,7 @@ it.each(['record', 'auto'] as const)(
     expect(await (await pending).json()).toBe('live');
     expect(methodReads).toBe(1);
     expect(topicReads).toBe(1);
+    await record.close();
     expect(rows[0]?.request).toEqual({
       method: 'POST',
       url: 'https://model.test/',
@@ -274,5 +493,6 @@ it('captures Fetch fields before own extension getters mutate inherited members'
   }, rows);
   expect(await (await record('https://model.test/', init)).json()).toBe('live');
   expect(reads).toEqual(['method', 'extension']);
+  await record.close();
   expect(rows[0]?.request.method).toBe('POST');
 });

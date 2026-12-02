@@ -8,7 +8,9 @@ import { summaryJudge } from './triage.eval.ts';
 // A replay takes milliseconds. A real run makes one judge call for each labeled summary, which takes
 // longer than the default Vitest timeout of 5 s.
 test('the summary judge agrees with the human labels', { timeout: 120_000 }, async () => {
-  const report = await calibrate(summaryJudge(calibrationJudge()), labeledSummaries);
+  const { model, closeRecording } = calibrationJudge();
+  const report = await calibrate(summaryJudge(model), labeledSummaries);
+  await closeRecording?.();
   // A judge call that threw is not a disagreement: it is an infrastructure error, so fail on it first.
   expect(report.errors).toEqual([]);
   expect(

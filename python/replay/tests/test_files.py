@@ -76,13 +76,19 @@ def test_reads_overflowing_response_numbers_as_plain_nulls(tmp_path: Path) -> No
     assert read_cassette(path) == expected
 
 
-def test_unknown_cassette_fields_are_preserved_but_not_matched(tmp_path: Path) -> None:
-    value: Any = cassette()
-    value[0]["other"] = {"kept": True}
-    value[0]["request"]["future"] = 1
-    path = tmp_path / "future.json"
+def test_file_layout_preserves_escaped_strings_numeric_keys_and_empty_containers(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "layout.json"
+    value = cassette({"10": [], "2": {}, "text": 'a"b\\c\n[{:,}]'})
     write_cassette(path, value)
     assert read_cassette(path) == value
+    assert (
+        b'            "2": {},\n'
+        b'            "10": [],\n'
+        rb'            "text": "a\"b\\c\n[{:,}]"'
+        b"\n"
+    ) in path.read_bytes()
 
 
 @pytest.mark.parametrize("operation", ["validation", "serialization", "replace", "write"])

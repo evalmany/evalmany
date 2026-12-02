@@ -130,9 +130,14 @@ it.each(
       expect(await new Request(input, init).json()).toEqual(fixture.bravo);
       return Response.json(live.body, { status: live.status });
     });
+    let saved = Promise.withResolvers<void>();
     const save = vi.fn((changed: Cassette) => {
-      expect(changed).toBe(cassette);
-      writeCassette(path, changed);
+      try {
+        expect(changed).toBe(cassette);
+        writeCassette(path, changed);
+      } finally {
+        saved.resolve();
+      }
     });
     const record = recordingFetch(upstream, cassette, { mode, save });
     expect(cassette[1]).toBe(bravo);
@@ -141,6 +146,7 @@ it.each(
       expect(cassette[1]).toBe(bravo);
     }
     expect(await (await record(url, bravoInit)).json()).toBe(live.body);
+    await saved.promise;
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledTimes(1);
 
@@ -167,7 +173,9 @@ it.each(
 
     const owned = cassette[1];
     const replies = owned?.responses;
+    saved = Promise.withResolvers<void>();
     expect(await (await record(url, bravoInit)).json()).toBe(live.body);
+    await saved.promise;
     expect(upstream).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenCalledTimes(2);
     expect(cassette[1]).toBe(owned);
@@ -178,6 +186,9 @@ it.each(
       upstream.mockImplementationOnce(async () => Response.json('answer-alpha'));
       if (mode === 'auto') expect(await (await record(url, alphaInit)).json()).toBe(seed.body);
       expect(await (await record(url, alphaInit)).json()).toBe('answer-alpha');
+    }
+    await record.close();
+    if (alias === 'request.body') {
       const final = replayFetch(readCassette(path));
       expect(await (await final(url, alphaInit)).json()).toBe(seed.body);
       expect(await (await final(url, alphaInit)).json()).toBe('answer-alpha');

@@ -18,6 +18,7 @@ it('matches inferred content types across URL/init and native Request inputs', a
   expect(
     await (await record(url, { method: 'POST', body: new URLSearchParams('x=1') })).json(),
   ).toBe(form);
+  await record.close();
   expect(rows).toHaveLength(2);
   for (const native of [false, true]) {
     const replay = replayFetch(rows, { matchHeaders: ['content-type'] });
@@ -53,6 +54,7 @@ it('keeps explicit content types and leaves byte bodies untyped', async () => {
       await record('https://model.test/', { method: 'POST', body: new TextEncoder().encode('x=1') })
     ).json(),
   ).toBeNull();
+  await record.close();
   expect(rows[0]?.request.headers).toEqual({ 'content-type': 'custom/type' });
   expect(rows[1]?.request.headers).toBeUndefined();
 });

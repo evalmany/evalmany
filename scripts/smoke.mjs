@@ -705,6 +705,7 @@ export async function replaysCalls({ replay }, label) {
       save: (cassette) => replay.writeCassette(path, cassette),
     });
     const recorded = await (await ask(recording, url)).json();
+    await recording.close();
     const replaying = replay.replayFetch(replay.readCassette(path));
     const replayed = await (await ask(replaying, url)).json();
     const missing = await ask(replaying, 'https://example.test/other');

@@ -46,6 +46,7 @@ interface Wiring {
   fetch: Fetch | undefined;
   /** `replay:` for a replayed run, so its ids never look like those of a real run. */
   idPrefix: string;
+  closeRecording?: (() => Promise<void>) | undefined;
 }
 
 /** A missing recording stays an offline miss; malformed recordings still fail at setup. */
@@ -66,10 +67,12 @@ function wire(cassette: string, env: NodeJS.ProcessEnv): Wiring {
   const path = fileURLToPath(new URL(`./cassettes/${cassette}.json`, import.meta.url));
   if (mode === 'record') {
     const recorded: Cassette = [];
+    const record = recordingFetch(fetch, recorded, { save: () => writeCassette(path, recorded) });
     return {
       env,
-      fetch: recordingFetch(fetch, recorded, { save: () => writeCassette(path, recorded) }),
+      fetch: record,
       idPrefix: '',
+      closeRecording: record.close,
     };
   }
   if (mode === 'replay') {
@@ -105,6 +108,7 @@ export interface EvalSetup {
   target: ModelTarget;
   /** The model that judges the summaries. */
   judge: ModelClient;
+  closeRecording: (() => Promise<void>) | undefined;
 }
 
 /**
@@ -116,12 +120,14 @@ export function evalSetup(spec: string, env: NodeJS.ProcessEnv = process.env): E
   return {
     target: connect(spec, wiring),
     judge: judgeModel(judgeSpec(env), wiring),
+    closeRecording: wiring.closeRecording,
   };
 }
 
 /** The judge for the calibration. Its calls have their own cassette, `evals/cassettes/calibration.json`. */
-export function calibrationJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
-  return judgeModel(judgeSpec(env), wire('calibration', env));
+export function calibrationJudge(env: NodeJS.ProcessEnv = process.env) {
+  const wiring = wire('calibration', env);
+  return { model: judgeModel(judgeSpec(env), wiring), closeRecording: wiring.closeRecording };
 }
 
 /**

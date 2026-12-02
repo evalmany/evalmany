@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { after } from 'node:test';
 import { aiSdkModel } from '@trialkit/judge/ai-sdk';
 import { describeEval } from '@trialkit/node-test';
 import { recordingFetch, replayFetch } from '@trialkit/replay';
@@ -15,9 +16,12 @@ if (!(record || existsSync(CASSETTE))) {
   );
 }
 const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const modelFetch = record
+const recorder = record
   ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
+  : undefined;
+if (recorder) after(recorder.close);
+const modelFetch =
+  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
 const apiKey = record ? process.env.AI_GATEWAY_API_KEY : 'replay';
 if (!apiKey) throw new Error('A recording or live run needs AI_GATEWAY_API_KEY.');
 const gateway = createGateway({ apiKey, fetch: modelFetch });

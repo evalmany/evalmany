@@ -4,8 +4,9 @@ import { describeDisagreements, labeledSummaries, MIN_AGREEMENT } from '../evals
 import { calibrationJudge } from '../evals/setup.ts';
 import { summaryJudge } from '../evals/triage.eval.ts';
 
-const model = calibrationJudge();
+const { model, closeRecording } = calibrationJudge();
 const report = await calibrate(summaryJudge(model), labeledSummaries);
+await closeRecording?.();
 
 const { n, agreement, kappa, usage } = report;
 console.log(`Judge ${model.id} on ${labeledSummaries.length} labeled summaries`);

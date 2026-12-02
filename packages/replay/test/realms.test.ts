@@ -26,18 +26,22 @@ describe('values from another realm', () => {
     expect(await response.json()).toEqual({ answer: ['a1'] });
 
     const recording = recordingFetch(numberedFetch(), cassette, { matchHeaders: ['x-tenant'] });
-    await recording(CHAT, {
+    const live = await recording(CHAT, {
       method: 'POST',
       headers: { 'x-tenant': 'one' },
       body: '{"question":"a"}',
     });
+    await live.text();
+    await recording.close();
     expect(cassette[0]?.responses).toHaveLength(2);
   });
 
   it('an empty array that was made there records like any other', async () => {
     const cassette = fromOtherRealm('[]') as Cassette;
 
-    await recordingFetch(numberedFetch(), cassette)(CHAT);
+    const record = recordingFetch(numberedFetch(), cassette);
+    await (await record(CHAT)).text();
+    await record.close();
 
     expect(cassette).toHaveLength(1);
   });
@@ -50,7 +54,9 @@ describe('values from another realm', () => {
       `({ method: 'POST', headers: { 'x-tenant': 'one' }, body: '{"question":"a"}' })`,
     ) as RequestInit;
     const cassette: Cassette = [];
-    await recordingFetch(numberedFetch(), cassette, options)(CHAT, init);
+    const record = recordingFetch(numberedFetch(), cassette, options);
+    await (await record(CHAT, init)).text();
+    await record.close();
 
     const hit = await replayFetch(cassette, options)(CHAT, init);
     const miss = await replayFetch([], options)(CHAT, init);
@@ -63,7 +69,9 @@ describe('values from another realm', () => {
     const options = fromOtherRealm("({ redactQuery: ['key'] })") as { redactQuery: string[] };
     const cassette: Cassette = [];
 
-    await recordingFetch(numberedFetch(), cassette, options)(`${CHAT}?key=a`);
+    const record = recordingFetch(numberedFetch(), cassette, options);
+    await (await record(`${CHAT}?key=a`)).text();
+    await record.close();
 
     expect(cassette[0]?.request.url).toBe(`${CHAT}?key=REDACTED`);
   });
@@ -75,7 +83,9 @@ describe('values from another realm', () => {
     ) as ArrayBuffer;
     expect(bytes instanceof Uint8Array).toBe(false);
     const cassette: Cassette = [];
-    await recordingFetch(numberedFetch(), cassette)(CHAT, { method: 'POST', body: '{"q":1}' });
+    const record = recordingFetch(numberedFetch(), cassette);
+    await (await record(CHAT, { method: 'POST', body: '{"q":1}' })).text();
+    await record.close();
 
     for (const body of [bytes, buffer]) {
       const response = await replayFetch(cassette)(CHAT, { method: 'POST', body });
@@ -87,11 +97,13 @@ describe('values from another realm', () => {
     const body = fromOtherRealm('({ error: null, choices: [{ text: "hi" }] })');
     const cassette: Cassette = [];
 
-    await recordingFetch(
+    const record = recordingFetch(
       async () =>
         new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }),
       cassette,
-    )(CHAT);
+    );
+    await (await record(CHAT)).text();
+    await record.close();
 
     const response = cassette[0]?.responses[0];
     expect(response !== undefined && 'body' in response ? response.body : undefined).toEqual({

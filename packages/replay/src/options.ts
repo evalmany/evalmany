@@ -3,9 +3,7 @@
 import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
 import { isCredentialName, queryKey } from './credentials.js';
-
-/** A header name, as RFC 9110 writes a token. */
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+import { isHeaderToken } from './headers.js';
 
 /** The options object: `undefined`, or a plain object with no key but `names`. */
 export function optionsObject(
@@ -53,7 +51,7 @@ export function headerNames(value: unknown, who: string): string[] {
   }
   const names = new Set<string>();
   for (const name of value as unknown[]) {
-    if (typeof name !== 'string' || !HEADER_NAME.test(name)) {
+    if (typeof name !== 'string' || !isHeaderToken(name)) {
       throw misuseError(
         `${who}: matchHeaders must hold header names such as "x-tenant", got ${describeValue(name)}`,
       );

@@ -88,7 +88,11 @@ export async function compareModels(
   const { CI } = process.env;
   const results = await Promise.all(
     models.map(async (model) => {
-      const client = clientFor(mode, modelPath('cassettes', set, model, '.json'), set);
+      const { client, closeRecording } = clientFor(
+        mode,
+        modelPath('cassettes', set, model, '.json'),
+        set,
+      );
       const result = await run(client, model, {
         concurrency: 4,
         reporters: reporters(model),
@@ -98,6 +102,7 @@ export async function compareModels(
           env: CI ? 'ci' : 'local',
         },
       });
+      await closeRecording?.();
       return [model, result] as const;
     }),
   );

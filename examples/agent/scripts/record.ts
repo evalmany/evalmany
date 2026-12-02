@@ -13,8 +13,10 @@ if (!key) throw new Error('OPENROUTER_API_KEY is required for pnpm record.');
 const backend = values.fake ? await startFakeServer() : undefined;
 const cassette: Cassette = [];
 try {
-  const definition = agentEval(recordingClient(key, cassette, backend?.origin));
+  const { client, closeRecording } = recordingClient(key, cassette, backend?.origin);
+  const definition = agentEval(client);
   const result = await runEval(definition);
+  await closeRecording();
   if (
     result.summary.stoppedBy !== undefined ||
     result.cases.length !== definition.dataset.cases.length ||

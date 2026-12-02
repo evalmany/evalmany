@@ -50,16 +50,12 @@ it.each(['record', 'auto'] as const)(
         row.reply,
       );
     }
+    await record.close();
     expect(rows.map((row) => row.request.headers?.[fixture.name])).toEqual(
       fixture.cases.map((row) => row.value),
     );
     for (const ignored of [false, true]) {
       const replay = replayFetch(rows, { matchHeaders: [fixture.name] });
-      for (const row of fixture.cases.toReversed()) {
-        expect(
-          await (await replay(fixture.url, { headers: headersFor(row.octets, ignored) })).json(),
-        ).toBe(row.reply);
-      }
       expect(
         (
           await replay(fixture.url, {
@@ -67,6 +63,11 @@ it.each(['record', 'auto'] as const)(
           })
         ).status,
       ).toBe(404);
+      for (const row of fixture.cases.toReversed()) {
+        expect(
+          await (await replay(fixture.url, { headers: headersFor(row.octets, ignored) })).json(),
+        ).toBe(row.reply);
+      }
     }
   },
 );

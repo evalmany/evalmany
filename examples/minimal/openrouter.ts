@@ -17,7 +17,7 @@ const record = TRIALKIT_RECORD === '1';
 /** True when the cassette answers, so no call leaves this machine. */
 export const replaying = !record && TRIALKIT_LIVE !== '1';
 
-function modelFetch(): typeof fetch {
+function modelFetch(): typeof fetch & { close?(): Promise<void> } {
   if (replaying) {
     return replayFetch(readCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
   }
@@ -32,8 +32,11 @@ function modelFetch(): typeof fetch {
 const apiKey = replaying ? 'replay' : OPENROUTER_API_KEY;
 if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');
 
+const transport = modelFetch();
+export const closeRecording = transport.close;
+
 export const client = new OpenAI({
   apiKey,
   baseURL: 'https://openrouter.ai/api/v1',
-  fetch: modelFetch(),
+  fetch: transport,
 });

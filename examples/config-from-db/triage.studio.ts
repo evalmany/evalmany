@@ -19,7 +19,7 @@ const dataset = await ticketsDataset();
 
 export default studio({
   // A run replaces the cases of the dataset with the cases that the page selects.
-  eval: (config: Config) => triageEval(clientFor('live'), config, dataset),
+  eval: (config: Config) => triageEval(clientFor('live').client, config, dataset),
   // The studio records the config of each run itself, so take the labels only.
   runOptions: (config) => ({
     labels: runOptions('live', CANDIDATE, config).labels,

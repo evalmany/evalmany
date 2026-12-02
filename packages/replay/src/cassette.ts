@@ -9,6 +9,7 @@ import {
   misuseError,
 } from '@trialkit/core/util';
 import { queryKey, REDACTED } from './credentials.js';
+import { isHeaderByteString, isHeaderToken } from './headers.js';
 import { copyPlainJson } from './json.js';
 
 /**
@@ -44,8 +45,8 @@ export type CassetteResponse =
       /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
       status: number;
       /**
-       * The parsed JSON body. Capture replaces overflowing numbers with `null`;
-       * replay writes `-0` as `0`.
+       * The parsed JSON body. Replay uses ECMAScript scalar spelling, including `0` for `-0`.
+       * Capture replaces overflowing numbers with `null`.
        */
       body: unknown;
     }
@@ -58,46 +59,25 @@ export type CassetteResponse =
       chunks: string[];
     };
 
-/** A request, and the responses that the server gave to it, in the order of the calls. */
+/** A request and its recorded responses, arranged in capture-completion order. */
 export interface CassetteEntry {
   request: CassetteRequest;
   responses: CassetteResponse[];
 }
 
-/**
- * A recording: one entry for each request. It is a plain JSON value, so `JSON.stringify` writes it
- * and `JSON.parse` reads it.
- */
+/** A recording: one plain JSON entry per distinct request. */
 export type Cassette = CassetteEntry[];
 
-/**
- * Reserves the next response of a request, in the order of the recording, and counts it in
- * `served`. It returns `undefined` when the request has no recording and when every response of
- * its entry has been used: the caller tells the two apart by the entry. Each wrapper owns its
- * counter map, and the call is synchronous, so calls that start together get the responses in
- * the order of the calls.
- */
-export function nextResponse(
-  responses: CassetteResponse[] | undefined,
-  served: Map<string, number>,
-  key: string,
-): CassetteResponse | undefined {
-  const count = served.get(key) ?? 0;
-  const response = responses?.[count];
-  if (response === undefined) return undefined;
-  served.set(key, count + 1);
-  return response;
+export interface SeedSlot {
+  entry: CassetteEntry;
+  seedLimit: number;
+  next: number;
 }
 
-/** What `recordingFetch` and `replayFetch` keep of a cassette. */
-export interface CassetteIndex {
-  /** The entry of each request, by the canonical JSON of the request. */
-  entries: Map<string, CassetteEntry>;
-  /**
-   * How many entries have the method and the URL of a normal request. The message about a request
-   * that the cassette does not hold uses it.
-   */
-  countTarget(request: CassetteRequest): number;
+/** Reserves a reply only when one of the original seeds is available. */
+export function nextResponse(slot: SeedSlot | undefined): CassetteResponse | undefined {
+  if (slot === undefined || slot.next === slot.seedLimit) return undefined;
+  return slot.entry.responses[slot.next++];
 }
 
 /**
@@ -153,80 +133,94 @@ export function urlProblem(text: unknown): string {
  * The request in the form that the key uses: the method in upper case, the canonical URL, and the
  * header names in lower case. It assumes that `checkRequest` passed the request.
  */
-export function normalize(request: CassetteRequest): CassetteRequest {
-  const normal: CassetteRequest = {
-    method: request.method.toUpperCase(),
-    url: canonicalUrl(request.url) ?? request.url,
-  };
+function normalizeMetadata(request: CassetteRequest, url: string): CassetteRequest {
+  const normal: CassetteRequest = { method: request.method.toUpperCase(), url };
   const headers = Object.entries(request.headers ?? {}).map(
     ([name, value]) => [name.toLowerCase(), value] as const,
   );
   if (headers.length > 0) normal.headers = Object.fromEntries(headers);
-  if (request.body !== undefined) normal.body = request.body;
   if (request.text !== undefined) normal.text = request.text;
   return normal;
 }
 
+type Position = number | { position: number };
+type MakeSlot<T> = (entry: CassetteEntry, position: number, normal: CassetteRequest) => T;
+
 /** Copy a factory input as plain JSON, then validate its fields and request keys. */
-export function indexCassette(
+export function indexCassette<T extends Position>(
   cassette: unknown,
   who: string,
-): { rows: Cassette; index: CassetteIndex } {
-  const rows = checkCassetteFields(copyPlainJson(cassette, who), who, true);
-  return { rows, index: indexCheckedCassette(rows, who) };
+  makeSlot: MakeSlot<T>,
+): Map<string, T> {
+  return indexCheckedCassette(cassetteArray(copyPlainJson(cassette, who), who), who, makeSlot);
 }
 
-/** Validate and index data, including the parsed output of a cassette reader. */
-export function indexCassetteData(cassette: unknown, who: string): CassetteIndex {
-  return indexCheckedCassette(checkCassetteFields(cassette, who, true), who);
+/** Validate the parsed output of a cassette reader. No runtime slots are needed. */
+export function validateCassetteData(cassette: unknown, who: string): Cassette {
+  const rows = cassetteArray(cassette, who);
+  indexCheckedCassette(rows, who, (_entry, position) => position);
+  return rows;
 }
 
-/** Check fields before any request-key or JSON serialization hook can run. */
-export function checkCassetteFields(cassette: unknown, who: string, jsonChecked = false): Cassette {
+/** Check fields before the writer reads its pre-serialization snapshot. */
+export function checkCassetteFields(cassette: unknown, who: string): Cassette {
+  const rows = cassetteArray(cassette, who);
+  for (let position = 0; position < rows.length; position++) {
+    checkEntry(rows[position], `cassette[${position}]`, who, false);
+  }
+  return rows;
+}
+
+function cassetteArray(cassette: unknown, who: string): Cassette {
   if (!Array.isArray(cassette)) {
     throw problem(who, `the cassette must be an array of entries, got ${describeValue(cassette)}`);
-  }
-  const source = cassette as unknown[];
-  for (let position = 0, length = source.length; position < length; position++) {
-    checkEntry(source[position], `cassette[${position}]`, who, jsonChecked);
   }
   return cassette as Cassette;
 }
 
-/** Index field-checked data after the caller has captured its pre-hook snapshot. */
-export function indexCheckedCassette(cassette: Cassette, who: string): CassetteIndex {
-  const entries = new Map<string, CassetteEntry>();
-  const targets = new Map<string, number>();
+function indexCheckedCassette<T extends Position>(
+  cassette: Cassette,
+  who: string,
+  makeSlot: MakeSlot<T>,
+): Map<string, T> {
+  const entries = new Map<string, T>();
   for (const [position, entry] of cassette.entries()) {
     const path = `cassette[${position}]`;
-    const normal = normalize(entry.request);
-    const key = keyOf(normal, path, who);
+    const url = checkEntry(entry, path, who, true);
+    const normal = normalizeMetadata(entry.request, url);
+    const key = keyOf(normal, entry.request.body, path, who);
     const previous = entries.get(key);
     if (previous !== undefined) {
-      const first = cassette.indexOf(previous);
+      const first = typeof previous === 'number' ? previous : previous.position;
       throw problem(who, `${path} has the same request as cassette[${first}]; keep one entry`);
     }
-    entries.set(key, entry);
-    const target = `${normal.method} ${normal.url}`;
-    targets.set(target, (targets.get(target) ?? 0) + 1);
+    entries.set(key, makeSlot(entry, position, normal));
   }
-  return {
-    entries,
-    countTarget: ({ method, url }) => targets.get(`${method} ${url}`) ?? 0,
-  };
+  return entries;
 }
 
-/** Canonicalizes body and metadata separately so the key envelope does not consume body levels. */
-export function requestKey(normal: CassetteRequest): string {
-  if (normal.body === undefined) return canonicalJson(normal);
-  const { body, ...metadata } = normal;
-  return `{"body":${canonicalJson(body)},${canonicalJson(metadata).slice(1)}`;
+/** Check the original key bodies before JSON serialization can normalize their numbers. */
+export function validateOriginalBodies(cassette: Cassette, who: string): void {
+  for (const [position, { request }] of cassette.entries()) {
+    if (request.body === undefined) continue;
+    try {
+      canonicalJson(request.body);
+    } catch (error) {
+      throw problem(who, `cassette[${position}].request is not JSON: ${errorMessage(error)}`);
+    }
+  }
+}
+
+/** Combine normal metadata with an already canonical body. Only the body uses its depth budget. */
+export function requestKey(metadata: CassetteRequest, fragment: string | undefined): string {
+  const key = canonicalJson(metadata);
+  return fragment === undefined ? key : `{"body":${fragment},${key.slice(1)}`;
 }
 
 /** The canonical JSON of a normal request: what two requests are compared by. */
-function keyOf(normal: CassetteRequest, path: string, who: string): string {
+function keyOf(metadata: CassetteRequest, body: unknown, path: string, who: string): string {
   try {
-    return requestKey(normal);
+    return requestKey(metadata, body === undefined ? undefined : canonicalJson(body));
   } catch (error) {
     throw problem(who, `${path}.request is not JSON: ${errorMessage(error)}`);
   }
@@ -236,30 +230,40 @@ function problem(who: string, text: string): TypeError {
   return misuseError(`${who}: ${text}`);
 }
 
-function checkEntry(value: unknown, path: string, who: string, jsonChecked: boolean): void {
+function checkEntry(value: unknown, path: string, who: string, jsonChecked: boolean): string {
   if (!isPlainObject(value)) {
     throw problem(
       who,
       `${path} must be an object with a request and responses, got ${describeValue(value)}`,
     );
   }
+  if (!jsonChecked) requireEnumerable(value, 'request', path, who);
   const { request, responses } = value;
-  checkRequest(request, `${path}.request`, who);
+  const url = checkRequest(request, `${path}.request`, who, jsonChecked);
   checkResponses(responses, `${path}.responses`, who, jsonChecked);
+  return url;
 }
 
-function checkRequest(value: unknown, path: string, who: string): void {
+function checkRequest(value: unknown, path: string, who: string, jsonChecked: boolean): string {
   if (!isPlainObject(value)) {
     throw problem(who, `${path} must be an object, got ${describeValue(value)}`);
   }
   const { method, url, headers, body, text } = value;
+  if (!jsonChecked) {
+    requireEnumerable(value, 'method', path, who, method !== undefined);
+    requireEnumerable(value, 'url', path, who, url !== undefined);
+    requireEnumerable(value, 'headers', path, who, headers !== undefined);
+    requireEnumerable(value, 'body', path, who, body !== undefined);
+    requireEnumerable(value, 'text', path, who, text !== undefined);
+  }
   if (typeof method !== 'string' || method.trim() === '') {
     throw problem(
       who,
       `${path}.method must be an HTTP method such as "POST", got ${describeValue(method)}`,
     );
   }
-  if (typeof url !== 'string' || canonicalUrl(url) === undefined) {
+  const canonical = typeof url === 'string' ? canonicalUrl(url) : undefined;
+  if (canonical === undefined) {
     throw problem(who, `${path}.url ${urlProblem(url)}`);
   }
   if (body !== undefined && text !== undefined) {
@@ -269,9 +273,16 @@ function checkRequest(value: unknown, path: string, who: string): void {
     throw problem(who, `${path}.text must be a string, got ${describeValue(text)}`);
   }
   if (headers !== undefined) checkHeaders(headers, `${path}.headers`, who);
+  return canonical;
 }
 
-function checkHeaders(value: unknown, path: string, who: string): void {
+function requireEnumerable(value: object, key: string, path: string, who: string, required = true) {
+  if (required && !Object.prototype.propertyIsEnumerable.call(value, key)) {
+    throw problem(who, `${path}.${key} must be an own enumerable property; use parsed JSON data`);
+  }
+}
+
+function checkHeaders(value: unknown, path: string, who: string, stream = false): void {
   if (!isPlainObject(value)) {
     throw problem(who, `${path} must be an object of header values, got ${describeValue(value)}`);
   }
@@ -283,10 +294,30 @@ function checkHeaders(value: unknown, path: string, who: string): void {
         `${path}[${describeValue(name)}] must be a string, got ${describeValue(text)}`,
       );
     }
-    if (seen.has(name.toLowerCase())) {
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) {
       throw problem(who, `${path} has the header ${describeValue(name)} twice, in two cases`);
     }
-    seen.add(name.toLowerCase());
+    seen.add(lower);
+    if (stream) checkStreamHeader(name, lower, text, path, who);
+  }
+}
+
+function checkStreamHeader(
+  name: string,
+  lower: string,
+  text: string,
+  path: string,
+  who: string,
+): void {
+  if (!(isHeaderToken(name) && isHeaderByteString(text))) {
+    throw problem(
+      who,
+      `${path}[${describeValue(name)}] needs an HTTP token name and a Latin-1 value without NUL, CR, or LF`,
+    );
+  }
+  if (lower === 'content-encoding' && !/^[ \t]*identity[ \t]*$/i.test(text)) {
+    throw problem(who, `${path}.content-encoding must be absent or identity for decoded chunks`);
   }
 }
 
@@ -329,7 +360,7 @@ function checkResponse(value: unknown, path: string, who: string, jsonChecked: b
   if (body !== undefined) {
     throw problem(who, `${path} has a body and chunks: it can have only one`);
   }
-  checkHeaders(headers, `${path}.headers`, who);
+  checkHeaders(headers, `${path}.headers`, who, true);
   if (!Array.isArray(chunks)) {
     throw problem(
       who,

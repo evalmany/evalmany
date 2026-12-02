@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineEval, runEval } from '@trialkit/core';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';
 
@@ -56,7 +56,38 @@ it('does not brand an arbitrary upstream TypeError as misuse', async () => {
   expect(result.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
 });
 
-it.each(['version', 'read-path', 'write-path', 'serialization'] as const)(
+it.each(['record', 'auto', 'replay'] as const)(
+  'classifies unsupported cassette extras as %s setup misuse',
+  async (mode) => {
+    const upstream = vi.fn<typeof fetch>();
+    const save = vi.fn();
+    const cassette = [
+      {
+        request: { method: 'GET', url: 'https://model.test/' },
+        responses: [{ status: 200, body: 'reply' }],
+        extra: 1n,
+      },
+    ];
+    const result = await runEval(
+      defineEval({
+        name: 'unsupported cassette extra',
+        dataset: { cases: [{ id: 'one', input: '' }] },
+        task: () => {
+          if (mode === 'replay') replayFetch(cassette);
+          else recordingFetch(upstream, cassette, { mode, save });
+          return '';
+        },
+        scorers: [{ name: 'ok', version: '1', score: () => ({ value: 1, pass: true }) }],
+      }),
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.trials[0]).toMatchObject({ outcome: 'error', errorClass: 'misuse' });
+    expect(upstream).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['version', 'read-path', 'write-path', 'serialization', 'extra'] as const)(
   'classifies cassette file %s validation as misuse',
   async (kind) => {
     const root = mkdtempSync(join(tmpdir(), 'replay-file-misuse-'));
@@ -81,6 +112,15 @@ it.each(['version', 'read-path', 'write-path', 'serialization'] as const)(
                 readCassette('');
               } else if (kind === 'write-path') {
                 writeCassette('', []);
+              } else if (kind === 'extra') {
+                const cassette = [
+                  {
+                    request: { method: 'GET', url: 'https://model.test/' },
+                    responses: [{ status: 200, body: 'reply' }],
+                    extra: 1n,
+                  },
+                ];
+                writeCassette(path, cassette);
               } else {
                 const body = { answer: 'original' };
                 Object.defineProperty(body, 'toJSON', {

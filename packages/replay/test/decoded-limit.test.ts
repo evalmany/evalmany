@@ -36,12 +36,13 @@ it.each(cases.sizes)('bounds %i decoded bytes from compressed Fetch content', as
     },
   );
   const response = await record('https://model.test/stream');
+  expect(await response.text()).toBe(body);
   if (size > cases.testLimitBytes) {
-    await expect(response.text()).rejects.toThrow(/decoded-response cap/);
+    await expect(record.close()).rejects.toThrow(/decoded-response cap/);
     expect(rows).toEqual([]);
     expect(saves).toEqual([]);
   } else {
-    expect(await response.text()).toBe(body);
+    await record.close();
     expect(saves).toEqual([1]);
   }
 });

@@ -4,7 +4,7 @@ import { recordingFetch, replayFetch } from '@trialkit/replay';
 import { readCassette, writeCassette } from '@trialkit/replay/node';
 import { describeEval } from '@trialkit/vitest';
 import { createGateway } from 'ai';
-import { expect } from 'vitest';
+import { afterAll, expect } from 'vitest';
 
 const MODEL = 'openai/gpt-4.1-mini';
 const CASSETTE = 'evals/cassette.json';
@@ -15,9 +15,12 @@ if (!(record || existsSync(CASSETTE))) {
   );
 }
 const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const modelFetch = record
+const recorder = record
   ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
+  : undefined;
+if (recorder) afterAll(recorder.close);
+const modelFetch =
+  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
 const apiKey = record ? process.env.AI_GATEWAY_API_KEY : 'replay';
 if (!apiKey) throw new Error('A recording or live run needs AI_GATEWAY_API_KEY.');
 const gateway = createGateway({ apiKey, fetch: modelFetch });

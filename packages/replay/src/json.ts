@@ -237,6 +237,9 @@ function appendJsonValue(
     if (typeof hook === 'function') item = hook.call(item, part.key);
   }
   if (typeof item !== 'object' || item === null) {
+    if (typeof item === 'bigint') {
+      throw misuseError('cassette serialization cannot write bigint; use parsed JSON values');
+    }
     const scalar = JSON.stringify(item);
     if (scalar === undefined) {
       throw misuseError(

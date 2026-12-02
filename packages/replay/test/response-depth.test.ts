@@ -26,11 +26,13 @@ for (const row of fixture.responses) {
     writeCassette(path, cassette);
     expect(createHash('sha256').update(readFileSync(path)).digest('hex')).toBe(row.rewriteSha256);
     const recorded: Cassette = [];
-    await recordingFetch(
+    const record = recordingFetch(
       async () => new Response(body, { headers: { 'content-type': 'application/json' } }),
       recorded,
       { save: (value) => writeCassette(path, value) },
-    )(fixture.url);
+    );
+    expect(await (await record(fixture.url)).text()).toBe(body);
+    await record.close();
     expect(await (await replayFetch(recorded)(fixture.url)).text()).toBe(body);
     expect(createHash('sha256').update(readFileSync(path)).digest('hex')).toBe(row.rewriteSha256);
   });

@@ -1,16 +1,17 @@
 import { infrastructureError } from '@trialkit/core';
 import { optionNames } from '@trialkit/core/internal';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { isPlainObject, misuseError } from '@trialkit/core/util';
 import {
   type Cassette,
-  type CassetteEntry,
   type CassetteRequest,
   type CassetteResponse,
   indexCassette,
   nextResponse,
+  type SeedSlot,
 } from './cassette.js';
+import { responseContentType } from './headers.js';
 import { normalizeNumbers } from './json.js';
-import { MAX_DRAIN_MS, MAX_STREAM_BYTES } from './limits.js';
+import { MAX_STREAM_BYTES } from './limits.js';
 import {
   checkFunction,
   headerNames,
@@ -18,17 +19,25 @@ import {
   recordingMode,
   redactedNames,
 } from './options.js';
-import { orderedRequests } from './request.js';
+import { orderedRequests, type ReadRequest } from './request.js';
 import { responseFrom } from './response.js';
 
-type RecordingChunk =
-  | { done: true; value?: Uint8Array | undefined }
-  | { done: false; value: Uint8Array };
+type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
+
+interface Capture {
+  request: CassetteRequest;
+  signal: AbortSignal | undefined;
+  reader: BodyReader | undefined;
+  discarded: boolean;
+  work?: Promise<void>;
+}
 
 interface RecordingCassette {
   cassette: Cassette;
-  rows: Cassette;
-  positions: Map<string, { position: number; published: boolean }>;
+  slots: Map<string, SeedSlot & { position: number; published: boolean }>;
+  save: RecordingOptions['save'];
+  pending: Set<Capture>;
+  failure?: Error;
 }
 
 export interface RecordingOptions {
@@ -53,21 +62,15 @@ export interface RecordingOptions {
    */
   redactQuery?: readonly string[] | undefined;
   /**
-   * `record` calls `fetch` and records every recordable response. `auto` replays the responses
-   * that the cassette holds for a request once each, in order, and calls `fetch` for every further
-   * call of that request, also for a request that the cassette does not hold; it records those
-   * responses after the others. A cassette that `auto` made therefore has one response for each
-   * call of the run, and `replayFetch` answers the same calls from it. Default: `record`.
+   * `record` calls `fetch` and records every recordable response. `auto` serves only replies
+   * that the cassette held when the wrapper started, once each and in order. Further calls go
+   * to `fetch` and append each recordable response for future wrappers. Default: `record`.
    */
   mode?: 'record' | 'auto' | undefined;
   /**
-   * Called with the cassette after each response that the cassette gets. Write the cassette here,
-   * for example with `writeCassette` of `@trialkit/replay/node`, so that no recording is lost when
-   * the run ends early. A streamed response calls it after its final chunk. The function can run
-   * again before an earlier call has ended, when the app makes calls at the same time. A function
-   * that throws, or rejects, fails the recorder closed with an infrastructure error and its cause.
-   * JSON rejects immediately; streams reject at EOF. Later calls fail before upstream access.
-   * Default: nothing is called.
+   * Called with the changed cassette after each append. Write it here, for example with
+   * `writeCassette` of `@trialkit/replay/node`. Saves can overlap and do not delay the live
+   * response. The recorder's `close()` awaits them. Default: nothing is called.
    */
   save?: ((cassette: Cassette) => void | Promise<void>) | undefined;
 }
@@ -80,10 +83,9 @@ const OPTIONS = optionNames<RecordingOptions>({
 });
 
 /**
- * Wraps `fetch` and adds each response that it gets to `cassette`, with its request. A JSON
- * response is recorded after `fetch` gets it. A response stream reaches its caller while it is
- * recorded, and its last read waits for the recording. In `auto` mode, a call that has an unused
- * recorded response gets it, and any other call goes to `fetch` and is recorded.
+ * Wraps `fetch` and records a separate branch of each eligible reply in the
+ * background. Await `close()` after the last reply is read. It stops request preflight,
+ * discards unfinished captures with an infrastructure error, and awaits saves without waiting on upstream.
  *
  * It records a 2xx JSON response only when its body has no `error` member (an `error` that is
  * `null` does not count). It also records a 2xx SSE or chunked JSON response as text chunks and
@@ -99,7 +101,7 @@ export function recordingFetch(
   fetch: typeof globalThis.fetch,
   cassette: Cassette,
   options?: RecordingOptions,
-): typeof globalThis.fetch {
+): typeof globalThis.fetch & { close(): Promise<void> } {
   const who = 'recordingFetch';
   checkFunction(fetch, 'fetch', who);
   const {
@@ -112,60 +114,107 @@ export function recordingFetch(
   const redacted = redactedNames(redactQuery, who);
   const mode = recordingMode(modeOption, who);
   if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
-  let saveFailure: Error | undefined;
-  const persist = saveOption as RecordingOptions['save'];
-  const save: RecordingOptions['save'] =
-    persist === undefined
-      ? undefined
-      : async (changed) => {
-          if (saveFailure !== undefined) throw saveFailure;
-          try {
-            await persist(changed);
-          } catch (cause) {
-            saveFailure ??= infrastructureError(
-              `recordingFetch: save failed: ${errorMessage(cause)}; fix the save callback and create a new recorder before retrying.`,
-              { cause },
-            );
-            throw saveFailure;
-          }
-        };
-  const { rows, index: snapshot } = indexCassette(cassette, who);
-  const positions: RecordingCassette['positions'] = new Map();
-  for (const key of snapshot.entries.keys()) {
-    positions.set(key, { position: positions.size, published: false });
+  const save = saveOption as RecordingOptions['save'];
+  const slots = indexCassette(cassette, who, (entry, position) => ({
+    entry,
+    position,
+    published: false,
+    seedLimit: mode === 'auto' ? entry.responses.length : 0,
+    next: 0,
+  }));
+  const state: RecordingCassette = { cassette, slots, save, pending: new Set() };
+  const stopPreflight = new AbortController();
+  let closing: Promise<void> | undefined;
+
+  function checkOpen(): void {
+    if (state.failure !== undefined) throw state.failure;
+    stopPreflight.signal.throwIfAborted();
   }
-  const state = { cassette, rows, positions };
-  const served = mode === 'auto' ? new Map<string, number>() : undefined;
 
-  const read = orderedRequests(names, redacted, who, ({ request, key, input, init }) => {
-    if (saveFailure !== undefined) throw saveFailure;
-    if (served !== undefined) {
-      const recorded = nextResponse(snapshot.entries.get(key)?.responses, served, key);
-      if (recorded !== undefined) return { request, key, recorded, input, init };
-      // The call goes to the network, and its response becomes the next one of the entry. Count it
-      // as served now: a repeat of this call in the same run is another call, and the cassette
-      // must hold one response for each, as `replayFetch` serves them.
-      served.set(key, (served.get(key) ?? 0) + 1);
+  const dispatch = orderedRequests(
+    names,
+    redacted,
+    who,
+    (prepared) => {
+      checkOpen();
+      const recorded = mode === 'auto' ? nextResponse(slots.get(prepared.key)) : undefined;
+      if (recorded === undefined) return send(prepared);
+      prepared.discard?.();
+      return responseFrom(recorded);
+    },
+    { stopPreflight: stopPreflight.signal },
+  );
+
+  async function send(prepared: ReadRequest): Promise<Response> {
+    const { request, key, input: upstreamInput, init: upstreamInit, signal } = prepared;
+    const capture: Capture = { request, signal, reader: undefined, discarded: false };
+    state.pending.add(capture);
+    try {
+      const response =
+        upstreamInit === undefined
+          ? await fetch(upstreamInput)
+          : await fetch(upstreamInput, upstreamInit);
+      if (closing === undefined && state.failure === undefined) {
+        recordResponse(response, capture, key, state);
+      }
+      return response;
+    } finally {
+      if (capture.work === undefined) state.pending.delete(capture);
     }
-    return { request, key, recorded: undefined, input, init };
-  });
-
-  return async (input, init) => {
-    if (saveFailure !== undefined) throw saveFailure;
-    const {
-      request,
-      key,
-      recorded,
-      input: upstreamInput,
-      init: upstreamInit,
-    } = await read(input, init);
-    if (recorded !== undefined) return responseFrom(recorded);
-    if (saveFailure !== undefined) throw saveFailure;
-    const signal = upstreamInit.signal ?? undefined;
-    signal?.throwIfAborted();
-    const response = await fetch(upstreamInput, upstreamInit);
-    return recordResponse(response, request, key, state, save, signal);
+  }
+  const wrapped: typeof fetch = async (input, init) => {
+    checkOpen();
+    return dispatch(input, init);
   };
+  return Object.assign(wrapped, {
+    close() {
+      if (closing === undefined) {
+        const result = Promise.withResolvers<void>();
+        closing = result.promise;
+        stopPreflight.abort(
+          misuseError('recordingFetch: the recorder is closed. Create a new recorder.'),
+        );
+        void finishRecording(state).then(result.resolve, result.reject);
+      }
+      return closing;
+    },
+  });
+}
+
+async function finishRecording(state: RecordingCassette): Promise<void> {
+  const active = [...state.pending];
+  // Native tee can deliver the live EOF one microtask before the capture EOF.
+  await Promise.resolve();
+  const saves: Promise<void>[] = [];
+  for (const capture of active) {
+    if (capture.discarded) continue;
+    if (capture.work !== undefined && capture.reader === undefined) {
+      saves.push(capture.work);
+    } else {
+      if (!capture.signal?.aborted) state.failure ??= incompleteCapture(capture);
+      discardCapture(capture);
+    }
+  }
+  state.pending.clear();
+  await Promise.all(saves);
+  if (state.failure !== undefined) throw state.failure;
+}
+
+function incompleteCapture({ request, reader }: Capture): Error {
+  const { origin, pathname, protocol } = new URL(request.url);
+  const target =
+    origin === 'null'
+      ? protocol.slice(0, 128)
+      : `${origin.slice(0, 128)}${pathname.slice(0, 192)}${pathname.length > 192 ? '…' : ''}`;
+  // Copy the clipped target so the retained error cannot keep the original URL alive.
+  const label = Array.from(`${request.method.slice(0, 32)} ${target}`).join('');
+  const reason =
+    reader === undefined
+      ? 'response not received before close'
+      : 'response not fully read before close';
+  return infrastructureError(
+    `recordingFetch: ${label}: ${reason}. Finish reading the response before closing the recorder.`,
+  );
 }
 
 /** Adds a response to its entry, and saves the changed cassette. */
@@ -174,224 +223,193 @@ async function addResponse(
   key: string,
   request: CassetteRequest,
   response: CassetteResponse,
-  save: RecordingOptions['save'],
 ): Promise<void> {
-  const { cassette, rows, positions } = state;
-  const target = positions.get(key);
-  if (target === undefined) {
-    const position = rows.length;
+  const { cassette, slots } = state;
+  const slot = slots.get(key);
+  if (slot === undefined) {
+    const position = cassette.length;
     const entry = { request, responses: [response] };
-    cassette[position] = entry;
-    rows.push(entry);
-    positions.set(key, { position, published: true });
+    cassette.push(entry);
+    slots.set(key, { entry, position, published: true, seedLimit: 0, next: 0 });
   } else {
-    const entry = rows[target.position] as CassetteEntry;
-    entry.responses.push(response);
-    if (!target.published) {
-      cassette[target.position] = entry;
-      target.published = true;
+    slot.entry.responses.push(response);
+    if (!slot.published) {
+      cassette[slot.position] = slot.entry;
+      slot.published = true;
     }
   }
-  await save?.(cassette);
+  await state.save?.(cassette);
 }
 
-/** Records one response, or returns it unchanged when the cassette cannot keep it. */
-async function recordResponse(
-  response: Response,
-  request: CassetteRequest,
-  key: string,
-  state: RecordingCassette,
-  save: RecordingOptions['save'],
-  signal: AbortSignal | undefined,
-): Promise<Response> {
-  if (response.ok && response.body !== null && isTextStream(response.headers.get('content-type'))) {
-    return recordStream(response, request, key, state, save, signal);
+function keepFailure(state: RecordingCassette, action: string, cause: unknown): void {
+  if (state.failure !== undefined) return;
+  let type: string = typeof cause;
+  let detail = typeof cause === 'string' ? cause : '';
+  if (typeof cause === 'object' && cause !== null) {
+    try {
+      const { name, message } = cause as { name?: unknown; message?: unknown };
+      if (typeof name === 'string') type = name;
+      if (typeof message === 'string') detail = message;
+    } catch {
+      // Do not let a throwing diagnostic accessor replace a capture failure.
+    }
   }
-  const recorded = await recordable(response);
-  if (recorded !== undefined) {
-    await addResponse(state, key, request, recorded, save);
-  }
-  return response;
+  // Copy the clipped text so a sliced string cannot retain the original backing storage.
+  const summary = Array.from(`${type.slice(0, 64)}: ${detail.slice(0, 256)}`).join('');
+  state.failure = infrastructureError(
+    `recordingFetch: ${action} (${summary}). Fix the problem and create a new recorder.`,
+  );
 }
 
-/**
- * Records a stream on a cloned body. The returned body exposes a save failure at its end, while
- * the caller receives every chunk as it arrives.
- */
-function recordStream(
+/** Start capture on a clone, leaving the response itself with the caller. */
+function recordResponse(
   response: Response,
-  request: CassetteRequest,
+  capture: Capture,
   key: string,
   state: RecordingCassette,
-  save: RecordingOptions['save'],
-  signal: AbortSignal | undefined,
-): Response {
-  const capture = new AbortController();
-  const abort = () => capture.abort(signal?.reason);
-  signal?.addEventListener('abort', abort, { once: true });
-  if (signal?.aborted) abort();
-  const captured = streamRecord(response.clone(), capture.signal);
-  const recording = captured
-    .then(async (recorded) => {
-      await addResponse(state, key, request, recorded, save);
+): void {
+  const { signal } = capture;
+  if (signal?.aborted || !response.ok || response.body === null) return;
+  const contentType = response.headers.get('content-type');
+  const parsed = contentType === null ? undefined : responseContentType(contentType);
+  if (parsed === undefined) return;
+  const { field, media } = parsed;
+  const streamed = isTextStream(media);
+  if (!streamed && media !== 'application/json' && !media.endsWith('+json')) return;
+
+  if (capture.discarded) return;
+  let reader: BodyReader;
+  try {
+    const clone = response.clone();
+    if (clone.body === null) return;
+    reader = clone.body.getReader();
+  } catch (cause) {
+    keepFailure(state, 'cannot clone response for capture', cause);
+    return;
+  }
+
+  if (capture.discarded || signal?.aborted) {
+    cancelRead(reader);
+    return;
+  }
+  capture.reader = reader;
+  capture.work = captureResponse(
+    capture,
+    captureText(capture, reader, streamed, state),
+    response.status,
+    streamed ? field : undefined,
+    state,
+    key,
+  )
+    .catch((cause: unknown) => {
+      if (!(capture.discarded || signal?.aborted)) {
+        keepFailure(state, 'cannot capture response', cause);
+      }
     })
-    .finally(() => signal?.removeEventListener('abort', abort));
-  return responseAfterRecording(response, captured, recording, (reason) => capture.abort(reason));
+    .finally(() => state.pending.delete(capture));
 }
 
-/** Reads one cloned response body into its text chunks and headers. */
-async function streamRecord(response: Response, signal: AbortSignal): Promise<CassetteResponse> {
-  if (response.body === null) throw new Error('A streamed response has no body.');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+async function captureResponse(
+  capture: Capture,
+  text: Promise<string[] | undefined>,
+  status: number,
+  contentType: string | undefined,
+  state: RecordingCassette,
+  key: string,
+): Promise<void> {
+  const chunks = await text;
+  // Cancellation before append discards capture; it cannot interrupt an already started save.
+  if (chunks === undefined || capture.signal?.aborted || state.failure !== undefined) return;
+
+  let recorded: CassetteResponse;
+  if (contentType !== undefined) {
+    recorded = { status, headers: { 'content-type': contentType }, chunks };
+  } else {
+    try {
+      const body: unknown = JSON.parse(chunks.join(''));
+      if (carriesError(body)) return;
+      recorded = { status, body: normalizeNumbers(body) };
+    } catch (cause) {
+      keepFailure(state, 'invalid JSON response', cause);
+      return;
+    }
+  }
+  try {
+    await addResponse(state, key, capture.request, recorded);
+  } catch (cause) {
+    keepFailure(state, 'cannot save cassette', cause);
+  }
+}
+
+/** Bounds cassette capture, never the live response branch. */
+async function captureText(
+  capture: Capture,
+  reader: BodyReader,
+  preserveBom: boolean,
+  state: RecordingCassette,
+): Promise<string[] | undefined> {
+  const { signal } = capture;
+  const abort = () => discardCapture(capture);
+  signal?.addEventListener('abort', abort, { once: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBom });
   const chunks: string[] = [];
   let size = 0;
   let complete = false;
   try {
-    while (true) {
-      const next = await readRecordingChunk(reader, signal);
-      signal.throwIfAborted();
-      if (next.done) break;
-      size += next.value.byteLength;
+    do {
+      const next = await reader.read();
+      if (capture.discarded || signal?.aborted) return undefined;
+      complete = next.done;
+      size += next.value?.byteLength ?? 0;
       if (size > MAX_STREAM_BYTES) {
-        throw infrastructureError(
-          'recordingFetch: stream exceeds the 16 MiB decoded-response cap; the cassette was not saved. Re-record the response.',
+        const cause = new RangeError(
+          'response exceeds the 16 MiB decoded-response cap; the cassette was not saved. Re-record the response',
         );
+        keepFailure(state, 'cannot capture response', cause);
+        return undefined;
       }
-      chunks.push(decoder.decode(next.value, { stream: true }));
-    }
-    complete = true;
-    const last = decoder.decode();
-    if (last !== '') chunks.push(last);
+      const text = decodeChunk(decoder, next.value, !complete, state);
+      if (text === undefined) return undefined;
+      if (!complete || text !== '') chunks.push(text);
+    } while (!complete);
+    return chunks;
   } finally {
-    if (!complete) void reader.cancel(signal.reason).catch(() => undefined);
+    signal?.removeEventListener('abort', abort);
+    if (capture.reader !== undefined && !complete) cancelRead(reader);
+    capture.reader = undefined;
     reader.releaseLock();
   }
-  return {
-    status: response.status,
-    headers: { 'content-type': response.headers.get('content-type') ?? '' },
-    chunks,
-  };
 }
 
-/** Abort a pending read even when an injected upstream ignores the request signal. */
-function readRecordingChunk(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
-  const pending = Promise.withResolvers<RecordingChunk>();
-  const abort = () => {
-    void reader.cancel(signal.reason).catch(() => undefined);
-    pending.reject(signal.reason);
-  };
-  if (signal.aborted) {
-    abort();
-    return pending.promise;
-  }
-  signal.addEventListener('abort', abort, { once: true });
-  void reader.read().then(
-    (next) => {
-      signal.removeEventListener('abort', abort);
-      pending.resolve(next);
-    },
-    (error: unknown) => {
-      signal.removeEventListener('abort', abort);
-      pending.reject(error);
-    },
-  );
-  return pending.promise;
-}
-
-/** Holds the end of a response body until its recording and save have ended. */
-function responseAfterRecording(
-  response: Response,
-  captured: Promise<CassetteResponse>,
-  recording: Promise<void>,
-  abort: (reason: Error) => void,
-): Response {
-  if (response.body === null) return response;
-  const reader = response.body.getReader();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      // Persistence errors wait for EOF; capture errors can stop a pending upstream read.
-      void recording.catch(() => undefined);
-      void captured.catch((error: unknown) => {
-        void reader.cancel(error).catch(() => undefined);
-        controller.error(error);
-      });
-    },
-    async pull(controller) {
-      try {
-        const next = await reader.read();
-        if (!next.done) {
-          controller.enqueue(next.value);
-          return;
-        }
-        await recording;
-        controller.close();
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      const timer = setTimeout(() => {
-        abort(
-          infrastructureError(
-            'recordingFetch: stream exceeded the 30 s early-close drain cap; the cassette was not saved. Re-record the response.',
-          ),
-        );
-      }, MAX_DRAIN_MS);
-      try {
-        await Promise.all([reader.cancel(reason), recording]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-  });
-  return withLiveMetadata(
-    new Response(body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    }),
-    { url: response.url, type: response.type, redirected: response.redirected },
-  );
-}
-
-/** Retain exposed upstream metadata on a body wrapper and every native clone of that wrapper. */
-function withLiveMetadata(
-  response: Response,
-  metadata: Pick<Response, 'url' | 'type' | 'redirected'>,
-): Response {
-  const clone = response.clone.bind(response);
-  Object.defineProperties(response, {
-    url: { value: metadata.url },
-    type: { value: metadata.type },
-    redirected: { value: metadata.redirected },
-    clone: { value: () => withLiveMetadata(clone(), metadata) },
-  });
-  return response;
-}
-
-/**
- * The part of a response that the cassette keeps, or `undefined` for a response that it does not
- * record. It reads a copy of the body, so that the caller gets the response with its body unread.
- */
-async function recordable(response: Response): Promise<CassetteResponse | undefined> {
-  if (!(response.ok && isJson(response.headers.get('content-type')))) return undefined;
-  let body: unknown;
+function decodeChunk(
+  decoder: InstanceType<typeof TextDecoder>,
+  bytes: Uint8Array | undefined,
+  stream: boolean,
+  state: RecordingCassette,
+): string | undefined {
   try {
-    const bytes = await response.clone().arrayBuffer();
-    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    // A body that is not JSON, or one that the network cut off: the caller sees it when it reads.
+    return decoder.decode(bytes, { stream });
+  } catch (cause) {
+    keepFailure(state, 'response is not UTF-8', cause);
     return undefined;
   }
-  // Some servers send an error with status 200. A recorded error would replay for ever.
-  if (carriesError(body)) return undefined;
-  return { status: response.status, body: normalizeNumbers(body) };
+}
+
+function discardCapture(capture: Capture): void {
+  const { reader } = capture;
+  capture.discarded = true;
+  if (reader === undefined) return;
+  capture.reader = undefined;
+  cancelRead(reader);
+}
+
+/** Cancelling the capture branch can wait for the live branch. Never join that promise. */
+function cancelRead(reader: BodyReader): void {
+  void reader.cancel().catch(() => undefined);
 }
 
 /** True for an SSE or newline-delimited JSON media type. */
-function isTextStream(contentType: string | null): boolean {
-  const type = mediaType(contentType);
+function isTextStream(type: string): boolean {
   return (
     type === 'text/event-stream' ||
     type === 'application/x-ndjson' ||
@@ -405,15 +423,4 @@ function carriesError(body: unknown): boolean {
   if (!isPlainObject(body)) return false;
   const { error } = body;
   return error !== undefined && error !== null;
-}
-
-/** True for `application/json` and the types that end in `+json`, with or without parameters. */
-function isJson(contentType: string | null): boolean {
-  const type = mediaType(contentType);
-  return type === 'application/json' || type.endsWith('+json');
-}
-
-/** The lower-case media type without parameters. */
-function mediaType(contentType: string | null): string {
-  return (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
 }

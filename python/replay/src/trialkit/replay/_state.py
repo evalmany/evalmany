@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import threading
-from collections.abc import Mapping, Sequence
-from typing import cast
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from trialkit.core import InfrastructureError
@@ -15,13 +17,13 @@ from ._cassette import (
     credential,
     index_cassette,
     names,
-    normalize,
+    portable_header_value,
     query_key,
     request_key,
     url_problem,
 )
 from ._errors import misuse_error
-from ._json import copy_plain_json, loads, normalize_numbers, utf8
+from ._json import copy_plain_json, loads, normalize_numbers
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
 STREAM_TYPES = {
@@ -32,7 +34,6 @@ STREAM_TYPES = {
 }
 MAX_STREAM_BYTES = 16 * 1024 * 1024
 MAX_RAW_STREAM_BYTES = 16 * 1024 * 1024
-MAX_DRAIN_SECONDS = 30
 
 
 def check_stream_bytes(size: int, *, raw: bool = False) -> None:
@@ -44,32 +45,62 @@ def check_stream_bytes(size: int, *, raw: bool = False) -> None:
         )
 
 
-def media_type(headers: Mapping[str, str]) -> str:
-    return (
-        next((value for name, value in headers.items() if name.lower() == "content-type"), "")
-        .split(";", 1)[0]
-        .strip()
-        .lower()
-    )
+ResponseKind = Literal["json", "stream"]
+_TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+_MEDIA = re.compile(f"{_TOKEN}/{_TOKEN}")
 
 
-def recordable(status: int) -> bool:
-    return 200 <= status <= 299 and status not in (204, 205)
+def _media_fields(field: str) -> Iterator[str]:
+    """Split coalesced values only at commas outside quoted parameters."""
+    if not portable_header_value(field):
+        yield ""
+        return
+    start = 0
+    quoted = escaped = False
+    for offset, char in enumerate(field):
+        if escaped:
+            escaped = False
+        elif quoted and char == "\\":
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == "," and not quoted:
+            yield field[start:offset].strip(" \t")
+            start = offset + 1
+    yield "" if quoted else field[start:].strip(" \t")
 
 
-def json_response(
-    status: int, headers: Mapping[str, str], content: bytes
-) -> CassetteResponse | None:
-    media = media_type(headers)
-    if not recordable(status) or not (media == "application/json" or media.endswith("+json")):
+def response_kind(status: int, fields: Iterable[str]) -> tuple[ResponseKind, str] | None:
+    if not 200 <= status <= 299 or status in (204, 205):
         return None
-    try:
-        body = loads(content.decode("utf-8").removeprefix("\ufeff"))
-    except ValueError:
-        return None
+    content_type = media = ""
+    for field in fields:
+        for value in _media_fields(field):
+            candidate = trim_text(value.partition(";")[0]).lower()
+            if _MEDIA.fullmatch(candidate) is None or (media and media != candidate):
+                return None
+            if not media:
+                content_type, media = value, candidate
+    if media in STREAM_TYPES:
+        return "stream", content_type
+    if media == "application/json" or media.endswith("+json"):
+        return "json", content_type
+    return None
+
+
+def json_response(status: int, text: str) -> CassetteResponse | None:
+    body = loads(text.removeprefix("\ufeff"))
     if isinstance(body, dict) and body.get("error") is not None:
         return None
     return {"status": status, "body": normalize_numbers(body)}
+
+
+@dataclass(slots=True)
+class _Slot:
+    entry: CassetteEntry
+    seed_limit: int
+    publish_at: int | None = None
+    cursor: int = 0
 
 
 class State:
@@ -95,18 +126,26 @@ class State:
                 f"{self.who}: hint must be non-empty text, got {describe_value(hint)}"
             )
         self.cassette = cassette
-        self.snapshot = cast(Cassette, copy_plain_json(cassette, self.who))
-        self.positions = index_cassette(self.snapshot, self.who, json_checked=True)
-        self.seed_count = len(self.snapshot)
-        self.published_seeds: set[int] = set()
+        self.slots = index_cassette(
+            copy_plain_json(cassette, self.who),
+            self.who,
+            lambda position, entry: _Slot(
+                entry, len(entry["responses"]), position if recording else None
+            ),
+        )
         self.recording = recording
         self.mode = mode
         self.hint = hint
-        self.served: dict[str, int] = {}
         self.lock = threading.Lock()
 
     def request(
-        self, method: str, url_text: str, headers: Mapping[str, str], content: bytes
+        self,
+        method: str,
+        url_text: str,
+        headers: dict[str, str],
+        content: bytes,
+        *,
+        content_type: str | None = None,
     ) -> tuple[CassetteRequest, str]:
         url = canonical_url(url_text, self.redacted)
         if url is None:
@@ -117,7 +156,9 @@ class State:
                     f"{self.who}: the request URL has the query parameter {describe_value(name)}, "
                     "which can hold a credential. Send it in a header, or name it in redact_query."
                 )
-        if media_type(headers).startswith("multipart/"):
+        if content_type is not None and (
+            content_type.split(";", 1)[0].strip().lower().startswith("multipart/")
+        ):
             raise misuse_error(
                 f"{self.who}: cannot read a multipart request body. Send a text body."
             )
@@ -125,36 +166,34 @@ class State:
             text = content.decode("utf-8")
         except UnicodeError as error:
             raise misuse_error(f"{self.who}: the request body is not UTF-8 text") from error
-        value: CassetteRequest = {"method": method, "url": url}
+        value: CassetteRequest = {"method": method.upper(), "url": url}
+        if headers:
+            value["headers"] = headers
+        body: object = None
+        fragment = None
         if text:
             try:
                 body = loads(text)
-                canonical_json(body)
-                value["body"] = body
+                fragment = canonical_json(body)
             except (TypeError, ValueError):
-                value["text"] = utf8(text).decode("utf-8")
-        lower = {name.lower(): value for name, value in headers.items()}
-        picked = {name: lower[name] for name in self.header_names if name in lower}
-        if picked:
-            value["headers"] = picked
-        value = normalize(value)
-        return value, request_key(value)
+                value["text"] = text
+        key = request_key(value, fragment)
+        if fragment is not None:
+            value["body"] = body
+        return value, key
 
     def select(self, request: CassetteRequest, key: str) -> CassetteResponse | None:
         if self.recording and self.mode == "record":
             return None
         with self.lock:
-            count = self.served.get(key, 0)
-            position = self.positions.get(key)
-            entry = self.snapshot[position] if position is not None else None
-            if entry is not None and count < len(entry["responses"]):
-                self.served[key] = count + 1
-                return entry["responses"][count]
-            if self.recording:
-                # Reserve this call before upstream completes; its saved reply is already consumed.
-                self.served[key] = count + 1
-                return None
-        return self._miss(request, entry)
+            slot = self.slots.get(key)
+            if slot is not None and slot.cursor < slot.seed_limit:
+                response = slot.entry["responses"][slot.cursor]
+                slot.cursor += 1
+                return response
+        if self.recording:
+            return None
+        return self._miss(request, slot.entry if slot is not None else None)
 
     def _miss(self, request: CassetteRequest, entry: CassetteEntry | None) -> CassetteResponse:
         target = f"{request['method']} {request['url']}"
@@ -170,7 +209,7 @@ class State:
             )
         else:
             message = f"No recording matches {target}. "
-            if not self.positions:
+            if not self.slots:
                 message += "The cassette has no recordings. Record the cassette first."
             else:
                 message += (
@@ -183,16 +222,13 @@ class State:
 
     def add(self, request: CassetteRequest, key: str, response: CassetteResponse) -> None:
         with self.lock:
-            position = self.positions.get(key)
-            if position is None:
-                position = len(self.snapshot)
+            slot = self.slots.get(key)
+            if slot is None:
                 entry: CassetteEntry = {"request": request, "responses": [response]}
                 self.cassette.append(entry)
-                self.snapshot.append(entry)
-                self.positions[key] = position
+                self.slots[key] = _Slot(entry, 0)
                 return
-            entry = self.snapshot[position]
-            entry["responses"].append(response)
-            if position < self.seed_count and position not in self.published_seeds:
-                self.cassette[position] = entry
-                self.published_seeds.add(position)
+            slot.entry["responses"].append(response)
+            if slot.publish_at is not None:
+                self.cassette[slot.publish_at] = slot.entry
+                slot.publish_at = None

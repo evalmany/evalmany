@@ -1,12 +1,6 @@
 import { optionNames } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
-import {
-  type Cassette,
-  type CassetteIndex,
-  type CassetteRequest,
-  indexCassette,
-  nextResponse,
-} from './cassette.js';
+import { type Cassette, type CassetteRequest, indexCassette, nextResponse } from './cassette.js';
 import { headerNames, optionsObject, redactedNames } from './options.js';
 import { orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
@@ -60,18 +54,27 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const hint = checkHint(hintOption, who);
-  const { index } = indexCassette(cassette, who);
-  const served = new Map<string, number>();
+  const targets = new Map<string, number>();
+  const entries = indexCassette(cassette, who, (entry, position, { method, url }) => {
+    const target = `${method} ${url}`;
+    targets.set(target, (targets.get(target) ?? 0) + 1);
+    return { entry, position, seedLimit: entry.responses.length, next: 0 };
+  });
 
-  const read = orderedRequests(names, redacted, who, ({ request, key }) => {
-    const entry = index.entries.get(key);
-    const response = nextResponse(entry?.responses, served, key);
+  const dispatch = orderedRequests(names, redacted, who, ({ request, key }) => {
+    const slot = entries.get(key);
+    const response = nextResponse(slot);
     if (response !== undefined) return responseFrom(response);
-    if (entry !== undefined) return usedUp(request, entry.responses.length, hint);
-    return notRecorded(request, index, names.length > 0, hint);
+    if (slot !== undefined) return usedUp(request, slot.seedLimit, hint);
+    const known = targets.get(`${request.method} ${request.url}`) ?? 0;
+    return notFound([
+      `No recording matches ${request.method} ${request.url}${shown(request)}.`,
+      advice(entries.size, known, names.length > 0),
+      hint,
+    ]);
   });
   return async (input, init) => {
-    return read(input, init);
+    return dispatch(input, init);
   };
 }
 
@@ -92,20 +95,6 @@ function notFound(parts: (string | undefined)[]): Response {
   });
 }
 
-/** The 404 answer for a request that the cassette does not hold. The message says what to do. */
-function notRecorded(
-  request: CassetteRequest,
-  index: CassetteIndex,
-  comparesHeaders: boolean,
-  hint: string | undefined,
-): Response {
-  return notFound([
-    `No recording matches ${request.method} ${request.url}${shown(request)}.`,
-    advice(request, index, comparesHeaders),
-    hint,
-  ]);
-}
-
 /** The 404 answer for a request whose `recorded` responses are all used. */
 function usedUp(request: CassetteRequest, recorded: number, hint: string | undefined): Response {
   return notFound([
@@ -123,11 +112,12 @@ function shown({ body, text }: CassetteRequest): string {
 }
 
 /** What the cassette has for the request, and what to do, for the message. */
-function advice(request: CassetteRequest, index: CassetteIndex, comparesHeaders: boolean): string {
-  if (index.entries.size === 0) return 'The cassette has no recordings. Record the cassette first.';
+function advice(total: number, known: number, comparesHeaders: boolean): string {
+  if (total === 0) {
+    return 'The cassette has no recordings. If you are recording, close the recorder and create a new replayer.';
+  }
   const changed =
     'The request changed since the recording. If that is on purpose, record the cassette again.';
-  const known = index.countTarget(request);
   if (known === 0) {
     return `The cassette has no recording for this method and URL. The URL is part of the request: use the same base URL when you record and when you replay. ${changed}`;
   }

@@ -1,35 +1,27 @@
-"""An eager JSON read must release an upstream response that the caller never receives."""
+"""A failed eager read closes upstream without replacing the original failure."""
 
 from __future__ import annotations
 
 import asyncio
-import importlib
 from collections.abc import AsyncIterator, Iterator
 
-import httpx
-import httpx2
 import pytest
 
+from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
 from trialkit.replay import Cassette
 
 
-@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+@pytest.mark.parametrize("backend", FAMILIES)
 @pytest.mark.parametrize("kind", ["sync", "async", "cancel"])
-def test_failed_json_read_closes_upstream(backend: str, kind: str) -> None:
-    http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+@pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
+def test_failed_read_closes_upstream(backend: str, kind: str, media: str) -> None:
+    http, adapter = native_backend(backend)
     error = http.ReadError("broken JSON read")
-    closed = False
     cassette: Cassette = []
     saves: list[Cassette] = []
     started = asyncio.Event()
 
-    class Stream(
-        httpx.SyncByteStream,
-        httpx.AsyncByteStream,
-        httpx2.SyncByteStream,
-        httpx2.AsyncByteStream,
-    ):
+    class Stream(ByteChunks):
         def __iter__(self) -> Iterator[bytes]:
             yield b'{"prefix":'
             raise error
@@ -41,14 +33,8 @@ def test_failed_json_read_closes_upstream(backend: str, kind: str) -> None:
                 await asyncio.Event().wait()
             raise error
 
-        def close(self) -> None:
-            nonlocal closed
-            closed = True
-
-        async def aclose(self) -> None:
-            self.close()
-
-    response = http.Response(200, headers={"content-type": "application/json"}, stream=Stream())
+    stream = Stream([])
+    response = http.Response(200, headers={"content-type": media}, stream=stream)
     transport = adapter.recording_transport(
         http.MockTransport(lambda _: response), cassette, save=saves.append
     )
@@ -57,7 +43,8 @@ def test_failed_json_read_closes_upstream(backend: str, kind: str) -> None:
             with pytest.raises(http.ReadError) as caught:
                 client.get("https://model.test/v1")
             assert caught.value is error
-            assert closed
+            assert str(caught.value.request.url) == "https://model.test/v1"
+            assert stream.closed
             assert response.is_closed
     else:
 
@@ -73,7 +60,8 @@ def test_failed_json_read_closes_upstream(backend: str, kind: str) -> None:
                     with pytest.raises(http.ReadError) as caught:
                         await client.get("https://model.test/v1")
                     assert caught.value is error
-                assert closed
+                    assert str(caught.value.request.url) == "https://model.test/v1"
+                assert stream.closed
                 assert response.is_closed
 
         asyncio.run(run())
@@ -82,14 +70,15 @@ def test_failed_json_read_closes_upstream(backend: str, kind: str) -> None:
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_cleanup_failure_does_not_replace_the_read_error(*, asynchronous: bool) -> None:
-    import httpx
+@pytest.mark.parametrize("backend", FAMILIES)
+@pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
+def test_cleanup_failure_does_not_replace_the_read_error(
+    backend: str, media: str, *, asynchronous: bool
+) -> None:
+    http, adapter = native_backend(backend)
+    error = http.ReadError("original read error")
 
-    from trialkit.replay.httpx import recording_transport
-
-    error = httpx.ReadError("original read error")
-
-    class Stream(httpx.SyncByteStream, httpx.AsyncByteStream):
+    class Stream(ByteChunks):
         def __iter__(self) -> Iterator[bytes]:
             raise error
             yield b""  # Keep the failing source a byte iterator.
@@ -104,12 +93,12 @@ def test_cleanup_failure_does_not_replace_the_read_error(*, asynchronous: bool) 
         async def aclose(self) -> None:
             self.close()
 
-    response = httpx.Response(200, headers={"content-type": "application/json"}, stream=Stream())
-    transport = recording_transport(httpx.MockTransport(lambda _: response), [])
+    response = http.Response(200, headers={"content-type": media}, stream=Stream([]))
+    transport = adapter.recording_transport(http.MockTransport(lambda _: response), [])
 
     async def run() -> None:
-        async with httpx.AsyncClient(transport=transport, trust_env=False) as client:
-            with pytest.raises(httpx.ReadError) as caught:
+        async with http.AsyncClient(transport=transport, trust_env=False) as client:
+            with pytest.raises(http.ReadError) as caught:
                 await client.get("https://model.test/v1")
             assert caught.value is error
             assert any("cleanup failed" in note for note in error.__notes__)
@@ -117,8 +106,8 @@ def test_cleanup_failure_does_not_replace_the_read_error(*, asynchronous: bool) 
     if asynchronous:
         asyncio.run(run())
     else:
-        with httpx.Client(transport=transport, trust_env=False) as client:
-            with pytest.raises(httpx.ReadError) as caught:
+        with http.Client(transport=transport, trust_env=False) as client:
+            with pytest.raises(http.ReadError) as caught:
                 client.get("https://model.test/v1")
             assert caught.value is error
             assert any("cleanup failed" in note for note in error.__notes__)

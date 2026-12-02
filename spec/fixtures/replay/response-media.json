@@ -1,0 +1,30 @@
+{
+  "contentType": "application/json\u0085",
+  "body": "{\"ok\":true}",
+  "repeated": [
+    {
+      "name": "same-json-types",
+      "fields": ["application/json", "application/json"],
+      "body": "{}",
+      "record": true
+    },
+    {
+      "name": "same-with-quoted-comma",
+      "fields": ["application/json; profile=\"x,\\\"y\"", "APPLICATION/JSON"],
+      "body": "{}",
+      "record": true
+    },
+    {
+      "name": "conflict-after-parameter",
+      "fields": ["application/json; charset=utf-8", "text/plain"],
+      "body": "not JSON",
+      "record": false
+    },
+    {
+      "name": "different-json-types",
+      "fields": ["application/json", "application/problem+json"],
+      "body": "{}",
+      "record": false
+    }
+  ]
+}

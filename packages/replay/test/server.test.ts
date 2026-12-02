@@ -41,6 +41,7 @@ describe('against a local HTTP server', () => {
       await (await send(recording, '/answer', '{"q":"b"}')).json(),
       await (await send(recording, '/models?b=2&a=1')).json(),
     ];
+    await recording.close();
 
     // The cassette has the 2xx JSON responses only: not the 503.
     expect(
@@ -90,6 +91,7 @@ describe('against a local HTTP server', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('application/json');
     expect(await response.json()).toEqual({ n: 1, method: 'POST', body: '{ "q" : "a" }' });
+    await recording.close();
     const [call] = server.calls;
     expect(call?.url).toBe(`${server.url}/answer?b=2&a=1`);
     expect(call?.headers['x-tenant']).toBe('one');

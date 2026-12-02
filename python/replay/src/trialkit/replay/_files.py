@@ -13,7 +13,7 @@ from trialkit.core.util import describe_value
 
 from ._cassette import index_cassette
 from ._errors import misuse_error
-from ._json import loads, normalize_numbers, pretty
+from ._json import check_file_json, dumps, loads, normalize_numbers
 from ._types import Cassette
 
 
@@ -46,15 +46,16 @@ def read_cassette(path: str | os.PathLike[str]) -> Cassette:
             "use a version-1 cassette or record it again"
         )
     entries = value.get("entries")
-    index_cassette(entries, f"read_cassette: {target}", json_checked=True)
+    index_cassette(entries, f"read_cassette: {target}", lambda position, _: position)
     return cast(Cassette, normalize_numbers(entries))
 
 
 def write_cassette(path: str | os.PathLike[str], cassette: Cassette) -> None:
     """Validate and atomically replace a two-space JSON file with LF and a final newline."""
     target = _path(path, "write_cassette")
-    index_cassette(cassette, "write_cassette")
-    content = pretty({"version": 1, "entries": cassette}).encode("utf-8")
+    check_file_json(cassette, "write_cassette")
+    index_cassette(cassette, "write_cassette", lambda position, _: position)
+    content = (dumps({"version": 1, "entries": cassette}, pretty=True) + "\n").encode("utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f"{target.name}.{uuid.uuid4()}.tmp")
     # Only clean up a file that this call created, never one that collided with its name.

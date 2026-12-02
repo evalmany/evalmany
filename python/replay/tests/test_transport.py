@@ -84,19 +84,31 @@ def test_each_identical_call_records_its_own_response_and_counters_are_per_wrapp
         assert client.post(URL, json={}).json() == "first"
 
 
-def test_auto_counts_newly_recorded_responses_as_used() -> None:
-    cassette: Cassette = []
-    calls: list[int] = []
+def test_auto_never_serves_replies_appended_during_that_run() -> None:
+    cassette = entry({}, "seed")
+    calls: list[bytes] = []
+    saves: list[int] = []
 
     def upstream(request: httpx.Request) -> httpx.Response:
-        calls.append(len(calls) + 1)
-        return httpx.Response(200, json=calls[-1])
+        calls.append(request.content)
+        return httpx.Response(503 if len(calls) <= 3 else 200, json=len(calls))
 
-    with httpx.Client(
-        transport=recording_transport(httpx.MockTransport(upstream), cassette, mode="auto")
-    ) as client:
-        assert [client.post(URL, json={}).json() for _ in range(3)] == [1, 2, 3]
-    assert [row.get("body") for row in cassette[0]["responses"]] == [1, 2, 3]
+    transport = recording_transport(
+        httpx.MockTransport(upstream),
+        cassette,
+        mode="auto",
+        save=lambda rows: saves.append(len(rows[0]["responses"])),
+    )
+    with httpx.Client(transport=transport) as client:
+        assert client.post(URL, json={}).json() == "seed"
+        for prompt in ({}, {"other": True}, {}):
+            assert client.post(URL, json=prompt).status_code == 503
+        assert saves == []
+        assert [client.post(URL, json={}).json() for _ in range(2)] == [4, 5]
+    assert len(calls) == 5
+    assert saves == [2, 3]
+    with httpx.Client(transport=replay_transport(cassette)) as client:
+        assert [client.post(URL, json={}).json() for _ in range(3)] == ["seed", 4, 5]
 
 
 @pytest.mark.parametrize(
@@ -128,7 +140,6 @@ def test_records_json_media_types_and_valid_json_scalars(content_type: str, body
         (404, "application/json", b"{}"),
         (200, "application/json", b'{"error":false}'),
         (200, "application/json", b'{"error":"down"}'),
-        (200, "application/json", b"not json"),
         (200, "text/plain", b"{}"),
         (204, "application/json", b""),
         (205, "application/json", b""),
@@ -205,18 +216,24 @@ def test_noncanonical_json_is_text_and_matches_exactly(content: bytes) -> None:
     upstream = httpx.MockTransport(lambda request: httpx.Response(200, json="ok"))
     with httpx.Client(transport=recording_transport(upstream, cassette)) as client:
         client.post(URL, content=content)
-    assert "text" in cassette[0]["request"]
+    assert cassette[0]["request"]["text"] == content.decode("utf-8")
     with httpx.Client(transport=replay_transport(cassette)) as client:
         assert client.post(URL, content=content).json() == "ok"
         assert client.post(URL, content=content + b" ").status_code == 404
 
 
 def test_no_body_is_not_json_null_or_empty_json() -> None:
-    cassette: Cassette = [
-        {"request": {"method": "POST", "url": URL}, "responses": [{"status": 200, "body": "empty"}]}
-    ]
+    cassette: Cassette = []
+    upstream = httpx.MockTransport(
+        lambda request: httpx.Response(200, json="null" if request.content else "empty")
+    )
+    with httpx.Client(transport=recording_transport(upstream, cassette)) as client:
+        assert client.post(URL).json() == "empty"
+        assert client.post(URL, content=b"null").json() == "null"
+    assert "body" not in cassette[0]["request"]
+    assert cassette[1]["request"]["body"] is None
     with httpx.Client(transport=replay_transport(cassette)) as client:
-        assert client.post(URL, content=b"null").status_code == 404
+        assert client.post(URL, content=b" null ").json() == "null"
         assert client.post(URL, json={}).status_code == 404
         assert client.post(URL).json() == "empty"
 
@@ -428,16 +445,18 @@ def test_sync_save_error_keeps_previous_file_and_surfaces_to_the_client(tmp_path
             raise failure
         write_cassette(path, rows)
 
-    with httpx.Client(
+    client = httpx.Client(
         transport=recording_transport(
             httpx.MockTransport(lambda _: httpx.Response(200, json="ok")), cassette, save=save
         )
-    ) as client:
-        client.get(URL)
-        first = path.read_bytes()
-        with pytest.raises(InfrastructureError, match="cannot save cassette") as caught:
-            client.get(URL)
-        assert caught.value.__cause__ is failure
+    )
+    client.get(URL)
+    first = path.read_bytes()
+    assert client.get(URL).json() == "ok"
+    with pytest.raises(InfrastructureError, match="cannot save cassette") as caught:
+        client.close()
+    assert caught.value.__cause__ is None
+    assert "OSError: full disk" in str(caught.value)
     assert path.read_bytes() == first
 
 
@@ -471,12 +490,13 @@ def test_sync_calls_reject_an_async_save_without_leaking_its_coroutine() -> None
         pytest.fail("a synchronous client must not run an async save")
 
     with (
+        pytest.raises(InfrastructureError, match="save must be synchronous") as caught,
         httpx.Client(
             transport=recording_transport(
                 httpx.MockTransport(lambda _: httpx.Response(200, json={})), [], save=save
             )
         ) as client,
-        pytest.raises(InfrastructureError, match="save must be synchronous") as caught,
     ):
-        client.get(URL)
-    assert isinstance(caught.value.__cause__, TypeError)
+        assert client.get(URL).json() == {}
+    assert caught.value.__cause__ is None
+    assert "TypeError:" in str(caught.value)

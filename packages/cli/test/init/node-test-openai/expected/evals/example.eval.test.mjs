@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { after } from 'node:test';
 import { describeEval } from '@trialkit/node-test';
 import { recordingFetch, replayFetch } from '@trialkit/replay';
 import { readCassette, writeCassette } from '@trialkit/replay/node';
@@ -14,9 +15,12 @@ if (!(record || existsSync(CASSETTE))) {
   );
 }
 const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const modelFetch = record
+const recorder = record
   ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
+  : undefined;
+if (recorder) after(recorder.close);
+const modelFetch =
+  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
 const apiKey = record ? process.env.OPENROUTER_API_KEY : 'replay';
 if (!apiKey) throw new Error('A recording or live run needs OPENROUTER_API_KEY.');
 // Change baseURL and MODEL to use another OpenAI-compatible provider.

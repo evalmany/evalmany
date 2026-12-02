@@ -10,7 +10,11 @@ import OpenAI from 'openai';
 
 export type Mode = 'replay' | 'live' | 'record';
 
-function modelFetch(mode: Mode, cassettePath: string, set: string): typeof fetch {
+function modelFetch(
+  mode: Mode,
+  cassettePath: string,
+  set: string,
+): typeof fetch & { close?(): Promise<void> } {
   if (mode === 'replay') {
     return replayFetch(readCassette(cassettePath), {
       hint: `Run \`pnpm record --set ${set}\`.`,
@@ -21,13 +25,17 @@ function modelFetch(mode: Mode, cassettePath: string, set: string): typeof fetch
   return recordingFetch(fetch, cassette, { save: () => writeCassette(cassettePath, cassette) });
 }
 
-export function clientFor(mode: Mode, cassettePath: string, set: string): OpenAI {
+export function clientFor(mode: Mode, cassettePath: string, set: string) {
   const { OPENROUTER_API_KEY } = process.env;
   const apiKey = mode === 'replay' ? 'replay' : OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');
-  return new OpenAI({
-    apiKey,
-    baseURL: 'https://openrouter.ai/api/v1',
-    fetch: modelFetch(mode, cassettePath, set),
-  });
+  const transport = modelFetch(mode, cassettePath, set);
+  return {
+    client: new OpenAI({
+      apiKey,
+      baseURL: 'https://openrouter.ai/api/v1',
+      fetch: transport,
+    }),
+    closeRecording: transport.close,
+  };
 }

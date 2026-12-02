@@ -127,12 +127,14 @@ async function recordedStream(contentType: string, chunks: readonly string[]) {
   const cassette: Cassette = [];
   let saves = 0;
   const url = `${server.url}/stream`;
-  const live = await recordingFetch(globalThis.fetch, cassette, {
+  const record = recordingFetch(globalThis.fetch, cassette, {
     save: () => {
       saves += 1;
     },
-  })(url);
+  });
+  const live = await record(url);
   const liveChunks = await readLiveChunks(live, server, chunks.length);
+  await record.close();
   await server.close();
   const replayed = await replayFetch(cassette)(url);
   return { cassette, liveChunks, replayed, saves, url };
@@ -204,13 +206,15 @@ describe('streaming responses', () => {
         },
       );
     const url = 'https://api.example.test/v1/stream';
-    const live = await recordingFetch(real, cassette, {
+    const record = recordingFetch(real, cassette, {
       save: () => {
         saves += 1;
       },
-    })(url);
+    });
+    const live = await record(url);
 
     expect(await readChunks(live)).toEqual(chunks);
+    await record.close();
     expect(cassette).toMatchObject([
       {
         request: { method: 'GET', url },
@@ -251,18 +255,20 @@ for (const cancel of [false, true]) {
     );
     const response = await fetch('https://model.test/stream');
     await failed.promise;
-    const failure = await fetch('https://model.test/later').catch((error: unknown) => error);
-    expect(failure).toHaveProperty('cause', cause);
-    // Let the background recording's rejection handlers finish before the slow reader starts.
+    // Let capture report its error before requesting a new live response.
     await setImmediate();
+    const failure = await fetch('https://model.test/later').catch((error: unknown) => error);
+    expect(failure).toHaveProperty('message', expect.stringContaining(cause.message));
+    expect(failure).not.toHaveProperty('cause');
     const reader = response.body?.getReader();
     if (reader === undefined) throw new Error('missing live stream');
     if (cancel) {
-      await expect(reader.cancel()).rejects.toBe(failure);
+      await expect(reader.cancel()).resolves.toBeUndefined();
     } else {
       expect(new TextDecoder().decode((await reader.read()).value)).toBe('first');
       expect(new TextDecoder().decode((await reader.read()).value)).toBe('second');
-      await expect(reader.read()).rejects.toBe(failure);
+      expect((await reader.read()).done).toBe(true);
     }
+    await expect(fetch.close()).rejects.toBe(failure);
   });
 }

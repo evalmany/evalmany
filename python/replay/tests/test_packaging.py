@@ -104,3 +104,22 @@ assert callable(read_cassette) and callable(write_cassette)
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_native_adapter_does_not_require_anyio_at_import() -> None:
+    program = """
+import sys
+import httpx2
+sys.modules["anyio"] = None
+from trialkit.replay.httpx2 import replay_transport
+assert isinstance(replay_transport([]), httpx2.BaseTransport)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

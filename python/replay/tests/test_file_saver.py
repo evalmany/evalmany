@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import importlib
-import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from types import FrameType
 from typing import Any
 
@@ -16,11 +14,13 @@ import pytest
 from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import (
     Cassette,
+    _files,
     cassette_saver,
     read_cassette,
     recording_http,
     replay_http,
 )
+from trialkit.replay._json import dumps
 from trialkit.replay._state import State
 
 
@@ -34,82 +34,66 @@ def unbounded_barriers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(f"{__name__}.Event", UnboundedEvent)
 
 
-@pytest.mark.parametrize("adapter", ["stdlib", "httpx", "httpx2"])
-def test_overlapping_file_saves_keep_both_responses(
-    adapter: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_overlapping_file_saves_serialize_snapshot_and_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "cassette.json"
-    rows: Cassette = []
-    first_replacing = Event()
-    second_appended = Event()
-    release = Event()
-    replace = os.replace
+    rows: Cassette = [
+        {
+            "request": {"method": "GET", "url": "https://model.test/replies"},
+            "responses": [{"status": 200, "body": "first"}],
+        }
+    ]
+    old_text_ready = Event()
+    release_first = Event()
 
-    def gated_replace(source: Any, target: Any) -> None:
-        if not first_replacing.is_set():
-            first_replacing.set()
-            release.wait()
-        replace(source, target)
+    def gated_encode(value: object, *, pretty: bool = False) -> str:
+        text = dumps(value, pretty=pretty)
+        if not old_text_ready.is_set():
+            old_text_ready.set()
+            release_first.wait()
+        return text
 
-    monkeypatch.setattr(os, "replace", gated_replace)
+    class ObservedLock:
+        def __init__(self) -> None:
+            self.lock = Lock()
+
+        def __enter__(self) -> None:
+            if not self.lock.acquire(blocking=False):
+                release_first.set()
+                self.lock.acquire()
+
+        def __exit__(self, *_error: object) -> None:
+            self.lock.release()
+
+    monkeypatch.setattr(_files, "dumps", gated_encode)
+    monkeypatch.setattr(_files, "Lock", ObservedLock)
     saver = cassette_saver(path)
 
-    def save(cassette: Cassette) -> None:
-        if len(cassette) == 2:
-            second_appended.set()
-        saver(cassette)
-
-    if adapter == "stdlib":
-        record = recording_http(
-            lambda _: HttpResponse(200, {"content-type": "application/json"}, b'"ok"'),
-            rows,
-            save=save,
-        )
-
-        def call(number: int) -> None:
-            assert record(HttpRequest("GET", f"https://model.test/{number}", {}, b"")).status == 200
-
-        def replay() -> None:
-            replayed = replay_http(read_cassette(path))
-            for number in (1, 2):
-                assert (
-                    replayed(HttpRequest("GET", f"https://model.test/{number}", {}, b"")).body
-                    == b'"ok"'
-                )
-
-    else:
-        client = importlib.import_module(adapter)
-        integration = importlib.import_module(f"trialkit.replay.{adapter}")
-        transport = integration.recording_transport(
-            client.MockTransport(lambda _: client.Response(200, json="ok")), rows, save=save
-        )
-
-        def call(number: int) -> None:
-            assert (
-                transport.handle_request(
-                    client.Request("GET", f"https://model.test/{number}")
-                ).status_code
-                == 200
-            )
-
-        def replay() -> None:
-            with client.Client(
-                transport=integration.replay_transport(read_cassette(path))
-            ) as native:
-                for number in (1, 2):
-                    assert native.get(f"https://model.test/{number}").json() == "ok"
+    def save(*, first: bool) -> None:
+        try:
+            saver(rows)
+        except BaseException:
+            old_text_ready.set()
+            release_first.set()
+            raise
+        finally:
+            if not first:
+                # An unlocked second writer can replace the file before the old encoder resumes.
+                release_first.set()
 
     with ThreadPoolExecutor(max_workers=2) as workers:
-        first = workers.submit(call, 1)
-        first_replacing.wait()
-        second = workers.submit(call, 2)
+        old = workers.submit(save, first=True)
         try:
-            second_appended.wait()
+            old_text_ready.wait()
+            rows[0]["responses"].append({"status": 200, "body": "second"})
+            new = workers.submit(save, first=False)
+            release_first.wait()
         finally:
-            release.set()
-        first.result()
-        second.result()
-    replay()
+            release_first.set()
+        old.result()
+        new.result()
+    assert read_cassette(path) == rows
 
 
 def test_saver_can_snapshot_an_entry_while_its_publication_is_paused(tmp_path: Path) -> None:

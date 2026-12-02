@@ -12,8 +12,26 @@ from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 
 from ._errors import misuse_error
 from ._json import dumps, utf8
-from ._state import STREAM_TYPES, State, check_stream_bytes, json_response, media_type, recordable
-from ._types import Cassette, CassetteResponse, _StreamResponse
+from ._state import State, check_stream_bytes, json_response, response_kind
+from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
+
+
+def _request(state: State, request: HttpRequest) -> tuple[CassetteRequest, str]:
+    values: dict[str, str] = {}
+    for name in request.headers:
+        lower = name.lower()
+        if lower != "content-type" and lower not in state.header_names:
+            continue
+        if lower in values:
+            raise misuse_error(
+                f"{state.who}: repeated header {describe_value(lower)}; "
+                "precombine its values into one mapping entry"
+            )
+        values[lower] = request.headers[name]
+    selected = {name: values[name] for name in state.header_names if name in values}
+    return state.request(
+        request.method, request.url, selected, request.body, content_type=values.get("content-type")
+    )
 
 
 def _response(recorded: CassetteResponse) -> HttpResponse:
@@ -34,7 +52,7 @@ class HttpReplayer:
         self.state = state
 
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
-        value, key = self.state.request(request.method, request.url, request.headers, request.body)
+        value, key = _request(self.state, request)
         recorded = self.state.select(value, key)
         if recorded is None:
             raise RuntimeError("replay_http: no replay response")
@@ -62,23 +80,27 @@ class HttpRecorder:
         self.save = save
 
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
-        value, key = self.state.request(request.method, request.url, request.headers, request.body)
+        value, key = _request(self.state, request)
         selected = self.state.select(value, key)
         if selected is not None:
             return _response(selected)
         response = self.inner(request)
-        recorded = json_response(response.status, response.headers, response.body)
-        if recordable(response.status) and media_type(response.headers) in STREAM_TYPES:
+        eligible = response_kind(
+            response.status,
+            (value for name, value in response.headers.items() if name.lower() == "content-type"),
+        )
+        if eligible is None:
+            return response
+        kind, content_type = eligible
+        recorded: CassetteResponse | None = None
+        if kind == "json":
+            try:
+                recorded = json_response(response.status, response.body.decode("utf-8"))
+            except ValueError:
+                return response
+        elif kind == "stream":
             check_stream_bytes(len(response.body))
             text = response.body.decode("utf-8")
-            content_type = next(
-                (
-                    value
-                    for name, value in response.headers.items()
-                    if name.lower() == "content-type"
-                ),
-                "",
-            )
             recorded = {
                 "status": response.status,
                 "headers": {"content-type": content_type},

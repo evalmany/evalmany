@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": { "method": "GET", "url": "https://model.test/extras", "trace": 1 },
+      "responses": [{ "status": 200, "body": "kept" }],
+      "label": "first"
+    },
+    {
+      "request": { "method": "GET", "url": "https://model.test/extras", "trace": 2 },
+      "responses": [{ "status": 200, "body": "kept" }],
+      "label": "second"
+    }
+  ]
+}

@@ -499,10 +499,12 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 
 ## Record and replay model replies
 
-Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` wraps `fetch` and saves each reply to a cassette; `replayFetch` answers from it. `readCassette` and `writeCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
+Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` returns the upstream reply and captures a clone. Always await `close()` before using the cassette to replay. It refuses new requests, cancels request-body preflight and unfinished recordings, and waits for pending saves, not the network. `readCassette` and `writeCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
+
+To stop an SDK stream, abort its request signal. Cancelling only a Fetch body may wait until capture finishes or the recorder closes. Start a recording run with a fresh cassette path to keep the previous recording.
 
 - Give either wrapper to the app client's `fetch` option. Both languages normalize ASCII host escapes, path backslashes, and numeric IPv4 spellings to shared URL keys. Python refuses request and cassette hosts that are non-ASCII after percent-decoding, raw or escaped, including `café.fr`. Errors name only the host, never the URL, path, or query. Pass plain ASCII or WHATWG punycode instead: stdlib IDNA 2003 cannot match WHATWG Unicode rules, so Python performs no IDNA conversion in the key path. Non-default ports such as `0` remain distinct. Headers count only when `matchHeaders` names them, and credentials must be redacted.
-- A missing HTTP request or an exhausted saved-response list gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. Changing only a case ID, tag or expected value does not require a new cassette unless that change enters the HTTP request. Record changed requests intentionally. `mode: 'auto'` replays hits and records misses.
+- A missing HTTP request or an exhausted saved-response list gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. Changing only a case ID, tag or expected value does not require a new cassette unless that change enters the HTTP request. Record changed requests intentionally. `auto` serves only replies present when the wrapper starts and records each further eligible reply for future wrappers.
 - Cassettes hold valid 2xx JSON replies and streams. Calls reserve saved replies in invocation order within each method and normalized target; a stalled body does not block other targets. New replies append in completion order. Replay tests wiring and scoring, not a new model sample: fix a bad recording and record again; do not edit it or hide it with `xfail`.
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files, and [`examples/replay`](../examples/replay) runs a whole eval offline.
@@ -555,7 +557,7 @@ expect((await replayRun('technical')).cases[0]?.outcome).toBe('fail');
 expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe('error');
 ```
 
-TypeScript buffers a native `Request` clone before matching, with fixed 16 MiB and 30 s preflight caps and the request's abort signal. Explicit text or UTF-8 byte `init.body` avoids that buffering. Multipart bodies are refused before upstream access.
+TypeScript preflights a native `Request` on a clone, with fixed 16 MiB and 30 s caps and the effective abort signal. Without Fetch overrides, the recorder also forwards an unread clone that preserves referrer, policy, and the Node.js request-scoped dispatcher, so upstream does not consume the original. With explicit overrides it forwards the original input and captured overrides. Explicit text or UTF-8 byte `init.body` avoids preflight clone buffering. Multipart bodies are refused before upstream access.
 
 TypeScript reads Fetch fields before enumerable own init extensions, once per property, including inherited fields and a null signal override.
 
@@ -563,9 +565,9 @@ Selecting `content-type` also matches Fetch's inferred text and form media types
 
 Replay configuration, cassette-file validation, and request-body refusals are misuse `error`s, not quality failures. Errors thrown by the app's upstream keep the normal core classification.
 
-Corrupt UTF-8 JSON is not recorded as a successful replacement string. Live bytes pass through unchanged; corrupt cassette files raise a read error with their path.
+Invalid UTF-8 is not recorded with replacement characters. Live bytes stay intact; corrupt cassette files raise a read error with their path.
 
-A cancelled Fetch call consumes no saved reply unless that hit is committed for delivery.
+Replay rejects an invalid Fetch signal before selecting a saved reply or calling upstream. It checks for abort after each preflight body read and before dispatch. An earlier abort does not consume a saved reply.
 
 Malformed replay URLs identify the field and failed rule: absolute URL, valid host, or valid port. Raw URLs, user information, and query values do not enter those errors.
 
@@ -575,19 +577,21 @@ Pass plain JSON data to a recorder or replayer. Both languages reject custom con
 
 Expanded and compressed IPv6 addresses share a portable key in both languages, including IPv4-mapped forms and non-default ports.
 
-Python wraps ordinary upstream stream-close exceptions as `InfrastructureError`, with the close exception as cause. Cancellation and process-control exceptions propagate unchanged. A note always names any stored iteration error; `__context__` contains it only while it is active, not after it was handled.
+Native Python recorders clean up the responses they buffer and preserve a read error if that cleanup also fails. Transport shutdown runs in the caller's task. A control-flow exception already unwinding an HTTPX context stays primary. Ordinary transport shutdown preserves a retained failure and adds at most one shutdown note. For responses handed back unread or after incomplete capture, a live close error reaches the caller separately.
 
-Selected header octets use portable Latin-1 code points; Python does not decode ignored names or values for matching.
+Selected header octets use portable Latin-1 code points. Native HTTPX combines repeated selected values in wire order. In a stdlib `HttpRequest.headers` mapping, precombine each selected header and `content-type` into one value; do not supply multiple case spellings. If an old HTTPX recording used non-ASCII values in selected headers, [replace the affected cassette before replay or `auto`](../spec/replay.md#matching-options-and-credentials).
 
-The stream recording cap is 16 MiB after content decoding in both languages. Python also caps raw transport reads separately when available. Compression cannot make an oversized recording valid.
+Hand-written stream replies need portable HTTP headers and decoded chunks; omit `content-encoding` or use `identity`. A nonportable or conflicting `Content-Type` leaves the response unrecorded.
 
-Live Fetch streams keep their upstream URL, type, and redirected metadata, including through clones. Replay has no original URL or redirect history.
+Fetch and native HTTPX cap capture at 16 MiB after content decoding for both JSON and streams without cutting the live body short. Native HTTPX also checks a raw-read cap when it can see wire bytes. The Python stdlib recorder has no JSON capture cap and raises during the request if a stream exceeds the cap.
+
+Live Fetch replies keep their upstream URL, type, and redirected metadata, including through clones. They do not wait for cassette saves. Replay has no original URL or redirect history.
 
 See [what a reviewer sees on a pull request](#what-a-reviewer-sees-on-a-pull-request) for a prompt edit that misses its recording, beside a quality regression and a provider outage.
 
-Python's [`trialkit-replay`](../python/replay/README.md) shares these cassettes. Use `trialkit.replay.httpx2` for the current OpenAI and Anthropic SDKs, or `trialkit.replay.httpx` for older SDKs: give `recording_transport` or `replay_transport` to that technology's client. A failed or cancelled eager JSON read closes upstream and saves nothing. For `trialkit.judge`, give the stdlib `recording_http` or `replay_http` as `transport`. See the [pytest recipe](../python/pytest/README.md#record-and-replay). A miss or used-up recording is a trial `error`; plain HTTPX callers must call `raise_for_status()`.
+Python's [`trialkit-replay`](../python/replay/README.md) shares these cassettes. Use `trialkit.replay.httpx2` for the current OpenAI and Anthropic SDKs, or `trialkit.replay.httpx` for older SDKs: give `recording_transport` or `replay_transport` to that technology's client. For `trialkit.judge`, give the stdlib `recording_http` or `replay_http` as `transport`. See the [pytest recipe](../python/pytest/README.md#record-and-replay). A miss or used-up recording is a trial `error`; plain HTTPX callers must call `raise_for_status()`.
 
-Python also captures streams that inner middleware already buffered. It uses their decoded cache and retains live bytes and headers. Save failures still reject EOF or close after the live bytes remain available.
+Native Python buffers eligible responses before delivery, but on a capture failure before EOF it returns the wire prefix and the remaining native stream without buffering more. Raw iteration on a successfully buffered reply raises `StreamConsumed`; replay still streams the saved chunks.
 
 Unknown replay options, including Python keyword arguments, are misuse errors. Their messages name the option, never its value.
 
@@ -597,7 +601,7 @@ An invalid Python `cassette_saver` path is setup misuse. Use a non-empty string 
 
 The first append to a seeded request replaces that entry and its response list. Read updated entries from the same cassette, not from a previously held entry reference.
 
-A save failure ends a TypeScript or Python native recorder's work. Later calls through it raise the same infrastructure error before matching or upstream access, even when an SDK retries. A stream still delivers its live bytes before EOF reports that save error. Fix the save callback before creating a new recorder.
+Local capture and save failures do not change a completed upstream reply. Fetch and native Python report the first infrastructure failure on the next request and on recorder shutdown, without repeating the completed call. After the last response, call `await record.close()` in TypeScript. In Python, the request runs its save before returning. Wait for all requests before closing the HTTPX client; close does not wait for saves elsewhere.
 
 For Python file saves, pass `save=cassette_saver(path)` from `trialkit.replay`. Share one callback per destination. Its lock covers snapshot creation and replacement; a plain lambda around `write_cassette` does not order overlapping saves.
 

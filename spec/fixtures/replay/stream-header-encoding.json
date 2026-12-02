@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": { "method": "GET", "url": "https://model.test/stream" },
+      "responses": [
+        {
+          "status": 200,
+          "headers": { "content-type": "text/event-stream", "Content-Encoding": "gzip" },
+          "chunks": ["data: ok\n\n"]
+        }
+      ]
+    }
+  ]
+}

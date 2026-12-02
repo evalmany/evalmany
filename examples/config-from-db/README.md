@@ -79,7 +79,7 @@ trialkit compare history history --by config --base-config sha256:e45aace9b6d9 -
 
 ```ts
 export default studio({
-  eval: (config: Config) => triageEval(clientFor('live'), config, dataset),
+  eval: (config: Config) => triageEval(clientFor('live').client, config, dataset),
   runOptions: (config) => ({
     labels: runOptions('live', CANDIDATE, config).labels,
     concurrency: 4,

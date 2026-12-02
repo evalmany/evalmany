@@ -1,5 +1,11 @@
 {
-  "valid": ["empty.json", "typescript.json", "python.json"],
+  "valid": [
+    "empty.json",
+    "typescript.json",
+    "python.json",
+    "extra-fields.json",
+    "stream-identity.json"
+  ],
   "invalid": [
     {
       "file": "version.json",
@@ -106,6 +112,14 @@
       "problem": "body and a text"
     },
     {
+      "file": "request-overflow.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "request is not JSON"
+    },
+    {
       "file": "responses-empty.json",
       "error": {
         "typescript": "TypeError",
@@ -178,6 +192,26 @@
       "problem": "headers"
     },
     {
+      "file": "stream-header-token.json",
+      "error": { "typescript": "TypeError", "python": "TypeError" },
+      "problem": "headers"
+    },
+    {
+      "file": "stream-header-wide.json",
+      "error": { "typescript": "TypeError", "python": "TypeError" },
+      "problem": "headers"
+    },
+    {
+      "file": "stream-header-control.json",
+      "error": { "typescript": "TypeError", "python": "TypeError" },
+      "problem": "headers"
+    },
+    {
+      "file": "stream-header-encoding.json",
+      "error": { "typescript": "TypeError", "python": "TypeError" },
+      "problem": "identity"
+    },
+    {
       "file": "stream-body.json",
       "error": {
         "typescript": "TypeError",
@@ -203,6 +237,14 @@
     },
     {
       "file": "duplicate-request.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "same request"
+    },
+    {
+      "file": "duplicate-extras.json",
       "error": {
         "typescript": "TypeError",
         "python": "TypeError"

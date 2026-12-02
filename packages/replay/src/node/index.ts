@@ -15,8 +15,8 @@ import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialk
 import {
   type Cassette,
   checkCassetteFields,
-  indexCassetteData,
-  indexCheckedCassette,
+  validateCassetteData,
+  validateOriginalBodies,
 } from '../cassette.js';
 import { jsonSnapshot, normalizeNumbers, sameJson, stringifyJson } from '../json.js';
 
@@ -54,8 +54,8 @@ export function readCassette(path: string): Cassette {
  * file in a repository gives clear diffs. It makes the missing folders, then atomically replaces
  * the file. Validation or a failed write leaves the previous cassette intact.
  *
- * It is synchronous, so that two responses that arrive together never write the file at the same
- * time, and so that a recording is on disk before `recordingFetch` gives its response to the app.
+ * Writes are synchronous on one JavaScript thread. Assign one writer per destination across
+ * worker threads and processes. Await the recorder's `close()` before using the file.
  */
 export function writeCassette(path: string, cassette: Cassette): void {
   const who = 'writeCassette';
@@ -63,7 +63,7 @@ export function writeCassette(path: string, cassette: Cassette): void {
   const checked = checkCassetteFields(cassette, who);
   const envelope = { version: 1, entries: checked };
   const expected = jsonSnapshot(envelope) as typeof envelope;
-  indexCheckedCassette(expected.entries, who);
+  validateOriginalBodies(expected.entries, who);
   const text = `${stringifyJson(envelope, true)}\n`;
   const parsed: unknown = JSON.parse(text);
   cassetteFrom(parsed, who);
@@ -113,8 +113,7 @@ function cassetteFrom(parsed: unknown, who: string): Cassette {
     );
   }
   const { entries } = parsed as Record<string, unknown>;
-  indexCassetteData(entries, who);
-  return entries as Cassette;
+  return validateCassetteData(entries, who);
 }
 
 function checkPath(path: unknown, who: string): void {

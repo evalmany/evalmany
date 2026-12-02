@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from trialkit.core import InfrastructureError
 from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import Cassette, read_cassette, recording_http
 
@@ -42,12 +43,17 @@ def test_corrupt_live_json_passes_through_without_saving(row: dict[str, Any], fa
             rows,
             save=lambda _: saves.append(1),
         )
-        with client.Client(transport=transport) as native:
-            live = native.get("https://model.test/")
-            assert live.content == body
-            if not row["record"]:
-                with pytest.raises(UnicodeDecodeError):
-                    live.json()
+        native = client.Client(transport=transport)
+        live = native.get("https://model.test/")
+        assert live.content == body
+        if row["record"]:
+            native.close()
+        else:
+            with pytest.raises(UnicodeDecodeError):
+                live.json()
+            with pytest.raises(InfrastructureError, match="not UTF-8") as caught:
+                native.close()
+            assert "UnicodeDecodeError" in str(caught.value)
     assert len(rows) == int(row["record"])
     assert len(saves) == int(row["record"])
 

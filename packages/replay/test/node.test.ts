@@ -189,25 +189,27 @@ describe('writeCassette and readCassette', () => {
 });
 
 describe('recording to a file', () => {
-  it('writes the file before the caller gets the response, and a later run replays it with no network', async () => {
+  it('waits for the cassette file at recorder close, then replays it with no network', async () => {
     const path = join(dir, 'recorded', 'triage.json');
     const server = await startServer((call, n) => ({
       body: JSON.stringify({ reply: n, echo: JSON.parse(call.body) }),
     }));
     try {
       const cassette: Cassette = [];
-      const recording = recordingFetch(globalThis.fetch, cassette, {
-        save: () => writeCassette(path, cassette),
-      });
+      const options = { save: () => writeCassette(path, cassette) };
+      const recording = recordingFetch(globalThis.fetch, cassette, options);
       const url = `${server.url}/v1/chat`;
 
       expect(existsSync(path)).toBe(false);
       const first = await recording(url, { method: 'POST', body: '{"question":"a"}' });
-      // The file is there when the call returns: a run that stops now loses nothing.
-      expect(readCassette(path)).toHaveLength(1);
       await first.text();
-      await recording(url, { method: 'POST', body: '{"question":"a"}' });
-      await recording(url, { method: 'POST', body: '{"question":"b"}' });
+      await recording.close();
+      expect(readCassette(path)).toHaveLength(1);
+      const next = recordingFetch(globalThis.fetch, cassette, options);
+      for (const question of ['a', 'b']) {
+        await (await next(url, { method: 'POST', body: JSON.stringify({ question }) })).text();
+      }
+      await next.close();
       expect(server.calls).toHaveLength(3);
       await server.close();
 
@@ -239,8 +241,11 @@ describe('recording to a file', () => {
       },
     });
 
-    await ask(fetch, 'a');
-    await expect(ask(fetch, 'b')).rejects.toThrow('disk is full');
+    await (await ask(fetch, 'a')).text();
+    const second = await ask(fetch, 'b');
+    expect(second.ok).toBe(true);
+    await second.text();
+    await expect(fetch.close()).rejects.toThrow('disk is full');
 
     expect(readCassette(path)).toEqual([entryOf('a', { reply: 1 })]);
   });

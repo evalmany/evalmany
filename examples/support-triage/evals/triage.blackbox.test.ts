@@ -37,9 +37,10 @@ if (url) {
   test.skip('support-triage-blackbox: set TRIAGE_URL or TRIAGE_EVAL_MODELS to run the eval');
 } else {
   for (const spec of models) {
-    const { target, judge } = evalSetup(spec);
+    const { target, judge, closeRecording } = evalSetup(spec);
     const service = await startTriageServer(target);
     afterAll(() => service.close());
+    if (closeRecording) afterAll(closeRecording);
     evalSuite(blackboxEval(connect(service.url), judge), {
       ...options,
       name: `support-triage-blackbox [${target.id}]`,

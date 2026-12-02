@@ -72,6 +72,7 @@
   },
   "devDependencies": {
     "@trialkit/core": "workspace:*",
-    "openai": "^7.47.0"
+    "openai": "^7.47.0",
+    "undici": "6.29.1"
   }
 }

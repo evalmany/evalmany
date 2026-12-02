@@ -58,7 +58,7 @@ export async function checkPromotion(
   const production = readConfig(PRODUCTION);
   const proposed = readConfig(candidate);
   const dataset = await ticketsDataset();
-  const client = clientFor(mode);
+  const { client, closeRecording } = clientFor(mode);
   const history = mode === 'record' ? HISTORY : mkdtempSync(join(tmpdir(), 'promote-'));
   const hashes = configHashes();
   const record = withoutStacks(jsonlFile({ dir: history }));
@@ -74,6 +74,7 @@ export async function checkPromotion(
   try {
     const base = await evaluate(PRODUCTION, production);
     const head = await evaluate(candidate, proposed);
+    await closeRecording?.();
     return { ...compareConfigs(history, base.configHash, head.configHash), runs: [base, head] };
   } finally {
     if (mode !== 'record') rmSync(history, { recursive: true, force: true });

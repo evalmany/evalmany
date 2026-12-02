@@ -3,38 +3,92 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import json
 from pathlib import Path
+from traceback import walk_tb
 from types import ModuleType
 from typing import Any
 
 import pytest
 
+from python.replay.tests.support import FAMILIES, native_backend
+from trialkit.core import InfrastructureError
 from trialkit.judge.http import HttpRequest, HttpResponse
 from trialkit.replay import Cassette, recording_http, replay_http
 
-HOSTS = json.loads(
-    (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/hosts.json").read_text("utf-8")
-)
+FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures/replay"
+HOSTS = json.loads((FIXTURES / "hosts.json").read_bytes())
+MEDIA = json.loads((FIXTURES / "response-media.json").read_bytes())
 
 
-@pytest.fixture(params=["httpx", "httpx2"])
+@pytest.fixture(params=FAMILIES)
 def backend(request: pytest.FixtureRequest) -> tuple[ModuleType, ModuleType]:
-    name = str(request.param)
-    return importlib.import_module(name), importlib.import_module(f"trialkit.replay.{name}")
+    return native_backend(str(request.param))
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_unrecordable_plain_text_remains_unread_until_the_caller_consumes_it(
-    backend: tuple[ModuleType, ModuleType], *, asynchronous: bool
+@pytest.mark.parametrize(
+    ("status", "content_types", "body"),
+    [
+        (200, (b"text/plain",), b"first\nsecond\n"),
+        (503, (b"application/json",), b"{}"),
+        (200, (MEDIA["contentType"].encode("latin-1"),), MEDIA["body"].encode("utf-8")),
+        (200, (b"text/event-stream; note=\x00",), b"data: ok\n\n"),
+        (200, (b"application/json", b"text/plain"), b"{}"),
+        (200, (b"text/plain", b"application/json"), b"{}"),
+        (200, (b"text/event-stream", b"text/plain"), b"data: ok\n\n"),
+        pytest.param(
+            200,
+            (b"text/plain", b"application/problem+json"),
+            b"{}",
+            id="conflicting-json-suffix",
+        ),
+        pytest.param(
+            200,
+            (b"application/json; charset=utf-8", b"text/plain"),
+            b"{}",
+            id="conflict-after-parameters",
+        ),
+        pytest.param(
+            200,
+            (b"text/plain, application/problem+json",),
+            b"{}",
+            id="combined-media-is-not-a-type",
+        ),
+    ],
+    ids=[
+        "plain",
+        "status",
+        "NEL",
+        "NUL",
+        "json-first",
+        "json-last",
+        "stream-first",
+        "conflicting-json-suffix",
+        "conflict-after-parameters",
+        "combined-media-is-not-a-type",
+    ],
+)
+def test_unrecordable_responses_remain_unread(
+    backend: tuple[ModuleType, ModuleType],
+    status: int,
+    content_types: tuple[bytes, ...],
+    body: bytes,
+    *,
+    asynchronous: bool,
 ) -> None:
     http, adapter = backend
     cassette: Cassette = []
     response = http.Response(
-        200, headers={"content-type": "text/plain"}, stream=http.ByteStream(b"first\nsecond\n")
+        status,
+        headers=[(b"content-type", value) for value in content_types],
+        stream=http.ByteStream(body),
     )
-    transport = adapter.recording_transport(http.MockTransport(lambda _: response), cassette)
+    transport = adapter.recording_transport(
+        http.MockTransport(lambda _: response),
+        cassette,
+        save=lambda _: pytest.fail("must not save"),
+    )
 
     def sync_call() -> None:
         with (
@@ -43,7 +97,7 @@ def test_unrecordable_plain_text_remains_unread_until_the_caller_consumes_it(
         ):
             assert received is response
             assert not received.is_stream_consumed
-            assert list(received.iter_raw()) == [b"first\nsecond\n"]
+            assert list(received.iter_raw()) == [body]
 
     async def async_call() -> None:
         async with (
@@ -52,13 +106,173 @@ def test_unrecordable_plain_text_remains_unread_until_the_caller_consumes_it(
         ):
             assert received is response
             assert not received.is_stream_consumed
-            assert [chunk async for chunk in received.aiter_raw()] == [b"first\nsecond\n"]
+            assert [chunk async for chunk in received.aiter_raw()] == [body]
 
     if asynchronous:
         asyncio.run(async_call())
     else:
         sync_call()
     assert cassette == []
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("repeat", [False, True])
+@pytest.mark.parametrize("media", [b"application/json", b"application/problem+json"])
+def test_compatible_native_json_content_types_record(
+    backend: tuple[ModuleType, ModuleType], media: bytes, *, asynchronous: bool, repeat: bool
+) -> None:
+    http, adapter = backend
+    headers = [(b"content-type", media)]
+    if repeat:
+        headers.append((b"Content-Type", b" " + media.upper() + b" ; charset=utf-8"))
+    response = http.Response(200, headers=headers, stream=http.ByteStream(b'{"ok":true}'))
+    cassette: Cassette = []
+    saved: list[int] = []
+    transport = adapter.recording_transport(
+        http.MockTransport(lambda _: response), cassette, save=lambda _: saved.append(1)
+    )
+    request = http.Request("GET", "https://model.test/json")
+    live = (
+        asyncio.run(transport.handle_async_request(request))
+        if asynchronous
+        else transport.handle_request(request)
+    )
+    assert live is response
+    assert live.json() == {"ok": True}
+    assert response.is_stream_consumed
+    assert cassette[0]["responses"] == [{"status": 200, "body": {"ok": True}}]
+    assert saved == [1]
+
+
+@pytest.mark.parametrize("family", ["stdlib", *FAMILIES])
+@pytest.mark.parametrize("coalesced", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("row", MEDIA["repeated"], ids=lambda row: row["name"])
+def test_response_media_agreement_is_independent_of_header_representation(
+    family: str, row: dict[str, Any], *, coalesced: bool, reverse: bool
+) -> None:
+    fields = row["fields"]
+    values = fields[::-1] if reverse else fields
+    body = row["body"].encode()
+    recordable = row["record"]
+    headers = (
+        {"content-type": ", ".join(values)}
+        if coalesced
+        else {"Content-Type": values[0], "CONTENT-TYPE": values[1]}
+    )
+    url = "https://model.test/json"
+    rows: Cassette = []
+    saves: list[Cassette] = []
+    if family == "stdlib":
+        source = HttpResponse(200, headers, body)
+        record = recording_http(lambda _: source, rows, save=saves.append)
+        assert record(HttpRequest("GET", url, {}, b"")) is source
+    else:
+        http, adapter = native_backend(family)
+        response = http.Response(200, headers=headers, stream=http.ByteStream(body))
+        transport = adapter.recording_transport(
+            http.MockTransport(lambda _: response), rows, save=saves.append
+        )
+        live = transport.handle_request(http.Request("GET", url))
+        if recordable:
+            assert live.content == body
+        else:
+            assert live is response
+            assert not response.is_stream_consumed
+            response.close()
+        transport.close()
+    assert len(rows) == int(recordable)
+    assert saves == ([rows] if recordable else [])
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "error_type", [OSError, asyncio.CancelledError, KeyboardInterrupt, SystemExit]
+)
+def test_native_transport_shutdown_preserves_the_owned_failure(
+    backend: tuple[ModuleType, ModuleType], error_type: type[BaseException], *, asynchronous: bool
+) -> None:
+    http, adapter = backend
+    inner = http.MockTransport(lambda _: pytest.fail("shutdown must not send a request"))
+    closes: list[str] = []
+    failure = error_type("upstream close")
+
+    def close() -> None:
+        closes.append("sync")
+        raise failure
+
+    async def aclose() -> None:
+        closes.append("async")
+        raise failure
+
+    inner.close = close
+    inner.aclose = aclose
+    transport = adapter.recording_transport(inner, [])
+    expected = InfrastructureError if isinstance(failure, Exception) else error_type
+    if asynchronous:
+        with pytest.raises(expected) as caught:
+            asyncio.run(transport.aclose())
+    else:
+        with pytest.raises(expected) as caught:
+            transport.close()
+    assert closes == ["async" if asynchronous else "sync"]
+    if isinstance(failure, Exception):
+        assert caught.value.__cause__ is None
+        assert "OSError: upstream close" in str(caught.value)
+    else:
+        assert caught.value is failure
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_blocked_native_save_retries_do_not_accumulate_traceback_frames(
+    backend: tuple[ModuleType, ModuleType], *, asynchronous: bool
+) -> None:
+    http, adapter = backend
+    failure = OSError("full disk")
+    rows: Cassette = []
+    calls: list[int] = []
+    saves: list[int] = []
+
+    def upstream(_: Any) -> Any:
+        calls.append(1)
+        return http.Response(200, json="live")
+
+    def save(_: Cassette) -> None:
+        saves.append(1)
+        raise failure
+
+    async def async_save(cassette: Cassette) -> None:
+        save(cassette)
+
+    transport = adapter.recording_transport(
+        http.MockTransport(upstream), rows, save=async_save if asynchronous else save
+    )
+
+    async def attempt() -> Any:
+        request = http.Request("GET", "https://model.test/retained")
+        if asynchronous:
+            return await transport.handle_async_request(request)
+        return transport.handle_request(request)
+
+    async def run() -> None:
+        assert (await attempt()).json() == "live"
+        with pytest.raises(InfrastructureError) as first:
+            await attempt()
+        assert first.value.__cause__ is None
+        assert "OSError: full disk" in str(first.value)
+        depths = []
+        for _ in range(24):
+            with pytest.raises(InfrastructureError) as retry:
+                await attempt()
+            assert retry.value is not first.value
+            assert str(retry.value) == str(first.value)
+            assert retry.value.__cause__ is None
+            depths.append(sum(1 for _ in walk_tb(retry.value.__traceback__)))
+        assert len(set(depths)) == 1
+
+    asyncio.run(run())
+    assert calls == saves == [1]
+    assert len(rows[0]["responses"]) == 1
 
 
 def test_native_clients_record_idna_2008_and_replay_both_host_forms(

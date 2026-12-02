@@ -156,7 +156,7 @@ describe('the checks of the smoke test', () => {
   it('see a recording that never called the live fetch', async () => {
     const answer = () => async () => new Response('{"answer":42}');
     const replay = {
-      recordingFetch: answer,
+      recordingFetch: () => Object.assign(answer(), { close: async () => {} }),
       writeCassette: () => {},
       readCassette: () => ({}),
       replayFetch: answer,

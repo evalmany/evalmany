@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": { "method": "POST", "url": "https://model.test/overflow", "body": 1e400 },
+      "responses": [{ "status": 200, "body": null }]
+    }
+  ]
+}

@@ -24,7 +24,8 @@ describe('the types of recordingFetch and replayFetch', () => {
     const recording = { fetch: recordingFetch(globalThis.fetch, cassette) } satisfies ClientOptions;
     const replaying = { fetch: replayFetch(cassette) } satisfies ClientOptions;
 
-    expectTypeOf(recording.fetch).toEqualTypeOf<typeof fetch>();
+    expectTypeOf(recording.fetch).toMatchTypeOf<typeof fetch>();
+    expectTypeOf(recording.fetch.close).toEqualTypeOf<() => Promise<void>>();
     expectTypeOf(replaying.fetch).toEqualTypeOf<typeof fetch>();
     expect(typeof recording.fetch).toBe('function');
   });

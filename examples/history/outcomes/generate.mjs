@@ -70,10 +70,9 @@ export async function generateOutcomes(root = outcomesDir) {
   const cassette = [];
   const results = {};
   for (const outcome of histories) {
-    let fetchImpl;
-    if (outcome === 'base') fetchImpl = recordingFetch(fakeFetch(outcome), cassette);
-    else if (outcome === 'replay-miss') fetchImpl = replayFetch(cassette, { hint });
-    else fetchImpl = fakeFetch(outcome);
+    const record = outcome === 'base' ? recordingFetch(fakeFetch(outcome), cassette) : undefined;
+    const fetchImpl =
+      record ?? (outcome === 'replay-miss' ? replayFetch(cassette, { hint }) : fakeFetch(outcome));
     const loginPrompt = outcome === 'replay-miss' ? inputs.editedPrompt : inputs.prompt;
     results[outcome] = await runEval(
       defineEval({
@@ -107,6 +106,7 @@ export async function generateOutcomes(root = outcomesDir) {
         reporters: [historyReporter(root, outcome)],
       },
     );
+    await record?.close();
     if (results[outcome].reporterErrors.length > 0) {
       throw new Error(
         `Could not write ${outcome}: ${JSON.stringify(results[outcome].reporterErrors)}`,

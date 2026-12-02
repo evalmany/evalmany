@@ -2,9 +2,10 @@
 // 404 response. The SDK throws an error with the status 404, and core sorts an HTTP error status
 // (400 to 599) as infrastructure, so a miss ends a case in `error`, never in `fail`: in a task, in a
 // scorer and in a judge alike. Only the HTTP call stays in the process: no network, no key, no fee.
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
 import OpenAI from 'openai';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { fakeFetch, json } from './helpers.js';
 
@@ -42,9 +43,52 @@ function askModel(client: OpenAI, ticket: string, signal?: AbortSignal) {
 async function recorded(): Promise<Cassette> {
   const cassette: Cassette = [];
   const server = fakeFetch(() => json(completion('billing')));
-  await askModel(clientOn(recordingFetch(server, cassette)), RECORDED);
+  const record = recordingFetch(server, cassette);
+  await askModel(clientOn(record), RECORDED);
+  await record.close();
   return cassette;
 }
+
+it('returns the native SDK reply once while the cassette save is pending', async () => {
+  const saving = Promise.withResolvers<void>();
+  const save = Promise.withResolvers<void>();
+  const data = `data:application/json,${encodeURIComponent(JSON.stringify(completion('billing')))}`;
+  let calls = 0;
+  const record = recordingFetch(
+    (_input, init) => {
+      calls++;
+      return fetch(data, { signal: init?.signal ?? null });
+    },
+    [],
+    {
+      save: () => {
+        saving.resolve();
+        return save.promise;
+      },
+    },
+  );
+  const client = new OpenAI({
+    apiKey: 'unused',
+    baseURL: 'https://replay.invalid/v1',
+    timeout: 80,
+    maxRetries: 1,
+    fetch: record,
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const reply = askModel(client, RECORDED).catch((error: unknown) => error);
+  try {
+    await Promise.race([saving.promise, reply]);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(await Promise.race([reply, nextTurn()])).toMatchObject({
+      choices: [{ message: { content: 'billing' } }],
+    });
+    expect(calls).toBe(1);
+  } finally {
+    vi.useRealTimers();
+    save.resolve();
+    await record.close();
+  }
+});
 
 describe('replayFetch with the openai client', () => {
   it('answers the request that the cassette holds', async () => {
@@ -134,27 +178,29 @@ describe('recordingFetch save failures with OpenAI retries', () => {
             maxRetries: 2,
             fetch,
           });
-          const failure = await (async () => {
-            const reply = await client.chat.completions.create({
-              model: 'fake-model',
-              messages: [{ role: 'user', content: RECORDED }],
-              stream: streaming,
-            });
-            if (streaming && Symbol.asyncIterator in reply) {
-              for await (const _ of reply) {
-                // Read through EOF, where the recorder must expose the save failure.
-              }
-            }
-          })().catch((error: unknown) => error);
-          expect(failure).toBeDefined();
+          const reply = await client.chat.completions.create({
+            model: 'fake-model',
+            messages: [{ role: 'user', content: RECORDED }],
+            stream: streaming,
+          });
+          if (Symbol.asyncIterator in reply) {
+            const chunks = [];
+            for await (const chunk of reply) chunks.push(chunk);
+            expect(chunks).toHaveLength(1);
+          } else {
+            expect(reply.choices[0]?.message.content).toBe('billing');
+          }
           expect(upstream).toBe(1);
-          expect(saves).toBe(1);
+          await nextTurn();
           const retained = await fetch('https://replay.invalid/different').catch(
             (error: unknown) => error,
           );
+          expect(saves).toBe(1);
           expect(isInfrastructureError(retained)).toBe(true);
-          expect(retained).toHaveProperty('cause', cause);
+          expect(retained).toHaveProperty('message', expect.stringContaining(cause.message));
+          expect(retained).not.toHaveProperty('cause');
           await expect(fetch('https://replay.invalid/v1')).rejects.toBe(retained);
+          await expect(fetch.close()).rejects.toBe(retained);
           expect(upstream).toBe(1);
           expect(saves).toBe(1);
         });

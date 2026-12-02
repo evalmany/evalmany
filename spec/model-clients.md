@@ -39,7 +39,7 @@ Zero, negative, blank and nonfinite `retry-after-ms` values do not select that h
 
 `fixtures/decisions/http.json` pins status sequences, retry hints, delays, one stalled-call deadline and invalid envelope constants in both languages.
 
-An `InfrastructureError` from an injected transport passes through unchanged and is not retried. The replay recorder uses it for a local save failure, keeping the original exception as its cause. A successful paid request must not be repeated because its cassette could not be saved.
+An `InfrastructureError` from an injected transport passes through unchanged and is not retried. The Python stdlib recorder uses it for save errors. The Fetch and native HTTPX recorders report capture and save errors on the next request or close instead of failing a completed HTTP reply. See [replay.md](replay.md#calls-modes-and-errors).
 
 TypeScript retries only a current-realm `TypeError` with exact prototype `TypeError.prototype` and a recognized code on the error or its immediate cause: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`. A transparent proxy has the same observable type. If inspection throws, the error is terminal and retains the original thrown value as its cause.
 
