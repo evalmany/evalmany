@@ -653,6 +653,72 @@ def test_rejected_redactor_values_are_not_copied_into_errors() -> None:
         assert getattr(caught.value, "trialkit", None) == "misuse"
 
 
+def test_errors_reading_returned_redaction_data_are_opaque() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    secret = RuntimeError("private sample marker")
+
+    class Returned(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            if key == "input":
+                raise secret
+            return super().__getitem__(key)
+
+    def returns(content: TraceContent) -> TraceContent:
+        return cast(TraceContent, Returned(content))
+
+    def throws(_: TraceContent) -> TraceContent:
+        raise secret
+
+    with pytest.raises(TypeError, match="redact") as caught:
+        cases_from_traces(traces, redact=returns)
+    assert str(secret) not in str(caught.value)
+    assert caught.value.__cause__ is None
+    with pytest.raises(RuntimeError) as thrown:
+        cases_from_traces(traces, redact=throws)
+    assert thrown.value is secret
+
+
+def test_rejects_an_untrusted_key_in_a_plain_redactor_dict() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    secret = RuntimeError("private key marker")
+
+    class PrivateKey(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other: object) -> bool:
+            raise secret
+
+    def redact(content: TraceContent) -> TraceContent:
+        result = dict(content)
+        input_value = result.pop("input")
+        result[PrivateKey("input")] = input_value
+        return cast(TraceContent, result)
+
+    with pytest.raises(TypeError, match=r"redact.*keys") as caught:
+        cases_from_traces(traces, redact=redact)
+    assert str(secret) not in str(caught.value)
+    assert caught.value.__cause__ is None
+
+
+def test_snapshots_redactor_fields_before_reading_nested_scores() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+
+    def redact(content: TraceContent) -> TraceContent:
+        result = dict(content)
+
+        class Scores(dict[str, float]):
+            def items(self) -> Any:
+                result.pop("output")
+                return super().items()
+
+        result["scores"] = Scores(quality=0.5)
+        return cast(TraceContent, result)
+
+    result = cases_from_traces(traces, redact=redact)
+    assert result.evidence[0]["output"] == "bad answer"
+    assert result.evidence[0]["scores"] == {"quality": 0.5}
+
+
 def test_invalid_redactor_fields_are_misuse_and_local_paths_are_refused() -> None:
     traces = read_traces([FOLDER / "otel.jsonl"]).traces
     invalid: list[tuple[str, dict[str, Any]]] = [

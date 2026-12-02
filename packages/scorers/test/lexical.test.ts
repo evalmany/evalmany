@@ -317,6 +317,15 @@ it('validates and snapshots BLEU weights and reference arrays', async () => {
   expect((await scoreOf(bleu({ weights: [0, 0, 0, 1] }), 'a b c d', 'a b c d')).value).toBe(1);
 });
 
+it('reads only the declared indexed BLEU weights', async () => {
+  const weights = [1];
+  weights[Symbol.iterator] = () => [0, 0, 0, 0, 1].values();
+  expect(await scoreOf(bleu({ weights }), 'cat', 'cat')).toMatchObject({
+    value: 1,
+    pass: true,
+  });
+});
+
 it.each([true, false])('tokenizes references once per selection (fixed: %s)', async (fixed) => {
   const tokenization = vi.mocked(bleuTokens);
   tokenization.mockClear();

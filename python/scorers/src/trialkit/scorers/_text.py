@@ -16,7 +16,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import js_number, utf16_order
+from trialkit.core.internal import js_number, json_problem, utf16_order
 from trialkit.core.util import describe_value, error_message, to_fixed, trim_text
 
 from ._common import UNSET, expected_from, finite, pick, string, unit
@@ -33,9 +33,22 @@ class _Cursor:
     next: int = 0
 
 
+def _check_reference_text(value: str, name: str) -> None:
+    if json_problem(value, canonical=True) is not None:
+        raise TypeError(f"{name}: expected contains a lone surrogate; use valid Unicode")
+
+
 def _node(name: str, side: str, value: Any) -> tuple[Any, _Members | None]:
     """Check the reached node and return its shape without reading its members."""
-    if value is None or isinstance(value, str | bool):
+    if side == "expected" and not any(
+        type(value) is builtin for builtin in (type(None), str, bool, int, float, list, tuple, dict)
+    ):
+        raise TypeError(f"{name}: exact compares plain JSON values, got {type(value).__name__}")
+    if isinstance(value, str):
+        if side == "expected":
+            _check_reference_text(value, name)
+        return value, None
+    if value is None or isinstance(value, bool):
         return value, None
     if isinstance(value, int | float):
         try:
@@ -48,7 +61,7 @@ def _node(name: str, side: str, value: Any) -> tuple[Any, _Members | None]:
         return value, range(len(value))
     if isinstance(value, Mapping):
         keys = list(value)
-        if all(isinstance(key, str) for key in keys):
+        if all(type(key) is str if side == "expected" else isinstance(key, str) for key in keys):
             return value, keys
     raise TypeError(f"{name}: exact compares plain JSON values, got {type(value).__name__}")
 
@@ -93,6 +106,19 @@ def _exact_result(
     return ScoreValue(int(passed), passed, reason)
 
 
+def _reference_at(
+    name: str, root: Any, cursor: _Cursor | None, key: int | str
+) -> tuple[Any, _Members | None]:
+    try:
+        if isinstance(key, str):
+            _check_reference_text(key, name)
+        return _node(name, "expected", root if cursor is None else cursor.want[key])
+    except Exception as error:
+        if is_infrastructure_error(error):
+            raise
+        raise misuse(TypeError(error_message(error))) from error
+
+
 def _compare_json(
     name: str,
     root: Any,
@@ -104,12 +130,7 @@ def _compare_json(
     cursor = None
     key: int | str = 0
     while True:
-        try:
-            want, wanted = _node(name, "expected", root if cursor is None else cursor.want[key])
-        except Exception as error:
-            if is_infrastructure_error(error):
-                raise
-            raise misuse(TypeError(error_message(error))) from error
+        want, wanted = _reference_at(name, root, cursor, key)
         if wanted is not None and len(stack) >= 500:
             raise misuse(ValueError(f"{name}: exact compares at most 500 levels"))
         actual, received = _node(
@@ -165,7 +186,7 @@ def exact(
         text = trim_text(text) if trim else text
         return lowercase(text) if ignore_case else text
 
-    @scorer(name=name, version="7")
+    @scorer(name=name, version="8")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         return _compare_json(name, wanted(case), raw, output, fold)
 
@@ -173,17 +194,19 @@ def exact(
 
 
 def _needles(name: str, value: Any) -> list[str]:
-    items = [value] if isinstance(value, str) else value
-    if (
-        not isinstance(items, list | tuple)
-        or not items
-        or not all(isinstance(item, str) and item for item in items)
-    ):
+    if isinstance(value, str):
+        items = [value]
+    elif isinstance(value, list | tuple):
+        items = list(value)
+    else:
+        items = []
+    if not items or not all(isinstance(item, str) and item for item in items):
         raise TypeError(
             f"{name}: expected must be a non-empty string or a non-empty array "
-            f"of non-empty strings, got {describe_value(value)}"
+            "of non-empty strings, got "
+            f"{describe_value(items if isinstance(value, list | tuple) else value)}"
         )
-    return list(items)
+    return items
 
 
 def includes(
@@ -208,7 +231,7 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="5")
+    @scorer(name=name, version="6")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         needles = wanted(case)
         text = string(name, "output", pick(raw, output))

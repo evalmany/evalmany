@@ -307,22 +307,22 @@ def _check_content(value: object) -> TraceContent:
                 "return the redacted content directly"
             )
         )
-    if not isinstance(value, dict):
+    if type(value) is not dict:
         raise misuse(
             TypeError(
                 f"cases_from_traces: redact must return an object, got {type(value).__name__}"
             )
         )
+    # Copy only after checking keys: a dict lookup can call a subclass key's equality method.
+    if any(type(key) is not str for key in value):
+        raise misuse(TypeError("cases_from_traces: redact keys must be built-in strings"))
+    value = value.copy()
     if "input" not in value:
         raise misuse(TypeError("cases_from_traces: redact.input is required"))
-    input_snapshot = json.loads(
-        _checked_json(value["input"], "input", [{"input": value["input"]}])
-    )[0]["input"]
-    output_snapshot = (
-        json.loads(_checked_json(value["output"], "output", {"output": value["output"]}))["output"]
-        if "output" in value
-        else None
-    )
+    raw_input = value["input"]
+    input_text = _checked_json(raw_input, "input", [{"input": raw_input}])
+    input_snapshot = json.loads(input_text)[0]["input"]
+    has_output = "output" in value
     spans = _checked_spans(value.get("spans"))
     result: TraceContent = {
         "input": input_snapshot,
@@ -347,8 +347,9 @@ def _check_content(value: object) -> TraceContent:
         )
     if "service" in value:
         result["service"] = _checked_text(value["service"], "service")
-    if "output" in value:
-        result["output"] = output_snapshot
+    if has_output:
+        output = value["output"]
+        result["output"] = json.loads(_checked_json(output, "output", {"output": output}))["output"]
     return result
 
 
@@ -357,7 +358,7 @@ def _checked_spans(value: object) -> tuple[Span, ...]:
         spans = validate_spans(value, "cases_from_traces: redact.spans")
         _checked_json(spans, "spans", {"spans": spans})
         return spans
-    except (TypeError, ValueError):
+    except Exception:
         raise misuse(
             TypeError(
                 "cases_from_traces: redact.spans must be an array of valid spans, "
@@ -367,7 +368,7 @@ def _checked_spans(value: object) -> tuple[Span, ...]:
 
 
 def _checked_text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not trim_text(value):
+    if type(value) is not str or not trim_text(value):
         raise misuse(
             TypeError(
                 f"cases_from_traces: redact.{name} must be a nonblank string, "
@@ -379,22 +380,21 @@ def _checked_text(value: object, name: str) -> str:
 
 
 def _checked_scores(value: object) -> dict[str, float]:
-    if not isinstance(value, Mapping):
+    try:
+        if not isinstance(value, Mapping):
+            raise TypeError
+        result: dict[str, float] = {}
+        for name, score in value.items():
+            if type(name) is not str or not trim_text(name) or not _finite_score(score):
+                raise ValueError
+            result[name] = score
+    except Exception:
         raise misuse(
             TypeError(
-                f"cases_from_traces: redact.scores must be an object, got {type(value).__name__}"
+                "cases_from_traces: redact.scores must have nonblank names and finite numbers, "
+                f"got {type(value).__name__}"
             )
-        )
-    result: dict[str, float] = {}
-    for name, score in value.items():
-        if not isinstance(name, str) or not trim_text(name) or not _finite_score(score):
-            raise misuse(
-                TypeError(
-                    "cases_from_traces: redact.scores must have nonblank names and finite numbers, "
-                    f"got {type(value).__name__} with {type(score).__name__} score"
-                )
-            )
-        result[name] = score
+        ) from None
     _checked_json(result, "scores")
     return result
 
@@ -411,7 +411,7 @@ def _finite_score(value: Any) -> bool:
 def _checked_json(value: object, name: str, envelope: object = MISSING) -> str:
     try:
         return canonical_json(value if envelope is MISSING else envelope)
-    except (TypeError, ValueError):
+    except Exception:
         raise misuse(
             TypeError(
                 f"cases_from_traces: redact.{name} must be JSON, got {type(value).__name__}; "

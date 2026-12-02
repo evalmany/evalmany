@@ -70,6 +70,8 @@ LF and CRLF are accepted and read as LF; a lone CR is refused. Raw tabs, C0 cont
 
 Accept at most one initial UTF-8 BOM. Consume it before directive checks and reject a second at line 1. The case and mapping readers both reject lone surrogates in decoded scalar values and mapping keys at the scalar's line, after joining valid surrogate pairs. In one document, duplicate-key errors take precedence over alias and tag errors without expanding aliases during the event scan. The corpus pins these rules, the second-document marker, and a first-document wrapped quote error.
 
+A BOM cannot precede a directive token elsewhere in the document, including after a comment. A literal U+FEFF within a quoted scalar remains data, even at the start of a continuation line. The corpus covers both.
+
 `readYamlMapping(path)` in `@trialkit/cases/yaml` and `read_yaml_mapping(path)` in `trialkit.cases` use the same YAML and depth rules. They return a root mapping without requiring a `cases` key or checking case fields. A non-mapping root or a file with no document fails with `<path>:1: the document must be a mapping`. The judge YAML readers use them: see [Template files](judge-templates/README.md#template-files).
 
 TOML uses version 1.0: `[[cases]]` tables and multi-line strings are accepted, with CRLF normalized to LF. TOML 1.1 escapes (`\e`, `\x`), newlines or trailing commas in inline tables, and times without seconds are refused. Dates, times, and non-finite numbers fail. A date or time fails at the line where its value starts, even if out of range. An integer must be exactly representable as an ECMAScript double.

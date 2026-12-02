@@ -97,7 +97,7 @@ def _parse_yaml(
     text = _yaml_source(text, file)
     depth_line = 1
     try:
-        new_loader = functools.partial(_new_loader, YAML)
+        new_loader = functools.partial(_new_loader, YAML, file)
         depth_line, text, semantic_error = _inspect_yaml(new_loader, text, file)
         loader = new_loader()
         loader.version = (1, 2)
@@ -143,10 +143,6 @@ def _yaml_source(raw: str, file: str) -> str:
             else "YAML raw control and Unicode line-break characters are not supported"
         )
         raise TypeError(f"{file}:{line}: {reason}")
-    for index, line_text in enumerate(text.split("\n"), 1):
-        directive = re.match(r"^%YAML[ \t]+([^ #]+)", line_text)
-        if directive is not None and directive[1] != "1.2":
-            raise TypeError(f"{file}:{index}: only YAML 1.2 is supported")
     return text
 
 
@@ -174,6 +170,32 @@ def _scanner_class() -> Any:
     def check_plain(scanner: Any) -> bool:
         return True if is_plain_question_mark(scanner) else bool(Scanner.check_plain(scanner))
 
+    def scan_to_next_token(scanner: Any) -> Any:
+        result = Scanner.scan_to_next_token(scanner)
+        reader = scanner.reader
+        if reader.column == 0 and not scanner.flow_level and reader.peek() == "\ufeff":
+            offset = 1
+            while reader.peek(offset) == "\ufeff":
+                offset += 1
+            if reader.peek(offset) == "%":
+                raise TypeError(
+                    f"{scanner.loader.trialkit_file}:{reader.line + 1}: "
+                    "YAML directives cannot start with a UTF-8 BOM here"
+                )
+        return result
+
+    def scan_yaml_directive_value(scanner: Any, start_mark: Any) -> Any:
+        reader = scanner.reader
+        offset = 0
+        while reader.peek(offset) == " ":
+            offset += 1
+        prefix = reader.prefix(offset + 3)[offset:]
+        if prefix != "1.2" or reader.peek(offset + 3) not in _SPACE_OR_END:
+            raise TypeError(
+                f"{scanner.loader.trialkit_file}:{start_mark.line + 1}: only YAML 1.2 is supported"
+            )
+        return Scanner.scan_yaml_directive_value(scanner, start_mark)
+
     def scan_block_scalar_indentation(scanner: Any) -> tuple[list[str], int, Any]:
         # Match YAML 1.2 and ruamel 0.17: a leading blank line does not set a smaller indent.
         chunks: list[str] = []
@@ -195,13 +217,16 @@ def _scanner_class() -> Any:
             "check_key": check_key,
             "check_plain": check_plain,
             "scan_block_scalar_indentation": scan_block_scalar_indentation,
+            "scan_to_next_token": scan_to_next_token,
+            "scan_yaml_directive_value": scan_yaml_directive_value,
         },
     )
 
 
-def _new_loader(yaml_class: Any) -> Any:
+def _new_loader(yaml_class: Any, file: str) -> Any:
     loader = yaml_class(typ="safe", pure=True)
     loader.Scanner = _scanner_class()
+    loader.trialkit_file = file
     return loader
 
 

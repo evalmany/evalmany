@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
+import { assertUnit, expectedFrom, isArrayLength, pickOutput, requireString } from './common.js';
 import { bleuTokens, checkCount, checkText, whitespaceTokens } from './lexical-tokens.js';
 
 function validateOptions(name: string, output: unknown): void {
@@ -525,14 +525,16 @@ const BLEU_OPTIONS = optionNames<BleuOptions<unknown, unknown>>({
 
 function copyWeights(name: string, value: readonly number[] | undefined): number[] {
   if (value === undefined) return [0.25, 0.25, 0.25, 0.25];
-  if (!Array.isArray(value) || value.length < 1 || value.length > 4) {
+  const count: unknown = Array.isArray(value) ? value.length : undefined;
+  if (!isArrayLength(count) || count < 1 || count > 4) {
     throw new RangeError(
       `${name}: weights must be 1 to 4 finite numbers that sum to 1, got ${describeValue(value)}`,
     );
   }
   let sum = 0;
   const weights: number[] = [];
-  for (const weight of value) {
+  for (let index = 0; index < count; index++) {
+    const weight: unknown = Object.hasOwn(value, index) ? value[index] : undefined;
     if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0 || weight > 1) {
       throw new RangeError(
         `${name}: weights must be 1 to 4 finite numbers that sum to 1, got ${describeValue(value)}`,
@@ -663,7 +665,7 @@ export function bleu<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '4',
+    version: '5',
     score({ evalCase, output: raw }) {
       const { references, tokenized } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));

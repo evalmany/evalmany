@@ -62,9 +62,11 @@ definition = EvalDefinition(
 | `loop_check`    | `name="loop-check"`, `max_stagnant=None`, `max_recursion=None`                                                        | Pass or fail on stagnant model outputs, a repeated ancestor name, or both. See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                                                                                                                                                          |
 | `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                       |
 
-Case-insensitive `exact`, `includes`, `edit_distance` and loop stagnation use Unicode 17.0.0 lowercase. Python accepts tuples in array comparisons, including `exact` against a list.
+Case-insensitive `exact`, `includes`, `edit_distance` and loop stagnation use Unicode 17.0.0 lowercase. `exact` requires built-in reference types, including lists or tuples for arrays, and valid Unicode in reached reference strings and keys.
 
-Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker and validator share one worker call. An async validator runs on the event loop after output selection. Mappings supply result fields by key, never by attribute. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
+Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker, plain validator and synchronous result checks share one worker call. An async validator runs on the event loop; its result checks still run in a worker. Mappings supply result fields by key, never by attribute. A plain, non-infrastructure `KeyError` means the key is absent. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
+
+`includes` checks the needle snapshot that it scores. `tool_calls` bounds the number of calls it reads, even when a list subclass reports a shorter length.
 
 ## Lexical similarity and membership
 

@@ -86,7 +86,7 @@ function checkReference<T>(check: (value: unknown) => T, value: unknown): T {
     return check(value);
   } catch (error) {
     if (isInfrastructureError(error)) throw error;
-    throw misuseError(errorMessage(error));
+    throw misuseError(errorMessage(error), { cause: error });
   }
 }
 

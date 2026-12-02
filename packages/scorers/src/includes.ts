@@ -53,7 +53,7 @@ export function includes<O = unknown, E = unknown>(
   const needles = expectedFrom(name, expected, (value) => toNeedles(name, value));
   return {
     name,
-    version: '5',
+    version: '6',
     score({ evalCase, output: raw }) {
       const want = needles(evalCase);
       const text = requireString(name, 'output', pickOutput(raw, output));

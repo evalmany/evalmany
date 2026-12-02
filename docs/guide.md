@@ -258,6 +258,8 @@ Use a deterministic scorer when code can decide the rule.
 | Agent calls                 | `toolCalls`, `toolPolicy` or `loopCheck`          |
 | JSON shape                  | `schema` with the app's Standard Schema validator |
 
+With `exact`, use plain JSON references with valid Unicode. In Python, use built-in types rather than subclasses for those references.
+
 ```ts
 import type { Scorer } from '@trialkit/core';
 
@@ -649,7 +651,7 @@ See the [core reference](../packages/core/README.md#cases-from-rows) and the [Py
 
 Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
 
-The writer checks the draft rows before it creates the new file. Use YAML for drafts within its 64-level limit or JSON Lines for deeper data.
+The writer checks the draft rows before it creates the new file. In Python, use built-in JSON value types for case data. Use YAML for drafts within its 64-level limit or JSON Lines for deeper data.
 
 - Pass the destination dataset as `existing` to avoid repeat inputs. Keep generation metadata so a reviewer can find the source.
 - Run the generator in your app with its own credentials. [`examples/generate-cases`](../examples/generate-cases) uses a fake model and makes no paid calls.
@@ -661,6 +663,8 @@ The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../pyt
 Use `trialkit cases from-traces --error` to select traces with an error span. Pass an OTLP/JSON, Phoenix or Langfuse export file, or a directory of JSON Lines exports. Without a filter, the command selects all traces up to its limit. `--score-below` uses scores in GenAI evaluation events; it does not read Langfuse's separate scores export.
 
 Pass a redaction module, or use `--no-redact` only if you mean to keep the original data. Review both the draft cases and the separate evidence file before committing. The observed output is evidence, not `expected`.
+
+Return plain data from your redactor. A diagnostic for an invalid return leaves out the rejected data and any exception raised while reading it.
 
 Inspect the reported problems before using the surviving cases. Pass the destination cases as `existing` to skip duplicate inputs and IDs. The [trace contract](../spec/traces.md) lists supported formats, redaction rules and diagnostics.
 

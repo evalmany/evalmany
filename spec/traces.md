@@ -12,6 +12,8 @@ For an embedded input or output string, first decide whether the entire string i
 
 AnyValue maps string, boolean, double and int to their JSON values, bytes to their encoded text, arrays recursively, kvlists to objects, and an empty AnyValue to null. Integers become ECMAScript numbers. A nonfinite double cannot be represented in a span and makes its trace a problem. Attributes must have unique keys. GenAI evaluation events named `gen_ai.evaluation.result` supply finite numeric `gen_ai.evaluation.score.value` under `gen_ai.evaluation.name`; the last value of a name wins. Langfuse scores are not included: they are a separate export.
 
+An OTLP integer must be a signed 64-bit integer before conversion to an ECMAScript number. A decimal string or JSON number can use exponent notation or a zero fractional part. The exact decimal value must be integral and in range. `fixtures/traces/integer-values.jsonl` pins the valid forms and bounds, out-of-range numbers, fractions, and a valid fractional double.
+
 OTLP scope spans, spans, events, attributes and AnyValue `values` are empty when omitted or null. A non-array repeated field or a null array element is invalid. `fixtures/traces/null-repeated.jsonl` pins both decoded empty values and invalid entries without discarding unrelated traces.
 
 Group spans by trace ID across files, in file and record order. A valid trace has exactly one root (a span with no parent), no missing parent, duplicate ID or cycle, and at most 1000 spans and 1 MiB of normalized core spans. Report a bad line, unreadable file or invalid trace as a problem; keep other traces. Adapt spans through `spansOf` / `spans_of`, with times relative to the earliest start. Compute offsets from integer nanosecond differences, without rounding the epoch to milliseconds first. Core requires parents before children, so the normalized spans have converter order; an additional record-order ID list preserves the original order for selection. The trace carries the first source file's base name, the root's resource attributes and the start time as an ISO UTC string. No local path enters a case.
@@ -22,11 +24,13 @@ Validate each observation, resource, scope and span independently. Report discov
 
 Errors for an invalid redactor return name `redact` or its field, the required shape and the received type, not the rejected value or score key. They do not forward raw validator errors that can contain returned data. This rule also covers non-JSON input or output objects containing otherwise valid private text.
 
+Returned provenance fields must be own data fields in TypeScript. Python redactors must return an ordinary dict with built-in string keys; the projector snapshots its fields before validating nested values. A failure while reading returned evidence is an opaque validation error; an exception the redactor itself throws still propagates.
+
 Validate input within the case-list envelope (at most 498 container levels in the input) and output within its evidence row (at most 499). All span values must also be canonical JSON, including Unicode strings; the event format alone permits lone surrogates that evidence cannot contain. Check these boundaries before hashing or deduplication. `fixtures/traces/projection.json` pins the last accepted and first refused levels and invalid span Unicode. Every accepted projection can be serialized by the evidence writer and as a JSON Lines draft. A YAML draft keeps its own limit of 64 levels per file, so `writeCases` can refuse a deeper accepted case when it writes YAML.
 
 Projection owns a plain JSON snapshot of each returned input and output before the next redactor call. Hash, deduplicate and store that same input snapshot; later reuse or mutation of callback-owned buffers must not change cases or evidence.
 
-Python redactors must be synchronous: reject async functions and async callable objects before selection, even with no matches. Close an unexpectedly returned coroutine and report redactor misuse without an unawaited-coroutine warning. TypeScript redactors may return a promise.
+Python redactors must be synchronous: reject async functions and async callable objects before selection, even with no matches. Close an unexpectedly returned coroutine and report redactor misuse without an unawaited-coroutine warning. TypeScript redactors can return a promise or a compatible thenable. A failure reading `then` is an opaque validation error.
 
 Trim only HTTP space and tab around the MIME media type before case-insensitive JSON detection; U+FEFF and U+0085 are not MIME whitespace. Langfuse ISO offsets require hours 00–23 and minutes 00–59 before conversion. `fixtures/traces/normalization.json` pins decoded input types, full case IDs and the valid offset-minute neighbor.
 

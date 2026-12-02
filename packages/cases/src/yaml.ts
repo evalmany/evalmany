@@ -27,6 +27,8 @@ interface YamlFile {
   context: YamlContext;
 }
 
+class YamlDirectiveError extends TypeError {}
+
 const TIMESTAMP = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])/;
 const INTEGER = /^[+-]?(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)$/;
 
@@ -83,12 +85,6 @@ function yamlSource(raw: string, path: string): string {
     assertYamlCharacter(character.codePointAt(0) as number, sourceLine, path);
     if (character === '\n') sourceLine++;
   }
-  for (const [index, line] of text.split('\n').entries()) {
-    const directive = /^%YAML[ \t]+([^ #]+)/.exec(line);
-    if (directive !== null && directive[1] !== '1.2') {
-      throw problem(path, index + 1, 'only YAML 1.2 is supported');
-    }
-  }
   return text;
 }
 
@@ -110,21 +106,43 @@ function assertYamlCharacter(code: number, line: number, path: string): void {
   }
 }
 
-function parseYamlDocuments(
-  text: string,
-  context: YamlContext,
-): YAML.Document.Parsed[] | YAML.EmptyStream {
+function parseYamlDocuments(text: string, context: YamlContext): YAML.Document.Parsed[] {
   const { yaml, lineCounter, path } = context;
   try {
-    return yaml.parseAllDocuments(text, {
-      lineCounter,
+    const parser = new yaml.Parser(lineCounter.addNewLine);
+    const composer = new yaml.Composer({
       schema: 'core',
       strict: true,
       uniqueKeys: true,
       version: '1.2',
     });
+    return Array.from(composer.compose(checkedYamlTokens(parser.parse(text), context)));
   } catch (error) {
-    throw problem(path, parserLine(error, text), yamlThrownReason(error));
+    if (error instanceof YamlDirectiveError) throw error;
+    throw problem(path, parserLine(error, lineCounter, text), yamlThrownReason(error));
+  }
+}
+
+function* checkedYamlTokens(
+  tokens: Iterable<YAML.CST.Token>,
+  { path, lineCounter }: YamlContext,
+): Iterable<YAML.CST.Token> {
+  let bomEnd = -1;
+  for (const token of tokens) {
+    if (token.type === 'byte-order-mark') bomEnd = token.offset + token.source.length;
+    if (token.type === 'directive') {
+      const line = lineCounter.linePos(token.offset).line;
+      if (bomEnd === token.offset) {
+        throw new YamlDirectiveError(
+          `${path}:${line}: YAML directives cannot start with a UTF-8 BOM here`,
+        );
+      }
+      const version = /^%YAML[ \t]+([^ #]+)/.exec(token.source)?.[1];
+      if (version !== undefined && version !== '1.2') {
+        throw new YamlDirectiveError(`${path}:${line}: only YAML 1.2 is supported`);
+      }
+    }
+    yield token;
   }
 }
 
@@ -135,7 +153,7 @@ function yamlThrownReason(error: unknown): string {
 }
 
 function yamlSingleDocument(
-  documents: YAML.Document.Parsed[] | YAML.EmptyStream,
+  documents: YAML.Document.Parsed[],
   context: YamlContext,
 ): YAML.Document.Parsed {
   const { path, lineCounter, mustBe, yaml, text } = context;
@@ -152,14 +170,18 @@ function yamlSingleDocument(
   if (parseError !== undefined) {
     const firstText = second === undefined ? text : text.slice(0, second.range[0]);
     if (invalidCodePoint(yaml, firstText)) throw problem(path, 1, 'invalid YAML document');
-    throw problem(path, parserLine(parseError, text), yamlParseErrorReason(parseError));
+    throw problem(
+      path,
+      parserLine(parseError, lineCounter, text),
+      yamlParseErrorReason(parseError),
+    );
   }
   if (second !== undefined) {
     throw problem(path, nodeLine(second, lineCounter), 'YAML file must contain one document');
   }
   const warning = document.warnings[0];
   if (warning !== undefined) {
-    throw problem(path, parserLine(warning), yamlWarningReason(warning.code));
+    throw problem(path, parserLine(warning, lineCounter), yamlWarningReason(warning.code));
   }
   return document;
 }
@@ -361,11 +383,11 @@ function inexactInteger(node: { source?: string; value: unknown }): boolean {
   return (negative ? -integer : integer) !== BigInt(node.value);
 }
 
-function parserLine(value: unknown, text?: string): number {
-  if (typeof value !== 'object' || value === null || !('linePos' in value)) return 1;
-  const { linePos } = value;
-  if (!Array.isArray(linePos) || linePos[0] === undefined) return 1;
-  const line = linePos[0].line;
+function parserLine(value: unknown, lineCounter: YAML.LineCounter, text?: string): number {
+  if (typeof value !== 'object' || value === null || !('pos' in value)) return 1;
+  const { pos } = value;
+  if (!Array.isArray(pos) || typeof pos[0] !== 'number' || pos[0] < 0) return 1;
+  const line = Math.max(1, lineCounter.linePos(pos[0]).line);
   return missingQuotedScalarBlankLine(value, text, line) ? Math.max(1, line - 1) : line;
 }
 

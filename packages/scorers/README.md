@@ -69,11 +69,13 @@ Import `Scorer` and the option types from this package: `ExactOptions`, `Include
 | `editDistance` (`'edit-distance'`) | Similarity is `1 - levenshtein / longest` in code points, or 1 for two empty strings. No Unicode normalization; strings over 10000 code points throw `RangeError`. Computation blocks timers.                                                                                                                                           |
 | `schema` (`'schema'`)              | Reads the result by its shape, so a class instance works, as ArkType's does. It needs `issues` or `value`. Issues that are not null are an array of objects with a string `message` and a valid `path`, and they fail the score. Any other result is misuse (`error`).                                                                  |
 
-`exact` never matches an array to an object. An invalid array length is a reference error on the expected side and a failure on the output side.
+`exact` never matches an array to an object. Reached reference strings and keys must have valid Unicode. An invalid array length is a reference error on the expected side and a failure on the output side.
 
 For `schema`, an invalid issue or path length is misuse; the reason names the field, not the rejected count.
 
 Compared arguments must be objects after JSON conversion. `resultsMatch` requires a JSON result on each expected call unless set to `'ignore'`; a getter is allowed. Missing results and failed recorded calls do not match when results are checked. Strings are not parsed. Ignored arguments and results are not read.
+
+Tool-call lists must have a valid array length. Infrastructure errors while reading arguments or results remain infrastructure errors.
 
 `toolPolicy` requires at least one restriction and copies the allowed and forbidden names. An error-status span still counts. At `maxConsecutive: 2`, `A, B, A, B` passes, but a third adjacent block fails. Model spans are ignored; unset means unlimited.
 
@@ -98,6 +100,8 @@ See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/s
 | `rouge`      | `name: 'rouge'`, `variant: 'rouge1'`, `stem: true`, `threshold: 0.5`  | ROUGE-1, ROUGE-2 or ROUGE-L F-measure, from 0 to 1. `RougeVariant` is `'rouge1'`, `'rouge2'` or `'rougeL'`. Lowercase ASCII-alphanumeric tokens; optional NLTK-default Porter stemming of tokens longer than three characters. An empty token list scores 0.                                                                                                                  |
 | `bleu`       | `name: 'bleu'`, `weights: [0.25, 0.25, 0.25, 0.25]`, `threshold: 0.5` | Sentence BLEU from 0 to 1, clipped n-gram counts, closest-reference brevity penalty (shorter wins ties), Chen and Cherry method 1 smoothing with epsilon 0.1. No unigram match scores 0. Weights cover orders 1 through their length: one to four finite non-negative numbers, sum within 1e-9 of 1. Case and punctuation remain in tokens.                                   |
 | `membership` | `name: 'membership'`                                                  | Binary normalized equality against any reference, not a substring check. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty article-only or punctuation-only output can match an empty normalization. |
+
+BLEU copies the indexed weights it validates. A custom array iterator does not change their number or order.
 
 ## Whole-string and JSON checks
 

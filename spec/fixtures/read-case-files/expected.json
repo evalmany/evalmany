@@ -3,6 +3,13 @@
   "files": {
     "bom-directive-1.1.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },
     "bom-directive-1.2.yaml": { "cases": [{ "id": "c", "input": "ok" }] },
+    "comment-bom-directive.yaml": {
+      "error": { "line": 2, "reason": "YAML directives cannot start with a UTF-8 BOM here" }
+    },
+    "quoted-bom.yaml": { "cases": [{ "id": "c", "input": "before﻿after" }] },
+    "quoted-multiline-bom.yaml": {
+      "cases": [{ "id": "c", "input": "before ﻿%YAML 1.1 after" }]
+    },
     "double-bom-directive-1.1.yaml": {
       "error": {
         "line": 1,

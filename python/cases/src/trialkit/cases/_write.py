@@ -70,12 +70,43 @@ def _checked_rows(rows: object, fmt: str) -> list[dict[str, Any]]:
             else row
             for row in rows
         ]
-    cases = [case_row(case) for case in cases_from_rows(rows, source=f"{_WHO} rows")]
+    source = f"{_WHO} rows"
+    cases = [case_row(case) for case in cases_from_rows(rows, source=source)]
+    for index, row in enumerate(cases, 1):
+        for field, value in row.items():
+            if not _builtin_json(value):
+                raise TypeError(
+                    f"{source}: row {index}: {field} must be plain JSON; use built-in types"
+                )
+    cases_from_rows(cases, source=source)
     if fmt == "yaml":
-        for index, row in enumerate(cases):
+        for index, row in enumerate(cases, 1):
             if case_row_too_deep(row):
-                raise TypeError(f"{_WHO} rows: row {index + 1}: {NESTING_ERROR}")
+                raise TypeError(f"{source}: row {index}: {NESTING_ERROR}")
     return cases
+
+
+def _builtin_json(value: Any) -> bool:
+    """The case reader already checked JSON validity; disallow draft-specific conversions."""
+    pending = [value]
+    seen: set[int] = set()
+    while pending:
+        item = pending.pop()
+        kind = type(item)
+        if kind is dict or kind is list or kind is tuple:
+            identity = id(item)
+            if identity in seen:
+                continue
+            seen.add(identity)
+        if kind is dict:
+            if any(type(key) is not str for key in item):
+                return False
+            pending.extend(item.values())
+        elif kind is list or kind is tuple:
+            pending.extend(item)
+        elif item is not None and not any(kind is scalar for scalar in (str, bool, int, float)):
+            return False
+    return True
 
 
 def _json_lines(cases: Sequence[dict[str, Any]]) -> str:

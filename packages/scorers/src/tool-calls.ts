@@ -1,7 +1,7 @@
-import type { Scorer, Span } from '@trialkit/core';
+import { isInfrastructureError, type Scorer, type Span } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { expectedFrom, pickOutput, recordedCalls } from './common.js';
+import { expectedFrom, isArrayLength, pickOutput, recordedCalls } from './common.js';
 
 const SPAN_ERROR = Symbol('tool span error');
 
@@ -186,7 +186,7 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '8',
+    version: '9',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
@@ -262,7 +262,13 @@ function toCalls(
       `${name}: ${label} must be an array of tool calls, got ${describeValue(value)}`,
     );
   }
-  const count = value.length;
+  const count: unknown = value.length;
+  if (!isArrayLength(count)) {
+    const received = typeof count === 'number' ? describeValue(count) : typeof count;
+    throw new TypeError(
+      `${name}: ${label} array length must be an unsigned 32-bit integer, got ${received}; use a call array`,
+    );
+  }
   if (count > limit.max) {
     throw new RangeError(
       `${name}: ${label} must have at most ${limit.max} calls${limit.note}, got ${count}`,
@@ -309,7 +315,8 @@ function toArgs(where: string, args: unknown): Record<string, unknown> {
   try {
     parsed = JSON.parse(canonicalJson(args));
   } catch (error) {
-    throw new TypeError(`${where}: args are not JSON: ${errorMessage(error)}`);
+    if (isInfrastructureError(error)) throw error;
+    throw new TypeError(`${where}: args are not JSON: ${errorMessage(error)}`, { cause: error });
   }
   if (!isPlainObject(parsed)) {
     throw new TypeError(`${where}: args must produce a JSON object, got ${describeValue(parsed)}`);
@@ -326,7 +333,8 @@ function toResult(where: string, call: object, required: boolean): unknown {
   try {
     return JSON.parse(canonicalJson(result)) as unknown;
   } catch (error) {
-    throw new TypeError(`${where}: result is not JSON: ${errorMessage(error)}`);
+    if (isInfrastructureError(error)) throw error;
+    throw new TypeError(`${where}: result is not JSON: ${errorMessage(error)}`, { cause: error });
   }
 }
 

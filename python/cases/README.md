@@ -67,7 +67,7 @@ settings = read_yaml_mapping("evals/settings.yaml")
 
 `read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). The mapping may contain `cases`. This reader does not require or validate that key. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
 
-Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
+Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. A BOM before a later directive is invalid; U+FEFF inside quoted text remains data. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
 
 Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
 
@@ -83,7 +83,7 @@ write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.j
 
 Metadata values must be strings, finite numbers or booleans. Invalid nested values are rejected without converting them.
 
-- The writer validates the rows before creating a draft. A problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must fit in 64 levels. The writer keeps `input: null` and omits `None` optional fields, empty `tags` and empty `metadata`.
+- The writer validates the values it emits before creating a draft. Use exact built-in types for case values; lists and tuples represent arrays. A problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must fit in 64 levels. The writer keeps `input: null` and omits `None` optional fields, empty `tags` and empty `metadata`.
 - The directory must exist. The writer creates a new file and never changes an existing one. An existing file raises `FileExistsError`; an invalid row or a missing parser leaves no file.
 - A failed write deletes the file that it created, and no other. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note).
 - A YAML draft has no aliases and no folded lines. Text that a reader could take for another type (a date, a number, `yes`), text with control characters, and multi-line text that starts with a space or a line break are double-quoted; other multi-line text is a literal block. A whole number that a double holds exactly (`2**60`) stays an integer, and one that no double holds (`2**63 - 1`) is written as the float it rounds to. The [draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md) has the rules.
@@ -106,7 +106,11 @@ Within a page or OTLP document, a malformed observation, resource, scope or span
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
+An AnyValue `int_value` must be a signed 64-bit integer. Exponent notation and zero fractional parts are accepted on strings and JSON numbers; use `double_value` for fractions.
+
 For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.
+
+Return an ordinary dict with built-in string keys from a redactor. If reading the returned evidence raises, the diagnostic omits the original exception and the rejected value.
 
 JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
 

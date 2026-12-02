@@ -164,9 +164,25 @@ def _raw_integer(text: str) -> int | float:
         return -math.inf if text.startswith("-") else math.inf
 
 
+class _WireFloat(float):
+    """Retain a JSON number token until the OTLP field type is known."""
+
+    text: str
+
+    def __new__(cls, text: str) -> _WireFloat:
+        value = super().__new__(cls, text)
+        value.text = text
+        return value
+
+
 def _loads(text: str, *, preserve_integers: bool = False) -> Any:
     parser = _raw_integer if preserve_integers else _parse_integer
-    return json.loads(text, parse_int=parser, parse_constant=_invalid_constant)
+    return json.loads(
+        text,
+        parse_int=parser,
+        parse_float=_WireFloat if preserve_integers else float,
+        parse_constant=_invalid_constant,
+    )
 
 
 def _read_line(
@@ -271,7 +287,7 @@ def _add_record(
         trace_id = _identifier(_field(raw, "traceId", "trace_id"), 32, "traceId")
     except (TypeError, ValueError) as error:
         return TraceProblem(file, error_message(error), line=line)
-    _prepare_span(raw)
+    _preserve_timestamps(raw)
     group = groups.get(trace_id)
     if group is None:
         group = _Group(file)
@@ -284,8 +300,8 @@ def _add_record(
     return None
 
 
-def _prepare_span(raw: dict[str, Any]) -> None:
-    # Keep numeric timestamp tokens exact; all other JSON integers follow ECMAScript doubles.
+def _preserve_timestamps(raw: dict[str, Any]) -> None:
+    # Match the TypeScript reader's exact numeric timestamp tokens.
     for name in (
         "startTimeUnixNano",
         "endTimeUnixNano",
@@ -295,7 +311,12 @@ def _prepare_span(raw: dict[str, Any]) -> None:
         value = raw.get(name)
         if isinstance(value, int) and not isinstance(value, bool):
             raw[name] = str(value)
-    pending: list[dict[str, Any] | list[Any]] = [raw]
+
+
+def _normalize_numbers(value: Any) -> Any:
+    """Round numbers in untyped observation data, not in OTLP wire fields."""
+    pending: list[dict[str, Any] | list[Any]] = []
+    value = _normalize_number(value, pending)
     while pending:
         container = pending.pop()
         if isinstance(container, dict):
@@ -304,9 +325,12 @@ def _prepare_span(raw: dict[str, Any]) -> None:
         else:
             for index, member in enumerate(container):
                 container[index] = _normalize_number(member, pending)
+    return value
 
 
 def _normalize_number(value: Any, pending: list[dict[str, Any] | list[Any]]) -> Any:
+    if isinstance(value, _WireFloat):
+        return float(value)
     if isinstance(value, int) and not isinstance(value, bool) and abs(value) > 2**53:
         try:
             return float(value)
@@ -348,7 +372,7 @@ def _parse_span(raw: dict[str, Any], resource: dict[str, Any], trace_id: str) ->
     if langfuse:
         for name in ("input", "output"):
             if name in raw:
-                attributes[f"{name}.value"] = _parse_text(raw[name])
+                attributes[f"{name}.value"] = _parse_text(_normalize_numbers(raw[name]))
     else:
         _decode_mime(attributes, "input")
         _decode_mime(attributes, "output")
@@ -509,7 +533,7 @@ def _any_value(value: Any, depth: int) -> Any:
             raise TypeError("AnyValue bool must be a boolean")
         return member
     if key in ("intValue", "int_value", "doubleValue", "double_value"):
-        return _any_number(member)
+        return _any_integer(member) if key in ("intValue", "int_value") else _any_number(member)
     if key in ("arrayValue", "array_value"):
         values = _optional_list(_object(member, "array value").get("values"), "array values")
         return [_any_value(entry, depth + 1) for entry in values]
@@ -523,6 +547,39 @@ def _any_value(value: Any, depth: int) -> Any:
             result[name] = _any_value(pair.get("value"), depth + 1)
         return result
     raise TypeError(f"unknown AnyValue field {key}")
+
+
+def _decimal_integer(text: str) -> int | None:
+    """Parse the decimal before rounding; construct at most a 19-digit integer."""
+    match = re.fullmatch(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?", text)
+    if match is None:
+        return None
+    sign, whole, fraction, exponent = match.groups(default="")
+    digits = (whole + fraction).lstrip("0")
+    if not digits:
+        return 0
+    # An exponent this large cannot be offset by the digits of a 128 MiB source.
+    magnitude = exponent.lstrip("+-0")
+    if len(magnitude) > 9:
+        return None
+    shift = int(magnitude or "0") * (-1 if exponent.startswith("-") else 1)
+    significant = digits.rstrip("0")
+    zeros = len(digits) - len(significant) - len(fraction) + shift
+    if zeros < 0 or len(significant) + zeros > 19:
+        return None
+    return int(sign + significant + "0" * zeros)
+
+
+def _any_integer(member: Any) -> int:
+    integer: int | None
+    if type(member) is int:
+        integer = member
+    else:
+        text = member.text if isinstance(member, _WireFloat) else member
+        integer = _decimal_integer(text) if isinstance(text, str) else None
+    if integer is None or not -(2**63) <= integer < 2**63:
+        raise TypeError("AnyValue int must be a signed 64-bit integer")
+    return int(float(integer))
 
 
 def _any_number(member: Any) -> int | float:

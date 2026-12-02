@@ -26,6 +26,60 @@
       }
     ]
   },
+  "integer-values.jsonl": {
+    "traces": 3,
+    "traceIds": [
+      "22222222222222222222222222222222",
+      "55555555555555555555555555555555",
+      "66666666666666666666666666666666"
+    ],
+    "rootAttributes": [
+      { "input.value": 1.5 },
+      { "input.value": 9223372036854775808, "min": -9223372036854775808 },
+      {
+        "input.value": 100,
+        "quoted": 100,
+        "zeroFraction": 1,
+        "quotedZeroFraction": -1,
+        "scaled": 9223372036854775808,
+        "negativeExponent": 2,
+        "manyExponentZeros": 100,
+        "zeroLargeExponent": 0
+      }
+    ],
+    "problems": [
+      {
+        "line": 1,
+        "traceId": "11111111111111111111111111111111",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      },
+      {
+        "line": 3,
+        "traceId": "33333333333333333333333333333333",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      },
+      {
+        "line": 4,
+        "traceId": "44444444444444444444444444444444",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      },
+      {
+        "line": 7,
+        "traceId": "77777777777777777777777777777777",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      },
+      {
+        "line": 8,
+        "traceId": "88888888888888888888888888888888",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      },
+      {
+        "line": 9,
+        "traceId": "99999999999999999999999999999999",
+        "reason": "AnyValue int must be a signed 64-bit integer"
+      }
+    ]
+  },
   "null-repeated.jsonl": {
     "traces": 2,
     "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],

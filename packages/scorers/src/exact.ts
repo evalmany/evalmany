@@ -63,7 +63,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '7',
+    version: '8',
     score({ evalCase, output: raw }) {
       return compareJson(wanted(evalCase), raw, output, fold, name);
     },
@@ -112,7 +112,7 @@ function compareJson<O>(
     let want: unknown;
     let wanted: Members | undefined;
     try {
-      want = cursor === undefined ? root : cursor.want[key];
+      want = cursor === undefined ? root : referenceMember(cursor.want, key, name);
       wanted = membersOf(want, name, 'expected');
     } catch (error) {
       if (isInfrastructureError(error)) throw error;
@@ -161,6 +161,20 @@ function compareNode(
   return undefined;
 }
 
+function referenceMember(value: Container, key: Member, name: string): unknown {
+  if (typeof key === 'string') checkReferenceText(key, name);
+  else if (!Object.hasOwn(value, key)) {
+    throw new TypeError(`${name}: expected array item ${key} is missing; use a JSON value`);
+  }
+  return value[key];
+}
+
+function checkReferenceText(text: string, name: string): void {
+  if (!text.isWellFormed()) {
+    throw new TypeError(`${name}: expected contains a lone surrogate; use valid Unicode`);
+  }
+}
+
 /** Container shape reads lengths and keys, never their values. */
 function membersOf(value: unknown, name: string, side: 'expected' | 'output'): Members | undefined {
   if (value === null) return undefined;
@@ -182,8 +196,10 @@ function membersOf(value: unknown, name: string, side: 'expected' | 'output'): M
         );
       }
       return undefined;
-    case 'boolean':
     case 'string':
+      if (side === 'expected') checkReferenceText(value, name);
+      return undefined;
+    case 'boolean':
       return undefined;
     default:
       if (side === 'output') return undefined;

@@ -1,4 +1,4 @@
-import { defineEval, runEval, type Span } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import { type ToolCallSpec, type ToolCallsOptions, toolCalls } from '../src/index.js';
@@ -243,6 +243,41 @@ describe('toolCalls result options', () => {
       );
       expect(trial?.errorClass).toBe(row.errorClass);
       expect(run.cases[0]?.reason).toContain('unreadable tool result');
+    },
+  );
+
+  it.each(['args', 'result'] as const)(
+    'preserves nested %s infrastructure failures',
+    async (field) => {
+      const broken = [
+        {
+          ...lookup,
+          [field]: {
+            get code() {
+              throw infrastructureError('lookup metadata unavailable');
+            },
+          },
+        },
+      ];
+      for (const side of ['expected', 'output']) {
+        const run = await runEval(
+          defineEval({
+            name: 'nested-tool-error',
+            dataset: { cases: [{ id: 'c', input: 'question', expected: [lookup] }] },
+            task: () => 'raw',
+            scorers: [
+              toolCalls({
+                resultsMatch: 'equal',
+                expected: () => (side === 'expected' ? broken : [lookup]),
+                output: () => (side === 'output' ? broken : [lookup]),
+              }),
+            ],
+          }),
+        );
+        const trial = run.cases[0]?.trials[0];
+        expect(trial).toMatchObject({ outcome: 'error', errorClass: 'infrastructure', scores: [] });
+        expect(trial?.error?.message).toBe('lookup metadata unavailable');
+      }
     },
   );
 

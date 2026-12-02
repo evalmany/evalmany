@@ -51,7 +51,7 @@ describe('toolCalls with the order exact', () => {
       expected: undefined,
     });
     const scorer = toolCalls(options);
-    expect(scorer).toMatchObject({ name: 'tool-calls', version: '8' });
+    expect(scorer).toMatchObject({ name: 'tool-calls', version: '9' });
     expect(await scoreOf(scorer, trace, trace)).toMatchObject({ pass: true, value: 1 });
   });
 
@@ -388,7 +388,7 @@ describe('toolCalls options', () => {
   });
 
   it('has the name and version, and takes another name', () => {
-    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '8' });
+    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '9' });
     expect(toolCalls({ name: 'refund-flow' }).name).toBe('refund-flow');
   });
 
@@ -489,6 +489,15 @@ it.each([
     name: `an args hook returning ${JSON.stringify(converted)}`,
     bad: [{ name: lookup.name, args: { toJSON: () => converted } }],
     reason: 'args must produce a JSON object',
+  })),
+  ...[NaN, 0.5, -1, Infinity].map((length) => ({
+    name: `a call list reporting length ${length}`,
+    bad: new Proxy([lookup], {
+      get(target, key, receiver) {
+        return key === 'length' ? length : Reflect.get(target, key, receiver);
+      },
+    }),
+    reason: 'array length must be an unsigned 32-bit integer',
   })),
 ])('validates $name as fixed, picked and output calls', async ({ bad, reason }) => {
   expect(() => toolCalls({ expected: bad })).toThrow(reason);

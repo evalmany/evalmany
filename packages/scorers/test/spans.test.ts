@@ -185,7 +185,7 @@ describe('toolCalls with recorded spans', () => {
     expect(result.summary.ok).toBe(true);
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-calls',
-      version: '8',
+      version: '9',
       pass: true,
       value: 1,
     });

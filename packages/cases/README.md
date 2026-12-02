@@ -51,7 +51,7 @@ const settings = readYamlMapping('evals/settings.yaml');
 
 `readYamlMapping(path)` reads a YAML file whose root is a mapping, by the rules above, and returns plain data. It does not require a `cases` key or apply case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. It needs the `yaml` peer. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) and [`readPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) of `@trialkit/judge/yaml` use it.
 
-Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
+Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. A BOM before a later directive is invalid; U+FEFF inside quoted text remains data. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
 
 Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
 
@@ -103,7 +103,11 @@ Within a page or OTLP document, a malformed observation, resource, scope or span
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
+An AnyValue `intValue` must be a signed 64-bit integer. Exponent notation and zero fractional parts are accepted on strings and JSON numbers; use `doubleValue` for fractions.
+
 For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.
+
+Return provenance and evidence as own data fields. If reading the returned evidence throws, the diagnostic omits the original exception and the rejected value.
 
 JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
 
@@ -117,7 +121,7 @@ Each `Trace` has `traceId`, `rootSpanId`, `start`, `startUnixNano`, `file`, `res
 
 Each returned input and output is a JSON snapshot. Reusing or changing a redactor's buffer cannot change an earlier case or its evidence; the stored input is the value hashed for its ID.
 
-TypeScript redactors may return a promise. The synchronous Python API instead requires a plain callback and rejects async redactors before selecting traces, including an empty selection.
+TypeScript redactors can return a promise or a compatible thenable. The synchronous Python API instead requires a plain callback and rejects async redactors before selecting traces, including an empty selection.
 
 For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; redact the other fields too.
 

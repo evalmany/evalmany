@@ -726,6 +726,49 @@ describe('trace fixtures', () => {
     }
   });
 
+  it('does not expose exceptions while reading returned redaction data', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const secret = new Error('private sample marker');
+    const getter = () => {
+      throw secret;
+    };
+    for (const field of ['input', 'output', 'scores', 'file', 'spans', 'then']) {
+      const error = await casesFromTraces(traces, {
+        redact: (content) => Object.defineProperty({ ...content }, field, { get: getter }),
+      }).catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as TypeError).message).toContain(`redact.${field}`);
+      expect((error as TypeError).message).not.toContain(secret.message);
+      expect((error as TypeError).cause).toBeUndefined();
+    }
+    await expect(
+      casesFromTraces(traces, {
+        redact: () => {
+          throw secret;
+        },
+      }),
+    ).rejects.toBe(secret);
+  });
+
+  it('awaits a redactor thenable and reads its then property once', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    let reads = 0;
+    const result = await casesFromTraces(traces, {
+      redact(content) {
+        const thenable = Object.defineProperty({}, 'then', {
+          get() {
+            reads++;
+            return (resolve: (value: TraceContent) => void) =>
+              resolve({ ...content, input: 'reviewed' });
+          },
+        });
+        return thenable as unknown as Promise<TraceContent>;
+      },
+    });
+    expect(result.cases.map(({ input }) => input)).toEqual(['reviewed']);
+    expect(reads).toBe(1);
+  });
+
   it('reports malformed redactor fields as misuse and never accepts local paths', async () => {
     const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
     const invalid: Array<[string, Partial<TraceContent>]> = [

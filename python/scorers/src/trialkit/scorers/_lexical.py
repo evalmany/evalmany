@@ -609,7 +609,7 @@ def bleu(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="5")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         references, tokenized = wanted(case)

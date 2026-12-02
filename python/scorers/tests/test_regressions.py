@@ -390,6 +390,27 @@ def test_schema_uses_mapping_keys_without_falling_back_to_attributes() -> None:
     assert trial.scores[0].reason == "expected output to match the schema; 1 issue: bad"
 
 
+@pytest.mark.parametrize(("status", "error_class"), [(503, "infrastructure"), (None, "misuse")])
+def test_schema_does_not_hide_a_failed_mapping_lookup(status: int | None, error_class: str) -> None:
+    class ReadFailed(KeyError):
+        def __init__(self, status: int | None) -> None:
+            super().__init__("cannot load issues")
+            self.status = status
+
+    error = ReadFailed(status)
+    reads: list[str] = []
+
+    def read(key: str) -> Any:
+        reads.append(key)
+        if key == "issues":
+            raise error
+        return True
+
+    trial = _schema_run(lambda _: _LazyExactMap(["value"], read)).cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", error_class, ())
+    assert reads == ["issues"]
+
+
 @pytest.mark.parametrize(
     "result",
     [
@@ -534,22 +555,38 @@ class _LazyExactMap(Mapping[str, Any]):
         return self._read(key)
 
 
-def test_exact_reads_only_reached_members_of_real_mappings() -> None:
+def test_exact_reads_only_reached_members() -> None:
     reads = []
 
-    def value(side: str, a: int) -> Mapping[str, Any]:
-        def read(key: str) -> int:
-            reads.append(f"{side}.{key}")
-            assert key == "a", f"{side}.b should not be read"
-            return a
-
-        return _LazyExactMap(["b", "a"], read)
+    def output(key: str) -> int:
+        reads.append(key)
+        assert key == "a", "output.b should not be read"
+        return 1
 
     result = score_case(
-        exact(expected=value("reference", 2)), EvalCase("c", ""), value("output", 1)
+        exact(expected={"b": object(), "a": 2}),
+        EvalCase("c", ""),
+        _LazyExactMap(["b", "a"], output),
     )
     assert (result.value, result.passed, result.reason) == (0, False, 'at ["a"]: expected 2, got 1')
-    assert reads == ["reference.a", "output.a"]
+    assert reads == ["a"]
+
+
+@pytest.mark.parametrize("base", [dict, list, tuple, str, int, float])
+def test_exact_rejects_python_reference_subclasses(base: type[Any]) -> None:
+    derived = type("Derived", (base,), {})
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="builtin-references",
+                dataset=Dataset(cases=[EvalCase("c", "")]),
+                task=lambda _: base(),
+                scorers=[exact(expected=derived())],
+            )
+        )
+    )
+    trial = run.cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", "misuse", ())
 
 
 def test_exact_bounds_the_path_before_formatting_a_reason() -> None:
@@ -618,6 +655,33 @@ def test_reference_validation_misuse_keeps_the_original_exception() -> None:
     assert is_misuse(caught.value)
     assert caught.value.__cause__ is original
     assert not is_misuse(original)
+
+
+def test_includes_checks_the_same_needles_it_uses() -> None:
+    iterated = 0
+
+    class ChangingNeedles(list[str]):
+        def __iter__(self) -> Iterator[str]:
+            nonlocal iterated
+            iterated += 1
+            return iter(["required"] if iterated == 1 else [""])
+
+    scorer = includes(expected=ChangingNeedles(["required"]))
+    assert not score_case(scorer, EvalCase("c", ""), "unrelated").passed
+    assert iterated == 1
+    with pytest.raises(TypeError, match="non-empty"):
+        includes(expected=[""])
+
+
+def test_tool_calls_checks_the_number_of_consumed_calls() -> None:
+    class Underreported(list[dict[str, str]]):
+        def __len__(self) -> int:
+            return 1
+
+    calls = Underreported([{"name": "lookup"}] * 257)
+    judge = tool_calls(order="any", expected=[{"name": "lookup"}])
+    with pytest.raises(ValueError, match="at most 256 calls"):
+        score_case(judge, EvalCase("c", ""), calls)
 
 
 @pytest.mark.parametrize("row", FIXTURE["toolCallLimits"], ids=lambda row: row["why"])
@@ -818,6 +882,50 @@ def test_schema_picker_runs_off_loop_without_blocking_other_trials(
             assert all(thread == loop_thread for thread in validator_threads.values())
         else:
             assert picker_threads == validator_threads
+
+    asyncio.run(exercise())
+
+
+def test_schema_reads_synchronous_result_fields_without_blocking_another_trial() -> None:
+    async def exercise() -> None:
+        loop = asyncio.get_running_loop()
+        loop_thread = threading.get_ident()
+        entered = asyncio.Event()
+        release = threading.Event()
+        threads: list[int] = []
+
+        class Result:
+            @property
+            def issues(self) -> None:
+                thread = threading.get_ident()
+                threads.append(thread)
+                loop.call_soon_threadsafe(entered.set)
+                if thread != loop_thread:
+                    release.wait()
+
+        async def task(value: str) -> str:
+            if value == "second":
+                await entered.wait()
+                release.set()
+            return value
+
+        try:
+            result = await run_eval(
+                EvalDefinition(
+                    name="schema-result-workers",
+                    dataset=Dataset(
+                        cases=[EvalCase("first", "first"), EvalCase("second", "second")]
+                    ),
+                    task=task,
+                    scorers=[schema(schema=lambda _: Result())],
+                ),
+                concurrency=2,
+            )
+        finally:
+            release.set()
+        assert [case.outcome for case in result.cases] == ["pass", "pass"]
+        assert len(threads) == 2
+        assert all(thread != loop_thread for thread in threads)
 
     asyncio.run(exercise())
 

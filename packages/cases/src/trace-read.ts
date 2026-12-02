@@ -10,6 +10,7 @@ import { validJsonSyntax } from './json-syntax.js';
 /** The first nanosecond of the year 10000. A trace starts before it: Python cannot print a later date. */
 const YEAR_10000_NS = 253_402_300_800_000_000_000n;
 const MAX_BYTES = 128 * 1024 * 1024;
+const INT_TOKEN = Symbol('AnyValue integer token');
 
 type ObjectValue = Record<string, unknown>;
 
@@ -143,6 +144,14 @@ function readLine(
     value = JSON.parse(
       text,
       function (this: object, key: string, member: unknown, context?: { source?: string }) {
+        if (
+          (key === 'intValue' || key === 'int_value') &&
+          typeof member === 'number' &&
+          context?.source !== undefined
+        ) {
+          // Validate the token, not the rounded number; keep other JSON objects unchanged.
+          Object.defineProperty(this, INT_TOKEN, { value: context.source, configurable: true });
+        }
         if (
           isTimestampKey(key) &&
           typeof member === 'number' &&
@@ -480,6 +489,7 @@ function anyValue(value: unknown, depth: number): unknown {
       return member;
     case 'intValue':
     case 'int_value':
+      return anyInteger(typeof member === 'number' && INT_TOKEN in item ? item[INT_TOKEN] : member);
     case 'doubleValue':
     case 'double_value':
       return anyNumber(member);
@@ -494,6 +504,32 @@ function anyValue(value: unknown, depth: number): unknown {
     default:
       throw new TypeError(`unknown AnyValue field ${key}`);
   }
+}
+
+/** Parse the decimal before rounding; only build a bigint once it fits in 19 digits. */
+function decimalInteger(text: string): bigint | undefined {
+  const match = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (match === null || match[0] !== text) return undefined;
+  const [, sign, whole, fraction = '', exponent = '0'] = match;
+  const digits = `${whole}${fraction}`.replace(/^0+/, '');
+  if (digits === '') return 0n;
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--;
+  const zeros = digits.length - end - fraction.length + Number(exponent);
+  if (zeros < 0 || end + zeros > 19) return undefined;
+  return BigInt(`${sign}${digits.slice(0, end)}${'0'.repeat(zeros)}`);
+}
+
+function anyInteger(member: unknown): number {
+  if (typeof member === 'string') {
+    const integer = decimalInteger(member);
+    if (integer !== undefined && integer >= -(1n << 63n) && integer < 1n << 63n) {
+      return Number(integer);
+    }
+  } else if (typeof member === 'number' && Number.isSafeInteger(member)) {
+    return member;
+  }
+  throw new TypeError('AnyValue int must be a signed 64-bit integer');
 }
 
 function anyNumber(member: unknown): number {

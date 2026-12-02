@@ -1,15 +1,15 @@
 {
   "description": "Scorer verdicts and reason text are identical in both languages. A null case expected is absent; a fixed null expected option is still a value. Numbers are ECMAScript doubles. The threshold scorers (set-match, edit-distance, ROUGE, BLEU) give passing reasons with three decimals and failing reasons with the raw compared score. `toolCallLimits` gives the most calls that `toolCalls` takes in each list for an order and its options, and the message for one call more: it names `output`, and `expected` for the expected list.",
   "versions": {
-    "exact": "7",
+    "exact": "8",
     "numeric": "4",
     "setMatch": "4",
     "editDistance": "5",
-    "includes": "5",
+    "includes": "6",
     "rouge": "3",
-    "bleu": "4",
+    "bleu": "5",
     "membership": "4",
-    "toolCalls": "8"
+    "toolCalls": "9"
   },
   "fixedExpected": [
     { "scorer": "exact", "expected": "kept", "output": "kept" },
@@ -77,6 +77,32 @@
       "tsAtom": "nestedFunction",
       "outcome": "error",
       "error": "expected must be a plain JSON value"
+    },
+    {
+      "why": "fixed lone surrogate reference",
+      "expected": "\ud800",
+      "output": "\ud800",
+      "outcome": "error",
+      "error": "expected contains a lone surrogate"
+    },
+    {
+      "why": "reached lone surrogate reference key",
+      "expected": { "\ud800": "same" },
+      "output": { "\ud800": "same" },
+      "outcome": "error",
+      "error": "expected contains a lone surrogate"
+    },
+    {
+      "why": "an earlier difference leaves a later surrogate unvalidated",
+      "expected": { "a": 1, "\ud800": "\ud800" },
+      "output": { "a": 2, "\ud800": "\ud800" },
+      "outcome": "fail"
+    },
+    {
+      "why": "supplementary characters are valid in reference keys and values",
+      "expected": { "🌱": "🐝" },
+      "output": { "🌱": "🐝" },
+      "outcome": "pass"
     },
     { "why": "fixed JSON null", "expected": null, "output": null, "outcome": "pass" }
   ],

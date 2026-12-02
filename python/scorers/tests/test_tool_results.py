@@ -204,6 +204,38 @@ def test_ignored_mapping_result_is_not_read() -> None:
     assert call.reads == 0
 
 
+@pytest.mark.parametrize("field", ["args", "result"])
+@pytest.mark.parametrize("side", ["expected", "output"])
+def test_nested_tool_read_keeps_infrastructure_class(field: str, side: str) -> None:
+    class Offline(TypeError):
+        status = 503
+
+    class Broken(dict[str, str]):
+        def __getitem__(self, key: str) -> str:
+            raise Offline("lookup metadata unavailable")
+
+    broken = [{**LOOKUP, field: Broken(code="unused")}]
+    judge = tool_calls(
+        results_match="equal",
+        expected=lambda _: broken if side == "expected" else [LOOKUP],
+        output=lambda _: broken if side == "output" else [LOOKUP],
+    )
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="nested-tool-error",
+                dataset=Dataset(cases=[EvalCase("c", "", [LOOKUP])]),
+                task=lambda _: "raw",
+                scorers=[judge],
+            )
+        )
+    )
+    trial = run.cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", "infrastructure", ())
+    assert trial.error is not None
+    assert trial.error.message == "lookup metadata unavailable"
+
+
 class _ResultDict(dict[object, object]):
     def __init__(self, error: Exception) -> None:
         super().__init__(LOOKUP.items())

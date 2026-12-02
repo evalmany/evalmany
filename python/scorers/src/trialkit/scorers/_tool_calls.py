@@ -34,12 +34,15 @@ def _calls(
             f"{name}: {label} must be an array of tool calls, got {describe_value(value)}"
         )
     maximum, note = limit
-    if len(value) > maximum:
-        raise ValueError(
-            f"{name}: {label} must have at most {maximum} calls{note}, got {len(value)}"
-        )
+    count = len(value)
+    if count > maximum:
+        raise ValueError(f"{name}: {label} must have at most {maximum} calls{note}, got {count}")
     calls = []
     for index, call in enumerate(value, 1):
+        if index > maximum:
+            raise ValueError(
+                f"{name}: {label} must have at most {maximum} calls{note}, got at least {index}"
+            )
         where = f"{name}: {label} call {index}"
         if not isinstance(call, Mapping):
             raise TypeError(f"{where} must be an object with a name, got {describe_value(call)}")
@@ -70,6 +73,8 @@ def _args(where: str, raw: Any) -> dict[str, Any]:
     try:
         parsed = json.loads(canonical_json(raw))
     except (TypeError, ValueError) as error:
+        if is_infrastructure_error(error):
+            raise
         raise TypeError(f"{where}: args are not JSON: {error}") from error
     if not isinstance(parsed, dict):
         raise TypeError(f"{where}: args must be an object after JSON conversion")
@@ -88,6 +93,8 @@ def _result(where: str, call: Mapping[Any, Any], *, required: bool) -> Any:
     try:
         return json.loads(canonical_json(result))
     except (TypeError, ValueError) as error:
+        if is_infrastructure_error(error):
+            raise
         raise TypeError(f"{where}: result is not JSON: {error}") from error
 
 
@@ -302,7 +309,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
     wanted = expected_from(name, expected, check)
     ordered_mismatch = _exact_mismatch if order == "exact" else _ordered_mismatch
 
-    @scorer(name=name, version="8")
+    @scorer(name=name, version="9")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans

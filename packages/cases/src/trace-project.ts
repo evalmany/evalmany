@@ -117,8 +117,7 @@ export async function casesFromTraces(
       continue;
     }
     const content = contentOf(trace, selected, pick(trace, output));
-    const redacted = redact === null ? content : await redact(content);
-    const checked = checkContent(redacted);
+    const checked = redact === null ? checkContent(content) : await redactAndCheck(redact, content);
     const canonical = canonicalJson(checked.input);
     if (inputs.has(canonical)) {
       result.discarded++;
@@ -304,22 +303,44 @@ function pick(trace: Trace, picker: string | ((trace: Trace) => unknown)): Picke
   return undefined;
 }
 
-function checkContent(value: unknown): TraceContent {
-  if (!isPlainObject(value)) {
-    throw misuseError(`casesFromTraces: redact must return an object, got ${typeof value}`);
+async function redactAndCheck(
+  redact: NonNullable<CasesFromTracesOptions['redact']>,
+  content: TraceContent,
+): Promise<TraceContent> {
+  const returned = redact(content);
+  const then = readRedactorThen(returned);
+  if (typeof then !== 'function') return checkContent(returned);
+  // Promise.resolve schedules the call and assimilates whatever the thenable resolves to.
+  const resolved = await Promise.resolve({
+    // biome-ignore lint/suspicious/noThenProperty: Adapt the already-read method to Promise.resolve.
+    then: (...args: unknown[]) => Reflect.apply(then, returned, args),
+  });
+  return checkContent(resolved);
+}
+
+function readRedactorThen(value: unknown): unknown {
+  if ((typeof value !== 'object' || value === null) && typeof value !== 'function') return;
+  try {
+    return Reflect.get(value, 'then');
+  } catch {
+    throw misuseError('casesFromTraces: redact.then must be readable, got an unreadable field');
   }
-  const input = Object.hasOwn(value, 'input') ? value['input'] : undefined;
-  const output = value['output'];
+}
+
+function checkContent(value: unknown): TraceContent {
+  const record = contentObject(value, 'redact');
+  const input = contentField(record, 'input');
+  const output = contentField(record, 'output');
   if (input === undefined)
     throw misuseError('casesFromTraces: redact.input must be JSON, got undefined');
   const inputSnapshot: unknown = JSON.parse(checkedJson(input, 'input', [{ input }]))[0].input;
   const outputSnapshot: unknown =
     output === undefined ? undefined : JSON.parse(checkedJson(output, 'output', { output })).output;
-  const spans = checkedSpans(value['spans']);
-  const traceId = checkedText(value['traceId'], 'traceId');
-  const spanId = checkedText(value['spanId'], 'spanId');
-  const start = checkedText(value['start'], 'start');
-  const file = checkedText(value['file'], 'file');
+  const spans = checkedSpans(contentField(record, 'spans'));
+  const traceId = checkedText(contentField(record, 'traceId'), 'traceId');
+  const spanId = checkedText(contentField(record, 'spanId'), 'spanId');
+  const start = checkedText(contentField(record, 'start'), 'start');
+  const file = checkedText(contentField(record, 'file'), 'file');
   if (
     file === '.' ||
     file === '..' ||
@@ -330,9 +351,9 @@ function checkContent(value: unknown): TraceContent {
       `casesFromTraces: redact.file must be a base name, got ${typeof file}; remove directories`,
     );
   }
-  const rawService = value['service'];
+  const rawService = contentField(record, 'service');
   const service = rawService === undefined ? undefined : checkedText(rawService, 'service');
-  const scores = checkedScores(value['scores']);
+  const scores = checkedScores(contentField(record, 'scores'));
   return {
     input: inputSnapshot,
     ...(output === undefined ? {} : { output: outputSnapshot }),
@@ -344,6 +365,27 @@ function checkContent(value: unknown): TraceContent {
     ...(service === undefined ? {} : { service }),
     scores,
   };
+}
+
+function contentObject(value: unknown, label: string): Record<string, unknown> {
+  try {
+    if (isPlainObject(value)) return value;
+  } catch {
+    // A returned proxy's prototype trap can throw private data.
+  }
+  throw misuseError(`casesFromTraces: ${label} must be an object, got ${typeof value}`);
+}
+
+function contentField(value: object, name: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (descriptor === undefined || Object.hasOwn(descriptor, 'value')) return descriptor?.value;
+  } catch {
+    // A proxy trap can throw private data too.
+  }
+  throw misuseError(
+    `casesFromTraces: redact.${name} must be a data field, got an unreadable field`,
+  );
 }
 
 function checkedSpans(value: unknown): readonly Span[] {
@@ -369,9 +411,7 @@ function checkedText(value: unknown, name: string): string {
 }
 
 function checkedScores(value: unknown): Readonly<Record<string, number>> {
-  if (!isPlainObject(value))
-    throw misuseError(`casesFromTraces: redact.scores must be an object, got ${typeof value}`);
-  const entries = Object.entries(value);
+  const entries = scoreEntries(value);
   for (const [name, score] of entries) {
     if (trimText(name) === '' || typeof score !== 'number' || !Number.isFinite(score)) {
       throw misuseError(
@@ -382,6 +422,17 @@ function checkedScores(value: unknown): Readonly<Record<string, number>> {
   const scores = Object.fromEntries(entries) as Record<string, number>;
   checkedJson(scores, 'scores');
   return scores;
+}
+
+function scoreEntries(value: unknown): [string, unknown][] {
+  try {
+    return Object.entries(contentObject(value, 'redact.scores'));
+  } catch {
+    // Keep errors thrown while reading the returned score map private.
+  }
+  throw misuseError(
+    `casesFromTraces: redact.scores must be a readable object, got ${typeof value}`,
+  );
 }
 
 function checkedJson(value: unknown, name: string, envelope: unknown = value): string {

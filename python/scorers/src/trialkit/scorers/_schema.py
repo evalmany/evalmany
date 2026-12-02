@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,21 +37,30 @@ def schema(
         raise TypeError(f"{name}: schema must be a validator callable")
     validator = schema
 
-    @scorer(name=name, version="4")
+    def validate(value: Any) -> ScoreValue | Awaitable[Any]:
+        result = validator(pick(value, output))
+        return result if inspect.isawaitable(result) else _score(name, result)
+
+    @scorer(name=name, version="5")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))
-            result = validator(value)
+            result = await validator(value)
         else:
-            result = await call_in_thread(lambda: validator(pick(raw, output)))
-        if inspect.isawaitable(result):
-            result = await result
-        summary = _summary(name, result)
-        if summary is None:
-            return ScoreValue(1, passed=True, reason="expected output to match the schema; it does")
-        return ScoreValue(0, passed=False, reason=f"expected output to match the schema; {summary}")
+            checked = await call_in_thread(lambda: validate(raw))
+            if not inspect.isawaitable(checked):
+                return checked
+            result = await checked
+        return await call_in_thread(lambda: _score(name, result))
 
     return compare
+
+
+def _score(name: str, result: Any) -> ScoreValue:
+    summary = _summary(name, result)
+    if summary is None:
+        return ScoreValue(1, passed=True, reason="expected output to match the schema; it does")
+    return ScoreValue(0, passed=False, reason=f"expected output to match the schema; {summary}")
 
 
 _MISSING = object()
@@ -83,7 +92,12 @@ def _read(source: Any, name: str, default: Any = None) -> Any:
     its own class, and an attribute may be a property.
     """
     if isinstance(source, Mapping):
-        return source.get(name, default)
+        try:
+            return source[name]
+        except KeyError as error:
+            if type(error) is not KeyError or is_infrastructure_error(error):
+                raise
+            return default
     return getattr(source, name, default)
 
 

@@ -53,7 +53,7 @@ export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, 
   }
   return {
     name,
-    version: '4',
+    version: '5',
     async score({ output: raw }) {
       const result = await validator.validate(pickOutput(raw, output));
       const summary = validatorSummary(name, result);

@@ -10,6 +10,7 @@ import sys
 import tempfile
 from collections import UserDict
 from collections.abc import Iterator
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -198,6 +199,47 @@ def test_writes_public_mapping_values_in_validation_order(
         assert reads == ["label"]
     else:
         assert reads == ["id", "tags", "skip", "xfail", "metadata", "label", "input", "expected"]
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_drafts_reject_non_builtin_case_data(tmp_path: Path, suffix: str) -> None:
+    class Indexed(list[float]):
+        def __getitem__(self, index: Any) -> Any:
+            return "reviewed"
+
+    class Label(StrEnum):
+        REVIEWED = "reviewed"
+
+    path = tmp_path / f"draft.{suffix}"
+    for field, value in [("input", Indexed([float("nan")])), ("expected", Label.REVIEWED)]:
+        row = {"id": "a", "input": None, field: value}
+        with pytest.raises(TypeError, match=f"{field}.*plain JSON"):
+            write_cases(path, [row])
+        assert not path.exists()
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_drafts_read_back_the_same_builtin_case_data(tmp_path: Path, suffix: str) -> None:
+    path = tmp_path / f"draft.{suffix}"
+    write_cases(path, [{"id": "a", "input": ("reviewed", {"n": 2**60})}])
+    reader = read_cases if suffix == "jsonl" else read_yaml_cases
+    assert reader(path) == [EvalCase("a", ["reviewed", {"n": 2**60}])]
+
+
+@pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
+def test_draft_revalidates_case_data_changed_by_a_later_row(tmp_path: Path, suffix: str) -> None:
+    first = [0.0]
+
+    class Later(UserDict[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key == "input":
+                first[0] = float("nan")
+            return super().__getitem__(key)
+
+    path = tmp_path / f"draft.{suffix}"
+    with pytest.raises(TypeError, match=r"row 1: .*input must be a JSON value"):
+        write_cases(path, [{"id": "first", "input": first}, Later(id="second", input="ok")])
+    assert not path.exists()
 
 
 def test_does_not_change_the_rows_that_it_was_given(tmp_path: Path) -> None:
