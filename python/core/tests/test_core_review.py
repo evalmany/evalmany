@@ -3,14 +3,29 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
+import threading
+import weakref
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import AtLeast, Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+from trialkit.core import (
+    AtLeast,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TokenUsage,
+    TrialContext,
+    rate,
+    run_eval,
+    scorer,
+)
 from trialkit.core import _context as context_module
 from trialkit.core import _run as run_module
 from trialkit.core import _trial as trial_module
@@ -59,6 +74,299 @@ async def test_run_deadline_without_timer(
     assert result.reporter_errors == ()
 
 
+@pytest.mark.parametrize("row", DEADLINE["overlap"])
+@asynctest
+async def test_earlier_cutoff_when_both_deadlines_are_due(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 0.0
+    scorer_calls = 0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
+
+    async def task(value: str) -> str:
+        nonlocal now
+        now = row["elapsedMs"] / 1000
+        return value
+
+    @scorer(name="unexpected", version="1")
+    def unexpected(*_: Any) -> ScoreValue:
+        nonlocal scorer_calls
+        scorer_calls += 1
+        return ScoreValue(1, passed=True)
+
+    result = await run_eval(
+        EvalDefinition("overlap", Dataset(cases=[EvalCase("a", "a")]), task, [unexpected]),
+        run_timeout_ms=DEADLINE["runTimeoutMs"],
+        trial_timeout_ms=row["trialTimeoutMs"],
+    )
+    error = result.cases[0].trials[0].error
+    assert error is not None
+    assert error.message == row["error"]
+    assert result.summary.stopped_by == row.get("stoppedBy")
+    assert scorer_calls == 0
+
+
+@pytest.mark.parametrize("row", DEADLINE["afterFinish"])
+@asynctest
+async def test_active_work_keeps_its_trial_deadline_after_finish(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 0.0
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    scorer_calls = 0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
+
+    async def task(value: str) -> str:
+        if row["stage"] == "task":
+            entered.set()
+            await release.wait()
+            if row["outcome"] == "fail":
+                raise ValueError("user failure")
+        return value
+
+    @scorer(name="score", version="1")
+    async def score(*_: Any) -> ScoreValue:
+        nonlocal scorer_calls
+        scorer_calls += 1
+        if row["stage"] == "scorer":
+            entered.set()
+            await release.wait()
+        return ScoreValue(1, passed=True)
+
+    case = EvalCase("a", "a")
+    run = await run_module.start_run(
+        EvalDefinition("finish with active work", Dataset(cases=[case]), task, [score]),
+        run_timeout_ms=DEADLINE["runTimeoutMs"],
+        trial_timeout_ms=DEADLINE["trialTimeoutMs"],
+    )
+    running = asyncio.create_task(run.run_case(case))
+    await entered.wait()
+    finished = await run.finish()
+    now = row["elapsedMs"] / 1000
+    release.set()
+    result = await running
+    assert len(result.trials) == 1
+    trial = result.trials[0]
+    assert trial.outcome == row["outcome"]
+    assert (trial.error.message if trial.error else None) == row.get("error")
+    assert scorer_calls == row["scorerCalls"]
+    assert finished.cases == ()
+    assert finished.summary.stopped_by is None
+
+
+@pytest.mark.parametrize("action", DEADLINE["finishPublication"]["actions"])
+@asynctest
+async def test_finish_excludes_late_trial_work(action: str) -> None:
+    contract = DEADLINE["finishPublication"]
+    recorded = contract["recordedTrialUsage"]
+    late_usage = contract["lateTrialUsage"]
+    ledger = contract["ledger"]
+    first, late = (EvalCase(value, value) for value in ("first", "late"))
+    entered, release, checking = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    checked = threading.Event()
+    active: TrialContext | None = None
+    loop = asyncio.get_running_loop()
+    reporter = MemoryReporter()
+
+    async def task(value: str, ctx: TrialContext) -> str:
+        nonlocal active
+        if value == "late":
+            ctx.attach("before finish", value)
+            active = ctx
+            entered.set()
+            await release.wait()
+        else:
+            ctx.add_usage(recorded["inputTokens"], recorded["outputTokens"], cost=recorded["cost"])
+        return value
+
+    @scorer(name="score", version="1")
+    async def score(_case: EvalCase[str, Any], value: str, ctx: TrialContext) -> ScoreValue:
+        if value == "late":
+            ctx.add_usage(
+                late_usage["inputTokens"], late_usage["outputTokens"], cost=late_usage["cost"]
+            )
+        return ScoreValue(1, passed=True)
+
+    def where(case: EvalCase[str, Any]) -> bool:
+        if case.id != "first":
+            return False
+        assert active is not None
+        active.attach("during finish", "late")
+        loop.call_soon_threadsafe(checking.set)
+        assert checked.wait(3), "the late trial did not settle"
+        return True
+
+    definition = EvalDefinition(
+        "finish isolates ongoing work",
+        Dataset(cases=[first, late]),
+        task,
+        [score],
+        checks=[rate("first case", where=where).at_least(1)],
+        trials=contract["trials"],
+        early_stop=False,
+    )
+    run = await run_module.start_run(
+        definition, reporters=[reporter], token_budget=contract["tokenBudget"]
+    )
+    assert (await run.run_case(first)).outcome == "pass"
+    running = asyncio.create_task(run.run_case(late))
+    await entered.wait()
+    finishing = asyncio.create_task(run.finish())
+    try:
+        await checking.wait()
+        if action == "cancel":
+            running.cancel("caller cancelled")
+            with pytest.raises(asyncio.CancelledError, match="caller cancelled"):
+                await running
+        else:
+            release.set()
+            case = await running
+            assert len(case.trials) == 1
+            trial = case.trials[0]
+            assert trial.outcome == "pass"
+            assert trial.usage == TokenUsage(
+                late_usage["inputTokens"], late_usage["outputTokens"], cost=late_usage["cost"]
+            )
+            assert any(attachment.name == "during finish" for attachment in trial.attachments)
+    finally:
+        release.set()
+        checked.set()
+        result = await finishing
+    expected = TokenUsage(ledger["inputTokens"], ledger["outputTokens"], cost=ledger["cost"])
+    assert run._usage.snapshot() == expected
+    assert run._task_usage.snapshot() == expected
+    assert not run._scorer_usage.recorded
+    assert [case.case_id for case in result.cases] == contract["caseIds"]
+    assert result.summary.usage == expected
+    assert result.summary.usage_by is None
+    assert result.checks[0].outcome == "pass"
+    assert result.summary.stopped_by is None
+    assert result.summary.ok
+    if action == "settle":
+        assert case.outcome == "error"
+        assert case.reason == contract["caseReason"]
+    assert [
+        event["type"] for event in reporter.events if event.get("caseId") == late.id
+    ] == contract["lateEvents"]
+
+
+@asynctest
+async def test_preserves_an_earlier_run_cutoff_after_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    contract = DEADLINE["cutoffBeforeFinish"]
+    now = 0.0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
+    entered = asyncio.Event()
+    active, probe = (EvalCase(value, value) for value in ("active", "probe"))
+
+    async def task(value: str) -> str:
+        entered.set()
+        await asyncio.Event().wait()
+        return value
+
+    @scorer(name="score", version="1")
+    async def score(*_: Any) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    run = await run_module.start_run(
+        EvalDefinition(
+            "early cutoff, late trial",
+            Dataset(cases=[active, probe]),
+            task,
+            [score],
+            error_retries=1,
+        ),
+        run_timeout_ms=contract["runTimeoutMs"],
+    )
+    running = asyncio.create_task(run.run_case(active))
+    await entered.wait()
+    now = contract["elapsedMs"] / 1000
+    assert (await run.run_case(probe)).reason == contract["trialError"]
+    finished = await run.finish()
+    result = await running
+    assert result.outcome == "skip"
+    assert result.reason == contract["caseReason"]
+    error = result.trials[0].error
+    assert error is not None
+    assert error.message == contract["trialError"]
+    assert all(case.case_id != active.id for case in finished.cases)
+    assert finished.summary.stopped_by == contract["stoppedBy"]
+
+
+@pytest.mark.parametrize("row", DEADLINE["timerBeforeFinish"])
+@asynctest
+async def test_timer_cut_just_before_finish(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contract = DEADLINE["cutoffBeforeFinish"]
+    now = 0.0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
+    entered, release = asyncio.Event(), asyncio.Event()
+    first, late = (EvalCase(value, value) for value in ("first", "late"))
+
+    async def task(value: str) -> str:
+        if value == "late":
+            entered.set()
+            await release.wait()
+        return value
+
+    @scorer(name="score", version="1")
+    async def score(*_: Any) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    run = await run_module.start_run(
+        EvalDefinition("timer just before finish", Dataset(cases=[first, late]), task, [score]),
+        run_timeout_ms=contract["runTimeoutMs"],
+    )
+    assert (await run.run_case(first)).outcome == "pass"
+    running = asyncio.create_task(run.run_case(late)) if row["active"] else None
+    try:
+        if running is not None:
+            await entered.wait()
+        now = contract["elapsedMs"] / 1000
+        run._wake_run_deadline()
+        finished = await run.finish()
+    finally:
+        release.set()
+        if running is not None:
+            error = (await running).trials[0].error
+            assert error is not None
+            assert error.message == contract["trialError"]
+    assert [case.case_id for case in finished.cases] == ["first"]
+    assert finished.summary.stopped_by == row.get("stoppedBy")
+    assert finished.summary.ok is row["ok"]
+
+
+@asynctest
+async def test_ended_trial_context_does_not_retain_its_run() -> None:
+    held: list[Callable[[str], None]] = []
+
+    async def task(value: str, ctx: TrialContext) -> str:
+        held.append(ctx.log)
+        return value
+
+    @scorer(name="score", version="1")
+    async def score(*_: Any) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    case: EvalCase[str, None] = EvalCase("a", "a")
+    run = await run_module.start_run(
+        EvalDefinition("context", Dataset(cases=[case]), task, [score])
+    )
+    reference = weakref.ref(run)
+    assert (await run.run_case(case)).outcome == "pass"
+    await run.finish()
+    del run
+    # Let the event loop release the finished task handles before checking reachability.
+    await asyncio.sleep(0)
+    gc.collect()
+    assert reference() is None
+    (log,) = held
+    log("after the run was collected")
+
+
 @asynctest
 async def test_caller_cancellation_after_decided_verdict() -> None:
     contract = json.loads((SPEC / "fixtures/signal-after-verdict.json").read_text("utf-8"))
@@ -97,6 +405,47 @@ async def test_caller_cancellation_after_decided_verdict() -> None:
     assert summary["ok"] is contract["ok"]
     assert summary["stoppedBy"] == contract["stoppedBy"]
     assert calls == 2
+
+
+@pytest.mark.parametrize("guard_fired", [False, True])
+@asynctest
+async def test_case_cancellation_keeps_an_earlier_run_cut(
+    *, guard_fired: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    now = 0.0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
+
+    async def task(value: str) -> str:
+        nonlocal now
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            # Cleanup can cross a deadline after cancellation was delivered.
+            now = 0.020
+        return value
+
+    @scorer(name="pass", version="1")
+    def passing(*_: Any) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    case = EvalCase("a", "a")
+    run = await run_module.start_run(
+        EvalDefinition("cancelled case", Dataset(cases=[case]), task, [passing]),
+        run_timeout_ms=10,
+    )
+    owner = asyncio.create_task(run.run_case(case))
+    await entered.wait()
+    if guard_fired:
+        now = 0.011
+        run._wake_run_deadline()
+    owner.cancel("caller request")
+    with pytest.raises(asyncio.CancelledError, match="caller request"):
+        await owner
+    result = await run.finish()
+    assert result.cases == ()
+    assert result.summary.stopped_by == ("runTimeout" if guard_fired else "signal")
 
 
 @pytest.mark.parametrize("form", ["definition", "body"])

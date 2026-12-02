@@ -42,19 +42,9 @@ export function resolvePolicy(
   if (typeof earlyStop !== 'boolean') {
     throw new TypeError(`earlyStop must be a boolean, got ${describeValue(earlyStop)}`);
   }
-  if (!isVerdict(verdict)) {
-    throw new RangeError(
-      `verdict must be 'all', 'majority' or { atLeast: n }, got ${describeValue(verdict)}`,
-    );
-  }
-  if (typeof verdict === 'object' && !isCount(verdict.atLeast, 1)) {
-    throw new RangeError(
-      `verdict.atLeast must be an integer >= 1, got ${describeValue(verdict.atLeast)}`,
-    );
-  }
   const resolved: ResolvedPolicy = {
     trials,
-    verdict: typeof verdict === 'object' ? { atLeast: verdict.atLeast } : verdict,
+    verdict: resolveVerdict(verdict),
     earlyStop,
     errorRetries,
   };
@@ -112,10 +102,17 @@ function isCount(value: number, min: number): boolean {
   return Number.isInteger(value) && value >= min;
 }
 
-/** The kinds of verdict. `resolvePolicy` checks the number of passes of `{ atLeast }` after this. */
-function isVerdict(value: unknown): value is Verdict {
-  if (value === 'all' || value === 'majority') return true;
-  if (!isPlainObject(value)) return false;
-  const { atLeast } = value;
-  return typeof atLeast === 'number';
+function resolveVerdict(value: unknown): Verdict {
+  if (value === 'all' || value === 'majority') return value;
+  const record = isPlainObject(value) ? value : undefined;
+  const atLeast = record?.['atLeast'];
+  if (typeof atLeast !== 'number') {
+    throw new RangeError(
+      `verdict must be 'all', 'majority' or { atLeast: n }, got ${describeValue(record ? { atLeast } : value)}`,
+    );
+  }
+  if (!isCount(atLeast, 1)) {
+    throw new RangeError(`verdict.atLeast must be an integer >= 1, got ${describeValue(atLeast)}`);
+  }
+  return { atLeast };
 }

@@ -2,7 +2,7 @@
 // in every runtime. The package exports this file as `@trialkit/core/testing`.
 import { EventBus } from './events.js';
 import { startRecorder } from './recorder.js';
-import type { Attachment, TokenUsage, TrialContext, TrialResult } from './types.js';
+import type { Attachment, TokenUsage, TrialContext } from './types.js';
 import {
   optionNames,
   rejectUnknownKeys,
@@ -57,14 +57,10 @@ export function trialContext(options: TrialContextOptions = {}): TestTrialContex
     },
     signal,
   );
-  const recorded = (): Partial<TrialResult> => {
-    const result = {} as TrialResult;
-    recorder.fill(result);
-    return result;
-  };
+  const { all } = recorder.usage;
   return Object.create(recorder.ctx, {
     attachments: { get: () => recorder.attachments },
-    usage: { get: () => recorded().usage },
-    metrics: { get: () => ({ ...recorded().metrics }) },
+    usage: { get: () => (all.visible ? all.snapshot() : undefined) },
+    metrics: { get: () => ({ ...recorder.metrics }) },
   });
 }

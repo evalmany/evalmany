@@ -4,28 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from trialkit.core._context import TrialContext
 from trialkit.core._definitions import EvalCase, Scorer
-from trialkit.core._errors import SkipSignal, error_class, is_misuse, misuse, to_error_info
+from trialkit.core._errors import SkipSignal, error_class, is_misuse, to_error_info
 from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
-from trialkit.core._results import (
-    Attachment,
-    ErrorInfo,
-    Score,
-    TokenUsage,
-    TrialOutcome,
-    TrialResult,
-    UsageBy,
-)
-from trialkit.core._score import parse_score, scorer_outcome
-from trialkit.core._spans import Span
+from trialkit.core._results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
+from trialkit.core._score import Scored, ThrownScore, execute_scorer, scorer_outcome
 from trialkit.core._util import (
+    _post,
     call_function,
     call_in_thread,
     error_message,
@@ -36,20 +29,12 @@ from trialkit.core._validate import CheckedDefinition
 
 
 @dataclass(frozen=True, slots=True)
-class Skipped:
-    """What `run_trial` returns when the task (or a scorer) called `ctx.skip`.
+class TrialEnd:
+    """One trial's diagnostics and normalized contribution, even when both are not published."""
 
-    `usage` is what the trial used before it skipped. It counts toward the run, but no trial
-    result records it.
-    """
-
-    reason: str
+    result: TrialResult
     usage: TokenUsage | None
-    usage_by: UsageBy | None = None
-    attachments: tuple[Attachment, ...] = ()
-    metrics: Mapping[str, float] | None = None
-    trace_id: str | None = None
-    spans: tuple[Span, ...] = ()
+    skip: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +68,125 @@ class CaseProgram(Protocol):
         ...
 
 
+_GuardCause = Literal["runTimeout", "maxErrors", "error"]
+
+
+class _RunGuard:
+    """One guard shared by the loop and the workers that check its deadline."""
+
+    def __init__(self, *, started: float = 0, timeout_ms: int | None = None) -> None:
+        self.lock = threading.RLock()
+        loop = asyncio.get_running_loop()
+        self.signal: asyncio.Future[None] = loop.create_future()
+        self._loop_thread = threading.get_ident()
+        self._timeout_ms = timeout_ms
+        self.deadline = None if timeout_ms is None else started + timeout_ms / 1000
+        self.cut: tuple[_GuardCause, ErrorInfo] | None = None
+        self.closed = False
+        self.unsettled: set[_TrialDeadline] = set()
+
+    def halt(self, cause: _GuardCause, message: str) -> None:
+        with self.lock:
+            if self.cut is not None or self.closed:
+                return
+            name = "TimeoutError" if cause == "runTimeout" else "AbortError"
+            error = ErrorInfo(name=name, message=message)
+            self.cut = (cause, error)
+            # A cut to active work counts before any of its waiters can resume or finish can run.
+            for trial in self.unsettled:
+                trial.cut_from_run(error)
+            self.unsettled.clear()
+            # Only the loop-owned notification waits for a loop turn.
+            if threading.get_ident() == self._loop_thread:
+                self.signal.set_result(None)
+            else:
+                _post(self.signal.get_loop(), self.signal.set_result, None)
+
+    def expire(self, now: float, *, no_later_than: float = float("inf")) -> None:
+        deadline = self.deadline
+        if deadline is not None and deadline <= no_later_than and now > deadline:
+            self.halt("runTimeout", f"run timed out after {self._timeout_ms} ms")
+
+    def close(self) -> None:
+        with self.lock:
+            self.closed = True
+            self.deadline = None
+
+
+class _TrialDeadline:
+    """Observes one trial's cutoff at dispatch, wake-up and settlement."""
+
+    def __init__(
+        self,
+        clock: Callable[[], float],
+        started: float,
+        timeout_ms: int,
+        guard: _RunGuard | None,
+        on_stop: Callable[[], None] | None,
+    ) -> None:
+        self._clock = clock
+        self._limit = started + timeout_ms / 1000
+        self._timeout_ms = timeout_ms
+        self._guard = guard
+        self._on_stop = on_stop
+        # Serialize a worker's trial cutoff with publication of the run guard.
+        self._lock = guard.lock if guard is not None else threading.RLock()
+        self._sealed_at: float | None = None
+        self.cut: ErrorInfo | None = None
+        if guard is not None:
+            with self._lock:
+                if guard.cut is None:
+                    guard.unsettled.add(self)
+                else:
+                    self.cut_from_run(guard.cut[1])
+
+    def cut_from_run(self, error: ErrorInfo) -> None:
+        """Publish the run guard's cut while its lock is held."""
+        self.cut = error
+        if self._on_stop is not None:
+            self._on_stop()
+
+    def _observe(self, now: float, *, cancelling: bool = False) -> None:
+        if self.cut is not None or self._sealed_at is not None or cancelling:
+            return
+        if self._guard is not None:
+            self._guard.expire(now, no_later_than=self._limit)
+        if self.cut is None and now > self._limit:
+            self.cut = ErrorInfo(
+                name="TimeoutError", message=f"trial timed out after {self._timeout_ms} ms"
+            )
+            if self._guard is not None:
+                self._guard.unsettled.remove(self)
+
+    def allows_dispatch(self) -> bool:
+        with self._lock:
+            if self._sealed_at is not None:
+                return False
+            self._observe(self._clock())
+            return self.cut is None
+
+    def wait_seconds(self) -> float | None:
+        with self._lock:
+            now = self._clock()
+            self._observe(now)
+            if self.cut is not None:
+                return None
+            limit = self._limit
+            if self._guard is not None and self._guard.deadline is not None:
+                limit = min(limit, self._guard.deadline)
+            return max(limit - now, 0.001)
+
+    def seal(self, *, cancelling: bool = False) -> float:
+        with self._lock:
+            if self._sealed_at is None:
+                now = self._clock()
+                self._observe(now, cancelling=cancelling)
+                self._sealed_at = now
+                if self.cut is None and self._guard is not None:
+                    self._guard.unsettled.remove(self)
+            return self._sealed_at
+
+
 async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     *,
     case_id: str,
@@ -90,13 +194,12 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     trial: int,
     timeout_ms: int,
     bus: EventBus,
-    stop: asyncio.Future[tuple[str, str, float]] | None = None,
+    guard: _RunGuard | None = None,
     on_stop: Callable[[], None] | None = None,
     origin: float | None = None,
     retain_exception: bool = False,
-    run_deadline: float | None = None,
-    expire_run: Callable[[], None] | None = None,
-) -> TrialResult | Skipped:
+    clock: Callable[[], float] | None = None,
+) -> TrialEnd:
     """Runs the program of a case once, within the time limit of the trial.
 
     The program runs in its own asyncio task. A coroutine function of the user runs on the event
@@ -121,38 +224,32 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         )
 
     require_real_timers()
-    started = time.perf_counter() if origin is None else origin
+    clock = time.perf_counter if clock is None else clock
+    started = clock() if origin is None else origin
     ctx = TrialContext(case_id, trial, attach, _origin=started)
-    deadline = started + timeout_ms / 1000
-    ctx._deadline = deadline if run_deadline is None else min(deadline, run_deadline)
-    ctx._stop = stop
-    ctx._dispatch_clock = time.perf_counter
-    settled_at: float | None = None
+    deadline = _TrialDeadline(clock, started, timeout_ms, guard, on_stop)
+    ctx._dispatch_open = deadline.allows_dispatch
 
     async def execute() -> Executed:
         __tracebackhide__ = True
-        nonlocal settled_at
         try:
-            if expire_run is not None:
-                expire_run()
             ctx._check_dispatch()
             return await program.execute(ctx)
         finally:
-            # A sibling can delay the runner's next turn after this program already settled.
-            settled_at = time.perf_counter()
-            if expire_run is not None:
-                expire_run()
+            # Record settlement before the coordinator resumes. Cleanup does not reopen it.
+            deadline.seal()
 
     task: asyncio.Task[Executed] = asyncio.create_task(execute())
     task.add_done_callback(retrieve_exception)
     try:
-        waiting: set[asyncio.Future[Any]] = {task}
-        if stop is not None:
-            waiting.add(stop)
-        done, _ = await asyncio.wait(
-            waiting, timeout=timeout_ms / 1000, return_when=asyncio.FIRST_COMPLETED
-        )
-        past_deadline = settled_at is not None and settled_at > deadline
+        waiting: set[asyncio.Future[Any]] = {task} if guard is None else {task, guard.signal}
+        while not task.done() and (seconds := deadline.wait_seconds()) is not None:
+            await asyncio.wait(waiting, timeout=seconds, return_when=asyncio.FIRST_COMPLETED)
+        ended = deadline.seal()
+    except asyncio.CancelledError:
+        # Preserve a guard that already cut pending work, before cleanup can publish a new one.
+        deadline.seal(cancelling=True)
+        raise
     finally:
         # Await cleanup before returning: loop shutdown must not cancel it again during its grace.
         # The cancellation helper force-closes a coroutine still pending after 0.25 seconds.
@@ -160,55 +257,39 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         ctx._cancel_work(task)
         await ctx._wait_for_cleanup()
     # A sibling's later loop turn or cleanup cannot extend work that already settled.
-    ended = time.perf_counter() if settled_at is None else settled_at
     duration_ms = (ended - started) * 1000
 
     outcome: TrialOutcome = "error"
     scores: tuple[Score, ...] = ()
-    error: ErrorInfo | None = None
+    error = deadline.cut
     exception: BaseException | None = None
-    guard = stop.result() if stop is not None and stop in done else None
-    if guard is not None and (settled_at is None or settled_at > guard[2] or past_deadline):
-        if on_stop is not None:
-            on_stop()
-        error = ErrorInfo(name=guard[0], message=guard[1])
-    elif not done or past_deadline:
-        error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
-    elif task.cancelled():
-        error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
-    else:
-        failure = task.exception()
-        if isinstance(failure, SkipSignal):
-            return Skipped(
-                reason=failure.reason,
-                usage=ctx._usage.snapshot() if ctx._usage.recorded else None,
-                usage_by=ctx._usage_by(),
-                attachments=tuple(ctx._attachments),
-                metrics=ctx._metrics or None,
-                trace_id=ctx.trace_id,
-                spans=tuple(ctx._spans),
-            )
-        if failure is not None:
-            error = await call_in_thread(functools.partial(to_error_info, failure))
-            exception = failure
-            # An infrastructure error ends the trial in `error`, and so does a mistake in the use
-            # of trialkit. Any other error is what the task has to say: the trial fails, and the
-            # error stays on the trial as its reason.
-            outcome = "error" if error_class(failure) == "error" else "fail"
+    skip = None
+    if error is None:
+        if task.cancelled():
+            error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
         else:
-            executed = task.result()
-            scores = executed.scores
-            exception = executed.failure
-            passed = all(score.passed for score in scores)
-            outcome = executed.outcome or ("pass" if passed else "fail")
+            failure = task.exception()
+            if isinstance(failure, SkipSignal):
+                skip = failure.reason
+            elif failure is not None:
+                error = await call_in_thread(functools.partial(to_error_info, failure))
+                exception = failure
+                # An infrastructure error or misuse ends the trial in error; other throws fail it.
+                outcome = "error" if error_class(failure) == "error" else "fail"
+            else:
+                executed = task.result()
+                scores = executed.scores
+                exception = executed.failure
+                passed = all(score.passed for score in scores)
+                outcome = executed.outcome or ("pass" if passed else "fail")
 
-    return TrialResult(
+    usage = ctx._usage.snapshot() if ctx._usage.recorded else None
+    result = TrialResult(
         trial=trial,
         outcome=outcome,
         scores=scores,
         duration_ms=duration_ms,
-        usage=ctx._usage.snapshot() if ctx._usage.visible() else None,
-        _usage_recorded=ctx._usage.recorded,
+        usage=usage if ctx._usage.visible() else None,
         usage_by=ctx._usage_by(),
         metrics=ctx._metrics or None,
         error=error,
@@ -227,6 +308,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         ),
         _original_exception=exception if retain_exception else None,
     )
+    return TrialEnd(result, usage, skip)
 
 
 class DefinitionProgram:
@@ -243,11 +325,12 @@ class DefinitionProgram:
 
     async def execute(self, ctx: TrialContext) -> Executed:
         __tracebackhide__ = True
-        definition = self._checked.definition
-        case = replace(self._case, input=_copy_input(self._case.input))
-        arguments = (case.input, ctx) if self._checked.task_takes_context else (case.input,)
-        output = await call_task(definition.task, arguments, ctx, case.input)
-        return Executed(await _score_all(definition.scorers, case, output, ctx))
+        checked = self._checked
+        value = _copy_input(self._case.input)
+        arguments = (value, ctx) if checked.task_takes_context else (value,)
+        output = await call_task(checked.task, arguments, ctx, value)
+        case_view = functools.partial(checked.case_view, self._case, input=value)
+        return Executed(await _score_all(checked.scorers, case_view, output, ctx))
 
     def input_hash(self) -> str | None:
         return self._input_hash
@@ -317,7 +400,7 @@ async def call_task(
 
 async def _score_all(
     scorers: Sequence[Scorer[Any, Any, Any]],
-    case: EvalCase[Any, Any],
+    case_view: Callable[[], EvalCase[Any, Any]],
     output: Any,
     ctx: TrialContext,
 ) -> tuple[Score, ...]:
@@ -326,7 +409,10 @@ async def _score_all(
     other scorers go on to their end."""
     __tracebackhide__ = True
     scorer_ctx = ctx._scorer_context()
-    tasks = [asyncio.create_task(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
+    tasks = [
+        asyncio.create_task(execute_scorer(scorer, case_view(), output, scorer_ctx))
+        for scorer in scorers
+    ]
     settled: list[asyncio.Future[Score]] = []
     for task in tasks:
         completion: asyncio.Future[Score] = task.get_loop().create_future()
@@ -343,47 +429,10 @@ async def _score_all(
             ctx._cancel_work(task)
 
 
-def _publish_scorer_outcome(completion: asyncio.Future[Score], task: asyncio.Task[Score]) -> None:
+def _publish_scorer_outcome(completion: asyncio.Future[Score], task: asyncio.Task[Scored]) -> None:
     """Join the scorer's actual verdict, not a return value left by a cancelled task."""
     outcome = scorer_outcome(task)
     if isinstance(outcome, BaseException):
         completion.set_exception(outcome)
     else:
-        completion.set_result(outcome)
-
-
-async def _score(
-    scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext
-) -> Score:
-    """Validates the result of a scorer and records it under the name and version of the scorer.
-
-    A scorer that raises an error that is no infrastructure problem has a failing score, and the
-    message of the error is its reason. A result that is not valid, and an infrastructure error,
-    end the trial in `error`.
-    """
-    __tracebackhide__ = True
-    try:
-        result = await call_function(scorer.score, case, output, ctx, _before=ctx._check_dispatch)
-    except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as error:
-        if error_class(error) == "error":
-            raise
-        return Score(
-            name=scorer.name,
-            version=scorer.version,
-            value=0.0,
-            passed=False,
-            reason=error_message(error),
-        )
-    parsed = parse_score(result, "unit")
-    if isinstance(parsed, str):
-        raise misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
-    return Score(
-        name=scorer.name,
-        version=scorer.version,
-        value=parsed.value,
-        passed=parsed.passed,
-        reason=parsed.reason,
-        data=parsed.data,
-    )
+        completion.set_result(outcome.score if isinstance(outcome, ThrownScore) else outcome)

@@ -104,6 +104,6 @@ async def test_prompt_fits_config_and_preserves_the_recorded_value(
     assert not found.problems
     started = found.runs[0].events[0]
     assert started["type"] == "RunStarted"
-    assert started["config"] == expected
+    assert started.get("config") == expected
     expected_hash = sha256(canonical_json(expected).encode("utf-8")).hexdigest()
-    assert started["configHash"] == f"sha256:{expected_hash}"
+    assert started.get("configHash") == f"sha256:{expected_hash}"

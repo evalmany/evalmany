@@ -1,8 +1,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { RunStarted } from '@trialkit/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioDraft } from '../src/draft.js';
+
+const file = vi.hoisted(() => ({ write: vi.fn(), close: vi.fn() }));
+vi.mock('node:fs/promises', async (original) => ({
+  ...(await original<typeof fsPromises>()),
+  open: async () => file,
+}));
 
 let dir: string;
 let path: string;
@@ -44,6 +52,42 @@ describe('studioDraft', () => {
     expect(draft?.options.reporters).toHaveLength(1);
     expect(typeof draft?.options.reporters[0]?.onEvent).toBe('function');
     expect(draft?.options).not.toHaveProperty('tokenBudget');
+  });
+
+  it('forwards abandonment to an unfinished JSONL write', async () => {
+    writeFileSync(path, JSON.stringify(snapshot()));
+    const reporter = studioDraft(path)?.options.reporters[0];
+    if (!reporter) throw new Error('missing JSONL reporter');
+    const entered = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    file.close.mockClear();
+    file.write.mockImplementationOnce(async (_buffer, _offset, length) => {
+      entered.resolve();
+      await released.promise;
+      return { bytesWritten: length };
+    });
+    const started: RunStarted = {
+      schemaVersion: 1,
+      type: 'RunStarted',
+      runId: 'draft',
+      time: '2026-01-01T00:00:00Z',
+      evalName: 'draft',
+      dataset: { id: 'draft', hash: 'hash', size: 1 },
+      library: { name: '@trialkit/core', version: '1' },
+      policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+      labels: {},
+    };
+    const abandoned = new AbortController();
+    const writing = reporter.onEvent(started, abandoned.signal);
+    try {
+      await entered.promise;
+      abandoned.abort();
+      expect(file.close).not.toHaveBeenCalled();
+    } finally {
+      released.resolve();
+      await writing;
+    }
+    expect(file.close).toHaveBeenCalledOnce();
   });
 
   it('keeps the unselected rows for declaration but filters them by id', () => {

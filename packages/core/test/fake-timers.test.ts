@@ -6,7 +6,10 @@ describe('fake timer detection', () => {
     vi.useFakeTimers();
     const spy = vi.spyOn(globalThis, 'setTimeout');
     try {
-      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
+      expect(refusedForFakeTimers(1)).toMatchObject({
+        refused: true,
+        result: { outcome: 'error' },
+      });
     } finally {
       spy.mockRestore();
       vi.useRealTimers();
@@ -23,7 +26,10 @@ describe('fake timer detection', () => {
     globalThis.setTimeout = spy as unknown as typeof setTimeout;
     try {
       expect('clock' in globalThis.setTimeout).toBe(false);
-      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
+      expect(refusedForFakeTimers(1)).toMatchObject({
+        refused: true,
+        result: { outcome: 'error' },
+      });
     } finally {
       globalThis.setTimeout = fake;
       vi.useRealTimers();

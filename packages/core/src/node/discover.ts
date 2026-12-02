@@ -1,6 +1,8 @@
 import type { Dirent } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+
+const PARENT_SEGMENT = sep === '\\' ? /(?:^|[\\/])\.\.(?:[\\/]|$)/ : /(?:^|\/)\.\.(?:\/|$)/;
 
 /** Discover explicit files and folder candidates before deduplicating by real path. */
 export async function discoverJsonlFiles(
@@ -8,13 +10,16 @@ export async function discoverJsonlFiles(
   onEmptyDirectory?: (directory: string) => void,
 ): Promise<string[]> {
   const found: string[] = [];
-  for (const path of paths) {
-    if ((await stat(path)).isFile()) {
+  for (const given of paths) {
+    const info = await stat(given);
+    // Resolve parent segments through the filesystem before path.join can collapse them.
+    const path = PARENT_SEGMENT.test(given) ? await realpath(given) : given;
+    if (info.isFile()) {
       found.push(path);
     } else {
       const before = found.length;
       await jsonlFilesUnder(path, found);
-      if (found.length === before) onEmptyDirectory?.(path);
+      if (found.length === before) onEmptyDirectory?.(given);
     }
   }
   const files = new Map<string, string>();

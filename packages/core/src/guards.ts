@@ -1,3 +1,4 @@
+import { wakeDeadline } from './deadline.js';
 import { SuiteEnded } from './errors.js';
 import type { StartRunOptions } from './options.js';
 import type { RunSummary } from './types.js';
@@ -19,19 +20,23 @@ export interface Guards {
   /** The signal of the run: it aborts when the signal of the options does, or when a guard stops the run. */
   readonly signal: AbortSignal;
   readonly stoppedBy: RunSummary['stoppedBy'];
-  /** Records why the run stops, when no cause came first. */
+  /** Cuts active work on a sibling's error, unless an earlier cutoff won. */
+  abort(reason: unknown): void;
+  /** Records why the run stops, when no cause came first and finish has not started. */
   stop(cause: NonNullable<RunSummary['stoppedBy']>): void;
   budgetReached(): boolean;
-  /** Checks the absolute deadline even when synchronous work kept its timer from running. */
-  expire(): void;
+  /** Observes run cancellation independently of a deadline check. */
+  observeCaller(): void;
+  /** Observes the caller signal and the deadline, bounded by the local trial deadline if given. */
+  expire(now?: number, noLaterThan?: number): void;
   /**
    * Why a case cannot start now, or undefined: a guard stopped the run, the signal of the run or of
    * the case aborted, or the budget is used up. A cause of the run goes into `stoppedBy`; the signal
    * of one case stops that case only.
    */
   blocked(caseSignal: AbortSignal | undefined): string | undefined;
-  /** What keeps the next trial from starting. The signal of one case is no cause: it stops that case only. */
-  stopCause(): StopCause | undefined;
+  /** What counted as a run-wide stop. A case abort by itself is local. */
+  stopCause(caseSignal?: AbortSignal): StopCause | undefined;
   /** The reason of a cause of `stopCause`, other than the signal. */
   reasonOf(cause: Exclude<StopCause, 'signal'>): string;
   /**
@@ -43,20 +48,32 @@ export interface Guards {
   countError(): void;
   /** Stops work after a usage refusal; records a cause only where work is actually cut or blocked. */
   usageOverflow(): void;
-  /** Ends the guards when the run finishes: the deadline stops, and no guard stops the run later. */
+  /** Tracks active trials so finishing the run cannot disconnect their caller signal. */
+  enterTrial(): void;
+  leaveTrial(): void;
+  /** Freezes stop evidence and disarms the run deadline, without disconnecting active trials. */
   end(): void;
 }
 
-export function startGuards(options: StartRunOptions, used: UsageCounter): Guards {
+export function startGuards(
+  options: StartRunOptions,
+  used: UsageCounter,
+  clock: { now(): number },
+  started: number,
+): Guards {
   const guard = new AbortController();
-  const signal = options.signal ? AbortSignal.any([options.signal, guard.signal]) : guard.signal;
+  const { signal } = guard;
+  // A caller's listener can stop propagation on its signal, but not on this private view.
+  const source = options.signal;
+  const caller = source ? AbortSignal.any([source]) : undefined;
   const budget = options.tokenBudget ?? undefined;
   let stoppedBy: RunSummary['stoppedBy'];
   let cause: GuardCause | undefined;
   let ended = false;
   let errorTrials = 0;
+  let active = 0;
   const stop = (by: NonNullable<RunSummary['stoppedBy']>) => {
-    stoppedBy ??= by;
+    if (!ended) stoppedBy ??= by;
   };
   const guardReason = () => {
     if (cause === 'runTimeout') return `run timed out after ${options.runTimeoutMs} ms`;
@@ -64,10 +81,16 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
     return `error limit of ${options.maxErrors} reached`;
   };
   const budgetReached = () => budget !== undefined && used.totalTokens >= budget;
-  const clock = performance;
-  const deadline = options.runTimeoutMs == null ? undefined : clock.now() + options.runTimeoutMs;
-  const expire = () => {
-    if (deadline !== undefined && clock.now() > deadline) halt('runTimeout');
+  const deadline = options.runTimeoutMs == null ? undefined : started + options.runTimeoutMs;
+  const observeCaller = () => {
+    if (!signal.aborted && caller?.aborted) guard.abort(caller.reason);
+  };
+  if (caller?.aborted) observeCaller();
+  else caller?.addEventListener('abort', observeCaller);
+  const expire = (now = clock.now(), noLaterThan = Infinity) => {
+    observeCaller();
+    if (!signal.aborted && deadline !== undefined && deadline <= noLaterThan && now > deadline)
+      halt('runTimeout');
   };
   const budgetReason = () => `token budget of ${budget} reached`;
   function halt(next: GuardCause): void {
@@ -81,46 +104,50 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
     delete error.stack;
     guard.abort(error);
   }
-  // A ref'd timer also bounds a run in a plain Node.js process with no other handles.
-  const clearRunTimer = globalThis.clearTimeout;
-  const runTimer =
-    options.runTimeoutMs == null
+  const trialCut = () => {
+    if (cause !== undefined) stop(cause);
+    else if (signal.aborted && !(signal.reason instanceof SuiteEnded)) stop('signal');
+  };
+  const stopCause = (caseSignal?: AbortSignal): StopCause | undefined => {
+    const caseAborted = caseSignal?.aborted === true;
+    // A case that is already cancelled cannot be the work a new run deadline stops.
+    if (caseAborted) observeCaller();
+    else expire();
+    if (cause !== undefined) return cause;
+    if (signal.aborted) return signal.reason instanceof SuiteEnded ? undefined : 'signal';
+    return !caseAborted && budgetReached() ? 'tokenBudget' : undefined;
+  };
+  const reasonOf = (by: Exclude<StopCause, 'signal'>) =>
+    by === 'tokenBudget' ? budgetReason() : guardReason();
+  const clearRunTimer =
+    deadline === undefined
       ? undefined
-      : setTimeout(() => halt('runTimeout'), options.runTimeoutMs);
+      : wakeDeadline(clock, deadline, (now) => {
+          expire(now);
+          return signal.aborted || ended;
+        });
   return {
     signal,
+    abort: (reason) => guard.abort(reason),
     get stoppedBy() {
       return stoppedBy;
     },
     stop,
     budgetReached,
+    observeCaller,
     expire,
     blocked(caseSignal) {
-      expire();
-      if (cause !== undefined) {
-        stop(cause);
-        return guardReason();
+      const by = stopCause(caseSignal);
+      if (by !== undefined) {
+        stop(by);
+        return by === 'signal' ? 'run aborted' : reasonOf(by);
       }
-      if (signal.aborted) {
-        if (!(signal.reason instanceof SuiteEnded)) stop('signal');
-        return 'run aborted';
-      }
-      if (caseSignal?.aborted) return 'case aborted';
-      if (!budgetReached()) return undefined;
-      stop('tokenBudget');
-      return budgetReason();
+      if (signal.aborted) return 'run aborted';
+      return caseSignal?.aborted ? 'case aborted' : undefined;
     },
-    stopCause() {
-      expire();
-      if (cause !== undefined) return cause;
-      if (signal.aborted) return signal.reason instanceof SuiteEnded ? undefined : 'signal';
-      return budgetReached() ? 'tokenBudget' : undefined;
-    },
-    reasonOf: (by) => (by === 'tokenBudget' ? budgetReason() : guardReason()),
-    trialCut() {
-      if (cause !== undefined) stop(cause);
-      else if (signal.aborted && !(signal.reason instanceof SuiteEnded)) stop('signal');
-    },
+    stopCause,
+    reasonOf,
+    trialCut,
     countError() {
       if (options.maxErrors == null) return;
       errorTrials++;
@@ -129,9 +156,16 @@ export function startGuards(options: StartRunOptions, used: UsageCounter): Guard
     usageOverflow() {
       halt('error');
     },
+    enterTrial() {
+      if (caller) active++;
+    },
+    leaveTrial() {
+      if (caller && --active === 0 && ended) caller.removeEventListener('abort', observeCaller);
+    },
     end() {
       ended = true;
-      clearRunTimer(runTimer);
+      if (active === 0) caller?.removeEventListener('abort', observeCaller);
+      clearRunTimer?.();
     },
   };
 }

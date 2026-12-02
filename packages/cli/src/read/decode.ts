@@ -1,11 +1,4 @@
-import type {
-  AttachmentAdded,
-  CaseOutcome,
-  CheckOutcome,
-  RunStarted,
-  TrialOutcome,
-  Verdict,
-} from '@trialkit/core';
+import type { CaseOutcome, CheckOutcome, TrialOutcome, Verdict } from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
@@ -119,11 +112,10 @@ type Json = Record<string, unknown>;
  * do not use, also for types that a later schema version adds. Throws `InvalidEvent`. The reader
  * (`readRuns`) has checked `type`, `runId` and `schemaVersion`.
  */
-export function decodeEvent(event: RunStarted): StartedEvent;
+export function decodeEvent(event: ReadEvent & { type: 'RunStarted' }): StartedEvent;
 export function decodeEvent(event: ReadEvent): DecodedEvent | undefined;
-export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
-  const { type, runId } = event;
-  const json = event as unknown as Json;
+export function decodeEvent(json: ReadEvent): DecodedEvent | undefined {
+  const { type, runId } = json;
   try {
     if (Object.hasOwn(json, 'time')) field(json, 'time', isIsoTime);
     if (type === 'RunStarted') return { type, runId, ...runStarted(json) };
@@ -144,7 +136,12 @@ export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
  * reader does not check the fields of an `AttachmentAdded` event, and a report shows less rather than
  * fail.
  */
-export function decodeRunAttachment(event: AttachmentAdded): RunCall | undefined {
+export function decodeRunAttachment(event: {
+  type: 'AttachmentAdded';
+  caseId?: unknown;
+  trial?: unknown;
+  value?: unknown;
+}): RunCall | undefined {
   const { caseId, trial, value } = event;
   if (!(isString(caseId) && isPositiveCount(trial) && isPlainObject(value))) return undefined;
   if (!Object.hasOwn(value, 'input')) return undefined;

@@ -807,6 +807,108 @@ describe('createSuite: starting and closing the run', () => {
     expect(messageOf((await execute(suite, 'set checks')).error)).toBe(message);
     await expect(suite.close()).resolves.toBeUndefined();
   });
+
+  it('uses the declared trial count for trials, checks and diagnostics', async () => {
+    const reporter = memoryReporter();
+    const task = vi.fn(() => 'wrong').mockReturnValueOnce('right');
+    const definition = {
+      name: 'launch policy',
+      dataset: { cases: [{ id: 'a', input: 'right' }] },
+      task,
+      scorers: [right],
+      checks: [rate({ name: 'every trial', over: 'trials' }).atLeast(1)],
+      trials: 2,
+      earlyStop: false,
+    };
+    const suite = createSuite(definition, { reporters: [reporter] });
+    definition.trials = 1;
+    const ran = await execute(suite, 'a');
+    expect(task).toHaveBeenCalledTimes(2);
+    expect(ran.shown?.outcome).toBe('fail');
+    expect(messageOf(ran.error)).toContain('needs 2');
+    expect((await execute(suite, 'set checks')).error).toBeInstanceOf(Error);
+    await suite.close();
+    const started = reporter.events.find((event) => event.type === 'RunStarted');
+    expect(started?.policy.trials).toBe(2);
+    expect(reporter.events).toContainEqual(
+      expect.objectContaining({ type: 'CheckCompleted', outcome: 'fail', value: 0.5 }),
+    );
+    expect(reporter.events.find((event) => event.type === 'RunCompleted')?.summary.ok).toBe(false);
+  });
+
+  it('captures the whole trial policy before lazy start', async () => {
+    const reporter = memoryReporter();
+    const task = vi
+      .fn(() => 'wrong')
+      .mockImplementationOnce(() => {
+        throw cause;
+      })
+      .mockReturnValueOnce('right');
+    const verdict = { atLeast: 1 };
+    const definition = {
+      name: 'declared policy',
+      dataset: { cases: [{ id: 'a', input: 'right' }] },
+      task,
+      scorers: [right],
+      checks: [rate({ name: 'half of trials', over: 'trials' }).atLeast(0.5)],
+      trials: 2,
+      verdict,
+      earlyStop: false,
+      errorRetries: 1,
+    };
+    const suite = createSuite(definition, { reporters: [reporter] });
+    verdict.atLeast = 2;
+    for (const field of ['trials', 'verdict', 'earlyStop', 'errorRetries']) {
+      Object.defineProperty(definition, field, {
+        get() {
+          throw new Error(`read ${field} after declaration`);
+        },
+      });
+    }
+    expect((await execute(suite, 'a')).shown?.outcome).toBe('pass');
+    expect(task).toHaveBeenCalledTimes(3);
+    expect((await execute(suite, 'set checks')).error).toBeUndefined();
+    await suite.close();
+    expect(reporter.events.find((event) => event.type === 'RunStarted')?.policy).toEqual({
+      trials: 2,
+      verdict: { atLeast: 1 },
+      earlyStop: false,
+      errorRetries: 1,
+    });
+  });
+
+  it.each(['definition', 'test'])(
+    'validates and uses the same verdict read in the %s form',
+    async (form) => {
+      let reads = 0;
+      const verdict = {
+        get atLeast() {
+          return ++reads < 3 ? 1 : 0;
+        },
+      };
+      const task = vi.fn(() => 'wrong');
+      const body = vi.fn(() => {
+        throw new Error('wrong');
+      });
+      const suite =
+        form === 'definition'
+          ? createSuite({
+              name: 'verdict getter',
+              dataset: { cases: [{ id: 'a', input: 'right' }] },
+              task,
+              scorers: [right],
+              verdict,
+            })
+          : adapter.createTestSuite('verdict getter', { task, verdict }, (evalIt) =>
+              evalIt('a', body),
+            );
+      const report = await suite.tests[0]?.run();
+      await suite.close();
+      expect(report?.status).toBe('fail');
+      expect(form === 'definition' ? task : body).toHaveBeenCalledOnce();
+      expect(reads).toBe(1);
+    },
+  );
 });
 
 describe('createSuite: mistakes in the use of trialkit', () => {

@@ -6,33 +6,139 @@ import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NoReturn
+from typing import Literal, NoReturn, NotRequired, TypedDict, cast
 
-from trialkit.core import ReadEvent, TrialCompleted, TrialStarted
+from trialkit.core import ReadEvent, ScoreEvent
 from trialkit.core.util import describe_value, is_plain_object
 
 _CASE_OUTCOMES = ("pass", "fail", "error", "skip", "xfail", "xpass")
 _CHECK_OUTCOMES = ("pass", "fail", "error", "skip")
 
 
+class _Time(TypedDict):
+    runId: str
+    time: str
+
+
+class _Dataset(TypedDict):
+    id: str
+    hash: str
+
+
+class _Library(TypedDict):
+    name: str
+    version: str
+
+
+class _AtLeast(TypedDict):
+    atLeast: float
+
+
+class _Policy(TypedDict):
+    trials: float
+    earlyStop: bool
+    errorRetries: float
+    verdict: Literal["all", "majority"] | _AtLeast
+
+
+class HistoryStart(_Time):
+    type: Literal["RunStarted"]
+    evalName: str
+    dataset: _Dataset
+    library: _Library
+    labels: dict[str, str]
+    policy: _Policy
+    configHash: NotRequired[str]
+
+
+class HistoryCaseStart(_Time):
+    type: Literal["CaseStarted"]
+    caseId: str
+    tags: list[str]
+
+
+class HistoryError(TypedDict):
+    name: str
+    message: str
+    stack: NotRequired[str]
+
+
+class HistoryTrial(_Time):
+    type: Literal["TrialCompleted"]
+    caseId: str
+    trial: float
+    outcome: Literal["pass", "fail", "error"]
+    scores: list[ScoreEvent]
+    traceId: NotRequired[str]
+    error: NotRequired[HistoryError | None]
+
+
+class HistoryCase(_Time):
+    type: Literal["CaseCompleted"]
+    caseId: str
+    outcome: Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
+    passes: float
+    failures: float
+    errors: float
+
+
+class _Usage(TypedDict, total=False):
+    inputTokens: float | None
+    outputTokens: float | None
+    cachedInputTokens: float | None
+    reasoningTokens: float | None
+    cost: float | None
+
+
+class _Summary(TypedDict):
+    cases: dict[str, float]
+    checks: dict[str, float]
+    ok: bool
+    stoppedBy: NotRequired[str]
+    usage: NotRequired[_Usage | None]
+
+
+class HistoryEnd(_Time):
+    type: Literal["RunCompleted"]
+    summary: _Summary
+
+
+HistoryEvent = HistoryStart | HistoryCaseStart | HistoryTrial | HistoryCase | HistoryEnd
+
+
+class _TrialStart(TypedDict):
+    type: Literal["TrialStarted"]
+    caseId: str
+    trial: float
+
+
+class _Check(TypedDict):
+    type: Literal["CheckCompleted"]
+    name: str
+    outcome: str
+
+
 @dataclass(slots=True)
 class _TrialEvidence:
     counts: Counter[str] = field(default_factory=Counter)
-    completed: set[int] = field(default_factory=set)
+    completed: set[float] = field(default_factory=set)
 
 
-def history_problem(events: Sequence[ReadEvent]) -> str | None:
+def history_records(events: Sequence[ReadEvent]) -> list[HistoryEvent] | str:
+    """Preflight one complete run before returning its ingestion records."""
     cases: dict[str, str] = {}
     checks: dict[str, str] = {}
     started: set[str] = set()
     trials: dict[str, _TrialEvidence] = {}
+    accepted: list[HistoryEvent] = []
     try:
-        for event in events:
-            _check_event(event)
-            if event["type"] == "CaseStarted":
-                if event["caseId"] not in cases:
-                    started.add(event["caseId"])
-            elif event["type"] == "TrialStarted" or event["type"] == "TrialCompleted":
+        for raw in events:
+            event = _check_event(raw)
+            if event is None:
+                continue
+            if event["type"] == "CaseStarted" and event["caseId"] not in cases:
+                started.add(event["caseId"])
+            if event["type"] == "TrialStarted" or event["type"] == "TrialCompleted":
                 _record_trial(trials, event, case_closed=event["caseId"] in cases)
             elif event["type"] == "CaseCompleted":
                 _completion(cases, event["caseId"], event["outcome"], event["type"])
@@ -43,18 +149,20 @@ def history_problem(events: Sequence[ReadEvent]) -> str | None:
                 started.discard(event["caseId"])
             elif event["type"] == "CheckCompleted":
                 _completion(checks, event["name"], event["outcome"], event["type"])
-            if event["type"] == "RunCompleted":
+            elif event["type"] == "RunCompleted":
                 _reconcile("cases", event["summary"]["cases"], cases, _CASE_OUTCOMES)
                 _reconcile("checks", event["summary"]["checks"], checks, _CHECK_OUTCOMES)
                 _reconcile_trials(trials)
+            if event["type"] != "TrialStarted" and event["type"] != "CheckCompleted":
+                accepted.append(event)
     except ValueError as error:
         return str(error)
-    return None
+    return accepted
 
 
 def _record_trial(
     trials: dict[str, _TrialEvidence],
-    event: TrialStarted | TrialCompleted,
+    event: _TrialStart | HistoryTrial,
     *,
     case_closed: bool,
 ) -> None:
@@ -88,17 +196,21 @@ def _reconcile_trials(trials: dict[str, _TrialEvidence]) -> None:
             )
 
 
-def _reconcile_case(event: Any, evidence: _TrialEvidence | None, *, started: bool) -> None:
+def _reconcile_case(event: HistoryCase, evidence: _TrialEvidence | None, *, started: bool) -> None:
     identifier = describe_value(event["caseId"])
     if not started and (event["outcome"] != "skip" or evidence is not None):
         raise ValueError(
             f"CaseCompleted for {identifier} has no CaseStarted; restore an intact history"
         )
-    for name, outcome in (("passes", "pass"), ("failures", "fail"), ("errors", "error")):
+    for name, outcome, count in (
+        ("passes", "pass", event["passes"]),
+        ("failures", "fail", event["failures"]),
+        ("errors", "error", event["errors"]),
+    ):
         observed = evidence.counts[outcome] if evidence is not None else 0
-        if event[name] != observed:
+        if count != observed:
             raise ValueError(
-                f"CaseCompleted.{name} for {identifier} is {event[name]}, but observed "
+                f"CaseCompleted.{name} for {identifier} is {count}, but observed "
                 f"{observed} {outcome} TrialCompleted events; restore an intact history"
             )
     if event["outcome"] in ("pass", "fail") and event["passes"] + event["failures"] == 0:
@@ -117,7 +229,7 @@ def _completion(seen: dict[str, str], identifier: str, outcome: str, kind: str) 
 
 
 def _reconcile(
-    kind: str, summary: dict[str, int], seen: dict[str, str], outcomes: tuple[str, ...]
+    kind: str, summary: Mapping[str, float], seen: dict[str, str], outcomes: tuple[str, ...]
 ) -> None:
     counts = Counter(seen.values())
     for outcome in outcomes:
@@ -135,7 +247,7 @@ def _invalid(path: str, value: object, expected: str) -> NoReturn:
     )
 
 
-def _object(value: Any, path: str) -> Mapping[str, Any]:
+def _object(value: object, path: str) -> Mapping[str, object]:
     if not is_plain_object(value):
         _invalid(path, value, "an object")
     return value
@@ -146,7 +258,7 @@ def _text(value: object, path: str) -> None:
         _invalid(path, value, "a string")
 
 
-def _number(value: Any, path: str, *, integer: bool = False) -> None:
+def _number(value: object, path: str, *, integer: bool = False) -> None:
     if (
         not isinstance(value, int | float)
         or isinstance(value, bool)
@@ -162,40 +274,51 @@ def _flag(value: object, path: str) -> None:
         _invalid(path, value, "a boolean")
 
 
-def _outcome(value: Any, path: str, allowed: tuple[str, ...]) -> None:
+def _outcome(value: object, path: str, allowed: tuple[str, ...]) -> None:
     if not isinstance(value, str) or value not in allowed:
         _invalid(path, value, " | ".join(allowed))
 
 
-def _check_event(event: Any) -> None:
+def _check_event(event: ReadEvent) -> HistoryEvent | _Check | _TrialStart | None:
     path = event["type"]
-    _text(event["time"], f"{path}.time")
+    _text(event.get("time"), f"{path}.time")
     if path == "RunStarted":
         _check_start(event, path)
-    elif path == "CaseStarted":
-        _text(event["caseId"], f"{path}.caseId")
-        if not isinstance(event["tags"], list):
-            _invalid(f"{path}.tags", event["tags"], "an array of strings")
-        for value in event["tags"]:
-            _text(value, f"{path}.tags")
-    elif path == "TrialStarted":
-        _text(event["caseId"], f"{path}.caseId")
-        _number(event["trial"], f"{path}.trial", integer=True)
-    elif path == "TrialCompleted":
+        return cast("HistoryStart", event)
+    if path in ("CaseStarted", "TrialStarted", "CaseCompleted"):
+        return _check_case_event(event, path)
+    if path == "TrialCompleted":
         _check_trial(event, path)
-    elif path == "CaseCompleted":
-        _text(event["caseId"], f"{path}.caseId")
-        _outcome(event["outcome"], f"{path}.outcome", _CASE_OUTCOMES)
-        for key in ("passes", "failures", "errors"):
-            _number(event[key], f"{path}.{key}", integer=True)
-    elif path == "CheckCompleted":
-        _text(event["name"], f"{path}.name")
-        _outcome(event["outcome"], f"{path}.outcome", _CHECK_OUTCOMES)
-    elif path == "RunCompleted":
-        _check_summary(_object(event["summary"], f"{path}.summary"), f"{path}.summary")
+        return cast("HistoryTrial", event)
+    if path == "CheckCompleted":
+        _text(event.get("name"), f"{path}.name")
+        _outcome(event.get("outcome"), f"{path}.outcome", _CHECK_OUTCOMES)
+        return cast("_Check", event)
+    if path == "RunCompleted":
+        _check_summary(_object(event.get("summary"), f"{path}.summary"), f"{path}.summary")
+        return cast("HistoryEnd", event)
+    return None
 
 
-def _check_start(event: Any, path: str) -> None:
+def _check_case_event(event: ReadEvent, path: str) -> HistoryCaseStart | _TrialStart | HistoryCase:
+    _text(event.get("caseId"), f"{path}.caseId")
+    if path == "CaseStarted":
+        tags = event.get("tags")
+        if not isinstance(tags, list):
+            _invalid(f"{path}.tags", tags, "an array of strings")
+        for value in tags:
+            _text(value, f"{path}.tags")
+        return cast("HistoryCaseStart", event)
+    if path == "TrialStarted":
+        _number(event.get("trial"), f"{path}.trial", integer=True)
+        return cast("_TrialStart", event)
+    _outcome(event.get("outcome"), f"{path}.outcome", _CASE_OUTCOMES)
+    for key in ("passes", "failures", "errors"):
+        _number(event.get(key), f"{path}.{key}", integer=True)
+    return cast("HistoryCase", event)
+
+
+def _check_start(event: Mapping[str, object], path: str) -> None:
     _text(event["evalName"], f"{path}.evalName")
     dataset = _object(event["dataset"], f"{path}.dataset")
     for key in ("id", "hash"):
@@ -218,13 +341,14 @@ def _check_start(event: Any, path: str) -> None:
         _text(event["configHash"], f"{path}.configHash")
 
 
-def _check_trial(event: Any, path: str) -> None:
+def _check_trial(event: Mapping[str, object], path: str) -> None:
     _text(event["caseId"], f"{path}.caseId")
     _number(event["trial"], f"{path}.trial", integer=True)
     _outcome(event["outcome"], f"{path}.outcome", ("pass", "fail", "error"))
-    if not isinstance(event["scores"], list):
-        _invalid(f"{path}.scores", event["scores"], "an array")
-    for value in event["scores"]:
+    scores = event["scores"]
+    if not isinstance(scores, list):
+        _invalid(f"{path}.scores", scores, "an array")
+    for value in scores:
         score = _object(value, f"{path}.scores")
         for key in ("name", "version"):
             _text(score.get(key), f"{path}.scores.{key}")
@@ -244,7 +368,7 @@ def _check_trial(event: Any, path: str) -> None:
         error = info.get("cause")
 
 
-def _check_summary(summary: Mapping[str, Any], path: str) -> None:
+def _check_summary(summary: Mapping[str, object], path: str) -> None:
     _flag(summary.get("ok"), f"{path}.ok")
     for kind in ("cases", "checks"):
         for key, value in _object(summary.get(kind), f"{path}.{kind}").items():

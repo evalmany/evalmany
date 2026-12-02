@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   generateOutcomes,
   histories,
@@ -10,12 +10,33 @@ import {
 import { compareRuns, readHistory } from '../../packages/cli/src/index.js';
 import { scratchFolders } from './helpers.mjs';
 
+const signals = vi.hoisted(() => new Map());
+vi.mock('@trialkit/core/node', async (original) => {
+  const real = await original();
+  return {
+    ...real,
+    jsonlFile(options) {
+      const reporter = real.jsonlFile(options);
+      return {
+        ...reporter,
+        onEvent(event, signal) {
+          if (event.type === 'RunStarted') signals.set(event.runId, signal);
+          else expect(signal).toBe(signals.get(event.runId));
+          return reporter.onEvent(event, signal);
+        },
+      };
+    },
+  };
+});
+
 const scratch = scratchFolders();
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 it('rebuilds the committed cassette and histories offline, with distinct fail and error outcomes', async () => {
   const root = scratch('trialkit-pr-outcomes-');
   const results = await generateOutcomes(root);
+  expect([...signals.keys()]).toEqual(histories.map((outcome) => `pr-outcomes-${outcome}`));
+  expect([...signals.values()].every((signal) => signal instanceof AbortSignal)).toBe(true);
   expect(results.base.summary.ok).toBe(true);
   expect(results.regression.summary.cases).toMatchObject({ pass: 2, fail: 1, error: 0 });
   expect(results['provider-outage'].summary.cases).toMatchObject({ pass: 2, fail: 0, error: 1 });
@@ -105,8 +126,12 @@ it.each([
 it('withoutStacks removes nested stacks without changing the original error or other events', async () => {
   const events = [];
   let closed = false;
+  const { signal } = new AbortController();
   const reporter = withoutStacks({
-    onEvent: (event) => void events.push(event),
+    onEvent: (event, given) => {
+      expect(given).toBe(signal);
+      events.push(event);
+    },
     close: () => {
       closed = true;
     },
@@ -119,8 +144,8 @@ it('withoutStacks removes nested stacks without changing the original error or o
   };
   const trial = { type: 'TrialCompleted', error };
   const completed = { type: 'CaseCompleted', caseId: 'login', outcome: 'error' };
-  await reporter.onEvent(trial);
-  await reporter.onEvent(completed);
+  await reporter.onEvent(trial, signal);
+  await reporter.onEvent(completed, signal);
   await reporter.close();
   expect(events).toEqual([
     {

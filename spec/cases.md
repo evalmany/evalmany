@@ -30,8 +30,10 @@ TypeScript infers input and expected types from structurally known readonly row 
 Within a row, the checks run in this order: object, id, tags, skip, xfail, metadata, unknown fields, required input, duplicate id, then JSON/hash validation. Python names an array of tags a “list or tuple of strings”; the rest of the row messages match.
 
 In Python, the reader checks the mapping's keys without loading values. It rejects a non-string key before any lookup and reports only its type. It looks up each given field once at its check and does not load unknown fields. It checks metadata keys before reading their values and checks that `input` is JSON before looking up `expected`.
+Array subclass members in `input` and `expected` are checked by index, as in the dataset hash.
 
 The definition form, test form and case rows use the same mark validator. The run hashes and uses the marks that passed validation, not the caller's containers. Metadata is an object whose values are strings, finite numbers or booleans. Check the value types before JSON conversion. A method or nested value is invalid; neither serialization nor an error message reads its contents. `fixtures/case-marks.json` gives the shared acceptance verdicts, including null marks and invalid metadata.
+Registered cases have read-only tags and metadata. In Python those are a tuple and a read-only mapping; `cases_from_rows` still returns its own ordinary tags and metadata. Callback views preserve supported Python subclass methods and properties without lending out the registered row. Registration rejects extra instance fields or overrides of the base fields or their reads.
 
 `fixtures/case-rows.json` has `description` and `calls`. A call has `why`, `rows`, `options` (`source`, and `lines` when the call gives them) and either `cases`, what the call returns, or `error`, the whole message of the `TypeError`. `{fn}` in an error stands for the name of the function: `casesFromRows` or `cases_from_rows`. The TypeScript test is `packages/core/test/cases.test.ts`, and the Python test is `python/core/tests/test_case_rows.py`.
 

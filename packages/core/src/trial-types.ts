@@ -1,29 +1,35 @@
 import type { EventBus } from './events.js';
-import type { Attachment, EvalCase, TokenUsage, TrialResult } from './types.js';
+import type { EvalCase, TrialResult } from './types.js';
+import type { TrialUsage } from './usage.js';
+
+/** Mutable until the run accepts and publishes the trial. */
+export type PendingTrialResult = { -readonly [Field in keyof TrialResult]: TrialResult[Field] };
 
 export interface TrialInput<I, E> {
   evalCase: EvalCase<I, E>;
   trial: number;
-  /** Aborts the trial from outside: the run signal, combined with the signal of the case if it has one. */
+  /** The run signal, with the cutoff owned by its guard. */
   signal: AbortSignal;
+  /** The separate caller signal of this case, when supplied. */
+  caseSignal?: AbortSignal | undefined;
   timeoutMs: number;
   bus: EventBus;
   origin: { clock: { now(): number }; started: number };
-  /** Called when the abort of `signal` cuts the work of the trial: the work had not settled. */
+  /** Called when the run signal cuts unsettled trial work before any other cutoff. */
   onCut?: () => void;
-  /** Checks the run deadline before more work and when the trial work settles. */
-  expireRun?: () => void;
+  /** Observes the run's caller when a case abort is visible before run notification. */
+  observeCaller?: () => void;
+  /** Observes run cancellation and, in the same clock check, any earlier run deadline. */
+  expireRun?: (now: number, noLaterThan: number) => void;
 }
 
-/** What a trial gives when the task, a scorer or the test body called `ctx.skip`. */
-export interface TrialSkipped {
-  skip: string;
-  /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
-  usage?: TokenUsage;
-  usageBy?: TrialResult['usageBy'];
-  /** Attachments emitted before the skip, for runner diagnostics. */
-  attachments: readonly Attachment[];
-  metrics?: TrialResult['metrics'];
-  traceId?: TrialResult['traceId'];
-  spans?: TrialResult['spans'];
+/** Private handoff: one set of diagnostics, including for a skip later refused at usage commit. */
+export interface TrialEnd {
+  readonly result: PendingTrialResult;
+  readonly usage?: TrialUsage | undefined;
+  readonly skip?: string | undefined;
+  /** A case abort won this trial. A later run stop did not prevent its next trial. */
+  readonly caseAborted?: boolean;
+  /** Adapter refusal ends the case regardless of a verdict from earlier trials. */
+  readonly refused?: boolean;
 }

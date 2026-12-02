@@ -4,21 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import json
 import math
 import time
 import uuid
-from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Generic, Literal
+from typing import Any, Generic
 
-from trialkit.core._checks import evaluate_check, skipped_while_running
+from trialkit.core._checks import CheckCoverage, CloseCoverage, evaluate_check
 from trialkit.core._definitions import (
     CasePredicate,
     EvalCase,
     EvalDefinition,
     ExpectedT,
+    InputlessDataset,
     InputT,
     OutputT,
     PartialChecks,
@@ -31,8 +30,8 @@ from trialkit.core._events import (
     summary_event,
     trial_event_fields,
 )
-from trialkit.core._hashing import config_hash
-from trialkit.core._jsontext import describe_value, js_number, json_text
+from trialkit.core._hashing import dataset_hash
+from trialkit.core._jsontext import describe_value, js_number
 from trialkit.core._policy import TrialPolicy, decide, required_passes
 from trialkit.core._results import (
     CaseOutcome,
@@ -48,7 +47,7 @@ from trialkit.core._results import (
     UsageBy,
     detach,
 )
-from trialkit.core._trial import CaseProgram, DefinitionProgram, Skipped, run_trial
+from trialkit.core._trial import CaseProgram, DefinitionProgram, TrialEnd, _RunGuard, run_trial
 from trialkit.core._usage import UsageCounter
 from trialkit.core._util import call_in_thread, hint_keywords, plain_result, require_real_timers
 from trialkit.core._validate import (
@@ -79,8 +78,8 @@ class Run(Generic[InputT, ExpectedT]):
 
     Stop a run by cancelling the asyncio task that awaits `run_case`: the asyncio task of the trial
     is cancelled and the cancellation propagates. The run records nothing for a case that was
-    cancelled, and it is not `ok`: `summary.stopped_by` is `"signal"`, so a run that lost a case
-    never looks clean.
+    cancelled, and it is not `ok`: `summary.stopped_by` is `"signal"` unless a run guard already
+    cut the trial.
     """
 
     def __init__(
@@ -93,9 +92,7 @@ class Run(Generic[InputT, ExpectedT]):
         retain_exceptions: bool = False,
     ) -> None:
         self._checked = checked
-        self._definition = checked.definition
         self._id = run_id
-        self._hash = checked.digest
         self._policy = checked.policy
         self._bus = bus
         self._timeout_ms = options.trial_timeout_ms
@@ -107,28 +104,24 @@ class Run(Generic[InputT, ExpectedT]):
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
         self._started_ids: set[str] = set()
-        self._started = time.perf_counter()
-        self._dataset_cases = {case.id: case for case in self._definition.dataset.cases}
+        self._clock = time.perf_counter
+        self._started = self._clock()
+        self._dataset_cases = checked.by_id
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
-        # The first reason that kept a case or a trial from starting. A run that used its budget up
-        # exactly is complete: it has no reason.
+        # The first cause that cut or kept work from starting. A run that used its budget up
+        # exactly is complete: it has no cause.
         self._stopped_by: StoppedBy | None = None
         self._finished: asyncio.Future[RunResult] | None = None
-        self._run_timeout_ms = options.run_timeout_ms
-        self._run_deadline = (
-            self._started + options.run_timeout_ms / 1000
-            if options.run_timeout_ms is not None
-            else None
-        )
+        self._coverage = CloseCoverage()
+        self._guard = _RunGuard(started=self._started, timeout_ms=options.run_timeout_ms)
         self._max_errors = options.max_errors
         self._error_trials = 0
-        self._guard_cause: Literal["runTimeout", "maxErrors", "error"] | None = None
-        loop = asyncio.get_running_loop()
-        self._guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
         self._run_timer = (
-            loop.call_later(options.run_timeout_ms / 1000, self._wake_run_deadline)
+            self._guard.signal.get_loop().call_later(
+                options.run_timeout_ms / 1000, self._wake_run_deadline
+            )
             if options.run_timeout_ms is not None
             else None
         )
@@ -145,8 +138,8 @@ class Run(Generic[InputT, ExpectedT]):
         Raises a `RuntimeError` when the run is finished, the case id is outside its dataset,
         or a call for this case id started before, also when that case still runs. Raises the
         error of `filter` too: the run then ends with `stopped_by` set to `"error"`. When the
-        task that awaits `run_case` is cancelled, the cancellation propagates, the case has no
-        result, and the run ends with `stopped_by` set to `"signal"`.
+        task that awaits `run_case` is cancelled, the cancellation propagates, and the case has no
+        result. The run records `"signal"` unless a run guard already cut the trial.
 
         `program` is what each trial of the case runs. Default: the task on the input of the case,
         then the scorers. Only the test form of `trialkit.core.adapter` gives another one.
@@ -156,18 +149,20 @@ class Run(Generic[InputT, ExpectedT]):
     async def _run_case(
         self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
     ) -> CaseResult:
-        if self._finished is not None:
+        if self._guard.closed:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
-        if case.id not in self._dataset_cases:
+        case_id = case.id
+        registered = self._dataset_cases.get(case_id) if type(case_id) is str else None
+        if registered is None:
             raise RuntimeError(
-                f"case {describe_value(case.id)} is not in the dataset of run {self._id}"
+                f"case {describe_value(case_id)} is not in the dataset of run {self._id}"
             )
         # The id is taken when the call starts, not when the case ends: a second call for the same
         # case can start while the first one still runs, and the results do not have the case yet.
-        if case.id in self._started_ids:
-            raise RuntimeError(f"case {describe_value(case.id)} already started in run {self._id}")
-        self._started_ids.add(case.id)
-        case = self._dataset_cases[case.id]
+        if case_id in self._started_ids:
+            raise RuntimeError(f"case {describe_value(case_id)} already started in run {self._id}")
+        self._started_ids.add(case_id)
+        case = registered
         try:
             skip_reason = self._skip_reason_for(case)
             if skip_reason is None:
@@ -177,9 +172,9 @@ class Run(Generic[InputT, ExpectedT]):
                 result = _case_result(case, _CaseState(), "skip", skip_reason)
             # A case that ends after finish() (for example, when run_eval stopped on an error) is
             # not recorded.
-            if self._finished is not None:
+            if self._guard.closed:
                 return result
-            self._results[case.id] = result
+            self._results[case_id] = result
             completed: dict[str, Any] = {
                 "type": "CaseCompleted",
                 "caseId": result.case_id,
@@ -207,19 +202,25 @@ class Run(Generic[InputT, ExpectedT]):
     async def finish(self) -> RunResult:
         """Runs the set checks and closes reporters once; gives each caller its own result.
 
-        Cases that did not run are missing from `RunResult.cases`. A case that is still running
-        starts no new trial after `finish()`, and its result is not recorded.
+        Active trials keep their own deadlines. Once `finish()` starts, their later evidence does
+        not affect the run, and no new trial starts.
         """
         return detach(await self._finish_once())
 
     async def _finish_once(self) -> RunResult:
         if self._finished is None:
+            with self._guard.lock:
+                self._bus.finish_work()
+                self._guard.close()
+            if self._run_timer is not None:
+                self._run_timer.cancel()
             self._finished = asyncio.ensure_future(self._finish())
         return await asyncio.shield(self._finished)
 
     def _stop(self, cause: StoppedBy) -> None:
-        if self._stopped_by is None:
-            self._stopped_by = cause
+        with self._guard.lock:
+            if self._stopped_by is None and not self._guard.closed:
+                self._stopped_by = cause
 
     def _budget_reached(self) -> bool:
         budget = self._budget
@@ -228,55 +229,34 @@ class Run(Generic[InputT, ExpectedT]):
     def _budget_reason(self) -> str:
         return f"token budget of {self._budget} reached"
 
-    def _halt(
-        self, cause: Literal["runTimeout", "maxErrors", "error"], *, at: float | None = None
-    ) -> None:
-        if self._guard_cause is not None or self._finished is not None:
-            return
-        self._guard_cause = cause
-        name = "TimeoutError" if cause == "runTimeout" else "AbortError"
-        self._guard.set_result(
-            (name, self._guard_reason(), time.perf_counter() if at is None else at)
-        )
-
-    def _expire_run(self) -> None:
-        if self._run_deadline is not None and time.perf_counter() > self._run_deadline:
-            self._halt("runTimeout", at=self._run_deadline)
-
     def _wake_run_deadline(self) -> None:
-        if self._run_deadline is None or self._guard.done() or self._finished is not None:
-            return
-        remaining = self._run_deadline - time.perf_counter()
-        if remaining < 0:
-            self._halt("runTimeout", at=self._run_deadline)
-        else:
-            # A timer wake alone does not establish expiry on the run's clock. Avoid polling at
-            # zero delay when it lands exactly on the (still on-time) millisecond boundary.
-            self._run_timer = self._guard.get_loop().call_later(
-                max(remaining, 0.001), self._wake_run_deadline
-            )
+        with self._guard.lock:
+            deadline = self._guard.deadline
+            if deadline is None or self._guard.cut is not None:
+                return
+            now = self._clock()
+            self._guard.expire(now)
+            if self._guard.cut is None:
+                self._run_timer = self._guard.signal.get_loop().call_later(
+                    max(deadline - now, 0.001), self._wake_run_deadline
+                )
 
     def _guard_cut(self) -> None:
-        if self._guard_cause is not None:
-            self._stop(self._guard_cause)
-
-    def _guard_reason(self) -> str:
-        if self._guard_cause == "runTimeout":
-            return f"run timed out after {self._run_timeout_ms} ms"
-        if self._guard_cause == "error":
-            return "run stopped after usage overflow"
-        return f"error limit of {self._max_errors} reached"
+        if (cut := self._guard.cut) is not None:
+            self._stop(cut[0])
 
     def _skip_reason_for(self, case: EvalCase[InputT, ExpectedT]) -> str | None:
         """Why the case does not run, or `None` when it runs."""
         if case.skip is not None:
             return case.skip
-        if self._filter is not None and not plain_result("filter", self._filter(case)):
+        if self._filter is not None and not plain_result(
+            "filter", self._filter(self._checked.case_view(case))
+        ):
             return "filtered out"
-        self._expire_run()
-        if self._guard_cause is not None:
-            self._stop(self._guard_cause)
-            return self._guard_reason()
+        self._guard.expire(self._clock())
+        if (cut := self._guard.cut) is not None:
+            self._stop(cut[0])
+            return cut[1].message
         if not self._budget_reached():
             return None
         self._stop("tokenBudget")
@@ -289,39 +269,38 @@ class Run(Generic[InputT, ExpectedT]):
         state = _CaseState()
         # After finish() no trial starts: nobody records it, and its model calls still cost money.
         while (
-            self._finished is None
-            and self._guard_cause is None
+            not self._guard.closed
+            and self._guard.cut is None
             and not self._budget_reached()
             and self._should_continue(state)
         ):
-            self._expire_run()
-            if self._guard_cause is not None:
+            self._guard.expire(self._clock())
+            if self._guard.cut is not None:
                 break
             number = len(state.trials) + 1
-            origin = time.perf_counter()
+            origin = self._clock()
             self._bus.emit(
                 {"type": "TrialStarted", "caseId": case.id, "trial": number}, origin=origin
             )
             state.started += 1
-            trial = await run_trial(
+            end = await run_trial(
                 case_id=case.id,
                 program=program,
                 trial=number,
                 timeout_ms=self._timeout_ms,
                 bus=self._bus,
-                stop=self._guard,
+                guard=self._guard,
                 on_stop=self._guard_cut,
                 origin=origin,
                 retain_exception=self._retain_exceptions,
-                run_deadline=self._run_deadline,
-                expire_run=self._expire_run,
+                clock=self._clock,
             )
-            if not self._record_trial(case, state, trial, origin):
+            if not self._record_trial(case, state, end, origin):
                 return _case_result(
                     case, state, "error", _reason_without_verdict(state, wanted=False), program
                 )
-            if isinstance(trial, Skipped):
-                return _skipped(case, state, trial, self._policy, program)
+            if end.skip is not None:
+                return _skipped(case, state, end.skip, self._policy, program)
         return self._settle(case, state, program)
 
     def _settle(
@@ -333,10 +312,11 @@ class Run(Generic[InputT, ExpectedT]):
         run stopped.
         """
         wanted = self._should_continue(state)
+        guard_cut = self._guard.cut
         stopped: StoppedBy | None = None
         if wanted:
-            if self._guard_cause is not None:
-                stopped = self._guard_cause
+            if guard_cut is not None:
+                stopped = guard_cut[0]
             elif self._budget_reached():
                 stopped = "tokenBudget"
         if stopped is not None:
@@ -345,16 +325,13 @@ class Run(Generic[InputT, ExpectedT]):
         # The budget stopped the trials before the verdict: the case did not finish. That is not
         # an error.
         if outcome == "error" and stopped is not None:
-            cause = self._budget_reason() if stopped == "tokenBudget" else self._guard_reason()
+            cause = self._budget_reason() if guard_cut is None else guard_cut[1].message
             reason = f"{cause} before the verdict"
             return _case_result(case, state, "skip", reason, program)
         return _case_result(case, state, outcome, reason, program)
 
     def _should_continue(self, state: _CaseState) -> bool:
-        """True while the policy needs another trial.
-
-        That is when the verdict is open, and the errors did not use up the retries.
-        """
+        """A decided verdict stops trials only with early stop; count and retry limits apply."""
         counted = state.passes + state.failures
         if counted >= self._policy.trials or state.errors > self._policy.error_retries:
             return False
@@ -372,87 +349,70 @@ class Run(Generic[InputT, ExpectedT]):
         self,
         case: EvalCase[InputT, ExpectedT],
         state: _CaseState,
-        trial: TrialResult | Skipped,
+        end: TrialEnd,
         origin: float,
     ) -> bool:
+        if self._guard.closed:
+            # The caller still receives the trial; only the run stopped accepting evidence.
+            if end.skip is None:
+                _collect_trial(state, end.result)
+            return True
+        trial = end.result
         accepted = True
         try:
-            usage = trial.usage
-            if usage is None and isinstance(trial, TrialResult) and trial._usage_recorded:
-                usage = TokenUsage(0, 0)
-            self._add_usage(usage, trial.usage_by)
+            self._add_usage(end.usage, trial.usage_by)
         except ValueError as error:
             accepted = False
             info = to_error_info(error)
             recorded = ErrorInfo(info.name, info.message) if self._retain_exceptions else None
-            if isinstance(trial, Skipped):
-                trial = TrialResult(
-                    trial=state.started,
-                    outcome="error",
-                    error_class="misuse",
-                    error=info,
-                    scores=(),
-                    duration_ms=max(0.0, (time.perf_counter() - origin) * 1000),
-                    exception=recorded,
-                    _original_exception=error if self._retain_exceptions else None,
-                    attachments=trial.attachments,
-                    metrics=trial.metrics,
-                    trace_id=trial.trace_id,
-                    spans=trial.spans,
-                )
-            else:
-                trial = replace(
-                    trial,
-                    outcome="error",
-                    error_class="misuse",
-                    error=info,
-                    scores=(),
-                    usage=None,
-                    usage_by=None,
-                    exception=recorded,
-                    _original_exception=error if self._retain_exceptions else None,
-                )
-            self._halt("error")
-        if isinstance(trial, Skipped):
+            duration = trial.duration_ms
+            if end.skip is not None:
+                duration = max(0.0, (self._clock() - origin) * 1000)
+            trial = replace(
+                trial,
+                outcome="error",
+                error_class="misuse",
+                error=info,
+                scores=(),
+                duration_ms=duration,
+                usage=None,
+                usage_by=None,
+                exception=recorded,
+                _original_exception=error if self._retain_exceptions else None,
+            )
+            self._guard.halt("error", "run stopped after usage overflow")
+        if accepted and end.skip is not None:
             return True
         if self._bus.has_reporters:
             self._bus.emit(
                 {"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)}
             )
-        state.trials.append(trial)
-        state.passes += trial.outcome == "pass"
-        state.failures += trial.outcome == "fail"
-        state.errors += trial.outcome == "error"
+        _collect_trial(state, trial)
         self._error_trials += trial.outcome == "error"
         if self._max_errors is not None and self._error_trials >= self._max_errors:
-            self._halt("maxErrors")
+            self._guard.halt("maxErrors", f"error limit of {self._max_errors} reached")
         if not accepted and self._should_continue(state):
             self._guard_cut()
         return accepted
 
     async def _finish(self) -> RunResult:
-        if self._run_timer is not None:
-            self._run_timer.cancel()
-        definition = self._definition
-        cases = tuple(
-            result
-            for case in definition.dataset.cases
-            if (result := self._results.get(case.id)) is not None
-        )
+        registered = self._checked.cases
+        coverage = CheckCoverage(self._partial_checks, self._policy.trials)
         # A check runs user code (`where`, `evaluate`), so it runs in a worker thread: a check that
         # blocks does not block the event loop, and so not the reporters.
         results: list[CheckResult] = []
-        for set_check in definition.checks:
+        for set_check in self._checked.checks:
             evaluate = functools.partial(
                 evaluate_check,
                 set_check,
-                definition.dataset.cases,
+                registered,
                 self._results,
-                self._partial_checks,
-                self._policy.trials,
+                coverage,
+                self._checked.case_view,
             )
             results.append(await call_in_thread(evaluate))
         checks = tuple(results)
+        cases, self._coverage = coverage.in_dataset_order(registered, self._results)
         for check in checks:
             completed: dict[str, Any] = {
                 "type": "CheckCompleted",
@@ -468,17 +428,15 @@ class Run(Generic[InputT, ExpectedT]):
             if check.data is not None:
                 completed["data"] = check.data
             self._bus.emit(completed)
-        partial = skipped_while_running(cases, checks, definition.dataset.cases) is not None or any(
-            check._incomplete_trials for check in checks
-        )
+        partial = bool(self._coverage.skipped or self._coverage.trials)
         summary = self._summarize(cases, checks, partial=partial)
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
         reporter_errors = await self._bus.close(max(self._timeout_ms, 120_000))
         return RunResult(
             run_id=self._id,
-            eval_name=definition.name,
+            eval_name=self._checked.name,
             dataset_id=self._checked.dataset_id,
-            dataset_hash=self._hash,
+            dataset_hash=self._checked.digest,
             cases=cases,
             checks=checks,
             summary=summary,
@@ -521,10 +479,11 @@ class Run(Generic[InputT, ExpectedT]):
         verdicts = (
             case_counts["pass"] + case_counts["fail"] + case_counts["xfail"] + case_counts["xpass"]
         )
+        stopped_by = self._stopped_by
         return RunSummary(
             cases=case_counts,
             checks=check_counts,
-            ok=failed == 0 and self._stopped_by is None and verdicts > 0 and not partial,
+            ok=failed == 0 and stopped_by is None and verdicts > 0 and not partial,
             duration_ms=(time.perf_counter() - self._started) * 1000,
             usage=self._usage.snapshot(),
             usage_by=UsageBy(
@@ -533,7 +492,7 @@ class Run(Generic[InputT, ExpectedT]):
             )
             if self._scorer_usage.recorded
             else None,
-            stopped_by=self._stopped_by,
+            stopped_by=stopped_by,
         )
 
 
@@ -597,7 +556,7 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
 
 
 async def begin_run(
-    checked: CheckedDefinition, options: RunOptions, *, retain_exceptions: bool = False
+    checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False
 ) -> Run[Any, Any]:
     """Starts the run of a definition and options that passed their checks: emits `RunStarted`.
 
@@ -606,29 +565,26 @@ async def begin_run(
     """
     __tracebackhide__ = True
     require_real_timers()
-    definition = checked.definition
+    # Suite declarations validate once. Their live payloads may change before a session starts.
+    if in_suite and not isinstance(checked.dataset, InputlessDataset):
+        checked = replace(checked, digest=dataset_hash(checked.dataset))
     started: dict[str, Any] = {
         "type": "RunStarted",
-        "evalName": definition.name,
+        "evalName": checked.name,
         "dataset": {
             "id": checked.dataset_id,
             "hash": checked.digest,
-            "size": len(definition.dataset.cases),
+            "size": len(checked.cases),
         },
         "library": {"name": "trialkit-core", "version": VERSION},
         "policy": policy_event(checked.policy),
         "labels": dict(options.labels),
     }
     if options.config is not None:
-        # Use the JSON value that is written and hashed, including arrays instead of tuples.
-        config = json.loads(json_text(options.config))
-        started["config"] = config
-        started["configHash"] = config_hash(config)
+        started["config"], started["configHash"] = options.config
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
-    run: Run[Any, Any] = Run(
-        checked, options, run_id=run_id, bus=bus, retain_exceptions=retain_exceptions
-    )
+    run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus, retain_exceptions=in_suite)
     bus.emit(started)
     return run
 
@@ -659,8 +615,9 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
     `RunCompleted` (`ok` is false and `stoppedBy` is `"error"`) and closes its reporters, and
     then `run_eval` raises the error again. When the asyncio task that runs `run_eval` is
     cancelled, the asyncio tasks of the trials are cancelled, the run emits `RunCompleted` (`ok`
-    is false and `stoppedBy` is `"signal"`), and the cancellation propagates. An exception from a
-    set check's `evaluate` is `fail`, unless it is infrastructure or misuse (`error`).
+    is false and `stoppedBy` is `"signal"` unless a prior run guard cut work), and cancellation
+    propagates. An exception from a set check's `evaluate` is `fail`, unless it is infrastructure
+    or misuse (`error`).
     The exception does not propagate from `run_eval`.
     """
     __tracebackhide__ = True
@@ -677,13 +634,14 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    queue = deque(run._definition.dataset.cases)
+    cases = run._checked.cases
+    remaining = iter(cases)
 
     async def worker() -> None:
-        while queue:
-            await run._run_case(queue.popleft())
+        for case in remaining:
+            await run._run_case(case)
 
-    count = len(queue) if limit == math.inf else min(int(limit), len(queue))
+    count = len(cases) if limit == math.inf else min(int(limit), len(cases))
     workers = [asyncio.ensure_future(worker()) for _ in range(count)]
     try:
         await asyncio.gather(*workers)
@@ -696,6 +654,13 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
         await run._finish_once()
         raise
     return await run.finish()
+
+
+def _collect_trial(state: _CaseState, trial: TrialResult) -> None:
+    state.trials.append(trial)
+    state.passes += trial.outcome == "pass"
+    state.failures += trial.outcome == "fail"
+    state.errors += trial.outcome == "error"
 
 
 def _case_result(
@@ -722,7 +687,7 @@ def _case_result(
 def _skipped(
     case: EvalCase[Any, Any],
     state: _CaseState,
-    trial: Skipped,
+    skip: str,
     policy: TrialPolicy,
     program: CaseProgram,
 ) -> CaseResult:
@@ -734,7 +699,7 @@ def _skipped(
     `early_stop` is off. The skipped trial has no result, so it is not in `trials`.
     """
     if decide(state.passes, state.passes + state.failures, policy) is None:
-        return _case_result(case, state, "skip", trial.reason, program)
+        return _case_result(case, state, "skip", skip, program)
     outcome, reason = _verdict(case, state, policy, wanted=False)
     return _case_result(case, state, outcome, reason, program)
 

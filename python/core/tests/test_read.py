@@ -11,12 +11,21 @@ import math
 import os
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, assert_type
 
 import pytest
 
 from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
-from trialkit.core import FileRuns, ReadProblem, jsonl_file, rate, read_runs, run_eval
+from trialkit.core import (
+    FileRuns,
+    ReadEvent,
+    ReadProblem,
+    ReadRun,
+    jsonl_file,
+    rate,
+    read_runs,
+    run_eval,
+)
 from trialkit.core._jsonl import LINE_TOO_DEEP
 from trialkit.core._read import CUT_OFF, REQUIRED_FIELDS
 
@@ -97,9 +106,45 @@ def types_of(found: FileRuns, run: int = 0) -> list[str]:
     return [item["type"] for item in found.runs[run].events]
 
 
-def first_event(found: FileRuns) -> dict[str, Any]:
-    """The first event of the first run, as the plain dict that it is."""
-    return cast("dict[str, Any]", found.runs[0].events[0])
+def first_event(found: FileRuns) -> ReadEvent:
+    return found.runs[0].events[0]
+
+
+if TYPE_CHECKING:
+
+    def _raw_callback(event: ReadEvent) -> str | None:
+        if event["type"] == "RunCompleted" and event.get("summary")["ok"]:  # type: ignore[index]
+            return "checked"
+        return None
+
+    read_runs([], check=_raw_callback)
+
+    def _raw_result(run: ReadRun) -> None:
+        for event in run.events:
+            if event["type"] == "RunCompleted":
+                assert event.get("summary")["ok"]  # type: ignore[index]
+                summary = event.get("summary")
+                if isinstance(summary, dict) and isinstance(ok := summary.get("ok"), bool):
+                    assert_type(ok, bool)
+        for attachment in run.attachments:
+            trial: int = attachment.get("trial")  # type: ignore[assignment]
+            assert trial > 0
+            raw_trial = attachment.get("trial")
+            if isinstance(raw_trial, int) and not isinstance(raw_trial, bool):
+                assert_type(raw_trial, int)
+
+
+def test_generic_reader_preserves_raw_payloads() -> None:
+    path = SPEC / "fixtures" / "read-runs" / "raw-payload.jsonl"
+    (file,) = read_runs([path], attachments=["run"])
+    (run,) = file.runs
+    assert file.problems == []
+    assert run.complete
+    assert [event["type"] for event in run.events] == ["RunStarted", "FutureEvent", "RunCompleted"]
+    assert run.events[-1].get("summary") == 1
+    (attachment,) = run.attachments
+    assert attachment["name"] == "run"
+    assert attachment.get("trial") == "not a number"
 
 
 async def record(directory: Path, name: str = "scripted") -> tuple[str, Path]:
@@ -557,14 +602,16 @@ def line_with_a_duration(digits: str) -> str:
     )
 
 
-def duration_read_from(tmp_path: Path, digits: str) -> Any:
+def duration_read_from(tmp_path: Path, digits: str) -> float:
     """What `read_runs` makes of an integer on a line: the `durationMs` of the event it keeps."""
     text = [json.dumps(event("RunStarted")), line_with_a_duration(digits)]
     text.append(json.dumps(event("RunCompleted")))
     (found,) = read(write(tmp_path / "x.jsonl", "".join(f"{line}\n" for line in text)))
     assert found.problems == []
     assert types_of(found) == ["RunStarted", "TrialCompleted", "RunCompleted"]
-    return cast("dict[str, Any]", found.runs[0].events[1])["durationMs"]
+    duration = found.runs[0].events[1].get("durationMs")
+    assert isinstance(duration, int | float)
+    return duration
 
 
 class TestAnIntegerOnALine:
@@ -624,8 +671,8 @@ class TestAnIntegerOnALine:
 
         (found,) = read(write(tmp_path / "x.jsonl", lines_of_run))
 
-        trial = cast("dict[str, Any]", found.runs[0].events[1])
-        assert (trial["caseId"], trial["durationMs"]) == (
+        trial = found.runs[0].events[1]
+        assert (trial.get("caseId"), trial.get("durationMs")) == (
             "12345678901234567890",
             0.30000000000000004,
         )
@@ -813,12 +860,14 @@ class TestAttachments:
         (found,) = list(read_runs([file], attachments=["run", "raw"]))
 
         (run,) = found.runs
-        assert [(item["name"], item["caseId"], item["trial"]) for item in run.attachments] == [
+        assert [
+            (item["name"], item.get("caseId"), item.get("trial")) for item in run.attachments
+        ] == [
             ("raw", "a", 1),
             ("run", "a", 1),
         ]
-        assert run.attachments[0]["value"] == {"reply": "x" * 1000}
-        assert run.attachments[1]["value"] == {"input": "a", "output": "right"}
+        assert run.attachments[0].get("value") == {"reply": "x" * 1000}
+        assert run.attachments[1].get("value") == {"input": "a", "output": "right"}
         assert len(run.events) == 6
 
     @pytest.mark.parametrize(
@@ -1043,7 +1092,7 @@ class TestProblems:
         (found,) = read(write(tmp_path / "x.jsonl", text + "\n"))
 
         assert found.problems == []
-        assert first_event(found)["evalName"] == "a\u2028b\u2029c"
+        assert first_event(found).get("evalName") == "a\u2028b\u2029c"
 
     def test_replaces_a_byte_that_is_not_utf_8_and_goes_on(self, tmp_path: Path) -> None:
         raw = json.dumps(event("RunStarted", evalName="x")).encode().replace(b'"x"', b'"a\xffb"')
@@ -1053,7 +1102,7 @@ class TestProblems:
         (found,) = read(file)
 
         assert found.problems == []
-        assert first_event(found)["evalName"] == "a\ufffdb"
+        assert first_event(found).get("evalName") == "a\ufffdb"
 
     def test_reports_a_file_that_the_file_system_refuses_and_goes_on(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

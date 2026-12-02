@@ -2,5 +2,9 @@
   "description": "Serial Suite.close cancels active work and waits for cleanup, but it is the designed end of the run, not caller cancellation. The unfinished case and trial have no completion events, and the summary has no stoppedBy signal.",
   "caseIds": ["a", "b"],
   "events": ["RunStarted", "CaseStarted", "TrialStarted", "RunCompleted"],
-  "ok": false
+  "ok": false,
+  "lookAhead": {
+    "reason": "look-ahead case failed",
+    "outcomes": ["fail", "error"]
+  }
 }

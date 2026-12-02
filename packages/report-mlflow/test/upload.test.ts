@@ -207,6 +207,7 @@ interface HistoryMutation {
   replaceTrial?: string;
   voteLess?: string;
   field?: string;
+  fieldType?: 'TrialCompleted';
   value?: unknown;
   reason?: string;
 }
@@ -268,8 +269,8 @@ function mutateHistory(
   }
   events = mutateTrialHistory(events, mutation);
   if (mutation.field) {
-    const end = events.find((event) => event['type'] === 'RunCompleted');
-    let target = end as Record<string, unknown>;
+    const type = mutation.fieldType ?? 'RunCompleted';
+    let target = events.find((event) => event['type'] === type) as Record<string, unknown>;
     const keys = mutation.field.split('.');
     for (const key of keys.slice(0, -1)) target = target[key] as Record<string, unknown>;
     target[keys.at(-1) as string] = mutation.value;

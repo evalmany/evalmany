@@ -69,13 +69,13 @@ export function studioDraft<C = Record<string, unknown>, I = unknown, E = unknow
     }
     const reporter = jsonlFile({ path: file });
     const writeEvent = reporter.onEvent;
-    reporter.onEvent = (event) => {
+    reporter.onEvent = (event, signal) => {
       // The exclusive JSONL file can hold only one run. Record every attempted run separately,
       // including a second one whose reporter cannot open that file.
       if (event.type === 'RunStarted') {
         appendFileSync(`${path}.runs`, `${event.runId}\n`, { mode: 0o600 });
       }
-      return writeEvent(event);
+      return writeEvent(event, signal);
     };
     return {
       config: config as C,

@@ -68,11 +68,12 @@ function withoutStack({ name, message, cause }: TrialError): TrialError {
  */
 export function withoutStacks(reporter: Reporter): Reporter {
   return {
-    onEvent: (event) =>
+    onEvent: (event, signal) =>
       reporter.onEvent(
         event.type === 'TrialCompleted' && event.error
           ? { ...event, error: withoutStack(event.error) }
           : event,
+        signal,
       ),
     close: () => reporter.close?.(),
   };

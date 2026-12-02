@@ -90,6 +90,32 @@
       "expected": [{ "file": "runs/linked/b.jsonl", "runs": ["r2"], "problems": [] }]
     },
     {
+      "why": "a parent segment after a link keeps the directory the filesystem traversed",
+      "files": {
+        "real/nested/branch/run.jsonl": "physical",
+        "real/nested/here/placeholder.txt": "ignored",
+        "fallback/branch/run.jsonl": "windows"
+      },
+      "links": {
+        "spelling/link": "real/nested/here",
+        "spelling/branch": "fallback/branch"
+      },
+      "paths": ["spelling/link/../branch", "spelling/link/../branch/run.jsonl"],
+      "expected": [
+        { "file": "real/nested/branch/run.jsonl", "runs": ["physical"], "problems": [] }
+      ],
+      "windowsExpected": [
+        { "file": "fallback/branch/run.jsonl", "runs": ["windows"], "problems": [] }
+      ]
+    },
+    {
+      "why": "a regular file followed by a parent segment is not a directory on POSIX",
+      "files": { "plain.txt": "ignored", "other.jsonl": "other" },
+      "paths": ["plain.txt/../other.jsonl"],
+      "posixError": "ENOTDIR",
+      "expected": [{ "file": "other.jsonl", "runs": ["other"], "problems": [] }]
+    },
+    {
       "why": "two paths that reach one folder: its files are read once, under the first path in the order",
       "files": { "real/a.jsonl": "r1" },
       "links": { "link": "real" },

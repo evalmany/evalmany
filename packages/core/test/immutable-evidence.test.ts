@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import type { CaseResult, TrialkitEvent } from '../src/index.js';
-import { startRun } from '../src/run.js';
-import { readSpec } from './helpers.js';
+import { createTestSuite } from '../src/adapter.js';
+import type { Attachment, CaseResult, Score, TrialkitEvent } from '../src/index.js';
+import { runEval, startRun } from '../src/run.js';
+import { memoryReporter, readSpec } from './helpers.js';
 
 interface Evidence {
   violations: number;
@@ -28,11 +29,11 @@ function overwrite(row: CaseResult): void {
     () => Reflect.set(data.items[0] as object, 'violations', fixture.attemptedValue),
     () => data.items.push({ violations: fixture.attemptedValue }),
     () => Reflect.set(trial.scores[0] as object, 'pass', false),
-    () => trial.scores.push(trial.scores[0] as NonNullable<(typeof trial.scores)[0]>),
+    () => (trial.scores as Score[]).push(trial.scores[0] as Score),
     () => Reflect.set(value, 'violations', fixture.attemptedValue),
     () => Reflect.set(value.items[0] as object, 'violations', fixture.attemptedValue),
     () => Reflect.set(attachment, 'name', 'changed'),
-    () => trial.attachments.push(attachment),
+    () => (trial.attachments as Attachment[]).push(attachment),
     () => Reflect.set(trial.metrics as object, 'violations', fixture.attemptedValue),
     () => Reflect.set(trial.usage as object, 'inputTokens', fixture.attemptedValue),
   ];
@@ -123,4 +124,130 @@ it('keeps completed evidence immutable for later checks and queued reporters', a
     );
     expect(attachment?.type === 'AttachmentAdded' && attachment.value).toEqual(fixture.attachment);
   }
+});
+
+it('seals a recorded score before returning it to the body', async () => {
+  const reporter = memoryReporter();
+  const scoreValue = { value: 1, pass: true };
+  const suite = createTestSuite(
+    'seal score',
+    {
+      task: (value: string) => value,
+      reporters: [reporter],
+      checks: [
+        {
+          name: 'original score',
+          evaluate: (rows) => {
+            const score = rows[0]?.trials[0]?.scores.find(({ name }) => name === 'body scorer');
+            return { value: 1, pass: score?.value === 1 && score.pass };
+          },
+        },
+      ],
+    },
+    (test) => {
+      test('a', async (ctx) => {
+        ctx.attach('evidence', { status: 'original' });
+        const recorded = await ctx.score(
+          { name: 'body scorer', version: '1', score: () => scoreValue },
+          'answer',
+        );
+        Reflect.set(recorded, 'name', '');
+        Reflect.set(recorded, 'value', -1);
+        Reflect.set(recorded, 'pass', false);
+        scoreValue.value = 0; // The user's ScoreValue is still mutable.
+      });
+    },
+  );
+  expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+  expect(await suite.tests[1]?.run()).toMatchObject({ status: 'pass' });
+  await suite.close();
+  const trial = reporter.events.find((event) => event.type === 'TrialCompleted');
+  expect(trial?.scores[0]).toMatchObject({ name: 'body scorer', value: 1, pass: true });
+  expect(reporter.events.filter((event) => event.type === 'AttachmentAdded')).toHaveLength(1);
+  expect(reporter.events.find((event) => event.type === 'CheckCompleted')?.outcome).toBe('pass');
+});
+
+it('gives each reporter its own policy and verdict evidence', async () => {
+  const entered = Promise.withResolvers<void>();
+  const proceed = Promise.withResolvers<void>();
+  const observer = memoryReporter();
+  let calls = 0;
+  const result = await runEval(
+    {
+      name: 'separate reporter records',
+      dataset: { cases: [{ id: 'a', input: 'a' }] },
+      trials: 2,
+      verdict: { atLeast: 2 },
+      earlyStop: false,
+      async task(_input, ctx) {
+        const call = ++calls;
+        if (call === 1) {
+          entered.resolve();
+          await proceed.promise;
+        }
+        ctx.addUsage({ inputTokens: 1 });
+        return call;
+      },
+      scorers: [
+        {
+          name: 'first only',
+          version: '1',
+          score({ output, ctx }) {
+            ctx.addUsage({ outputTokens: 1 });
+            return { value: Number(output === 1), pass: output === 1 };
+          },
+        },
+      ],
+    },
+    {
+      reporters: [
+        {
+          async onEvent(event) {
+            if (event.type === 'RunStarted') {
+              await entered.promise;
+              event.policy.trials = 1;
+              if (typeof event.policy.verdict === 'object') event.policy.verdict.atLeast = 1;
+              proceed.resolve();
+            }
+            if (event.type === 'CaseCompleted') event.outcome = 'pass';
+            if (event.type === 'RunCompleted') {
+              event.summary.ok = true;
+              event.summary.cases.fail = 0;
+              event.summary.checks.pass = 99;
+              event.summary.usage.inputTokens = 99;
+              if (event.summary.usageBy?.task) event.summary.usageBy.task.inputTokens = 99;
+              if (event.summary.usageBy?.scorers) event.summary.usageBy.scorers.outputTokens = 99;
+            }
+          },
+        },
+        {
+          async onEvent(event) {
+            if (event.type === 'RunStarted') await proceed.promise;
+            await observer.onEvent(event);
+          },
+        },
+      ],
+    },
+  );
+  expect(calls).toBe(2);
+  expect(result.reporterErrors).toEqual([]);
+  expect(result.cases[0]?.outcome).toBe('fail');
+  expect(result.summary).toMatchObject({
+    ok: false,
+    cases: { fail: 1 },
+    checks: { pass: 0 },
+    usage: { inputTokens: 2, outputTokens: 2 },
+    usageBy: { task: { inputTokens: 2 }, scorers: { outputTokens: 2 } },
+  });
+  expect(observer.events[0]).toMatchObject({
+    type: 'RunStarted',
+    policy: { trials: 2, verdict: { atLeast: 2 } },
+  });
+  expect(observer.events.find((event) => event.type === 'CaseCompleted')).toMatchObject({
+    outcome: 'fail',
+  });
+  expect(observer.events.at(-1)).toMatchObject({
+    type: 'RunCompleted',
+    summary: result.summary,
+  });
 });

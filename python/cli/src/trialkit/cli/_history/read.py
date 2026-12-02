@@ -37,7 +37,7 @@ from trialkit.cli._history.types import (
     ScorerRecord,
     Tokens,
 )
-from trialkit.cli._model._counts import add_counts, in_context, sum_counts
+from trialkit.cli._model._counts import add_counts, in_context, safe_count, sum_counts
 from trialkit.cli._model.pairwise import pairwise_summary
 from trialkit.cli._rates import estimates
 from trialkit.cli._util import names_order
@@ -115,13 +115,18 @@ def _load_history(paths: Sequence[str], *, replay: bool) -> History:
 
 
 def _evidence_warnings(run: ReadRun) -> list[str]:
-    return [
-        f"invalid spans in case {json_text(event['caseId'])} trial {js_number(event['trial'])}"
-        for event in run.events
-        if event["type"] == "TrialCompleted"
-        and "spans" in event
-        and valid_spans(event["spans"]) is None
-    ]
+    warnings: list[str] = []
+    for event in run.events:
+        if event["type"] != "TrialCompleted" or "spans" not in event:
+            continue
+        case_id, trial = event.get("caseId"), event.get("trial")
+        if (
+            isinstance(case_id, str)
+            and safe_count(trial)
+            and valid_spans(event.get("spans")) is None
+        ):
+            warnings.append(f"invalid spans in case {json_text(case_id)} trial {js_number(trial)}")
+    return warnings
 
 
 def valid_spans(value: object) -> tuple[Any, ...] | None:

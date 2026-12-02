@@ -302,6 +302,42 @@ it('reuses a clean saved run, including its trials and report, for a later match
   expect((await readStore()).calls).toHaveLength(8);
 });
 
+it('reuses a saved run without showing malformed optional trial evidence', async () => {
+  await pair(form());
+  expect((await readStore()).calls).toHaveLength(4);
+  await studio.close();
+  const { runs } = await readHistory([join(folder, 'eval-studio')]);
+  const saved = runs.find((run) => run.config?.['prompt'] === 'saved');
+  if (!saved) throw new Error('missing saved fixture run');
+  const lines = (await readFile(saved.file, 'utf8')).trimEnd().split('\n');
+  const damaged = lines.map((line) => {
+    const event = JSON.parse(line) as Record<string, unknown>;
+    if (event['caseId'] !== 'a') return line;
+    if (event['type'] === 'TrialCompleted')
+      return JSON.stringify({ ...event, spans: [{ name: 'bad-span' }] });
+    if (event['type'] === 'AttachmentAdded' && event['name'] === 'run')
+      return JSON.stringify({ ...event, value: { output: 'bad-output' } });
+    return line;
+  });
+  await writeFile(saved.file, `${damaged.join('\n')}\n`);
+  studio = await startStudio(fixture);
+  const loaded = await until('/workspace', 'name="config.1"');
+  expect(loaded).toContain('At most 2 trial attempts');
+  expect(loaded).not.toContain('4 with the saved config');
+
+  const reused = await pair(form());
+  expect(reused).toContain('Saved config: reused the run from');
+  expect(reused).toContain('Compared 2 of 2 cases');
+  expect(reused).not.toContain('bad-output');
+  expect(reused).not.toContain('bad-span');
+  expect(reused).toContain('saved:two');
+  expect(reused).toContain('candidate:one');
+  expect((await readStore()).calls?.slice(4)).toEqual([
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+});
+
 it('rechecks saved labels before reusing a baseline after a model revision change', async () => {
   await pair(form());
   await writeFile(join(folder, 'model-v2'), '');

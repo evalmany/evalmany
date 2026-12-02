@@ -7,6 +7,7 @@ export class SuiteEnded extends Error {}
 
 const MAX_CAUSE_DEPTH = 3;
 const MAX_ERROR_VALUES = 64;
+const USAGE_READ_CAUSE = Symbol.for('trialkit:usage-read-cause');
 /** Names used by fetch and common SDKs for timeouts, aborts and connection failures. */
 const INFRASTRUCTURE_NAMES: readonly string[] = [
   'AbortError',
@@ -129,7 +130,7 @@ function appendLinkedErrors(value: object, depth: number, pending: ErrorLink[]):
  * the use of trialkit (`misuse`), and the signal of `ctx.skip` are not: they end in `error` or `skip`.
  */
 export function isFailure(value: unknown): boolean {
-  return !(isInfrastructureError(value) || isMisuse(value) || isSkipSignal(value));
+  return !(isMisuse(value) || isSkipSignal(value) || isInfrastructureError(value));
 }
 
 /**
@@ -213,6 +214,30 @@ export function isSkipSignal(value: unknown): value is Error {
   return read(value, BRAND) === 'skip';
 }
 
+/** Record a safe cause but leave the original thrown value available to JavaScript callers. */
+export function throwUnreadableUsage(cause: unknown, source: unknown): never {
+  const other = typeof cause === 'object' && cause !== null && cause !== source ? cause : undefined;
+  if (other !== undefined && ownData(other, QUIET_BRAND) === 'misuse') throw cause;
+  const given = other === undefined ? undefined : ownData(other, 'message');
+  const message = typeof given === 'string' ? given : 'an unreadable thrown value';
+  const error = misuse(
+    new TypeError(`addUsage: usage could not be read (${message}); pass readable usage fields`, {
+      cause,
+    }),
+  );
+  Object.defineProperty(error, USAGE_READ_CAUSE, hidden(message));
+  throw error;
+}
+
+function ownData(value: object, key: string | symbol): unknown {
+  try {
+    const field = Object.getOwnPropertyDescriptor(value, key);
+    return field !== undefined && Object.hasOwn(field, 'value') ? field.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Describes any thrown value. Never throws, whatever the value is: a getter or a Proxy trap that
  * throws gives no value for its field. The description of an error that `misuse` marked has the
@@ -224,14 +249,21 @@ export function toErrorInfo(value: unknown, depth = 0): ErrorInfo {
   const name = read(value, 'name');
   const message = read(value, 'message');
   const stack = read(value, 'stack');
-  const cause = read(value, 'cause');
+  const original = read(value, 'cause');
+  const misused = isMisuse(value);
+  const recorded = misused ? ownData(value, USAGE_READ_CAUSE) : undefined;
+  let cause: ErrorInfo | undefined;
+  if (depth < MAX_CAUSE_DEPTH) {
+    if (typeof recorded === 'string') cause = { name: 'Error', message: recorded };
+    else if (original !== undefined) cause = toErrorInfo(original, depth + 1);
+  }
   const info: ErrorInfo = {
     name: typeof name === 'string' ? name : 'Error',
     message: typeof message === 'string' ? message : safeString(value),
     ...(typeof stack === 'string' && { stack }),
-    ...(cause !== undefined && depth < MAX_CAUSE_DEPTH && { cause: toErrorInfo(cause, depth + 1) }),
+    ...(cause !== undefined && { cause }),
   };
-  if (isMisuse(value)) Object.defineProperty(info, QUIET_BRAND, hidden('misuse'));
+  if (misused) Object.defineProperty(info, QUIET_BRAND, hidden('misuse'));
   return info;
 }
 

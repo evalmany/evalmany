@@ -19,7 +19,8 @@ def with_usage(
 
     async def wrapped(input: InputT, ctx: TrialContext) -> OutputT:
         args = (input, ctx) if task_takes_context else (input,)
-        output: OutputT = await call_function(task, *args)
+        output: OutputT = await call_function(task, *args, _before=ctx._check_dispatch)
+        ctx._check_dispatch()
         selected = plain_result("with_usage: usage", usage(output))
         if not isinstance(selected, TokenUsage):
             raise misuse(

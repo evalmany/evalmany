@@ -110,7 +110,21 @@ def _double_count(value: object) -> float | None:
 def pass_at_k(passes: int, n: int, k: int) -> float:
     """Estimate the chance that at least one of k trials passes, without replacement."""
     successes, total, draws = _pass_k_counts("pass_at_k", passes, n, k)
-    return 1 - _all_pass(total - successes, total, draws)
+    if successes == 0:
+        return 0.0
+    if draws == 1:
+        return successes / total
+    failures = total - successes
+    if draws > failures or successes > total - draws:
+        return 1.0
+    none = 1.0
+    hit = 0.0
+    for i in range(draws):
+        remaining = total - i
+        if none > 0.5:
+            hit += none * (successes / remaining)
+        none *= (failures - i) / remaining
+    return hit if none > 0.5 else 1 - none
 
 
 def pass_hat_k(passes: int, n: int, k: int) -> float:

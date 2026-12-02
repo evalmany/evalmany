@@ -84,7 +84,7 @@ def _add_completed_trial(
         "TrialRecord",
         {"trial": decoded.trial, "outcome": cast("TrialOutcome", decoded.outcome)},
     )
-    spans = valid_spans(event["spans"]) if "spans" in event else None
+    spans = valid_spans(event.get("spans"))
     if spans is not None:
         record["spans"] = spans
     records[decoded.case_id, decoded.trial] = record
@@ -119,7 +119,7 @@ def _log_evidence(run: ReadRun) -> tuple[list[_LogGroup], list[str]]:
     started = {
         key
         for key in (
-            _trial_key(event["caseId"], event["trial"])
+            _trial_key(event.get("caseId"), event.get("trial"))
             for event in run.events
             if event["type"] == "TrialStarted"
         )
@@ -129,10 +129,11 @@ def _log_evidence(run: ReadRun) -> tuple[list[_LogGroup], list[str]]:
     invalid = 0
     for attachment in run.attachments:
         key = _trial_key(attachment.get("caseId"), attachment.get("trial"))
-        entry = attachment.get("value")
-        if key is None or key not in started or not is_log_entry(entry):
+        raw = attachment.get("value")
+        if key is None or key not in started or not is_log_entry(raw):
             invalid += 1
             continue
+        entry = cast("LogEntry", raw)
         group = groups.get(key)
         if group is None:
             group = _LogGroup(*key)

@@ -94,8 +94,6 @@ class TrialResult:
     exception: ErrorInfo | None = field(default=None, repr=False, compare=False)
     usage_by: UsageBy | None = None
     error_class: Literal["infrastructure", "misuse"] | None = None
-    # Preserves explicit all-zero usage when the public usage field is omitted.
-    _usage_recorded: bool = field(default=False, repr=False, compare=False)
     _original_exception: BaseException | None = field(
         default=None, repr=False, compare=False, kw_only=True
     )
@@ -132,12 +130,6 @@ class CheckResult:
     reason: str | None = None
     data: Any = None
     error_class: Literal["infrastructure", "misuse"] | None = None
-    # Observed and requested counts, even when the public reason gives case coverage instead.
-    _incomplete_trials: tuple[int, int] | None = field(default=None, repr=False, compare=False)
-    # None is a public result without coverage; () records a slice with no runtime skips.
-    _runtime_skips: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
-    _covered_cases: tuple[str, ...] = field(default=(), repr=False, compare=False)
-    _missing_cases: tuple[str, ...] = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

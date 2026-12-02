@@ -10,6 +10,7 @@ import math
 import os
 import re
 import sys
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from python.core.tests.support import (
     assert_valid_event,
     asynctest,
     events_of_the_task,
+    read_spec,
     scripted_eval,
     single_case_eval,
 )
@@ -142,13 +144,18 @@ class TestJsonlFile:
         result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
         assert [file.name for file in tmp_path.iterdir()] == [f"{slug}.{result.run_id}.jsonl"]
 
+    @pytest.mark.parametrize("row", read_spec("fixtures/run-file-slugs.json"))
     @asynctest
-    async def test_cuts_a_long_eval_name_to_100_characters_in_the_file_name(
-        self, tmp_path: Path
+    async def test_slug_respects_utf8_and_character_limits(
+        self, tmp_path: Path, row: dict[str, Any]
     ) -> None:
-        definition, _ = scripted_eval({"a": ["pass"]}, name="é" * 300)
+        definition, _ = scripted_eval({"a": ["pass"]}, name=row["char"] * row["length"])
         result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
-        assert [file.name for file in tmp_path.iterdir()] == [f"{'é' * 100}.{result.run_id}.jsonl"]
+        assert result.reporter_errors == ()
+        (file,) = tmp_path.iterdir()
+        suffix = f".{result.run_id}.jsonl"
+        assert file.name == row["char"] * row["pythonLength"] + suffix
+        assert len(file.name.encode("utf-8")) <= 200 + len(suffix)
 
     @asynctest
     async def test_writes_non_ascii_text_as_utf8(self, tmp_path: Path) -> None:
@@ -311,6 +318,110 @@ class TestJsonlFile:
         completed: Any = {"type": "RunCompleted", "runId": "bad"}
         reporter.on_event(completed)
         assert [file.closes for file in files] == [1]
+
+    @pytest.mark.parametrize(
+        ("stage", "issued"),
+        [
+            ("open", []),
+            ("write RunStarted", ["write RunStarted"]),
+            ("flush RunStarted", ["write RunStarted", "flush RunStarted"]),
+            (
+                "flush RunCompleted",
+                [
+                    "write RunStarted",
+                    "flush RunStarted",
+                    "write RunCompleted",
+                    "flush RunCompleted",
+                ],
+            ),
+        ],
+    )
+    @asynctest
+    async def test_abandonment_closes_after_issued_io_without_starting_more(
+        self, stage: str, issued: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        entered, closed = asyncio.Event(), asyncio.Event()
+        release = threading.Event()
+        recorded: list[str] = []
+
+        def hold(step: str) -> None:
+            if step == stage:
+                loop.call_soon_threadsafe(entered.set)
+                if not release.wait(5):
+                    raise TimeoutError("test did not release the file")
+
+        class HeldFile:
+            def write(self, line: str) -> None:
+                self.event = json.loads(line)["type"]
+                step = f"write {self.event}"
+                recorded.append(step)
+                hold(step)
+
+            def flush(self) -> None:
+                step = f"flush {self.event}"
+                recorded.append(step)
+                hold(step)
+
+            def close(self) -> None:
+                recorded.append("close")
+                loop.call_soon_threadsafe(closed.set)
+
+        def open_file(*_args: Any, **_kwargs: Any) -> HeldFile:
+            hold("open")
+            return HeldFile()
+
+        monkeypatch.setattr(reporters_module, "open", open_file, raising=False)
+        reporter = jsonl_file(dir=tmp_path)
+        bus = events_module.EventBus("held", [reporter])
+        bus.emit({"type": "RunStarted", "evalName": "held"})
+        bus.emit({"type": "RunCompleted"})
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            (error,) = await bus.close(timeout_ms=5)
+            assert error.message == "reporter did not settle within 5 ms"
+            assert "close" not in recorded
+        finally:
+            release.set()
+        await asyncio.wait_for(closed.wait(), 2)
+        assert recorded == [*issued, "close"]
+
+        recorded.clear()
+        second = events_module.EventBus("next", [reporter])
+        second.emit({"type": "RunStarted", "evalName": "next"})
+        second.emit({"type": "RunCompleted"})
+        assert await second.close() == ()
+        assert recorded == [
+            "write RunStarted",
+            "flush RunStarted",
+            "write RunCompleted",
+            "flush RunCompleted",
+            "close",
+        ]
+
+    @pytest.mark.parametrize("fail_write", [False, True])
+    @asynctest
+    async def test_keeps_write_failure_when_close_also_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, fail_write: bool
+    ) -> None:
+        class BrokenFile:
+            def write(self, _line: str) -> None:
+                if fail_write:
+                    raise OSError("write failed")
+
+            def flush(self) -> None:
+                pass
+
+            def close(self) -> None:
+                raise ValueError("close failed")
+
+        monkeypatch.setattr(
+            reporters_module, "open", lambda *_a, **_kw: BrokenFile(), raising=False
+        )
+        definition, _ = scripted_eval({"a": ["pass"]})
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        (error,) = result.reporter_errors
+        assert error.message == ("write failed" if fail_write else "close failed")
 
     @pytest.mark.parametrize(
         ("options", "message"),

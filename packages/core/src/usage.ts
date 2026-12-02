@@ -1,7 +1,7 @@
 import { misuse } from './brands.js';
-import { isMisuse } from './errors.js';
+import { throwUnreadableUsage } from './errors.js';
 import { isObject } from './json.js';
-import { describeValue, errorMessage } from './text.js';
+import { describeValue } from './text.js';
 import type { TokenUsage, TrialResult, UsageInput } from './types.js';
 
 type TotalUsage = TokenUsage & { inputTokens: number; outputTokens: number };
@@ -20,8 +20,29 @@ type ReportedCounts = [
   cost: number | undefined,
 ];
 
-/** Internal presence for an explicit all-zero contribution omitted from the public result. */
-export const ZERO_USAGE = Symbol('zero usage');
+/** Owned trial contributions: unknown details never carry a partial subtotal into the run. */
+export interface TrialUsage {
+  readonly total: UsageUpdate;
+  readonly task: UsageUpdate | undefined;
+  readonly scorers: UsageUpdate | undefined;
+  readonly visible: boolean;
+}
+
+export function tokenUsage([
+  inputTokens,
+  outputTokens,
+  cached,
+  reasoning,
+  cost,
+]: UsageUpdate): TotalUsage {
+  return {
+    inputTokens,
+    outputTokens,
+    ...(cached !== undefined && { cachedInputTokens: cached }),
+    ...(reasoning !== undefined && { reasoningTokens: reasoning }),
+    ...(cost !== undefined && { cost }),
+  };
+}
 
 const USAGE_FIELDS = [
   'inputTokens',
@@ -42,10 +63,6 @@ export class UsageCounter {
   #missingCached = false;
   #missingReasoning = false;
   recorded = false;
-
-  add(value: UsageInput | undefined, optional = true): void {
-    this.commit(this.prepare(normalizeUsage(value, optional)));
-  }
 
   /** Stages a contribution without changing totals or missing-field flags. */
   prepare(value: UsageUpdate | undefined): UsageUpdate | undefined {
@@ -103,6 +120,18 @@ export class UsageCounter {
     return result;
   }
 
+  contribution(): UsageUpdate | undefined {
+    if (!this.recorded) return;
+    const { inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost } = this.#total;
+    return [
+      inputTokens,
+      outputTokens,
+      this.#missingCached ? undefined : cachedInputTokens,
+      this.#missingReasoning ? undefined : reasoningTokens,
+      this.#missingCost ? undefined : cost,
+    ];
+  }
+
   get visible(): boolean {
     const usage = this.#total;
     return (
@@ -139,12 +168,20 @@ export class UsageTotals {
     this.scorers.commit(scorers);
   }
 
-  /** Adds the usage of a trial to the usage of its run. */
-  addTrial(usage: TokenUsage | undefined, by: TrialResult['usageBy']): void {
-    const contribution = normalizeUsage(usage);
-    const all = this.all.prepare(contribution);
-    const task = this.task.prepare(by === undefined ? contribution : normalizeUsage(by.task));
-    const scorers = this.scorers.prepare(normalizeUsage(by?.scorers));
+  /** Captures the trial's contribution even when it has no public usage field. */
+  trial(): TrialUsage | undefined {
+    const total = this.all.contribution();
+    if (total === undefined) return;
+    const scorers = this.scorers.contribution();
+    const task = scorers === undefined ? total : this.task.contribution();
+    return { total, task, scorers, visible: this.all.visible };
+  }
+
+  /** Adds a trial's already normalized terms to the run. */
+  addTrial(usage: TrialUsage): void {
+    const all = this.all.prepare(usage.total);
+    const task = this.task.prepare(usage.task);
+    const scorers = this.scorers.prepare(usage.scorers);
     this.all.commit(all);
     this.task.commit(task);
     this.scorers.commit(scorers);
@@ -177,13 +214,7 @@ function normalizeUsage(value: unknown, optional = true): UsageUpdate | undefine
   try {
     return readUsage(value, optional, roundedUsage);
   } catch (error) {
-    if (isMisuse(error)) throw error;
-    throw misuse(
-      new TypeError(
-        `addUsage: usage could not be read (${errorMessage(error)}); pass readable usage fields`,
-        { cause: error },
-      ),
-    );
+    throwUnreadableUsage(error, value);
   }
 }
 

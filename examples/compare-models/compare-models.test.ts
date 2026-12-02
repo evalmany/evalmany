@@ -27,6 +27,9 @@ import {
 } from './compare-models.ts';
 import { routingEval } from './routing.eval.ts';
 
+const CASE_OUTCOMES = { pass: true, fail: true, error: true, skip: true, xfail: true, xpass: true };
+const CHECK_OUTCOMES = { pass: true, fail: true, error: true, skip: true };
+
 /** The outcome and the trial counts of each case, and the outcome of each set check, of a run. */
 function verdicts(
   cases: { caseId: string; outcome: string; passes: number; failures: number }[],
@@ -45,16 +48,61 @@ async function recordedVerdicts(set: SetName, model: string) {
   const runs = [];
   for await (const { file, runs: fileRuns, problems } of readRuns([historyDir(set, model)])) {
     expect(problems, file).toEqual([]);
-    runs.push(...fileRuns);
+    for (const run of fileRuns) {
+      const rawTime = run.events[0]['time'];
+      const time = typeof rawTime === 'string' ? Date.parse(rawTime) : Number.NaN;
+      if (!Number.isFinite(time)) throw new Error(`${file}: invalid RunStarted time`);
+      runs.push({ run, time });
+    }
   }
-  runs.sort((a, b) => a.events[0].time.localeCompare(b.events[0].time));
-  const latest = runs.at(-1);
+  runs.sort((a, b) => a.time - b.time);
+  const latest = runs.at(-1)?.run;
   expect(latest?.complete, `the latest run of ${model} is complete`).toBe(true);
-  const events = latest?.events ?? [];
-  return verdicts(
-    events.flatMap((event) => (event.type === 'CaseCompleted' ? [event] : [])),
-    events.flatMap((event) => (event.type === 'CheckCompleted' ? [event] : [])),
-  );
+  const cases: Parameters<typeof verdicts>[0] = [];
+  const checks: Parameters<typeof verdicts>[1] = [];
+  for (const event of latest?.events ?? []) {
+    if (event.type === 'CaseCompleted') cases.push(recordedCase(event));
+    else if (event.type === 'CheckCompleted') checks.push(recordedCheck(event));
+  }
+  return verdicts(cases, checks);
+}
+
+function recordedCase({
+  caseId,
+  outcome,
+  passes,
+  failures,
+  runId,
+}: Record<string, unknown>): Parameters<typeof verdicts>[0][number] {
+  if (
+    typeof caseId !== 'string' ||
+    caseId === '' ||
+    typeof outcome !== 'string' ||
+    !Object.hasOwn(CASE_OUTCOMES, outcome) ||
+    !count(passes) ||
+    !count(failures)
+  )
+    throw new Error(`invalid CaseCompleted in ${runId}`);
+  return { caseId, outcome, passes, failures };
+}
+
+function count(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function recordedCheck({
+  name,
+  outcome,
+  runId,
+}: Record<string, unknown>): Parameters<typeof verdicts>[1][number] {
+  if (
+    typeof name !== 'string' ||
+    name === '' ||
+    typeof outcome !== 'string' ||
+    !Object.hasOwn(CHECK_OUTCOMES, outcome)
+  )
+    throw new Error(`invalid CheckCompleted in ${runId}`);
+  return { name, outcome };
 }
 
 it.each(Object.keys(SETS) as SetName[])(
@@ -141,7 +189,13 @@ const erroredTrial: TrialCompleted = {
 
 it('writes no stack to a history, not even the stack of a cause', async () => {
   const written: TrialkitEvent[] = [];
-  await withoutStacks({ onEvent: (event) => void written.push(event) }).onEvent(erroredTrial);
+  const { signal } = new AbortController();
+  await withoutStacks({
+    onEvent: (event, given) => {
+      expect(given).toBe(signal);
+      written.push(event);
+    },
+  }).onEvent(erroredTrial, signal);
   expect(written).toStrictEqual([
     {
       ...erroredTrial,
@@ -173,8 +227,8 @@ it('passes an event without an error on as it is, and closes the reporter that i
     caseId: 'case',
     trial: 1,
   };
-  const passed: TrialCompleted = { ...erroredTrial, outcome: 'pass' };
-  delete passed.error;
+  const { error: _error, ...withoutError } = erroredTrial;
+  const passed: TrialCompleted = { ...withoutError, outcome: 'pass' };
   await reporter.onEvent(started);
   await reporter.onEvent(passed);
   await reporter.close?.();

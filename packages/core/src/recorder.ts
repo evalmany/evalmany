@@ -4,9 +4,9 @@ import { ATTACHMENT_LEVELS, eventText, freezeRecorded, NotJson } from './json.js
 import { createLog, LOG_ATTACHMENT } from './logs.js';
 import { type Span, validateSpan } from './spans.js';
 import { describeValue, errorMessage } from './text.js';
-import type { TrialInput, TrialSkipped } from './trial-types.js';
-import type { Attachment, TokenUsage, TrialContext, TrialResult } from './types.js';
-import { UsageTotals, ZERO_USAGE } from './usage.js';
+import type { PendingTrialResult, TrialInput } from './trial-types.js';
+import type { Attachment, TokenUsage, TrialContext } from './types.js';
+import { UsageTotals } from './usage.js';
 
 /** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
 export const RUN_ATTACHMENT = 'run';
@@ -22,10 +22,10 @@ export interface TrialRecorder {
   /** Records an attachment that core made and emits its event. */
   attach(name: string, value: unknown): void;
   end(): void;
-  /** Writes what the trial recorded into its result. */
-  fill(result: TrialResult): void;
-  /** The end of a trial that called `ctx.skip` with this reason. */
-  skipped(reason: string): TrialSkipped;
+  readonly usage: UsageTotals;
+  readonly metrics: Readonly<Record<string, number>>;
+  /** Writes the diagnostics to the result, whether counted or skipped. */
+  fill(result: PendingTrialResult): void;
 }
 
 /** Starts what one trial records. `trialContext` of `@trialkit/core/testing` uses it outside a run. */
@@ -130,26 +130,12 @@ export function startRecorder<I, E>(
     end() {
       ended = true;
     },
+    usage,
+    metrics,
     fill(result) {
-      if (usage.all.visible) result.usage = usage.all.snapshot();
-      else if (usage.all.recorded) Object.defineProperty(result, ZERO_USAGE, { value: true });
-      const by = usage.by();
-      if (by !== undefined) result.usageBy = by;
       if (spans.length > 0) result.spans = Object.freeze([...spans]);
       if (Object.keys(metrics).length > 0) result.metrics = metrics;
       if (traceId !== undefined) result.traceId = traceId;
-    },
-    skipped(reason) {
-      const by = usage.by();
-      return {
-        skip: reason,
-        attachments,
-        ...(usage.all.recorded && { usage: usage.all.snapshot() }),
-        ...(by !== undefined && { usageBy: by }),
-        ...(Object.keys(metrics).length > 0 && { metrics }),
-        ...(traceId !== undefined && { traceId }),
-        ...(spans.length > 0 && { spans: Object.freeze([...spans]) }),
-      };
     },
   };
 }

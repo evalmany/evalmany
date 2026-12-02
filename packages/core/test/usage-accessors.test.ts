@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { isMisuse } from '../src/errors.js';
 import { runEval, type UsageInput } from '../src/index.js';
 import { UsageTotals } from '../src/usage.js';
+import { memoryReporter } from './helpers.js';
 
 it.each(['task', 'scorers'] as const)('reads prototype usage fields once for %s', (source) => {
   const reads: Record<string, number> = {};
@@ -98,11 +99,26 @@ it('decides absence from the first and only field read', () => {
   expect(totals.by()).toBeUndefined();
 });
 
-it('brands throwing accessors as misuse and charges neither counter', async () => {
+it.each(['error', 'usage'] as const)('reads a throwing getter once (%s)', async (source) => {
   let inputReads = 0;
   let outputReads = 0;
   const tasks: string[] = [];
   let entries = 0;
+  const reporter = memoryReporter();
+  const original = new Error('unreadable outputTokens');
+  const usage = {
+    get inputTokens() {
+      inputReads++;
+      return 100;
+    },
+    get outputTokens(): number {
+      outputReads++;
+      throw source === 'usage' ? usage : original;
+    },
+    get status(): number {
+      return this.outputTokens;
+    },
+  };
   const result = await runEval(
     {
       name: 'throwing usage getter',
@@ -123,28 +139,29 @@ it('brands throwing accessors as misuse and charges neither counter', async () =
           score: ({ ctx }) => {
             entries++;
             ctx.addUsage({ inputTokens: 1, cost: 2 });
-            ctx.addUsage({
-              get inputTokens() {
-                inputReads++;
-                return 100;
-              },
-              get outputTokens(): number {
-                outputReads++;
-                throw new Error('unreadable outputTokens');
-              },
-            });
+            try {
+              ctx.addUsage(usage);
+            } catch (error) {
+              expect((error as Error).cause).toBe(source === 'usage' ? usage : original);
+              throw error;
+            }
             return { value: 1, pass: true };
           },
         },
       ],
     },
-    { tokenBudget: 1 },
+    { tokenBudget: 1, reporters: [reporter] },
   );
   const trial = result.cases[0]?.trials[0];
   expect(trial?.outcome).toBe('error');
   expect(trial?.errorClass).toBe('misuse');
   expect(trial?.error?.message).toContain('addUsage');
-  expect(trial?.error?.message).toContain('unreadable outputTokens');
+  const completed = reporter.events.find((event) => event.type === 'TrialCompleted');
+  expect(completed?.error).toEqual(trial?.error);
+  if (source === 'error') {
+    expect(trial?.error?.message).toContain('unreadable outputTokens');
+    expect(trial?.error?.cause?.message).toBe('unreadable outputTokens');
+  }
   expect(inputReads).toBe(1);
   expect(outputReads).toBe(1);
   expect(entries).toBe(1);

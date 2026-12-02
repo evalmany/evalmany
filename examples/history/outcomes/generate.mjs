@@ -34,11 +34,12 @@ function withoutStack({ name, message, cause }) {
 
 export function withoutStacks(reporter) {
   return {
-    onEvent: (event) =>
+    onEvent: (event, signal) =>
       reporter.onEvent(
         event.type === 'TrialCompleted' && event.error
           ? { ...event, error: withoutStack(event.error) }
           : event,
+        signal,
       ),
     close: () => reporter.close?.(),
   };
@@ -51,7 +52,7 @@ function historyReporter(root, outcome) {
   rmSync(path, { force: true });
   const reporter = jsonlFile({ path });
   return withoutStacks({
-    onEvent(event) {
+    onEvent(event, signal) {
       const stable = {
         ...event,
         runId,
@@ -59,7 +60,7 @@ function historyReporter(root, outcome) {
       };
       if (stable.type === 'TrialCompleted') stable.durationMs = 0;
       if (stable.type === 'RunCompleted') stable.summary = { ...stable.summary, durationMs: 0 };
-      return reporter.onEvent(stable);
+      return reporter.onEvent(stable, signal);
     },
     close: () => reporter.close?.(),
   });

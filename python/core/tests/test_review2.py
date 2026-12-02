@@ -3,13 +3,25 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, rate, run_eval, scorer
-from trialkit.core.adapter import start_run
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    _run,
+    dataset_hash,
+    rate,
+    run_eval,
+    scorer,
+)
+from trialkit.core._validate import CheckedDefinition, RunOptions
+from trialkit.core.adapter import create_suite, start_run
 
 IDENTITY = json.loads((SPEC / "fixtures/registered-case.json").read_text("utf-8"))
 
@@ -88,19 +100,98 @@ async def test_registered_membership(mutation: str, *, after_execution: bool) ->
 
 
 @asynctest
-async def test_run_eval_uses_registered_membership() -> None:
+async def test_run_eval_uses_registered_membership(monkeypatch: pytest.MonkeyPatch) -> None:
     fixture = IDENTITY["membership"]
-    cases = [EvalCase(**row) for row in fixture["cases"]]
+    cases = [EvalCase(**row, tags=["original"]) for row in fixture["cases"]]
+    original_id = cases[0].id
+    tags = cases[0].tags
+    assert isinstance(tags, list)
+    digest = dataset_hash(Dataset(cases=cases))
+    reporter = MemoryReporter()
+    start = _run.begin_run
 
-    def task(value: str) -> str:
-        if value == "wrong":
-            cases.pop(0)
-        return value
+    async def mutate(checked: CheckedDefinition, options: RunOptions) -> _run.Run[Any, Any]:
+        tags.append("late")
+        object.__setattr__(cases[0], "id", "renamed")
+        cases[:] = [EvalCase(**fixture["appended"])]
+        return await start(checked, options)
 
     @scorer(name="equals", version="1")
     def equals(case: EvalCase[str, str], output: str, *_: Any) -> ScoreValue:
         return ScoreValue(int(output == case.expected), passed=output == case.expected)
 
-    result = await run_eval(EvalDefinition("run membership", Dataset(cases=cases), task, [equals]))
+    monkeypatch.setattr(_run, "begin_run", mutate)
+    result = await run_eval(
+        EvalDefinition("run membership", Dataset(cases=cases), lambda value: value, [equals]),
+        reporters=[reporter],
+    )
     assert [row.outcome for row in result.cases] == fixture["outcomes"]
+    assert [(row.case_id, row.tags) for row in result.cases] == [
+        (original_id, ("original",)),
+        ("good", ("original",)),
+    ]
     assert result.summary.cases == fixture["counts"]
+    assert reporter.events[0]["dataset"]["hash"] == digest
+
+
+@asynctest
+async def test_registers_accepted_sequence_without_rerunning_user_constructors() -> None:
+    constructed: list[str] = []
+    original = EvalCase(id="original", input="right")
+    iterations = 0
+
+    class ChangingRows(list[EvalCase[str, str]]):
+        def __iter__(self) -> Iterator[EvalCase[str, str]]:
+            nonlocal iterations
+            iterations += 1
+            if iterations == 1:
+                return super().__iter__()
+            return iter([EvalCase(id="unexpected", input="wrong")])
+
+    class CustomDataset(Dataset[str, str]):
+        def __init__(self, rows: ChangingRows) -> None:
+            super().__init__(cases=rows)
+            constructed.append("dataset")
+
+    class CustomDefinition(EvalDefinition[str, str, str]):
+        def __post_init__(self) -> None:
+            super().__post_init__()
+            constructed.append("definition")
+
+    @scorer(name="right", version="1")
+    def passing(_case: EvalCase[str, str], value: str, *_: Any) -> ScoreValue:
+        return ScoreValue(float(value == "right"), passed=value == "right")
+
+    rows = ChangingRows([original])
+    reporter = MemoryReporter()
+    state = {"where_ready": False, "filter_ready": False}
+    seen: list[tuple[str, str, bool]] = []
+
+    def filter_case(row: EvalCase[Any, Any]) -> bool:
+        seen.append((row.id, row.input, state["filter_ready"]))
+        return state["filter_ready"]
+
+    suite = create_suite(
+        CustomDefinition(
+            "constructors",
+            CustomDataset(rows),
+            lambda value: value,
+            [passing],
+            checks=[rate("on dispatch", where=lambda row: state["where_ready"]).at_least(1)],
+        ),
+        reporters=[reporter],
+        filter=filter_case,
+        concurrency=2,
+    )
+    try:
+        assert constructed == ["dataset", "definition"]
+        assert iterations == 1
+        assert seen == []
+        state["where_ready"] = state["filter_ready"] = True
+        suite.select(["original", "set checks"])
+        assert [test.name for test in suite.tests] == ["original", "set checks"]
+        assert [(await test.run()).status for test in suite.tests] == ["pass", "pass"]
+        assert seen == [("original", "right", True)]
+        assert reporter.events[0]["dataset"]["hash"] == dataset_hash(Dataset(cases=[original]))
+    finally:
+        assert await suite.close() == []

@@ -11,10 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, NoReturn
+from typing import Literal, NoReturn
 
-from trialkit.core._checks import skipped_while_running, trial_sample_reason
-from trialkit.core._definitions import EvalCase
+from trialkit.core._checks import CloseCoverage, trial_sample_reason
 from trialkit.core._errors import InfrastructureError, is_misuse, misuse
 from trialkit.core._jsontext import js_number
 from trialkit.core._results import (
@@ -130,18 +129,17 @@ def checks_report(checks: Sequence[CheckResult]) -> TestReport:
 
 def problems(
     result: RunResult,
-    dataset: Sequence[EvalCase[Any, Any]] = (),
     token_budget: int | None = None,
     *,
-    checks_started: bool = True,
+    coverage: CloseCoverage,
+    checks_reported: bool = True,
 ) -> list[str]:
     """What fails the suite after its tests: the lines of `close`, in the order that it lists.
 
     A skipped test does not fail, so without these lines a run that checked nothing, or only some
     of its cases, would look like a pass. A run in which no case ran at all (the runner selected the
     set checks only, with a name filter) is not a problem of the eval, so it has no such line.
-    `dataset` holds the cases that the eval declares, for the `skip` marks, and `token_budget` is
-    the option of the run.
+    `coverage` holds the run's observations, and `token_budget` is the option of the run.
     """
     lines = [f"reporter error: {error.name}: {error.message}" for error in result.reporter_errors]
     summary = result.summary
@@ -157,18 +155,26 @@ def problems(
     verdicts = sum(summary.cases[outcome] for outcome in _VERDICTS)
     if failed == 0 and summary.stopped_by is None and ran > 0 and verdicts == 0:
         lines.append(_NO_VERDICT)
-    if not checks_started:
+    if not checks_reported:
         lines.extend(
             _check_line(check) for check in result.checks if check.outcome in ("fail", "error")
         )
     lines.extend(
-        f'set check "{check.name}" has an incomplete trial sample: '
-        f"{trial_sample_reason(*check._incomplete_trials)}. "
-        "Run every requested trial."
-        for check in result.checks
-        if check.outcome == "skip" and check._incomplete_trials is not None
+        f'set check "{name}" has an incomplete trial sample: '
+        f"{trial_sample_reason(observed, requested)}. Run every requested trial."
+        for name, observed, requested in coverage.trials
     )
-    lines.extend(_partial_lines(result, dataset))
+    if coverage.skipped:
+        names = [
+            f'"{case_id}" ({reason})' if reason else f'"{case_id}"'
+            for case_id, reason in coverage.skipped
+        ]
+        lines.append(
+            f"set checks are partial: {len(names)} of {coverage.counted} cases "
+            "skipped while they ran: "
+            f"{named_cases(names)}. A set check over part of the cases is not a pass. "
+            "Make the cases run, or mark them `skip` in the dataset."
+        )
     if token_budget is not None and _reported_no_usage(summary):
         lines.append(_NO_USAGE)
     return lines
@@ -179,30 +185,6 @@ def named_cases(names: Sequence[str]) -> str:
     listed = ", ".join(names[:_LISTED_CASES])
     more = len(names) - _LISTED_CASES
     return listed if more <= 0 else f"{listed} and {more} more"
-
-
-def _partial_lines(result: RunResult, dataset: Sequence[EvalCase[Any, Any]]) -> list[str]:
-    """The line for set checks that are partial because a case skipped while it ran, or none.
-
-    A set check that skipped, and a case that skipped, are no problem alone: a name filter of the
-    runner drops cases on purpose, and a check that skips over them says so. A case that started
-    and then skipped (`ctx.skip`, `filter`, the token budget) is no choice of the person who ran
-    the tests, so a set check over part of the cases must not pass. Cases with a `skip` mark never
-    count.
-    """
-    partial = skipped_while_running(result.cases, result.checks, dataset)
-    if partial is None:
-        return []
-    skipped, counted = partial
-    names = [
-        f'"{case.case_id}" ({case.reason})' if case.reason else f'"{case.case_id}"'
-        for case in skipped
-    ]
-    return [
-        f"set checks are partial: {len(skipped)} of {counted} cases skipped while they ran: "
-        f"{named_cases(names)}. A set check over part of the cases is not a pass. "
-        "Make the cases run, or mark them `skip` in the dataset."
-    ]
 
 
 def _reported_no_usage(summary: RunSummary) -> bool:

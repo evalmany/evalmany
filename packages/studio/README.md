@@ -177,6 +177,8 @@ Run without comparing runs only your changes. Run and compare snapshots the sele
 
 The studio reuses the latest clean saved-side run only when its eval name, full labels, config, complete trial policy, scorer names and versions, and dataset hash match, the selected rows equal the loaded rows, and all recorded input hashes match. It resolves and rechecks the saved config's labels before reuse; missing identity disables reuse. Draft labels can differ. Clean means at least one case reached `pass` or `fail`, with no interruption, error case or error trial, including retried errors. A run with extra cases is not reused; test-file datasets cannot prove full row values. Otherwise the studio runs the saved side first.
 
+Malformed optional trial evidence, such as a broken trajectory or task output attachment, is omitted from Trials. It does not stop reuse when the saved run's identity and results still match.
+
 [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares exactly those two runs. Edited cases can be compared because both sides use the same rows. The page shows a gate verdict only when all cases ran on both sides, the rows equal the loaded cases, and both dataset hashes match. A subset, edited rows or unprovable row values show flips and rates without a verdict. The default flip gate covers the `regression` tag, so an ungated flip can appear with `Gate passed`. Failed gates name quality regression, errors, coverage and cost separately.
 
 If either action fails, either run stops early, has an error case or trial, or ran no case to `pass` or `fail`, or the eval names differ, the page explains why it cannot compare. A successful run of your side also counts as the completed run that Save requires.

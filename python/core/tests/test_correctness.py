@@ -34,13 +34,14 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     ScoreValue,
+    TokenUsage,
     TrialContext,
-    TrialResult,
     rate,
     read_cases,
     run_eval,
     scorer,
     wilson,
+    with_usage,
 )
 from trialkit.core._errors import error_class, is_misuse
 from trialkit.core._events import Event, EventBus
@@ -49,7 +50,7 @@ from trialkit.core._logs import format_logs, is_log_entry
 from trialkit.core._report import _first_line
 from trialkit.core._reporters import jsonl_file
 from trialkit.core._score import parse_score
-from trialkit.core._trial import DefinitionProgram, Executed, run_trial
+from trialkit.core._trial import DefinitionProgram, Executed, _RunGuard, run_trial
 from trialkit.core._validate import check_definition
 from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings, start_run
 
@@ -314,21 +315,32 @@ def test_case_reader_io_errors(row: dict[str, Any], tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("row", read_spec("fixtures/scenarios/trial-deadline.json")["boundary"])
-@pytest.mark.parametrize("resume_delay_ms", [0, 100])
+@pytest.mark.parametrize("resume_delay_ms", [0, 100, None], ids=["settle", "late resume", "wake"])
 @asynctest
 async def test_trial_deadline_boundary(
-    row: dict[str, Any], resume_delay_ms: int, monkeypatch: pytest.MonkeyPatch
+    row: dict[str, Any], resume_delay_ms: int | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import trialkit.core._trial as trial_module
 
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
     wait = asyncio.wait
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    woke = False
 
     async def resume_later(*args: Any, **kwargs: Any) -> Any:
+        nonlocal woke
+        trial_wait = kwargs.get("return_when") == asyncio.FIRST_COMPLETED
+        if trial_wait and resume_delay_ms is None and not woke:
+            await entered.wait()
+            clock.now = row["elapsedMs"] / 1000
+            woke = True
+            release.set()
+            return set(), set(args[0])
         result = await wait(*args, **kwargs)
-        # Another case may hold the loop after this program settled but before its runner resumes.
-        if kwargs.get("return_when") == asyncio.FIRST_COMPLETED:
+        # Another case can delay the coordinator after settlement.
+        if trial_wait and resume_delay_ms is not None:
             clock.now += resume_delay_ms / 1000
         return result
 
@@ -337,6 +349,9 @@ async def test_trial_deadline_boundary(
     calls: list[str] = []
 
     async def task(value: str) -> str:
+        if resume_delay_ms is None:
+            entered.set()
+            await release.wait()
         clock.now = row["elapsedMs"] / 1000
         return value
 
@@ -353,10 +368,9 @@ async def test_trial_deadline_boundary(
     program = DefinitionProgram(check_definition(definition), case)
 
     bus = EventBus("boundary", [])
-    result = await run_trial(
-        case_id="a", program=program, trial=1, timeout_ms=50, bus=bus, origin=0
-    )
-    assert isinstance(result, TrialResult)
+    end = await run_trial(case_id="a", program=program, trial=1, timeout_ms=50, bus=bus, origin=0)
+    assert end.skip is None
+    result = end.result
     assert result.outcome == row["outcome"]
     assert len(calls) == row["scorerCalls"]
     if not calls:
@@ -379,13 +393,14 @@ async def test_trial_keeps_work_that_settled_before_the_guard(
 
     fixture = read_spec("fixtures/trial-guard-order.json")
     loop = asyncio.get_running_loop()
-    guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
-    clock = SimpleNamespace(now=1.0)
+    guard = _RunGuard()
+    clock = SimpleNamespace(now=0.0)
+    cuts: list[str] = []
     monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
 
     def fire() -> None:
-        guard.set_result(("AbortError", fixture["reason"], 2.0))
-        clock.now = 3.0
+        clock.now = row.get("guardMs", 10) / 1000
+        guard.halt("maxErrors", fixture["reason"])
 
     class Program:
         async def execute(self, ctx: TrialContext) -> Executed:
@@ -396,6 +411,8 @@ async def test_trial_keeps_work_that_settled_before_the_guard(
                 loop.call_soon(fire)
             if row["work"] == "hang":
                 await asyncio.Event().wait()
+            fallback = 11 if row["order"][0] == "guard" else 5
+            clock.now = max(clock.now, row.get("settleMs", fallback) / 1000)
             if row["work"] == "error":
                 raise ScriptedError("scripted error")
             return Executed(())
@@ -404,16 +421,86 @@ async def test_trial_keeps_work_that_settled_before_the_guard(
             return None
 
     bus = EventBus("guard", [])
-    result = await run_trial(
-        case_id="a", program=Program(), trial=1, timeout_ms=10_000, bus=bus, stop=guard, origin=0
+    end = await run_trial(
+        case_id="a",
+        program=Program(),
+        trial=1,
+        timeout_ms=row.get("timeoutMs", 1_000),
+        bus=bus,
+        guard=guard,
+        on_stop=lambda: cuts.append("cut"),
+        origin=0,
     )
-    assert isinstance(result, TrialResult)
+    assert end.skip is None
+    result = end.result
     assert result.outcome == row["outcome"]
+    assert len(cuts) == row.get("guardCuts", int(row["order"][0] == "guard"))
     if "error" in row:
         assert result.error is not None
         assert f"{result.error.name}: {result.error.message}" == row["error"]
     else:
         assert result.error is None
+    await bus.close()
+
+
+@pytest.mark.parametrize("row", read_spec("fixtures/trial-guard-order.json")["dispatch"])
+@pytest.mark.parametrize("worker", [False, True])
+@asynctest
+async def test_dispatch_and_guard_use_one_cut(row: dict[str, Any], *, worker: bool) -> None:
+    now = 0.0
+    provider_calls: list[str] = []
+    cuts: list[str] = []
+    reason = read_spec("fixtures/trial-guard-order.json")["reason"]
+    guard = _RunGuard()
+
+    def fire() -> None:
+        nonlocal now
+        now = row["guardMs"] / 1000
+        guard.halt("maxErrors", reason)
+
+    def provider(value: str) -> str:
+        provider_calls.append(value)
+        return value
+
+    async def async_provider(value: str) -> str:
+        return provider(value)
+
+    wrapped = with_usage(provider if worker else async_provider, lambda _: TokenUsage(1))
+
+    class Program:
+        async def execute(self, ctx: TrialContext) -> Executed:
+            nonlocal now
+            if row["guardFirst"]:
+                fire()
+            now = row["dispatchMs"] / 1000
+            try:
+                await wrapped("a", ctx)
+            finally:
+                if not row["guardFirst"]:
+                    fire()
+            return Executed(())
+
+        def input_hash(self) -> None:
+            return None
+
+    bus = EventBus("guard-dispatch-order", [])
+    end = await run_trial(
+        case_id="a",
+        program=Program(),
+        trial=1,
+        timeout_ms=row["timeoutMs"],
+        bus=bus,
+        guard=guard,
+        on_stop=lambda: cuts.append("cut"),
+        origin=0,
+        clock=lambda: now,
+    )
+    assert end.result.outcome == "error"
+    error = end.result.error
+    assert error is not None
+    assert f"{error.name}: {error.message}" == row["error"]
+    assert len(cuts) == row["guardCuts"]
+    assert provider_calls == []
     await bus.close()
 
 
@@ -423,13 +510,13 @@ async def test_guard_between_task_and_scorer_does_not_start_the_scorer(
 ) -> None:
     import trialkit.core._trial as trial_module
 
-    guard: asyncio.Future[tuple[str, str, float]] = asyncio.get_running_loop().create_future()
+    guard = _RunGuard()
     calls: list[str] = []
     clock = SimpleNamespace(now=1.0)
     monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
 
     async def task(value: str) -> str:
-        guard.set_result(("AbortError", "guard fired", 2.0))
+        guard.halt("maxErrors", "guard fired")
         clock.now = 3.0
         return value
 
@@ -444,16 +531,17 @@ async def test_guard_between_task_and_scorer_does_not_start_the_scorer(
         name="guard", dataset=Dataset(cases=[case]), task=task, scorers=[judge]
     )
     bus = EventBus("guard", [])
-    result = await run_trial(
+    end = await run_trial(
         case_id="a",
         program=DefinitionProgram(check_definition(definition), case),
         trial=1,
         timeout_ms=10_000,
         bus=bus,
-        stop=guard,
+        guard=guard,
         origin=0,
     )
-    assert isinstance(result, TrialResult)
+    assert end.skip is None
+    result = end.result
     assert result.outcome == "error"
     assert result.error is not None
     assert result.error.name == "AbortError"

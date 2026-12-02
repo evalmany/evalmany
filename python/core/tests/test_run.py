@@ -1669,14 +1669,14 @@ class TestDurations:
                 _, callback, args, handle = wakes.pop(0)
                 handle.cancel()
                 callback(*args)
-                assert not run._guard.done()
+                assert not run._guard.signal.done()
                 assert len(wakes) == 1
                 assert wakes[0][0] > 0
             now = 0.051
             _, callback, args, handle = wakes.pop(0)
             handle.cancel()
             callback(*args)
-            assert run._guard.done()
+            assert run._guard.signal.done()
             assert wakes == []
             case = await run.run_case(definition.dataset.cases[0])
             assert case.outcome == "skip"

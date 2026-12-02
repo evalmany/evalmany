@@ -9,11 +9,12 @@ runner such as pytest shows the line of your code that made the call, not these 
 from __future__ import annotations
 
 import inspect
+import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
-from types import MappingProxyType
+from types import MappingProxyType, MemberDescriptorType
 from typing import Any, Literal, TypeGuard, cast
 
 from trialkit.core._checks import RateBuilder, counts_trials
@@ -24,10 +25,20 @@ from trialkit.core._definitions import (
     EvalDefinition,
     InputlessDataset,
     PartialChecks,
+    Scorer,
+    SetCheck,
+    Task,
 )
 from trialkit.core._events import Reporter
 from trialkit.core._hashing import config_hash, dataset_hash
-from trialkit.core._jsontext import CONFIG_LEVELS, describe_value, snapshot_json, whole_number
+from trialkit.core._jsontext import (
+    CONFIG_LEVELS,
+    describe_value,
+    json_kind,
+    json_text,
+    snapshot_json,
+    whole_number,
+)
 from trialkit.core._policy import TrialPolicy, resolve_policy
 from trialkit.core._util import (
     canonical_json,
@@ -44,7 +55,7 @@ DEFAULT_TRIAL_TIMEOUT_MS = 120_000
 # What `getattr` gives for an attribute that is not there, as `undefined` is in JavaScript. A
 # message shows it as `undefined`, so that it is the same text in both languages.
 _MISSING: Any = object()
-_CASE_FIELDS = frozenset(("id", "input", "expected", "tags", "metadata", "skip", "xfail"))
+_CASE_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
 
 # The options of a run, with the default that each entry point shows in its signature. `None`
 # stands for "not given": `resolve_options` turns it into the value that the option has then
@@ -77,8 +88,8 @@ class RunOptions:
     run_timeout_ms: int | None
     max_errors: int | None
     labels: dict[str, str]
-    # The config of the run, or `None` when it has none. A shallow copy: the run copies it again.
-    config: dict[str, Any] | None
+    # The owned wire config and its canonical digest, or `None` when no config was given.
+    config: tuple[dict[str, Any], str] | None
     filter: CasePredicate | None
     partial_checks: PartialChecks
     token_budget: int | None
@@ -88,7 +99,13 @@ class RunOptions:
 class CheckedDefinition:
     """A definition that passed every check, with what the checks found out about it."""
 
-    definition: EvalDefinition[Any, Any, Any]
+    name: str
+    task: Task[Any, Any]
+    scorers: tuple[Scorer[Any, Any, Any], ...]
+    checks: tuple[SetCheck, ...]
+    dataset: Dataset[Any, Any]
+    by_id: Mapping[str, EvalCase[Any, Any]]
+    case_types: Mapping[str, type[EvalCase[Any, Any]]]
     # The policy with every default filled in and every number an `int`.
     policy: TrialPolicy
     # The hash of the dataset: `sha256:<hex>`.
@@ -97,6 +114,23 @@ class CheckedDefinition:
     dataset_id: str
     # `True` when the task takes `(input, ctx)`, `False` when it takes `(input)`.
     task_takes_context: bool
+
+    @property
+    def cases(self) -> Sequence[EvalCase[Any, Any]]:
+        return self.dataset.cases
+
+    def case_view(self, case: EvalCase[Any, Any], *, input: Any = _MISSING) -> EvalCase[Any, Any]:
+        """Give a callback a fresh case without lending it a registered row."""
+        kind = self.case_types.get(case.id)
+        value = case.input if input is _MISSING else input
+        if kind is None:
+            return EvalCase(
+                case.id, value, case.expected, case.tags, case.metadata, case.skip, case.xfail
+            )
+        view = object.__new__(kind)
+        for field in _CASE_FIELDS:
+            object.__setattr__(view, field, value if field == "input" else getattr(case, field))
+        return view
 
 
 def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_run`, so no caller can forget one
@@ -163,33 +197,45 @@ def check_definition(definition: object) -> CheckedDefinition:
     __tracebackhide__ = True
     if not isinstance(definition, EvalDefinition):
         raise TypeError(f"definition must be an EvalDefinition, got {describe_value(definition)}")
-    require_text("name", definition.name)
-    task_takes_context = takes_context(definition.task)
-    _check_scorers(definition.name, definition.scorers)
-    _check_checks(definition.checks)
-    dataset_id, dataset = _check_dataset(definition.name, definition.dataset)
-    definition = replace(definition, dataset=dataset)
+    name, task = definition.name, definition.task
+    require_text("name", name)
+    task_takes_context = takes_context(task)
+    scorers = _check_scorers(name, definition.scorers)
+    checks = _check_checks(definition.checks)
+    dataset = definition.dataset
+    dataset_id, by_id, case_types = _register_dataset(name, dataset)
     policy = resolve_policy(
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
-    require_fixed_trials(definition.checks, policy)
+    require_fixed_trials(checks, policy)
+    dataset_type = InputlessDataset if isinstance(dataset, InputlessDataset) else Dataset
+    registered = dataset_type(cases=tuple(by_id.values()))
     return CheckedDefinition(
-        definition, policy, dataset_hash(definition.dataset), dataset_id, task_takes_context
+        name,
+        task,
+        scorers,
+        checks,
+        registered,
+        by_id,
+        case_types,
+        policy,
+        dataset_hash(registered),
+        dataset_id,
+        task_takes_context,
     )
 
 
-def check_eval(name: object, task: object, checks: object) -> bool:
+def check_eval(name: object, task: object, checks: object) -> tuple[bool, tuple[SetCheck, ...]]:
     """Checks the parts of an eval of the test form that it declares before it has cases.
 
     They are the name, the task and the set checks, with the checks of `check_definition`. Returns
-    whether the task takes `(input, ctx)`. The trial policy fields have their own check:
-    `resolve_policy`.
+    whether the task takes `(input, ctx)` and the validated set checks. The trial policy fields
+    have their own check: `resolve_policy`.
     """
     __tracebackhide__ = True
     require_text("name", name)
     task_takes_context = takes_context(task)
-    _check_checks(checks)
-    return task_takes_context
+    return task_takes_context, _check_checks(checks)
 
 
 def require_fixed_trials(checks: Sequence[object] | None, policy: TrialPolicy) -> None:
@@ -216,8 +262,9 @@ def check_case_marks(
 ) -> None:
     """Checks the marks of one case. `path` names the case in the message.
 
-    `tags` is a list or tuple of strings, `metadata` maps strings to strings, finite numbers or
-    booleans, and `skip` and `xfail` are non-empty reasons. A mark that is `None` is not given.
+    Tags use a built-in list or tuple of built-in strings. Metadata maps built-in strings to
+    built-in strings, finite numbers or booleans. Skip and xfail use non-empty built-in strings.
+    A mark that is `None` is not given.
     """
     __tracebackhide__ = True
     marks = {"tags": tags, "skip": skip, "xfail": xfail, "metadata": metadata}
@@ -227,23 +274,13 @@ def check_case_marks(
 def _read_case_marks(read: Callable[[str], object], path: str) -> dict[str, Any]:
     """Read and retain each mark in validation order."""
     __tracebackhide__ = True
-    tags = read("tags")
-    if isinstance(tags, list):
-        tags = list(tags)
-    elif isinstance(tags, tuple):
-        tags = tuple(tags)
-    if tags is not None and not (
-        isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)
-    ):
-        raise TypeError(
-            f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}"
-        )
+    tags = _read_case_tags(read("tags"), path)
     skip = read("skip")
     if skip is not None:
-        require_text(f"{path}.skip", skip)
+        skip = _require_plain_text(f"{path}.skip", skip)
     xfail = read("xfail")
     if xfail is not None:
-        require_text(f"{path}.xfail", xfail)
+        xfail = _require_plain_text(f"{path}.xfail", xfail)
     metadata = read("metadata")
     return {
         "tags": tags,
@@ -253,18 +290,48 @@ def _read_case_marks(read: Callable[[str], object], path: str) -> dict[str, Any]
     }
 
 
+def _read_case_tags(tags: object, path: str) -> list[str] | tuple[str, ...] | None:
+    __tracebackhide__ = True
+    if tags is None:
+        return None
+    if type(tags) is list:
+        tags = tags.copy()
+    if type(tags) is list or type(tags) is tuple:
+        for tag in tags:
+            if type(tag) is not str:
+                if isinstance(tag, str):
+                    raise TypeError(
+                        f"{path}.tags must contain built-in str values, got {json_kind(tag)}"
+                    )
+                break
+        else:
+            return tags
+    elif isinstance(tags, list | tuple):
+        raise TypeError(f"{path}.tags must be a built-in list or tuple, got {json_kind(tags)}")
+    raise TypeError(f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}")
+
+
 def _read_case_metadata(metadata: object, path: str) -> dict[str, str | int | float | bool]:
     __tracebackhide__ = True
     invalid = f"{path}.metadata must map strings to strings, finite numbers or booleans"
     if not isinstance(metadata, Mapping):
         raise TypeError(invalid)
     keys = tuple(metadata)
-    if any(not isinstance(key, str) for key in keys):
-        raise TypeError(invalid)
+    for key in keys:
+        if type(key) is not str:
+            if isinstance(key, str):
+                raise TypeError(f"{path}.metadata must use built-in str keys, got {json_kind(key)}")
+            raise TypeError(invalid)
     snapshot: dict[str, str | int | float | bool] = {}
     for key in keys:
         value = metadata[key]
-        if not isinstance(value, str | int | float | bool):
+        kind = type(value)
+        if kind is not str and kind is not int and kind is not float and kind is not bool:
+            if isinstance(value, str | int | float):
+                raise TypeError(
+                    f"{path}.metadata must use built-in str, int, float or bool values, "
+                    f"got {json_kind(value)} for {describe_value(key)}"
+                )
             raise TypeError(invalid)
         snapshot[key] = value
     try:
@@ -273,6 +340,18 @@ def _read_case_metadata(metadata: object, path: str) -> dict[str, str | int | fl
         reason = str(error).removeprefix("canonical_json: ")
         raise TypeError(f"{path}.metadata must be a JSON value: {reason}") from error
     return snapshot
+
+
+def _require_plain_text(path: str, value: object) -> str:
+    __tracebackhide__ = True
+    if type(value) is str and value != "":
+        return value
+    if type(value) is not str and isinstance(value, str):
+        raise TypeError(
+            f"{path} must be a non-empty built-in str, got {describe_value(value)} "
+            f"({type(value).__name__})"
+        )
+    raise TypeError(f"{path} must be a non-empty string, got {_shown(value)}")
 
 
 def require_text(path: str, value: object) -> None:
@@ -300,19 +379,24 @@ def _reporters(value: object) -> tuple[Reporter, ...]:
             f"reporters must be a list or tuple of reporters, got {describe_value(value)}"
             "; pass a list or tuple, such as [reporter]"
         )
-    for index, reporter in enumerate(value):
-        on_event = getattr(reporter, "on_event", _MISSING)
-        if not callable(on_event):
-            raise TypeError(
-                f"reporters[{index}].on_event must be a function, got {_shown(on_event)}"
-            )
-        close = getattr(reporter, "close", None)
-        if close is not None and not callable(close):
-            raise TypeError(
-                f"reporters[{index}].close must be a function or None, got {_shown(close)}"
-                "; omit close or pass a callable close function"
-            )
-    return tuple(value)
+    reporters = tuple(value)
+    for index, reporter in enumerate(reporters):
+        check_reporter(reporter, index)
+    return reporters
+
+
+def check_reporter(reporter: object, index: int) -> None:
+    """Checks a reporter in the same way for declaration and for a new session."""
+    __tracebackhide__ = True
+    on_event = getattr(reporter, "on_event", _MISSING)
+    if not callable(on_event):
+        raise TypeError(f"reporters[{index}].on_event must be a function, got {_shown(on_event)}")
+    close = getattr(reporter, "close", None)
+    if close is not None and not callable(close):
+        raise TypeError(
+            f"reporters[{index}].close must be a function or None, got {_shown(close)}"
+            "; omit close or pass a callable close function"
+        )
 
 
 def _timeout_ms(value: object, name: str) -> int:
@@ -348,19 +432,19 @@ def _labels(value: object) -> dict[str, str]:
     return labels
 
 
-def _config(value: object) -> dict[str, Any] | None:
+def _config(value: object) -> tuple[dict[str, Any], str] | None:
     __tracebackhide__ = True
     if value is None:
         return None
     if not is_plain_object(value):
         raise TypeError(f"config must be a JSON object, got {describe_value(value)}")
     try:
-        config: dict[str, Any] = snapshot_json(dict(value), CONFIG_LEVELS)
+        snapshot = snapshot_json(dict(value), CONFIG_LEVELS)
+        # The wire value uses JSON arrays, binary64 number text and ECMAScript key order.
+        config: dict[str, Any] = json.loads(json_text(snapshot))
     except ValueError as error:
         raise TypeError(f"config must be JSON: {error}") from None
-    # Hash the independent snapshot, never containers still shared with the caller.
-    config_hash(config)
-    return config
+    return config, config_hash(config)
 
 
 def _filter(value: object) -> CasePredicate | None:
@@ -417,15 +501,16 @@ def _accepts(signature: inspect.Signature, count: int) -> bool:
     return True
 
 
-def _check_scorers(eval_name: str, scorers: object) -> None:
+def _check_scorers(eval_name: str, scorers: object) -> tuple[Scorer[Any, Any, Any], ...]:
     __tracebackhide__ = True
     if not _is_list(scorers):
         raise TypeError(
             f"scorers must be a list or tuple of scorers, got {describe_value(scorers)}"
         )
-    if len(scorers) == 0:
+    registered = tuple(scorers)
+    if not registered:
         raise TypeError(f'eval "{eval_name}" needs at least one scorer')
-    for index, scorer in enumerate(scorers):
+    for index, scorer in enumerate(registered):
         score = getattr(scorer, "score", _MISSING)
         if callable(scorer) and not callable(score):
             # A function that nobody decorated: say what to do, before the missing name does.
@@ -437,16 +522,18 @@ def _check_scorers(eval_name: str, scorers: object) -> None:
         require_text(f"scorers[{index}].version", getattr(scorer, "version", _MISSING))
         if not callable(score):
             raise TypeError(f"scorers[{index}].score must be a function, got {_shown(score)}")
-    _require_unique_names("scorer", [scorer.name for scorer in scorers])
+    _require_unique_names("scorer", [scorer.name for scorer in registered])
+    return registered
 
 
-def _check_checks(checks: object) -> None:
+def _check_checks(checks: object) -> tuple[SetCheck, ...]:
     __tracebackhide__ = True
     if not _is_list(checks):
         raise TypeError(
             f"checks must be a list or tuple of set checks, got {describe_value(checks)}"
         )
-    for index, check in enumerate(checks):
+    registered = tuple(checks)
+    for index, check in enumerate(registered):
         evaluate = getattr(check, "evaluate", _MISSING)
         if not callable(evaluate):
             hint = (
@@ -462,66 +549,78 @@ def _check_checks(checks: object) -> None:
         where = getattr(check, "where", None)
         if where is not None:
             require_plain_function(f"checks[{index}].where", where)
-    _require_unique_names("check", [check.name for check in checks])
+    _require_unique_names("check", [check.name for check in registered])
+    return registered
 
 
-def _check_dataset(eval_name: str, dataset: object) -> tuple[str, Dataset[Any, Any]]:
-    """Checks a dataset and returns its id and the cases the run will hash and use."""
+def _register_dataset(
+    eval_name: str, dataset: object
+) -> tuple[str, dict[str, EvalCase[Any, Any]], dict[str, type[EvalCase[Any, Any]]]]:
+    """Validates the original cases once and captures their identities and marks in order."""
     __tracebackhide__ = True
     if not isinstance(dataset, Dataset):
         raise TypeError(f"dataset must be a Dataset, got {describe_value(dataset)}")
-    dataset_id = eval_name if dataset.id is None else dataset.id
-    require_text("dataset.id", dataset_id)
+    dataset_id = dataset.id
+    dataset_id = _require_plain_text("dataset.id", eval_name if dataset_id is None else dataset_id)
     cases = dataset.cases
     if not _is_list(cases):
         raise TypeError(
             f"dataset.cases must be a list or tuple of EvalCase, got {describe_value(cases)}"
         )
-    if len(cases) == 0:
+    rows = tuple(cases)
+    if not rows:
         raise TypeError(f'dataset "{dataset_id}" has no cases')
-    ids: set[str] = set()
-    registered: list[EvalCase[Any, Any]] = []
+    by_id: dict[str, EvalCase[Any, Any]] = {}
+    case_types: dict[str, type[EvalCase[Any, Any]]] = {}
     with_input = not isinstance(dataset, InputlessDataset)
-    for index, case in enumerate(cases):
-        path = f"dataset.cases[{index}]"
+    for index, case in enumerate(rows):
         if not isinstance(case, EvalCase):
-            raise TypeError(f"{path} must be an EvalCase, got {describe_value(case)}")
-        case_id = case.id
-        require_text(f"{path}.id", case_id)
-        marks = _read_case_marks(partial(getattr, case), path)
-        _check_case_fields(index, case)
-        if case_id in ids:
-            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case_id}"')
-        ids.add(case_id)
-        registered.append(
-            EvalCase(
-                id=case_id,
-                input=case.input if with_input else None,
-                expected=case.expected if with_input else None,
-                **marks,
+            raise TypeError(
+                f"dataset.cases[{index}] must be an EvalCase, got {describe_value(case)}"
             )
-        )
-    return dataset_id, replace(dataset, cases=tuple(registered))
+        path = f"dataset.cases[{index}]"
+        case_id = _require_plain_text(f"{path}.id", case.id)
+        marks = _read_case_marks(partial(getattr, case), path)
+        _check_case_fields(path, case)
+        if case_id in by_id:
+            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case_id}"')
+        case_input = case.input if with_input else None
+        expected = case.expected if with_input else None
+        tags, metadata = marks["tags"], marks["metadata"]
+        marks["tags"] = () if tags is None else tuple(tags)
+        marks["metadata"] = MappingProxyType({} if metadata is None else metadata)
+        by_id[case_id] = EvalCase(id=case_id, input=case_input, expected=expected, **marks)
+        if type(case) is not EvalCase:
+            case_types[case_id] = type(case)
+    return dataset_id, by_id, case_types
 
 
-def _check_case_fields(index: int, case: EvalCase[Any, Any]) -> None:
-    """Refuse extra instance attributes, including slots of a case subclass."""
-    if type(case) is EvalCase:
+def _check_case_fields(path: str, case: EvalCase[Any, Any]) -> None:
+    """Ensure a subclass's view can be reconstructed from the seven base fields."""
+    __tracebackhide__ = True
+    case_type = type(case)
+    if case_type is EvalCase:
         return
+    for name in (*_CASE_FIELDS, "__getattribute__"):
+        if inspect.getattr_static(case_type, name) is not inspect.getattr_static(EvalCase, name):
+            raise TypeError(f'{path} overrides "{name}"; registered case fields must stay frozen')
     for key in getattr(case, "__dict__", {}):
         if key not in _CASE_FIELDS:
-            raise TypeError(f'dataset.cases[{index}] has unknown field "{key}"')
-    for cls in type(case).__mro__:
-        slots = cls.__dict__.get("__slots__", ())
-        if isinstance(slots, str):
-            slots = (slots,)
-        for key in slots:
+            raise TypeError(f'{path} has unknown field "{key}"')
+    for cls in case_type.__mro__:
+        for key, slot in vars(cls).items():
             if (
-                key not in _CASE_FIELDS
-                and key not in ("__dict__", "__weakref__")
-                and hasattr(case, key)
+                key in _CASE_FIELDS
+                or not isinstance(slot, MemberDescriptorType)
+                or slot.__objclass__ is not cls
+                or slot.__name__ != key
             ):
-                raise TypeError(f'dataset.cases[{index}] has unknown field "{key}"')
+                continue
+            try:
+                slot.__get__(case)
+            except AttributeError:
+                continue  # An uninitialized slot carries no case data.
+            raise TypeError(f'{path} has unknown field "{key}"')
 
 
 def _require_unique_names(noun: Literal["scorer", "check"], names: Sequence[str]) -> None:

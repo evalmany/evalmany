@@ -1,7 +1,7 @@
 // The part of `createSuite` and `createTestSuite` that does not depend on the form of the eval: the
 // tests, the one run of each test, the order of the cases and the set checks, and close().
 import { misuse } from './brands.js';
-import { SuiteEnded } from './errors.js';
+import { failureReason, SuiteEnded } from './errors.js';
 import type { StartRunOptions } from './options.js';
 import type { OpenRun } from './run.js';
 import { checksReport, problems, type TestReport } from './test-report.js';
@@ -130,9 +130,10 @@ export interface Suite {
    * Each reporter gets at most the larger of `trialTimeoutMs` and 120 s to finish its events and
    * close. It rejects so that the runner fails the suite, with one line for each problem: a reporter
    * threw or timed out, the run stopped early, cases ran but none reached a verdict, a failed or
-   * errored check's runner test did not run, running skips made a set check partial, or a token
-   * budget counted no tokens. Without this hook such a run could pass. When no test ran, or the run
-   * did not start, it only releases the declaration; the tests already reported a start error.
+   * errored check or failed look-ahead case that its runner test did not report, running skips
+   * made a set check partial, or a token budget counted no tokens. Without this hook such a run
+   * could pass. When no test ran, or the run did not start, it only releases the declaration;
+   * the tests already reported a start error.
    */
   close(): Promise<void>;
 }
@@ -143,6 +144,7 @@ export interface SuiteParts<I, E> {
   evalName: string;
   labels?: Readonly<Record<string, string>> | undefined;
   cases: readonly EvalCase<I, E>[];
+  caseById(id: string): EvalCase<I, E> | undefined;
   modes?: ReadonlyMap<string, 'only' | 'skip'>;
   concurrency?: number;
   hasChecks: boolean;
@@ -172,7 +174,8 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
       run: once((signal, hooks) => run.runCase(evalCase, signal, hooks)),
     };
   });
-  if (parts.hasChecks) tests.push({ name: CHECKS_TEST, run: once(() => run.runChecks()) });
+  if (parts.hasChecks)
+    tests.push({ name: CHECKS_TEST, run: once((signal) => run.runChecks(signal)) });
   return {
     name: parts.name,
     tests,
@@ -197,7 +200,7 @@ interface SuiteRun<I, E> {
     hooks: TrialHooks | undefined,
   ): Promise<TestReport>;
   /** Runs the test of the set checks, which ends the run. */
-  runChecks(): Promise<TestReport>;
+  runChecks(signal: AbortSignal | undefined): Promise<TestReport>;
   select(names: readonly string[]): void;
   /** Ends the run, and gives what fails the suite, one line each (`problems`). */
   end(): Promise<string[]>;
@@ -212,16 +215,51 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
   const failure = new AbortController();
   const limit = parts.concurrency ?? 1;
   let run: Promise<OpenRun<I, E>> | undefined;
+  let opened: OpenRun<I, E> | undefined;
+  let closing: Promise<string[]> | undefined;
   const started = (): Promise<OpenRun<I, E>> => {
-    run ??= parts.start(failure.signal);
+    if (run === undefined) {
+      const { promise, resolve, reject } = Promise.withResolvers<OpenRun<I, E>>();
+      run = promise;
+      try {
+        void parts.start(failure.signal).then((current) => {
+          opened = current;
+          resolve(current);
+        }, reject);
+      } catch (error) {
+        reject(error);
+      }
+    }
     return run;
   };
-  const ahead = lookAhead(parts, limit, failure);
+  const ahead = lookAhead(parts, limit, failure, () => closing !== undefined);
   // The run ends with the `set checks` test, so every case must run before it.
   let checksStarted = false;
+  let checksReported = false;
+
+  async function finishSuite(): Promise<string[]> {
+    // A filter or task may close the suite while admission is still on the stack.
+    failure.abort(new SuiteEnded('the suite ended'));
+    // Finish a started serial run before its aborted trial can publish late evidence.
+    const current = opened ?? (await run?.catch(() => undefined));
+    const lines: string[] = [];
+    if (limit !== 1) await ahead.settled(lines);
+    if (current !== undefined) {
+      for (const line of problems(await current.finish(), {
+        coverage: current.coverage,
+        tokenBudget: parts.tokenBudget,
+        checksReported,
+      }))
+        lines.push(line);
+    }
+    return lines;
+  }
+
   return {
     async runCase(evalCase, signal, hooks) {
+      if (closing !== undefined) return { status: 'skip', message: 'run aborted' };
       const current = await started();
+      if (closing !== undefined) return { status: 'skip', message: 'run aborted' };
       if (checksStarted) throw new Error(outOfOrder(parts.name, evalCase.id));
       if (limit === 1) return parts.runCase(current, evalCase, signal, hooks);
       // The signal of the runner's test aborts the cases in flight: they have no test of their own yet.
@@ -229,47 +267,52 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       if (signal?.aborted) aborted();
       else signal?.addEventListener('abort', aborted, { once: true });
       try {
-        const result = ahead.start(current, evalCase.id);
-        if (result === undefined) return parts.runCase(current, evalCase, failure.signal, hooks);
-        return await result;
+        const result = ahead.start(current, evalCase, hooks);
+        return result === undefined ? { status: 'skip', message: 'run aborted' } : await result;
       } finally {
         signal?.removeEventListener('abort', aborted);
       }
     },
-    async runChecks() {
+    async runChecks(signal) {
+      const interrupted = () => closing !== undefined || signal?.aborted === true;
+      if (interrupted()) return { status: 'skip', message: 'run aborted' };
       checksStarted = true;
       await ahead.settled();
-      return checksReport((await (await started()).finish()).checks, parts.declared);
+      if (interrupted()) return { status: 'skip', message: 'run aborted' };
+      const current = await started();
+      if (interrupted()) return { status: 'skip', message: 'run aborted' };
+      const { checks } = await current.finish();
+      if (interrupted()) return { status: 'skip', message: 'run aborted' };
+      const report = checksReport(checks, parts.declared);
+      checksReported = report.status === 'fail';
+      return report;
     },
     select(names) {
       if (run === undefined && limit !== 1) ahead.select(names);
     },
-    async end() {
-      // When the run did not start, the tests reported the error.
-      const current = await run?.catch(() => undefined);
-      failure.abort(new SuiteEnded('the suite ended'));
-      await ahead.settled();
-      if (current === undefined) return [];
-      return problems(await current.finish(), {
-        cases: current.cases,
-        tokenBudget: parts.tokenBudget,
-        checksStarted,
-      });
+    end() {
+      if (closing === undefined) {
+        const { promise, resolve } = Promise.withResolvers<string[]>();
+        closing = promise;
+        resolve(finishSuite());
+      }
+      return closing;
     },
   };
 }
 
 /** The cases that a definition suite with a `concurrency` above 1 runs ahead of their tests. */
 interface LookAhead<I, E> {
-  /**
-   * Starts the next cases, up to the limit, and gives the report of the case when it started. A
-   * case that did not start (a sibling threw first) has none.
-   */
-  start(current: OpenRun<I, E>, caseId: string): Promise<TestReport> | undefined;
+  /** Fills the window, then gives the requested case's report. */
+  start(
+    current: OpenRun<I, E>,
+    requested: EvalCase<I, E>,
+    hooks: TrialHooks | undefined,
+  ): Promise<TestReport> | undefined;
   /** Runs only these cases, in this order. */
   select(names: readonly string[]): void;
-  /** Waits for every case that started. */
-  settled(): Promise<unknown>;
+  /** Waits for the admitted cases, optionally collecting failures not reported by a test. */
+  settled(unreported?: string[]): Promise<void>;
 }
 
 /** A case that throws aborts `failure`, and so the cases that run beside it. */
@@ -277,36 +320,66 @@ function lookAhead<I, E>(
   parts: SuiteParts<I, E>,
   limit: number,
   failure: AbortController,
+  closed: () => boolean,
 ): LookAhead<I, E> {
   let queue = parts.cases;
-  const pending = new Map<string, Promise<TestReport>>();
+  const pending = new Map<string, { result: Promise<TestReport>; reported: boolean }>();
   let active = 0;
   let next = 0;
+  function admit(
+    current: OpenRun<I, E>,
+    evalCase: EvalCase<I, E>,
+    signal?: AbortSignal,
+    hooks?: TrialHooks,
+  ) {
+    active++;
+    const { promise: result, resolve, reject } = Promise.withResolvers<TestReport>();
+    const entry = { result, reported: false };
+    pending.set(evalCase.id, entry);
+    // The runner may not await this case until a later test. Observe failures now.
+    void result.catch(() => {});
+
+    async function dispatch(): Promise<void> {
+      try {
+        resolve(await parts.runCase(current, evalCase, signal, hooks));
+      } catch (error) {
+        failure.abort(error);
+        reject(error);
+      } finally {
+        active--;
+      }
+    }
+    // Publish the case first: its filter or task can close the suite from inside dispatch.
+    void dispatch();
+    return entry;
+  }
   return {
-    start(current, caseId) {
+    start(current, requested, hooks) {
       while (active < limit && next < queue.length && !failure.signal.aborted) {
         const evalCase = queue[next++] as EvalCase<I, E>;
-        active++;
-        const result = parts
-          .runCase(current, evalCase, undefined, undefined)
-          .catch((error: unknown) => {
-            failure.abort(error);
-            throw error;
-          })
-          .finally(() => {
-            active--;
-          });
-        pending.set(evalCase.id, result);
-        // The runner may not await this case until a later test. Observe failures now.
-        void result.catch(() => {});
+        if (!pending.has(evalCase.id)) admit(current, evalCase);
       }
-      return pending.get(caseId);
+      let own = pending.get(requested.id);
+      // A runner test can be outside the current window. It uses the same admission record.
+      if (own === undefined && !closed()) own = admit(current, requested, failure.signal, hooks);
+      if (own !== undefined) own.reported = true;
+      return own?.result;
     },
     select(names) {
-      const byId = new Map(parts.cases.map((evalCase) => [evalCase.id, evalCase]));
-      queue = names.flatMap((caseId) => byId.get(caseId) ?? []);
+      queue = names.flatMap((id) => parts.caseById(id) ?? []);
     },
-    settled: () => Promise.allSettled(pending.values()),
+    async settled(unreported) {
+      for (const [id, entry] of pending) {
+        try {
+          const report = await entry.result;
+          if (unreported !== undefined && !entry.reported && report.status === 'fail')
+            unreported.push(`${id}: ${failureReason(report.error)}`);
+        } catch (error) {
+          if (unreported !== undefined && !entry.reported)
+            unreported.push(`${id}: ${failureReason(error)}`);
+        }
+      }
+    },
   };
 }
 
@@ -314,7 +387,15 @@ function lookAhead<I, E>(
 function once(fn: SuiteTest['run']): SuiteTest['run'] {
   let result: Promise<TestReport> | undefined;
   return (signal, hooks) => {
-    result ??= fn(signal, hooks);
+    if (result === undefined) {
+      const { promise, resolve, reject } = Promise.withResolvers<TestReport>();
+      result = promise;
+      try {
+        resolve(fn(signal, hooks));
+      } catch (error) {
+        reject(error);
+      }
+    }
     return result;
   };
 }

@@ -566,25 +566,34 @@ describe('calibrate: signal and time limit', () => {
     expect(calls).toBe(0);
   });
 
-  // A real timer ends the blocked call. Freeze the accounting clock so passing calls do not race
-  // a wall-clock deadline while the machine is descheduled.
   it('lists a call that takes longer than trialTimeoutMs, even when it ignores the signal', async () => {
+    const trialTimeoutMs = 20;
+    const blocked = Promise.withResolvers<void>();
     const judge: Scorer<string, string, string> = {
       name: 'hanging',
       version: '1',
       async score({ evalCase }) {
-        if (evalCase.id === 'c2') return Promise.withResolvers<never>().promise;
+        if (evalCase.id === 'c2') {
+          blocked.resolve();
+          return Promise.withResolvers<never>().promise;
+        }
         return { value: 1, pass: true };
       },
     };
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    const report = await calibrate(judge, humans(3), { trialTimeoutMs: 20 }).finally(() =>
-      clock.mockRestore(),
-    );
-    expect(report.n).toBe(2);
-    expect(report.errors).toHaveLength(1);
-    expect(report.errors[0]?.caseId).toBe('c2');
-    expect(report.errors[0]?.message).toMatch(/timed out/);
+    // Advance both the timer and the deadline clock after the blocked call starts.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const pending = calibrate(judge, humans(3), { trialTimeoutMs });
+      await blocked.promise;
+      await vi.advanceTimersByTimeAsync(trialTimeoutMs + 1);
+      const report = await pending;
+      expect(report.n).toBe(2);
+      expect(report.errors).toHaveLength(1);
+      expect(report.errors[0]?.caseId).toBe('c2');
+      expect(report.errors[0]?.message).toMatch(/timed out/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([0, 1.5, Number.NaN])('rejects the trialTimeoutMs %s', async (trialTimeoutMs) => {
@@ -967,27 +976,38 @@ describe('calibrate: repeats', () => {
   });
 
   it('lists a later call that times out, with the timeout, and makes no further call', async () => {
-    // A real timer ends the blocked second call; the controlled clock protects the passing first.
+    const trialTimeoutMs = 20;
+    const blocked = Promise.withResolvers<void>();
     const calls: number[] = [];
     const judge: Scorer<string, string, string> = {
       name: 'hanging',
       version: '1',
       async score({ ctx }) {
         calls.push(ctx.trial);
-        if (ctx.trial === 2) return Promise.withResolvers<never>().promise;
+        if (ctx.trial === 2) {
+          blocked.resolve();
+          return Promise.withResolvers<never>().promise;
+        }
         return { value: 1, pass: true };
       },
     };
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, {
-      repeats: 3,
-      trialTimeoutMs: 20,
-    }).finally(() => clock.mockRestore());
-    expect(calls).toEqual([1, 2]);
-    expect(report.n).toBe(1);
-    expect(report.stability?.errors).toHaveLength(1);
-    expect(report.stability?.errors[0]).toMatchObject({ caseId: 'c1', call: 2 });
-    expect(report.stability?.errors[0]?.message).toMatch(/timed out/);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const pending = calibrate(judge, fromTable([[true, true, 1]]).labeled, {
+        repeats: 3,
+        trialTimeoutMs,
+      });
+      await blocked.promise;
+      await vi.advanceTimersByTimeAsync(trialTimeoutMs + 1);
+      const report = await pending;
+      expect(calls).toEqual([1, 2]);
+      expect(report.n).toBe(1);
+      expect(report.stability?.errors).toHaveLength(1);
+      expect(report.stability?.errors[0]).toMatchObject({ caseId: 'c1', call: 2 });
+      expect(report.stability?.errors[0]?.message).toMatch(/timed out/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lists a later call that throws an error that is not about infrastructure, not as a flip', async () => {

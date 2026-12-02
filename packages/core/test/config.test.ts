@@ -311,6 +311,26 @@ it('materializes nested config hooks once for validation, recording and hashing'
   assertValidEvent(started);
 });
 
+it.each(['evalSuite', 'describeEval'])('%s uses config from declaration', async (api) => {
+  const reporter = rawReporter();
+  let reads = 0;
+  let model = 'declared';
+  const config = { nested: { toJSON: () => ({ model, reads: ++reads }) } };
+  const options = { config, reporters: [reporter] };
+  const suite =
+    api === 'evalSuite'
+      ? createSuite(definition(), options)
+      : createTestSuite('config snapshot', { task, ...options }, (evalIt) => evalIt('a', () => {}));
+  const pending = runSuite(suite);
+  model = 'edited';
+  await pending;
+  const started = onlyStartedIn(reporter.events);
+  const before = { nested: { model: 'declared', reads: 1 } };
+  expect(started.config).toEqual(before);
+  expect(started.configHash).toBe(hashOf(before));
+  expect(reads).toBe(1);
+});
+
 const configIsolation = readSpec<{
   config: { model: { messages: { role: string; content: unknown }[] }; order: number[] };
   mutations: ('cycle' | 'nonFinite' | 'replace')[];

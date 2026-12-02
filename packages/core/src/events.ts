@@ -1,4 +1,5 @@
 import { toErrorInfo } from './errors.js';
+import { copyInput } from './json.js';
 import type { ResolvedPolicy } from './policy.js';
 import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, TrialResult } from './types.js';
 
@@ -120,6 +121,7 @@ export class EventBus {
   readonly #startTimer = globalThis.setTimeout.bind(globalThis);
   readonly #clearTimer = globalThis.clearTimeout.bind(globalThis);
   #closed = false;
+  #finishing = false;
 
   constructor(runId: string, reporters: readonly Reporter[]) {
     this.#runId = runId;
@@ -131,12 +133,22 @@ export class EventBus {
     }));
   }
 
+  get hasReporters(): boolean {
+    return this.#queues.length > 0;
+  }
+
+  /** Stop accepting work events; queued events, checks and the terminal event still drain. */
+  finishWork(): void {
+    this.#finishing = true;
+  }
+
   /**
-   * Sends the event to every reporter. After `close()`, events are dropped. A run with no reporter
-   * builds no event: a large dataset would spend its time on events that nobody reads.
+   * Sends a detached copy to each reporter. After `close()`, events are dropped. A run with
+   * no reporter builds no event: a large dataset would spend its time on events nobody reads.
    */
   emit(input: EventInput, started?: number): void {
-    if (this.#closed || this.#queues.length === 0) return;
+    if (this.#closed || !this.hasReporters) return;
+    if (this.#finishing && input.type !== 'CheckCompleted' && input.type !== 'RunCompleted') return;
     const event = {
       schemaVersion: SCHEMA_VERSION,
       runId: this.#runId,
@@ -145,7 +157,9 @@ export class EventBus {
     } as TrialkitEvent;
     for (const queue of this.#queues) {
       queue.done = queue.done
-        .then(() => (queue.failed ? undefined : queue.reporter.onEvent(event, queue.abort.signal)))
+        .then(() =>
+          queue.failed ? undefined : queue.reporter.onEvent(copyInput(event), queue.abort.signal),
+        )
         .catch((error: unknown) => this.#fail(queue, error));
     }
   }

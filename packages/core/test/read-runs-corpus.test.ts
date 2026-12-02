@@ -1,9 +1,15 @@
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { type EvalDefinition, type RunOptions, runEval, type TrialContext } from '../src/index.js';
-import { type FileRuns, jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
+import {
+  type FileRuns,
+  jsonlFile,
+  type ReadEvent,
+  type ReadProblem,
+  readRuns,
+} from '../src/node/index.js';
 import { equals, nested, readSpec, scriptedEval, tempDir } from './helpers.js';
 
 // The files in spec/fixtures/read-runs are odd JSON Lines files. The Python tests read the same
@@ -41,6 +47,18 @@ interface KeptAttachments {
   files: Record<string, Record<string, unknown[]>>;
 }
 
+function checkRawSummary(event: ReadEvent): undefined {
+  if (event.type !== 'RunCompleted') return undefined;
+  // @ts-expect-error The tag does not establish the summary shape.
+  expectTypeOf<(typeof event)['summary']['ok']>().toEqualTypeOf<boolean>();
+  const summary = event['summary'];
+  if (typeof summary === 'object' && summary !== null && 'ok' in summary) {
+    const ok = summary.ok;
+    if (typeof ok === 'boolean') expectTypeOf(ok).toEqualTypeOf<boolean>();
+  }
+  return undefined;
+}
+
 describe('the shared corpus of odd files', () => {
   const { files, attachments, order } = readSpec<{
     files: Record<string, Found>;
@@ -73,6 +91,28 @@ describe('the shared corpus of odd files', () => {
   it('returns no attachment unless the option names it', async () => {
     for await (const { runs } of readRuns([folder])) {
       for (const run of runs) expect(run.attachments).toEqual([]);
+    }
+  });
+
+  it('preserves unknown payloads without treating them as verified fields', async () => {
+    for await (const { runs } of readRuns([join(folder, 'raw-payload.jsonl')], {
+      attachments: ['run'],
+      check: checkRawSummary,
+    })) {
+      const [run] = runs;
+      const event = run?.events.at(-1);
+      const attachment = run?.attachments[0];
+      if (!(run && attachment) || event?.type !== 'RunCompleted')
+        throw new Error('missing raw evidence');
+      expect(run.complete).toBe(true);
+      // @ts-expect-error Completion does not establish the summary shape either.
+      expectTypeOf<(typeof event)['summary']['ok']>().toEqualTypeOf<boolean>();
+      expect(event['summary']).toBe(1);
+      // @ts-expect-error Selection by name does not establish the trial type.
+      expectTypeOf<(typeof attachment)['trial']>().toEqualTypeOf<number>();
+      const trial = attachment['trial'];
+      if (typeof trial === 'number') expectTypeOf(trial).toEqualTypeOf<number>();
+      expect(trial).toBe('not a number');
     }
   });
 

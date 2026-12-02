@@ -75,7 +75,7 @@ Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial
 
 Failed or errored cases print bounded trial logs with `console.info` before the error, once even when Jest retries the test. `--silent` hides them. Passing-case logs stay in reporters and the history report.
 
-The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed/errored checks, or a token budget without reported tokens. If `set checks` is filtered out, the hook reports failed or errored checks without repeating already reported failures. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Definition-case and check failures use the declaration stack.
+The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed or errored checks, or a token budget without reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Definition-case and check failures use the declaration stack.
 
 The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
 

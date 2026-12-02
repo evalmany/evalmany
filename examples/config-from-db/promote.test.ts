@@ -107,7 +107,13 @@ it.each(['error', 'fail'] as const)(
     const written: TrialkitEvent[] = [];
     const trial = trialCompleted({ outcome, error });
 
-    await withoutStacks({ onEvent: (event) => void written.push(event) }).onEvent(trial);
+    const { signal } = new AbortController();
+    await withoutStacks({
+      onEvent: (event, given) => {
+        expect(given).toBe(signal);
+        written.push(event);
+      },
+    }).onEvent(trial, signal);
 
     expect(written).toStrictEqual([
       {

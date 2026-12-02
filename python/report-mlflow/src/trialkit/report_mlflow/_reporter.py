@@ -16,6 +16,7 @@ from trialkit.core.util import error_message
 
 from ._api import EntryCursor, MlflowApi, Token, batches, request_still_running
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
+from ._history import HistoryEnd, HistoryEvent, HistoryStart
 from ._http import Transport
 from ._mapping import (
     PendingAssessment,
@@ -80,7 +81,7 @@ class MlflowReporter:
         self._found: str | None = None
         self._lookup: asyncio.Task[str] | None = None
 
-    async def on_event(self, event: Event) -> None:
+    async def on_event(self, event: Event | HistoryEvent) -> None:
         caller = asyncio.current_task()
         assert caller is not None
         before = caller.cancelling()
@@ -193,7 +194,9 @@ class MlflowReporter:
         if not closing.done():
             self._warn_running(run)
 
-    async def _deliver(self, run: _RunState, event: Event, stopped: Callable[[], bool]) -> None:
+    async def _deliver(
+        self, run: _RunState, event: Event | HistoryEvent, stopped: Callable[[], bool]
+    ) -> None:
         if stopped():
             return
         try:
@@ -213,7 +216,9 @@ class MlflowReporter:
                 await self._fail(run, millis(event["time"]))
             raise
 
-    async def _start(self, run: _RunState, event: RunStarted, stopped: Callable[[], bool]) -> None:
+    async def _start(
+        self, run: _RunState, event: RunStarted | HistoryStart, stopped: Callable[[], bool]
+    ) -> None:
         experiment_id = await self._experiment_id()
         if stopped():
             return
@@ -237,7 +242,7 @@ class MlflowReporter:
                 return
             await self._api.log_batch(body)
 
-    def _collect(self, run: _RunState, event: Event) -> None:
+    def _collect(self, run: _RunState, event: Event | HistoryEvent) -> None:
         """Keeps what the run needs from an event. Sends nothing."""
         if event["type"] == "CaseStarted":
             run.case_tags[event["caseId"]] = tuple(event["tags"])
@@ -254,13 +259,13 @@ class MlflowReporter:
         elif event["type"] == "CaseCompleted":
             run.rates.add(
                 event["outcome"],
-                event["passes"],
-                event["failures"],
+                int(event["passes"]),
+                int(event["failures"]),
                 run.case_tags.pop(event["caseId"], ()),
             )
 
     async def _finish(
-        self, run: _RunState, event: RunCompleted, stopped: Callable[[], bool]
+        self, run: _RunState, event: RunCompleted | HistoryEnd, stopped: Callable[[], bool]
     ) -> None:
         await self._log(
             batches(

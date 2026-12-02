@@ -10,7 +10,7 @@ import {
   tag,
 } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
-import { assertValidEvent, memoryReporter, scriptedEval, tempDir } from './helpers.js';
+import { assertValidEvent, memoryReporter, readSpec, scriptedEval, tempDir } from './helpers.js';
 
 async function readEvents(path: string): Promise<{ type: string; runId: string }[]> {
   return (await readFile(path, 'utf8'))
@@ -108,22 +108,14 @@ describe('jsonlFile', () => {
     expect((await readEvents(join(dir, 'nested', file))).at(-1)?.type).toBe('RunCompleted');
   });
 
-  it('cuts a long two-byte eval name at 200 UTF-8 bytes', async () => {
-    const dir = await tempDir();
-    const result = await runEval(
-      { ...scriptedEval({ a: ['pass'] }), name: 'é'.repeat(300) },
-      {
-        reporters: [jsonlFile({ dir })],
-      },
-    );
-    expect(await readdir(dir)).toEqual([`${'é'.repeat(100)}.${result.runId}.jsonl`]);
-  });
-
+  const slugs = readSpec<{ char: string; length: number; tsLength: number }[]>(
+    'fixtures/run-file-slugs.json',
+  );
   it.each([
-    ['漢'.repeat(100), '漢'.repeat(66)],
-    [`${'a'.repeat(199)}漢`, 'a'.repeat(199)],
-    ['𐐀'.repeat(55), '𐐀'.repeat(50)],
-    ['a'.repeat(201), 'a'.repeat(200)],
+    ...slugs.map(
+      ({ char, length, tsLength }) => [char.repeat(length), char.repeat(tsLength)] as const,
+    ),
+    [`${'a'.repeat(199)}漢`, 'a'.repeat(199)] as const,
   ])('cuts a slug at a UTF-8 byte boundary', async (name, slug) => {
     const dir = await tempDir();
     const result = await runEval(
@@ -131,7 +123,10 @@ describe('jsonlFile', () => {
       { reporters: [jsonlFile({ dir })] },
     );
     expect(result.reporterErrors).toEqual([]);
-    expect(await readdir(dir)).toEqual([`${slug}.${result.runId}.jsonl`]);
+    const suffix = `.${result.runId}.jsonl`;
+    const files = await readdir(dir);
+    expect(files).toEqual([`${slug}${suffix}`]);
+    expect(new TextEncoder().encode(files[0]).byteLength).toBeLessThanOrEqual(200 + suffix.length);
   });
 
   it('keeps two concurrent runs that share one reporter in separate, complete files', async () => {

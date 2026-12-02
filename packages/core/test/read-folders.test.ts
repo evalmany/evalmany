@@ -22,6 +22,8 @@ interface Row {
   links?: Record<string, string>;
   paths: string[];
   expected: { file: string; runs: string[]; problems: Problem[] }[];
+  windowsExpected?: Row['expected'];
+  posixError?: string;
 }
 
 const { cases } = readSpec<{ cases: Row[] }>('fixtures/read-folders.json');
@@ -69,7 +71,7 @@ async function readFolder(row: Row) {
     await symlink(to, join(folder, path), isFolder ? 'dir' : 'file');
   }
   const found: { file: string; runs: string[]; problems: Problem[] }[] = [];
-  const paths = row.paths.map((path) => (path === '' ? folder : join(folder, path)));
+  const paths = row.paths.map((path) => (path === '' ? folder : `${folder}${sep}${path}`));
   for await (const item of readRuns(paths)) {
     found.push({
       file: relative(folder, item.file).split(sep).join('/'),
@@ -86,14 +88,19 @@ function expectedReason(reason: string, folder: string): string {
 }
 
 async function check(row: Row): Promise<void> {
+  if (process.platform !== 'win32' && row.posixError !== undefined) {
+    await expect(readFolder(row)).rejects.toMatchObject({ code: row.posixError });
+    return;
+  }
   const { folder, found } = await readFolder(row);
+  const expected = (process.platform === 'win32' ? row.windowsExpected : undefined) ?? row.expected;
 
   expect(found.map(({ file, runs }) => ({ file, runs }))).toEqual(
-    row.expected.map(({ file, runs }) => ({ file, runs })),
+    expected.map(({ file, runs }) => ({ file, runs })),
   );
-  for (const [index, { problems }] of row.expected.entries()) {
+  for (const [index, { problems }] of expected.entries()) {
     const actual = found[index]?.problems ?? [];
-    expect(actual, row.expected[index]?.file).toHaveLength(problems.length);
+    expect(actual, expected[index]?.file).toHaveLength(problems.length);
     for (const [at, problem] of problems.entries()) {
       const reason = actual[at]?.reason ?? '';
       if (problem.reasonStartsWith !== undefined) {

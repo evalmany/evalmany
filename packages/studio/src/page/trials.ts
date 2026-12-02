@@ -1,12 +1,12 @@
 // The Trials area: each case with the outcome, scores, output and trajectory of its trials, for one
 // run or for the two runs of a pair side by side.
 
-import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
 import { type Html, html } from '@trialkit/core/internal';
+import { isPlainObject } from '@trialkit/core/util';
 import type { CaseFlip } from 'trialkit';
 import type { JsonObject } from '../protocol.js';
 import { clip, excerpt, oob } from './html.js';
-import { type PageState, type RunView, rowId } from './state.js';
+import { type PageState, type RunView, rowId, type TrialView, type ViewEvent } from './state.js';
 import { type RunSide, trajectoryCell } from './trajectory.js';
 
 const OUTPUT_BYTES = 2000;
@@ -25,7 +25,7 @@ export interface RunSlice {
 
 /** What the events say about one trial. */
 interface TrialEntry {
-  completed?: TrialCompleted;
+  completed?: TrialView;
   /** The output that the `run` attachment recorded. */
   output?: { value: unknown };
   ended?: { outcome: 'skip' | 'ended'; reason?: string };
@@ -53,12 +53,12 @@ export function runSlices(state: PageState): RunSlice[] {
 
 /** The completed trial that the events of a run record, if any. */
 export function completedTrial(
-  events: readonly TrialkitEvent[],
+  events: readonly ViewEvent[],
   caseId: string,
   trial: number,
-): TrialCompleted | undefined {
+): TrialView | undefined {
   return events.find(
-    (event): event is TrialCompleted =>
+    (event): event is TrialView =>
       event.type === 'TrialCompleted' && event.caseId === caseId && event.trial === trial,
   );
 }
@@ -72,8 +72,8 @@ function entryOf(run: RunTrials, { caseId, trial }: { caseId: string; trial: num
 }
 
 function runOutput(value: unknown): { value: unknown } | undefined {
-  return typeof value === 'object' && value !== null && 'output' in value
-    ? { value: value.output }
+  return isPlainObject(value) && Object.hasOwn(value, 'input') && Object.hasOwn(value, 'output')
+    ? { value: value['output'] }
     : undefined;
 }
 
@@ -87,7 +87,7 @@ function endPending(
   }
 }
 
-function indexTrialEvent(run: RunTrials, event: TrialkitEvent): void {
+function indexTrialEvent(run: RunTrials, event: ViewEvent): void {
   if (event.type === 'TrialStarted') entryOf(run, event);
   if (event.type === 'TrialCompleted') entryOf(run, event).completed = event;
   if (event.type === 'AttachmentAdded' && event.name === 'run') {
@@ -105,7 +105,7 @@ function indexTrialEvent(run: RunTrials, event: TrialkitEvent): void {
   }
 }
 
-function indexTrials(events: readonly TrialkitEvent[]): RunTrials {
+function indexTrials(events: readonly ViewEvent[]): RunTrials {
   const run: RunTrials = new Map();
   for (const event of events) indexTrialEvent(run, event);
   return run;
@@ -130,7 +130,7 @@ function outputText(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '');
 }
 
-function scoreItem(score: TrialCompleted['scores'][number]): Html {
+function scoreItem(score: TrialView['scores'][number]): Html {
   const result = score.pass ? 'pass' : 'fail';
   return html`<li class="score ${result}"><strong>${score.name}</strong> ${Math.round(score.value * 1000) / 1000} ${result}${
     score.reason && html` — ${clip(score.reason, REASON_BYTES)}`
@@ -143,7 +143,7 @@ function scoreItem(score: TrialCompleted['scores'][number]): Html {
  * poll sends the block again.
  */
 function trialBlock(
-  event: TrialCompleted,
+  event: TrialView,
   caseIndex: number,
   runSide: RunSide,
   output: TrialEntry['output'],
@@ -225,7 +225,7 @@ export function runNote(state: PageState, outOfBand = false): Html {
 function usageNote(slices: readonly RunSlice[]): Html | undefined {
   const finished = slices
     .flatMap(({ view }) => view.events)
-    .filter((event): event is TrialCompleted => event.type === 'TrialCompleted');
+    .filter((event): event is TrialView => event.type === 'TrialCompleted');
   if (finished.length === 0 || finished.some(({ usage }) => usage !== undefined)) return undefined;
   return html`<p class="muted">No trial reported usage; the token budget is not enforced.</p>`;
 }

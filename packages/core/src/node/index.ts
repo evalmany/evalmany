@@ -1,6 +1,6 @@
 import { type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Reporter } from '../events.js';
+import type { Reporter, TrialkitEvent } from '../events.js';
 import { isObject } from '../json.js';
 import { optionNames, rejectUnknownKeys } from '../validate.js';
 
@@ -87,41 +87,83 @@ function nonEmptyString(reporter: string, key: string, value: unknown): string {
   return value;
 }
 
+interface JsonlDelivery {
+  write(event: TrialkitEvent): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** One run owns its handle, even when the delivery stops waiting for it. */
+function jsonlDelivery(
+  openHandle: () => Promise<FileHandle>,
+  encoder: InstanceType<typeof TextEncoder>,
+  signal: AbortSignal | undefined,
+  remove: () => void,
+): JsonlDelivery {
+  // Install abandonment before opening. The raw write must not await this disposer.
+  const opened = Promise.resolve().then(() => (signal?.aborted ? undefined : openHandle()));
+  let writing: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  function close(): Promise<void> {
+    if (closing !== undefined) return closing;
+    remove();
+    signal?.removeEventListener('abort', abandon);
+    closing = dispose();
+    return closing;
+  }
+  async function dispose(): Promise<void> {
+    await writing?.catch(() => undefined);
+    await (await opened.catch(() => undefined))?.close();
+  }
+  function abandon(): void {
+    void close().catch(() => undefined);
+  }
+  async function write(event: TrialkitEvent): Promise<void> {
+    const handle = await opened;
+    if (handle === undefined || signal?.aborted) return;
+    const line = encoder.encode(`${JSON.stringify(event)}\n`);
+    let offset = 0;
+    while (offset < line.length && !signal?.aborted) {
+      const { bytesWritten } = await handle.write(line, offset, line.length - offset);
+      if (bytesWritten <= 0) throw new Error('jsonlFile: write made no progress');
+      offset += bytesWritten;
+    }
+  }
+  signal?.addEventListener('abort', abandon, { once: true });
+  return { write: (event) => (writing = write(event)), close };
+}
+
 /**
  * Writes each event as one line of JSON to a file: one file per run, also when several runs share
  * the reporter. Node.js, Bun and Deno.
  */
 export function jsonlFile(options: RunFileOptions): Reporter {
   const openFile = runFileOpener(options, 'jsonlFile', 'jsonl');
-  const files = new Map<string, Promise<FileHandle>>();
+  const files = new Map<string, JsonlDelivery>();
   const encoder = new TextEncoder();
 
-  // No close(): a shared reporter gets close() from each run. Each run's file closes on its own
-  // RunCompleted, or on the write error that disables the reporter for that run.
+  // The run's terminal event, write error or abandonment closes only that run's file.
   return {
-    async onEvent(event) {
-      if (event.type === 'RunStarted') files.set(event.runId, openFile(event));
-      const file = files.get(event.runId);
+    async onEvent(event, signal) {
+      if (signal?.aborted) return;
+      const { runId } = event;
+      let file = files.get(runId);
+      if (file === undefined && event.type === 'RunStarted') {
+        file = jsonlDelivery(
+          () => openFile(event),
+          encoder,
+          signal,
+          () => files.delete(runId),
+        );
+        files.set(runId, file);
+      }
+      if (file === undefined) return;
       try {
-        const handle = await file;
-        if (handle !== undefined) {
-          const line = encoder.encode(`${JSON.stringify(event)}\n`);
-          let offset = 0;
-          while (offset < line.length) {
-            const { bytesWritten } = await handle.write(line, offset, line.length - offset);
-            if (bytesWritten <= 0) throw new Error('jsonlFile: write made no progress');
-            offset += bytesWritten;
-          }
-        }
+        await file.write(event);
       } catch (error) {
-        files.delete(event.runId);
-        await (await file?.catch(() => undefined))?.close();
+        await file.close().catch(() => undefined);
         throw error;
       }
-      if (event.type === 'RunCompleted') {
-        files.delete(event.runId);
-        await (await file)?.close();
-      }
+      if (event.type === 'RunCompleted' || signal?.aborted) await file.close();
     },
   };
 }

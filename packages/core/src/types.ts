@@ -103,10 +103,10 @@ export interface ScoreValue {
   data?: unknown;
 }
 
-/** A score as recorded on a trial: the scorer's result plus its name and version. */
-export interface Score extends ScoreValue {
-  name: string;
-  version: string;
+/** A sealed score: the scorer's result plus its name and version. */
+export interface Score extends Readonly<ScoreValue> {
+  readonly name: string;
+  readonly version: string;
 }
 
 export interface ScoreArgs<I, O, E = unknown> {
@@ -210,31 +210,35 @@ export interface ErrorInfo {
   cause?: ErrorInfo;
 }
 
+interface RecordedError extends Readonly<ErrorInfo> {
+  readonly cause?: RecordedError;
+}
+
 export interface Attachment {
   name: string;
   value: unknown;
 }
 
 export interface TrialResult {
-  trial: number;
-  outcome: TrialOutcome;
-  scores: Score[];
-  durationMs: number;
-  usage?: TokenUsage;
-  usageBy?: UsageBy;
+  readonly trial: number;
+  readonly outcome: TrialOutcome;
+  readonly scores: readonly Score[];
+  readonly durationMs: number;
+  readonly usage?: Readonly<TokenUsage>;
+  readonly usageBy?: { readonly [Source in keyof UsageBy]: Readonly<TokenUsage> };
   /** Finished spans in record order. Absent when the trial recorded none. */
-  spans?: readonly Span[];
+  readonly spans?: readonly Readonly<Span>[];
   /** Numbers that the task recorded with `ctx.metric`, for example `firstChunkMs`. */
-  metrics?: Record<string, number>;
+  readonly metrics?: Readonly<Record<string, number>>;
   /**
    * Why the trial ended in `error`. In a `fail` of the definition form: the value that the task
    * threw (not about infrastructure), so no scorer ran.
    */
-  error?: ErrorInfo;
+  readonly error?: RecordedError;
   /** Recorded classification for an error outcome; absent on ordinary failures. */
-  errorClass?: 'infrastructure' | 'misuse';
-  traceId?: string;
-  attachments: Attachment[];
+  readonly errorClass?: 'infrastructure' | 'misuse';
+  readonly traceId?: string;
+  readonly attachments: readonly Readonly<Attachment>[];
 }
 
 /**
@@ -248,7 +252,7 @@ export interface CaseResult {
   readonly tags: readonly string[];
   readonly outcome: CaseOutcome;
   readonly reason?: string;
-  readonly trials: readonly Readonly<TrialResult>[];
+  readonly trials: readonly TrialResult[];
   readonly passes: number;
   readonly failures: number;
   readonly errors: number;

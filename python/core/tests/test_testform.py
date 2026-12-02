@@ -18,6 +18,8 @@ import warnings
 import weakref
 from collections.abc import Callable, Coroutine, Mapping
 from pathlib import Path
+from time import perf_counter
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -65,9 +67,14 @@ def expire_first_trial_after(
     monkeypatch: pytest.MonkeyPatch, entered: asyncio.Event, expire: asyncio.Event
 ) -> None:
     """Fire the first trial deadline when `expire` is set, and only after `entered`."""
+    from trialkit.core import _run as run_module
     from trialkit.core import _trial as trial_module
 
     armed = False
+    offset = 0.0
+    monkeypatch.setattr(
+        run_module, "time", SimpleNamespace(perf_counter=lambda: perf_counter() + offset)
+    )
 
     class Controlled:
         def __getattr__(self, name: str) -> Any:
@@ -80,14 +87,13 @@ def expire_first_trial_after(
             timeout: float | None = None,
             return_when: Any = asyncio.ALL_COMPLETED,
         ) -> Any:
-            nonlocal armed
+            nonlocal armed, offset
             if timeout is not None and not armed:
                 armed = True
                 await entered.wait()
                 await expire.wait()
+                offset += timeout + 0.001
                 return set(), set(tasks)
-            if timeout is not None:
-                return await asyncio.wait(tasks, return_when=return_when)
             return await asyncio.wait(tasks, return_when=return_when)
 
     monkeypatch.setattr(trial_module, "asyncio", Controlled())

@@ -70,8 +70,8 @@ class EvalCase(Generic[InputT_co, ExpectedT_co]):
 class Dataset(Generic[InputT_co, ExpectedT_co]):
     """An ordered list of cases, with an id. The id is not part of the dataset hash.
 
-    `id` is a non-empty string. Default: `None`, which is the name of the eval. Give the arguments
-    by keyword: `Dataset(cases=[...])` or `Dataset(id="capitals-v1", cases=[...])`.
+    `id` is a non-empty built-in `str`. Default: `None`, which uses the name of the eval. Give
+    the arguments by keyword: `Dataset(cases=[...])` or `Dataset(id="capitals-v1", cases=[...])`.
     """
 
     cases: Sequence[EvalCase[InputT_co, ExpectedT_co]]

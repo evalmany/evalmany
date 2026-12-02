@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
+
+import pytest
 
 from python.core.tests.support import MemoryReporter, equals
 from trialkit.core import (
@@ -14,6 +17,7 @@ from trialkit.core import (
     rate,
     run_eval,
 )
+from trialkit.core import _run as run_module
 
 
 def test_max_errors_counts_retries_and_skips_partial_checks() -> None:
@@ -60,13 +64,22 @@ def test_last_error_does_not_state_max_errors_when_it_prevented_no_work() -> Non
     assert result.summary.stopped_by is None
 
 
-def test_run_deadline_cancels_inflight_trials_and_closes_events() -> None:
+def test_run_deadline_cancels_inflight_trials_and_closes_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_timeout_ms = 20
+    now = 0.0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
     calls: list[str] = []
     cancelled: list[str] = []
 
     async def task(_: str, ctx: TrialContext) -> str:
+        nonlocal now
         calls.append(ctx.case_id)
         try:
+            # Make the real deadline timer cut both tasks, even on a busy runner.
+            if len(calls) == 2:
+                now = (run_timeout_ms + 1) / 1000
             await asyncio.Event().wait()
         finally:
             cancelled.append(ctx.case_id)
@@ -81,15 +94,20 @@ def test_run_deadline_cancels_inflight_trials_and_closes_events() -> None:
         error_retries=5,
         checks=[rate("all").at_least(1)],
     )
-    # A real timer is the behavior under test; no wall-clock duration is asserted.
     result = asyncio.run(
-        run_eval(definition, run_timeout_ms=20, concurrency=2, reporters=[reporter])
+        asyncio.wait_for(
+            run_eval(
+                definition, run_timeout_ms=run_timeout_ms, concurrency=2, reporters=[reporter]
+            ),
+            timeout=10,
+        )
     )
     assert calls == ["a", "b"]
-    assert cancelled == ["a", "b"]
+    # Concurrent cases do not promise an order for their cleanup.
+    assert sorted(cancelled) == ["a", "b"]
     assert result.summary.stopped_by == "runTimeout"
     assert not result.summary.ok
-    assert result.cases[2].reason == "run timed out after 20 ms"
+    assert result.cases[2].reason == f"run timed out after {run_timeout_ms} ms"
     assert result.checks[0].outcome == "skip"
     assert reporter.events[-1]["type"] == "RunCompleted"
     assert result.reporter_errors == ()

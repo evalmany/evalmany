@@ -1,10 +1,11 @@
 import { misuse } from './brands.js';
+import { CHECK_DISPATCH, wakeDeadline } from './deadline.js';
 import { failureReason, isFailure, isMisuse, isSkipSignal, toErrorInfo } from './errors.js';
 import { eventText, NotJson, RUN_LEVELS } from './json.js';
 import { RUN_ATTACHMENT, startRecorder, type TrialRecorder } from './recorder.js';
 import { parseScore } from './score.js';
 import { describeValue } from './text.js';
-import type { TrialInput, TrialSkipped } from './trial-types.js';
+import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
 import type {
   ErrorInfo,
   EvalCase,
@@ -20,23 +21,12 @@ import type {
 const UNREADABLE = 'the value could not be read';
 
 /**
- * A trial that ended its case in `error`: no other trial of the case starts, and the case has the
- * outcome `error`, whatever the counted trials decided. The test form gives it when the runner
- * refuses what the trial did (for example `expect.soft`).
- */
-export interface TrialStopped {
-  stopped: TrialResult;
-}
-
-export type TrialEnd = TrialResult | TrialSkipped | TrialStopped;
-
-/**
  * What the work of a trial decides: the outcome and the scores, or an error that ends the case. A
  * `fail` has `error` when the task threw a value that is not about infrastructure: no scorer ran.
  */
 export type TrialVerdict =
   | { outcome: 'pass' | 'fail'; scores: Score[]; error?: ErrorInfo }
-  | { stop: Error };
+  | { stop: unknown };
 
 /** What the work of a trial gets from the trial. */
 export interface TrialFrame {
@@ -61,8 +51,7 @@ interface Deadline {
   readonly controller: AbortController;
   /** True when the work settled before an abort. */
   readonly workSettled: boolean;
-  /** True when the time limit aborted the work. */
-  readonly timedOut: boolean;
+  readonly localCut: 'timeout' | 'case' | undefined;
   /** Aborts the work when the time limit has passed, also when synchronous work kept the timer from firing. */
   expire(): void;
   /** Marks the end of the work, before its promise reactions run. */
@@ -72,41 +61,60 @@ interface Deadline {
 }
 
 /** Bounds the trial and preserves work that settled before a later abort or timer callback. */
-function startDeadline(
-  signal: AbortSignal,
-  timeoutMs: number,
-  { clock, started }: TrialInput<unknown, unknown>['origin'],
-  onCut: TrialInput<unknown, unknown>['onCut'],
-  expireRun: TrialInput<unknown, unknown>['expireRun'],
-): Deadline {
+function startDeadline({
+  signal,
+  caseSignal,
+  timeoutMs,
+  origin: { clock, started },
+  onCut,
+  observeCaller,
+  expireRun,
+}: TrialInput<unknown, unknown>): Deadline {
   const controller = new AbortController();
+  const limit = started + timeoutMs;
   let workSettled = false;
-  let timedOut = false;
-  const onAbort = () => {
-    if (workSettled || controller.signal.aborted) return;
-    controller.abort(signal.reason);
-    onCut?.();
+  let localCut: Deadline['localCut'];
+  const done = () => workSettled || controller.signal.aborted;
+  const cut = (source: AbortSignal) => {
+    if (!source.aborted || done()) return;
+    // A case view can already be aborted while the same source is notifying the run.
+    if (source !== signal) observeCaller?.();
+    if (done()) return;
+    if (signal.aborted) {
+      onCut?.();
+      controller.abort(signal.reason);
+    } else {
+      localCut = 'case';
+      controller.abort(source.reason);
+    }
   };
-  if (signal.aborted) onAbort();
-  else signal.addEventListener('abort', onAbort, { once: true });
-
-  // A plain timer keeps the process alive; capture its matching clear function before work starts.
-  const { setTimeout: startTimer, clearTimeout: clearTimer } = globalThis;
-  const timeout = () => {
-    if (workSettled || controller.signal.aborted) return;
-    timedOut = true;
-    controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
+  const expire = (now = clock.now()) => {
+    if (done()) return true;
+    if (signal.aborted) cut(signal);
+    else if (caseSignal?.aborted) cut(caseSignal);
+    else {
+      // At one clock check the earlier deadline wins; a published abort already won above.
+      expireRun?.(now, limit);
+      if (now > limit && !done()) {
+        localCut = 'timeout';
+        controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
+      }
+    }
+    return done();
   };
-  const expire = () => {
-    expireRun?.();
-    if (clock.now() - started > timeoutMs) timeout();
-  };
+  function onAbort(this: AbortSignal): void {
+    cut(this);
+  }
+  if (signal.aborted || caseSignal?.aborted) expire();
+  else {
+    signal.addEventListener('abort', onAbort, { once: true });
+    caseSignal?.addEventListener('abort', onAbort, { once: true });
+  }
   const onSettled = () => {
     if (workSettled) return;
-    expire();
-    workSettled = !controller.signal.aborted;
+    workSettled = !expire();
   };
-  const timer = startTimer(timeout, timeoutMs);
+  const clear = wakeDeadline(clock, limit, expire);
   return {
     controller,
     expire,
@@ -114,12 +122,13 @@ function startDeadline(
     get workSettled() {
       return workSettled;
     },
-    get timedOut() {
-      return timedOut;
+    get localCut() {
+      return localCut;
     },
     close() {
-      clearTimer(timer);
+      clear();
       signal.removeEventListener('abort', onAbort);
+      caseSignal?.removeEventListener('abort', onAbort);
       controller.abort(new Error('the trial ended'));
     },
   };
@@ -130,7 +139,14 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
   const { ctx } = recorder;
   // The work of the trial sees the trial as over as soon as its signal aborts (a timeout, the run
   // signal), not only when `runTrial` ends it: code that runs between the two must not start a task.
-  const over = () => recorder.ended || deadline.controller.signal.aborted;
+  const { signal } = deadline.controller;
+  const over = () => recorder.ended || signal.aborted;
+  Object.defineProperty(ctx, CHECK_DISPATCH, {
+    value: () => {
+      deadline.expire();
+      if (over()) throw signal.reason;
+    },
+  });
   return {
     ctx,
     scorerCtx: recorder.scorerCtx,
@@ -141,7 +157,7 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
     },
     call<CallInput, Output>(task: Task<CallInput, Output>, taskInput: CallInput): Promise<Output> {
       deadline.expire();
-      if (over()) return Promise.reject(deadline.controller.signal.reason);
+      if (over()) return Promise.reject(signal.reason);
       let call: Promise<Output>;
       try {
         call = Promise.resolve(task(taskInput, ctx));
@@ -176,24 +192,25 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
  * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
  * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
  * for the test form. A value that `work` throws ends the trial in `error` (`work` turns a failure of
- * quality into a `fail` verdict itself, see `isFailure`), and a skip signal ends it in `TrialSkipped`.
+ * quality into a `fail` verdict itself, see `isFailure`), or skips the trial.
  */
 export async function runTrial<I, E>(
   input: TrialInput<I, E>,
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
   const { trial, timeoutMs, origin } = input;
-  const deadline = startDeadline(input.signal, timeoutMs, origin, input.onCut, input.expireRun);
+  const deadline = startDeadline(input);
   const { controller, onSettled } = deadline;
   const recorder = startRecorder(input, controller.signal);
-  const result: TrialResult = {
+  const result: PendingTrialResult = {
     trial,
     outcome: 'error',
     scores: [],
     durationMs: 0,
     attachments: recorder.attachments,
   };
-  let stopped = false;
+  let refused = false;
+  let skip: string | undefined;
   try {
     let pending: Promise<TrialVerdict>;
     try {
@@ -203,16 +220,11 @@ export async function runTrial<I, E>(
       throw error;
     }
     const verdict = await untilAborted(pending, controller.signal, onSettled);
-    stopped = 'stop' in verdict;
+    refused = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {
-    if (isSkipSignal(error) && deadline.workSettled) return recorder.skipped(error.message);
-    const reason =
-      !deadline.workSettled && controller.signal.aborted ? controller.signal.reason : error;
-    result.error = deadline.timedOut
-      ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
-      : toErrorInfo(reason);
-    result.errorClass = isMisuse(reason) ? 'misuse' : 'infrastructure';
+    if (isSkipSignal(error) && deadline.workSettled) skip = error.message;
+    else recordTrialError(result, deadline, timeoutMs, error);
   } finally {
     recorder.end();
     // Work that outlives the trial stops with it, including a scorer's pending model call.
@@ -222,11 +234,32 @@ export async function runTrial<I, E>(
   // Fake timers installed by the body replace `performance` and could make the duration negative.
   result.durationMs = Math.max(0, origin.clock.now() - origin.started);
   recorder.fill(result);
-  return stopped ? { stopped: result } : result;
+  return {
+    result,
+    usage: recorder.usage.trial(),
+    skip,
+    refused,
+    caseAborted: deadline.localCut === 'case',
+  };
+}
+
+function recordTrialError(
+  result: PendingTrialResult,
+  deadline: Deadline,
+  timeoutMs: number,
+  error: unknown,
+): void {
+  const { signal } = deadline.controller;
+  const reason = !deadline.workSettled && signal.aborted ? signal.reason : error;
+  result.error =
+    deadline.localCut === 'timeout'
+      ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
+      : toErrorInfo(reason);
+  result.errorClass = isMisuse(reason) ? 'misuse' : 'infrastructure';
 }
 
 /** Records the verdict of the work in the result of the trial. */
-function applyVerdict(result: TrialResult, verdict: TrialVerdict): void {
+function applyVerdict(result: PendingTrialResult, verdict: TrialVerdict): void {
   if ('stop' in verdict) {
     result.error = toErrorInfo(verdict.stop);
     result.errorClass = isMisuse(verdict.stop) ? 'misuse' : 'infrastructure';
@@ -312,7 +345,7 @@ export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown):
   if ('problem' in parsed) {
     throw misuse(new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`));
   }
-  return { name: scorer.name, version: scorer.version, ...parsed.score };
+  return Object.freeze({ name: scorer.name, version: scorer.version, ...parsed.score });
 }
 
 /**
@@ -321,13 +354,13 @@ export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown):
  * reason is the message of the value.
  */
 export function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): Score {
-  return {
+  return Object.freeze({
     name: scorer.name,
     version: scorer.version,
     value: 0,
     pass: false,
     reason: failureReason(error),
-  };
+  });
 }
 
 /**

@@ -299,7 +299,8 @@ class TestUploadJsonl:
             )
             completed["passes"] = 0
         if "field" in mutation:
-            target = next(event for event in events if event["type"] == "RunCompleted")
+            field_type = mutation.get("fieldType", "RunCompleted")
+            target = next(event for event in events if event["type"] == field_type)
             *keys, last = mutation["field"].split(".")
             for key in keys:
                 target = target[key]

@@ -110,7 +110,7 @@ DecodedEvent = (
 )
 
 
-def decode_event(event: Mapping[str, Any]) -> DecodedEvent | None:
+def decode_event(event: Mapping[str, object]) -> DecodedEvent | None:
     """Checks the fields that the reports use. Returns `None` for the types that they do not use,
     also for a type that a later schema version adds. Raises `InvalidEvent`."""
     kind = event["type"]
@@ -134,7 +134,7 @@ def decode_event(event: Mapping[str, Any]) -> DecodedEvent | None:
         raise InvalidEvent(f"{kind}: {error}") from None
 
 
-def invalid_fields(event: Mapping[str, Any]) -> str | None:
+def invalid_fields(event: Mapping[str, object]) -> str | None:
     """Why the reports cannot use the event, or `None`: the fields that they read must be valid."""
     try:
         decode_event(event)
@@ -143,7 +143,7 @@ def invalid_fields(event: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _run_started(event: Mapping[str, Any]) -> StartedEvent:
+def _run_started(event: Mapping[str, object]) -> StartedEvent:
     dataset = _object(event.get("dataset", _MISSING), "dataset")
     config = _optional_config(event.get("config", _MISSING))
     config_hash = _optional_hash(event, "configHash")
@@ -155,7 +155,7 @@ def _run_started(event: Mapping[str, Any]) -> StartedEvent:
         "size": _field(dataset, "size", _count, "dataset.size"),
     }
     return StartedEvent(
-        run_id=event["runId"],
+        run_id=_field(event, "runId", _string),
         time=time,
         eval_name=eval_name,
         dataset=dataset_ref,
@@ -205,7 +205,7 @@ def _optional_config(value: Any) -> dict[str, Any] | None:
     return dict(config)
 
 
-def _trial_completed(event: Mapping[str, Any]) -> TrialEvent:
+def _trial_completed(event: Mapping[str, object]) -> TrialEvent:
     # The error text only has to be valid here: the reports do not show it.
     _trial_error(event.get("error", _MISSING))
     usage_by = event.get("usageBy", _MISSING)
@@ -340,7 +340,7 @@ def _usage(value: Any) -> DecodedUsage | None:
     )
 
 
-def _case_record(event: Mapping[str, Any]) -> dict[str, Any]:
+def _case_record(event: Mapping[str, object]) -> dict[str, Any]:
     reason = _optional_text(event, "reason")
     input_hash = _optional_hash(event, "inputHash")
     record: dict[str, Any] = {
@@ -366,7 +366,7 @@ def _check_case_total(*counts: int) -> None:
         raise InvalidEvent("invalid counts") from None
 
 
-def _check_record(event: Mapping[str, Any]) -> dict[str, Any]:
+def _check_record(event: Mapping[str, object]) -> dict[str, Any]:
     reason = _optional_text(event, "reason")
     record: dict[str, Any] = {
         "name": _field(event, "name", _string),
@@ -401,7 +401,7 @@ def _optional_hash(json: Mapping[str, Any], name: str) -> str | None:
     return value
 
 
-def _run_completed(event: Mapping[str, Any]) -> CompletedEvent:
+def _run_completed(event: Mapping[str, object]) -> CompletedEvent:
     summary = _object(event.get("summary", _MISSING), "summary")
     ok = _field(summary, "ok", _boolean, "summary.ok")
     stopped_by = summary.get("stoppedBy", _MISSING)

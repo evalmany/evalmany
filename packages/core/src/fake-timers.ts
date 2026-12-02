@@ -1,6 +1,6 @@
 import { misuse } from './brands.js';
 import { toErrorInfo } from './errors.js';
-import type { TrialStopped } from './trial.js';
+import type { TrialEnd } from './trial-types.js';
 
 /** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
 const FAKE_TIMERS =
@@ -12,11 +12,12 @@ const FAKE_TIMERS =
  * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
  * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
  */
-export function refusedForFakeTimers(trial: number): TrialStopped | undefined {
+export function refusedForFakeTimers(trial: number): TrialEnd | undefined {
   if (!fakeTimers()) return undefined;
   const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
   return {
-    stopped: { trial, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
+    refused: true,
+    result: { trial, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
   };
 }
 

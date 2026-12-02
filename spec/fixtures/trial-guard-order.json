@@ -1,11 +1,19 @@
 {
-  "description": "One trial and a run guard (the error limit or the run deadline) that stops unsettled work. Work that settled before the guard fired keeps its result. Work that had not settled is cut: the trial ends in error with the reason of the guard, and the result that comes later is dropped. When both events occur, they happen in the same step of the event loop, and the trial runner does not resume between them. A pass is a passing result, an error is an infrastructure error named ScriptedError with the message `scripted error`, and hang never settles.",
+  "description": "One trial and a run guard (the error limit or the run deadline). The first observed cutoff wins. A guard published before core observes an overdue trial wins even if the local deadline elapsed first. Work that settles before the guard keeps its result or observed timeout. When both events occur they happen in the same step of the event loop, and the trial runner does not resume between them. A pass is a passing result, an error is an infrastructure error named ScriptedError with the message `scripted error`, and hang never settles.",
   "reason": "error limit of 1 reached",
   "rows": [
     {
       "why": "work that passed before the guard fired counts",
       "work": "pass",
       "order": ["settle", "guard"],
+      "outcome": "pass"
+    },
+    {
+      "why": "a pass already observed in the same clock tick is not cut",
+      "work": "pass",
+      "order": ["settle", "guard"],
+      "settleMs": 10,
+      "guardMs": 10,
       "outcome": "pass"
     },
     {
@@ -30,10 +38,63 @@
       "error": "AbortError: error limit of 1 reached"
     },
     {
+      "why": "a guard after late settlement cannot replace an earlier local timeout",
+      "work": "pass",
+      "order": ["settle", "guard"],
+      "timeoutMs": 50,
+      "settleMs": 51,
+      "guardMs": 60,
+      "guardCuts": 0,
+      "outcome": "error",
+      "error": "TimeoutError: trial timed out after 50 ms"
+    },
+    {
+      "why": "a published guard wins over a local deadline that no clock check has observed",
+      "work": "pass",
+      "order": ["guard", "settle"],
+      "timeoutMs": 50,
+      "settleMs": 61,
+      "guardMs": 60,
+      "guardCuts": 1,
+      "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    },
+    {
+      "why": "a guard before the local deadline owns the cut despite late settlement",
+      "work": "pass",
+      "order": ["guard", "settle"],
+      "timeoutMs": 50,
+      "settleMs": 51,
+      "guardMs": 49,
+      "guardCuts": 1,
+      "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    },
+    {
       "why": "work that never settles is cut",
       "work": "hang",
       "order": ["guard"],
       "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    }
+  ],
+  "dispatch": [
+    {
+      "why": "a guard cannot replace a timeout already observed at dispatch",
+      "timeoutMs": 50000,
+      "dispatchMs": 51000,
+      "guardMs": 60000,
+      "guardFirst": false,
+      "guardCuts": 0,
+      "error": "TimeoutError: trial timed out after 50000 ms"
+    },
+    {
+      "why": "a guard observed at dispatch wins over an unchecked trial timeout",
+      "timeoutMs": 50000,
+      "dispatchMs": 51000,
+      "guardMs": 49000,
+      "guardFirst": true,
+      "guardCuts": 1,
       "error": "AbortError: error limit of 1 reached"
     }
   ]

@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, Literal
 
 import pytest
 
 from python.core.tests.support import SPEC, asynctest, scripted_eval
-from trialkit.core import AtLeast, EvalCase, Rate, rate, run_eval
-from trialkit.core._checks import evaluate_check
+from trialkit.core import AtLeast, Dataset, EvalCase, Rate, rate, run_eval
+from trialkit.core._checks import CheckCoverage, evaluate_check
 from trialkit.core._jsontext import json_text
 from trialkit.core._results import CaseResult
-from trialkit.core.adapter import start_run
+from trialkit.core.adapter import create_suite, start_run
 
 SAMPLING = json.loads((SPEC / "fixtures/trial-rate-completeness.json").read_text("utf-8"))
 
@@ -161,8 +162,47 @@ def test_requested_count_excludes_expected_failures() -> None:
         rate("baseline", over="trials").not_worse_than(Rate(1, 1)),
     ):
         for partial in partials:
-            result = evaluate_check(check, cases, results, partial, int(control["trials"]))
+            result = evaluate_check(
+                check,
+                cases,
+                results,
+                CheckCoverage(partial, int(control["trials"])),
+                lambda row: row,
+            )
             assert result.outcome == control["outcome"]
             assert result.reason == control["reason"]
             assert result.error_class is None
             assert result.data is None
+
+
+@asynctest
+async def test_overlapping_check_slices_merge_in_dataset_order() -> None:
+    visited: list[str] = []
+
+    def where(name: str, case: EvalCase[Any, Any]) -> bool:
+        visited.append(f"{name}:{case.id}")
+        return case.id != "u" and (name == "right" or case.id != "b")
+
+    definition, _ = scripted_eval(
+        {"a": ["pass"], "b": ["skip"], "c": ["skip"], "u": ["skip"], "m": ["skip"]},
+        checks=[
+            rate("left", where=lambda case: where("left", case)).at_least(1),
+            rate("right", where=lambda case: where("right", case)).at_least(1),
+        ],
+    )
+    cases = [
+        replace(case, skip="marked") if case.id == "m" else case
+        for case in definition.dataset.cases
+    ]
+    suite = create_suite(replace(definition, dataset=Dataset(cases=cases)))
+    for test in suite.tests:
+        await test.run()
+    lines = await suite.close()
+    assert len(lines) == 1
+    assert lines[0].startswith("set checks are partial: 2 of 4 cases skipped while they ran:")
+    assert lines[0].index('"b"') < lines[0].index('"c"')
+    assert '"m"' not in lines[0]
+    assert '"u"' not in lines[0]
+    assert await suite.partial_cases() == (["a", "b", "c"], [])
+    ids = ("a", "b", "c", "u")
+    assert visited == [f"{name}:{case_id}" for name in ("left", "right") for case_id in ids]

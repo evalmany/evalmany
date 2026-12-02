@@ -17,6 +17,13 @@
   },
   { "name": "string boolean", "field": "summary.ok", "value": "false", "reason": "summary.ok" },
   {
+    "name": "non-string completed trial trace id",
+    "fieldType": "TrialCompleted",
+    "field": "traceId",
+    "value": 5,
+    "reason": "TrialCompleted.traceId"
+  },
+  {
     "name": "missing passing trial completion",
     "remove": "pass",
     "removeType": "TrialCompleted",

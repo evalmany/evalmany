@@ -22,8 +22,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core._events import EventBus
-from trialkit.core._results import TrialResult
-from trialkit.core._trial import Executed, run_trial
+from trialkit.core._trial import Executed, _RunGuard, run_trial
 
 
 @pytest.mark.parametrize("stage", ["task", "scorer"])
@@ -86,7 +85,7 @@ async def test_custom_program_does_not_enter_after_a_queued_guard(
     queued = asyncio.Event()
     release = asyncio.Event()
     loop = asyncio.get_running_loop()
-    stop: asyncio.Future[tuple[str, str, float]] = loop.create_future()
+    guard = _RunGuard()
     create_task = asyncio.create_task
     monkeypatch.setattr(_trial, "time", SimpleNamespace(perf_counter=lambda: now))
 
@@ -97,7 +96,7 @@ async def test_custom_program_does_not_enter_after_a_queued_guard(
             await release.wait()
             now = 0.051 if cause == "deadline" else 0.001
             if cause == "abort":
-                stop.set_result(("AbortError", "queued guard fired", 0.0))
+                guard.halt("maxErrors", "queued guard fired")
             return await work
 
         return create_task(enter())
@@ -120,18 +119,19 @@ async def test_custom_program_does_not_enter_after_a_queued_guard(
             trial=1,
             timeout_ms=50,
             bus=bus,
-            stop=stop if cause == "abort" else None,
+            guard=guard if cause == "abort" else None,
             origin=0,
         )
     )
     try:
         await queued.wait()
         release.set()
-        result = await pending
+        end = await pending
     finally:
         await bus.close()
     assert calls == 0
-    assert isinstance(result, TrialResult)
+    assert end.skip is None
+    result = end.result
     assert result.outcome == "error"
     assert result.error is not None
     assert result.error.name == ("TimeoutError" if cause == "deadline" else "AbortError")

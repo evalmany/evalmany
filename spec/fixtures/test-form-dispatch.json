@@ -3,5 +3,10 @@
   "rows": [
     { "elapsedMs": 50, "entries": 1, "stoppedBy": null },
     { "elapsedMs": 51, "entries": 0, "stoppedBy": "runTimeout" }
+  ],
+  "wrappedUsage": [
+    { "entryMs": 50, "settleMs": 50, "providerCalls": 1, "pickerCalls": 1, "outcome": "pass" },
+    { "entryMs": 51, "settleMs": 51, "providerCalls": 0, "pickerCalls": 0, "outcome": "error" },
+    { "entryMs": 49, "settleMs": 51, "providerCalls": 1, "pickerCalls": 0, "outcome": "error" }
   ]
 }

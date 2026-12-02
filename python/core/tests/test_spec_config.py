@@ -8,12 +8,13 @@ in `test_scenarios.py`, and the groups of `validation.json` that name `config` a
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import MemoryReporter, asynctest, read_spec, single_case_eval
-from trialkit.core import run_eval
+from trialkit.core import Dataset, EvalCase, _hashing, run_eval
 from trialkit.core._hashing import config_hash
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 from trialkit.core.util import canonical_json
@@ -58,6 +59,52 @@ async def test_a_run_of_the_definition_form_records_the_config_and_its_hash(
     # The record keeps the keys in the order of the caller, and the hash does not depend on it.
     assert list(started["config"]) == list(row["config"])
     assert started["configHash"] == row["configHash"]
+
+
+@asynctest
+async def test_hashes_one_normalized_config_before_dataset_hashing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    message = {"text": "original"}
+    source = {"10": "ten", "integer": 9_007_199_254_740_993, "2": "two", "items": (message,)}
+    expected = {
+        "2": "two",
+        "10": "ten",
+        "integer": 9_007_199_254_740_992,
+        "items": [{"text": "original"}],
+    }
+    hashed: list[str] = []
+    reads = 0
+
+    class Input(dict[str, int]):
+        def __getitem__(self, key: str) -> int:
+            nonlocal reads
+            reads += 1
+            message["text"] = "changed"
+            return super().__getitem__(key)
+
+    def track(value: object) -> str:
+        text = canonical_json(value)
+        if isinstance(value, dict) and "items" in value:
+            hashed.append(text)
+        return text
+
+    monkeypatch.setattr(_hashing, "canonical_json", track)
+    reporter = MemoryReporter()
+    dataset = Dataset(cases=[EvalCase("a", Input(x=1), "right")])
+    summary = await run_eval(
+        single_case_eval(lambda _: "right", dataset=dataset),
+        config=source,
+        reporters=[reporter],
+    )
+    assert reads > 0
+    assert summary.summary.ok
+    started = reporter.events[0]
+    assert started["config"] == expected
+    assert list(started["config"]) == list(expected)
+    text = canonical_json(expected)
+    assert hashed == [text]
+    assert started["configHash"] == "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @_ROWS

@@ -131,22 +131,19 @@ def test_writes_the_metadata_values_the_reader_validated(tmp_path: Path, suffix:
 
 
 @pytest.mark.parametrize("suffix", ["jsonl", "yaml"])
-def test_writes_the_tag_values_the_reader_validated(tmp_path: Path, suffix: str) -> None:
-    class ChangingTags(list[object]):
-        reads = 0
-
-        def __iter__(self) -> Iterator[object]:
-            self.reads += 1
-            return iter(["checked"] if self.reads == 1 else [False])
+def test_refuses_tag_list_subclasses_without_reading_them(tmp_path: Path, suffix: str) -> None:
+    class ChangingTags(list[str]):
+        def __iter__(self) -> Iterator[str]:
+            raise AssertionError("write_cases must not read tags from a list subclass")
 
     tags = ChangingTags(["unused"])
     path = tmp_path / f"draft.{suffix}"
-    write_cases(path, [{"id": "a", "input": None, "tags": tags}])
+    with pytest.raises(
+        TypeError, match=r"dataset\.cases\[0\]\.tags must be a built-in list or tuple"
+    ):
+        write_cases(path, [{"id": "a", "input": None, "tags": tags}])
 
-    reader = read_cases if suffix == "jsonl" else read_yaml_cases
-    (case,) = reader(path)
-    assert case.tags == ["checked"]
-    assert tags.reads == 1
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("suffix", ["jsonl", "yaml"])

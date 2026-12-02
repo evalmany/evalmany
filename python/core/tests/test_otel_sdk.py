@@ -125,4 +125,4 @@ async def test_real_sdk_spans_round_trip_through_trial_and_jsonl(
     (path,) = tmp_path.iterdir()
     (found,) = read_runs([path])
     (completed,) = (event for event in found.runs[0].events if event["type"] == "TrialCompleted")
-    assert completed["spans"] == expected
+    assert completed.get("spans") == expected

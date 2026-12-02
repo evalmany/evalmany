@@ -16,7 +16,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from trialkit.core import (
     ErrorEvent,
@@ -34,6 +34,9 @@ from trialkit.core.internal import (
     utf16_order,
 )
 from trialkit.core.util import is_plain_object
+
+if TYPE_CHECKING:
+    from ._history import HistoryEnd, HistoryError, HistoryStart, HistoryTrial
 
 # The name of the assessment of a trial that ended in `error`: no scorer made it.
 _ERROR_ASSESSMENT = "trialkit_error"
@@ -205,7 +208,7 @@ def _parse(match: re.Match[str]) -> int | None:
     return seconds * 1000 + fraction
 
 
-def run_tags(event: RunStarted) -> list[Entry]:
+def run_tags(event: RunStarted | HistoryStart) -> list[Entry]:
     tags: list[Entry] = [
         {"key": "trialkit.eval", "value": event["evalName"]},
         {"key": "trialkit.run_id", "value": event["runId"]},
@@ -233,7 +236,7 @@ def run_tags(event: RunStarted) -> list[Entry]:
     return tags
 
 
-def run_params(event: RunStarted) -> list[Entry]:
+def run_params(event: RunStarted | HistoryStart) -> list[Entry]:
     policy = event["policy"]
     verdict = policy["verdict"]
     return [
@@ -252,7 +255,7 @@ def run_params(event: RunStarted) -> list[Entry]:
     ]
 
 
-def completion_tags(event: RunCompleted) -> list[Entry]:
+def completion_tags(event: RunCompleted | HistoryEnd) -> list[Entry]:
     """The tags of the end of the run. `stopped_by` is there only when the run stopped early."""
     summary = event["summary"]
     tags: list[Entry] = [{"key": "trialkit.ok", "value": _flag(value=summary["ok"])}]
@@ -290,7 +293,7 @@ def judge_params(judges: Mapping[str, Mapping[str, str]]) -> list[Entry]:
     return params
 
 
-def run_metrics(tally: RateTally, event: RunCompleted) -> list[Metric]:
+def run_metrics(tally: RateTally, event: RunCompleted | HistoryEnd) -> list[Metric]:
     """The metrics of a run:
 
     - `cases.<outcome>` and `checks.<outcome>`: the counts of the run summary.
@@ -331,7 +334,7 @@ def _is_finite(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _counts(prefix: str, record: Mapping[str, int]) -> list[tuple[str, int]]:
+def _counts(prefix: str, record: Mapping[str, float]) -> list[tuple[str, float]]:
     return [(f"{prefix}.{outcome}", count) for outcome, count in record.items()]
 
 
@@ -363,7 +366,7 @@ def _assessment_time(time: str) -> str:
 
 
 def assessments_of(
-    trial: TrialCompleted, trace_id: str, mlflow_run_id: str, source: str
+    trial: TrialCompleted | HistoryTrial, trace_id: str, mlflow_run_id: str, source: str
 ) -> list[PendingAssessment]:
     """The assessments of a trial that has a trace: one feedback for each score.
 
@@ -408,7 +411,7 @@ def assessments_of(
     return assessments
 
 
-def _assessment_error(error: ErrorEvent | None) -> dict[str, str]:
+def _assessment_error(error: ErrorEvent | HistoryError | None) -> dict[str, str]:
     if error is None:
         return {"error_code": "Error", "error_message": "the trial ended in error"}
     result = {"error_code": error["name"], "error_message": error["message"]}

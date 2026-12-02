@@ -3,13 +3,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { rate, runEval } from '../src/index.js';
-import {
-  type FileRuns,
-  jsonlFile,
-  type ReadEvent,
-  type ReadRunsOptions,
-  readRuns,
-} from '../src/node/index.js';
+import { type FileRuns, jsonlFile, type ReadRunsOptions, readRuns } from '../src/node/index.js';
 import { isSystemError, REQUIRED_FIELDS } from '../src/node/read.js';
 import { readSpec, scriptedEval, tempDir } from './helpers.js';
 
@@ -686,7 +680,7 @@ describe('readRuns required fields', () => {
       // The reader skips an attachment, so it has no required fields to check.
       const { type: eventType } = event;
       if (eventType === 'AttachmentAdded') continue;
-      const type = eventType as ReadEvent['type'];
+      const type = eventType as keyof typeof REQUIRED_FIELDS;
       for (const field of REQUIRED_FIELDS[type]) {
         const { [field]: _removed, ...broken } = event;
         const path = join(dir, `${type}-${field}.txt`);

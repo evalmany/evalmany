@@ -389,7 +389,7 @@ async def test_spans_are_recorded_on_an_error_and_round_trip_the_writer(tmp_path
     (file,) = tmp_path.iterdir()
     (found,) = read_runs([file])
     reloaded = next(event for event in found.runs[0].events if event["type"] == "TrialCompleted")
-    assert reloaded["spans"] == completed["spans"]
+    assert reloaded.get("spans") == completed["spans"]
 
 
 @asynctest

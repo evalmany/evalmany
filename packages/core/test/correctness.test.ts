@@ -36,6 +36,19 @@ const guardOrder = readSpec<{
     order: ('settle' | 'guard')[];
     outcome: string;
     error?: string;
+    timeoutMs?: number;
+    settleMs?: number;
+    guardMs?: number;
+    guardCuts?: number;
+  }[];
+  dispatch: {
+    why: string;
+    timeoutMs: number;
+    dispatchMs: number;
+    guardMs: number;
+    guardFirst: boolean;
+    guardCuts: number;
+    error: string;
   }[];
 }>('fixtures/trial-guard-order.json');
 
@@ -237,6 +250,69 @@ describe('trial deadlines and case identity', () => {
     },
   );
 
+  it.each(deadline.boundary)(
+    'uses the trial clock when the timer wakes before settlement at $elapsedMs ms',
+    async ({ elapsedMs, outcome, scorerCalls }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const entered = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<string>();
+      const counted = countedPass();
+      const running = runEval(
+        {
+          ...definition(() => {
+            entered.resolve();
+            return gate.promise;
+          }),
+          scorers: [counted.scorer],
+        },
+        { trialTimeoutMs: deadline.options.trialTimeoutMs },
+      );
+      await entered.promise;
+      now = elapsedMs;
+      vi.advanceTimersByTime(deadline.options.trialTimeoutMs);
+      gate.resolve('ok');
+      const result = await running;
+      expect(result.cases[0]?.trials[0]?.outcome).toBe(outcome);
+      expect(counted.starts()).toBe(scorerCalls);
+      expect(result.summary.stoppedBy).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('rearms a wake on a frozen clock and cuts hung work once the clock advances', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const entered = Promise.withResolvers<AbortSignal>();
+    const release = Promise.withResolvers<string>();
+    const { trialTimeoutMs } = deadline.options;
+    const pending = runEval(
+      definition((_, ctx) => {
+        entered.resolve(ctx.signal);
+        return release.promise;
+      }),
+      { trialTimeoutMs },
+    );
+    const signal = await entered.promise;
+    try {
+      vi.advanceTimersByTime(trialTimeoutMs);
+      expect(signal.aborted).toBe(false);
+      now = trialTimeoutMs + 1;
+      vi.advanceTimersByTime(trialTimeoutMs);
+      expect(signal.aborted).toBe(true);
+      expect((await pending).cases[0]).toMatchObject({
+        outcome: 'error',
+        reason: `TimeoutError: trial timed out after ${trialTimeoutMs} ms`,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      release.resolve('ok');
+      await pending;
+    }
+  });
+
   it.each(['pass', 'fail'] as const)(
     'keeps a %s verdict settled before a delayed coordinator resumes',
     async (outcome) => {
@@ -258,7 +334,7 @@ describe('trial deadlines and case identity', () => {
       queueMicrotask(() => {
         now += 11;
       });
-      expect(await running).toMatchObject({ outcome });
+      expect((await running).result).toMatchObject({ outcome });
     },
   );
   it('removes the trial abort listener after work settles', async () => {
@@ -277,7 +353,7 @@ describe('trial deadlines and case identity', () => {
     );
     expect(getEventListeners(signal, 'abort')).toHaveLength(1);
     pending.resolve({ outcome: 'pass', scores: [] });
-    expect(await running).toMatchObject({ outcome: 'pass' });
+    expect((await running).result).toMatchObject({ outcome: 'pass' });
     expect(getEventListeners(signal, 'abort')).toHaveLength(0);
   });
 
@@ -297,7 +373,7 @@ describe('trial deadlines and case identity', () => {
     );
     pending.resolve({ outcome: 'pass', scores: [] });
     queueMicrotask(() => abort.abort(new Error('late abort')));
-    expect(await running).toMatchObject({ outcome: 'pass' });
+    expect((await running).result).toMatchObject({ outcome: 'pass' });
   });
 
   it.each(['clock', 'abort'] as const)(
@@ -328,6 +404,53 @@ describe('trial deadlines and case identity', () => {
       await suite.close();
       expect(report?.status).toBe('pass');
       expect(events.find((event) => event.type === 'TrialCompleted')?.outcome).toBe('pass');
+    },
+  );
+
+  it.each(['afterTrial', 'withinTrial'] as const)(
+    'never retries a thrown %s hook',
+    async (kind) => {
+      const failure = new Error('native hook failed', { cause: new Error('runner details') });
+      const body = vi.fn();
+      const events: TrialkitEvent[] = [];
+      const suite = createTestSuite(
+        `hook failure ${kind}`,
+        {
+          task: () => 'ok',
+          trials: 2,
+          errorRetries: 1,
+          reporters: [{ onEvent: (event) => void events.push(event) }],
+        },
+        (evalIt) => evalIt('body', body),
+      );
+      let calls = 0;
+      const hook = () => {
+        if (++calls === 1) throw failure;
+        return undefined;
+      };
+      const report = await suite.tests[0]?.run(
+        undefined,
+        kind === 'afterTrial'
+          ? { afterTrial: hook }
+          : {
+              withinTrial: (_, work) => {
+                hook();
+                return work();
+              },
+            },
+      );
+      await suite.close();
+      expect(calls).toBe(1);
+      expect(body).toHaveBeenCalledTimes(kind === 'afterTrial' ? 1 : 0);
+      expect(report?.status).toBe('fail');
+      expect(events.filter(({ type }) => type === 'TrialCompleted')).toMatchObject([
+        {
+          outcome: 'error',
+          errorClass: 'infrastructure',
+          error: { message: 'native hook failed', cause: { message: 'runner details' } },
+        },
+      ]);
+      expect(events.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: false } });
     },
   );
 
@@ -406,7 +529,7 @@ describe('trial deadlines and case identity', () => {
     'starts no scorer when the %s guard cut the trial before its task finished',
     async (_option, options, stoppedBy) => {
       // The run deadline is the behavior under test; a fake timer stands for it.
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
       const started = Promise.withResolvers<void>();
       const gate = Promise.withResolvers<string>();
       const counted = countedPass();
@@ -429,7 +552,7 @@ describe('trial deadlines and case identity', () => {
       );
       // The run has started its deadline once the task runs.
       await started.promise;
-      await vi.advanceTimersByTimeAsync(20);
+      await vi.advanceTimersByTimeAsync(21);
       const result = await running;
       // The task of `a` finishes after the guard cut its trial.
       gate.resolve('ok');
@@ -884,7 +1007,9 @@ describe('shared diagnostic messages', () => {
 describe('a guard that aborts a trial', () => {
   it.each(guardOrder.rows)(
     'follows the shared order: $why',
-    async ({ work, order, outcome, error }) => {
+    async ({ work, order, outcome, error, timeoutMs, settleMs, guardMs, guardCuts }) => {
+      let now = 0;
+      const onCut = vi.fn();
       const pending = Promise.withResolvers<TrialVerdict>();
       const abort = new AbortController();
       const running = runTrial(
@@ -892,17 +1017,22 @@ describe('a guard that aborts a trial', () => {
           evalCase: { id: 'a', input: 'input' },
           trial: 1,
           signal: abort.signal,
-          timeoutMs: 1000,
+          timeoutMs: timeoutMs ?? 1000,
           bus: new EventBus('guard-order', []),
-          origin: { clock: performance, started: performance.now() },
+          origin: { clock: { now: () => now }, started: now },
+          onCut,
         },
         () => pending.promise,
       );
-      const settle = () =>
-        work === 'error'
-          ? pending.reject(new ScriptedError('scripted error'))
-          : pending.resolve({ outcome: 'pass', scores: [] });
-      const guard = () => abort.abort(new DOMException(guardOrder.reason, 'AbortError'));
+      const settle = () => {
+        now = Math.max(now, settleMs ?? 5);
+        if (work === 'error') pending.reject(new ScriptedError('scripted error'));
+        else pending.resolve({ outcome: 'pass', scores: [] });
+      };
+      const guard = () => {
+        now = guardMs ?? 10;
+        abort.abort(new DOMException(guardOrder.reason, 'AbortError'));
+      };
       if (order[0] === 'settle') {
         settle();
         // The trial learns that its work settled in the reaction to the promise, one microtask
@@ -913,11 +1043,52 @@ describe('a guard that aborts a trial', () => {
         if (order[1] === 'settle') settle();
       }
       const end = await running;
-      if ('skip' in end || 'stopped' in end) throw new Error('the trial did not end in a result');
-      expect(end.outcome).toBe(outcome);
-      expect(end.error && `${end.error.name}: ${end.error.message}`).toBe(error);
+      if (end.skip !== undefined || end.refused)
+        throw new Error('the trial did not end in a result');
+      const result = end.result;
+      expect(result.outcome).toBe(outcome);
+      expect(result.error && `${result.error.name}: ${result.error.message}`).toBe(error);
+      expect(onCut).toHaveBeenCalledTimes(guardCuts ?? Number(order[0] === 'guard'));
     },
   );
+
+  it.each(guardOrder.dispatch)('$why', async (row) => {
+    let now = 0;
+    const controller = new AbortController();
+    const onCut = vi.fn();
+    const provider = vi.fn((value: string) => value);
+    const guard = () => {
+      now = row.guardMs;
+      controller.abort(new DOMException(guardOrder.reason, 'AbortError'));
+    };
+    const end = await runTrial(
+      {
+        evalCase: { id: 'a', input: 'input' },
+        trial: 1,
+        signal: controller.signal,
+        timeoutMs: row.timeoutMs,
+        bus: new EventBus('guard-dispatch-order', []),
+        origin: { clock: { now: () => now }, started: now },
+        onCut,
+      },
+      async (frame) => {
+        if (row.guardFirst) guard();
+        now = row.dispatchMs;
+        try {
+          await frame.call(provider, 'a');
+          return { outcome: 'pass', scores: [] };
+        } finally {
+          if (!row.guardFirst) guard();
+        }
+      },
+    );
+    if (end.skip !== undefined || end.refused) throw new Error('the trial did not end in a result');
+    const { error, outcome } = end.result;
+    expect(outcome).toBe('error');
+    expect(error && `${error.name}: ${error.message}`).toBe(row.error);
+    expect(onCut).toHaveBeenCalledTimes(row.guardCuts);
+    expect(provider).not.toHaveBeenCalled();
+  });
 });
 
 describe('reporter deadline', () => {

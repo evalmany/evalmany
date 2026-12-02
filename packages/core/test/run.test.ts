@@ -114,8 +114,8 @@ describe('runEval outcomes', () => {
     });
 
     it('ends a trial after 2 minutes', async () => {
-      // Fake timers, so the test does not wait 2 minutes. Only the trial timer is faked.
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      // Fake the wake and the monotonic clock so the test does not wait 2 minutes.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
       const entered = Promise.withResolvers<void>();
       let settled = false;
       const running = runEval(
@@ -131,6 +131,8 @@ describe('runEval outcomes', () => {
       await vi.advanceTimersByTimeAsync(119_999);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
       expect((await running).cases[0]).toMatchObject({
         outcome: 'error',
         reason: 'TimeoutError: trial timed out after 120000 ms',
@@ -139,7 +141,7 @@ describe('runEval outcomes', () => {
 
     it('clears the timer of every trial: no timer is left after a run, whatever its trials did', async () => {
       // A timer that is never cleared keeps a plain Node.js process alive for two minutes.
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
       await runEval(
         scriptedEval(
           { good: ['pass', 'pass'], bad: ['fail'], broken: ['error', 'error'], parse: ['throw'] },
@@ -166,7 +168,7 @@ describe('runEval outcomes', () => {
         { trialTimeoutMs: 50 },
       );
       await entered.promise;
-      await vi.advanceTimersByTimeAsync(50);
+      await vi.advanceTimersByTimeAsync(51);
       expect((await timingOut).cases[0]?.reason).toBe('TimeoutError: trial timed out after 50 ms');
       expect(vi.getTimerCount()).toBe(0);
       // A trial whose run was aborted.

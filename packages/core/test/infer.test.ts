@@ -10,6 +10,8 @@ import {
   type Scorer,
   type Span,
   type TrialContext,
+  type TrialkitEvent,
+  type TrialResult,
   toolCallsOf,
 } from '../src/index.js';
 
@@ -275,6 +277,20 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
     for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
     await suite.close();
   });
+});
+
+it('types recorded score and trial evidence as readonly', () => {
+  expectTypeOf<Score>().toEqualTypeOf<Readonly<Score>>();
+  expectTypeOf<TrialResult>().toEqualTypeOf<Readonly<TrialResult>>();
+  expectTypeOf<TrialResult['scores']>().toEqualTypeOf<readonly Score[]>();
+  expectTypeOf<NonNullable<TrialResult['metrics']>>().toEqualTypeOf<
+    Readonly<Record<string, number>>
+  >();
+  expectTypeOf<NonNullable<TrialResult['usage']>>().toEqualTypeOf<
+    Readonly<NonNullable<TrialResult['usage']>>
+  >();
+  type TrialEvent = Extract<TrialkitEvent, { type: 'TrialCompleted' }>;
+  expectTypeOf<TrialEvent['scores']>().toEqualTypeOf<readonly Score[]>();
 });
 
 const numeric: Scorer<number, number, number> = exact();

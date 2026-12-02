@@ -19,9 +19,8 @@ import random
 import re
 import sys
 import threading
-import warnings
 from collections import OrderedDict, UserDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -35,6 +34,7 @@ from trialkit.core import EvalCase, cases_from_rows, internal, util
 from trialkit.core._jsontext import MAX_DEPTH
 from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
+    _call_in_worker,
     call_in_thread,
     canonical_json,
     case_row,
@@ -45,6 +45,7 @@ from trialkit.core._util import (
     is_plain_object,
     js_number,
     json_levels,
+    plain_result,
     retrieve_exception,
     sha256_hex,
     to_fixed,
@@ -52,6 +53,29 @@ from trialkit.core._util import (
     utf16_order,
     whole_number,
 )
+
+
+@pytest.mark.parametrize("kind", ["future", "task"])
+def test_refusal_cancels_work_before_a_paused_owner_resumes(kind: str) -> None:
+    owner = asyncio.new_event_loop()
+    entered: list[str] = []
+
+    async def work() -> None:
+        entered.append("ran")
+
+    pending = owner.create_future() if kind == "future" else owner.create_task(work())
+    try:
+        with pytest.raises(TypeError, match="filter must return a plain value"):
+            plain_result("filter", pending)
+        assert not owner.is_running()
+        owner.run_until_complete(asyncio.sleep(0))
+        assert entered == []
+        assert pending.cancelled()
+    finally:
+        if not pending.done():
+            pending.cancel()
+            owner.run_until_complete(asyncio.sleep(0))
+        owner.close()
 
 
 def _documented(module: Any) -> None:
@@ -858,9 +882,10 @@ class TestCallInThread:
         assert inspect.iscoroutine(result)
         assert await result == 42
 
+    @pytest.mark.parametrize("kind", ["coroutine", "pending future", "task", "failed future"])
     @asynctest
     async def test_leaves_the_thread_running_and_drops_its_result_when_the_waiter_is_cancelled(
-        self,
+        self, kind: str
     ) -> None:
         entered, release = threading.Event(), threading.Event()
         workers: list[threading.Thread] = []
@@ -868,12 +893,26 @@ class TestCallInThread:
         async def answer() -> int:
             return 42
 
+        loop = asyncio.get_running_loop()
+        if kind == "coroutine":
+            result: Any = answer()
+        elif kind == "task":
+
+            async def suspended() -> None:
+                await loop.create_future()
+
+            result = loop.create_task(suspended())
+        else:
+            result = loop.create_future()
+            if kind == "failed future":
+                result.set_exception(ValueError("unused result"))
+
         def work() -> object:
             workers.append(threading.current_thread())
             entered.set()
             if not release.wait(120):
                 raise TimeoutError("the release event was not set")
-            return answer()  # A coroutine that nobody awaits: the loop must close it.
+            return result
 
         waiting = asyncio.ensure_future(call_in_thread(work))
         assert await asyncio.to_thread(entered.wait, 120)
@@ -882,14 +921,46 @@ class TestCallInThread:
             await waiting
         assert workers[0].is_alive(), "Python cannot stop a thread: it goes on"
 
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
+        try:
             release.set()
             await asyncio.to_thread(workers[0].join, 120)
-            await asyncio.sleep(0)  # The loop closes the coroutine in its next turn.
-            gc.collect()
+            await asyncio.sleep(0)
+            if kind == "coroutine":
+                assert inspect.getcoroutinestate(result) == inspect.CORO_CLOSED
+            elif kind == "failed future":
+                assert not result._log_traceback, "the discarded exception must be retrieved"
+            else:
+                assert result.cancelled()
+        finally:
+            if kind == "coroutine":
+                result.close()
+            elif not result.done():
+                result.cancel()
+                await asyncio.gather(result, return_exceptions=True)
+            elif not result.cancelled():
+                result.exception()
 
-        assert [warning for warning in caught if issubclass(warning.category, RuntimeWarning)] == []
+    @asynctest
+    async def test_discards_posted_result_if_the_waiter_cancels_before_resume(self) -> None:
+        loop = asyncio.get_running_loop()
+
+        async def answer() -> int:
+            return 42
+
+        result = answer()
+
+        def submit(work: Callable[[], None]) -> None:
+            work()
+            # Run after delivery but before the waiter, which delivery will schedule.
+            loop.call_soon(waiting.cancel, "no longer needed")
+
+        waiting = loop.create_task(_call_in_worker(lambda: result, submit))
+        try:
+            with pytest.raises(asyncio.CancelledError, match="no longer needed"):
+                _ = await waiting
+            assert inspect.getcoroutinestate(result) == inspect.CORO_CLOSED
+        finally:
+            result.close()
 
     def test_does_not_raise_in_the_thread_when_the_loop_is_closed_by_the_time_it_ends(
         self, monkeypatch: pytest.MonkeyPatch
@@ -899,12 +970,17 @@ class TestCallInThread:
         entered, release = threading.Event(), threading.Event()
         workers: list[threading.Thread] = []
 
-        def work() -> int:
+        async def answer() -> int:
+            return 1
+
+        result = answer()
+
+        def work() -> object:
             workers.append(threading.current_thread())
             entered.set()
             if not release.wait(120):
                 raise TimeoutError("the release event was not set")
-            return 1
+            return result
 
         async def abandon() -> None:
             waiting = asyncio.ensure_future(call_in_thread(work))
@@ -917,5 +993,9 @@ class TestCallInThread:
         release.set()
         workers[0].join(120)
 
-        assert not workers[0].is_alive()
-        assert failures == []
+        try:
+            assert not workers[0].is_alive()
+            assert failures == []
+            assert inspect.getcoroutinestate(result) == inspect.CORO_CLOSED
+        finally:
+            result.close()

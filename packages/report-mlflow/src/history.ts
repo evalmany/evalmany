@@ -1,12 +1,50 @@
 import type {
   CaseCompleted,
-  RunCompleted,
+  CaseStarted,
+  CheckCompleted,
   RunStarted,
+  TokenUsage,
   TrialCompleted,
-  TrialkitEvent,
   TrialStarted,
 } from '@trialkit/core';
+import type { ReadEvent } from '@trialkit/core/node';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+
+type Timing = Pick<RunStarted, 'runId' | 'time'>;
+export type HistoryStart = Omit<RunStarted, 'schemaVersion' | 'dataset' | 'config'> & {
+  dataset: Pick<RunStarted['dataset'], 'id' | 'hash'>;
+};
+export type HistoryTrial = Pick<
+  TrialCompleted,
+  'type' | 'caseId' | 'trial' | 'outcome' | 'scores' | 'error' | 'traceId'
+> &
+  Timing;
+export type HistoryCase = Pick<
+  CaseCompleted,
+  'type' | 'caseId' | 'outcome' | 'passes' | 'failures' | 'errors'
+> &
+  Timing;
+export type HistoryCaseStart = Pick<CaseStarted, 'type' | 'caseId' | 'tags'> & Timing;
+export type HistoryEnd = Timing & {
+  type: 'RunCompleted';
+  summary: {
+    cases: Record<string, number>;
+    checks: Record<string, number>;
+    ok: boolean;
+    stoppedBy?: string | undefined;
+    usage?: Partial<Record<keyof TokenUsage, number | null | undefined>> | null | undefined;
+  };
+};
+export type HistoryEvent =
+  | HistoryStart
+  | HistoryCaseStart
+  | HistoryTrial
+  | HistoryCase
+  | HistoryEnd;
+type CheckedEvent =
+  | HistoryEvent
+  | Pick<TrialStarted, 'type' | 'caseId' | 'trial'>
+  | Pick<CheckCompleted, 'type' | 'name' | 'outcome'>;
 
 const CASE_OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'];
 const CHECK_OUTCOMES = ['pass', 'fail', 'error', 'skip'];
@@ -18,43 +56,52 @@ const CASE_COUNTS = [
   ['errors', 'error'],
 ] as const;
 
-/** Checks JSONL structure without recomputing verdict policies or requiring a full schedule. */
-export function historyProblem(events: readonly TrialkitEvent[]): string | undefined {
+/** Preflights the whole run and returns only the event shapes used by ingestion. */
+export function decodeHistory(events: readonly ReadEvent[]): HistoryEvent[] | string {
   const cases = new Map<string, string>();
   const checks = new Map<string, string>();
   const started = new Set<string>();
   const trials = new Map<string, TrialCounts>();
+  const accepted: HistoryEvent[] = [];
   try {
-    for (const event of events) {
-      checkEvent(event);
+    for (const raw of events) {
+      const event = checkEvent(raw);
+      if (event === undefined) continue;
       switch (event.type) {
+        case 'RunStarted':
+          accepted.push(event);
+          break;
         case 'CaseStarted':
           if (!cases.has(event.caseId)) started.add(event.caseId);
+          accepted.push(event);
           break;
         case 'TrialStarted':
         case 'TrialCompleted':
           recordTrial(trials, event, cases.has(event.caseId));
+          if (event.type === 'TrialCompleted') accepted.push(event);
           break;
         case 'CaseCompleted':
           completion(cases, event.caseId, event.outcome, event.type);
           reconcileCase(event, started.has(event.caseId), trials.get(event.caseId));
           trials.delete(event.caseId);
           started.delete(event.caseId);
+          accepted.push(event);
           break;
         case 'CheckCompleted':
           completion(checks, event.name, event.outcome, event.type);
           break;
-      }
-      if (event.type === 'RunCompleted') {
-        reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
-        reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
-        reconcileTrials(trials);
+        case 'RunCompleted':
+          reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
+          reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
+          reconcileTrials(trials);
+          accepted.push(event);
+          break;
       }
     }
   } catch (error) {
     return errorMessage(error);
   }
-  return undefined;
+  return accepted;
 }
 
 function reconcileTrials(trials: Map<string, TrialCounts>): void {
@@ -68,7 +115,7 @@ function reconcileTrials(trials: Map<string, TrialCounts>): void {
 
 function recordTrial(
   trials: Map<string, TrialCounts>,
-  event: TrialStarted | TrialCompleted,
+  event: Pick<TrialStarted, 'type' | 'caseId' | 'trial'> | HistoryTrial,
   caseClosed: boolean,
 ): void {
   if (caseClosed)
@@ -92,7 +139,7 @@ function recordTrial(
 }
 
 function reconcileCase(
-  event: CaseCompleted,
+  event: HistoryCase,
   started: boolean,
   counts: TrialCounts | undefined,
 ): void {
@@ -176,75 +223,76 @@ function checkOutcome(value: unknown, path: string, allowed: string[]): void {
     invalid(path, value, allowed.join(' | '));
 }
 
-function checkEvent(event: TrialkitEvent): void {
-  const path = event.type;
-  text(event.time, `${path}.time`);
-  switch (event.type) {
+function checkEvent(event: ReadEvent): CheckedEvent | undefined {
+  const { type: path, time, caseId, tags, outcome, name, trial } = event;
+  text(time, `${path}.time`);
+  switch (path) {
     case 'RunStarted':
       checkStart(event);
-      return;
+      return event as ReadEvent & HistoryStart;
     case 'CaseStarted':
-      text(event.caseId, `${path}.caseId`);
-      texts(event.tags, `${path}.tags`);
-      return;
+      text(caseId, `${path}.caseId`);
+      texts(tags, `${path}.tags`);
+      return event as ReadEvent & HistoryCaseStart;
     case 'TrialCompleted':
       checkTrial(event);
-      return;
+      return event as ReadEvent & HistoryTrial;
     case 'CaseCompleted':
-      text(event.caseId, `${path}.caseId`);
-      checkOutcome(event.outcome, `${path}.outcome`, CASE_OUTCOMES);
+      text(caseId, `${path}.caseId`);
+      checkOutcome(outcome, `${path}.outcome`, CASE_OUTCOMES);
       for (const key of ['passes', 'failures', 'errors'] as const)
         number(event[key], `${path}.${key}`, true);
-      return;
+      return event as ReadEvent & HistoryCase;
     case 'CheckCompleted':
-      text(event.name, `${path}.name`);
-      checkOutcome(event.outcome, `${path}.outcome`, CHECK_OUTCOMES);
-      return;
+      text(name, `${path}.name`);
+      checkOutcome(outcome, `${path}.outcome`, CHECK_OUTCOMES);
+      return event as ReadEvent & Pick<CheckCompleted, 'type' | 'name' | 'outcome'>;
     case 'RunCompleted':
-      checkSummary(event);
-      return;
+      checkSummary(event['summary']);
+      return event as ReadEvent & HistoryEnd;
     case 'TrialStarted':
-      text(event.caseId, `${path}.caseId`);
-      number(event.trial, `${path}.trial`, true);
-      return;
-    case 'AttachmentAdded':
-      return;
+      text(caseId, `${path}.caseId`);
+      number(trial, `${path}.trial`, true);
+      return event as ReadEvent & Pick<TrialStarted, 'type' | 'caseId' | 'trial'>;
+    default:
+      return undefined;
   }
 }
 
-function checkStart(event: RunStarted): void {
+function checkStart(event: ReadEvent): void {
   const path = 'RunStarted';
-  text(event.evalName, `${path}.evalName`);
-  const dataset = object(event.dataset, `${path}.dataset`);
+  text(event['evalName'], `${path}.evalName`);
+  const dataset = object(event['dataset'], `${path}.dataset`);
   for (const key of ['id', 'hash']) text(dataset[key], `${path}.dataset.${key}`);
-  const library = object(event.library, `${path}.library`);
+  const library = object(event['library'], `${path}.library`);
   for (const key of ['name', 'version']) text(library[key], `${path}.library.${key}`);
-  const policy = object(event.policy, `${path}.policy`);
+  const policy = object(event['policy'], `${path}.policy`);
   for (const key of ['trials', 'errorRetries']) number(policy[key], `${path}.policy.${key}`, true);
   flag(policy['earlyStop'], `${path}.policy.earlyStop`);
   if (isPlainObject(policy['verdict']))
     number(policy['verdict']['atLeast'], `${path}.policy.verdict.atLeast`, true);
   else checkOutcome(policy['verdict'], `${path}.policy.verdict`, ['all', 'majority']);
-  for (const [key, value] of Object.entries(object(event.labels, `${path}.labels`)))
+  for (const [key, value] of Object.entries(object(event['labels'], `${path}.labels`)))
     text(value, `${path}.labels.${key}`);
-  if (event.configHash !== undefined) text(event.configHash, `${path}.configHash`);
+  if (event['configHash'] !== undefined) text(event['configHash'], `${path}.configHash`);
 }
 
-function checkTrial(event: TrialCompleted): void {
+function checkTrial(event: ReadEvent): void {
   const path = 'TrialCompleted';
-  text(event.caseId, `${path}.caseId`);
-  number(event.trial, `${path}.trial`, true);
-  checkOutcome(event.outcome, `${path}.outcome`, ['pass', 'fail', 'error']);
-  if (!Array.isArray(event.scores)) invalid(`${path}.scores`, event.scores, 'an array');
-  for (const value of event.scores) {
+  const { caseId, trial, outcome, scores, traceId } = event;
+  text(caseId, `${path}.caseId`);
+  number(trial, `${path}.trial`, true);
+  checkOutcome(outcome, `${path}.outcome`, ['pass', 'fail', 'error']);
+  if (!Array.isArray(scores)) invalid(`${path}.scores`, scores, 'an array');
+  for (const value of scores) {
     const score = object(value, `${path}.scores`);
     for (const key of ['name', 'version']) text(score[key], `${path}.scores.${key}`);
     number(score['value'], `${path}.scores.value`);
     flag(score['pass'], `${path}.scores.pass`);
     if (score['reason'] !== undefined) text(score['reason'], `${path}.scores.reason`);
   }
-  if (event.traceId !== undefined) text(event.traceId, `${path}.traceId`);
-  for (let error: unknown = event.error; error !== undefined; ) {
+  if (traceId !== undefined) text(traceId, `${path}.traceId`);
+  for (let error = event['error']; error !== undefined; ) {
     const info = object(error, `${path}.error`);
     for (const key of ['name', 'message']) text(info[key], `${path}.error.${key}`);
     if (info['stack'] !== undefined) text(info['stack'], `${path}.error.stack`);
@@ -252,9 +300,9 @@ function checkTrial(event: TrialCompleted): void {
   }
 }
 
-function checkSummary(event: RunCompleted): void {
+function checkSummary(raw: unknown): void {
   const path = 'RunCompleted.summary';
-  const summary = object(event.summary, path);
+  const summary = object(raw, path);
   flag(summary['ok'], `${path}.ok`);
   for (const kind of ['cases', 'checks']) {
     for (const [key, value] of Object.entries(object(summary[kind], `${path}.${kind}`)))

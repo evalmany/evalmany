@@ -338,6 +338,7 @@ class EventBus:
     `emit` is safe to call from any thread. Async reporter methods run on the event loop;
     synchronous callbacks share one daemon worker per run, in reporter list order.
     `RunCompleted` is the last event: the bus drops every later event, from any thread.
+    Once finalization begins, the bus accepts only new check and terminal events.
     """
 
     def __init__(self, run_id: str, reporters: Sequence[Reporter]) -> None:
@@ -345,6 +346,7 @@ class EventBus:
         self._deliveries = [_Delivery(reporter) for reporter in reporters]
         self._errors: list[ErrorInfo] = []
         self._closed = False
+        self._finishing = False
         self._loop = asyncio.get_running_loop()
         self._worker: _DaemonWorker | None = None
         # The events that `emit` took and no task delivers yet, in the order of the `emit` calls.
@@ -357,13 +359,20 @@ class EventBus:
     def has_reporters(self) -> bool:
         return bool(self._deliveries)
 
+    def finish_work(self) -> None:
+        """Stop accepting work events without dropping any events already queued."""
+        with self._lock:
+            self._finishing = True
+
     def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None:
         """Sends the event to every reporter. After `RunCompleted` or `close()`, events are dropped.
 
         From another thread, the event goes to the reporters as soon as the loop is free. An event
         that the loop thread emits right after goes after it, never before.
         """
-        if self._closed:
+        kind = fields["type"]
+        work = kind not in ("CheckCompleted", "RunCompleted")
+        if self._closed or (work and self._finishing):
             return
         event = cast(
             "Event",
@@ -375,10 +384,10 @@ class EventBus:
             },
         )
         with self._lock:
-            if self._closed:
+            if self._closed or (work and self._finishing):
                 return
             self._pending.append(event)
-            if event["type"] == "RunCompleted":
+            if kind == "RunCompleted":
                 self._closed = True
         if self._on_loop():
             self._flush()
@@ -458,10 +467,15 @@ class EventBus:
             raise
         await asyncio.gather(*self._abandon(delivery, closing), return_exceptions=True)
 
-    @staticmethod
     def _abandon(
-        delivery: _Delivery, closing: asyncio.Future[None]
+        self, delivery: _Delivery, closing: asyncio.Future[None]
     ) -> tuple[asyncio.Future[None], ...]:
+        # The built-in reporter uses the event types defined in this module.
+        from trialkit.core._reporters import _JsonlFile
+
+        if self._worker is not None and isinstance(delivery.reporter, _JsonlFile):
+            # Stop new I/O now; the worker owns cleanup after the issued I/O returns.
+            self._worker.enqueue_cleanup(delivery.reporter._abandon(self._run_id))
         pending = (*delivery.pending, closing)
         for task in pending:
             _cancel_task(task)

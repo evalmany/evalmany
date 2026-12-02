@@ -13,15 +13,9 @@ import {
 } from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
+import type { EvalOptions } from './test-form.js';
 import { describeValue } from './text.js';
-import type {
-  Dataset,
-  EvalCase,
-  EvalDefinition,
-  Metadata,
-  SetCheck,
-  TrialPolicy,
-} from './types.js';
+import type { Dataset, EvalCase, EvalDefinition, Metadata, SetCheck, Task } from './types.js';
 
 /** The longest delay that `setTimeout` takes: a longer one fires at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -49,18 +43,18 @@ const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown)
   tokenBudget: (value) => validatePositiveInteger('tokenBudget', value),
 };
 
-/** The options of a run that a suite takes: every option except `signal`, in the order of the checks. */
-export const RUN_OPTIONS = Object.keys(RUN_CHECKS).filter(
-  (name) => name !== 'signal',
-) as readonly (keyof Omit<StartRunOptions, 'signal'>)[];
+const RUN_OPTION_NAMES = Object.keys(RUN_CHECKS) as (keyof StartRunOptions)[];
 
-const POLICY_FIELDS: readonly string[] = ['trials', 'verdict', 'earlyStop', 'errorRetries'];
+/** The options of a run that a suite takes: every option except `signal`, in the order of the checks. */
+export const RUN_OPTIONS = RUN_OPTION_NAMES.filter((name) => name !== 'signal');
+
+const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
 /** The options that each call takes. */
 const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
-  describeEval: ['task', ...POLICY_FIELDS, 'checks', 'name', ...RUN_OPTIONS],
-  evalSuite: ['name', ...RUN_OPTIONS, 'concurrency'],
-  startRun: [...RUN_OPTIONS, 'signal'],
-  runEval: [...RUN_OPTIONS, 'signal', 'concurrency'],
+  describeEval: [...RUN_OPTIONS, 'task', ...POLICY_FIELDS, 'checks', 'name'],
+  evalSuite: [...RUN_OPTIONS, 'name', 'concurrency'],
+  startRun: RUN_OPTION_NAMES,
+  runEval: [...RUN_OPTION_NAMES, 'concurrency'],
 };
 /** The fields of a definition. A definition-form call does not take them as options. */
 const DEFINITION_FIELDS: readonly string[] = [
@@ -82,16 +76,25 @@ const CASE_FIELDS: Record<string, true> = {
 };
 
 /** A definition's case list, owned by the run or the suite that registered it. */
-export type RegisteredDataset<I, E> = Dataset<I, E> & { readonly id: string };
+export interface RegisteredDataset<I, E> extends Dataset<I, E> {
+  readonly id: string;
+  readonly byId: ReadonlyMap<string, EvalCase<I, E>>;
+}
+
+/** A checked config as owned text, separated from the options that need no serialization. */
+interface ValidatedRunOptions {
+  configText: string | undefined;
+  runOptions: Omit<StartRunOptions, 'config'>;
+}
 
 /** What `validate` finds out about a definition that it accepts. */
-export interface Validated<I, E> {
+export interface Validated<I, E> extends ValidatedRunOptions {
+  name: string;
+  checks: readonly SetCheck[];
   /** The policy with every default filled in. */
   policy: ResolvedPolicy;
   /** The registered rows and the dataset id (the eval name when none was given). */
   dataset: RegisteredDataset<I, E>;
-  /** Validated config JSON, materialized once for this run. */
-  configText?: string | undefined;
 }
 
 /**
@@ -102,22 +105,23 @@ export interface Validated<I, E> {
  * options come first, then the definition (its name, task, scorers, set checks, dataset, a field
  * that a definition does not have, the policy fields, and a check over trials under early stop).
  * It does not check that the values of the dataset are JSON: `canonicalCases` does that.
+ * A lazy suite launch reuses the dataset and policy already validated at declaration.
  */
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options: StartRunOptions,
-  registered?: RegisteredDataset<I, E>,
-  captureSuiteLabels = false,
+  checkedOptions: ValidatedRunOptions,
+  registered?: Pick<Validated<I, E>, 'dataset' | 'policy'>,
 ): Validated<I, E> {
-  const checkedConfig = validateRunOptions(options, captureSuiteLabels);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
-  requireText('name', definition.name);
+  const name = definition.name;
+  requireText('name', name);
   requireFunction('task', definition.task);
-  validateScorers(definition.name, definition.scorers);
-  validateChecks(definition.checks);
-  const dataset = registered ?? registerDataset<I, E>(definition.name, definition.dataset);
+  validateScorers(name, definition.scorers);
+  const checks = definition.checks;
+  validateChecks(checks);
+  const dataset = registered?.dataset ?? registerDataset<I, E>(name, definition.dataset);
   // A field that a definition does not have, for example a typo, would be ignored, and the policy
   // that the user meant would not apply.
   const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
@@ -126,10 +130,10 @@ export function validate<I, O, E>(
       `definition: ${describeValue(unknown)} is not a field of an eval definition${suggestion(unknown, DEFINITION_FIELDS)}`,
     );
   }
-  const { trials, verdict, earlyStop, errorRetries } = definition;
-  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
-  requireFixedTrials(definition.checks, policy);
-  return { policy, dataset, configText: checkedConfig };
+  const policy = registered?.policy ?? resolvePolicy(definition);
+  requireFixedTrials(checks, policy);
+  const { configText: text, runOptions } = checkedOptions;
+  return { name, checks: checks ?? [], policy, dataset, configText: text, runOptions };
 }
 
 /**
@@ -165,14 +169,15 @@ export function rejectUnknownKeys<T>(
 }
 
 /**
- * `rejectUnknownKeys` for the options of a run: the hint says where an option that the call does
- * not take belongs, or which option of the call the key is close to.
+ * Reads each supported option once, in contract order, after checking the keys and before
+ * validators, hooks, or eval code run. The options object itself belongs to the caller.
  */
-export function rejectUnknownOptions<T>(
-  call: OptionsOf,
-  options: T,
-): asserts options is T & Record<string, unknown> {
-  rejectUnknownKeys(call, options, OPTIONS[call], (key) => hintFor(call, key));
+export function captureOptions<T>(call: OptionsOf, options: T): T & Record<string, unknown> {
+  const names = OPTIONS[call];
+  rejectUnknownKeys(call, options, names, (key) => hintFor(call, key));
+  const captured: Record<string, unknown> = {};
+  for (const name of names) captured[name] = options[name];
+  return captured as T & Record<string, unknown>;
 }
 
 /** Where an option that the call does not take belongs, or the option of the call that it is close to. */
@@ -238,10 +243,11 @@ function editDistance(a: string, b: string): number {
 }
 
 /** What `validateTestOptions` finds out about the options of `describeEval`. */
-export interface ValidatedTestOptions {
+interface ValidatedTestOptions<I, O> extends ValidatedRunOptions {
   policy: ResolvedPolicy;
-  /** The options that the run takes, and only those. */
-  run: Omit<StartRunOptions, 'signal'>;
+  task: Task<I, O>;
+  checks: readonly SetCheck[];
+  name: string;
 }
 
 /**
@@ -249,21 +255,20 @@ export interface ValidatedTestOptions {
  * refuse, with the same messages, and for a key that is not an option of `describeEval`. The policy
  * fields are top-level options, as in a definition.
  */
-export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
-  rejectUnknownOptions('describeEval', options);
-  const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
+export function validateTestOptions<I, O>(
+  name: string,
+  options: EvalOptions<I, O>,
+): ValidatedTestOptions<I, O> {
+  const captured = captureOptions('describeEval', options);
+  const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = captured;
   if (suiteName != null) requireText('name', suiteName);
-  const run = Object.fromEntries(RUN_OPTIONS.map((option) => [option, options[option]])) as Omit<
-    StartRunOptions,
-    'signal'
-  >;
-  validateRunOptions(run, true);
+  const checkedOptions = validateRunOptions(captured, true);
   requireText('name', name);
   requireFunction('task', task);
   validateChecks(checks);
-  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries } as TrialPolicy);
-  requireFixedTrials(checks as readonly SetCheck[] | undefined, policy);
-  return { policy, run };
+  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
+  requireFixedTrials(checks, policy);
+  return { ...checkedOptions, name: suiteName ?? name, task, checks: checks ?? [], policy };
 }
 
 /** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */
@@ -345,22 +350,22 @@ export function resolveConcurrency(value: number | undefined): number {
   return concurrency;
 }
 
-function validateRunOptions(
-  options: StartRunOptions,
-  captureSuiteLabels: boolean,
-): string | undefined {
-  let config: string | undefined;
-  for (const [name, check] of Object.entries(RUN_CHECKS)) {
-    if (name === 'labels' && captureSuiteLabels) {
-      const original = options.labels;
-      // Copy only a plain object so validation still refuses arrays and instances.
-      const labels = isPlainObject(original) ? { ...original } : original;
-      check(labels);
-      options.labels = labels;
-    } else if (name === 'config') config = validateConfig(options.config);
-    else check(options[name as keyof StartRunOptions]);
+export function validateRunOptions(options: StartRunOptions, suite = false): ValidatedRunOptions {
+  let checkedConfig: string | undefined;
+  const runOptions: Record<string, unknown> = {};
+  for (const name of suite ? RUN_OPTIONS : RUN_OPTION_NAMES) {
+    let value: unknown = options[name];
+    if (name === 'config') {
+      checkedConfig = validateConfig(value);
+      continue;
+    }
+    // Own the containers that supply run labels and reporter membership, not the reporters.
+    if (name === 'labels' && isPlainObject(value)) value = { ...value };
+    if (name === 'reporters' && Array.isArray(value)) value = [...value];
+    RUN_CHECKS[name](value);
+    runOptions[name] = value;
   }
-  return config;
+  return { configText: checkedConfig, runOptions: runOptions as Omit<StartRunOptions, 'config'> };
 }
 
 function validateTimeoutMs(name: string, value: unknown): void {
@@ -486,21 +491,22 @@ function registerDataset<I, E>(evalName: string, dataset: unknown): RegisteredDa
   }
   const rows: unknown[] = [...cases];
   if (rows.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
-  const ids = new Set<string>();
+  const byId = new Map<string, EvalCase<I, E>>();
   for (const [index, value] of rows.entries()) {
     const fields = validateCase(index, value);
-    if (ids.has(fields.id)) {
+    if (byId.has(fields.id)) {
       throw new TypeError(`dataset "${id}" has two cases with id "${fields.id}"`);
     }
-    ids.add(fields.id);
     const { input, expected } = value as EvalCase<I, E>;
-    rows[index] = freezeRegisteredCase({
+    const registered = freezeRegisteredCase({
       ...fields,
       input,
       ...(expected !== undefined && { expected }),
     });
+    rows[index] = registered;
+    byId.set(fields.id, registered);
   }
-  return { id, cases: Object.freeze(rows as EvalCase<I, E>[]) };
+  return { id, cases: Object.freeze(rows as EvalCase<I, E>[]), byId };
 }
 
 /** Freezes a registered row and its owned marks, leaving input and expected data alone. */

@@ -3,7 +3,7 @@
 // They are in their own module so that a shared fixture can test them without a run. They use only
 // ECMAScript.
 import { hidden, read } from './brands.js';
-import { incompleteTrialReason, skippedWhileRunning } from './checks.js';
+import { type CloseCoverage, trialSampleReason } from './checks.js';
 import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
 import { formatLogs, type SkippedLogs } from './logs.js';
 import { failureDetail } from './trial.js';
@@ -12,7 +12,6 @@ import type {
   CaseResult,
   CheckResult,
   ErrorInfo,
-  EvalCase,
   RunResult,
   RunSummary,
   TrialResult,
@@ -187,12 +186,11 @@ export function checksReport(checks: readonly CheckResult[], declared: string): 
 
 /** What `problems` needs to know about the suite besides the result of the run. */
 export interface CloseContext {
-  /** The cases of the eval: a case with a skip mark never makes a set check partial. */
-  cases: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[];
+  coverage?: CloseCoverage | undefined;
   /** The `tokenBudget` option of the run, when it has one. */
   tokenBudget?: number | undefined;
-  /** Whether the runner's set checks test already reported the check results. Default: true. */
-  checksStarted?: boolean | undefined;
+  /** Whether the runner's set checks test already reported the failure. Default: true. */
+  checksReported?: boolean | undefined;
 }
 
 /**
@@ -205,7 +203,7 @@ export interface CloseContext {
  *   example when every case skipped, and nothing else failed. No test fails for a skipped case, so
  *   without this line such a run would pass. A failed test says enough. A run with no case at all
  *   has no such line: a name filter chose the `set checks` test alone, and its test skips;
- * - failed or errored set checks whose runner test did not run;
+ * - failed or errored set checks that the runner test did not report;
  * - set checks that are partial because cases skipped while they ran (`ctx.skip`, `filter`, the
  *   token budget): a set check skipped, and a case without a skip mark has the outcome `skip`. A
  *   case that did not start (a name filter, `it.skip`) does not count: the person who ran the
@@ -214,40 +212,30 @@ export interface CloseContext {
  *   could stop nothing.
  */
 export function problems(
-  {
-    reporterErrors,
-    summary,
-    cases,
-    checks,
-  }: Pick<RunResult, 'reporterErrors' | 'summary' | 'cases' | 'checks'>,
-  { cases: dataset, tokenBudget, checksStarted = true }: CloseContext,
+  { reporterErrors, summary, checks }: Pick<RunResult, 'reporterErrors' | 'summary' | 'checks'>,
+  { coverage, tokenBudget, checksReported = true }: CloseContext,
 ): string[] {
   const lines = reporterErrors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
   if (summary.stoppedBy !== undefined) {
     lines.push(`run stopped early by ${summary.stoppedBy}: not every case ran to a verdict`);
   }
   if (noVerdict(summary)) lines.push('no case ran to a verdict');
-  if (!checksStarted) {
+  if (!checksReported) {
     lines.push(
       ...checks.filter(({ outcome }) => outcome === 'fail' || outcome === 'error').map(checkLine),
     );
   }
-  for (const check of checks) {
-    if (check.outcome !== 'skip') continue;
-    const reason = incompleteTrialReason(check);
-    if (reason !== undefined) {
-      lines.push(
-        `set check "${check.name}" has an incomplete trial sample: ${reason}. Run every requested trial.`,
-      );
-    }
+  for (const sample of coverage?.trials ?? []) {
+    lines.push(
+      `set check "${sample.name}" has an incomplete trial sample: ${trialSampleReason(sample)}. Run every requested trial.`,
+    );
   }
-  const partial = skippedWhileRunning(cases, checks, dataset);
-  if (partial !== undefined) {
-    const names = partial.skipped.map(({ caseId, reason }) =>
+  if (coverage !== undefined && coverage.skipped.length > 0) {
+    const names = coverage.skipped.map(({ caseId, reason }) =>
       reason ? `"${caseId}" (${reason})` : `"${caseId}"`,
     );
     lines.push(
-      `set checks are partial: ${names.length} of ${partial.counted} cases skipped while they ran: ${listed(names)}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`,
+      `set checks are partial: ${names.length} of ${coverage.counted} cases skipped while they ran: ${listed(names)}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`,
     );
   }
   const { inputTokens, outputTokens } = summary.usage;

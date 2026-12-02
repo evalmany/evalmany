@@ -6,9 +6,22 @@ import { expect, it, vi } from 'vitest';
 import type { RunResult } from '../src/index.js';
 import { runEval } from '../src/index.js';
 import { jsonlFile, readRuns } from '../src/node/index.js';
-import { scriptedEval, tempDir } from './helpers.js';
+import { memoryReporter, scriptedEval, tempDir } from './helpers.js';
 
-const state = vi.hoisted(() => ({ chunks: [] as Buffer[], calls: 0, closed: 0, fail: false }));
+interface Hold {
+  type: string;
+  entered(): void;
+  release: Promise<void>;
+}
+
+const state = vi.hoisted(() => ({
+  chunks: [] as Buffer[],
+  calls: 0,
+  closed: 0,
+  fail: false,
+  closeFails: false,
+  hold: undefined as Hold | undefined,
+}));
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof fsPromises>()),
   open: async () => ({
@@ -19,21 +32,28 @@ vi.mock('node:fs/promises', async (original) => ({
           ? Buffer.from(value)
           : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
       const remaining = length ?? buffer.length;
+      const hold = state.hold;
+      if (offset === 0 && hold && buffer.includes(`"type":"${hold.type}"`)) {
+        hold.entered();
+        await hold.release;
+      }
       const bytesWritten = state.calls++ === 0 ? buffer.indexOf(Buffer.from('💫')) + 1 : remaining;
       state.chunks.push(Buffer.from(buffer.subarray(offset, offset + bytesWritten)));
       return { bytesWritten, buffer: value };
     },
     async close() {
       state.closed++;
+      if (state.closeFails) throw new Error('close failed');
     },
   }),
 }));
 
 it.each([false, true])('handles a UTF-8 short write with later failure %s', async (fail) => {
   Object.assign(state, { chunks: [], calls: 0, closed: 0, fail });
+  const witness = memoryReporter();
   const result = await runEval(
     { ...scriptedEval({ a: ['pass'] }), name: '💫 run' },
-    { reporters: [jsonlFile({ path: 'unused.jsonl' })] },
+    { reporters: [jsonlFile({ path: 'unused.jsonl' }), witness] },
   );
   expect(state.closed).toBe(1);
   if (fail) {
@@ -41,12 +61,69 @@ it.each([false, true])('handles a UTF-8 short write with later failure %s', asyn
     expect(state.calls).toBe(1);
   } else {
     expect(result.reporterErrors).toEqual([]);
+    const bytes = Buffer.concat(state.chunks);
+    const expected = witness.events.map((event) => `${JSON.stringify(event)}\n`).join('');
+    expect(bytes).toEqual(Buffer.from(expected));
     const path = join(await tempDir(), 'run.jsonl');
-    await writeFile(path, Buffer.concat(state.chunks));
+    await writeFile(path, bytes);
     for await (const read of readRuns([path])) {
       expect(read.problems).toEqual([]);
       expect(read.runs).toHaveLength(1);
+      expect(read.runs[0]?.complete).toBe(true);
     }
+  }
+});
+
+it.each([false, true])('keeps the first error when close fails (write fails: %s)', async (fail) => {
+  Object.assign(state, { chunks: [], calls: 0, closed: 0, fail, closeFails: true });
+  try {
+    const result = await runEval(
+      { ...scriptedEval({ a: ['pass'] }), name: '💫 run' },
+      { reporters: [jsonlFile({ path: 'unused.jsonl' })] },
+    );
+    expect(result.reporterErrors).toHaveLength(1);
+    const message = fail ? 'disk full after partial write' : 'close failed';
+    expect(result.reporterErrors[0]?.message).toBe(message);
+    expect(state.closed).toBe(1);
+  } finally {
+    state.closeFails = false;
+  }
+});
+
+it.each(['RunStarted', 'RunCompleted'])('closes after an already-issued %s write', async (type) => {
+  const entered = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  Object.assign(state, {
+    chunks: [],
+    calls: 0,
+    closed: 0,
+    fail: false,
+    hold: { type, entered: entered.resolve, release: released.promise },
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const reporter = jsonlFile({ path: 'unused.jsonl' });
+  const definition = () => ({ ...scriptedEval({ a: ['pass'] }), name: '💫 run' });
+  try {
+    const running = runEval(definition(), { reporters: [reporter] });
+    await entered.promise;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect((await running).reporterErrors[0]?.message).toMatch(/did not settle/);
+    expect(state.closed).toBe(0);
+    released.resolve();
+    // Drain already-queued promise work without waiting for a second deadline.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.closed).toBe(1);
+    const terminalWritten = Buffer.concat(state.chunks).includes('"type":"RunCompleted"');
+    expect(terminalWritten).toBe(type === 'RunCompleted');
+    if (type === 'RunStarted') expect(state.calls).toBe(1);
+
+    state.hold = undefined;
+    expect((await runEval(definition(), { reporters: [reporter] })).reporterErrors).toEqual([]);
+    expect(state.closed).toBe(2);
+  } finally {
+    state.hold = undefined;
+    released.resolve();
+    vi.useRealTimers();
   }
 });
 

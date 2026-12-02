@@ -763,8 +763,7 @@ describe.each(forms)('%s span recording', (form) => {
       const returnedTrial = found[0]?.runs[0]?.events.find(
         (event) => event.type === 'TrialCompleted',
       );
-      const { spans: recorded } = returnedTrial ?? {};
-      expect(recorded).toEqual(spans);
+      expect(returnedTrial?.['spans']).toEqual(spans);
     },
   );
 });

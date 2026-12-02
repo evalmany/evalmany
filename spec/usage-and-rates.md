@@ -7,13 +7,17 @@
 A source or trial with no reported contribution does not make known details unknown. An explicit zero-token contribution still counts, even if the public trial event omits its all-zero usage. `fixtures/usage-presence.json` pins mixed task/scorer sources, no usage and skips.
 
 Usage pickers are synchronous. Declared async functions are refused at construction; returned awaitables are observed and refused as misuse. Await asynchronous work in the task, then return plain usage from the picker.
+Python applies the [awaitable disposal rule](scenarios.md#guards-late-work-and-late-reporters) to a refused picker return.
+The wrapped provider and usage picker each check the trial's deadline and stop state at entry. A late provider result cannot start a picker.
 
 When a scorer reports usage, `TrialCompleted.usageBy` and `RunCompleted.summary.usageBy` attribute it to `scorers` and include `task` when present. An explicit zero-token scorer call creates attribution even if the trial's all-zero `usage` is omitted. A valid skipped trial has no `TrialCompleted`, but its usage still contributes to the run summary and the token budget. If that contribution overflows the run aggregate, the trial records a misuse error instead of a skip, without the refused usage; its case ends in `error` and later work stops under the same rules as any other usage refusal.
 That error trial retains all recorded diagnostics: attachments (including logs), metrics, trace id and finished spans.
 The duration of a skipped-usage refusal error is clamped to zero if its clock moves backwards. The shared `runStop` clock row pins this nonnegative duration without changing the run's other timestamps.
 
 Each contribution stages the total and all affected source counters, including their missing-detail flags, before committing any of them. The `mixedKnownCost` row of `fixtures/usage-overflow.json` pins a source-cost overflow when the combined cost is unknown; refused tokens do not enter the total or budget counter.
+Only details known for the entire trial enter the run aggregate, separately for the total and each source. An unreported detail never carries a partial subtotal into the run. The `unknownTrialCost` row pins this for two otherwise large cost contributions.
 Each usage contribution reads every supported field at most once, including prototype accessors. Presence, validation and rounding produce one normalized contribution for total and source counters. An accessor that throws is misuse and commits neither counter.
+TypeScript preserves the original thrown cause on the misuse error without reading the usage object again to report it.
 
 Every cumulative sum must remain a finite double, including input plus output tokens and optional details. Core refuses an overflowing contribution as misuse before changing any total or attribution counter. A trial-to-run overflow makes its case an error, including after a decided verdict, and omits the refused usage. It stops running work and later trials or cases. `stoppedBy: "error"` is set only when that stop cuts work or prevents work from starting, not when the refusal was the last requested work. The completion retains earlier accepted totals. `fixtures/usage-overflow.json` pins calls, trials, task/scorer attribution and the `runStop` boundaries. A complete non-OK history remains readable.
 
@@ -52,7 +56,7 @@ The requested trial total must fit a finite double. A built-in trial-rate check 
 
 Runtime skips make a partial case check non-OK only when the skipped case belongs to that check's slice. Missing selected cases alone do not do so. Coverage records the relevant IDs once; summary and adapter diagnostics use their union without calling `where` again.
 
-Completed case identities, verdicts and counts are read-only. A check cannot rewrite score data, attachment values, metric maps or finished spans that later checks, callers or reporters read. TypeScript freezes the recorded containers. Python gives custom checks, reporters and callers separate evidence with ordinary JSON dict/list containers. `fixtures/immutable-evidence.json` pins writes through completed results and checks.
+Completed case identities, verdicts and counts are read-only. A check cannot rewrite score data, attachment values, metric maps or finished spans that later checks, callers or reporters read. TypeScript freezes the recorded containers and seals a score before returning it to the body. Python gives custom checks, reporters and callers separate evidence with ordinary JSON dict/list containers. A reporter's policy or summary record does not change the run policy or returned result. `fixtures/immutable-evidence.json` pins writes through completed results and checks.
 
 Set-check `evaluate` is synchronous. Async functions fail at declaration. A plain function that returns an awaitable is misuse, with rejection observed in TypeScript. Return a plain score.
 
@@ -144,8 +148,14 @@ For a case with `n` passing or failing trials and `c` passes, pass@k estimates t
 least one of `k` trials passes. pass^k estimates the chance that all `k` trials pass. Both sample
 without replacement. For whole numbers `0 <= c <= n` and `1 <= k <= n`, compute
 `allPass(good) = product((good - i) / (n - i), i = 0..k-1)`, multiplying from 1 in increasing
-`i`. If `good < k`, `allPass(good)` is 0. Then pass@k is `1 - allPass(n - c)` and pass^k is
-`allPass(c)`. Invalid arguments raise `RangeError` in TypeScript and `ValueError` in Python.
+`i`. If `good < k`, `allPass(good)` is 0. pass^k is `allPass(c)`.
+
+For pass@k, return 0 if `c == 0`, `c / n` if `k == 1`, and 1 if `k > n - c` or `c > n - k`.
+Otherwise start `none = 1` and `hit = 0`. For increasing `i = 0..k-1`, add
+`none * (c / (n - i))` to `hit` only while `none > 0.5`; then, whether or not `hit` changed,
+multiply `none` by `(n - c - i) / (n - i)`. Return `hit` if the final `none > 0.5`, otherwise
+`1 - none`. This uses the smaller tail without subtracting near-equal numbers. Invalid arguments
+raise `RangeError` in TypeScript and `ValueError` in Python.
 
 For a report, take the mean of each estimate over cases with outcome `pass` or `fail` and `n >= k`,
 in `CaseCompleted` order. Count cases with `n < k` as left out. Cases with any other outcome and
@@ -158,8 +168,8 @@ gate on these estimates or assign an interval to their mean.
 
 The CLI limits one report or comparison to 1,000,000 product iterations across all requested
 `k` values, eligible cases, series and sides. Before computing a case, count `k` iterations
-for `allPass(n - c)` when `n - c >= k`, and `k` for `allPass(c)` when `c >= k`.
-Count neither shortcut. A comparison reserves the work of both sides before computing either.
+for pass@k when `n - c >= k`, and `k` for pass^k when `c >= k`. The charge does not change when
+pass@k takes an additional arithmetic shortcut. A comparison reserves both sides before computing either.
 Unavailable estimates and early-stop cases use no product iterations. Above the limit, exit 2
 without a report or verdict. Name `--k`, its value, the case, the limit, and how to reduce the work.
 The shared `cli/pass-k-budget.json` cases pin the product counts and the boundary.
@@ -175,7 +185,7 @@ unique eligible cases and counted trials beside each available estimate.
 - `usage-calls.json`: task and scorer usage calls, including empty calls, explicit zero and optional fields set to `null`. Each row pins the total and attribution fields of `TrialCompleted`; `null` for an expected field means absent.
 - `wilson.json`: 95% Wilson intervals, to 1e-12.
 - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
-- `pass-at-k.json`: exact double results of the product above, invalid arguments, and aggregate cases.
+- `pass-at-k.json`: exact double results of the prescribed operations, invalid arguments, and aggregate cases. The `oracle` rows use the independently rounded ratio `(C(n,k) - C(n-c,k)) / C(n,k)`, with a maximum error of four ULPs, or exact 1 when the odds round to 1.
 - `cli/fisher-tail.json`: exact one-sided Fisher tails, unsafe sums and the enumeration limit.
 - `cli/paired-change.json`: paired moments, published binary example, fractional rates and edge cases.
 - `cli/paired-simulation.json`: the shared seeded correlated-trial simulation, probability mixtures and expected coverage and power tallies.

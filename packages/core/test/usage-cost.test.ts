@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import { defineEval, runEval, type TokenUsage, type TrialkitEvent } from '../src/index.js';
+import { readSpec } from './helpers.js';
 
 const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/usage-aggregation.json', import.meta.url), 'utf8'),
@@ -159,4 +160,33 @@ describe('usage and cost', () => {
     expect(result.cases[0]?.trials[0]?.usage?.cost).toBeUndefined();
     expect(result.summary.usage.cost).toBeUndefined();
   });
+});
+
+it.each(['task', 'scorers'] as const)('does not merge unknown cost from %s', async (source) => {
+  const { unknownTrialCost: row } = readSpec<{
+    unknownTrialCost: { trials: number; calls: TokenUsage[]; total: TokenUsage };
+  }>('fixtures/usage-overflow.json');
+  const result = await runEval({
+    name: 'unknown trial cost',
+    dataset: { cases: [{ id: 'a', input: 'a' }] },
+    trials: row.trials,
+    earlyStop: false,
+    task: (input, ctx) => {
+      if (source === 'task') for (const usage of row.calls) ctx.addUsage(usage);
+      return input;
+    },
+    scorers: [
+      {
+        ...pass,
+        score: ({ ctx }) => {
+          if (source === 'scorers') for (const usage of row.calls) ctx.addUsage(usage);
+          return pass.score();
+        },
+      },
+    ],
+  });
+  expect(result.cases[0]?.trials.map((trial) => trial.outcome)).toEqual(['pass', 'pass']);
+  expect(result.summary.usage).toEqual(row.total);
+  const by = source === 'scorers' ? { scorers: row.total } : undefined;
+  expect(result.summary.usageBy).toEqual(by);
 });

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import math
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
@@ -173,12 +173,61 @@ def counts_trials(check: object) -> bool:
     return isinstance(check, RateCheck | NotWorseCheck) and check.over == "trials"
 
 
+@dataclass(frozen=True, slots=True)
+class CheckCoverage:
+    """Unordered unions built by the checks, before projecting them in dataset order."""
+
+    partial_checks: PartialChecks
+    requested_trials: int
+    skipped: set[str] = field(default_factory=set)
+    covered: set[str] = field(default_factory=set)
+    missing: set[str] = field(default_factory=set)
+    trials: list[tuple[str, int, int]] = field(default_factory=list)
+
+    def in_dataset_order(
+        self,
+        registered: Sequence[EvalCase[Any, Any]],
+        results: Mapping[str, CaseResult],
+    ) -> tuple[tuple[CaseResult, ...], CloseCoverage]:
+        cases: list[CaseResult] = []
+        skipped: list[tuple[str, str | None]] = []
+        covered: list[str] = []
+        missing: list[str] = []
+        counted = 0
+        for row in registered:
+            case_id = row.id
+            if case_id in self.covered:
+                covered.append(case_id)
+            if case_id in self.missing:
+                missing.append(case_id)
+            result = results.get(case_id)
+            if result is None:
+                continue
+            cases.append(result)
+            if row.skip is None:
+                counted += 1
+            if case_id in self.skipped:
+                skipped.append((case_id, result.reason))
+        return tuple(cases), CloseCoverage(
+            counted, tuple(skipped), tuple(self.trials), tuple(covered), tuple(missing)
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CloseCoverage:
+    counted: int = 0
+    skipped: tuple[tuple[str, str | None], ...] = ()
+    trials: tuple[tuple[str, int, int], ...] = ()
+    covered: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
+
+
 def evaluate_check(
     check: SetCheck,
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
-    partial_checks: PartialChecks,
-    trials: int,
+    coverage: CheckCoverage,
+    case_view: Callable[[EvalCase[Any, Any]], EvalCase[Any, Any]],
 ) -> CheckResult:
     """Runs one check over the cases that it covers.
 
@@ -188,7 +237,7 @@ def evaluate_check(
     raises any other error fails the check, and the message of the error is its reason.
     """
     try:
-        return _decide(check, cases, results, partial_checks, trials)
+        return _decide(check, cases, results, coverage, case_view)
     except (Exception, asyncio.CancelledError) as error:
         return CheckResult(
             name=check.name,
@@ -196,40 +245,6 @@ def evaluate_check(
             reason=f"the check threw: {to_error_info(error).message}",
             error_class="misuse" if is_misuse(error) else "infrastructure",
         )
-
-
-def skipped_while_running(
-    cases: Sequence[CaseResult],
-    checks: Sequence[CheckResult],
-    dataset: Sequence[EvalCase[Any, Any]],
-) -> tuple[list[CaseResult], int] | None:
-    """Cases without a skip mark that skipped while running, if a set check skipped as partial.
-
-    Missing results are runner selections, not runtime skips. Dataset skip marks are deliberate.
-    Return the skipped cases and the number of cases with results that could have run.
-    """
-    ids: set[str] = set()
-    unscoped_partial = False
-    for check in checks:
-        if check.outcome != "skip" or not (check.reason or "").startswith("partial:"):
-            continue
-        # Public check results retain the partial marker without core's coverage bookkeeping.
-        if check._runtime_skips is None:
-            if check._incomplete_trials is not None:
-                continue
-            unscoped_partial = True
-            break
-        ids.update(check._runtime_skips)
-    if not unscoped_partial and not ids:
-        return None
-    marked = {case.id for case in dataset if case.skip is not None}
-    counted = [case for case in cases if case.case_id not in marked]
-    skipped = [
-        case
-        for case in counted
-        if case.outcome == "skip" and (unscoped_partial or case.case_id in ids)
-    ]
-    return (skipped, len(counted)) if skipped else None
 
 
 def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
@@ -249,19 +264,41 @@ def _decide(
     check: SetCheck,
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
-    partial_checks: PartialChecks,
-    trials: int,
+    coverage: CheckCoverage,
+    case_view: Callable[[EvalCase[Any, Any]], EvalCase[Any, Any]],
 ) -> CheckResult:
     name = check.name
     where: CasePredicate | None = getattr(check, "where", None)
-    # Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
+    partial_checks, trials = coverage.partial_checks, coverage.requested_trials
+    counted: list[CaseResult] = []
+    covered_ids: list[str] = []
+    skipped: list[str] = []
+    missing: list[str] = []
+    covered = ran = errored = observed = 0
+    short = False
+    collect = partial_checks == "skip"
     try:
-        covered = [
-            case
-            for case in cases
-            if case.skip is None
-            and (where is None or bool(plain_result(f'check "{name}".where', where(case))))
-        ]
+        for case in cases:
+            if case.skip is not None or (
+                where is not None
+                and not plain_result(f'check "{name}".where', where(case_view(case)))
+            ):
+                continue
+            covered += 1
+            if collect:
+                covered_ids.append(case.id)
+            result = results.get(case.id)
+            if result is None or result.outcome == "skip":
+                if collect:
+                    (missing if result is None else skipped).append(case.id)
+                continue
+            ran += 1
+            errored += result.outcome == "error"
+            if result.outcome in ("pass", "fail"):
+                counted.append(result)
+                n = result.passes + result.failures
+                observed += n
+                short = short or n < trials
     except (Exception, asyncio.CancelledError) as error:
         return CheckResult(
             name=name,
@@ -274,34 +311,21 @@ def _decide(
             name=name, outcome="error", error_class="misuse", reason="no cases match"
         )
 
-    ran = [
-        result
-        for c in covered
-        if (result := results.get(c.id)) is not None and result.outcome != "skip"
-    ]
-    case_partial = len(ran) < len(covered)
-    if not case_partial:
-        errored = sum(1 for r in ran if r.outcome == "error")
-        if errored > 0:
-            return CheckResult(
-                name=name, outcome="error", reason=f"{errored} of {len(ran)} cases errored"
-            )
+    case_partial = ran < covered
+    if not case_partial and errored:
+        return CheckResult(name=name, outcome="error", reason=f"{errored} of {ran} cases errored")
 
-    counted = [r for r in ran if r.outcome in ("pass", "fail")]
-    sample = _incomplete_trial_sample(counted, trials) if counts_trials(check) else None
+    sample = (
+        _trial_sample(len(counted), trials, observed, short=short) if counts_trials(check) else None
+    )
+    if sample is not None and collect:
+        coverage.trials.append((name, *sample))
     if case_partial:
+        coverage.skipped.update(skipped)
+        coverage.covered.update(covered_ids)
+        coverage.missing.update(missing)
         return CheckResult(
-            name=name,
-            outcome=partial_checks,
-            reason=f"partial: {len(ran)} of {len(covered)} cases ran",
-            _incomplete_trials=sample,
-            _runtime_skips=tuple(
-                c.id
-                for c in covered
-                if (r := results.get(c.id)) is not None and r.outcome == "skip"
-            ),
-            _covered_cases=tuple(c.id for c in covered),
-            _missing_cases=tuple(c.id for c in covered if c.id not in results),
+            name=name, outcome=partial_checks, reason=f"partial: {ran} of {covered} cases ran"
         )
 
     if sample is not None:
@@ -311,7 +335,6 @@ def _decide(
             outcome=partial_checks,
             reason=trial_sample_reason(observed, requested),
             data={"observed": observed, "requested": requested},
-            _incomplete_trials=sample,
         )
 
     return (
@@ -321,19 +344,19 @@ def _decide(
     )
 
 
-def _incomplete_trial_sample(counted: Sequence[CaseResult], trials: int) -> tuple[int, int] | None:
-    requested = len(counted) * trials
+def _trial_sample(
+    counted: int, trials: int, observed: int, *, short: bool
+) -> tuple[int, int] | None:
+    requested = counted * trials
     if exceeds_doubles(requested):
         raise misuse(
             ValueError(
-                f"trial-rate requested count for {len(counted)} cases with trials "
+                f"trial-rate requested count for {counted} cases with trials "
                 f"{describe_value(trials)} exceeds the finite-double range; "
                 "use fewer cases or trials"
             )
         )
-    if any(r.passes + r.failures < trials for r in counted):
-        return sum(r.passes + r.failures for r in counted), requested
-    return None
+    return (observed, requested) if short else None
 
 
 def trial_sample_reason(observed: int, requested: int) -> str:

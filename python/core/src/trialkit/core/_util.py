@@ -216,13 +216,40 @@ def require_plain_function(path: str, value: object) -> None:
 
 
 def plain_result(path: str, result: _T) -> _T:
-    """Refuse an awaitable from a synchronous callback without leaking its coroutine."""
+    """Refuse and dispose of an awaitable from a synchronous callback."""
     __tracebackhide__ = True
     if inspect.isawaitable(result):
-        if inspect.iscoroutine(result):
-            result.close()
+        _discard_awaitable(result)
         raise misuse(TypeError(f"{path} must return a plain value, not an awaitable"))
     return result
+
+
+def _discard_awaitable(value: object) -> None:
+    """Dispose of work whose result will never be awaited."""
+    with contextlib.suppress(Exception):
+        if inspect.iscoroutine(value):
+            if inspect.getcoroutinestate(value) == inspect.CORO_CREATED:
+                value.close()
+        elif isinstance(value, asyncio.Future):
+            owner = value.get_loop()
+            try:
+                here = asyncio.get_running_loop()
+            except RuntimeError:
+                here = None
+            if here is owner or not owner.is_running():
+                # Cancel before a paused loop can run an already queued task step.
+                _cancel_abandoned(value)
+            elif not _post(owner, _cancel_abandoned, value) and value.done():
+                retrieve_exception(value)
+
+
+def _cancel_abandoned(future: asyncio.Future[Any]) -> None:
+    with contextlib.suppress(Exception):
+        if future.done():
+            retrieve_exception(future)
+        else:
+            future.add_done_callback(retrieve_exception)
+            future.cancel()
 
 
 class _Text(str):
@@ -484,6 +511,10 @@ class _DaemonWorker:
         __tracebackhide__ = True
         return await _call_in_worker(function, self._queue.put)
 
+    def enqueue_cleanup(self, function: Callable[[], None]) -> None:
+        """Queue cleanup after issued work, without a waiter that can abandon it."""
+        self._queue.put(function)
+
     def close(self) -> None:
         self._queue.put(None)
 
@@ -498,16 +529,26 @@ async def _call_in_worker(
     """Share completion and cancellation handling between one-shot and reporter workers."""
     __tracebackhide__ = True
     loop = asyncio.get_running_loop()
-    future: asyncio.Future[_T] = loop.create_future()
+    future: asyncio.Future[None] = loop.create_future()
     context = contextvars.copy_context()
 
-    # The waiting task may be gone (cancelled, for example by a time limit): the future is done.
-    def set_result(result: _T) -> None:
+    # The handoff retains ownership even if the loop drops a posted callback or a waiter
+    # cancels after the ready signal. Only the worker or waiter that takes the reply disposes it.
+    lock = threading.Lock()
+    reply: tuple[_T] | None = None
+    abandoned = False
+
+    def abandon() -> None:
+        nonlocal abandoned, reply
+        with lock:
+            abandoned = True
+            pending, reply = reply, None
+        if pending is not None:
+            _discard_awaitable(pending[0])
+
+    def ready() -> None:
         if not future.done():
-            future.set_result(result)
-        elif inspect.iscoroutine(result):
-            # A coroutine that nobody awaits: close it, so that Python does not warn about it.
-            result.close()
+            future.set_result(None)
 
     def set_error(error: BaseException) -> None:
         if future.done():
@@ -520,6 +561,7 @@ async def _call_in_worker(
         future.set_exception(error)
 
     def work() -> None:
+        nonlocal reply
         __tracebackhide__ = True
         # A shared reporter worker can still hold a job after that reporter's deadline.
         if future.cancelled():
@@ -529,10 +571,27 @@ async def _call_in_worker(
         except BaseException as error:
             _post(loop, set_error, error)
         else:
-            _post(loop, set_result, result)
+            with lock:
+                live = not abandoned
+                if live:
+                    reply = (result,)
+            if not live:
+                _discard_awaitable(result)
+            elif not _post(loop, ready):
+                abandon()
 
     submit(work)
-    return await future
+    try:
+        await future
+    except BaseException:
+        abandon()
+        if future.done():
+            retrieve_exception(future)
+        raise
+    # Only the waiter owns the result after it receives the ready signal.
+    assert reply is not None
+    result, reply = reply[0], None
+    return result
 
 
 async def call_function(
@@ -563,19 +622,19 @@ async def call_function(
         if _before is not None:
             _before()
     except BaseException:
-        if inspect.iscoroutine(result):
-            result.close()
-        elif isinstance(result, asyncio.Future):
-            result.add_done_callback(retrieve_exception)
-            result.cancel()
+        _discard_awaitable(result)
         raise
     return await result
 
 
-def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argument: Any) -> None:
-    # A closed loop raises: nobody waits for the result any more.
-    with contextlib.suppress(RuntimeError):
-        loop.call_soon_threadsafe(callback, argument)
+def _post(
+    loop: asyncio.AbstractEventLoop, callback: Callable[..., None], *arguments: object
+) -> bool:
+    try:
+        loop.call_soon_threadsafe(callback, *arguments)
+    except RuntimeError:
+        return False  # The loop closed before the worker finished.
+    return True
 
 
 def _is_path(value: object) -> bool:

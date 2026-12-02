@@ -1,29 +1,31 @@
 import { createReadStream } from 'node:fs';
-import {
-  type AttachmentAdded,
-  type RunStarted,
-  SCHEMA_VERSION,
-  type TrialkitEvent,
-} from '../events.js';
+import { SCHEMA_VERSION, type TrialkitEvent } from '../events.js';
 import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
 import { optionNames, plainResult, rejectUnknownKeys, requirePlainFunction } from '../validate.js';
 import { discoverJsonlFiles } from './discover.js';
 
-/** An event in `ReadRun.events`: every event except `AttachmentAdded`, which can be large. */
-export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
+/** A history envelope. Payload fields are unchecked, even for a known event type. */
+export interface ReadEvent extends Record<string, unknown> {
+  type: string;
+  runId: string;
+  schemaVersion: typeof SCHEMA_VERSION;
+}
+
+type ReadAttachment = ReadEvent & { type: 'AttachmentAdded'; name: string };
+type KnownType = Exclude<TrialkitEvent['type'], 'AttachmentAdded'>;
 
 /** One run, as one file holds it. */
 export interface ReadRun {
   runId: string;
-  /** The events of the run in file order. The first one is `RunStarted`. */
-  events: [RunStarted, ...ReadEvent[]];
+  /** The events in file order. The first has the `RunStarted` tag. */
+  events: [ReadEvent & { type: 'RunStarted' }, ...ReadEvent[]];
   /**
    * The `AttachmentAdded` events of the run whose names are in `ReadRunsOptions.attachments`, in
-   * file order. The reader does not check their fields. Empty without that option.
+   * file order. Apart from the envelope and name, their fields are unchecked.
    */
-  attachments: AttachmentAdded[];
-  /** `true` when the run has its `RunCompleted` event. `false` when the writer stopped before the end. */
+  attachments: ReadAttachment[];
+  /** Whether the run ends with a `RunCompleted` tag, not whether its summary is valid. */
   complete: boolean;
 }
 
@@ -49,7 +51,7 @@ export interface ReadRunsOptions {
   /**
    * Returns why an event cannot be used, or `undefined` when it can. The reader leaves such an event
    * out and reports the reason with the number of its line. It calls `check` for every event except
-   * `AttachmentAdded`, after its own checks.
+   * `AttachmentAdded`, after checking the envelope and required-field presence.
    */
   check?: ((event: ReadEvent) => string | undefined) | undefined;
   /**
@@ -83,7 +85,7 @@ const NOT_AN_EVENT = 'not a trialkit event';
  * checks that they are there, not their values. `AttachmentAdded` has no entry, because the reader
  * does not check its fields. This is internal: a test compares it with the schema.
  */
-export const REQUIRED_FIELDS: Readonly<Record<ReadEvent['type'], readonly string[]>> = {
+export const REQUIRED_FIELDS: Readonly<Record<KnownType, readonly string[]>> = {
   RunStarted: ['time', 'evalName', 'dataset', 'library', 'policy', 'labels'],
   CaseStarted: ['time', 'caseId', 'tags'],
   TrialStarted: ['time', 'caseId', 'trial'],
@@ -96,7 +98,7 @@ export const REQUIRED_FIELDS: Readonly<Record<ReadEvent['type'], readonly string
 /** The events of a run while the reader collects them. */
 interface Collected {
   events: ReadEvent[];
-  attachments: AttachmentAdded[];
+  attachments: ReadAttachment[];
   complete: boolean;
 }
 
@@ -111,9 +113,9 @@ export class Unreadable extends Error {}
  * two paths reach (a path that you name twice, a symlink and its target) is read once, under the
  * first of its paths in that order. A path that does not exist makes the iteration throw.
  *
- * A line that is not a valid event of this schema version is left out, and so is an event that
- * lacks a field that the schema requires, and an event that `check` rejects. A line is not valid
- * when it is not JSON, and when its arrays and objects nest deeper than 500 levels: that limit is
+ * A line with an invalid envelope or a missing required field is left out, as is an event that
+ * `check` rejects. The reader preserves unknown types and does not validate payload values.
+ * A line is not valid when it is not JSON or its arrays and objects nest deeper than 500 levels:
  * the same as in the Python reader, which cannot read a deeper value. A number that is not a
  * finite double, an integer of 400 digits for example, is `Infinity` or `-Infinity`, as in the
  * Python reader. The reader groups the events by run id. It keeps a run only when its first event
@@ -310,11 +312,21 @@ function addLine(
 /** Keeps the attachment of a run that has started and not completed, when its name was asked for. */
 function keepAttachment(
   runs: Map<string, Collected>,
-  event: AttachmentAdded,
+  event: ReadEvent,
   names: ReadRunsOptions['attachments'],
 ): void {
   const run = runs.get(event.runId);
-  if (run && !run.complete && names?.includes(event.name)) run.attachments.push(event);
+  if (run && !run.complete && requestedAttachment(event, names)) run.attachments.push(event);
+}
+
+function requestedAttachment(
+  event: ReadEvent,
+  names: ReadRunsOptions['attachments'],
+): event is ReadAttachment {
+  const name = event['name'];
+  return (
+    event.type === 'AttachmentAdded' && typeof name === 'string' && Boolean(names?.includes(name))
+  );
 }
 
 /** A JSON Lines value, or why the line is invalid. Shared by the run and case readers. */
@@ -331,7 +343,7 @@ export function parseJsonLine(
 }
 
 /** The event on the line, or why the line is not an event that this reader supports. */
-function eventOf(value: unknown): TrialkitEvent | string {
+function eventOf(value: unknown): ReadEvent | string {
   if (!isPlainObject(value)) return NOT_AN_EVENT;
   const { type, schemaVersion, runId } = value;
   if (typeof type !== 'string') return NOT_AN_EVENT;
@@ -339,16 +351,15 @@ function eventOf(value: unknown): TrialkitEvent | string {
     return `schemaVersion ${describeValue(schemaVersion)} is not supported`;
   }
   if (typeof runId !== 'string' || runId === '') return 'no run id';
-  const missing = missingFields(value);
+  const missing = missingFields(value, type);
   if (missing.length > 0) return `${type} has no ${missing.join(', ')}`;
-  return value as unknown as TrialkitEvent;
+  return value as ReadEvent;
 }
 
 /** The required fields that the event lacks. A field that is `null` counts as lacking. */
-function missingFields(event: Record<string, unknown>): string[] {
-  const { type } = event;
-  if (typeof type !== 'string' || !Object.hasOwn(REQUIRED_FIELDS, type)) return [];
-  return REQUIRED_FIELDS[type as ReadEvent['type']].filter((field) => event[field] == null);
+function missingFields(event: Record<string, unknown>, type: string): string[] {
+  if (!Object.hasOwn(REQUIRED_FIELDS, type)) return [];
+  return REQUIRED_FIELDS[type as KnownType].filter((field) => event[field] == null);
 }
 
 /** Adds the event to its run. Returns why it cannot be added, or undefined. */
@@ -368,7 +379,7 @@ function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | unde
   return undefined;
 }
 
-function startsRun(events: ReadEvent[]): events is [RunStarted, ...ReadEvent[]] {
+function startsRun(events: ReadEvent[]): events is ReadRun['events'] {
   return events[0]?.type === 'RunStarted';
 }
 

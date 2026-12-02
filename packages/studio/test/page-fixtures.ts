@@ -121,7 +121,7 @@ export function view(
   runId: string | undefined,
   cases: JsonObject[],
   events: TrialkitEvent[],
-): RunView {
+): RunView<TrialkitEvent> {
   return { cases, events, runId };
 }
 

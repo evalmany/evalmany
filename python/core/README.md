@@ -92,43 +92,12 @@ Baseline counts must fit finite double-precision numbers. `over="trials"` is ref
 `Metadata` is a mapping from string keys to strings, finite numbers or booleans. Invalid nested values are rejected without reading or formatting their contents.
 
 Synchronous callback options also refuse callable objects with an async `__call__` method when supplied. A plain callable that returns an awaitable is misuse when called.
+When a synchronous callback returns an awaitable, core closes an unstarted coroutine or cancels a pending Task or Future on its owner loop, or before a paused loop resumes. The same rule applies when work in a thread returns after its waiter is gone.
 
-`run_case` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
-Registration snapshots ordered case membership, tags and metadata before hashing. The run uses the marks that it validated and hashed. Later edits to the caller's case list, tags or metadata cannot change dispatch, results or check coverage.
-Built-in trial-rate checks require fixed trials when the requested count exceeds one.
-The JSONL file reporter writes complete event lines. Write failure closes the file and appears in `reporter_errors`.
-Only reported contributions affect usage totals. A task-free or no-usage trial keeps known cost and token details; an explicit zero-token call without details makes those details unknown.
-`with_usage` requires a synchronous picker. Await asynchronous work in the task, then return `TokenUsage` from the picker.
-A built-in trial-rate check needs every requested counted observation from each covered `pass` or `fail` case. Missing observations make it partial (`partial_checks`), and keep the run non-OK even when a separate case is unselected. The public reason reports case coverage first when both are partial; otherwise it reports the observed/requested trial counts.
-Suite close reports a check's `fail` or `error` if the `set checks` test never began awaiting run finalization. After that test starts waiting, it owns the failure; close does not report it, even if the test is interrupted. If a trial-rate check skipped for an incomplete sample, close always names it and gives the observed/requested trial counts.
-A runtime skip outside a check's slice does not make its deliberate selection non-OK. Only skips covered by a partial check count.
-Completed case and trial results are frozen dataclasses. A set check cannot change their verdicts or counts.
-Score data, attachments, metric maps and finished spans use ordinary Python containers. Each reporter, custom check, body score call and result caller gets its own evidence. Editing one view cannot change another, including later calls to `Run.finish()`.
-Core checks the effective deadline and stop state at callback dispatch, including queued cases, bodies and scorer workers. Equality at the deadline is on time.
-A synchronous set check that raises `asyncio.CancelledError` ends in `error` and reporters still close. `evaluate` classifies it as infrastructure; `where` classifies it as misuse. Caller cancellation still propagates.
-In both eval forms, a cancelled scorer records no score, even if its callback returned a value with cancellation still pending. A timed-out waiter, a shielded await or a caught cancellation cannot hide the scorer's cancellation. If a wait times out before the score coroutine starts, the call is unawaited unless the scorer has already ended cancelled. The first sticky problem stays the trial error; unfinished scorer siblings stop. Caller and suite cancellation keep their own propagation rules.
-Set-check `evaluate` and `read_runs`'s `check` are synchronous. Return a plain score or reader reason; async functions and returned awaitables are misuse.
-Usage updates stage the total and every source before committing. A source overflow cannot add refused tokens to the summary or token-budget counter.
-TypeScript `addUsage` reads each usage field once, including prototype getters, and shares one normalized contribution between total and source counters; unreadable fields are misuse.
-Score data and attachment snapshots read each user field and member once. Validation and recording use that same bounded, cycle-aware snapshot and preserve source key order.
-Config validation, recording and hashing use the same JSON object snapshot. Python does not support JavaScript serialization hooks.
-Text scorer case and trim flags require booleans at creation. Pass `False`, not the string `"false"`.
+`run_case` resolves the supplied built-in `str` ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
+Registration captures ordered case IDs and declared marks before hashing. Use built-in `str` values for dataset and case IDs, tags, metadata keys, and skip and xfail reasons. Supply tags in a built-in `list` or `tuple` and metadata in a mapping with built-in `str`, `int`, `float` or `bool` values. Registration refuses subclasses of those built-in types. A suite registers at declaration. `filter`, scorers and `where` receive case views with tuple tags and read-only metadata; changing a view cannot change the registered ID or marks. An `EvalCase` subclass may add properties and methods, but not extra instance fields or overrides of the base fields or their reads.
 
 Policy counts (`trials`, `error_retries` and `AtLeast.n`) must fit a finite double. Larger integers fail before reporters or tasks start; use a count at most `1.7976931348623157e308`.
-
-A reporter's optional `close` must be callable when present and not `None`. Invalid values fail before reporter events or tasks start; absent, `None` and async close callbacks are valid.
-
-History directory discovery ignores nonregular entries such as named pipes and links to them. Broken or unreadable targets still produce file problems.
-
-Directory readers collect paths without passing a whole listing as function arguments. They sort once and read each real file once, including when input directories repeat.
-
-JSONL short-write offsets count UTF-8 bytes, not characters. The JavaScript counterpart supports Node.js, Bun and Deno without Node globals.
-
-A trial-rate check refuses a requested observation total beyond the finite-double range as misuse. Only eligible `pass`/`fail` cases contribute; `xfail`/`xpass` cases are excluded, and a check covering only them skips. Use fewer cases or trials; no non-finite count is written to the history.
-
-Test bodies and scorer callbacks recheck the effective deadline when their async callback or worker starts, and again before awaiting returned work. A refused native coroutine is closed without running it. A refused Task or Future is cancelled and its exception observed when done; other awaitables are not awaited. Work queued on time cannot start after the cut; equality at the deadline is on time.
-
-Config validation deep-snapshots nested containers before dataset hashing. Later source changes cannot alter the recorded config or its hash; cycles and depth limits are checked while copying.
 
 | Policy option         | Default | Meaning                                                             |
 | --------------------- | ------- | ------------------------------------------------------------------- |
@@ -139,6 +108,14 @@ Config validation deep-snapshots nested containers before dataset hashing. Later
 | `checks`              | `()`    | Set checks evaluated after the cases.                               |
 
 When early stop ends a failing case before its counted-trial limit, the case reason says `earlyStop ended the case`. Set `early_stop=False` to request all counted trials.
+
+## Set checks
+
+A trial-rate check needs every requested counted observation from each covered `pass` or `fail` case. Missing observations make the check partial (`partial_checks`) and keep the run non-OK. The reason gives case coverage first when both are partial; otherwise it gives the observed/requested trial counts. A requested observation total beyond the finite-double range is misuse; use fewer cases or trials.
+
+A check over only `xfail` or `xpass` cases is not partial. Only runtime skips inside a partial check's slice count; suite close reports each such skip once, in dataset order. Close reports failed or errored checks that the checks test did not report, and names any incomplete skipped checks with their observed/requested counts.
+
+If a set-check callback raises `asyncio.CancelledError`, `evaluate` records infrastructure and `where` records misuse; reporters still close. Caller cancellation propagates.
 
 ## Running
 
@@ -159,18 +136,20 @@ Each definition-form trial gets fresh copies of the exact built-in `dict`, `list
 | `partial_checks` / `PartialChecks` | `"skip"`  | `"skip"` or `"fail"` for checks with cases that did not run.                                                                                    |
 | `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                   |
 
-Every optional keyword accepts `None` as its default. A guard keeps work that settled before it fired, and it sets `summary.stopped_by` (`"tokenBudget"`, `"runTimeout"`, `"maxErrors"`, `"signal"` or `"error"`) only when it stopped work; the run is then not `ok`. A task that returns after the trial deadline or after the run-time or error-limit guard fires does not start its scorers. Core cancels unfinished async user work at the end of a trial and waits up to 0.25 seconds for cleanup before returning. A task still pending after that grace is cancelled again and its coroutine is closed. Cleanup errors do not end the run. A run with no case verdict is not `ok`, and neither is a run with a check that is partial because a case skipped while running.
+Every optional keyword accepts `None` as its default. `summary.stopped_by` is `"tokenBudget"`, `"runTimeout"`, `"maxErrors"`, `"signal"` or `"error"`, set only when that cause prevented or cut work; the run is then not `ok`. Work that settled before a guard fired keeps its result. A run with no case verdict or a check made partial by a covered runtime skip is also not `ok`.
 
-Core checks the absolute whole-run deadline before new work and when work settles, even if blocking code delayed its timer. Settlement exactly at the deadline is on time. Later settlement stops the run, sets `stopped_by="runTimeout"` and starts no scorer or later task.
-`filter` and set-check `where` are synchronous. Async functions are refused at creation; returned awaitables are refused before truthiness conversion and coroutines are closed. Use a synchronous predicate.
+`filter` is synchronous. Async functions and returned awaitables are refused before truthiness conversion. When `filter` raises, `run_eval` finishes the run and reraises.
 
-Caller cancellation during cleanup does not cancel the cleanup again. Core lets cleanup finish within the same grace, then propagates `CancelledError`.
 Pass reporters in a list or tuple, such as `[reporter]`. Python uses asyncio task cancellation, not a `signal` run option.
 Use snake_case options, such as `early_stop` and `trial_timeout_ms`. Unknown camelCase keywords and nearby typos suggest the Python spelling. Return `ScoreValue(value, passed)`, not a dictionary; `pass` is the event field, not the constructor argument.
 
 Caller cancellation that cuts work makes the run not `ok`, including trial one with no retries or a case whose verdict was already decided. It records `stopped_by="signal"` unless an earlier cause stopped work. An abort after all work settled adds no stop flag.
 
-`Run.id`, `await Run.run_case(case)` and `await Run.finish()` are the adapter interface. A case id must belong to the dataset and can start only once. `finish()` is idempotent: it evaluates the checks and closes the reporters, even if one caller cancels its own wait. A case still running at `finish()` starts no new trial, and its result is not recorded. `run_eval` finishes the run even when `filter` raises, then reraises. Cancelling the asyncio task that awaits `run_eval` or `run_case` propagates the cancellation. An interrupted case has no result or `CaseCompleted` event, and its interrupted trial has no `TrialCompleted` event. The run records `signal` unless another stop cause was recorded first.
+`Run.id`, `await Run.run_case(case)` and `await Run.finish()` are the adapter interface. A case id must belong to the dataset and can start only once. `finish()` is idempotent: it evaluates checks and closes reporters even if a caller cancels its own wait. A case still running at `finish()` starts no new trial, and its result is not recorded. A guard that already cut an unsettled trial still counts in `summary.stopped_by`. Cancelling `run_eval` or `run_case` propagates the cancellation and leaves no completion events for the interrupted case or trial.
+
+### The config of a run
+
+Core snapshots and validates nested `config` containers before dataset hashing. The same JSON object determines `RunStarted.config` and its canonical `configHash`; later source changes cannot alter them.
 
 ## The test form
 
@@ -181,6 +160,7 @@ Concurrent calls of the same suite test join one in-flight execution and get the
 
 Suite `close()` cancels active definition cases and test bodies, including serial work. It waits for the trial's bounded cleanup before closing reporters and prevents later task or body calls. A scheduled case or set-check test skips without opening a run after closing. If run initialization has already begun, `close()` joins it, waits for its reporters and returns its problems. `Run.finish()` alone does not cancel active cases.
 Closing is the designed end of the suite, not caller cancellation: it adds no `stopped_by="signal"`, including with concurrency above one. Unfinished cases and trials have no completion events.
+`close()` reports completed look-ahead failures that their runner tests did not report. It does not repeat a native pytest failure or count a case cancelled by close as a failure.
 
 ## Trial context
 
@@ -197,10 +177,9 @@ Closing is the designed end of the suite, not caller cancellation: it adds no `s
 
 Task and scorer usage add to the totals; `usage_by` separates them when a scorer reports usage. Context methods are thread-safe and do nothing after the trial ends; `skip` raises a `BaseException`, also after the trial ended. Python has no context signal: cancellation reaches the asyncio task.
 
-Cumulative usage and attribution sums must stay finite. An overflowing contribution is refused atomically as misuse. A trial-to-run overflow makes its case an error, even after a decided verdict, omits the refused usage and retains earlier totals. It stops running and later work. `stopped_by="error"` is set only when work was cut or prevented; a refusal in the last requested work has no stop flag.
-This also applies when a trial reports usage and then calls `ctx.skip()`: refused aggregate usage records a misuse error trial, not a skip, and the case completes in `error`.
-That error trial retains its recorded attachments and logs, metrics, trace id and finished spans.
-Its recorded duration is clamped to zero if the clock moves backwards.
+Only reported contributions affect usage. An explicit zero-token call without details makes those details unknown; a trial that records nothing does not. Only details known throughout a trial enter the run aggregate, separately for total and each source. `TokenUsage` fields default to `None` (unknown); trial and run totals zero-fill missing input and output counts.
+
+Cumulative usage and attribution sums must stay finite. A contribution is refused atomically, leaving earlier totals and the token budget unchanged. A trial-to-run overflow ends the case in `error`, even after a verdict or `ctx.skip()`, and stops other work. The misuse trial retains attachments and logs, metrics, trace id and finished spans. Its duration is clamped to zero if the clock moves backwards.
 
 The runner makes the context of a real trial, and the parameters of the `TrialContext` constructor are private. To call a scorer in a test, make a `TestTrialContext` with `trial_context(*, case_id="case", trial=1)` from `trialkit.core.testing`. No run or reporter sees what it records. A test reads back `attachments`, `usage`, `metrics`, `spans`, `case_id` and `trial`.
 
@@ -224,19 +203,20 @@ The importer decodes JSON only in the attributes `gen_ai.input.messages`, `gen_a
 
 Plain tasks, scorers and set checks run in daemon worker threads; async tasks and scorers run on the event loop. A timed-out thread can continue, but its result is discarded and it cannot keep the process alive: set SDK timeouts. Do not call a blocking SDK directly in an `async def`: it blocks the trial timer and cannot be interrupted if it never returns. A task, scorer or test body that settles after the deadline ends in `error` with `trial timed out after <n> ms`, even if it blocked the timer. `asyncio.to_thread` uses the loop's default executor, which can delay loop shutdown: use it only for bounded work.
 
+The captured clock decides expiry, not timer delivery. Settlement exactly at the deadline is on time. The first observed cutoff wins, including at worker entry. A published run guard wins over an unchecked deadline. When one clock check finds both deadlines overdue, the earlier deadline wins. Caller cancellation propagates without replacing a run guard that already cut the trial.
+`Run.finish()` disarms the run deadline and stops accepting trial evidence, usage and new stop causes before set checks start. An active trial keeps its own deadline and returns its evidence to its caller, including any earlier run cutoff.
+
+Core checks the captured clock at actual callback or worker entry and before awaiting returned work. A task that settles after a trial or run cutoff does not start its scorers. Core waits up to 0.25 seconds for cancelled async work to clean up, even if the caller cancels during cleanup. If still pending, it cancels again and closes the coroutine. Cleanup errors do not end the run.
+
 Python-level replacements of `time.monotonic` or `time.perf_counter`, including the default `freezegun` clock, are refused as misuse before a run starts. The guard cannot detect a native-level fake or a frozen underlying system clock. Keep real timers enabled; otherwise an asyncio trial deadline cannot fire.
 
 ## Outcomes and results
 
-Trial outcomes are `pass`, `fail` and `error`; case outcomes add `skip`, `xfail` and `xpass`; check outcomes add `skip`. The [TypeScript outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) have the shared verdict rules. An error is in no pass rate. Infrastructure errors include timeouts, connection errors and HTTP 400–599 responses; `InfrastructureError` brands your own, and `is_infrastructure_error(value)` applies the shared bounded cause-chain rule. That rule also follows `BaseExceptionGroup.exceptions`, including the `ExceptionGroup` of `asyncio.TaskGroup`, under the same depth and value bounds.
+Trial outcomes are `pass`, `fail` and `error`; case outcomes add `skip`, `xfail` and `xpass`; check outcomes add `skip`. The [shared verdict rules](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) exclude errors from pass rates.
 
-The result types are `RunResult`, `CaseResult`, `TrialResult`, `CheckResult`, `RunSummary`, `Score`, `Attachment`, `TokenUsage`, `UsageBy`, `ErrorInfo`, `TrialOutcome`, `CaseOutcome` and `CheckOutcome`. Custom checks in adapter runs get the name and message of a retained `TrialResult.exception`; only the adapter retains its traceback for the runner. The field is `None` for `run_eval` and `start_run`, and no event records it. Each reporter, custom check and caller gets separate evidence, including on repeat calls to `Run.finish()`. A skipped case keeps the counts of its earlier trials.
+Case and trial results are frozen dataclasses. Score data, attachments, metric maps and finished spans use ordinary Python containers. Each reporter, check, body score call and result caller gets its own evidence, including on repeat calls to `Run.finish()`. Validation and recording use the same bounded snapshot, reading each member once and preserving source key order. A `run` attachment snapshot does not replace the task's output.
 
-A normal `ctx.skip()` has no `TrialCompleted` event and is not an error trial; its accepted usage still counts toward the run total. The exception is aggregate usage overflow: core records a misuse error trial and `TrialCompleted`, increments `errors`, and completes the case in `error` instead of skipping. The refused usage is omitted; `stopped_by="error"` is set only if work was cut or prevented.
-
-`ErrorInfo.stack` contains that error's own traceback, without frames marked hidden by core. Explicit causes have separate `cause` stacks. When there is no explicit cause, an unsuppressed Python exception context is recorded as the cause; `raise ... from None` omits it. JavaScript has no implicit exception context: TypeScript records only an error's explicit `cause`.
-
-`TokenUsage.input_tokens` and `output_tokens` now default to `None`, matching TypeScript's optional fields: absent is unknown, not measured zero. A measured zero remains `0`. Trial and run totals still zero-fill missing input and output counts.
+Custom checks in adapter runs get the name and message of a retained `TrialResult.exception`; only the adapter retains its traceback for the runner. The field is `None` for `run_eval` and `start_run`, and no event records it. A skipped case keeps earlier trial counts; the skipped trial emits no `TrialCompleted`.
 
 | Result type   | Constructor fields and defaults                                                                                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -250,6 +230,12 @@ A normal `ctx.skip()` has no `TrialCompleted` event and is not an error trial; i
 | `CheckResult` | Required `name`, `outcome`; `value=None`, `reason=None`, `data=None`                                                                                                               |
 | `RunSummary`  | Required `cases`, `checks`, `ok`, `duration_ms`, `usage`; `stopped_by=None`, `usage_by=None`                                                                                       |
 | `RunResult`   | Required `run_id`, `eval_name`, `dataset_id`, `dataset_hash`, `cases`, `checks`, `summary`, `reporter_errors`                                                                      |
+
+### Errors
+
+Infrastructure errors include timeouts, connection errors and HTTP 400–599 responses. `InfrastructureError` brands your own, and `is_infrastructure_error(value)` applies the bounded cause-chain rule, including `BaseExceptionGroup.exceptions`. Scorer-initiated cancellation is infrastructure: it records no score even if the scorer returns with cancellation pending, or the body shields the score or catches cancellation. If the wait times out before the score coroutine starts, the call is unawaited unless the scorer already ended cancelled. The first sticky problem stays the trial error; unfinished scorer siblings stop.
+
+`ErrorInfo.stack` contains that error's own traceback, without frames marked hidden by core. Explicit causes have separate `cause` stacks. When there is no explicit cause, an unsuppressed Python exception context is recorded as the cause; `raise ... from None` omits it. JavaScript has no implicit exception context: TypeScript records only an error's explicit `cause`.
 
 ## JSON values
 
@@ -274,6 +260,12 @@ keeps schema version 1.
 | `jsonl_file(*, dir=None, path=None)`             | Give exactly one of `dir` or `path`   | Writes one JSON event per line. `dir` makes a file per run; `path` must not already exist.                                                                                                                                                                                                   |
 | `junit_file(*, dir=None, path=None)`             | Give exactly one of `dir` or `path`   | Writes one JUnit XML file per run when it completes: a test case for each case and each set check, as `@trialkit/report-junit` writes it ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md)). File names and options are those of `jsonl_file`, with `.xml`.      |
 
+An optional reporter `close` must be callable when present and not `None`; async close callbacks are valid. Core refuses an invalid callback before work starts.
+
+With `dir`, a writer names each file `<slug>.<run id>.<extension>`. The run id keeps each name unique, even across pytest-xdist workers. The slug replaces runs of characters other than Unicode letters, numbers, `_`, `.` and `-` with `-` and stops within 200 UTF-8 bytes and 100 characters. Explicit `path` values are not slugged.
+
+After its drain deadline, the JSONL writer closes the run's file when outstanding I/O returns. It starts no write or flush after abandonment, even if an open just returned. A terminal record already written stays in the file. If writing and closing both fail, `reporter_errors` keeps the write error.
+
 JUnit cases use the eval name as `classname`. Set checks use `<eval name> [set checks]` with name `set checks > <check name>`, so a case with that display name keeps a separate identity and outcome.
 
 JUnit label properties use JavaScript property order: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
@@ -286,13 +278,14 @@ JUnit writes and closes a same-directory draft, then atomically publishes it wit
 
 Each reporter has at most the greater of `trial_timeout_ms` and 120 seconds to deliver its events and close after the run. A reporter that does not settle is recorded as an error; a synchronous callback that outlives the limit continues in its daemon thread.
 
-Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events. With `dir`, `jsonl_file` writes `<slug>.<run id>.jsonl`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 characters. The [TypeScript writer](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files) has a separate byte limit. The run id keeps each name unique, so pytest-xdist workers never share a file.
+Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events.
 
 ## Statistics and hashing
 
 `wilson(passes, n)` returns an `Interval(low, high)`; `rate_difference(a, b)` takes `Rate(passes, n)` values and returns `RateDifference(difference, low, high)`; `pass_rates(results)` returns `PassRates(cases, trials)`. They match TypeScript and validate their counts. `dataset_hash(dataset)` returns `sha256:<hex>` of the canonical case JSON, omitting absent optional fields and empty tags or metadata, so equivalent Python and TypeScript datasets hash alike.
 
 `pass_at_k(passes, n, k)` estimates the chance that at least one of `k` trials passes; `pass_hat_k(passes, n, k)` estimates the chance that all pass. Both sample without replacement, require whole numbers `0 <= passes <= n` and `1 <= k <= n`, and raise `ValueError` otherwise. Do not apply them to multi-trial cases with early stop: the stopping rule biases the sample. The CLI `--k` option refuses those estimates.
+`pass_at_k` sums the success chances directly when success is rare, avoiding a rounded zero from subtracting the failure chance from 1.
 
 ## Cases from a file
 
@@ -300,7 +293,7 @@ Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wal
 
 ## Cases from rows
 
-`cases_from_rows(rows, *, source, lines=None)` validates case rows that your app already has (a database, an API) with the rules of [`read_cases`](#cases-from-a-file), and returns new `EvalCase` values in row order. It reads no file and does not change `rows`. It copies tags and metadata; input and expected values are shared with the row. An optional field that is `None` counts as not given.
+`cases_from_rows(rows, *, source, lines=None)` validates case rows that your app already has (a database, an API) with the rules of [`read_cases`](#cases-from-a-file) and the same built-in ID and mark types as registration. It returns new `EvalCase` values in row order. It reads no file and does not change `rows`. It copies tags and metadata; input and expected values are shared with the row. An optional field that is `None` counts as not given.
 
 | Argument | Default  | Meaning                                                                                                                |
 | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -320,9 +313,31 @@ A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<sou
 ## Reading JSON Lines files
 
 `read_runs(paths, *, attachments=None, run_ids=None, check=None)` returns an iterator of `FileRuns(file, runs, problems)`. `paths` is a list or tuple of files or directories; a directory is searched recursively for `.jsonl`, and a directory symlink found there is not followed. Files sort by UTF-16 path order, and each real path is read once. A named path that does not exist raises `FileNotFoundError`. The synchronous `check(event)` returns why an event cannot be used, or `None`: the reader leaves that event out and reports the reason with its line, as the `check` option of `readRuns` does. Async functions and awaitable results are misuse.
+Discovery ignores nonregular entries such as named pipes and links to them; broken or unreadable targets still produce problems.
 
-A `ReadRun` has `run_id`, `events` (typed `ReadEvent`), `attachments` and `complete`. Attachments are omitted unless you name them. `run_ids` is a list of non-empty run ids (`None` selects all, an empty list none); the reader omits an unselected run silently, before it checks event fields, but still reports invalid JSON and lines without a usable run id. A `ReadProblem(reason, line=None)` explains omitted content; an unreadable file becomes a problem. The reader validates required fields, not field types or values. Its other rules match [`readRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#reading-json-lines-files) ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)).
+A `ReadRun` has `run_id`, raw `events` beginning with the `RunStarted` tag, selected `attachments` and `complete`. `run_ids` is a list of non-empty run ids (`None` selects all, an empty list none); unselected runs are omitted silently, before the event fields are checked. Invalid JSON or a missing run id still becomes a line problem. A `ReadProblem(reason, line=None)` explains omitted content; an unreadable file becomes a problem without a line.
+
+`ReadEvent` guarantees only a string `type`, a non-empty `runId` and a supported `schemaVersion`. The reader checks required-field presence, not payload types. Future types are kept, and `check` only sees non-attachment events. Selected attachments also have the `AttachmentAdded` tag and a matched string `name`. `complete` means the run has a `RunCompleted` tag, not a valid summary. See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md).
 `FileRuns.status` defaults to `None`: `unreadable` means reading failed, `empty` means no nonblank line, and `unusable` means nonempty rejected content with no usable run. Duplicate-only files stay usable.
+
+Use `.get()` and narrow the payload before using it:
+
+```python
+from trialkit.core import ReadRun
+
+
+def recorded_evidence(run: ReadRun) -> tuple[bool | None, int | None]:
+    summary = next(
+        (event.get("summary") for event in run.events if event["type"] == "RunCompleted"),
+        None,
+    )
+    ok = summary.get("ok") if isinstance(summary, dict) else None
+    trial = run.attachments[0].get("trial") if run.attachments else None
+    return (
+        ok if isinstance(ok, bool) else None,
+        trial if isinstance(trial, int) and not isinstance(trial, bool) else None,
+    )
+```
 
 ## Model port
 
@@ -355,8 +370,9 @@ The history and trace readers share `discover_jsonl_files(paths, *, on_empty_dir
 
 `trialkit.core.adapter` is runner-independent. [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) uses it, and the shared behavior matches the [TypeScript runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). `start_run(definition, ...)` starts a run for an adapter; its `Run` exposes `id`, `run_case` and `finish`.
 
-- `create_suite(definition, *, name=None, ...)` validates the definition and prepares a `Suite`; the run starts when a test first runs. It takes `name` (default: the eval name) and the keyword options of `run_eval` with the same defaults, `concurrency=1` included. Case ids must be unique and cannot be `set checks` when checks exist.
+- `create_suite(definition, *, name=None, ...)` validates the definition, captures its trial policy and prepares a `Suite`; the run starts when a test first runs. It takes `name` (default: the eval name) and the keyword options of `run_eval` with the same defaults, `concurrency=1` included. Case ids must be unique and cannot be `set checks` when checks exist.
 - `Suite`, `SuiteTest` and `TestReport(status, message="", warning=None)`: `suite.tests` lists the case tests and the optional `set checks`; `suite.select(names)` supplies the runner's selection. `await test.run()` reports pass or skip, or raises for a failure; a repeated call returns the first result. `await suite.close()` returns the failure lines.
+- `suite.unskipped_case_ids` gives the declared case IDs without a skip mark, in dataset order. `suite.new_session(reporter, *, serial=False)` makes a fresh suite from the same registration and validates its appended reporter immediately. `serial=True` disables look-ahead. Core hashes the definition dataset at declaration; each new suite hashes its registered payloads again when its first test starts the run.
 - `eval_settings(name, *, task, ...)` validates test-form settings. It takes the policy fields and `checks` of `EvalDefinition`, the run options of `create_suite` (without `name` and `concurrency`), and `assertion_errors=(AssertionError,)`: a tuple or list of exception classes that mean a body failed (`None` uses the default). A runner adds its own, for example `pytest.fail.Exception`.
 - `create_eval_suite(settings, cases, *, reporters=())` makes an `EvalSuite` with `cases` (one `(id, CaseMarks)` each), optional `checks` and `close()`. `await EvalTest.run(body)` runs a body as trials. `CaseMarks(tags=(), metadata={}, skip=None, xfail=None)` holds the marks of a case.
 - `EvalTestContext` and `Body` are the async body interface: `run(input)`, `score(scorer, output, expected=None)`, `skip(reason)`, `log(message, *, data=None)`, `span(span)` and `spans`. A sync body uses `run_from_thread` and `score_from_thread`.
@@ -366,7 +382,5 @@ The history and trace readers share `discover_jsonl_files(paths, *, on_empty_dir
 - `EvalSettings` is the settings type. The constants are `CHECKS_TEST="set checks"`, `DEFAULT_TRIAL_TIMEOUT_MS=120_000`, `ASSERT_SCORE="assert"` and `ASSERT_VERSION="1"`.
 
 Run all tests and `close()` of one suite on the same event loop. Keep set checks last, and disable the runner's timeouts and retries: a case may run several trials, and reporter closing may upload. `close()` reports reporter errors, stopped runs, no verdict, unexpected partial checks and a token budget without reported usage. It does not fail a deliberate selection of only `set checks`.
-
-A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail `close()` or make `RunSummary.ok` false.
 
 After finishing a suite, `await suite.partial_cases()` returns covered and missing case ids for genuinely partial skipped checks, in dataset order. Adapters use these ids to distinguish worker splits from intentional runner skips without re-evaluating `where`.

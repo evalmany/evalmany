@@ -439,6 +439,16 @@
       ],
       "problems": []
     },
+    "raw-payload.jsonl": {
+      "runs": [
+        {
+          "runId": "raw-payload",
+          "complete": true,
+          "events": "RunStarted FutureEvent RunCompleted"
+        }
+      ],
+      "problems": []
+    },
     "schema-versions.jsonl": {
       "runs": [
         {
@@ -579,6 +589,16 @@
           { "caseId": "b", "trial": 1, "name": "run", "value": { "input": "z" } },
           { "caseId": "b", "trial": 2, "name": "run", "value": { "input": "w", "output": "v" } }
         ]
+      },
+      "raw-payload.jsonl": {
+        "raw-payload": [
+          {
+            "caseId": "a",
+            "trial": "not a number",
+            "name": "run",
+            "value": { "input": "x", "output": "y" }
+          }
+        ]
       }
     }
   },
@@ -607,6 +627,7 @@
       "odd-types.jsonl",
       "padded-lines.jsonl",
       "proto-run-ids.jsonl",
+      "raw-payload.jsonl",
       "schema-versions.jsonl",
       "separators-in-strings.jsonl",
       "ts-run.jsonl",

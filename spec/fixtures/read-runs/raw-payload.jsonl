@@ -1,0 +1,4 @@
+{"schemaVersion":1,"runId":"raw-payload","time":"2026-01-01T00:00:00.000Z","type":"RunStarted","evalName":"raw","dataset":{"id":"raw","hash":"sha256:0000000000000000000000000000000000000000000000000000000000000000","size":1},"library":{"name":"fixture","version":"0"},"policy":{"trials":1,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"raw-payload","type":"FutureEvent","payload":{"value":42}}
+{"schemaVersion":1,"runId":"raw-payload","type":"AttachmentAdded","caseId":"a","name":"run","trial":"not a number","value":{"input":"x","output":"y"}}
+{"schemaVersion":1,"runId":"raw-payload","time":"2026-01-01T00:00:00.000Z","type":"RunCompleted","summary":1}

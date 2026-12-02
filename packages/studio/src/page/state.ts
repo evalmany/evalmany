@@ -1,14 +1,39 @@
 // What the page renders: the server's state for one browser tab.
 
-import type { TrialkitEvent } from '@trialkit/core';
+import type {
+  AttachmentAdded,
+  CaseCompleted,
+  ErrorInfo,
+  Score,
+  TrialCompleted,
+  TrialkitEvent,
+  TrialStarted,
+} from '@trialkit/core';
 import type { StudioComparison } from '../comparison-result.js';
 import type { JsonObject, LoadValue } from '../protocol.js';
 
+/** The fields of a completed trial that the page uses, from live or saved evidence. */
+export type TrialView = Pick<
+  TrialCompleted,
+  'type' | 'runId' | 'caseId' | 'trial' | 'outcome' | 'spans'
+> & {
+  scores: readonly Pick<Score, 'name' | 'value' | 'pass' | 'reason'>[];
+  error?: Pick<ErrorInfo, 'name' | 'message'> | undefined;
+  usage?: unknown;
+};
+
+export type ViewEvent =
+  | TrialView
+  | Pick<TrialStarted, 'type' | 'runId' | 'caseId' | 'trial'>
+  | Pick<CaseCompleted, 'type' | 'runId' | 'caseId' | 'outcome' | 'reason'>
+  | Pick<AttachmentAdded, 'type' | 'runId' | 'caseId' | 'trial' | 'name' | 'value'>
+  | { type: 'RunStarted' | 'RunCompleted' | 'CaseStarted' | 'CheckCompleted'; runId: string };
+
 /** One run as the Trials area shows it. */
-export interface RunView {
+export interface RunView<E = ViewEvent> {
   /** The rows that the run ran, in the order of its cases. */
   cases: JsonObject[];
-  events: TrialkitEvent[];
+  events: E[];
   /** Set when the run completed. */
   runId?: string | undefined;
 }
@@ -26,7 +51,7 @@ export interface SavedSide {
 export interface PairView {
   saved: RunView;
   /** Your changes: the config and the cases that the page shows. */
-  draft: RunView;
+  draft: RunView<TrialkitEvent>;
   /** Set once the run of the saved config is found or completed. */
   savedSide?: SavedSide | undefined;
   /** `undefined` until the runs end; `refused` says why the two runs have no comparison. */

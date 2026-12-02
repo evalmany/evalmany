@@ -180,10 +180,13 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 
 - `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and, when the definition has `checks`, a final `set checks` test; it runs `concurrency` cases at once. The test form runs cases in order.
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
-  Run registration snapshots ordered case membership; later list edits cannot remove a recorded failure or change check coverage.
-  TypeScript `evalSuite` captures its ordered rows, IDs and declared marks before the runner selects tests. It uses the same marks for validation and dispatch.
+  Suite declarations capture ordered case IDs and marks before hashing. Later edits to the case list or marks do not change dispatch, results or coverage. With pytest, collection hashes the declaration. Each session or worker suite uses the declared scorers and checks, and hashes its registered payloads again when the run starts.
+  Python dataset and case IDs and mark values use built-in types, not subclasses. Metadata may be a mapping with built-in keys and values.
+  TypeScript core reads run options before validating their values. Both forms of suite capture config at declaration, not when the first test runs. A config hook cannot change the captured token budget.
+  A definition suite also captures its trial policy at declaration. The checks and reports use the same policy as the trials.
 
 pytest definition suites exclude `skip` marks from look-ahead and run serially when a native `skipif` or `xfail` mark or an application fixture can decide admission during setup.
+In both languages, the closing hook reports a look-ahead failure if the case's runner test did not report it. In TypeScript, a serial case whose filter closes the suite fails its runner test without starting work.
 Each marked pytest scope must own a case; a separately marked descendant cannot supply it. Selecting a pytest case by name or node ID does not reduce the dataset that set checks cover.
 Vitest and Jest `.not.toPass()` refusals stay misuse errors even when caught, without calling a scorer.
 pytest-xdist partial-check diagnostics name only missing covered cases, after excluding pytest skips from every worker.
@@ -253,9 +256,10 @@ describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 
 
 - The adapter turns off the runner's own timeout for the eval's tests and closing hook only; other tests keep theirs. A `timeout` mark that you put on a pytest eval stays in force. Each adapter README gives its mechanism.
 - `trialTimeoutMs` limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`. The defaults are in the [run options](../packages/core/README.md#running-and-options).
+- An abort takes effect when core observes it. It does not replace a deadline that already stopped the trial.
 - On Node.js 22, `--test-timeout` also applies to each test file, and the adapter cannot change that. Leave the flag out or use a large value ([node:test adapter](../packages/node-test/README.md)).
 
-Core checks the whole-run deadline when work returns, even if blocking code delayed its timer. A cut trial or caller cancellation makes the run not `ok`, even after a decided case verdict. In TypeScript, pass `controller.signal`, not the controller itself. Python options use snake_case; unknown camelCase keywords suggest the Python spelling.
+Core checks the captured clock at callback entry and settlement. Equality with the deadline is on time; an early timer wake does not stop work, and a later run guard does not replace an earlier trial timeout. A cut trial or caller cancellation makes the run not `ok`, even after a decided case verdict. In TypeScript, pass `controller.signal`, not the controller itself. Python options use snake_case; unknown camelCase keywords suggest the Python spelling.
 
 Closing an abandoned eval suite stops active cases before closing reporters. Python waits for bounded async cleanup and for any initializing run to finish its reporters. Later task and body calls do not start. Concurrent calls of one suite test share its in-flight result; later calls replay it. Usage sums fail closed: an overflowing contribution leaves counters unchanged and keeps a complete non-OK history with finite totals.
 Suite closing is the designed run end, not caller cancellation. It adds no `stoppedBy: 'signal'` for the work it cancels.
@@ -263,6 +267,7 @@ Caller cancellation that cuts a running trial records `stoppedBy: 'signal'`, eve
 Python scorer-initiated cancellation ends the trial as infrastructure even when caught, and cancels unfinished scorer siblings.
 A run-level usage refusal also stops running and later work. Its case ends in `error`; the summary records `stoppedBy: 'error'` only if work was cut or prevented.
 Core reads each usage field once. Unreadable usage passed directly to core is misuse; malformed usage from a judge's model or decision client is infrastructure. Neither can partially charge total or source counters.
+The run adds only the usage details that are known for the entire trial, separately for the total, the task and the scorers.
 Calling `ctx.skip()` does not bypass usage validation. If the skipped trial's usage overflows the run aggregate, core records a misuse error trial, completes the case in `error`, and stops later work.
 The error trial keeps all recorded diagnostics: attachments and logs, metrics, trace id and spans.
 Its recorded duration stays nonnegative even if the clock moves backwards.
@@ -463,6 +468,7 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 Use a set check when a requirement applies to a slice or to the whole eval.
 
 Case filters and set-check selectors must be synchronous. An async predicate is misuse; core does not treat its promise or coroutine as a match. Effective-count Wilson intervals remain finite and inside `[0, 1]`, even for subnormal sample sizes.
+Python closes a refused, unstarted coroutine. It cancels unfinished Tasks and Futures on their owner loop and observes their errors.
 
 ```ts
 import { rate, tag } from '@trialkit/core';
@@ -475,9 +481,10 @@ export const checks = [
 
 - Use `atLeast` for an absolute requirement on deterministic cases. For a sampled baseline, `notWorseThan` fails only when the 95% interval of the change is wholly below zero. A threshold from the baseline's lower bound alone does not account for noise in the new run.
 - `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift. It needs fixed trials: with `trials` above 1 and `earlyStop` on, the run throws a `RangeError` before any trial runs, so set `earlyStop: false`.
-- A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
+- The first matching rule decides the check: no covered case is misuse; missing or skipped covered cases make it partial (`skip`, or `fail` with `partialChecks: 'fail'`); otherwise any covered case in `error` makes it `error`.
 - A check over only `xfail` or `xpass` cases skips without being partial. A runtime skip outside that check's `where` does not fail the closing hook.
 - An incomplete fixed-trial sample fails the suite once: in the checks test if it reports failure, otherwise at close. Leaving out a separate case does not hide missing observations; a skipped check gives its name and observed/requested counts at close.
+- If the runner skips or interrupts the checks test, suite close reports any failed checks that the test did not report.
 - A passing check prints no numbers in the runner output; a failing one prints its reason (the counts, the interval and the bar). Read the numbers of a passing check in its `CheckCompleted` event in the run file.
 
 Give `checks` to `describeEval` or the definition. The [core reference](../packages/core/README.md#set-checks) has predicates and result rules.

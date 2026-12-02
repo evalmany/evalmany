@@ -178,7 +178,7 @@ describeEval(
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
-The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, failed or errored checks whose test did not run, checks partial because a case skipped while running, or a token budget with no reported tokens. Runner-excluded cases do not themselves fail the hook. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Check failures and definition-form case failures use the declaration stack.
+The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, unreported failed or errored checks, checks partial because a case skipped while running, or a token budget with no reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. Runner-excluded cases do not themselves fail the hook. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Check failures and definition-form case failures use the declaration stack.
 
 The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
 

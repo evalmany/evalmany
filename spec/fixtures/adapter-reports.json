@@ -964,12 +964,11 @@
         },
         "ok": false
       },
-      "dataset": [{ "id": "a" }, { "id": "b" }, { "id": "c", "skip": "not ready" }],
-      "cases": [
-        { "caseId": "a", "outcome": "pass" },
-        { "caseId": "b", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "c", "outcome": "skip", "reason": "not ready" }
-      ],
+      "coverage": {
+        "counted": 2,
+        "skipped": [{ "caseId": "b", "reason": "no API key" }],
+        "trials": []
+      },
       "checks": [
         { "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" },
         { "name": "tag a", "outcome": "pass", "reason": "1/1 cases passed" }
@@ -991,27 +990,19 @@
         },
         "ok": false
       },
-      "dataset": [
-        { "id": "a" },
-        { "id": "c1" },
-        { "id": "c2" },
-        { "id": "c3" },
-        { "id": "c4" },
-        { "id": "c5" },
-        { "id": "c6" },
-        { "id": "c7" },
-        { "id": "not started" }
-      ],
-      "cases": [
-        { "caseId": "a", "outcome": "pass" },
-        { "caseId": "c1", "outcome": "skip", "reason": "filtered out" },
-        { "caseId": "c2", "outcome": "skip" },
-        { "caseId": "c3", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "c4", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "c5", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "c6", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "c7", "outcome": "skip", "reason": "no API key" }
-      ],
+      "coverage": {
+        "counted": 8,
+        "skipped": [
+          { "caseId": "c1", "reason": "filtered out" },
+          { "caseId": "c2" },
+          { "caseId": "c3", "reason": "no API key" },
+          { "caseId": "c4", "reason": "no API key" },
+          { "caseId": "c5", "reason": "no API key" },
+          { "caseId": "c6", "reason": "no API key" },
+          { "caseId": "c7", "reason": "no API key" }
+        ],
+        "trials": []
+      },
       "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 9 cases ran" }],
       "reporterErrors": [],
       "lines": [
@@ -1029,9 +1020,15 @@
         },
         "ok": true
       },
-      "dataset": [{ "id": "a" }, { "id": "b" }],
-      "cases": [{ "caseId": "a", "outcome": "pass" }],
       "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" }],
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "partial reason text alone is not coverage",
+      "summary": { "cases": { "pass": 1, "skip": 1 }, "checks": { "skip": 1 }, "ok": true },
+      "cases": [{ "caseId": "a", "outcome": "pass" }, { "caseId": "b", "outcome": "skip" }],
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: descriptive note" }],
       "reporterErrors": [],
       "lines": []
     },
@@ -1047,11 +1044,6 @@
         },
         "ok": true
       },
-      "dataset": [{ "id": "a" }, { "id": "b" }],
-      "cases": [
-        { "caseId": "a", "outcome": "pass" },
-        { "caseId": "b", "outcome": "skip", "reason": "no API key" }
-      ],
       "checks": [{ "name": "tag a", "outcome": "pass", "reason": "1/1 cases passed" }],
       "reporterErrors": [],
       "lines": []
@@ -1063,12 +1055,6 @@
         "checks": { "skip": 1 },
         "ok": true
       },
-      "dataset": [{ "id": "known" }, { "id": "fixed" }, { "id": "live" }],
-      "cases": [
-        { "caseId": "known", "outcome": "xfail", "reason": "bug 7" },
-        { "caseId": "fixed", "outcome": "xpass", "reason": "bug 8" },
-        { "caseId": "live", "outcome": "skip", "reason": "no account" }
-      ],
       "checks": [
         {
           "name": "known only",
@@ -1091,11 +1077,6 @@
         },
         "ok": false
       },
-      "dataset": [{ "id": "a" }, { "id": "b" }],
-      "cases": [
-        { "caseId": "a", "outcome": "pass" },
-        { "caseId": "b", "outcome": "skip", "reason": "filtered out" }
-      ],
       "checks": [{ "name": "all cases", "outcome": "fail", "reason": "partial: 1 of 2 cases ran" }],
       "reporterErrors": [],
       "lines": []
@@ -1111,11 +1092,14 @@
         },
         "ok": false
       },
-      "dataset": [{ "id": "a" }, { "id": "b" }],
-      "cases": [
-        { "caseId": "a", "outcome": "skip", "reason": "no API key" },
-        { "caseId": "b", "outcome": "skip", "reason": "filtered out" }
-      ],
+      "coverage": {
+        "counted": 2,
+        "skipped": [
+          { "caseId": "a", "reason": "no API key" },
+          { "caseId": "b", "reason": "filtered out" }
+        ],
+        "trials": []
+      },
       "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 0 of 2 cases ran" }],
       "reporterErrors": [],
       "lines": [
@@ -1178,11 +1162,11 @@
         "usage": { "inputTokens": 0, "outputTokens": 0 }
       },
       "tokenBudget": 1000,
-      "dataset": [{ "id": "a" }, { "id": "b" }],
-      "cases": [
-        { "caseId": "a", "outcome": "pass" },
-        { "caseId": "b", "outcome": "skip", "reason": "no API key" }
-      ],
+      "coverage": {
+        "counted": 2,
+        "skipped": [{ "caseId": "b", "reason": "no API key" }],
+        "trials": []
+      },
       "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" }],
       "reporterErrors": [
         {
@@ -1198,10 +1182,24 @@
       ]
     },
     {
+      "title": "a skipped rate check has missing trial observations despite a case-partial reason",
+      "summary": { "cases": { "pass": 1 }, "checks": { "skip": 1 }, "ok": false },
+      "reporterErrors": [],
+      "coverage": {
+        "counted": 1,
+        "skipped": [],
+        "trials": [{ "name": "all cases", "observed": 1, "requested": 3 }]
+      },
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" }],
+      "lines": [
+        "set check \"all cases\" has an incomplete trial sample: partial: 1 of 3 trials ran. Run every requested trial."
+      ]
+    },
+    {
       "title": "a failed check whose runner test did not run",
       "summary": { "cases": { "pass": 1 }, "checks": { "fail": 1 }, "ok": false },
       "reporterErrors": [],
-      "checksStarted": false,
+      "checksReported": false,
       "checks": [{ "name": "quality floor", "outcome": "fail", "reason": "below threshold" }],
       "lines": ["✗ quality floor: fail — below threshold"]
     },
@@ -1209,7 +1207,7 @@
       "title": "an errored check whose runner test did not run",
       "summary": { "cases": { "pass": 1 }, "checks": { "error": 1 }, "ok": false },
       "reporterErrors": [],
-      "checksStarted": false,
+      "checksReported": false,
       "checks": [{ "name": "quality floor", "outcome": "error", "reason": "HTTP 503" }],
       "lines": ["! quality floor: error — HTTP 503"]
     }

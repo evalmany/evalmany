@@ -16,12 +16,13 @@ import {
 import { callerFrames, caseReport, type TestReport } from './test-report.js';
 import type { EvalDefinition } from './types.js';
 import {
+  captureOptions,
   optionNames,
   rejectUnknownKeys,
-  rejectUnknownOptions,
   requireText,
   resolveConcurrency,
   validate,
+  validateRunOptions,
 } from './validate.js';
 
 export { type Run, startRun } from './run.js';
@@ -117,15 +118,18 @@ export function createSuite<I, O, E>(
   options: SuiteOptions = {},
   caller: (...args: never[]) => unknown = createSuite,
 ): Suite {
-  const declared = callerFrames(caller);
-  rejectUnknownOptions('evalSuite', options);
-  const { name: suiteName, concurrency, ...runOptions } = options as SuiteOptions;
+  const captured = captureOptions('evalSuite', options);
+  const { name: suiteName, concurrency } = captured;
   const limit = resolveConcurrency(concurrency);
   if (suiteName != null) requireText('name', suiteName);
-  const { dataset, policy } = validate(definition, runOptions, undefined, true);
+  const checkedOptions = validateRunOptions(captured, true);
+  const checked = validate(definition, checkedOptions);
+  const { name, dataset, checks, policy } = checked;
+  const { labels, tokenBudget } = checkedOptions.runOptions;
   canonicalCases(dataset);
+  const declared = callerFrames(caller);
   const { cases, id: datasetId } = dataset;
-  const hasChecks = Boolean(definition.checks?.length);
+  const hasChecks = checks.length > 0;
   if (hasChecks && cases.some((evalCase) => evalCase.id === CHECKS_TEST)) {
     throw new TypeError(
       `dataset "${datasetId}" has a case with id "${CHECKS_TEST}", the name of the test for the set checks; rename the case`,
@@ -133,15 +137,18 @@ export function createSuite<I, O, E>(
   }
   const context = { needs: requiredPasses(policy), declared };
   return buildSuite({
-    name: suiteName ?? definition.name,
-    evalName: definition.name,
-    labels: runOptions.labels,
+    name: suiteName ?? name,
+    evalName: name,
+    labels,
     cases,
+    caseById: (id) => dataset.byId.get(id),
     concurrency: limit,
     hasChecks,
     declared,
-    tokenBudget: runOptions.tokenBudget,
-    start: (signal) => startDefinitionRun(definition, { ...runOptions, signal }, dataset),
+    tokenBudget,
+    async start(signal) {
+      return startDefinitionRun(definition, validate(definition, checkedOptions, checked), signal);
+    },
     runCase: async (run, evalCase, signal) => {
       const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });
       return caseReport(result, context, { skippedLogs });

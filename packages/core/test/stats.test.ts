@@ -42,6 +42,7 @@ interface PassKCase {
 
 const passKFixture = readSpec<{
   cases: PassKCase[];
+  oracle: (Omit<PassKCase, 'passHatK'> & { maxError: number })[];
   invalid: { passes: number; n: number; k: number }[];
 }>('fixtures/pass-at-k.json');
 
@@ -49,6 +50,10 @@ describe('pass@k and pass^k', () => {
   it.each(passKFixture.cases)('matches the exact shared product for $passes/$n, k=$k', (row) => {
     expect(passAtK(row.passes, row.n, row.k)).toBe(row.passAtK);
     expect(passHatK(row.passes, row.n, row.k)).toBe(row.passHatK);
+  });
+
+  it.each(passKFixture.oracle)('matches the exact odds for $passes/$n, k=$k', (row) => {
+    expectWithin(passAtK(row.passes, row.n, row.k), row.passAtK, row.maxError);
   });
 
   it.each(passKFixture.invalid)('rejects invalid counts $passes/$n, k=$k', (row) => {

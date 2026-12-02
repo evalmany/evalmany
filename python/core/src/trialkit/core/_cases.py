@@ -12,7 +12,7 @@ from trialkit.core._definitions import EvalCase
 from trialkit.core._hashing import case_json_problem
 from trialkit.core._jsonl import Unreadable, content_lines, parse_json_line
 from trialkit.core._jsontext import describe_value, json_kind, whole_number
-from trialkit.core._validate import _read_case_marks, require_text
+from trialkit.core._validate import _read_case_marks, _require_plain_text
 
 _CASE_FIELDS = frozenset({"id", "input", "expected", "tags", "metadata", "skip", "xfail"})
 _CSV_FIELDS = frozenset({"id", "input", "expected", "tags"})
@@ -226,8 +226,7 @@ def _add_case(
         unknown = next((key for key in keys if key not in _CASE_FIELDS), None)
         if "id" not in keys:
             raise TypeError(f"{path}.id must be a non-empty string, got undefined")
-        case_id = row["id"]
-        require_text(f"{path}.id", case_id)
+        case_id = _require_plain_text(f"{path}.id", row["id"])
         marks = _read_case_marks(lambda key: row[key] if key in keys else None, path)
         # Keep unknown fields after the marks in error precedence without looking up their values.
         if unknown is not None:

@@ -62,9 +62,12 @@ describe('history and CLI gate', () => {
       for (const run of [...baseRead, ...headRead]) {
         expect(run.complete).toBe(true);
         const [started] = run.events;
-        expect(started.evalName).toBe(EVAL_NAME);
-        expect(started.dataset.size).toBe(tickets.length);
-        expect(started.labels['model']).toBe(MODEL_LABEL);
+        expect(started).toMatchObject({
+          type: 'RunStarted',
+          evalName: EVAL_NAME,
+          dataset: { size: tickets.length },
+          labels: { model: MODEL_LABEL },
+        });
       }
       const htmlPath = join(rootDir, 'report.html');
       const htmlReport = invokeCli([

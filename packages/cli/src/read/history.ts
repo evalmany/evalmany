@@ -155,7 +155,7 @@ function addCompletedTrial(
   const decoded = decodeEvent(event);
   if (decoded?.type !== 'TrialCompleted') return;
   const { caseId, trial, outcome, scores, error } = decoded;
-  const spans = event.spans === undefined ? undefined : validSpans(event.spans);
+  const spans = event['spans'] === undefined ? undefined : validSpans(event['spans']);
   const record: TrialRecord = {
     trial,
     outcome,
@@ -205,7 +205,11 @@ interface LogGroup {
 function logEvidence(run: ReadRun): { groups: LogGroup[]; warnings: string[] } {
   const started = new Set(
     run.events.flatMap((event) =>
-      event.type === 'TrialStarted' ? [JSON.stringify([event.caseId, event.trial])] : [],
+      event.type === 'TrialStarted' &&
+      typeof event['caseId'] === 'string' &&
+      isPositiveCount(event['trial'])
+        ? [JSON.stringify([event['caseId'], event['trial']])]
+        : [],
     ),
   );
   const groups = new Map<string, LogGroup>();
@@ -259,10 +263,14 @@ function evidenceWarnings(run: ReadRun): string[] {
   for (const event of run.events) {
     if (
       event.type === 'TrialCompleted' &&
-      event.spans !== undefined &&
-      validSpans(event.spans) === undefined
+      typeof event['caseId'] === 'string' &&
+      isPositiveCount(event['trial']) &&
+      event['spans'] !== undefined &&
+      validSpans(event['spans']) === undefined
     ) {
-      warnings.push(`invalid spans in case ${JSON.stringify(event.caseId)} trial ${event.trial}`);
+      warnings.push(
+        `invalid spans in case ${JSON.stringify(event['caseId'])} trial ${event['trial']}`,
+      );
     }
   }
   return warnings;

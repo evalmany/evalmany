@@ -101,12 +101,18 @@ export function createTestSuite<I, O>(
   declare: (it: EvalIt<I, O>) => void,
   caller: (...args: never[]) => unknown = createTestSuite,
 ): Suite {
+  const {
+    policy,
+    runOptions,
+    configText,
+    task,
+    checks,
+    name: suiteName,
+  } = validateTestOptions(name, options);
   const declared = callerFrames(caller);
-  const { policy, run: runOptions } = validateTestOptions(name, options);
   if (typeof declare !== 'function') {
     throw new TypeError(`describeEval: callback must be a function, got ${describeValue(declare)}`);
   }
-  const checks = options.checks ?? [];
   const tests = new Map(
     declareTests(name, checks.length > 0, declare).map((test) => [test.evalCase.id, test]),
   );
@@ -114,7 +120,17 @@ export function createTestSuite<I, O>(
   const modes = new Map<string, Mode>();
   for (const { evalCase, mode } of tests.values()) if (mode) modes.set(evalCase.id, mode);
   const context = { needs: requiredPasses(policy), declared };
-  const spec = { name, datasetId: name, cases, checks, policy, inSuite: true };
+  const caseById = (id: string) => tests.get(id)?.evalCase;
+  const spec = {
+    name,
+    datasetId: name,
+    cases,
+    caseById,
+    checks,
+    policy,
+    configText,
+    inSuite: true,
+  };
   // The state of the trials of each case, and the hooks of the test that runs it. A suite runs once.
   const states = new Map<string, CaseState>();
   const hooks = new Map<string, TrialHooks | undefined>();
@@ -124,21 +140,22 @@ export function createTestSuite<I, O>(
     return state;
   };
   return buildSuite({
-    name: options.name ?? name,
+    name: suiteName,
     evalName: name,
     labels: runOptions.labels,
     cases,
+    caseById,
     modes,
     hasChecks: checks.length > 0,
     declared,
     tokenBudget: runOptions.tokenBudget,
     start: (signal) => {
-      const signalled = { ...runOptions, signal };
-      return openRun(spec, signalled, {
+      const optionsWithSignal = { ...runOptions, signal };
+      return openRun(spec, optionsWithSignal, {
         trial: (input) =>
           runTrial(input, (frame) =>
             runBody(frame, {
-              task: options.task,
+              task,
               body: (tests.get(input.evalCase.id) as DeclaredTest<I, O>).body,
               evalCase: input.evalCase,
               state: stateOf(input.evalCase.id),

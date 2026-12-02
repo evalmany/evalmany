@@ -11,7 +11,6 @@ JSON Lines file for each run to `eval-results/`.
 
 from __future__ import annotations
 
-import functools
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -247,10 +246,10 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
         labels = {}
     elif is_plain_object(labels):
         labels = dict(labels)
-    build = functools.partial(
-        create_suite,
+    names = create_suite(
         definition,
         name=name,
+        reporters=recording,
         trial_timeout_ms=trial_timeout_ms,
         run_timeout_ms=run_timeout_ms,
         max_errors=max_errors,
@@ -261,22 +260,19 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    # This call checks the definition and the options, so that a wrong declaration fails the test
-    # module when pytest collects it. Its suite only gives the names of the tests, and nothing keeps
-    # it: the declaration has no run state, and each pytest session makes its own suite.
-    names = build(reporters=recording)
 
+    # Validation and row registration happen once. A session or worker gets fresh run state.
     def make_suite(outcomes: Reporter) -> Suite:
-        return build(reporters=[*recording, outcomes])
+        return names.new_session(outcomes)
 
     def make_worker_suite(outcomes: Reporter) -> Suite:
-        return build(concurrency=1, reporters=[*recording, outcomes])
+        return names.new_session(outcomes, serial=True)
 
     declaration = Declaration(
         name=names.name,
         eval_name=definition.name,
         labels=labels,
-        cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
+        cases=names.unskipped_case_ids,
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
         make_worker_suite=make_worker_suite,

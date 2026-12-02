@@ -25,7 +25,8 @@ from trialkit.core._jsontext import describe_value, json_text
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._results import Attachment
 
-_MAX_SLUG = 100
+_MAX_SLUG_BYTES = 200
+_MAX_SLUG_CHARS = 100
 
 
 def run_file_opener(
@@ -89,26 +90,48 @@ class _JsonlFile:
         self._open = open_file
         # The open file of each run that has not ended yet, by run id.
         self._files: dict[str, IO[str]] = {}
+        self._abandoned: set[str] = set()
 
     def on_event(self, event: Event) -> None:
         run_id = event["runId"]
+        if run_id in self._abandoned:
+            return
         if event["type"] == "RunStarted":
             self._files[run_id] = self._open(event)
         file = self._files.get(run_id)
         if file is None:
             return
         try:
-            line = json_text(event)
-            file.write(line + "\n")
-            file.flush()
+            line = json_text(event) + "\n"
+            if run_id in self._abandoned:
+                return
+            file.write(line)
+            if run_id not in self._abandoned:
+                file.flush()
         except Exception:
-            del self._files[run_id]
-            with contextlib.suppress(OSError):
-                file.close()
+            self._close_after_error(run_id)
             raise
         if event["type"] == "RunCompleted":
-            del self._files[run_id]
+            self._close_run(run_id)
+
+    def _close_run(self, run_id: str) -> None:
+        if (file := self._files.pop(run_id, None)) is not None:
             file.close()
+
+    def _abandon(self, run_id: str) -> Callable[[], None]:
+        """Prevent new I/O and return the cleanup for the file's worker."""
+        self._abandoned.add(run_id)
+
+        def cleanup() -> None:
+            self._close_after_error(run_id)
+            self._abandoned.discard(run_id)
+
+        return cleanup
+
+    def _close_after_error(self, run_id: str) -> None:
+        # Either the write error or the delivery timeout owns the diagnostic.
+        with contextlib.suppress(Exception):
+            self._close_run(run_id)
 
 
 def jsonl_file(
@@ -122,43 +145,42 @@ def jsonl_file(
     not given.
 
     - `dir`: creates the directory and writes `<dir>/<slug>.<run id>.jsonl`. The slug is the eval
-      name, with each run of characters other than letters and digits (of any script), `_`, `.`
-      and `-` replaced by `-`, cut to 100 characters. The run id is unique, so two evals, two
-      workers or two runs never write one file.
+      name, with each run of characters other than letters and numbers (of any script), `_`, `.`
+      and `-` replaced by `-`, cut at 200 UTF-8 bytes or 100 characters, whichever comes first.
+      The run id is unique, so two evals, two workers or two runs never write one file.
     - `path`: writes exactly this file and creates its parent directories. The file is opened for
       exclusive creation. When it exists, the reporter fails with a message that tells you to
       delete the file or to use `dir`, and the error is in `RunResult.reporter_errors`.
 
-    The file closes at the `RunCompleted` event of the run, or when a write fails (the disk is full,
-    for example): the reporter then fails for that run, and the error is in
-    `RunResult.reporter_errors`. The writer cannot fail on the content of an event. A lone
-    surrogate in a text (half of an emoji that a streaming client cut) becomes the escape
-    `\\ud83d`, as `JSON.stringify` writes it. `ctx.attach` and the `data` of a score refuse a value
-    that JSON cannot write (a dataclass, a `datetime`, a `NaN`) where the task or the scorer
-    makes it, so one bad value cannot cut a file short while `summary.ok` stays true.
+    The file closes after `RunCompleted`, on a write error, or after outstanding I/O when the
+    run stops waiting for the reporter. No queued event is written after abandonment. Write and
+    close errors appear in `RunResult.reporter_errors`; a write error takes precedence. A lone
+    surrogate in text becomes an escape. `ctx.attach` and score data reject non-JSON values when
+    the task or scorer makes them, before they can reach a writer.
     """
     return _JsonlFile(run_file_opener("jsonl_file", dir, path, "jsonl"))
 
 
 def _slug(name: str) -> str:
-    """Keeps letters and digits of any script, so that names that are not English stay readable.
-
-    Cut to 100 characters: the run id already makes the file name unique, and long names hit the
-    limits of paths.
-    """
+    """Keeps letters and numbers of any script within the generated filename's limits."""
     kept: list[str] = []
+    remaining = _MAX_SLUG_BYTES
     separated = False
     for char in name:
         if char in "_.-" or unicodedata.category(char)[0] in ("L", "N"):
-            if separated:
-                kept.append("-")
-                separated = False
-            kept.append(char)
+            separated = False
+        elif separated:
+            continue
         else:
+            char = "-"
             separated = True
-    if separated:
-        kept.append("-")
-    return "".join(kept)[:_MAX_SLUG]
+        remaining -= len(char.encode("utf-8"))
+        if remaining < 0:
+            break
+        kept.append(char)
+        if len(kept) == _MAX_SLUG_CHARS or remaining == 0:
+            break
+    return "".join(kept)
 
 
 _MARKS = {"pass": "✓", "fail": "✗", "error": "!", "skip": "-", "xfail": "·", "xpass": "?"}

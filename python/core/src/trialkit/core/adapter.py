@@ -31,7 +31,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Any, Generic, NoReturn, TypeVar
 
@@ -73,6 +73,7 @@ from trialkit.core._testform import (
     EvalTestContext,
 )
 from trialkit.core._trial import CaseProgram
+from trialkit.core._util import error_message
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -80,6 +81,7 @@ from trialkit.core._validate import (
     check_case_marks,
     check_definition,
     check_eval,
+    check_reporter,
     require_fixed_trials,
     require_text,
     resolve_concurrency,
@@ -168,19 +170,37 @@ class EvalTest:
 
         The body gets an `EvalTestContext` in each trial. A coroutine function runs on the event
         loop, and a plain function runs in a worker thread (call `run_from_thread` and
-        `score_from_thread` there). The body passes when it returns, fails when it raises an
-        assertion error, and ends the trial in `error` for any other error, a timeout, and an error
-        that the task or a scorer raised. `skip` on the context, or `SkipSignal`, skips the case.
+        `score_from_thread` there). A returned body passes; ordinary exceptions fail, and
+        infrastructure errors, timeouts and misuse end the trial in `error`. `skip` on the
+        context, or `SkipSignal`, skips the case.
 
         It raises, and returns, as `SuiteTest.run` does, and the test runs once: a second call gets
         the first result, whatever its body is. An `AssertionError` for a failed case has the
-        traceback of the assertion error of its last failing trial, so the runner points at the
-        line of the body.
+        cause from its last failing trial, so the runner points at the line of the body.
         """
         __tracebackhide__ = True
         if self._once is None:
             self._once = _Once(functools.partial(self._execute, body))
         return await self._once()
+
+
+class _ChecksTest(SuiteTest):
+    def __init__(self, suite: _SuiteBase) -> None:
+        super().__init__(CHECKS_TEST, suite._run_checks)
+        self._suite = suite
+
+    async def run(self) -> TestReport:
+        __tracebackhide__ = True
+        try:
+            return await super().run()
+        except AssertionError as error:
+            # The cached task can finish before a cancelled test receives its failure.
+            suite = self._suite
+            if error is suite._check_failure and not suite._checks_reported:
+                if suite._closed:
+                    return TestReport("skip", "run aborted")
+                suite._checks_reported = True
+            raise
 
 
 class _SuiteBase:
@@ -190,13 +210,15 @@ class _SuiteBase:
 
     def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
         self.name = name
-        self._start = functools.partial(begin_run, checked, options, retain_exceptions=True)
-        self._dataset = checked.definition.dataset.cases
+        self._start = functools.partial(begin_run, checked, options, in_suite=True)
+        self._dataset = checked.cases
         self._needs = required_passes(checked.policy)
         self._token_budget = options.token_budget
         self._run: Run[Any, Any] | None = None
         # The run ends with the `set checks` test, so every case must run before it.
         self._checks_started = False
+        self._checks_reported = False
+        self._check_failure: AssertionError | None = None
         # The first test that runs starts the run. Thus a name filter works, and an invalid
         # definition fails the tests that run.
         self._started = _Once(self._start_run)
@@ -218,8 +240,7 @@ class _SuiteBase:
           `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or with a `filter`
           that drops each case. The set checks skip then, so nothing was checked. When the runner
           selected the `set checks` test only, no case ran, and there is no line.
-        - Each check that ended in `fail` or `error` if `set checks` did not start waiting for
-          run finalization. After that step the test owns those failures, even if interrupted.
+        - Each check that ended in `fail` or `error` unless its test reported the failure.
         - `set checks are partial: <k> of <n> cases skipped while they ran: ...`, when a set check
           skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). A set
           check over part of the cases is not a pass, and a skipped test does not fail. `n` counts
@@ -247,26 +268,17 @@ class _SuiteBase:
             return []
         return problems(
             await self._run._finish_once(),
-            self._dataset,
             self._token_budget,
-            checks_started=self._checks_started,
+            coverage=self._run._coverage,
+            checks_reported=self._checks_reported,
         )
 
     async def partial_cases(self) -> tuple[list[str], list[str]]:
         """Covered and missing ids of genuinely partial skipped checks, in dataset order."""
         if self._run is None:
             return [], []
-        checks = (await self._run._finish_once()).checks
-        covered: set[str] = set()
-        missing: set[str] = set()
-        for check in checks:
-            if check.outcome == "skip" and (check.reason or "").startswith("partial:"):
-                covered.update(check._covered_cases)
-                missing.update(check._missing_cases)
-        return (
-            [case.id for case in self._dataset if case.id in covered],
-            [case.id for case in self._dataset if case.id in missing],
-        )
+        await self._run._finish_once()
+        return list(self._run._coverage.covered), list(self._run._coverage.missing)
 
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
@@ -291,7 +303,38 @@ class _SuiteBase:
         if self._closed:
             return TestReport("skip", "run aborted")
         self._checks_started = True
-        return checks_report((await run._finish_once()).checks)
+        checks = (await run._finish_once()).checks
+        try:
+            return checks_report(checks)
+        except AssertionError as error:
+            self._check_failure = error
+            raise
+
+
+@dataclass(slots=True)
+class _LookAheadCase:
+    task: asyncio.Task[CaseResult]
+    failure: BaseException | None = None
+    reported: bool = False
+
+
+class _LookAheadTest(SuiteTest):
+    def __init__(self, suite: Suite, case: EvalCase[Any, Any]) -> None:
+        super().__init__(case.id, functools.partial(suite._run_case, case))
+        self._suite = suite
+
+    async def run(self) -> TestReport:
+        __tracebackhide__ = True
+        try:
+            return await super().run()
+        except BaseException as error:
+            # The cached task can finish before a cancelled test receives its failure.
+            entry = self._suite._pending.get(self.name)
+            if entry is not None and entry.failure is error and not entry.reported:
+                if self._suite._closed and isinstance(error, Exception):
+                    return TestReport("skip", "run aborted")
+                entry.reported = True
+            raise
 
 
 class Suite(_SuiteBase):
@@ -306,32 +349,55 @@ class Suite(_SuiteBase):
         self, name: str, checked: CheckedDefinition, options: RunOptions, concurrency: int | float
     ) -> None:
         super().__init__(name, checked, options)
+        self._checked = checked
+        self._options = options
         self._limit = concurrency
-        self._queue = self._dataset
-        self._pending: dict[str, asyncio.Task[CaseResult]] = {}
+        self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
+        self._by_id = checked.by_id
+        self._pending: dict[str, _LookAheadCase] = {}
         self._active = 0
         self._next = 0
         self._aborted = False
-        tests = [
-            SuiteTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
+        tests: list[SuiteTest] = [
+            SuiteTest(case.id, functools.partial(self._run_case, case))
+            if concurrency == 1
+            else _LookAheadTest(self, case)
+            for case in self._dataset
         ]
-        if len(checked.definition.checks) > 0:
-            tests.append(SuiteTest(CHECKS_TEST, self._run_checks))
+        if checked.checks:
+            tests.append(_ChecksTest(self))
         self.tests: tuple[SuiteTest, ...] = tuple(tests)
+
+    @property
+    def unskipped_case_ids(self) -> tuple[str, ...]:
+        """The case IDs without a declared skip mark, in dataset order."""
+        return tuple(case.id for case in self._dataset if case.skip is None)
+
+    def new_session(self, reporter: Reporter, *, serial: bool = False) -> Suite:
+        """Makes a fresh suite from the same declaration and appends a reporter.
+
+        `serial=True` disables look-ahead; the default preserves the declared concurrency.
+
+        An invalid reporter raises before the new suite starts.
+        """
+        check_reporter(reporter, len(self._options.reporters))
+        options = replace(self._options, reporters=(*self._options.reporters, reporter))
+        return Suite(self.name, self._checked, options, 1 if serial else self._limit)
 
     def select(self, names: Sequence[str]) -> None:
         """Supplies the selected test names before the first test. Unselected cases never start."""
         if self._run is None and self._limit != 1:
-            by_id = {case.id: case for case in self._dataset}
-            self._queue = [by_id[name] for name in names if name in by_id]
+            self._queue = [self._by_id[name] for name in names if name in self._by_id]
 
     def _look_ahead(self, run: Run[Any, Any]) -> None:
         while self._active < self._limit and self._next < len(self._queue) and not self._aborted:
             case = self._queue[self._next]
             self._next += 1
+            if case.id in self._pending:
+                continue
             self._active += 1
             task = self._case_task(run, case)
-            self._pending[case.id] = task
+            self._pending[case.id] = _LookAheadCase(task)
             task.add_done_callback(self._case_ended)
 
     def _case_ended(self, task: asyncio.Task[CaseResult]) -> None:
@@ -341,19 +407,34 @@ class Suite(_SuiteBase):
 
     def _cancel_pending(self) -> None:
         self._aborted = True
-        for task in self._pending.values():
+        for entry in self._pending.values():
+            task = entry.task
             if not task.done():
                 task.cancel()
 
     async def _run_checks(self) -> TestReport:
         __tracebackhide__ = True
-        await asyncio.gather(*self._pending.values(), return_exceptions=True)
+        await asyncio.gather(
+            *(entry.task for entry in self._pending.values()), return_exceptions=True
+        )
         return await super()._run_checks()
 
     async def close(self) -> list[str]:
+        """Reports failures not delivered by a look-ahead test, then other close problems."""
         __tracebackhide__ = True
         self._aborted = True
-        return await super().close()
+        lines = await super().close()
+        unreported: list[str] = []
+        for case_id, entry in self._pending.items():
+            if entry.reported or entry.task.cancelled():
+                continue
+            try:
+                result = entry.task.result()
+                if result.outcome in ("fail", "error"):
+                    case_report(result, self._needs)
+            except Exception as error:
+                unreported.append(f"{case_id}: {error_message(error)}")
+        return unreported + lines
 
     async def _run_case(self, case: EvalCase[Any, Any]) -> TestReport:
         __tracebackhide__ = True
@@ -367,11 +448,15 @@ class Suite(_SuiteBase):
         if self._limit == 1:
             return case_report(await self._case_task(run, case), self._needs)
         self._look_ahead(run)
-        task = self._pending.get(case.id)
-        if task is None:
+        entry = self._pending.get(case.id)
+        if entry is None:
             # A sibling raised before this case started. It must not start a paid call.
             return TestReport("skip", "run aborted")
-        return case_report(await task, self._needs)
+        try:
+            return case_report(await entry.task, self._needs)
+        except BaseException as error:
+            entry.failure = error
+            raise
 
 
 class EvalSuite(_SuiteBase):
@@ -392,9 +477,7 @@ class EvalSuite(_SuiteBase):
         self.cases: tuple[EvalTest, ...] = tuple(
             EvalTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
         )
-        self.checks: SuiteTest | None = (
-            SuiteTest(CHECKS_TEST, self._run_checks) if len(checked.definition.checks) > 0 else None
-        )
+        self.checks: SuiteTest | None = _ChecksTest(self) if checked.checks else None
 
     async def _run_case(self, case: EvalCase[Any, Any], body: Body) -> TestReport:
         __tracebackhide__ = True
@@ -474,7 +557,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     )
     checked = check_definition(definition)
     _reject_checks_test_id(checked)
-    return Suite(checked.definition.name if name is None else name, checked, options, limit)
+    return Suite(checked.name if name is None else name, checked, options, limit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -534,9 +617,9 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     The cases come later: `create_eval_suite`.
     """
     __tracebackhide__ = True
-    takes_context = check_eval(name, task, checks if checks is not None else ())
+    takes_context, registered_checks = check_eval(name, task, checks if checks is not None else ())
     policy = resolve_policy(trials, verdict, early_stop, error_retries)
-    require_fixed_trials(checks, policy)
+    require_fixed_trials(registered_checks, policy)
     options = resolve_options(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
@@ -553,7 +636,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
         task=task,
         task_takes_context=takes_context,
         policy=policy,
-        checks=tuple(checks) if checks is not None else (),
+        checks=registered_checks,
         options=options,
         assertion_errors=_assertion_errors(assertion_errors),
     )
@@ -627,13 +710,14 @@ def create_eval_suite(
     )
     checked = check_definition(definition)
     _reject_checks_test_id(checked)
+    config = settings.options.config
     options = resolve_options(
         reporters=[*settings.options.reporters, *(reporters if reporters is not None else ())],
         trial_timeout_ms=settings.options.trial_timeout_ms,
         run_timeout_ms=settings.options.run_timeout_ms,
         max_errors=settings.options.max_errors,
         labels=settings.options.labels,
-        config=settings.options.config,
+        config=None if config is None else config[0],
         filter=settings.options.filter,
         partial_checks=settings.options.partial_checks,
         token_budget=settings.options.token_budget,
@@ -644,10 +728,7 @@ def create_eval_suite(
 def _reject_checks_test_id(checked: CheckedDefinition) -> None:
     """An eval with set checks has a test for them, and a case id must not take its name."""
     __tracebackhide__ = True
-    definition = checked.definition
-    if len(definition.checks) > 0 and any(
-        case.id == CHECKS_TEST for case in definition.dataset.cases
-    ):
+    if checked.checks and any(case.id == CHECKS_TEST for case in checked.cases):
         raise TypeError(
             f'dataset "{checked.dataset_id}" has a case with id "{CHECKS_TEST}", the name of '
             "the test for the set checks; rename the case"

@@ -8,6 +8,7 @@ import {
   startRun,
   type TestReport,
 } from '../src/adapter.js';
+import type { CloseCoverage } from '../src/checks.js';
 import {
   type CaseResult,
   type CheckResult,
@@ -151,10 +152,16 @@ describe('validation.json', () => {
 
   it('refuses a non-enumerable unknown case field', async () => {
     const given = argumentsOf({ title: 'non-enumerable case typo' });
-    Object.defineProperty(given.definition.dataset.cases[0], 'expcted', { value: 'misspelled' });
+    const [row] = given.definition.dataset.cases;
+    if (row === undefined) throw new Error('missing fixture case');
+    Object.defineProperty(row, 'expcted', { value: 'misspelled' });
 
     await expect(perform('runEval', given)).rejects.toThrow(
       'dataset.cases[0] has unknown field "expcted"',
+    );
+    Object.assign(row, { tags: 'ab' });
+    await expect(perform('runEval', given)).rejects.toThrow(
+      'dataset.cases[0].tags must be an array of strings, got "ab"',
     );
   });
 
@@ -197,11 +204,11 @@ describe('adapter-reports.json', () => {
         usage?: { inputTokens: number; outputTokens: number };
       };
       reporterErrors: { name: string; message: string }[];
-      dataset?: { id: string; skip?: string }[];
+      coverage?: CloseCoverage;
       cases?: { caseId: string; outcome: string; reason?: string }[];
       checks?: unknown[];
       tokenBudget?: number;
-      checksStarted?: boolean;
+      checksReported?: boolean;
       lines: string[];
     }[];
   }>('fixtures/adapter-reports.json');
@@ -229,7 +236,9 @@ describe('adapter-reports.json', () => {
 
   it.each(fixture.close.map((row) => [row.title, row] as const))(
     'the lines that fail the suite when it closes: %s',
-    (_, { summary, reporterErrors, dataset, cases, checks, tokenBudget, checksStarted, lines }) => {
+    (_, row) => {
+      const { summary, reporterErrors, cases, checks } = row;
+      const { coverage, tokenBudget, checksReported, lines } = row;
       const caseCounts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 };
       const checkCounts = { pass: 0, fail: 0, error: 0, skip: 0 };
       const result = {
@@ -243,7 +252,7 @@ describe('adapter-reports.json', () => {
         cases: cases ?? [],
         checks: checks ?? [],
       } as unknown as RunResult;
-      expect(problems(result, { cases: dataset ?? [], tokenBudget, checksStarted })).toEqual(lines);
+      expect(problems(result, { coverage, tokenBudget, checksReported })).toEqual(lines);
     },
   );
 });

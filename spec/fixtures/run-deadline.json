@@ -1,10 +1,59 @@
 {
-  "description": "A controlled monotonic clock crosses the whole-run deadline before the task returns. Exact settlement is on time. Late work cannot start a scorer or another case, even before the timer callback runs.",
+  "description": "The captured clock decides whole-run expiry before work settles and when the timer wakes. Exact settlement is on time. Late work cannot start another scorer or case.",
   "runTimeoutMs": 50,
   "trialTimeoutMs": 1000,
   "rows": [
     { "elapsedMs": 49, "ok": true, "taskCalls": 2, "scorerCalls": 2 },
     { "elapsedMs": 50, "ok": true, "taskCalls": 2, "scorerCalls": 2 },
     { "elapsedMs": 51, "ok": false, "stoppedBy": "runTimeout", "taskCalls": 1, "scorerCalls": 0 }
+  ],
+  "overlap": [
+    { "trialTimeoutMs": 49, "elapsedMs": 51, "error": "trial timed out after 49 ms" },
+    {
+      "trialTimeoutMs": 51,
+      "elapsedMs": 52,
+      "error": "run timed out after 50 ms",
+      "stoppedBy": "runTimeout"
+    }
+  ],
+  "afterFinish": [
+    {
+      "stage": "task",
+      "elapsedMs": 51,
+      "outcome": "fail",
+      "scorerCalls": 0,
+      "error": "user failure"
+    },
+    { "stage": "task", "elapsedMs": 51, "outcome": "pass", "scorerCalls": 1 },
+    { "stage": "scorer", "elapsedMs": 51, "outcome": "pass", "scorerCalls": 1 },
+    {
+      "stage": "scorer",
+      "elapsedMs": 1001,
+      "outcome": "error",
+      "scorerCalls": 1,
+      "error": "trial timed out after 1000 ms"
+    }
+  ],
+  "finishPublication": {
+    "actions": ["settle", "cancel"],
+    "trials": 2,
+    "tokenBudget": 3,
+    "recordedTrialUsage": { "inputTokens": 1, "outputTokens": 0, "cost": 5e307 },
+    "lateTrialUsage": { "inputTokens": 5, "outputTokens": 0, "cost": 1e308 },
+    "ledger": { "inputTokens": 2, "outputTokens": 0, "cost": 1e308 },
+    "caseIds": ["first"],
+    "lateEvents": ["CaseStarted", "TrialStarted", "AttachmentAdded"],
+    "caseReason": "run finished before the verdict"
+  },
+  "cutoffBeforeFinish": {
+    "runTimeoutMs": 50000,
+    "elapsedMs": 51000,
+    "stoppedBy": "runTimeout",
+    "trialError": "run timed out after 50000 ms",
+    "caseReason": "run timed out after 50000 ms before the verdict"
+  },
+  "timerBeforeFinish": [
+    { "active": true, "ok": false, "stoppedBy": "runTimeout" },
+    { "active": false, "ok": true }
   ]
 }

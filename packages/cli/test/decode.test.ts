@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { decodeEvent, InvalidEvent } from '../src/read/decode.js';
+import { decodeEvent as decode, InvalidEvent } from '../src/read/decode.js';
 
 const times: { time: string; valid: boolean }[] = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/read-runs/cli-times.json', import.meta.url), 'utf8'),
 );
 
-const common = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T10:00:00.000Z' };
+const common = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T10:00:00.000Z' } as const;
 const dataset = { id: 'tickets', hash: 'sha256:abc', size: 3 };
 const policy = { trials: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 };
 
@@ -69,9 +69,6 @@ const runCompleted = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** The reader hands over an object that follows the schema; the tests hand over what they want. */
-const decode = (event: object) => decodeEvent(event as never);
-
 /** What `decodeEvent` gives for `trialCompleted()` with one score: the score has `over` added. */
 const decodedTrial = (over: Record<string, unknown>) => ({
   type: 'TrialCompleted',
@@ -110,6 +107,7 @@ describe('decodeEvent', () => {
       });
       // An absent member is not a member with the value `undefined`.
       const bare = decode(runStarted());
+      if (bare?.type !== 'RunStarted') throw new Error('missing decoded start');
       expect(Object.hasOwn(bare, 'config')).toBe(false);
       expect(Object.hasOwn(bare, 'configHash')).toBe(false);
     });

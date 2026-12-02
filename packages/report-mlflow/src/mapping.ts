@@ -1,14 +1,8 @@
-import {
-  type ErrorInfo,
-  type RunCompleted,
-  type RunStarted,
-  type Score,
-  type TrialCompleted,
-  wilson,
-} from '@trialkit/core';
+import { type ErrorInfo, type Score, wilson } from '@trialkit/core';
 import { addPassRateCase } from '@trialkit/core/internal';
 import { isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Entry, Metric } from './client.js';
+import type { HistoryEnd, HistoryStart, HistoryTrial } from './history.js';
 
 type RateCounts = Parameters<typeof addPassRateCase>[0];
 type RatedCase = Parameters<typeof addPassRateCase>[1];
@@ -138,7 +132,7 @@ export async function runTags({
   labels,
   configHash,
   policy,
-}: RunStarted): Promise<Entry[]> {
+}: HistoryStart): Promise<Entry[]> {
   const tags: Entry[] = [
     { key: 'trialkit.eval', value: evalName },
     { key: 'trialkit.run_id', value: runId },
@@ -164,7 +158,7 @@ export async function runTags({
   return tags;
 }
 
-export function runParams({ dataset, policy, library }: RunStarted): Entry[] {
+export function runParams({ dataset, policy, library }: HistoryStart): Entry[] {
   const { verdict } = policy;
   return [
     { key: 'dataset.id', value: dataset.id },
@@ -181,7 +175,7 @@ export function runParams({ dataset, policy, library }: RunStarted): Entry[] {
 }
 
 /** The tags that the end of the run sets. `stopped_by` is there only when the run stopped early. */
-export function completionTags({ summary }: RunCompleted): Entry[] {
+export function completionTags({ summary }: HistoryEnd): Entry[] {
   return [
     { key: 'trialkit.ok', value: String(summary.ok) },
     ...(summary.stoppedBy === undefined
@@ -227,11 +221,11 @@ export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<E
  *
  * A rate over no case, or over no trial, is left out.
  */
-export function runMetrics(tally: RateTally, { summary, time }: RunCompleted): Metric[] {
+export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Metric[] {
   const timestamp = millis(time);
   // The event schema leaves `usage` and its two counts optional, so another writer may omit them.
-  const usage: Partial<typeof summary.usage> = summary.usage ?? {};
-  const values: [string, number | undefined][] = [
+  const usage = summary.usage ?? {};
+  const values: [string, number | null | undefined][] = [
     ...counts('cases', summary.cases),
     ...counts('checks', summary.checks),
     ['tokens.input', usage.inputTokens],
@@ -247,7 +241,7 @@ export function runMetrics(tally: RateTally, { summary, time }: RunCompleted): M
     values.push(...rates(`tag.${segment}.`, group));
   }
   return values.flatMap(([key, value]) =>
-    value !== undefined && Number.isFinite(value) ? [{ key, value, timestamp, step: 0 }] : [],
+    typeof value === 'number' && Number.isFinite(value) ? [{ key, value, timestamp, step: 0 }] : [],
   );
 }
 
@@ -291,7 +285,7 @@ function assessmentTimePart(part: string, nanos?: string): string {
  * ended in `error`, one feedback that holds the error and no value.
  */
 export function assessmentsOf(
-  trial: TrialCompleted,
+  trial: HistoryTrial,
   traceId: string,
   { mlflowRunId, source }: AssessmentRun,
 ): PendingAssessment[] {

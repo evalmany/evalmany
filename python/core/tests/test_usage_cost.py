@@ -56,6 +56,40 @@ async def test_task_and_scorer_usage_in_events() -> None:
     assert result.summary.usage.cost == FIXTURE["total"]["cost"]
 
 
+@pytest.mark.parametrize("source", ["task", "scorers"])
+@asynctest
+async def test_does_not_merge_incomplete_trial_cost(source: str) -> None:
+    spec = Path(__file__).resolve().parents[3] / "spec/fixtures/usage-overflow.json"
+    row = json.loads(spec.read_text("utf-8"))["unknownTrialCost"]
+
+    def record(ctx: TrialContext) -> None:
+        for call in row["calls"]:
+            ctx.add_usage(call.get("inputTokens"), call.get("outputTokens"), cost=call.get("cost"))
+
+    def task(value: str, ctx: TrialContext) -> str:
+        if source == "task":
+            record(ctx)
+        return value
+
+    @scorer(name="judge", version="1")
+    def judge(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        if source == "scorers":
+            record(ctx)
+        return ScoreValue(1, passed=True)
+
+    result = await run_eval(
+        single_case_eval(task, scorers=[judge], trials=row["trials"], early_stop=False)
+    )
+    expected = TokenUsage(row["total"]["inputTokens"], row["total"]["outputTokens"])
+    assert [trial.outcome for trial in result.cases[0].trials] == ["pass", "pass"]
+    assert result.summary.usage == expected
+    if source == "scorers":
+        assert result.summary.usage_by is not None
+        assert result.summary.usage_by.scorers == expected
+    else:
+        assert result.summary.usage_by is None
+
+
 @asynctest
 async def test_scorer_usage_in_test_form() -> None:
     def task(value: str, ctx: TrialContext) -> str:

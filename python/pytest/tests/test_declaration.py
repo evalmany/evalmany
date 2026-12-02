@@ -28,8 +28,12 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     Event,
+    ScoreValue,
+    TrialContext,
+    dataset_hash,
     jsonl_file,
     rate,
+    scorer,
 )
 from trialkit.core.adapter import Suite, create_suite, start_run
 from trialkit.pytest import eval_suite
@@ -85,6 +89,91 @@ def test_it_takes_every_option_and_infers_the_types_from_the_definition() -> Non
     assert callable(test)
     # Declaring does nothing else: the run starts when the first test runs.
     assert recorder.events == []
+
+
+def test_session_and_worker_suites_use_the_rows_declared_for_collection() -> None:
+    definition = define("original", checks=True)
+    rows = definition.dataset.cases
+    assert isinstance(rows, list)
+    declaration = declare(definition, concurrency=2, reporters=[])
+    rows[:] = [EvalCase("replacement", "x", expected="x")]
+
+    async def exercise() -> None:
+        assert declaration.cases == ("original",)
+        assert declaration.make_worker_suite is not None
+        for make in (declaration.make_suite, declaration.make_worker_suite):
+            recorder = Recorder()
+            suite = make(recorder)
+            assert isinstance(suite, Suite)
+            try:
+                assert [test.name for test in suite.tests] == ["original", "set checks"]
+                assert recorder.events == []
+                assert (await suite.tests[0].run()).status == "pass"
+                assert (await suite.tests[1].run()).status == "pass"
+            finally:
+                assert await suite.close() == []
+
+    asyncio.run(exercise())
+
+
+def test_session_and_worker_suites_keep_the_declared_scorers_and_checks() -> None:
+    definition = define("a", checks=True)
+    rows, scorers, checks = definition.dataset.cases, definition.scorers, definition.checks
+    assert isinstance(rows, list)
+    assert isinstance(scorers, list)
+    assert isinstance(checks, list)
+    rows[0] = EvalCase("a", "wrong", expected="right")
+    declaration = declare(definition, reporters=[])
+    scorers.clear()
+    checks.clear()
+
+    async def exercise() -> None:
+        assert declaration.make_worker_suite is not None
+        for make in (declaration.make_suite, declaration.make_worker_suite):
+            recorder = Recorder()
+            suite = make(recorder)
+            assert isinstance(suite, Suite)
+            with pytest.raises(AssertionError, match="exact"):
+                await suite.tests[0].run()
+            assert [test.name for test in suite.tests] == ["a", "set checks"]
+            with pytest.raises(AssertionError, match="all pass"):
+                await suite.tests[1].run()
+            trials = [event for event in recorder.events if event["type"] == "TrialCompleted"]
+            assert [(trial["outcome"], len(trial["scores"])) for trial in trials] == [("fail", 1)]
+            assert await suite.close() == []
+
+    asyncio.run(exercise())
+
+
+def test_session_and_worker_dataset_hash_matches_the_answer_scored() -> None:
+    answer = ["wrong"]
+    dataset = Dataset(cases=[EvalCase("a", "x", expected=answer)])
+    seen: list[list[str]] = []
+
+    @scorer(name="array answer", version="1")
+    def observe(case: EvalCase[str, list[str]], output: str, ctx: TrialContext) -> ScoreValue:
+        assert case.expected is not None
+        seen.append(list(case.expected))
+        passed = [output] == case.expected
+        return ScoreValue(float(passed), passed)
+
+    declaration = declare(EvalDefinition("answers", dataset, echo, [observe]), reporters=[])
+    answer[0] = "x"
+
+    async def exercise() -> None:
+        assert declaration.make_worker_suite is not None
+        for i, make in enumerate((declaration.make_suite, declaration.make_worker_suite)):
+            recorder = Recorder()
+            suite = make(recorder)
+            assert isinstance(suite, Suite)
+            assert (await suite.tests[0].run()).status == "pass"
+            (started,) = [event for event in recorder.events if event["type"] == "RunStarted"]
+            assert len(seen) == i + 1
+            assert seen[i] == ["x"]
+            assert started["dataset"]["hash"] == dataset_hash(dataset)
+            assert await suite.close() == []
+
+    asyncio.run(exercise())
 
 
 def test_it_takes_the_options_of_create_suite_with_the_same_types_and_defaults() -> None:

@@ -11,20 +11,10 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, cast
+from typing import Literal, TypedDict, cast
 
 from trialkit.core._discover import discover_jsonl_files
-from trialkit.core._events import (
-    SCHEMA_VERSION,
-    AttachmentAdded,
-    CaseCompleted,
-    CaseStarted,
-    CheckCompleted,
-    RunCompleted,
-    RunStarted,
-    TrialCompleted,
-    TrialStarted,
-)
+from trialkit.core._events import SCHEMA_VERSION
 from trialkit.core._jsonl import INVALID_JSON, Unreadable, content_lines, parse_json_line
 from trialkit.core._jsontext import describe_value
 from trialkit.core._util import (
@@ -34,17 +24,21 @@ from trialkit.core._util import (
     require_plain_function,
 )
 
-# An event that `read_runs` returns in `ReadRun.events`: every event except `Attachment`, which can
-# be large. The ones that you ask for are in `ReadRun.attachments`.
-ReadEvent = (
-    RunStarted
-    | CaseStarted
-    | TrialStarted
-    | TrialCompleted
-    | CaseCompleted
-    | CheckCompleted
-    | RunCompleted
-)
+
+class ReadEvent(TypedDict):
+    """A history envelope. Payload fields are unchecked, even for a known event type."""
+
+    type: str
+    runId: str
+    schemaVersion: int | float
+
+
+class _ReadAttachment(TypedDict):
+    type: Literal["AttachmentAdded"]
+    runId: str
+    schemaVersion: int | float
+    name: str
+
 
 CUT_OFF = f"{INVALID_JSON} (the line is cut off, or the file is not JSON Lines)"
 
@@ -73,10 +67,9 @@ class ReadRun:
     run_id: str
     # The events of the run in file order. The first is `RunStarted`; `AttachmentAdded` is excluded.
     events: list[ReadEvent]
-    # The `AttachmentAdded` events requested by `attachments`, as parsed, in file order.
-    # The list is empty when none were requested.
-    attachments: list[AttachmentAdded]
-    # `True` when the run has its `RunCompleted` event. `False` when the writer stopped before it.
+    # Selected attachments; apart from the envelope and name, fields are unchecked.
+    attachments: list[_ReadAttachment]
+    # Whether the run ends with a `RunCompleted` tag, not whether its summary is valid.
     complete: bool
 
 
@@ -105,7 +98,7 @@ class FileRuns:
 @dataclass(slots=True)
 class _Collected:
     events: list[ReadEvent]
-    attachments: list[AttachmentAdded] = field(default_factory=list)
+    attachments: list[_ReadAttachment] = field(default_factory=list)
     complete: bool = False
 
 
@@ -137,9 +130,9 @@ def read_runs(
     `run_ids` is a list or tuple of non-empty strings, or `None` to include all runs. An empty list
     selects none. Lines with an unselected run id, including attachments, are omitted silently.
 
-    `check` is a function that gets each event except `AttachmentAdded`, after the checks of the
-    reader. It returns why the event cannot be used, or `None` when it can. The reader leaves such
-    an event out and reports the reason with the number of its line, as for any other invalid line.
+    `check` gets each raw event except `AttachmentAdded`, after the reader checks its envelope
+    and the presence of required fields. It returns why the event cannot be used, or `None`.
+    A rejection becomes a problem at the event's line, as for any other invalid line.
     It does not call `check` for a line of an unselected run. Any other value than a function or
     `None` raises a `TypeError` when you call the function.
 
@@ -147,11 +140,11 @@ def read_runs(
     JavaScript sorts them: by UTF-16 code units, not by code points. It reads one file at a time,
     so that a long history does not sit in memory.
 
-    A line that is not a valid event of this schema version is left out, and so is an event that
-    lacks a field that the schema requires. A line is not valid when it is not JSON (`NaN` and
-    `Infinity` are not JSON), and when its lists and dicts nest deeper than 500 levels: that limit
-    is the same as in the TypeScript reader, and below what `json` can parse. A number is the one
-    that JavaScript reads: an integer of 16 digits or more is rounded to the double that holds it,
+    A line with an invalid envelope or a missing required field is left out. The reader preserves
+    unknown types and does not validate payload values. A line is not valid when it is not JSON
+    (`NaN` and `Infinity` are not JSON), or when its lists and dicts nest deeper than 500 levels.
+    That limit matches TypeScript and is below what `json` can parse. A number is the one that
+    JavaScript reads: an integer of 16 digits or more is rounded to the double that holds it,
     and one that no double holds is `math.inf` (`-math.inf`), whatever its length is. The reader
     groups the events by run id. It keeps a run only when its first event is `RunStarted`, and it
     leaves out an event after `RunCompleted`. A run that is in more than one file comes from the
@@ -263,19 +256,13 @@ def _add_line(
     if isinstance(event, str):
         return event
     if event["type"] == "AttachmentAdded":
-        _keep_attachment(runs, cast("AttachmentAdded", event), names)
+        _keep_attachment(runs, event, names)
         return None
-    # The reader checks that the required fields are there, not their values, as in TypeScript.
-    # A `check` that gives a reason leaves the event out, as an invalid line.
-    reason = (
-        None if check is None else plain_result("read_runs: check", check(cast("ReadEvent", event)))
-    )
-    return reason if reason is not None else _add_event(runs, cast("ReadEvent", event))
+    reason = None if check is None else plain_result("read_runs: check", check(event))
+    return reason if reason is not None else _add_event(runs, event)
 
 
-def _keep_attachment(
-    runs: dict[str, _Collected], event: AttachmentAdded, names: frozenset[str]
-) -> None:
+def _keep_attachment(runs: dict[str, _Collected], event: ReadEvent, names: frozenset[str]) -> None:
     """Keeps the `AttachmentAdded` event when its name is wanted and its run is open in this file.
 
     Any other `Attachment` is left out, and it is no problem. It never starts a run, never ends
@@ -284,10 +271,10 @@ def _keep_attachment(
     run = runs.get(event["runId"])
     name = event.get("name")
     if run is not None and not run.complete and isinstance(name, str) and name in names:
-        run.attachments.append(event)
+        run.attachments.append(cast("_ReadAttachment", event))
 
 
-def _event_of(value: object) -> dict[str, Any] | str:
+def _event_of(value: object) -> ReadEvent | str:
     """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
         return "not a trialkit event"
@@ -307,7 +294,7 @@ def _event_of(value: object) -> dict[str, Any] | str:
     ]
     if missing:
         return f"{value['type']} has no {', '.join(missing)}"
-    return cast("dict[str, Any]", value)
+    return cast("ReadEvent", value)
 
 
 def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:

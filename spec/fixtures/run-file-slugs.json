@@ -1,0 +1,7 @@
+[
+  { "char": "é", "length": 300, "tsLength": 100, "pythonLength": 100 },
+  { "char": "漢", "length": 100, "tsLength": 66, "pythonLength": 66 },
+  { "char": "𐐀", "length": 51, "tsLength": 50, "pythonLength": 50 },
+  { "char": "a", "length": 101, "tsLength": 101, "pythonLength": 100 },
+  { "char": "a", "length": 201, "tsLength": 200, "pythonLength": 100 }
+]

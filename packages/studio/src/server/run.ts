@@ -2,7 +2,7 @@ import { canonicalJson, errorMessage } from '@trialkit/core/util';
 import type { HistoryRun } from 'trialkit';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
-import type { PageState } from '../page/state.js';
+import type { PageState, ViewEvent } from '../page/state.js';
 import type { JsonObject, LoadValue, RunValue } from '../protocol.js';
 import { normalizeCases } from '../value-diff.js';
 import { type Actions, TempCleanupError } from './actions.js';
@@ -235,7 +235,7 @@ export function createWorkspace(
   async function runSide(
     draft: RunSnapshot,
     config: JsonObject,
-    events: PageState['events'],
+    events: ViewEvent[],
   ): Promise<RunValue> {
     const discovered = discoveringRun(draft) ? new Set<string>() : undefined;
     return action(
@@ -425,16 +425,13 @@ export function createWorkspace(
       const reusable = await currentReusable(draft);
       if (actions.stopped) throw new Error('Run stopped.');
       if (reusable) {
-        const events = await history.savedEvents(reusable, draft.selection);
+        pair.saved.events = await history.savedEvents(reusable, draft.selection);
         if (actions.stopped) throw new Error('Run stopped.');
-        if (events) {
-          pair.saved.events = events;
-          pair.saved.runId = reusable.runId;
-          pair.savedSide = { runId: reusable.runId, time: reusable.time, reused: true };
-          state.busy = 'pair-draft';
-          decisionMade();
-          return reusable;
-        }
+        pair.saved.runId = reusable.runId;
+        pair.savedSide = { runId: reusable.runId, time: reusable.time, reused: true };
+        state.busy = 'pair-draft';
+        decisionMade();
+        return reusable;
       }
       decisionMade();
       const result = await runSide(draft, savedConfig, pair.saved.events);

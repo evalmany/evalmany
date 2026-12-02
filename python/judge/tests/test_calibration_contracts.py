@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
@@ -23,7 +22,6 @@ from trialkit.core import (
     wilson,
 )
 from trialkit.core import _run as run_module
-from trialkit.core import _trial as trial_module
 from trialkit.judge import LabeledOutput, ModelReply, calibrate, classifier_judge, from_function
 
 
@@ -350,53 +348,26 @@ def test_a_later_call_that_times_out_is_a_stability_error_and_ends_the_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[int] = []
-    entered = asyncio.Event()
-    release = asyncio.Event()
-    trial_waits = 0
-
-    class TrialAsyncio:
-        def __getattr__(self, name: str) -> Any:
-            return getattr(asyncio, name)
-
-        async def wait(
-            self,
-            tasks: Any,
-            *,
-            timeout: float | None = None,
-            return_when: Any = asyncio.ALL_COMPLETED,
-        ) -> Any:
-            nonlocal trial_waits
-            if timeout is not None:
-                trial_waits += 1
-                if trial_waits == 1:
-                    timeout = None
-                else:
-                    await entered.wait()
-            return await asyncio.wait(tasks, timeout=timeout, return_when=return_when)
-
-    # Freeze elapsed-time accounting for the passing call. The blocked second call uses a real
-    # deadline after it enters; fake time cannot exercise asyncio's cancellation timer.
-    fixed = time.perf_counter()
-    clock = SimpleNamespace(perf_counter=lambda: fixed)
-    monkeypatch.setattr(run_module, "time", clock)
-    monkeypatch.setattr(trial_module, "time", clock)
-    monkeypatch.setattr(trial_module, "asyncio", TrialAsyncio())
+    trial_timeout_ms = 20
+    now = 0.0
+    monkeypatch.setattr(run_module, "time", SimpleNamespace(perf_counter=lambda: now))
 
     @scorer(name="hanging", version="1")
     async def judge(_case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
+        nonlocal now
         calls.append(ctx.trial)
         if ctx.trial == 2:
-            entered.set()
-            await release.wait()
+            # Keep the first call on time; let the real timer observe the second call's deadline.
+            now = (trial_timeout_ms + 1) / 1000
+            await asyncio.Event().wait()
         return ScoreValue(1, passed=True)
 
-    async def run() -> Any:
-        try:
-            return await calibrate(judge, _humans(1), repeats=3, trial_timeout_ms=20)
-        finally:
-            release.set()
-
-    report = asyncio.run(run())
+    report = asyncio.run(
+        asyncio.wait_for(
+            calibrate(judge, _humans(1), repeats=3, trial_timeout_ms=trial_timeout_ms),
+            timeout=10,
+        )
+    )
     assert calls == [1, 2]
     assert report.n == 1
     assert report.stability is not None

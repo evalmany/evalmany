@@ -1,7 +1,6 @@
-import type { Reporter, TrialkitEvent } from '@trialkit/core';
 import { type ReadRun, readRuns } from '@trialkit/core/node';
 import { describeValue, errorMessage } from '@trialkit/core/util';
-import { historyProblem } from '../history.js';
+import { decodeHistory } from '../history.js';
 import { createReporter, type MlflowReporterOptions } from '../reporter.js';
 
 export interface UploadResult {
@@ -44,32 +43,26 @@ export async function uploadJsonl(
     }
     for (const { reason } of problems) result.skipped.push({ file, reason });
     for (const run of runs) {
-      const reason = skipReason(run);
-      if (reason === undefined) {
-        await send(reporter, file, run.events);
-      } else {
-        result.skipped.push({ file, reason });
-      }
+      const reason = await send(reporter, file, run);
+      if (reason !== undefined) result.skipped.push({ file, reason });
     }
   }
   return result;
 }
 
-function skipReason(run: ReadRun): string | undefined {
-  if (!run.complete) return `run ${run.runId} did not finish: it has no RunCompleted event`;
-  const problem = historyProblem(run.events);
-  return problem === undefined ? undefined : `run ${run.runId}: ${problem}`;
-}
-
 async function send(
-  reporter: Reporter,
+  reporter: ReturnType<typeof createReporter>,
   file: string,
-  events: readonly TrialkitEvent[],
-): Promise<void> {
+  run: ReadRun,
+): Promise<string | undefined> {
+  if (!run.complete) return `run ${run.runId} did not finish: it has no RunCompleted event`;
+  const events = decodeHistory(run.events);
+  if (typeof events === 'string') return `run ${run.runId}: ${events}`;
   try {
     for (const event of events) await reporter.onEvent(event);
   } catch (error) {
     const reason = errorMessage(error);
     throw new Error(`uploadJsonl: ${file}: ${reason}`, { cause: error });
   }
+  return undefined;
 }

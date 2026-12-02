@@ -1,7 +1,10 @@
 import { isAbsolute, relative, sep } from 'node:path';
-import { readRuns } from '@trialkit/core/node';
+import type { CaseOutcome, Span } from '@trialkit/core';
+import { validateSpans } from '@trialkit/core/internal';
+import { type ReadEvent, type ReadRun, readRuns } from '@trialkit/core/node';
+import { isPlainObject } from '@trialkit/core/util';
 import { type HistoryRun, readHistory } from 'trialkit';
-import type { PageState } from '../page/state.js';
+import type { TrialView, ViewEvent } from '../page/state.js';
 import type { JsonObject, LoadValue, RunValue } from '../protocol.js';
 import { findReusableSavedRun } from './saved-run.js';
 
@@ -67,22 +70,20 @@ export function createHistory(historyPath: string) {
   async function savedEvents(
     saved: HistoryRun,
     selection: readonly JsonObject[],
-  ): Promise<PageState['events'] | undefined> {
+  ): Promise<ViewEvent[]> {
     const ids = new Set(selection.map((row) => row['id']));
     try {
-      for await (const recorded of readRuns([saved.file], { attachments: ['run'] })) {
+      for await (const recorded of readRuns([saved.file], {
+        runIds: [saved.runId],
+        attachments: ['run'],
+      })) {
         const found = recorded.runs.find((item) => item.runId === saved.runId && item.complete);
-        if (found) {
-          return [
-            ...found.events.filter((event) => !('caseId' in event) || ids.has(event.caseId)),
-            ...found.attachments.filter((event) => ids.has(event.caseId)),
-          ];
-        }
+        if (found) return displayEvents(found, ids);
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    return undefined;
+    return [];
   }
 
   return {
@@ -98,6 +99,92 @@ export function createHistory(historyPath: string) {
       cachedRuns = cachedRuns?.filter((item) => item.file !== file);
     },
   };
+}
+
+function displayEvents(run: ReadRun, ids: ReadonlySet<unknown>): ViewEvent[] {
+  const events: ViewEvent[] = [];
+  for (const source of [run.events, run.attachments]) {
+    for (const event of source) {
+      const shown = savedEvent(event, ids);
+      if (shown !== undefined) events.push(shown);
+    }
+  }
+  return events;
+}
+
+function savedEvent(event: ReadEvent, ids: ReadonlySet<unknown>): ViewEvent | undefined {
+  const { type, runId, caseId, trial, name, value, outcome, reason } = event;
+  if (type === 'RunStarted' || type === 'RunCompleted') return { type, runId };
+  if (typeof caseId !== 'string' || !ids.has(caseId)) return undefined;
+  if (type === 'CaseCompleted' && isCaseOutcome(outcome)) {
+    return { type, runId, caseId, outcome, ...(typeof reason === 'string' && { reason }) };
+  }
+  if (typeof trial !== 'number' || !Number.isSafeInteger(trial) || trial < 1) return undefined;
+  if (type === 'TrialStarted') return { type, runId, caseId, trial };
+  if (type === 'AttachmentAdded' && name === 'run')
+    return { type, runId, caseId, trial, name, value };
+  if (
+    type === 'TrialCompleted' &&
+    (outcome === 'pass' || outcome === 'fail' || outcome === 'error')
+  )
+    return { type, runId, caseId, trial, outcome, ...savedTrialEvidence(event) };
+  return undefined;
+}
+
+const CASE_OUTCOMES = {
+  pass: true,
+  fail: true,
+  error: true,
+  skip: true,
+  xfail: true,
+  xpass: true,
+} satisfies Record<CaseOutcome, true>;
+
+function isCaseOutcome(value: unknown): value is CaseOutcome {
+  return typeof value === 'string' && Object.hasOwn(CASE_OUTCOMES, value);
+}
+
+function savedTrialEvidence({
+  scores,
+  error,
+  spans,
+  usage,
+}: ReadEvent): Pick<TrialView, 'scores' | 'error' | 'spans' | 'usage'> {
+  const checkedSpans = savedSpans(spans);
+  return {
+    scores: Array.isArray(scores) ? scores.filter(savedScore) : [],
+    ...(isPlainObject(error) &&
+      typeof error['name'] === 'string' &&
+      typeof error['message'] === 'string' && {
+        error: { name: error['name'], message: error['message'] },
+      }),
+    ...(checkedSpans !== undefined && { spans: checkedSpans }),
+    ...(isPlainObject(usage) &&
+      typeof usage['inputTokens'] === 'number' &&
+      typeof usage['outputTokens'] === 'number' && { usage }),
+  };
+}
+
+function savedScore(value: unknown): value is TrialView['scores'][number] {
+  if (!isPlainObject(value)) return false;
+  const { name, value: score, pass, reason } = value;
+  return (
+    typeof name === 'string' &&
+    typeof score === 'number' &&
+    score >= 0 &&
+    score <= 1 &&
+    typeof pass === 'boolean' &&
+    (reason === undefined || typeof reason === 'string')
+  );
+}
+
+function savedSpans(value: unknown): readonly Span[] | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return validateSpans(value);
+  } catch {
+    return undefined;
+  }
 }
 
 export type History = ReturnType<typeof createHistory>;

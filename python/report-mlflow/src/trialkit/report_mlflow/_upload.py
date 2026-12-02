@@ -6,13 +6,13 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from trialkit.core import ReadEvent, read_runs
+from trialkit.core import read_runs
 from trialkit.core.internal import check_paths
 from trialkit.core.util import error_message
 
 from ._api import Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS
-from ._history import history_problem
+from ._history import HistoryEvent, history_records
 from ._http import Transport
 from ._reporter import MlflowReporter, check_options
 
@@ -98,18 +98,19 @@ async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and
             continue
         skipped.extend(Skipped(file, problem.reason) for problem in problems)
         for run in file_runs:
-            problem = history_problem(run.events) if run.complete else None
-            if problem is not None:
-                skipped.append(Skipped(file, f"run {run.run_id}: {problem}"))
-            elif run.complete:
-                await _send(reporter, file, run.events)
-            else:
+            if not run.complete:
                 reason = f"run {run.run_id} did not finish: it has no RunCompleted event"
                 skipped.append(Skipped(file, reason))
+                continue
+            events = history_records(run.events)
+            if isinstance(events, str):
+                skipped.append(Skipped(file, f"run {run.run_id}: {events}"))
+            else:
+                await _send(reporter, file, events)
     return UploadResult(tuple(runs), tuple(skipped))
 
 
-async def _send(reporter: MlflowReporter, file: str, events: Sequence[ReadEvent]) -> None:
+async def _send(reporter: MlflowReporter, file: str, events: Sequence[HistoryEvent]) -> None:
     try:
         for event in events:
             await reporter.on_event(event)

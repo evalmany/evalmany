@@ -289,6 +289,9 @@ def json_problem(value: object, inside: int = 0, *, canonical: bool = False) -> 
 def _json_children(value: object, *, canonical: bool = False) -> Iterable[object] | str:
     """The children of a JSON container, or the reason it is not a container."""
     if isinstance(value, list | tuple):
+        # Canonical JSON reads array members by index, not through an overridden iterator.
+        if canonical and type(value) is not list and type(value) is not tuple:
+            return (value[index] for index in range(len(value)))
         return value
     if isinstance(value, dict):
         problem = _key_problem(value)

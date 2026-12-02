@@ -64,6 +64,12 @@ def test_pass_k_matches_exact_shared_product(case: PassKCase) -> None:
     assert pass_hat_k(*args) == case["passHatK"]
 
 
+@pytest.mark.parametrize("case", _PASS_K["oracle"])
+def test_pass_at_k_matches_exact_odds(case: dict[str, Any]) -> None:
+    actual = pass_at_k(case["passes"], case["n"], case["k"])
+    assert abs(actual - case["passAtK"]) <= case["maxError"]
+
+
 _PASS_K_RULE = r": need integers 0 <= passes <= n and 1 <= k <= n, got passes="
 
 

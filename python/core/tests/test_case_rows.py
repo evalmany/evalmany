@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from python.core.tests.support import read_spec, revive
-from trialkit.core import EvalCase, cases_from_rows
+from trialkit.core import Dataset, EvalCase, cases_from_rows, dataset_hash
 
 CALLS: list[dict[str, Any]] = read_spec("fixtures/case-rows.json")["calls"]
 
@@ -162,6 +162,46 @@ def test_cases_from_rows_checks_json_before_looking_up_the_next_field(
         cases_from_rows([row], source="tickets")
     assert str(caught.value) == (
         f"tickets: row 1: dataset.cases[0].{field} must be a JSON value: {reason}"
+    )
+
+
+@pytest.mark.parametrize("field", ["input", "expected"])
+@pytest.mark.parametrize("access", ["index", "iteration"])
+def test_case_rows_validate_the_indexed_json_that_hashing_uses(field: str, access: str) -> None:
+    class ByIndex(list[object]):
+        def __getitem__(self, index: Any) -> Any:
+            return {1}
+
+    class ByIteration(list[object]):
+        def __iter__(self) -> Iterator[object]:
+            return iter([0])
+
+    class Row(dict[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key == "expected" and field == "input":
+                pytest.fail("expected must not be read after the indexed input fails")
+            return super().__getitem__(key)
+
+    invalid = ByIndex([0]) if access == "index" else ByIteration([{1}])
+    row = Row(id="a", input=0, expected=0)
+    row[field] = {"nested": invalid}
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([row], source="tickets", lines=[12])
+    assert str(caught.value) == (
+        f"tickets:12: dataset.cases[0].{field} must be a JSON value: a set is not a JSON value"
+    )
+
+
+def test_case_rows_do_not_iterate_a_tuple_subclass_to_validate_json() -> None:
+    class ByIteration(tuple[object, ...]):
+        def __iter__(self) -> Iterator[object]:
+            return iter([{1}])
+
+    value = ByIteration((1, 2))
+    cases = cases_from_rows([{"id": "a", "input": value}], source="tickets")
+    assert cases[0].input is value
+    assert dataset_hash(Dataset(cases=cases)) == dataset_hash(
+        Dataset(cases=[EvalCase(id="a", input=[1, 2])])
     )
 
 

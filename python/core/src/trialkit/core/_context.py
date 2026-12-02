@@ -60,8 +60,7 @@ class TrialContext:
         "_attachments",
         "_case_id",
         "_cleanup",
-        "_deadline",
-        "_dispatch_clock",
+        "_dispatch_open",
         "_end_callbacks",
         "_ended",
         "_lock",
@@ -73,7 +72,6 @@ class TrialContext:
         "_span_bytes",
         "_span_ids",
         "_spans",
-        "_stop",
         "_task_usage",
         "_trace_id",
         "_trial",
@@ -94,9 +92,7 @@ class TrialContext:
         self._trial = _trial
         self._attach = _discard if _attach is None else _attach
         self._origin = time.perf_counter() if _origin is None else _origin
-        self._deadline: float | None = None
-        self._stop: asyncio.Future[tuple[str, str, float]] | None = None
-        self._dispatch_clock: Callable[[], float] | None = None
+        self._dispatch_open: Callable[[], bool] | None = None
         self._log_count = 0
         self._log_bytes = 0
         self._attachments: list[Attachment] = []
@@ -118,14 +114,8 @@ class TrialContext:
 
     def _check_dispatch(self) -> None:
         """Refuse user work that has not started when a stop or deadline cuts the trial."""
-        if (
-            self._ended
-            or (self._stop is not None and self._stop.done())
-            or (
-                self._deadline is not None
-                and (self._dispatch_clock or time.perf_counter)() > self._deadline
-            )
-        ):
+        dispatch_open = self._dispatch_open
+        if self._ended or (dispatch_open is not None and not dispatch_open()):
             raise asyncio.CancelledError("the trial stopped before callback dispatch")
 
     @property
@@ -416,6 +406,8 @@ class TrialContext:
         """Called by the runner when the trial ends: later calls of the task do nothing."""
         with self._lock:
             self._ended = True
+            self._attach = _discard
+            self._dispatch_open = None
             callbacks, self._end_callbacks = self._end_callbacks, []
         # Outside of the lock: a callback may call the context.
         for callback in callbacks:

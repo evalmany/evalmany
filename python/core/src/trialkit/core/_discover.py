@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import NoReturn
 
 from trialkit.core._jsontext import utf16_order
@@ -19,9 +20,11 @@ def discover_jsonl_files(
     """Discover explicit files and folder candidates before deduplicating by real path."""
     found: list[str] = []
     for path in paths:
-        text = os.fspath(path)
-        # Unlike os.walk, os.stat raises for an explicitly named missing path.
-        if stat.S_ISREG(os.stat(text).st_mode):
+        given = os.fspath(path)
+        # The filesystem, not path normalization, decides whether the spelling is traversable.
+        info = os.stat(given)
+        text = os.path.realpath(given, strict=True) if ".." in Path(given).parts else given
+        if stat.S_ISREG(info.st_mode):
             found.append(text)
             continue
         before = len(found)
@@ -46,7 +49,7 @@ def discover_jsonl_files(
                     pass
                 found.append(file)
         if len(found) == before and on_empty_directory is not None:
-            on_empty_directory(text)
+            on_empty_directory(given)
     files: dict[str, str] = {}
     for file in sorted(found, key=utf16_order):
         files.setdefault(os.path.realpath(file), file)

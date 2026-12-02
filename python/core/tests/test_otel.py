@@ -193,7 +193,7 @@ async def test_imported_spans_append_to_ctx_and_round_trip_jsonl(tmp_path: Path)
     (path,) = tmp_path.iterdir()
     (found,) = read_runs([path])
     completed = next(event for event in found.runs[0].events if event["type"] == "TrialCompleted")
-    assert completed["spans"] == _FIXTURE["expected"]["withOrigin"]
+    assert completed.get("spans") == _FIXTURE["expected"]["withOrigin"]
 
 
 @pytest.mark.parametrize("row", _FIXTURE["encodedAttributes"], ids=lambda row: row["title"])

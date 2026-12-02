@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Callable
-from typing import Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar
 
-from trialkit.core._definitions import ScoreValue
+from trialkit.core._definitions import EvalCase, Scorer, ScoreValue
+from trialkit.core._errors import SkipSignal, error_class, misuse
 from trialkit.core._jsontext import (
     CHECK_DATA_LEVELS,
     SCORER_DATA_LEVELS,
@@ -16,7 +17,11 @@ from trialkit.core._jsontext import (
     plain_scalar,
     snapshot_json,
 )
-from trialkit.core._util import error_message
+from trialkit.core._results import Score
+from trialkit.core._util import call_function, error_message
+
+if TYPE_CHECKING:
+    from trialkit.core._context import TrialContext
 
 # The value of a scorer is from 0 to 1, as the event schema says. The value of a set check is any
 # finite number, as the event schema says. The last number is how many levels of its event hold the
@@ -28,6 +33,40 @@ _RULES: dict[str, tuple[str, Callable[[float], bool], int]] = {
 }
 
 _T = TypeVar("_T")
+
+
+class ThrownScore(NamedTuple):
+    """A quality failure, with its exception for the test-form assertion's cause."""
+
+    score: Score
+    cause: BaseException
+
+
+Scored = Score | ThrownScore
+
+
+async def execute_scorer(
+    scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext
+) -> Scored:
+    """Dispatch a scorer and own the result before either form records or returns it."""
+    __tracebackhide__ = True
+    try:
+        result = await call_function(scorer.score, case, output, ctx, _before=ctx._check_dispatch)
+    except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        if error_class(error) == "error":
+            raise
+        return ThrownScore(
+            Score(scorer.name, scorer.version, 0.0, passed=False, reason=error_message(error)),
+            error,
+        )
+    parsed = parse_score(result, "unit")
+    if isinstance(parsed, str):
+        raise misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
+    return Score(
+        scorer.name, scorer.version, parsed.value, parsed.passed, parsed.reason, parsed.data
+    )
 
 
 def scorer_outcome(task: asyncio.Task[_T]) -> _T | BaseException:

@@ -13,17 +13,16 @@ import functools
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
 from python.core.tests.support import SPEC, read_spec, revive
 from trialkit.core import (
     AtLeast,
-    AttachmentAdded,
     CaseResult,
     CheckResult,
     Dataset,
@@ -42,6 +41,7 @@ from trialkit.core import (
     read_runs,
     run_eval,
 )
+from trialkit.core._checks import CloseCoverage
 from trialkit.core._report import TestReport, case_report, checks_report, problems, trial_counts
 from trialkit.core.adapter import create_suite, start_run
 from trialkit.core.util import describe_value
@@ -230,6 +230,9 @@ def test_dataset_case_subclass_with_extra_slot_is_refused(call: str) -> None:
     definition.dataset.cases[0] = case
     with pytest.raises(TypeError, match=r'dataset.cases\[0\] has unknown field "expcted"'):
         run_call(call, definition, {})
+    object.__setattr__(case, "tags", "ab")
+    with pytest.raises(TypeError, match=r"dataset.cases\[0\].tags must be a list or tuple"):
+        run_call(call, definition, {})
 
 
 # --- adapter-reports.json ----------------------------------------------------------------------
@@ -374,15 +377,22 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
                 ErrorInfo(error["name"], error["message"]) for error in row["reporterErrors"]
             ),
         )
-        dataset = [
-            EvalCase(id=case["id"], input=None, skip=case.get("skip"))
-            for case in row.get("dataset", [])
-        ]
+        facts = row.get("coverage", {})
+        coverage = CloseCoverage(
+            counted=facts.get("counted", 0),
+            skipped=tuple(
+                (skip["caseId"], skip.get("reason")) for skip in facts.get("skipped", ())
+            ),
+            trials=tuple(
+                (trial["name"], trial["observed"], trial["requested"])
+                for trial in facts.get("trials", ())
+            ),
+        )
         lines = problems(
             finished,
-            dataset,
             row.get("tokenBudget"),
-            checks_started=row.get("checksStarted", True),
+            coverage=coverage,
+            checks_reported=row.get("checksReported", True),
         )
         wanted = [words.get(line, line) for line in row["lines"]]
         if lines != wanted:
@@ -435,10 +445,9 @@ def test_the_corpus_of_odd_files_gives_the_same_runs_and_problems_as_typescript(
     assert differences == [], "\n" + "\n".join(differences)
 
 
-def projected(attachment: AttachmentAdded) -> dict[str, Any]:
+def projected(attachment: Mapping[str, object]) -> dict[str, object]:
     """The fields of a kept attachment that `expected.json` lists."""
-    fields = cast("dict[str, Any]", attachment)
-    return {key: fields[key] for key in ("caseId", "trial", "name", "value")}
+    return {key: attachment[key] for key in ("caseId", "trial", "name", "value")}
 
 
 def test_the_corpus_of_odd_files_is_read_in_the_order_of_the_fixture() -> None:
@@ -537,17 +546,24 @@ def test_a_folder_of_the_fixture_gives_the_files_that_typescript_gives(
     paths = [
         str(folder.joinpath(*name.split("/"))) if name else str(folder) for name in case["paths"]
     ]
+    if os.name != "nt" and "posixError" in case:
+        with pytest.raises(NotADirectoryError):
+            list(read_runs(paths))
+        return
 
     found = list(read_runs(paths))
+    expected_files = (
+        case.get("windowsExpected", case["expected"]) if os.name == "nt" else case["expected"]
+    )
 
     def reason_of(want: dict[str, str]) -> str:
         text = want.get("reason", want.get("reasonStartsWith", ""))
         return re.sub(r"\{file:([^}]*)\}", lambda m: os.path.join(str(folder), m[1]), text)
 
     assert [Path(item.file).relative_to(folder).as_posix() for item in found] == [
-        item["file"] for item in case["expected"]
+        item["file"] for item in expected_files
     ]
-    for item, want in zip(found, case["expected"], strict=True):
+    for item, want in zip(found, expected_files, strict=True):
         assert [run.run_id for run in item.runs] == want["runs"]
         assert len(item.problems) == len(want["problems"])
         for problem, expected in zip(item.problems, want["problems"], strict=True):

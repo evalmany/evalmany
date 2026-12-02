@@ -68,7 +68,18 @@ function scoreBounds(p: number, n: number): Interval {
 /** The probability that at least one of k trials passes, estimated without replacement. */
 export function passAtK(passes: number, n: number, k: number): number {
   validatePassK('passAtK', passes, n, k);
-  return 1 - allPass(n - passes, n, k);
+  if (passes === 0) return 0;
+  if (k === 1) return passes / n;
+  const failures = n - passes;
+  if (k > failures || passes > n - k) return 1;
+  let none = 1;
+  let hit = 0;
+  for (let i = 0; i < k; i++) {
+    const remaining = n - i;
+    if (none > 0.5) hit += none * (passes / remaining);
+    none *= (failures - i) / remaining;
+  }
+  return none > 0.5 ? hit : 1 - none;
 }
 
 /** The probability that all k trials pass, estimated without replacement. */

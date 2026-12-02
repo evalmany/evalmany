@@ -85,6 +85,12 @@ def _callback_program(stage: str, callback: Callable[..., Any]) -> BodyProgram:
     )
 
 
+def _timed_context(clock: Callable[[], float]) -> TrialContext:
+    ctx = TrialContext("a", 1)
+    ctx._dispatch_open = _trial._TrialDeadline(clock, 0, 50, None, None).allows_dispatch
+    return ctx
+
+
 @pytest.mark.parametrize("stage", ["body", "scorer"])
 @asynctest
 async def test_worker_checks_deadline_after_submission(
@@ -93,6 +99,7 @@ async def test_worker_checks_deadline_after_submission(
     submitted = asyncio.Event()
     queued: list[Callable[[], None]] = []
     entries: list[str] = []
+    now = 0.0
 
     def submit(work: Callable[[], None]) -> None:
         queued.append(work)
@@ -103,11 +110,10 @@ async def test_worker_checks_deadline_after_submission(
         return ScoreValue(1, passed=True)
 
     monkeypatch.setattr(_util, "_start_thread", submit)
-    ctx = TrialContext("a", 1)
-    ctx._deadline = float("inf")
+    ctx = _timed_context(lambda: now)
     pending = asyncio.create_task(_callback_program(stage, callback).execute(ctx))
     await submitted.wait()
-    ctx._deadline = 0
+    now = 0.051
     queued.pop(0)()
     with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
         await pending
@@ -125,6 +131,7 @@ async def test_returned_coroutine_checks_deadline_after_worker_handoff(
     queued: list[Callable[[], None]] = []
     entries: list[str] = []
     created: list[Coroutine[Any, Any, ScoreValue]] = []
+    now = 0.0
 
     def submit(work: Callable[[], None]) -> None:
         queued.append(work)
@@ -141,8 +148,7 @@ async def test_returned_coroutine_checks_deadline_after_worker_handoff(
         return result
 
     monkeypatch.setattr(_util, "_start_thread", submit)
-    ctx = TrialContext("a", 1)
-    ctx._deadline = float("inf")
+    ctx = _timed_context(lambda: now)
     program = _callback_program(stage, AsyncCallback() if kind == "async callable" else callback)
     pending = asyncio.create_task(program.execute(ctx))
     await submitted.wait()
@@ -150,7 +156,7 @@ async def test_returned_coroutine_checks_deadline_after_worker_handoff(
     # the worker's posted result can wake the event-loop consumer.
     queued.pop(0)()
     if expired:
-        ctx._deadline = 0
+        now = 0.051
         with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
             await pending
     else:
@@ -183,9 +189,7 @@ async def test_marked_sync_callable_rechecks_its_returned_coroutine(
         now = elapsed
         return result
 
-    ctx = TrialContext("a", 1)
-    ctx._deadline = 0.05
-    ctx._dispatch_clock = lambda: now
+    ctx = _timed_context(lambda: now)
     program = _callback_program(stage, mark(factory))
     if elapsed > 0.05:
         with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
@@ -233,7 +237,7 @@ async def test_refused_returned_task_cannot_finish_after_the_trial(
 
     bus = EventBus("refused task", [])
     try:
-        result = await _trial.run_trial(
+        end = await _trial.run_trial(
             case_id="a",
             program=_callback_program(stage, mark(factory)),
             trial=1,
@@ -241,7 +245,8 @@ async def test_refused_returned_task_cannot_finish_after_the_trial(
             bus=bus,
             origin=0,
         )
-        assert not isinstance(result, _trial.Skipped)
+        assert end.skip is None
+        result = end.result
         assert result.error is not None
         assert result.error.name == "TimeoutError"
         assert task is not None
@@ -283,9 +288,7 @@ async def test_refused_returned_future_is_cancelled_or_its_error_is_observed(
         now = 0.051
         return future
 
-    ctx = TrialContext("a", 1)
-    ctx._deadline = 0.05
-    ctx._dispatch_clock = lambda: now
+    ctx = _timed_context(lambda: now)
     try:
         with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
             await _callback_program(stage, mark(factory)).execute(ctx)
@@ -325,9 +328,7 @@ async def test_refused_other_awaitable_is_not_awaited(stage: str) -> None:
         now = 0.051
         return OtherAwaitable()
 
-    ctx = TrialContext("a", 1)
-    ctx._deadline = 0.05
-    ctx._dispatch_clock = lambda: now
+    ctx = _timed_context(lambda: now)
     with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
         await _callback_program(stage, mark(factory)).execute(ctx)
     assert awaited == []
@@ -374,9 +375,7 @@ async def test_worker_returned_task_or_future_is_refused_after_the_deadline(
         now = 0.051
         return returned
 
-    ctx = TrialContext("a", 1)
-    ctx._deadline = 0.05
-    ctx._dispatch_clock = lambda: now
+    ctx = _timed_context(lambda: now)
     try:
         with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
             await _callback_program(stage, factory).execute(ctx)

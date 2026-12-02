@@ -98,6 +98,15 @@ describe('Trials', () => {
     expect([...summaries].map((element) => element.textContent)).not.toContain('Output');
   });
 
+  it('does not display an output from a malformed run attachment', () => {
+    const events = finished('run-1', 'a', 1, 'pass').map((event) =>
+      event.type === 'AttachmentAdded' ? { ...event, value: { output: 'not a task call' } } : event,
+    );
+    const text = trials(pageState({ events, runCases: rows })).text;
+    expect(text).toContain('exact');
+    expect(text).not.toContain('not a task call');
+  });
+
   it('shows a trial that has started as running, and keeps no block of it', () => {
     const events = [...finished('run-1', 'a', 1, 'pass'), started('run-1', 'a', 2)];
     const text = trials(pageState({ events, runCases: rows, busy: 'run' })).text;

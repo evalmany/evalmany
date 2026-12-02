@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createSuite } from '../src/adapter.js';
+import { datasetHash } from '../src/hash.js';
 import type { EvalCase, EvalDefinition } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
 import { startRun } from '../src/run.js';
@@ -230,12 +231,27 @@ it('validates the same ID and raw marks that it registers', async () => {
       return ++skipReads === 1 ? 'registered skip' : '';
     },
   };
-  const suite = createSuite(registeredDefinition([row, identity.membership.cases[1]]));
+  const reporter = memoryReporter();
+  const good = identity.membership.cases[1];
+  const suite = createSuite(registeredDefinition([row, good]), {
+    concurrency: 2,
+    reporters: [reporter],
+  });
+  suite.select(['registered', good.id, 'set checks']);
   try {
     expect(suite.tests.map(({ name }) => name)).toEqual(['registered', 'good', 'set checks']);
     const report = await suite.tests[0]?.run();
     expect(report).toMatchObject({ status: 'skip', message: 'registered skip' });
     await suite.tests[1]?.run();
+    const started = reporter.events.find((event) => event.type === 'RunStarted');
+    expect(started?.dataset.hash).toBe(
+      await datasetHash({
+        cases: [
+          { id: 'registered', input: 'right', expected: 'right', skip: 'registered skip' },
+          good,
+        ],
+      }),
+    );
     expect(idReads).toBe(1);
     expect(skipReads).toBe(1);
   } finally {

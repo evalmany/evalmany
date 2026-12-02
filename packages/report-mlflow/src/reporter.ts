@@ -1,12 +1,4 @@
-import {
-  type CaseCompleted,
-  type CaseStarted,
-  infrastructureError,
-  type Reporter,
-  type RunCompleted,
-  type RunStarted,
-  type TrialCompleted,
-} from '@trialkit/core';
+import { infrastructureError, type Reporter, type TrialkitEvent } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { errorMessage } from '@trialkit/core/util';
 import { type Batch, batches, EntryCursor, MlflowApi } from './client.js';
@@ -16,6 +8,14 @@ import {
   checkConnection,
   checkText,
 } from './connection.js';
+import type {
+  HistoryCase,
+  HistoryCaseStart,
+  HistoryEnd,
+  HistoryEvent,
+  HistoryStart,
+  HistoryTrial,
+} from './history.js';
 import {
   assessmentsOf,
   completionTags,
@@ -93,7 +93,7 @@ export function createReporter(
   options: MlflowReporterOptions,
   who: string,
   onRun?: (runId: string, mlflowRunId: string) => void,
-): Reporter {
+): { onEvent(event: HistoryEvent | TrialkitEvent, signal?: AbortSignal): Promise<void> } {
   const settings = checkOptions(options, who);
   const api = new MlflowApi(settings.base, settings.token, settings.fetch, settings.timeoutMs);
   const runs = new Map<string, RunState>();
@@ -155,7 +155,7 @@ export function createReporter(
 
   async function deliver(
     run: RunState,
-    event: RunStarted | RunCompleted,
+    event: HistoryStart | HistoryEnd,
     work: () => Promise<void>,
   ): Promise<void> {
     const { signal } = run;
@@ -204,7 +204,7 @@ export function createReporter(
     }
   }
 
-  async function start(event: RunStarted, signal: AbortSignal | undefined): Promise<void> {
+  async function start(event: HistoryStart, signal: AbortSignal | undefined): Promise<void> {
     signal?.throwIfAborted();
     const run: RunState = {
       mlflowRunId: '',
@@ -245,7 +245,7 @@ export function createReporter(
   }
 
   /** Keeps what the run needs from an event. Sends nothing. */
-  function collect(run: RunState, event: CaseStarted | TrialCompleted | CaseCompleted): void {
+  function collect(run: RunState, event: HistoryCaseStart | HistoryTrial | HistoryCase): void {
     switch (event.type) {
       case 'CaseStarted':
         run.caseTags.set(event.caseId, event.tags);
@@ -264,7 +264,7 @@ export function createReporter(
     }
   }
 
-  async function finish(run: RunState, event: RunCompleted): Promise<void> {
+  async function finish(run: RunState, event: HistoryEnd): Promise<void> {
     await deliver(run, event, async () => {
       const params = await judgeParams(run.judges);
       run.signal?.throwIfAborted();

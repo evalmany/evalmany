@@ -74,17 +74,45 @@ export async function runBody<I, O>(
   };
   try {
     let thrown: { error: unknown } | undefined;
+    let bodyError: { error: unknown } | undefined;
+    let fromHook = true;
     try {
       const withinTrial = input.hooks?.withinTrial;
+      fromHook = withinTrial !== undefined;
       if (withinTrial === undefined) await bodyWork();
-      else await withinTrial(bodyMatcher(calls), bodyWork);
+      else
+        await withinTrial(
+          bodyMatcher(calls),
+          observeBody(bodyWork, (error) => {
+            bodyError = { error };
+          }),
+        );
     } catch (error) {
+      if (fromHook && (bodyError === undefined || !Object.is(bodyError.error, error)))
+        return { stop: error };
       thrown = { error };
     }
     return bodyVerdict(frame, input, calls, thrown);
   } finally {
     frame.finishWork();
   }
+}
+
+function observeBody(
+  body: () => Promise<unknown>,
+  record: (error: unknown) => void,
+): () => Promise<unknown> {
+  return () => {
+    try {
+      const pending = body();
+      // Observe, but do not replace, the promise: an extra await changes when the body ends.
+      void pending.catch(record);
+      return pending;
+    } catch (error) {
+      record(error);
+      throw error;
+    }
+  };
 }
 
 /** Rechecks the effective deadline at the user callback, after any hook or validation work. */
@@ -276,10 +304,13 @@ function bodyVerdict<I, O>(
   // The trial ended first, for example at its time limit: nobody reads what this returns, and the
   // state of the runner belongs to the next trial now.
   if (frame.ended) return { outcome: 'pass', scores: [] };
-  const refusal = hooks?.afterTrial?.();
-  // No frame: the runner feature was used somewhere in the body, so the test error gets the frames
-  // of the call that declared the suite.
-  if (refusal !== undefined) return { stop: misuse(new TypeError(REFUSALS[refusal]), '') };
+  try {
+    const refusal = hooks?.afterTrial?.();
+    // A runner feature may have been used anywhere in the body: point to the suite declaration.
+    if (refusal !== undefined) return { stop: misuse(new TypeError(REFUSALS[refusal]), '') };
+  } catch (error) {
+    return { stop: error };
+  }
   // Before the problem of a call: whether that problem came before the body ended depends on
   // timing for a call that the body did not await.
   const unawaited = calls.unawaited();

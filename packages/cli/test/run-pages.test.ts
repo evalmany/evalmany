@@ -419,8 +419,8 @@ describe('decodeRunAttachment', () => {
     ['no case id', event({ input: 'x' }, { caseId: undefined })],
     ['a trial that is not a positive integer', event({ input: 'x' }, { trial: 0 })],
     ['a trial that is not a number', event({ input: 'x' }, { trial: '2' })],
-  ])('leaves out an attachment with %s', (_why, attachment) => {
-    expect(decodeRunAttachment(attachment as never)).toBeUndefined();
+  ] as const)('leaves out an attachment with %s', (_why, attachment) => {
+    expect(decodeRunAttachment(attachment)).toBeUndefined();
   });
 });
 

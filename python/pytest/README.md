@@ -124,6 +124,7 @@ test_capital_cities = eval_suite(definition)
 `eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function. Each keyword accepts `None` for its default and means what it means above. `name` is the suite name in adapter messages (default: the eval name). `concurrency` is the number of concurrent cases, an integer ≥ 1 or `math.inf`.
 
 pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, eligible cases start ahead of their tests, excluding `skip` marks. A native `skipif` or `xfail` mark or an application fixture makes the suite serial, so setup admits each case before its task starts. pytest still applies `--runxfail`. Results stay in dataset order, and concurrent token use can overshoot the budget.
+Collection, session runs and worker runs use the same declared case IDs, marks, scorers and set checks, even if the caller later edits those lists. Each run hashes its registered payloads when it starts.
 The adapter checks the marks when the first admitted test starts the run, after all collection hooks finish.
 A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
 
@@ -196,6 +197,7 @@ The plugin moves `set checks` after the last case of its eval, also with random-
 ## The closing step
 
 A session hook finishes every started run, also after `-x`, Ctrl+C or a deselected `set checks` test. It runs the checks that did not run, emits `RunCompleted`, closes the reporters and reports check failures that no test reported. It fails an otherwise passing session for a reporter or close error, a run stopped by a guard, cases that ran with no verdict, unexpected partial checks, or a token budget with no reported usage. It does not fail a selection of only `set checks` or a suite with no selected test, and it keeps other nonzero exit statuses. The exact lines are in the [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+If the checks test is interrupted before reporting a failure, the session hook reports it instead.
 
 To keep console and file output, pass `reporters=[console_reporter(), jsonl_file(dir="eval-results")]`. pytest captures the console output of `set checks`: use `-s` or `-rP`.
 

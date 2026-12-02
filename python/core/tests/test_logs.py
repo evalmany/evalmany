@@ -102,7 +102,14 @@ async def test_live_serialization_failure_is_misuse_and_does_not_consume_sequenc
 def test_reads_mixed_language_trace_history() -> None:
     (found,) = read_runs([SPEC / "fixtures" / "trace-mixed.jsonl"], attachments=[LOG_ATTACHMENT])
     assert found.problems == []
-    assert [(run.run_id, run.attachments[0]["value"]["message"]) for run in found.runs] == [
+    messages: list[tuple[str, str]] = []
+    for run in found.runs:
+        value = run.attachments[0].get("value")
+        assert isinstance(value, dict)
+        message: object = value.get("message")
+        assert isinstance(message, str)
+        messages.append((run.run_id, message))
+    assert messages == [
         ("ts-trace", "TypeScript ☃"),
         ("py-trace", "Python ☃"),
     ]

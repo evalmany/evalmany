@@ -30,7 +30,7 @@ from trialkit.core._errors import SkipSignal, error_class, misuse
 from trialkit.core._hashing import input_hash
 from trialkit.core._jsontext import RUN_VALUE_LEVELS, describe_value, js_number, json_problem
 from trialkit.core._results import Score, detach
-from trialkit.core._score import parse_score, scorer_outcome
+from trialkit.core._score import Scored, ThrownScore, execute_scorer, scorer_outcome
 from trialkit.core._spans import Span
 from trialkit.core._trial import Executed, call_task
 from trialkit.core._util import call_function, error_message
@@ -200,7 +200,7 @@ class EvalTestContext:
         # gives back can tell whether the body awaited it.
         self._calls: list[_Call] = []
         # The scorers that run: the trial stops them when it ends.
-        self._scoring: dict[asyncio.Task[_Scored], _ScoreCall] = {}
+        self._scoring: dict[asyncio.Task[Scored], _ScoreCall] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._lock = threading.Lock()
         self._blocking: set[concurrent.futures.Future[Any]] = set()
@@ -289,7 +289,8 @@ class EvalTestContext:
             metadata=declared.metadata,
         )
         order = len(self._score_names)
-        task = asyncio.create_task(self._score(scorer, case, output))
+        scorer_ctx = self._ctx._scorer_context()
+        task = asyncio.create_task(execute_scorer(scorer, case, output, scorer_ctx))
         scoring = _ScoreCall(task)
         self._scoring[task] = scoring
         task.add_done_callback(self._scorer_done)
@@ -323,7 +324,7 @@ class EvalTestContext:
         __tracebackhide__ = True
         return await self.score(scorer, output, expected)
 
-    def _scorer_done(self, task: asyncio.Task[_Scored]) -> None:
+    def _scorer_done(self, task: asyncio.Task[Scored]) -> None:
         if (call := self._scoring.get(task)) is not None:
             self._settle_score(call)
 
@@ -368,55 +369,15 @@ class EvalTestContext:
         if isinstance(outcome, BaseException):
             raise outcome
         assert outcome is not None
-        score, raised = outcome
+        score = outcome.score if isinstance(outcome, ThrownScore) else outcome
         if self._ended:
             return score
         self._recorded[order] = score
         if not score.passed:
             detail = score.reason if score.reason is not None else f"value {js_number(score.value)}"
-            raise AssertionError(f"{score.name}: {detail}") from raised
+            cause = outcome.cause if isinstance(outcome, ThrownScore) else None
+            raise AssertionError(f"{score.name}: {detail}") from cause
         return detach(score)
-
-    async def _score(
-        self, scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any
-    ) -> _Scored:
-        __tracebackhide__ = True
-        raised: BaseException | None = None
-        try:
-            result = await call_function(
-                scorer.score,
-                case,
-                output,
-                self._ctx._scorer_context(),
-                _before=self._ctx._check_dispatch,
-            )
-        except (asyncio.CancelledError, SkipSignal, KeyboardInterrupt, SystemExit):
-            raise
-        except BaseException as error:
-            if error_class(error) == "error":
-                raise
-            # Any other error is what the scorer has to say: its score fails, with the message.
-            raised = error
-            score = Score(
-                name=scorer.name,
-                version=scorer.version,
-                value=0.0,
-                passed=False,
-                reason=error_message(error),
-            )
-        else:
-            parsed = parse_score(result, "unit")
-            if isinstance(parsed, str):
-                raise misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
-            score = Score(
-                name=scorer.name,
-                version=scorer.version,
-                value=parsed.value,
-                passed=parsed.passed,
-                reason=parsed.reason,
-                data=parsed.data,
-            )
-        return _Scored(score, raised)
 
     def _reserve(self, scorer: object) -> None:
         """Checks the scorer and takes its name for this trial. Raises a `TypeError` when it is
@@ -609,15 +570,10 @@ class _Call(NamedTuple):
     scoring: _ScoreCall | None = None
 
 
-class _Scored(NamedTuple):
-    score: Score
-    cause: BaseException | None
-
-
 @dataclass(slots=True)
 class _ScoreCall:
-    task: asyncio.Task[_Scored]
-    outcome: _Scored | BaseException | None = None
+    task: asyncio.Task[Scored]
+    outcome: Scored | BaseException | None = None
     await_started: bool = False
 
 

@@ -9,6 +9,11 @@
     "accepted": { "inputTokens": 1, "outputTokens": 1 },
     "taskCost": 1e308
   },
+  "unknownTrialCost": {
+    "trials": 2,
+    "calls": [{ "inputTokens": 1, "cost": 1e308 }, { "outputTokens": 1 }],
+    "total": { "inputTokens": 2, "outputTokens": 2 }
+  },
   "runStop": [
     {
       "name": "prevents a later case",

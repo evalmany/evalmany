@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createSuite } from '../src/adapter.js';
 import { evaluateCheck } from '../src/checks.js';
 import type { CaseResult } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
@@ -180,11 +181,56 @@ it('excludes xfail and xpass cases before checking requested-count overflow', ()
     rate({ name: 'baseline', over: 'trials' }).notWorseThan({ passes: 1, n: 1 }),
   ]) {
     for (const partial of ['skip', 'fail'] as const) {
-      const result = evaluateCheck(check, cases, results, partial, control.trials);
+      const result = evaluateCheck(check, cases, results, partial, control.trials, {
+        skippedIds: new Set(),
+        trials: [],
+      });
       expect(result.outcome).toBe(control.outcome);
       expect(result.reason).toBe(control.reason);
       expect(result.errorClass).toBeUndefined();
       expect(result.data).toBeUndefined();
     }
   }
+});
+
+it('merges overlapping check slices once and reports runtime skips in dataset order', async () => {
+  const visited: string[] = [];
+  const where = (slice: string, id: string) => {
+    visited.push(`${slice}:${id}`);
+    return id !== 'u' && (slice === 'right' || id !== 'b');
+  };
+  const definition = scriptedEval({
+    a: ['pass'],
+    b: ['skip'],
+    c: ['skip'],
+    u: ['skip'],
+    m: ['skip'],
+  });
+  const suite = createSuite({
+    ...definition,
+    dataset: {
+      cases: definition.dataset.cases.map((row) =>
+        row.id === 'm' ? { ...row, skip: 'marked' } : row,
+      ),
+    },
+    checks: [
+      {
+        name: 'left',
+        where({ id }) {
+          return where(this.name, id);
+        },
+        evaluate() {
+          throw new Error('a partial check must not evaluate');
+        },
+      },
+      rate({ name: 'right', where: ({ id }) => where('right', id) }).atLeast(1),
+    ],
+  });
+  for (const test of suite.tests) await test.run();
+  await expect(suite.close()).rejects.toThrow(
+    /^set checks are partial: 2 of 4 cases skipped while they ran: "b" \([^)]+\), "c" \([^)]+\)\./,
+  );
+  expect(visited).toEqual(
+    ['left', 'right'].flatMap((slice) => ['a', 'b', 'c', 'u'].map((id) => `${slice}:${id}`)),
+  );
 });

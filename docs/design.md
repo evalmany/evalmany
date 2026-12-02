@@ -141,6 +141,7 @@ A decided case verdict does not prove a complete trial-rate sample. A built-in t
 Partial case checks retain the covered runtime skips. Unrelated skips cannot turn deliberate selection into an incomplete run.
 
 Completed verdicts and counts are immutable evidence. Callers and custom checks cannot rewrite a case before later checks or the summary read it.
+TypeScript seals scores before returning them to a test body. Reporter policy and summary records are separate from the policy in use and the result returned to the caller.
 
 Python keeps JSON dict and list values in results. It detaches custom-check and reporter evidence from stored results instead of relying on subclasses to prevent writes.
 
@@ -195,6 +196,8 @@ One bounded classifier keeps unavailable infrastructure out of quality rates. An
 ### API differences
 
 Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number); TypeScript has `fromStream` and the AI SDK converter `spansOfAiSdk`. Both provide an OpenTelemetry span converter.
+
+The [TypeScript](../packages/core/README.md#reading-json-lines-files) and [Python](../python/core/README.md#reading-json-lines-files) JSON Lines readers expose raw `ReadEvent` envelopes, not the types used by live reporters. Narrow the payload before using it: even a complete run only guarantees a terminal tag, not a valid summary.
 
 | Topic                       | TypeScript                                                                               | Python                                                                                                                                                |
 | --------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

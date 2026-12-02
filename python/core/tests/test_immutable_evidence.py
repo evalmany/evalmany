@@ -366,12 +366,17 @@ async def test_recorded_run_output_is_the_same_snapshot_that_was_checked() -> No
         return ScoreValue(1, passed=True)
 
     case = EvalCase[str, str](id="a", input="a")
+    reporter = MemoryReporter()
     run = await start_run(
         EvalDefinition(
             "single run read", Dataset(cases=[case]), lambda _: ChangingOutput(answer=[1]), [passes]
-        )
+        ),
+        reporters=[reporter],
     )
     row = await run.run_case(case)
     assert row.trials[0].attachments[0].value == {"input": "a", "output": {"answer": [1]}}
     assert reads == 1
     await run.finish()
+    attachment = next(event for event in reporter.events if event["type"] == "AttachmentAdded")
+    assert attachment["value"] == {"input": "a", "output": {"answer": [1]}}
+    assert reads == 1
