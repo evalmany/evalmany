@@ -165,12 +165,18 @@ function folderSources(root, dir, group, ordered, labelled) {
     .filter(({ file }) => existsSync(join(root, file)));
   return found.map(({ name, file }, position) => {
     const listed = ordered.indexOf(labelled ? name : file);
+    let label;
+    if (labelled) {
+      label = name;
+    } else if (name === 'cli') {
+      label = 'trialkit (CLI)';
+    }
     return {
       file,
       route: `${group}/${name}`,
       split: dir !== 'examples' && name === 'judge',
       order: listed === -1 ? ordered.length + position : listed,
-      label: labelled ? name : undefined,
+      label,
     };
   });
 }

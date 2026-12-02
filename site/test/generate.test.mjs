@@ -230,6 +230,17 @@ test('a page that no source makes any more is removed, and other files stay', ()
   }
 });
 
+test('the CLI reference pages are labelled trialkit (CLI) and keep the package title', () => {
+  const { pages } = generateHere();
+  for (const path of ['reference/typescript/cli.md', 'reference/python/cli.md']) {
+    const page = pages.get(path);
+    assert.ok(page, path);
+    assert.match(page, /^---\ntitle: "trialkit"\n/);
+    assert.ok(page.includes('\n  label: "trialkit (CLI)"\n'), path);
+    assert.match(page, /This is the command-line package\./);
+  }
+});
+
 /** A repository of the smallest shape that `generate` accepts, whose checklist row cites `source`. */
 function smallRepository(root, source) {
   const page = (title) => `# ${title}\n\nA paragraph.\n\n## A part\n\nMore.\n`;

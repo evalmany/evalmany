@@ -43,7 +43,7 @@ The same eval in pytest:
 # evals/test_classify.py
 import re
 
-from trialkit.pytest import RunFixture, describe_eval
+from trialkit.pytest import RunFixture, describe_eval, eval_case
 
 
 def classify(ticket: str) -> str:  # your app's own function: this stub keeps the example runnable
@@ -60,6 +60,7 @@ pytestmark = describe_eval(
 )
 
 
+@eval_case(tags=["regression"])
 def test_refund(eval_run: RunFixture) -> None:
     assert eval_run("How do I get a refund?") == "billing"
 ```
@@ -495,7 +496,7 @@ npx trialkit compare eval-history eval-results --format markdown --out compariso
 
 Keep one JSONL file per run in a branch, bucket or CI artifact. Label runs with `model` so reports and comparisons can group them. [`examples/compare-models`](../examples/compare-models) shows a model comparison.
 
-Reports show trends, case consistency, score histograms and flips. They warn when a dataset, policy, scorer version or judge changes. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
+Reports show trends, case consistency, score histograms and flips. Reports mark dataset, policy and selected label changes. Use [`compare`](../packages/cli/README.md#compare) to see whether scorer versions or judge settings changed. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
 
 Write reports and comparisons to a path that is separate from the input history. See the [output path rules](../spec/cli.md#output-paths) if the CLI refuses a path.
 

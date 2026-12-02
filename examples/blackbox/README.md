@@ -1,8 +1,10 @@
 # Example: black-box
 
-Score an HTTP service without importing it. The service routes a support note to a queue, an urgency and a title. A deterministic fake model gives the same JSON for the same note, so the whole example stays on this machine. For a real model, copy [support-triage](../support-triage). The guide's section is [Level 3](../../docs/guide.md#level-3-a-black-box-eval).
+Score an HTTP service without importing it. The service routes a support note to a queue, an urgency and a title. A deterministic fake model gives the same JSON for the same note. For a real model, copy [support-triage](../support-triage). The guide's section is [Level 3](../../docs/guide.md#level-3-a-black-box-eval).
 
-Run these in this directory. From the repository root, `pnpm --filter example-blackbox test` is the same `pnpm test`. No command spends money.
+`pnpm test` and the bundled loopback service need no provider or fee. `pnpm blackbox` calls the URL you specify; its billing and data-handling rules apply. Use synthetic data and review attachments before sharing results.
+
+Run these in this directory. From the repository root, `pnpm --filter example-blackbox test` is the same `pnpm test`.
 
 | Command         | What it does                                                                                                                                                                           |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
