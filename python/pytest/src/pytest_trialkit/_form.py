@@ -242,12 +242,6 @@ def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     node, _ = found
     # The node that carries the mark is a module or a class: they collect tests.
     owner = cast("pytest.Collector", node)
-    if item.get_closest_marker("xfail") is not None:
-        raise collector.CollectError(
-            f"{item.nodeid}: pytest.mark.xfail does not combine with trials: pytest would invert "
-            "the result after the verdict, so pytest shows XFAIL while the record shows fail. "
-            'Use eval_case(xfail="reason") to mark a known failure'
-        )
     prefix = f"{owner.nodeid}::"
     case_id = item.nodeid[len(prefix) :] if item.nodeid.startswith(prefix) else item.name
     try:
@@ -255,6 +249,18 @@ def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     except (TypeError, ValueError) as error:
         raise collector.CollectError(f"{item.nodeid}: {error}") from None
     item.stash[CASE] = Case(owner, case_id, marks)
+
+
+def native_xfail_message(item: pytest.Item) -> str | None:
+    binding = item.stash.get(BINDING, None)
+    if binding is None or item.get_closest_marker("xfail") is None:
+        return None
+    fix = (
+        "Remove the xfail mark from set checks"
+        if binding.name == CHECKS_TEST
+        else 'Use eval_case(xfail="reason") to mark a known failure'
+    )
+    return f"{item.nodeid}: pytest.mark.xfail does not combine with trials. {fix}"
 
 
 def _marks_of(item: pytest.Function) -> CaseMarks:

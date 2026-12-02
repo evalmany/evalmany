@@ -70,7 +70,7 @@ export function createHistory(historyPath: string) {
   async function savedEvents(
     saved: HistoryRun,
     selection: readonly JsonObject[],
-  ): Promise<ViewEvent[]> {
+  ): Promise<ViewEvent[] | undefined> {
     const ids = new Set(selection.map((row) => row['id']));
     try {
       for await (const recorded of readRuns([saved.file], {
@@ -83,7 +83,7 @@ export function createHistory(historyPath: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    return [];
+    return undefined;
   }
 
   return {

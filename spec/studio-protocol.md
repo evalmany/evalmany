@@ -27,8 +27,11 @@ Load resolves the saved config's run labels, including `studio: "true"`. The tes
 If load cannot resolve run options, it omits label identity and cannot authorize reuse; the run action reports the options error.
 Studio captures each supported own `runOptions` field once before validation, including non-enumerable fields. Inherited fields do not set run options.
 
+A saved run must still exist and be complete when Studio reads its trial details. If the run is missing or incomplete at that read, Studio runs the saved side again. Malformed optional trial details alone do not prevent reuse.
+
 In the workspace, `null` optional case fields have the same meaning as absent fields. Only a test file waiting to discover its cases can have an empty workspace dataset.
 
+The config recorded by a completed run must match the config requested for that side before the run can authorize Save or a comparison. Compare the canonical JSON values, independent of object key order.
 Save requires the current version of every changed or new editable row to have a counted trial in the completed draft run. An unchanged row need not run to save config assessed on a subset. Explicitly removed rows need no trial.
 
 Read-only discovered rows carry `inputHashes` separately from display attachments: each case id maps to its observed first-input hash, or `null` when no task input was observed. Subsequent `casesFromRun` selections match that identity, not the attachment's possibly mutated input. Editable caller-supplied rows cannot supply `inputHashes`.

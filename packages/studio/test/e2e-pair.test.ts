@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ const historyFailure = vi.hoisted(() => ({
   matches: 0,
   directoryReads: 0,
   comparedChecks: undefined as number[] | undefined,
+  rotateAfterRead: undefined as string | undefined,
 }));
 vi.mock('trialkit', async (importOriginal) => {
   const actual = await importOriginal<typeof Trialkit>();
@@ -34,7 +35,13 @@ vi.mock('trialkit', async (importOriginal) => {
       if (historyFailure.remaining > 0 && --historyFailure.remaining === 0) {
         throw new Error('history read failed');
       }
-      return actual.readHistory(...args);
+      const history = await actual.readHistory(...args);
+      const rotated = historyFailure.rotateAfterRead;
+      if (rotated !== undefined && args[0].includes(rotated)) {
+        await rename(rotated, `${rotated}.rotated`);
+        historyFailure.rotateAfterRead = undefined;
+      }
+      return history;
     },
   };
 });
@@ -87,6 +94,7 @@ afterEach(async () => {
   historyFailure.matches = 0;
   historyFailure.directoryReads = 0;
   historyFailure.comparedChecks = undefined;
+  historyFailure.rotateAfterRead = undefined;
   await studio.close();
   process.chdir(originalCwd);
   process.execArgv.splice(-2);
@@ -239,6 +247,25 @@ it('runs the same edited rows on saved then draft, compares those runs and saves
   expect(afterSave).toContain('a: pass → fail');
 });
 
+it.each(['/run', '/run-pair'])('refuses Save after %s recorded another config', async (path) => {
+  const body = form('normalize-candidate', 'edited');
+  expect((await post(path, body)).status).toBe(200);
+  const finished = await finish();
+  expect(finished).toContain('saved:edited');
+  expect(finished).not.toContain('candidate:edited');
+  const { runs } = await readHistory([join(folder, 'eval-studio')]);
+  const recorded = runs.find((run) => run.config?.['mode'] === 'normalize-candidate');
+  expect(recorded?.config).toEqual({ prompt: 'saved', mode: 'normalize-candidate' });
+  expect(recorded?.cases.map((row) => row.outcome)).toEqual(['pass', 'pass']);
+
+  expect((await post('/save', body)).status).toBe(200);
+  await finish();
+  const store = await readStore();
+  expect(store.config).toEqual({ prompt: 'saved', mode: 'normal' });
+  expect(store.cases[0]?.input).toBe('one');
+  expect(finished).toContain('Recorded config does not match the requested config');
+});
+
 it('keeps Stop and polling available without rereading history during a pair', async () => {
   const store = await readStore();
   await studio.close();
@@ -349,6 +376,27 @@ it('reuses a clean saved run, including its trials and report, for a later match
   expect(partial).not.toContain('candidate:one');
   expect((await readStore()).calls?.at(-1)).toEqual({ prompt: 'candidate', input: 'two' });
   expect((await readStore()).calls).toHaveLength(8);
+});
+
+it('runs the saved side when history rotates before its trial details are read', async () => {
+  await pair(form());
+  const { runs } = await readHistory([join(folder, 'eval-studio')]);
+  const saved = runs.find((run) => run.config?.['prompt'] === 'saved');
+  if (!saved) throw new Error('missing saved fixture run');
+  historyFailure.rotateAfterRead = saved.file;
+
+  const next = await pair(form());
+  expect(historyFailure.rotateAfterRead).toBeUndefined();
+  expect(next).toContain('Saved config: ran now');
+  expect(next).toContain('Compared 2 of 2 cases');
+  expect(next).toContain('saved:one');
+  expect(next).toContain('candidate:one');
+  expect((await readStore()).calls?.slice(4)).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
 });
 
 it('reuses a saved run without showing malformed optional trial evidence', async () => {

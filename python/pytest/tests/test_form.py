@@ -1167,7 +1167,7 @@ def test_an_evalcase_parameter_with_a_mark_that_is_no_reason_fails_the_collectio
     result.stdout.fnmatch_lines([f"*test_ticket[[]x].{mark} must be a non-empty string, got *"])
 
 
-def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_it(
+def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_at_setup(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_form(
@@ -1175,17 +1175,250 @@ def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_
         """
         pytestmark = describe_eval("classify", task=classify)
 
-        @pytest.mark.xfail
+        @pytest.mark.xfail(run=False)
         def test_known(run):
             pass
         """,
     )
 
-    assert result.ret == pytest.ExitCode.INTERRUPTED
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.assert_outcomes(errors=1)
     # The README rejects pytest.mark.xfail and recommends eval_case instead.
     result.stdout.fnmatch_lines(
         ['*test_known: pytest.mark.xfail does not combine with trials*eval_case(xfail="reason")*']
     )
+
+
+@pytest.mark.parametrize(
+    ("item_name", "selection", "hook", "distributed"),
+    [
+        ("test_case", (), "pytest_collection_finish", False),
+        ("set checks", (), "pytest_collection_finish", False),
+        ("set checks", ("test_demo.py::set checks",), "pytest_collection_finish", False),
+        ("test_case", (), "pytest_collection_finish", True),
+        ("test_case", (), "pytest_collection_modifyitems", True),
+    ],
+)
+def test_late_native_xfail_refuses_a_selected_test_form_item(
+    pytester: pytest.Pytester,
+    item_name: str,
+    selection: tuple[str, ...],
+    hook: str,
+    *,
+    distributed: bool,
+) -> None:
+    checks = "[Floor()]" if item_name == "set checks" else "[]"
+    write_form(
+        pytester,
+        f"""
+        class Floor:
+            name = "floor"
+
+            def evaluate(self, results):
+                return ScoreValue(0, False)
+
+        pytestmark = describe_eval(
+            "classify", task=classify, checks={checks}, reporters=[RECORD]
+        )
+
+        def test_case(run):
+            assert run("charged") == {"other" if item_name == "test_case" else "billing"!r}
+        """,
+        conftest=f"""
+        import pytest
+
+        @pytest.hookimpl(wrapper=True, tryfirst=True)
+        def {hook}(session):
+            yield
+            for item in session.items:
+                if item.name == {item_name!r}:
+                    item.add_marker(pytest.mark.xfail(reason="quarantined"))
+        """,
+    )
+    pytester.makepyfile(test_plain="def test_plain(): pass")
+
+    args = ("--junitxml=report.xml", *selection)
+    if distributed:
+        pytest.importorskip("xdist")
+        result = pytester.runpytest_subprocess("-n", "2", "--max-worker-restart=0", *args)
+    else:
+        result = pytester.runpytest(*args)
+
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    passed = 0 if selection else 2 if item_name == "set checks" else 1
+    result.assert_outcomes(passed=passed, errors=1)
+    result.stdout.fnmatch_lines([f"*{item_name}: pytest.mark.xfail does not combine with trials*"])
+    result.stdout.no_fnmatch_line("*worker*crashed*")
+    report = ET.parse(pytester.path / "report.xml")
+    errors = [
+        test.attrib["name"] for test in report.iter("testcase") if test.find("error") is not None
+    ]
+    assert errors == [item_name]
+    if item_name == "test_case" or selection:
+        assert not list((pytester.path / "results").glob("*.jsonl"))
+
+
+@pytest.mark.parametrize("phase", ["setup", "call"])
+def test_native_xfail_added_by_a_fixture_cannot_mask_a_test_form_verdict(
+    pytester: pytest.Pytester, phase: str
+) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def quarantine(request):
+            def mark():
+                request.applymarker(pytest.mark.xfail(reason="quarantined"))
+            if {phase!r} == "setup":
+                mark()
+            return mark
+
+        def test_passes(quarantine):
+            if {phase!r} == "call":
+                quarantine()
+
+        def test_fails(quarantine):
+            if {phase!r} == "call":
+                quarantine()
+            assert False, "wrong answer"
+        """,
+    )
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    if phase == "setup":
+        result.assert_outcomes(errors=2)
+        assert not list((pytester.path / "results").glob("*.jsonl"))
+    else:
+        result.assert_outcomes(failed=2)
+    for name in ("test_passes", "test_fails"):
+        result.stdout.fnmatch_lines([f"*{name}: pytest.mark.xfail does not combine with trials*"])
+
+
+@pytest.mark.parametrize("phase", ["setup", "teardown"])
+def test_native_fixture_failure_takes_precedence_over_an_xfail_mark(
+    pytester: pytest.Pytester, phase: str
+) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def broken(request):
+            if {phase!r} == "setup":
+                request.applymarker(pytest.mark.xfail(reason="quarantined"))
+            else:
+                yield lambda: request.applymarker(pytest.mark.xfail(reason="quarantined"))
+            raise RuntimeError("native fixture error")
+
+        def test_case(broken):
+            if {phase!r} == "teardown":
+                broken()
+            else:
+                pytest.fail("should never run")
+        """,
+    )
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.assert_outcomes(errors=1, failed=int(phase == "teardown"))
+    result.stdout.fnmatch_lines(["*RuntimeError: native fixture error*"])
+    result.stdout.fnmatch_lines(["*pytest.mark.xfail does not combine with trials*"])
+
+
+def test_native_xfail_is_refused_before_setup_can_exit_successfully(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def exit_early():
+            pytest.exit("unexpected early exit", returncode=0)
+
+        @pytest.mark.xfail
+        def test_case(exit_early):
+            pytest.fail("should never run")
+        """,
+    )
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*test_case: pytest.mark.xfail does not combine with trials*"])
+    result.stdout.no_fnmatch_line("*unexpected early exit*")
+
+
+@pytest.mark.parametrize("mark", ["none", "skip", "teardown"])
+def test_fixture_skip_and_teardown_reports_refuse_only_native_xfail(
+    pytester: pytest.Pytester, mark: str
+) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def fixture(request):
+            if {mark!r} == "skip":
+                request.applymarker(pytest.mark.xfail(reason="quarantined"))
+            if {mark!r} != "teardown":
+                pytest.skip("out of test data")
+            yield
+            request.applymarker(pytest.mark.xfail(reason="quarantined"))
+
+        def test_case(fixture):
+            pass
+        """,
+        "--junitxml=report.xml",
+    )
+    marked = mark != "none"
+    assert result.ret == (pytest.ExitCode.TESTS_FAILED if marked else pytest.ExitCode.OK)
+    result.assert_outcomes(passed=int(mark == "teardown"), skipped=not marked, errors=int(marked))
+    refusal = "*test_case: pytest.mark.xfail does not combine with trials*"
+    if marked:
+        result.stdout.fnmatch_lines([refusal])
+        report = ET.parse(pytester.path / "report.xml")
+        error = report.find(".//testcase/error")
+        assert error is not None
+        assert ("failed on teardown" if mark == "teardown" else "out of test data") in (
+            error.attrib["message"]
+        )
+    else:
+        result.stdout.no_fnmatch_line(refusal)
+
+
+def test_native_call_hook_error_keeps_its_traceback_when_the_hook_marks_xfail(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_case():
+            pass
+        """,
+        "--junitxml=report.xml",
+        conftest="""
+        import pytest
+
+        def pytest_runtest_call(item):
+            item.add_marker(pytest.mark.xfail(reason="quarantined"))
+            raise RuntimeError("native call hook error")
+        """,
+    )
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        [
+            "*RuntimeError: native call hook error*",
+            "*test_case: pytest.mark.xfail does not combine with trials*",
+        ]
+    )
+    report = ET.parse(pytester.path / "report.xml")
+    failure = report.find(".//testcase/failure")
+    assert failure is not None
+    assert "RuntimeError: native call hook error" in failure.attrib["message"]
 
 
 def test_a_skip_mark_of_pytest_skips_a_case_as_a_name_filter_does(

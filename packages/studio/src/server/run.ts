@@ -202,11 +202,14 @@ export function createWorkspace(
     state.canSave = false;
   }
 
-  async function requireCompleted(result: RunValue): Promise<HistoryRun> {
-    const completed = await history.historyRun(result);
-    const problem = completionProblem(completed);
-    if (problem) throw new Error(problem);
-    return completed;
+  async function readRequestedRun(result: RunValue, config: JsonObject): Promise<HistoryRun> {
+    const entry = await history.historyRun(result);
+    if (entry.config === undefined || canonicalJson(entry.config) !== canonicalJson(config)) {
+      throw new Error(
+        'Recorded config does not match the requested config. Do not change it in run callbacks.',
+      );
+    }
+    return entry;
   }
 
   async function runSide(
@@ -306,8 +309,10 @@ export function createWorkspace(
     try {
       const result = await runSide(draft, draft.config, state.events);
       requireNoInterruption();
-      const completed = await requireCompleted(result);
+      const completed = await readRequestedRun(result, draft.config);
       requireNoInterruption();
+      const problem = completionProblem(completed);
+      if (problem) throw new Error(problem);
       learnRun(draft, result, state.events);
       recordHead(draft, completed);
       state.notice = 'Run completed.';
@@ -383,9 +388,9 @@ export function createWorkspace(
     try {
       const reusable = await currentReusable(draft);
       requireNoInterruption();
-      if (reusable) {
-        const events = await history.savedEvents(reusable, draft.selection);
-        requireNoInterruption();
+      const events = reusable && (await history.savedEvents(reusable, draft.selection));
+      requireNoInterruption();
+      if (reusable && events !== undefined) {
         pair.saved.events = events;
         pair.saved.runId = reusable.runId;
         pair.savedSide = { runId: reusable.runId, time: reusable.time, reused: true };
@@ -393,9 +398,10 @@ export function createWorkspace(
         decisionMade();
         return reusable;
       }
+      if (reusable) history.forget(reusable.file);
       decisionMade();
       const result = await runSide(draft, savedConfig, pair.saved.events);
-      const saved = await history.historyRun(result);
+      const saved = await readRequestedRun(result, savedConfig);
       requireNoInterruption();
       pair.saved.runId = saved.runId;
       pair.savedSide = { runId: saved.runId, time: saved.time, reused: false };
@@ -447,7 +453,7 @@ export function createWorkspace(
       requireNoInterruption();
       state.busy = 'pair-draft';
       const result = await runSide(draft, draft.config, pair.draft.events);
-      const draftRun = await history.historyRun(result);
+      const draftRun = await readRequestedRun(result, draft.config);
       requireNoInterruption();
       pair.draft.runId = draftRun.runId;
       if (completionProblem(draftRun) === undefined) {

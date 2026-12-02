@@ -358,11 +358,11 @@ class SuiteRun:
 
 
 def _custom_setup(config: pytest.Config) -> bool:
-    """Only pytest's own setup hooks have admission covered by our marks and fixture checks."""
+    """Only pytest's and trialkit's setup hooks have admission covered by our mark checks."""
     for implementation in config.pluginmanager.hook.pytest_runtest_setup.get_hookimpls():
         plugin = implementation.plugin
         module = plugin.__name__ if isinstance(plugin, ModuleType) else type(plugin).__module__
-        if not module.startswith(("_pytest.", "pytest_trialkit.")):
+        if module != "pytest_trialkit" and not module.startswith(("_pytest.", "pytest_trialkit.")):
             return True
     return False
 

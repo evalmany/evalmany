@@ -48,6 +48,8 @@ _WORKER_PARTIALS = "trialkit_partials"
 _WORKER_DIST = "trialkit_dist"
 # The name of the property of a test that has the trial counts of its case: `2/3 trials passed`.
 _TRIALS = "trials"
+# A successful teardown must not report a second refusal for the same test.
+_XFAIL_REFUSED = pytest.StashKey[bool]()
 
 
 class _KeepSetChecksLast:
@@ -270,22 +272,44 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(pytest.mark.timeout(0))
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
-    """Takes the tests that the session runs. The closing step tells a test that pytest dropped on
-    purpose (`-k`, a node id, `--lf`) from a case that did not run.
-    """
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_collection_finish(session: pytest.Session) -> Generator[None, None, None]:
+    """Remember which tests pytest selected after the collection hooks finish."""
+    yield
     session.config.stash[REGISTRY].select(session.items)
 
 
-@pytest.hookimpl(wrapper=True)
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Refuse native xfail before pytest starts fixtures."""
+    __tracebackhide__ = True
+    if (message := form.native_xfail_message(item)) is not None:
+        pytest.fail(message, pytrace=False)
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_makereport(
     item: pytest.Item,
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Records pytest skips and gives an eval's skipped test the declaration's location.
 
     Without the location change, `-rs` and JUnit name the adapter that skipped the test.
+    Reject native xfail in any phase without hiding the original traceback.
     """
     report = yield
+    if (message := form.native_xfail_message(item)) is not None and (
+        report.when != "teardown" or not report.passed or _XFAIL_REFUSED not in item.stash
+    ):
+        report.outcome = "failed"
+        # JUnit requires a failure representation even when the original report passed.
+        if report.longrepr is None:
+            report.longrepr = message
+        report.sections.append(("trialkit", message))
+        if hasattr(report, "wasxfail"):
+            del report.wasxfail
+        item.stash[_XFAIL_REFUSED] = True
+    if report.when == "teardown" and _XFAIL_REFUSED in item.stash:
+        del item.stash[_XFAIL_REFUSED]
     found = test_of(item)
     if report.skipped and found is not None:
         declaration, name = found

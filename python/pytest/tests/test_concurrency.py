@@ -57,6 +57,55 @@ def test_definition_cases_overlap_but_filtered_cases_never_start(
     assert [event["caseId"] for event in run.of_type("CaseStarted")] == expected
 
 
+@pytest.mark.parametrize("late_change", ["remove", "restore"])
+def test_definition_selection_follows_collection_finish_wrappers(
+    pytester: pytest.Pytester, late_change: str
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        from pathlib import Path
+        calls = []
+
+        async def work(text, ctx):
+            calls.append(ctx.case_id)
+            Path("calls.txt").write_text(",".join(calls))
+            return text
+
+        definition = EvalDefinition(
+            name="late-selection", dataset=Dataset(cases=[case("keep"), case("drop", input="bad")]),
+            task=work, scorers=[exact],
+        )
+        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
+        """,
+        conftest=f"""
+        import pytest
+
+        hidden = []
+
+        def pytest_collection_modifyitems(items):
+            if {late_change!r} == "restore":
+                hidden.append(items.pop())
+
+        @pytest.hookimpl(wrapper=True)
+        def pytest_collection_finish(session):
+            yield
+            if {late_change!r} == "restore":
+                session.items.extend(hidden)
+            else:
+                session.items.pop()
+        """,
+    )
+    restored = late_change == "restore"
+    assert (pytester.path / "calls.txt").read_text() == ("keep,drop" if restored else "keep")
+    assert result.ret == (pytest.ExitCode.TESTS_FAILED if restored else pytest.ExitCode.OK)
+    result.assert_outcomes(passed=1, failed=int(restored))
+    run = read_run(pytester)
+    assert [event["caseId"] for event in run.of_type("CaseStarted")] == (
+        ["keep", "drop"] if restored else ["keep"]
+    )
+
+
 @pytest.mark.parametrize(
     "skip_kind", ["skip", "skipif", "fixture", "xfail", "runxfail", "late-xfail", "late-runxfail"]
 )

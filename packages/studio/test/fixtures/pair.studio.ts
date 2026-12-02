@@ -112,6 +112,9 @@ export default studio({
   },
   runOptions: (config) => {
     if (config.mode === 'throw-saved' && config.prompt === 'saved') throw new Error('saved failed');
+    if (config.mode === 'normalize-candidate' && config.prompt === 'candidate') {
+      config.prompt = 'saved';
+    }
     return {
       concurrency: 1,
       labels: {

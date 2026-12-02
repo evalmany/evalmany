@@ -165,7 +165,7 @@ If a form has an error, a plain-text edit stays text, even if it looks like a JS
 
 The page shows a bound if the selected cases run with the loaded saved settings: selected cases × (form `trials` + saved `errorRetries`). It gives no bound for your draft or for both sides. A test file resolves its policy when it runs. Early stop can reduce attempts, and a body, scorer or judge can make several provider calls per attempt.
 
-Your changes live in server memory until Save. Save requires changes and a completed run of them without an error case or trial, with at least one case in `pass` or `fail`. A run where every selected case skips cannot be saved. It calls `config.save` and then `cases.save` only for changed values, in separate children: the writes are not one transaction. After a save or refused save, the studio reloads the stores and keeps your unsaved changes. If a reload fails, they stay and the page reports the failure.
+Your changes live in server memory until Save. Save requires changes and a completed run that recorded the requested config, has no error case or trial, and has at least one case in `pass` or `fail`. It calls `config.save` and then `cases.save` only for changed values, in separate children: the writes are not one transaction. After a save or refused save, the studio reloads the stores and keeps your unsaved changes. If a reload fails, they stay and the page reports the failure.
 
 Every changed or new case row must have a counted trial of its current version in that run. The page names untested rows. Unchanged rows need not run to save config assessed on a subset; explicit deletions need no trial.
 Optional case fields set to `null` are treated as absent, not as edits.
@@ -178,13 +178,13 @@ Run without comparing runs only your changes. Run and compare snapshots the sele
 
 Studio reuses the latest clean saved-side run when the eval name, config, full labels, trial policy, scorer names and versions, dataset hash and recorded input hashes match, and it ran exactly the selected, unchanged rows. It reloads the saved settings and candidate run before reuse. Label keys and values match exactly, including lone surrogates, regardless of key order; missing saved labels disable reuse. Draft labels can differ.
 
-A clean run reached `pass` or `fail` on at least one case and has no interruption, error case or error trial, including retried errors. Test-file datasets cannot prove full row values. When reuse is unavailable, Studio runs the saved side first.
+A clean run reached `pass` or `fail` on at least one case and has no interruption, error case or error trial, including retried errors. Test-file datasets cannot prove full row values. If reuse is unavailable, including when the run disappears before Studio reads its trial details, Studio runs the saved side first.
 
 Malformed optional trial evidence, such as a broken trajectory or task output attachment, is omitted from Trials. It does not stop reuse when the saved run's identity and results still match.
 
 [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares exactly those two runs. Edited cases can be compared because both sides use the same rows. The page shows a gate verdict only when all cases ran on both sides, the rows equal the loaded cases, and both dataset hashes match. A subset, edited rows or unprovable row values show flips and rates without a verdict. The default flip gate covers the `regression` tag, so an ungated flip can appear with `Gate passed`. Failed gates name quality regression, errors, coverage and cost separately.
 
-If either action fails, either run stops early, has an error case or trial, or ran no case to `pass` or `fail`, or the eval names differ, the page explains why it cannot compare. A successful run of your side also counts as the completed run that Save requires.
+If either action fails, either run records a different config than requested, stops early, has an error case or trial, or ran no case to `pass` or `fail`, or the eval names differ, the page explains why it cannot compare. A successful run of your side also counts as the completed run that Save requires.
 
 ## Trajectories
 

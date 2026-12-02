@@ -181,6 +181,7 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 
 - Use `evalSuite` for a runner test per case and a final `set checks` test if you define checks. Use the same definition with `runEval` in a script; add `jsonlFile({ dir: 'eval-results' })` to write history.
 - Select tests with the runner, but do not treat a filtered run as a full measurement. In pytest, set `empty_parameter_set_mark=fail_at_collect` if an empty parameter list should fail collection.
+- In pytest test-form evals, use `eval_case(xfail="reason")`. Native `xfail` can hide an eval failure and is rejected for cases and set checks.
 
 See the [test-form contract](../spec/test-form.md) for runner selection and closing and the [scenario contract](../spec/scenarios.md) for what a suite captures at declaration.
 

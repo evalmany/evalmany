@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 const adapter = new URL('../src/index.ts', import.meta.url).href;
-const imports = `import { describeEval } from ${JSON.stringify(adapter)};`;
+const imports = `import { describeEval, evalSuite } from ${JSON.stringify(adapter)};`;
 const declare = (marker: string) => `describeEval('shared identity', {
   task: (value) => value,
   labels: { revision: '1' },
@@ -123,4 +123,54 @@ it('lets separate files in one process declare through the same helper', async (
   const ids = [...result.stdout.matchAll(/RECORDED ([\w-]+) 1/g)].map((match) => match[1]);
   expect(ids).toHaveLength(2);
   expect(new Set(ids).size).toBe(2);
+});
+
+it('records the name and default dataset id of each declaration', async () => {
+  const result = await runFiles({
+    'reused.test.mjs': `${imports}
+      const definition = {
+        name: 'baseline',
+        dataset: { cases: [{ id: 'row', input: 0 }] },
+        task: (input) => input,
+        scorers: [{ name: 'correct', version: '1', score: () => ({ value: 1, pass: true }) }],
+      };
+      const options = { reporters: [{ onEvent(event) {
+        if (event.type === 'RunStarted') console.log('IDENTITY', event.evalName, event.dataset.id);
+      } }] };
+      evalSuite(definition, options);
+      definition.name = 'candidate';
+      evalSuite(definition, options);`,
+  });
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(result.stdout.match(/IDENTITY .+/g)).toEqual([
+    'IDENTITY baseline baseline',
+    'IDENTITY candidate candidate',
+  ]);
+});
+
+it('fails the runner after tasks edit the original scorers or checks lists', async () => {
+  const result = await runFiles({
+    'criteria.test.mjs': `${imports}
+      const scorers = [{ name: 'correct', version: '1', score: () => ({ value: 0, pass: false }) }];
+      const checks = [{ name: 'floor', evaluate: () => ({ value: 0, pass: false }) }];
+      const reporters = [{ onEvent(event) {
+        if (event.type === 'TrialCompleted' && event.caseId === 'wrong-output') {
+          console.log('SCORE', event.scores[0]?.name, event.outcome);
+        }
+        if (event.type === 'CheckCompleted') console.log('CHECK', event.name, event.outcome);
+        if (event.type === 'RunCompleted') console.log('RUN', event.summary.ok);
+      } }];
+      evalSuite({
+        name: 'scores',
+        dataset: { cases: [{ id: 'wrong-output', input: 0 }] },
+        task: () => { scorers.length = 0; return 'wrong'; },
+        scorers,
+      }, { reporters });
+      describeEval('checks', { task: (input) => input, checks, reporters },
+        (it) => it('checked', () => { checks.length = 0; }));`,
+  });
+  expect(result.status, result.stdout + result.stderr).toBe(1);
+  expect(result.stdout).toContain('SCORE correct fail');
+  expect(result.stdout).toContain('CHECK floor fail');
+  expect(result.stdout.match(/RUN .+/g)).toEqual(['RUN false', 'RUN false']);
 });

@@ -80,7 +80,7 @@ A parameter that is an `EvalCase` supplies the `id`, `tags`, `metadata`, `skip` 
 
 `eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class or module. `tags` is a list or tuple of strings, `metadata` maps strings to strings, finite numbers or booleans, and `skip` and `xfail` are non-empty reasons. The closest mark replaces a more distant one; marks do not merge. A test cannot take `eval_case` together with an `EvalCase` parameter, or take two `EvalCase` parameters. The mark checks tags and reasons when you make it, and metadata when pytest collects the test, so the error names the test.
 
-Mark a known failure with `eval_case(xfail="reason")`; `pytest.mark.xfail` is rejected. An expected failure skips, and an unexpected pass passes with a `pytest.PytestWarning` (`-W error` makes it fail). pytest `skip` and `skipif` marks work as usual. Function-scoped fixtures and mocks are set up once per case, not per trial: create per-trial state in the body.
+Mark a known failure with `eval_case(xfail="reason")`. A selected test-form case or set-check test with `pytest.mark.xfail` fails in pytest, even when a fixture adds the mark before skipping or during teardown. Native errors keep their tracebacks. An expected failure marked with `eval_case` skips, and an unexpected pass passes with a `pytest.PytestWarning` (`-W error` makes it fail). Without native `xfail`, pytest `skip` and `skipif` marks work as usual. Function-scoped fixtures and mocks are set up once per case, not per trial: create per-trial state in the body.
 
 ### The fixtures `eval_run` and `eval_score`
 

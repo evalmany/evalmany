@@ -359,7 +359,7 @@ A small server renders the page, and each action runs the user's code in a fresh
 
 ### Comparing with the saved config
 
-Compare exactly the saved and draft configs on the same rows. A selected subset can explain a flip but cannot decide promotion over the whole dataset. Do not substitute older data when the saved side cannot run. See [Run and compare](../packages/studio/README.md#run-and-compare).
+Compare exactly the saved and draft configs on the same rows. A completed run must record the requested config to authorize a comparison or Save. A selected subset can explain a flip but cannot decide promotion over the whole dataset. Do not substitute older data when the saved side cannot run. See [Run and compare](../packages/studio/README.md#run-and-compare).
 
 ### Test files
 
