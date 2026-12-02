@@ -181,7 +181,8 @@ def snapshot_json(value: Any, inside: int = 0) -> Any:
     # first problem follows canonical order, while dict placeholders keep insertion order.
     todo: list[tuple[str, Any, Any, Any, int]] = [("value", value, root, 0, inside)]
     active: set[int] = set()
-    completed: dict[int, tuple[Any, int]] = {}
+    # Member reads can return temporary containers. Keep their IDs live until the walk ends.
+    completed: dict[int, tuple[Any, Any, int]] = {}
     while todo:
         action, item, parent, key, depth = todo.pop()
         if action == "member":
@@ -193,7 +194,7 @@ def snapshot_json(value: Any, inside: int = 0) -> Any:
                 copied = tuple(copied)
                 parent[key] = copied
             active.remove(id(item))
-            completed[id(item)] = copied, depth
+            completed[id(item)] = item, copied, depth
             continue
         if item is None or isinstance(item, str):
             parent[key] = plain_scalar(item)
@@ -207,7 +208,7 @@ def snapshot_json(value: Any, inside: int = 0) -> Any:
             continue
         names = _snapshot_names(item, depth, active)
         if id(item) in completed:
-            copied, first_depth = completed[id(item)]
+            _, copied, first_depth = completed[id(item)]
             if depth > first_depth and (problem := json_problem(copied, depth)) is not None:
                 raise InvalidJson(problem)
             parent[key] = copied

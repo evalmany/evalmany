@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import SPEC, MemoryReporter, asynctest
 from trialkit.core import (
+    CaseResult,
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -97,6 +98,60 @@ async def test_registered_membership(mutation: str, *, after_execution: bool) ->
     assert result.summary.cases == fixture["counts"]
     assert result.checks[0].outcome == "fail"
     assert not result.summary.ok
+
+
+@pytest.mark.parametrize("edited_list", IDENTITY["execution"]["lists"])
+@pytest.mark.parametrize("in_suite", [False, True])
+@asynctest
+async def test_captures_checked_execution_plan(edited_list: str, *, in_suite: bool) -> None:
+    fixture = IDENTITY["execution"]
+    row = EvalCase[str, str](**fixture["case"])
+
+    @scorer(name="equals", version="1")
+    def equals(case: EvalCase[str, str], output: str, *_: Any) -> ScoreValue:
+        return ScoreValue(0, passed=output == case.expected)
+
+    class Floor:
+        name = "floor"
+
+        def evaluate(self, _: Sequence[CaseResult], /) -> ScoreValue:
+            return ScoreValue(0, passed=False)
+
+    scorers = [equals]
+    checks = [Floor()]
+
+    def task(value: str) -> str:
+        return value
+
+    definition = EvalDefinition(
+        "execution plan", Dataset(cases=[row]), task, scorers, checks=checks
+    )
+    reporter = MemoryReporter()
+    if in_suite:
+        suite = create_suite(definition, reporters=[reporter])
+        try:
+            (scorers if edited_list == "scorers" else checks).clear()
+            case_test, check_test = suite.tests
+            with pytest.raises(AssertionError, match="equals"):
+                await case_test.run()
+            with pytest.raises(AssertionError, match="floor"):
+                await check_test.run()
+        finally:
+            assert await suite.close() == []
+    else:
+        run = await start_run(definition, reporters=[reporter])
+        (scorers if edited_list == "scorers" else checks).clear()
+        await run.run_case(row)
+        await run.finish()
+
+    case = next(event for event in reporter.events if event["type"] == "CaseCompleted")
+    trial = next(event for event in reporter.events if event["type"] == "TrialCompleted")
+    check = next(event for event in reporter.events if event["type"] == "CheckCompleted")
+    completed = next(event for event in reporter.events if event["type"] == "RunCompleted")
+    assert case["outcome"] == check["outcome"] == fixture["outcome"]
+    assert trial["scores"][0]["name"] == "equals"
+    assert trial["scores"][0]["pass"] is False
+    assert completed["summary"]["ok"] is False
 
 
 @asynctest

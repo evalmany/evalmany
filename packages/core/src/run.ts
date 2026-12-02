@@ -59,6 +59,13 @@ export interface OpenRun<I, E> extends Run<I, E> {
   /** Ordered membership captured before hashing; workers use the same plan as finalization. */
   readonly cases: readonly EvalCase<I, E>[];
   readonly coverage: CloseCoverage | undefined;
+  readonly clock: { now(): number };
+  /** Records and returns the skip reason if a cutoff blocks a queued, unmarked case. */
+  skipBlockedCase(
+    evalCase: EvalCase<I, E>,
+    caseSignal?: AbortSignal,
+    now?: number,
+  ): string | undefined;
   /** Cuts sibling trials when a case throws. */
   abort(reason: unknown): void;
   /** `runCase`, with what the test report of the case needs besides its result. */
@@ -108,7 +115,7 @@ export async function startRun<I, O, E>(
   options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
   const checked = validate(definition, validateRunOptions(captureOptions('startRun', options)));
-  const { id, runCase, finish } = await startDefinitionRun(definition, checked);
+  const { id, runCase, finish } = await startDefinitionRun(checked);
   return { id, runCase, finish };
 }
 
@@ -116,8 +123,7 @@ export async function startRun<I, O, E>(
  * Starts a definition-form run using options and dataset rows that its caller already checked.
  */
 export function startDefinitionRun<I, O, E>(
-  definition: EvalDefinition<I, O, E>,
-  { policy, dataset, configText, runOptions, name, checks }: Validated<I, E>,
+  { policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>,
   suiteSignal?: AbortSignal,
 ): Promise<OpenRun<I, E>> {
   const spec = {
@@ -135,7 +141,7 @@ export function startDefinitionRun<I, O, E>(
     trial: (input) =>
       runTrial(input, (frame) => {
         const evalCase = { ...input.evalCase, input: copyInput(input.evalCase.input) };
-        return scoreTask(definition, evalCase, frame);
+        return scoreTask(task, scorers, evalCase, frame);
       }),
     // `startRun` checked that each input is JSON when it hashed the dataset.
     inputText: ({ input }) => (input === undefined ? undefined : canonicalText(input)),
@@ -228,8 +234,19 @@ export async function openRun<I, E>(
   return {
     id: runId,
     cases: spec.cases,
+    clock,
     get coverage() {
       return state.coverage;
+    },
+    skipBlockedCase(evalCase, caseSignal, now) {
+      if (evalCase.skip != null) return;
+      const reason = state.guards.blocked(caseSignal, now);
+      if (reason === undefined) return;
+      const result = emptyResult(claim(evalCase));
+      result.outcome = 'skip';
+      result.reason = reason;
+      recordCase(state, results, sealCase(result));
+      return reason;
     },
     abort: state.guards.abort,
     runCase: async (evalCase, caseOptions) => (await runCaseDetailed(evalCase, caseOptions)).result,
@@ -298,9 +315,13 @@ async function runClaimedCase<I, E>(
   // The test form learns its input during the trial, so the hash is read again after the trials.
   const inputHash = before ?? (await hashOfText(textOf()));
   const result = { ...ran.result, ...(inputHash !== undefined && { inputHash }) };
+  return { ...ran, result: sealCase(result) };
+}
+
+function sealCase(result: CaseResult): CaseResult {
   Object.freeze(result.trials);
   Object.freeze(result.tags);
-  return { ...ran, result: Object.freeze(result) };
+  return Object.freeze(result);
 }
 
 /** Why the case does not run, or undefined when it runs. A mark that is `null` is not given. */
@@ -610,7 +631,7 @@ export async function runEval<I, O, E = unknown>(
   const captured = captureOptions('runEval', options);
   const concurrency = resolveConcurrency(captured.concurrency);
   const checked = validate(definition, validateRunOptions(captured));
-  const run = await startDefinitionRun(definition, checked);
+  const run = await startDefinitionRun(checked);
   // The workers take the cases in order. An index, not `shift()`, so that a large dataset takes
   // time in proportion to its size.
   const cases = run.cases;

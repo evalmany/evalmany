@@ -324,7 +324,7 @@ def summary_event(summary: RunSummary) -> SummaryEvent:
 class _Delivery:
     reporter: Reporter
     # The last task that delivers an event to this reporter. The next one waits for it.
-    tail: asyncio.Future[None] | None = None
+    tail: asyncio.Task[None] | None = None
     pending: set[asyncio.Future[None]] = field(default_factory=set)
     failed: bool = False
 
@@ -423,27 +423,21 @@ class EventBus:
         while self._pending:
             event = self._pending.popleft()
             for delivery in self._deliveries:
-                task = asyncio.ensure_future(self._deliver(delivery, delivery.tail, event))
+                task = asyncio.create_task(self._deliver(delivery, delivery.tail, event))
                 delivery.tail = task
                 delivery.pending.add(task)
                 task.add_done_callback(delivery.pending.discard)
                 task.add_done_callback(retrieve_exception)
 
     async def _deliver(
-        self, delivery: _Delivery, previous: asyncio.Future[None] | None, event: Event
+        self, delivery: _Delivery, previous: asyncio.Task[None] | None, event: Event
     ) -> None:
-        if previous is not None:
-            await previous
+        await self._await_callback(delivery, previous)
         if delivery.failed:
             return
         try:
             await self._invoke(delivery.reporter.on_event, detach(event))
-        except asyncio.CancelledError as error:
-            task = asyncio.current_task()
-            if task is not None and task.cancelling():
-                raise
-            await self._fail(delivery, error)
-        except (KeyboardInterrupt, SystemExit):
+        except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
             await self._fail(delivery, error)
@@ -487,13 +481,33 @@ class EventBus:
             self._worker = _DaemonWorker()
         await call_function(function, *arguments, _worker=self._worker)
 
+    async def _await_callback(
+        self, delivery: _Delivery, callback: asyncio.Task[None] | None
+    ) -> None:
+        """Observe callback cancellation without cancelling its successor."""
+        if callback is None:
+            return
+        try:
+            await callback
+            if callback.cancelling():
+                raise asyncio.CancelledError("reporter cancelled")
+        except asyncio.CancelledError as error:
+            waiter = asyncio.current_task()
+            if waiter is not None and waiter.cancelling():
+                raise
+            await self._fail(delivery, error)
+
     async def _close(self, delivery: _Delivery) -> None:
-        if delivery.tail is not None:
-            await delivery.tail
+        await self._await_callback(delivery, delivery.tail)
         try:
             close = getattr(delivery.reporter, "close", None)
             if close is not None:
-                await self._invoke(close)
+                callback = asyncio.create_task(self._invoke(close))
+                delivery.pending.add(callback)
+                try:
+                    await self._await_callback(delivery, callback)
+                finally:
+                    delivery.pending.discard(callback)
         except asyncio.CancelledError as error:
             task = asyncio.current_task()
             if task is not None and task.cancelling():

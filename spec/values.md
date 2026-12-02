@@ -31,6 +31,7 @@ Optional score `reason` and `data` treat `null`, `undefined` and Python `None` a
 Core snapshots accepted scorer and set-check `data` while validating it. Reusing or mutating the source value later cannot change an earlier score or reporter event. `fixtures/score-snapshot.json` pins reused trial data and check data with a delayed JSON Lines reporter and later cyclic mutations.
 Snapshots preserve the source object's property order recursively; they do not canonicalize diagnostic data. Validation still uses canonical member order to choose its first problem. `fixtures/score-key-order.json` pins the order seen by reporters and ordinary JSONL output in both languages.
 Python reads score fields and each JSON member once into a bounded, cycle-aware snapshot. It validates and records those same values. Changing dictionary access cannot introduce an unchecked second value; attachments, including the input and output of `run`, use the same rule.
+Distinct containers returned by successive member reads keep their own values. Repeated references to the same container are valid. `fixtures/immutable-evidence.json` pins both cases for score data and the automatic `run` attachment.
 
 In Python, each reporter, custom check and result caller gets its own copy of the recorded evidence. Editing a copy cannot change another consumer's evidence or a later call to finish the run. When an adapter retains the trial exception for its runner, checks see only its type and message, not the exception object or its traceback.
 

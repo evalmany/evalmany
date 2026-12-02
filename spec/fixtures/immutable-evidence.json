@@ -4,5 +4,7 @@
   "metric": 2,
   "attemptedValue": 0,
   "checkOutcome": "fail",
-  "ok": false
+  "ok": false,
+  "snapshot": { "clean": [0], "violation": [1], "witness": [0] },
+  "scorerOutput": { "output": " OK ", "expected": "OK", "passes": [true, false] }
 }

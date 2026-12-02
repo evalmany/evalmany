@@ -800,14 +800,26 @@ describe('createSuite: starting and closing the run', () => {
     await expect(suite.close()).rejects.toThrow('reporter error: Error: disk full');
   });
 
-  it('fails every test with the error of startRun, and close() passes, when the definition changed after the declaration', async () => {
-    // `createSuite` checked the definition, so only a change after that can make `startRun` throw.
-    const scorers = [right];
-    const suite = createSuite({ ...outcomes, scorers });
-    scorers.length = 0;
-    const message = 'eval "report" needs at least one scorer';
-    expect(messageOf((await execute(suite, 'passes')).error)).toBe(message);
-    expect(messageOf((await execute(suite, 'set checks')).error)).toBe(message);
+  it('shares a lazy hashing error across the suite tests without failing close again', async () => {
+    const input = { count: 1 };
+    const suite = createSuite({
+      name: 'launch failure',
+      dataset: {
+        cases: [
+          { id: 'a', input },
+          { id: 'b', input },
+        ],
+      },
+      task: (value) => value.count,
+      scorers: [{ name: 'value', version: '1', score: () => ({ value: 1, pass: true }) }],
+      checks: passing.checks,
+    });
+    // The case payload is shared, so it can become invalid between declaration and hashing.
+    input.count = Number.NaN;
+    const { error } = await execute(suite, 'a');
+    expect(messageOf(error)).toMatch(/input.*NaN is not valid JSON/);
+    expect((await execute(suite, 'b')).error).toBe(error);
+    expect((await execute(suite, 'set checks')).error).toBe(error);
     await expect(suite.close()).resolves.toBeUndefined();
   });
 

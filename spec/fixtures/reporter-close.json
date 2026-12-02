@@ -9,5 +9,10 @@
     { "trialTimeoutMs": 120000, "boundMs": 120000 },
     { "trialTimeoutMs": 120001, "boundMs": 120001 },
     { "trialTimeoutMs": 600000, "boundMs": 600000 }
-  ]
+  ],
+  "selfCancellation": {
+    "callbacks": ["event", "terminal", "close"],
+    "settlement": ["await", "return", "catch"],
+    "message": "reporter cancelled"
+  }
 }

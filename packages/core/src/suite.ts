@@ -267,18 +267,19 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     }
     return run;
   };
-  const ahead = lookAhead(parts, limit, failure, () => closing !== undefined);
+  const admission = caseAdmission(parts, limit, failure, () => closing !== undefined);
   // The run ends with the `set checks` test, so every case must run before it.
   let checksStarted = false;
   let checksReported = false;
 
   async function finishSuite(): Promise<string[]> {
-    // A filter or task may close the suite while admission is still on the stack.
+    // Record earlier cutoffs before shutdown blocks the rest of the queue.
+    if (opened !== undefined) admission.stopWaiting(opened);
     failure.abort(new SuiteEnded('the suite ended'));
     // Finish a started serial run before its aborted trial can publish late evidence.
     const current = opened ?? (await run?.catch(() => undefined));
     const lines: string[] = [];
-    if (limit !== 1) await ahead.settled(lines);
+    if (limit !== 1) await admission.settled(lines);
     if (current !== undefined) {
       for (const line of problems(await current.finish(), {
         coverage: current.coverage,
@@ -296,14 +297,15 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       const current = await started();
       if (closing !== undefined) return { status: 'skip', message: 'run aborted' };
       if (checksStarted) throw new Error(outOfOrder(parts.name, evalCase.id));
-      if (limit === 1) return parts.runCase(current, evalCase, signal, hooks);
+      if (limit === 1) {
+        return admission.start(current, evalCase, signal, hooks);
+      }
       // The signal of the runner's test aborts the cases in flight: they have no test of their own yet.
       const aborted = () => failure.abort(signal?.reason);
       if (signal?.aborted) aborted();
       else signal?.addEventListener('abort', aborted, { once: true });
       try {
-        const result = ahead.start(current, evalCase, hooks);
-        return result === undefined ? { status: 'skip', message: 'run aborted' } : await result;
+        return await admission.start(current, evalCase, failure.signal, hooks);
       } finally {
         signal?.removeEventListener('abort', aborted);
       }
@@ -312,7 +314,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       const interrupted = () => closing !== undefined || signal?.aborted === true;
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
       checksStarted = true;
-      await ahead.settled();
+      await admission.settled();
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
       const current = await started();
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
@@ -323,7 +325,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       return report;
     },
     select(names) {
-      if (run === undefined && limit !== 1) ahead.select(names);
+      if (run === undefined && limit !== 1) admission.select(names);
     },
     end() {
       if (closing === undefined) {
@@ -336,38 +338,51 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
   };
 }
 
-/** The cases that a definition suite with a `concurrency` above 1 runs ahead of their tests. */
-interface LookAhead<I, E> {
-  /** Fills the window, then gives the requested case's report. */
+/** Requested and look-ahead cases share the same capacity. */
+interface CaseAdmission<I, E> {
+  /** Reserves a slot for the requested case, fills spare slots, then gives its report. */
   start(
     current: OpenRun<I, E>,
     requested: EvalCase<I, E>,
+    signal: AbortSignal | undefined,
     hooks: TrialHooks | undefined,
-  ): Promise<TestReport> | undefined;
+  ): Promise<TestReport>;
   /** Runs only these cases, in this order. */
   select(names: readonly string[]): void;
+  /** Settles queued requests against the time at which close started. */
+  stopWaiting(current: OpenRun<I, E>): void;
   /** Waits for the admitted cases, optionally collecting failures not reported by a test. */
   settled(unreported?: string[]): Promise<void>;
 }
 
 /** A case that throws aborts `failure`, and so the cases that run beside it. */
-function lookAhead<I, E>(
+function caseAdmission<I, E>(
   parts: SuiteParts<I, E>,
   limit: number,
   failure: AbortController,
   closed: () => boolean,
-): LookAhead<I, E> {
+): CaseAdmission<I, E> {
   let queue = parts.cases;
   const pending = new Map<string, { result: Promise<TestReport>; reported: boolean }>();
   let active = 0;
   let next = 0;
+  type Waiter = { resume(now?: number): void; next?: Waiter };
+  let head: Waiter | undefined;
+  let tail: Waiter | undefined;
+  function drainWaiters(now?: number): void {
+    while (head !== undefined && (active < limit || closed())) {
+      const waiter = head;
+      head = waiter.next;
+      if (head === undefined) tail = undefined;
+      waiter.resume(now);
+    }
+  }
   function admit(
     current: OpenRun<I, E>,
     evalCase: EvalCase<I, E>,
     signal?: AbortSignal,
     hooks?: TrialHooks,
   ) {
-    active++;
     const { promise: result, resolve, reject } = Promise.withResolvers<TestReport>();
     const entry = { result, reported: false };
     pending.set(evalCase.id, entry);
@@ -375,33 +390,67 @@ function lookAhead<I, E>(
     void result.catch(() => {});
 
     async function dispatch(): Promise<void> {
+      active++;
       try {
         resolve(await parts.runCase(current, evalCase, signal, hooks));
       } catch (error) {
-        failure.abort(error);
+        if (limit !== 1) failure.abort(error);
         reject(error);
       } finally {
         active--;
+        drainWaiters();
       }
     }
     // Publish the case first: its filter or task can close the suite from inside dispatch.
-    void dispatch();
+    if (active < limit) {
+      void dispatch();
+    } else {
+      const waiter: Waiter = {
+        resume(now) {
+          const reason = current.skipBlockedCase(evalCase, signal, now);
+          if (reason === undefined && !closed()) void dispatch();
+          else resolve({ status: 'skip', message: reason ?? 'run aborted' });
+        },
+      };
+      if (tail === undefined) head = waiter;
+      else tail.next = waiter;
+      tail = waiter;
+    }
     return entry;
   }
-  return {
-    start(current, requested, hooks) {
-      while (active < limit && next < queue.length && !failure.signal.aborted) {
-        const evalCase = queue[next++] as EvalCase<I, E>;
-        if (!pending.has(evalCase.id)) admit(current, evalCase);
+
+  function fillAhead(current: OpenRun<I, E>, requestedId: string) {
+    let own = pending.get(requestedId);
+    while (active < limit && next < queue.length && !failure.signal.aborted) {
+      const evalCase = queue[next] as EvalCase<I, E>;
+      if (pending.has(evalCase.id)) {
+        next++;
+        continue;
       }
-      let own = pending.get(requested.id);
+      const isRequested = evalCase.id === requestedId;
+      if (!isRequested && own === undefined && active + 1 === limit) break;
+      next++;
+      const entry = admit(current, evalCase);
+      if (isRequested) own = entry;
+    }
+    return own;
+  }
+  return {
+    start(current, requested, signal, hooks) {
+      let own = limit === 1 ? undefined : fillAhead(current, requested.id);
       // A runner test can be outside the current window. It uses the same admission record.
-      if (own === undefined && !closed()) own = admit(current, requested, failure.signal, hooks);
-      if (own !== undefined) own.reported = true;
-      return own?.result;
+      if (own === undefined) {
+        if (closed()) return Promise.resolve({ status: 'skip', message: 'run aborted' });
+        own = admit(current, requested, signal, hooks);
+      }
+      own.reported = true;
+      return own.result;
     },
     select(names) {
       queue = names.flatMap((id) => parts.caseById(id) ?? []);
+    },
+    stopWaiting(current) {
+      if (head !== undefined) drainWaiters(current.clock.now());
     },
     async settled(unreported) {
       for (const [id, entry] of pending) {

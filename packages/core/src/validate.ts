@@ -15,7 +15,15 @@ import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
 import type { EvalOptions } from './test-form.js';
 import { describeValue } from './text.js';
-import type { Dataset, EvalCase, EvalDefinition, Metadata, SetCheck, Task } from './types.js';
+import type {
+  Dataset,
+  EvalCase,
+  EvalDefinition,
+  Metadata,
+  Scorer,
+  SetCheck,
+  Task,
+} from './types.js';
 
 /** The longest delay that `setTimeout` takes: a longer one fires at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -88,8 +96,10 @@ interface ValidatedRunOptions {
 }
 
 /** What `validate` finds out about a definition that it accepts. */
-export interface Validated<I, E> extends ValidatedRunOptions {
+export interface Validated<I, O, E> extends ValidatedRunOptions {
   name: string;
+  task: Task<I, O>;
+  scorers: readonly Scorer<I, O, E>[];
   checks: readonly SetCheck[];
   /** The policy with every default filled in. */
   policy: ResolvedPolicy;
@@ -105,23 +115,22 @@ export interface Validated<I, E> extends ValidatedRunOptions {
  * options come first, then the definition (its name, task, scorers, set checks, dataset, a field
  * that a definition does not have, the policy fields, and a check over trials under early stop).
  * It does not check that the values of the dataset are JSON: `canonicalCases` does that.
- * A lazy suite launch reuses the dataset and policy already validated at declaration.
+ * A lazy suite launch uses this execution plan without rereading the definition.
  */
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   checkedOptions: ValidatedRunOptions,
-  registered?: Pick<Validated<I, E>, 'dataset' | 'policy'>,
-): Validated<I, E> {
+): Validated<I, O, E> {
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
   const name = definition.name;
   requireText('name', name);
-  requireFunction('task', definition.task);
-  validateScorers(name, definition.scorers);
-  const checks = definition.checks;
-  validateChecks(checks);
-  const dataset = registered?.dataset ?? registerDataset<I, E>(name, definition.dataset);
+  const task = definition.task;
+  requireFunction('task', task);
+  const scorers = captureScorers<I, O, E>(name, definition.scorers);
+  const checks = captureChecks(definition.checks);
+  const dataset = registerDataset<I, E>(name, definition.dataset);
   // A field that a definition does not have, for example a typo, would be ignored, and the policy
   // that the user meant would not apply.
   const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
@@ -130,10 +139,10 @@ export function validate<I, O, E>(
       `definition: ${describeValue(unknown)} is not a field of an eval definition${suggestion(unknown, DEFINITION_FIELDS)}`,
     );
   }
-  const policy = registered?.policy ?? resolvePolicy(definition);
+  const policy = resolvePolicy(definition);
   requireFixedTrials(checks, policy);
   const { configText: text, runOptions } = checkedOptions;
-  return { name, checks: checks ?? [], policy, dataset, configText: text, runOptions };
+  return { name, task, scorers, checks, policy, dataset, configText: text, runOptions };
 }
 
 /**
@@ -260,15 +269,15 @@ export function validateTestOptions<I, O>(
   options: EvalOptions<I, O>,
 ): ValidatedTestOptions<I, O> {
   const captured = captureOptions('describeEval', options);
-  const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = captured;
+  const { task, trials, verdict, earlyStop, errorRetries, name: suiteName } = captured;
   if (suiteName != null) requireText('name', suiteName);
   const checkedOptions = validateRunOptions(captured, true);
   requireText('name', name);
   requireFunction('task', task);
-  validateChecks(checks);
+  const checks = captureChecks(captured.checks);
   const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
   requireFixedTrials(checks, policy);
-  return { ...checkedOptions, name: suiteName ?? name, task, checks: checks ?? [], policy };
+  return { ...checkedOptions, name: suiteName ?? name, task, checks, policy };
 }
 
 /** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */
@@ -454,26 +463,32 @@ export function validateConfig(config: unknown): string | undefined {
   }
 }
 
-function validateScorers(evalName: string, scorers: unknown): void {
+function captureScorers<I, O, E>(
+  evalName: string,
+  scorers: readonly Scorer<I, O, E>[],
+): readonly Scorer<I, O, E>[] {
   if (!Array.isArray(scorers)) {
     throw new TypeError(`scorers must be an array of scorers, got ${describeValue(scorers)}`);
   }
-  if (scorers.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
-  for (const [index, scorer] of scorers.entries()) {
+  const registered = [...scorers];
+  if (registered.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
+  for (const [index, scorer] of registered.entries()) {
     requireText(`scorers[${index}].name`, scorer?.name);
     requireText(`scorers[${index}].version`, scorer?.version);
     requireFunction(`scorers[${index}].score`, scorer?.score);
   }
-  requireUniqueNames('scorer', scorers);
+  requireUniqueNames('scorer', registered);
+  return registered;
 }
 
 /** The set checks are optional: `undefined` and `null` mean none. */
-function validateChecks(checks: unknown): void {
-  if (checks === undefined || checks === null) return;
+function captureChecks(checks: readonly SetCheck[] | undefined): readonly SetCheck[] {
+  if (checks == null) return [];
   if (!Array.isArray(checks)) {
     throw new TypeError(`checks must be an array of set checks, got ${describeValue(checks)}`);
   }
-  for (const [index, check] of checks.entries()) {
+  const registered = [...checks];
+  for (const [index, check] of registered.entries()) {
     requireText(`checks[${index}].name`, check?.name);
     requirePlainFunction(
       `checks[${index}].evaluate`,
@@ -482,7 +497,8 @@ function validateChecks(checks: unknown): void {
     );
     if (check.where !== undefined) requirePlainFunction(`checks[${index}].where`, check.where);
   }
-  requireUniqueNames('check', checks);
+  requireUniqueNames('check', registered);
+  return registered;
 }
 
 /**

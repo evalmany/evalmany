@@ -316,7 +316,7 @@ it('joins the admitted run when the initializer itself closes the suite', async 
       void closing.catch(() => {});
       await releaseStart.promise;
       const options = validateRunOptions({ signal, reporters: [reporter] });
-      return startDefinitionRun(definition, validate(definition, options));
+      return startDefinitionRun(validate(definition, options));
     },
     runCase,
   });

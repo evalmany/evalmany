@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createSuite } from '../src/adapter.js';
 import { datasetHash } from '../src/hash.js';
-import type { EvalCase, EvalDefinition } from '../src/index.js';
+import type { EvalCase, EvalDefinition, Scorer, SetCheck } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
 import { startRun } from '../src/run.js';
 import { isolatedTests } from './adapter-support.js';
@@ -16,6 +16,11 @@ const identity = readSpec<{
     mutations: ('remove' | 'append' | 'reorder')[];
     outcomes: string[];
     counts: Record<string, number>;
+  };
+  execution: {
+    case: EvalCase<string, string>;
+    lists: ('scorers' | 'checks')[];
+    outcome: 'fail';
   };
 }>('fixtures/registered-case.json');
 
@@ -92,6 +97,62 @@ it.each(identity.membership.mutations)(
     }
   },
 );
+
+it.each(
+  [...identity.execution.lists, 'task' as const].flatMap((edit) =>
+    ['run', 'suite'].map((mode) => ({ edit, mode })),
+  ),
+)('uses the original $edit after $mode registration', async ({ edit, mode }) => {
+  const evalCase = identity.execution.case;
+  const scorers: Scorer<string, string, string>[] = [
+    {
+      name: 'equals',
+      version: '1',
+      score: ({ output, evalCase: row }) => ({ value: 0, pass: output === row.expected }),
+    },
+  ];
+  const checks: SetCheck[] = [{ name: 'floor', evaluate: () => ({ value: 0, pass: false }) }];
+  const definition: EvalDefinition<string, string, string> = {
+    name: 'execution plan',
+    dataset: { cases: [evalCase] },
+    task: (input) => input,
+    scorers,
+    checks,
+  };
+  const reporter = memoryReporter();
+  const editDefinition = () => {
+    if (edit === 'task') definition.task = () => 'right';
+    else if (edit === 'scorers') scorers.length = 0;
+    else checks.length = 0;
+  };
+  if (mode === 'run') {
+    const run = await startRun(definition, { reporters: [reporter] });
+    editDefinition();
+    await run.runCase(evalCase);
+    await run.finish();
+  } else {
+    const suite = createSuite(definition, { reporters: [reporter] });
+    try {
+      editDefinition();
+      for (const test of isolatedTests(suite)) await test.run();
+    } finally {
+      await suite.close();
+    }
+  }
+  expect(reporter.events.find((event) => event.type === 'CaseCompleted')?.outcome).toBe(
+    identity.execution.outcome,
+  );
+  const trial = reporter.events.find((event) => event.type === 'TrialCompleted');
+  expect(trial?.scores[0]).toMatchObject({
+    name: 'equals',
+    pass: false,
+  });
+  expect(reporter.events.find((event) => event.type === 'CheckCompleted')).toMatchObject({
+    name: 'floor',
+    outcome: identity.execution.outcome,
+  });
+  expect(reporter.events.find((event) => event.type === 'RunCompleted')?.summary.ok).toBe(false);
+});
 
 it('dispatches the same membership that was snapshotted before asynchronous hashing', async () => {
   const cases = [...identity.membership.cases];

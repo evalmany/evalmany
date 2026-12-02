@@ -149,7 +149,7 @@ export function createSuite<I, O, E>(
     declared,
     tokenBudget,
     async start(signal) {
-      return startDefinitionRun(definition, validate(definition, checkedOptions, checked), signal);
+      return startDefinitionRun(checked, signal);
     },
     runCase: async (run, evalCase, signal) => {
       const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });

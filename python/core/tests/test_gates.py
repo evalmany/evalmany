@@ -8,6 +8,7 @@ its exit status from `result.summary.ok`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import linecache
 import subprocess
 import sys
@@ -519,6 +520,56 @@ class TestReporterIsolation:
 
         assert [error.name for error in result.reporter_errors] == [error_type.__name__]
         assert healthy.types()[-1] == "RunCompleted"
+        assert result.cases[0].outcome == "pass"
+
+    @pytest.mark.parametrize(
+        "where", read_spec("fixtures/reporter-close.json")["selfCancellation"]["callbacks"]
+    )
+    @pytest.mark.parametrize(
+        "settlement", read_spec("fixtures/reporter-close.json")["selfCancellation"]["settlement"]
+    )
+    @asynctest
+    async def test_reporter_task_self_cancellation_is_recorded(
+        self, where: str, settlement: str
+    ) -> None:
+        message = read_spec("fixtures/reporter-close.json")["selfCancellation"]["message"]
+        events: list[str] = []
+        closed = 0
+
+        async def cancel_callback() -> None:
+            task = asyncio.current_task()
+            assert task is not None
+            task.cancel(message)
+            if settlement == "await":
+                await asyncio.sleep(0)
+            elif settlement == "catch":
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.sleep(0)
+
+        class Broken:
+            async def on_event(self, event: Any) -> None:
+                events.append(event["type"])
+                if where == "event" or (where == "terminal" and event["type"] == "RunCompleted"):
+                    await cancel_callback()
+
+            async def close(self) -> None:
+                nonlocal closed
+                closed += 1
+                if where == "close":
+                    await cancel_callback()
+                else:
+                    raise OSError("secondary close failure")
+
+        healthy = self.Recording()
+        result = await run_eval(define(case("a")), reporters=[Broken(), healthy])
+
+        assert [(error.name, error.message) for error in result.reporter_errors] == [
+            ("CancelledError", message)
+        ]
+        assert closed == 1
+        assert events == (["RunStarted"] if where == "event" else healthy.events)
+        assert healthy.events[-1] == "RunCompleted"
+        assert healthy.closed
         assert result.cases[0].outcome == "pass"
 
     @asynctest

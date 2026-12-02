@@ -57,6 +57,8 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `SetCheck`                | A unique `name`, optional `where` (a `CasePredicate`: `(evalCase) => boolean`; a falsy result excludes the case; default: all non-skipped cases) and `evaluate(results)`. See [Set checks](#set-checks).                                 |
 
 Core snapshots accepted scorer and set-check `data`, preserving object property order; later mutations cannot rewrite it. An unreadable result (a throwing getter or serialization hook) is misuse, not a counted failure. A scorer's own `TypeError` remains a quality failure.
+Distinct containers returned by property reads keep their own values in score data and in the automatic `run` attachment.
+Each scorer gets its own argument record. Assigning to `output` does not change another scorer's argument. Nested application values remain shared.
 
 | `EvalCase` field | Default | Meaning                                                                                    |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------ |
@@ -137,6 +139,7 @@ Pass `controller.signal`, not an `AbortController`, as `signal`. Pass reporters 
 Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)`, not a score dictionary. Its unknown-keyword errors suggest close spellings.
 
 Registration snapshots and validates the ordered case rows, IDs and declared marks before hashing. For `evalSuite`, registration happens at declaration. Later edits to the caller's rows or list cannot change dispatch, results or check coverage; `filter` and `where` still run at dispatch and check time.
+Core also keeps the validated task and ordered lists of scorers and set checks. Editing the definition or those lists later does not change the registered run.
 Python definitions require a built-in `str` for the dataset ID, not a subclass.
 Tags and metadata are copied before validation; the copy supplies the registered case. Metadata values must be strings, finite numbers or booleans. Validation rejects an own enumerable `toJSON` method and omits a non-enumerable one. It calls neither.
 On direct core calls, once core checks the option keys, it reads each supported property once before validating any value. The shared order is `reporters`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `signal` (not in suites), `partialChecks`, `tokenBudget`. Then core reads `concurrency` for `runEval`, `name` and `concurrency` for `createSuite`, or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name` for `createTestSuite`. Getters that change another option or its contents are unsupported.
@@ -270,6 +273,7 @@ Each reporter receives its own event evidence, detached from the results and fro
 
 A synchronous `onEvent` can block trials while their time limits keep running. At the end of the run, each reporter gets its own [drain deadline](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters), separate from `runTimeoutMs`. Check `reporterErrors` as well as `summary.ok`.
 An optional reporter `close` must be a function when present and not null; core refuses it before work starts.
+In Python, a reporter that cancels its own callback is a reporter error, not caller cancellation; the event queue stops but the reporter can still close.
 
 | Export or option                                                   | Default                                    | Contract                                                                                                    |
 | ------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -540,6 +544,9 @@ A check that skips because all its covered cases are `xfail` or `xpass` is not p
 | `config`             | None      | As above.                                                                                                                                |
 | `partialChecks`      | `'skip'`  | As above.                                                                                                                                |
 | `tokenBudget`        | No budget | As above.                                                                                                                                |
+
+Requested cases and look-ahead cases share the concurrency limit. At the default of one, requested cases run one at a time without look-ahead. A cutoff records a waiting case as skipped without calling its filter or task. The skip counts in set-check coverage. Close alone does not record a skip or change `stoppedBy`.
+Close checks queued deadlines at its entry time, not as each request leaves the queue.
 
 `EvalOptions<I, O>` powers `createTestSuite`: `SuiteOptions` without `concurrency`, plus a required `task`, optional `checks` (default none) and the `TrialPolicy` fields with their defaults. `CaseMarks` has optional `tags`, `metadata`, `skip` and `xfail`, all absent by default. `EvalTestBody<I, O>` receives an `EvalTestContext<I, O>`: a `TrialContext` plus `run(input)` and `score(scorer, output, expected?)`. `score` takes the output type of its scorer, so a body can score evidence that it builds from the result of `run`. Await both promises. In TypeScript, `run(input)` starts the task at the call; in Python it starts when awaited.
 

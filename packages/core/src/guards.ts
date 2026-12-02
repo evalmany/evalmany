@@ -34,7 +34,7 @@ export interface Guards {
    * the case aborted, or the budget is used up. A cause of the run goes into `stoppedBy`; the signal
    * of one case stops that case only.
    */
-  blocked(caseSignal: AbortSignal | undefined): string | undefined;
+  blocked(caseSignal: AbortSignal | undefined, now?: number): string | undefined;
   /** What counted as a run-wide stop. A case abort by itself is local. */
   stopCause(caseSignal?: AbortSignal): StopCause | undefined;
   /** The reason of a cause of `stopCause`, other than the signal. */
@@ -108,11 +108,11 @@ export function startGuards(
     if (cause !== undefined) stop(cause);
     else if (signal.aborted && !(signal.reason instanceof SuiteEnded)) stop('signal');
   };
-  const stopCause = (caseSignal?: AbortSignal): StopCause | undefined => {
+  const stopCause = (caseSignal?: AbortSignal, now?: number): StopCause | undefined => {
     const caseAborted = caseSignal?.aborted === true;
     // A case that is already cancelled cannot be the work a new run deadline stops.
     if (caseAborted) observeCaller();
-    else expire();
+    else expire(now);
     if (cause !== undefined) return cause;
     if (signal.aborted) return signal.reason instanceof SuiteEnded ? undefined : 'signal';
     return !caseAborted && budgetReached() ? 'tokenBudget' : undefined;
@@ -136,8 +136,8 @@ export function startGuards(
     budgetReached,
     observeCaller,
     expire,
-    blocked(caseSignal) {
-      const by = stopCause(caseSignal);
+    blocked(caseSignal, now) {
+      const by = stopCause(caseSignal, now);
       if (by !== undefined) {
         stop(by);
         return by === 'signal' ? 'run aborted' : reasonOf(by);

@@ -6,5 +6,15 @@
   "lookAhead": {
     "reason": "look-ahead case failed",
     "outcomes": ["fail", "error"]
+  },
+  "outOfWindow": {
+    "caseIds": ["a", "b", "c"],
+    "concurrency": 2,
+    "cutoffs": [
+      { "cause": "signal", "reason": "run aborted" },
+      { "cause": "tokenBudget", "reason": "token budget of 2 reached" },
+      { "cause": "runTimeout", "reason": "run timed out after 60000 ms" },
+      { "cause": "none", "reason": "run aborted" }
+    ]
   }
 }

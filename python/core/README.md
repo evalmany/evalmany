@@ -84,6 +84,8 @@ The exported definitions are frozen dataclasses, except protocols and `TrialCont
 | `with_usage(task, usage)`                                                                                               | Both required                                                | Wraps a task and adds the `TokenUsage` that the synchronous `usage(output)` returns; the output is unchanged. Async usage functions and awaitable results are misuse.                                                                                                                                                                       |
 
 Core snapshots accepted scorer and set-check `data`, preserving dictionary insertion order; later mutations cannot rewrite it. An unreadable result (for example, a dictionary access that raises) is misuse, not a counted failure. A scorer's own `TypeError` remains a quality failure.
+Distinct containers returned by dictionary reads keep their own values in score data and in the automatic `run` attachment.
+Each scorer receives the task's original output as its own argument. Reassigning it does not change another scorer's argument. Nested application values remain shared.
 
 Baseline counts must fit finite double-precision numbers. `over="trials"` is refused when `early_stop=True` and `trials > 1`, because stopping changes case weights. Use fixed trials for trial-rate drift. Case rates suit must-pass slices, but a majority verdict can hide drift. Both interval rules assume independent observations.
 
@@ -147,6 +149,8 @@ Caller cancellation that cuts work makes the run not `ok`, including trial one w
 
 `Run.id`, `await Run.run_case(case)` and `await Run.finish()` are the adapter interface. A case id must belong to the dataset and can start only once. `finish()` is idempotent: it evaluates checks and closes reporters even if a caller cancels its own wait. A case still running at `finish()` starts no new trial, and its result is not recorded. A guard that already cut an unsettled trial still counts in `summary.stopped_by`. Cancelling `run_eval` or `run_case` propagates the cancellation and leaves no completion events for the interrupted case or trial.
 
+Core keeps the validated task and ordered lists of scorers and set checks at launch, or at declaration for a definition suite. Later list edits do not change the registered run.
+
 ### The config of a run
 
 Core snapshots and validates nested `config` containers before dataset hashing. The same JSON object determines `RunStarted.config` and its canonical `configHash`; later source changes cannot alter them.
@@ -161,6 +165,7 @@ Concurrent calls of the same suite test join one in-flight execution and get the
 Suite `close()` cancels active definition cases and test bodies, including serial work. It waits for the trial's bounded cleanup before closing reporters and prevents later task or body calls. A scheduled case or set-check test skips without opening a run after closing. If run initialization has already begun, `close()` joins it, waits for its reporters and returns its problems. `Run.finish()` alone does not cancel active cases.
 Closing is the designed end of the suite, not caller cancellation: it adds no `stopped_by="signal"`, including with concurrency above one. Unfinished cases and trials have no completion events.
 `close()` reports completed look-ahead failures that their runner tests did not report. It does not repeat a native pytest failure or count a case cancelled by close as a failure.
+Look-ahead counts towards the case concurrency limit.
 
 ## Trial context
 
@@ -269,6 +274,7 @@ With `dir`, a writer names each file `<slug>.<run id>.<extension>`. The run id k
 See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for JSONL delivery and error handling. JUnit needs filesystem hard links to publish without replacing an existing file. Use JSONL for full logs and check data. The [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) defines XML identity, output and publication.
 
 Each reporter gets its own [drain deadline](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters) after the run. Check `reporter_errors` even when the run passed. A synchronous callback that outlives the deadline continues in its daemon thread.
+A reporter that cancels its own callback records one `reporter_errors` entry. When `on_event` fails this way, no further events arrive, but `close()` still runs if the queue has not timed out. Cancelling the run from the caller still propagates.
 
 Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events.
 

@@ -16,5 +16,10 @@
     "mutations": ["remove", "append", "reorder"],
     "outcomes": ["fail", "pass"],
     "counts": { "pass": 1, "fail": 1, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 }
+  },
+  "execution": {
+    "case": { "id": "a", "input": "wrong", "expected": "right" },
+    "lists": ["scorers", "checks"],
+    "outcome": "fail"
   }
 }

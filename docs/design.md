@@ -127,12 +127,18 @@ Core owns trials and verdicts. The runner owns selection, ordering and display. 
 Validate before dispatch, so a bad option starts no task and an invalid value does not reach a reporter. The [validation](../spec/validation.md) and [event value](../spec/values.md#values-in-events) contracts define where the checks run.
 
 Capture case identity and policy before dispatch. The dataset hash describes the registered rows at run start: the definition form includes input and expected values; the test form uses case IDs and marks. The hash does not freeze shared payloads. Do not mutate shared inputs or expected values during a run. The config hash describes the config snapshot the run records. **Config is data, not state:** trialkit records and compares settings, but the app applies and stores them. See [run snapshots](../spec/scenarios.md) and [hashes](../spec/hashes.md).
+Validate and dispatch the same registered task, scorer list and set-check list, including when a suite starts after declaration.
 
 Give each consumer its own recorded evidence. A custom check or reporter can inspect a result without changing what the next consumer sees. Python keeps ordinary dicts and lists instead of relying on special container subclasses. The [snapshot rules](../spec/values.md#values-in-events) define the shared contract.
+Snapshot values from each member read before recording evidence. Distinct source containers must not share a snapshot, even when member reads create temporary containers.
+Give each scorer the task's output without sharing a writable argument record. This does not copy nested application values.
 
 ### Execution and stopping
 
 Core sets a finite trial limit because an adapter may turn off the runner's timeout. Check deadlines at dispatch and settlement: a queued callback cannot rely on an earlier scheduling decision, and a blocked event loop can deliver a late timer. Reporter delivery has a separate bound because finishing a file or HTTP request is not trial work. The [guard contract](../spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff and delivery order.
+Python checks the terminal cancellation of a reporter callback. Self-cancellation is a reporter error; it does not stop the queue from reaching close.
+Requested and look-ahead cases share the TypeScript suite's concurrency limit. A queued request blocked by a cutoff records a skip without running its filter. Close accounts for existing cutoffs before it stops work, so it cannot erase the cause or the skip.
+The close-time deadline check uses one clock reading for the whole queue.
 
 ### Spans and trajectories
 

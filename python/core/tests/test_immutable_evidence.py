@@ -380,3 +380,87 @@ async def test_recorded_run_output_is_the_same_snapshot_that_was_checked() -> No
     attachment = next(event for event in reporter.events if event["type"] == "AttachmentAdded")
     assert attachment["value"] == {"input": "a", "output": {"answer": [1]}}
     assert reads == 1
+
+
+@asynctest
+async def test_snapshot_distinguishes_fresh_containers_from_shared_ones() -> None:
+    expected = FIXTURE["snapshot"]
+
+    class DefensiveCopy(dict[str, list[int]]):
+        def __getitem__(self, key: str) -> list[int]:
+            values = super().__getitem__(key)
+            return values.copy() if key in ("clean", "violation") else values
+
+    shared = expected["witness"]
+    payload = DefensiveCopy(
+        clean=expected["clean"], violation=expected["violation"], witness=shared, witness2=shared
+    )
+
+    @scorer(name="evidence", version="1")
+    def evidence(*_: Any) -> ScoreValue:
+        return ScoreValue(1, passed=True, data=payload)
+
+    class NoViolations:
+        name = "no violations"
+
+        def evaluate(self, rows: Sequence[CaseResult]) -> ScoreValue:
+            data = rows[0].trials[0].scores[0].data
+            return ScoreValue(0, passed=not any(data["violation"]))
+
+    case = EvalCase[str, str](id="a", input="a")
+    reporter = MemoryReporter()
+    run = await start_run(
+        EvalDefinition(
+            "snapshot identity",
+            Dataset(cases=[case]),
+            lambda _: payload,
+            [evidence],
+            checks=[NoViolations()],
+        ),
+        reporters=[reporter],
+    )
+    await run.run_case(case)
+    result = await run.finish()
+    assert result.checks[0].outcome == "fail"
+    assert result.summary.ok is False
+    recorded = {**expected, "witness2": shared}
+    attachment = next(event for event in reporter.events if event["type"] == "AttachmentAdded")
+    trial = next(event for event in reporter.events if event["type"] == "TrialCompleted")
+    assert attachment["value"] == {"input": "a", "output": recorded}
+    assert trial["scores"][0]["data"] == recorded
+
+
+@asynctest
+async def test_each_scorer_receives_the_original_task_output() -> None:
+    fixture = FIXTURE["scorerOutput"]
+    output: str = fixture["output"]
+    seen: list[str] = []
+
+    @scorer(name="normalized", version="1")
+    def normalized(case: EvalCase[str, str], value: str, *_: Any) -> ScoreValue:
+        value = value.strip()
+        return ScoreValue(1, passed=value == case.expected)
+
+    @scorer(name="strict", version="1")
+    def strict(case: EvalCase[str, str], value: str, *_: Any) -> ScoreValue:
+        seen.append(value)
+        return ScoreValue(0, passed=value == case.expected)
+
+    case = EvalCase[str, str](id="a", input="a", expected=fixture["expected"])
+    reporter = MemoryReporter()
+    run = await start_run(
+        EvalDefinition(
+            "isolated scorer arguments",
+            Dataset(cases=[case]),
+            lambda _: output,
+            [normalized, strict],
+        ),
+        reporters=[reporter],
+    )
+    result = await run.run_case(case)
+    finished = await run.finish()
+    assert seen == [output]
+    assert [score.passed for score in result.trials[0].scores] == fixture["passes"]
+    assert finished.summary.ok is False
+    attachment = next(event for event in reporter.events if event["type"] == "AttachmentAdded")
+    assert attachment["value"] == {"input": "a", "output": output}

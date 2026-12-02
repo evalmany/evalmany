@@ -9,7 +9,6 @@ import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js'
 import type {
   ErrorInfo,
   EvalCase,
-  EvalDefinition,
   Score,
   Scorer,
   Task,
@@ -278,26 +277,28 @@ function applyVerdict(result: PendingTrialResult, verdict: TrialVerdict): void {
  * would cost tokens that the run no longer counts.
  */
 export async function scoreTask<I, O, E>(
-  definition: EvalDefinition<I, O, E>,
+  task: Task<I, O>,
+  scorers: readonly Scorer<I, O, E>[],
   evalCase: EvalCase<I, E>,
   frame: TrialFrame,
 ): Promise<TrialVerdict> {
   try {
     let output: O;
     try {
-      output = await frame.call(definition.task, evalCase.input);
+      output = await frame.call(task, evalCase.input);
     } catch (error) {
       if (!isFailure(error)) throw error;
       return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
     }
     if (frame.ended) return { outcome: 'pass', scores: [] };
-    const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
+    const ctx = frame.scorerCtx;
+    const spans = frame.ctx.spans;
     const scores = await Promise.all(
-      definition.scorers.map(async (scorer) => {
+      scorers.map(async (scorer) => {
         if (frame.ended) throw frame.ctx.signal.reason;
         let result: unknown;
         try {
-          result = await scorer.score(args);
+          result = await scorer.score({ evalCase, output, ctx, spans });
         } catch (error) {
           if (!isFailure(error)) throw error;
           return thrownScore(scorer, error);

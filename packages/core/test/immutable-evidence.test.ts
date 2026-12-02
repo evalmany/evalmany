@@ -16,6 +16,8 @@ const fixture = readSpec<{
   attemptedValue: number;
   checkOutcome: string;
   ok: boolean;
+  snapshot: { clean: number[]; violation: number[]; witness: number[] };
+  scorerOutput: { output: string; expected: string; passes: boolean[] };
 }>('fixtures/immutable-evidence.json');
 
 function overwrite(row: CaseResult): void {
@@ -125,6 +127,90 @@ it('keeps completed evidence immutable for later checks and queued reporters', a
     );
     expect(attachment?.type === 'AttachmentAdded' && attachment.value).toEqual(fixture.attachment);
   }
+});
+
+it('records distinct getter values and permits shared values in run output and score data', async () => {
+  const { clean, violation, witness } = fixture.snapshot;
+  const payload = {
+    get clean() {
+      return [...clean];
+    },
+    get violation() {
+      return [...violation];
+    },
+    witness,
+    witness2: witness,
+  };
+  const reporter = memoryReporter();
+  const result = await runEval(
+    {
+      name: 'snapshot identity',
+      dataset: { cases: [{ id: 'a', input: 'a' }] },
+      task: () => payload,
+      scorers: [
+        { name: 'evidence', version: '1', score: () => ({ value: 1, pass: true, data: payload }) },
+      ],
+      checks: [
+        {
+          name: 'no violations',
+          evaluate: ([row]) => {
+            const data = row?.trials[0]?.scores[0]?.data as typeof payload | undefined;
+            return { value: 0, pass: data?.violation.some(Boolean) === false };
+          },
+        },
+      ],
+    },
+    { reporters: [reporter] },
+  );
+  const recorded = { ...fixture.snapshot, witness2: witness };
+  expect(result.checks[0]?.outcome).toBe('fail');
+  expect(result.summary.ok).toBe(false);
+  expect(reporter.events.find((event) => event.type === 'AttachmentAdded')?.value).toEqual({
+    input: 'a',
+    output: recorded,
+  });
+  expect(reporter.events.find((event) => event.type === 'TrialCompleted')?.scores[0]?.data).toEqual(
+    recorded,
+  );
+});
+
+it('gives each scorer the original task output even when a scorer assigns to its args', async () => {
+  const { output, expected, passes } = fixture.scorerOutput;
+  const reporter = memoryReporter();
+  const seen: string[] = [];
+  const result = await runEval(
+    {
+      name: 'isolated scorer arguments',
+      dataset: { cases: [{ id: 'a', input: 'a', expected }] },
+      task: () => output,
+      scorers: [
+        {
+          name: 'normalized',
+          version: '1',
+          score: (args) => {
+            args.output = args.output.trim();
+            return { value: 1, pass: args.output === args.evalCase.expected };
+          },
+        },
+        {
+          name: 'strict',
+          version: '1',
+          score: (args) => {
+            seen.push(args.output);
+            return { value: 0, pass: args.output === args.evalCase.expected };
+          },
+        },
+      ],
+    },
+    { reporters: [reporter] },
+  );
+  expect(seen).toEqual([output]);
+  expect(result.cases[0]?.trials[0]?.scores.map((score) => score.pass)).toEqual(passes);
+  expect(result.summary.ok).toBe(false);
+  expect(reporter.events.find((event) => event.type === 'AttachmentAdded')?.value).toEqual({
+    input: 'a',
+    output,
+  });
 });
 
 it('seals a recorded score before returning it to the body', async () => {

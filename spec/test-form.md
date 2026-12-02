@@ -89,6 +89,11 @@ With node:test programmatic name filters and `isolation: 'none'`, selected test 
 
 node:test filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
 
+In TypeScript definition suites, the concurrency limit includes requested cases and look-ahead work. At `concurrency: 1`, overlapping requests run one at a time without look-ahead, and each runner signal stops only its own case. Above one, a request outside the look-ahead window reserves an available slot or waits for one.
+
+A request waiting for capacity does not call its filter or task if a cutoff already stopped it. Core records the same skipped case and reason as for a case blocked before its first trial. Set checks count that skip as missing evidence, not deliberate deselection. A run-wide cutoff counts in `stoppedBy` even if the suite closes before the case gets its slot. Close alone skips the runner test without recording a case or adding a stop cause. `fixtures/suite-close.json` pins these rules.
+Close uses its entry time for all queued deadline checks. A deadline that passes during queue shutdown does not add a stop cause.
+
 For node:test in CI, use default process isolation and no name or skip filters to keep `set checks` selected. A recorded eval verdict does not cover native suite failures. See the [node:test README](../packages/node-test/README.md) for the native exit status on tested Node.js releases.
 
 `describeEval` calls `declare` immediately, outside the runner suite. Hooks registered in that callback apply to the whole file, once per runner test rather than per trial.
