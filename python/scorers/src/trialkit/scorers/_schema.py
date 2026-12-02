@@ -41,7 +41,7 @@ def schema(
         result = validator(pick(value, output))
         return result if inspect.isawaitable(result) else _score(name, result)
 
-    @scorer(name=name, version="5")
+    @scorer(name=name, version="6")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))
@@ -91,6 +91,8 @@ def _read(source: Any, name: str, default: Any = None) -> Any:
     A result is read by its shape, not by its class: a validator may return a dict or an object of
     its own class, and an attribute may be a property.
     """
+    if isinstance(source, dict):
+        return dict.get(source, name, default)
     if isinstance(source, Mapping):
         try:
             return source[name]

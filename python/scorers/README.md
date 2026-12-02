@@ -64,7 +64,7 @@ definition = EvalDefinition(
 
 Case-insensitive `exact`, `includes`, `edit_distance` and loop stagnation use Unicode 17.0.0 lowercase. `exact` requires built-in reference types, including lists or tuples for arrays, and valid Unicode in reached reference strings and keys.
 
-Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker, plain validator and synchronous result checks share one worker call. An async validator runs on the event loop; its result checks still run in a worker. Mappings supply result fields by key, never by attribute. A plain, non-infrastructure `KeyError` means the key is absent. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
+Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker, plain validator and synchronous result checks share one worker call. An async validator runs on the event loop; its result checks still run in a worker. A dict supplies only stored keys, without invoking a default factory. Other mappings supply fields by key, never by attribute; a plain, non-infrastructure `KeyError` means the key is absent. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
 
 `includes` checks the needle snapshot that it scores. `tool_calls` bounds the number of calls it reads, even when a list subclass reports a shorter length.
 

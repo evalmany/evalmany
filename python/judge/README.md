@@ -688,7 +688,7 @@ client = from_decision_function("fake:decision", decide)
 judge = decision_judge(client=client, questions=[{"kind": "yesNo", "text": "Is it useful?"}])
 ```
 
-`client` and `questions` are required. Each `DecisionJudgeQuestion` has nonblank `text`, a `kind`, and optional positive finite `weight` (default 1). A `score` question has 2–10 distinct `levels`, worst first. A `choice` maps at least two labels to credit in [0, 1] or `None` for not applicable. `name` defaults to `"decision"` and `version` to `"1"`. `state(case, output, spans)` defaults to `{"input": case.input, "output": output}`; expected data goes only when the picker selects it. `threshold` defaults to 0.5 and `strict` to `False`. Change version when the state picker changes.
+`client` and `questions` are required. Each `DecisionJudgeQuestion` has nonblank `text`, a `kind`, and optional positive finite `weight` (default 1). A `score` question has 2–10 distinct `levels`, worst first. A `choice` maps at least two labels to credit in [0, 1] or `None` for not applicable. `name` defaults to `"decision"` and `version` to `"2"`. `state(case, output, spans)` defaults to `{"input": case.input, "output": output}`; expected data goes only when the picker selects it. `threshold` defaults to 0.5 and `strict` to `False`. Change version when the state picker changes.
 
 Choice mass on `None` options of at least 0.5 excludes the question; otherwise applicable mass is renormalized. The value is the weighted mean, or 1 when none apply. Strict mode returns 1 only when each applicable question has its best answer. The score records each question, probabilities, confidence, value and the calibration identity. Yes/no confidence is `abs(2*p - 1)`; other questions use provider confidence or `abs(2*top_probability - 1)`. Invalid replies, refusals and client errors are infrastructure errors. [Decision models](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) specifies ties and tolerance.
 
@@ -713,7 +713,7 @@ Decision clients accept HTTP error details from a complete body of at most 64 Ki
 ## Model clients
 
 The default transport and `urllib_transport` reject a truncated HTTP success body, including a short `Content-Length` response that contains valid JSON. The protocol exception is the cause of a terminal `InfrastructureError`. The `OSError` connection-retry rule does not retry protocol exceptions.
-An unreadable HTTP error body does not discard the status or retry headers. The client still applies its HTTP retry policy.
+`urllib_transport` reads at most 64 KiB plus one byte of an HTTP error body before closing it. An oversized or unreadable body does not discard the status or retry headers.
 
 
 The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.

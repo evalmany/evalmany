@@ -41,7 +41,7 @@ export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
   questions: readonly DecisionJudgeQuestion[];
   /** Scorer name. Default: `decision`. */
   name?: string | undefined;
-  /** Scorer version. Default: `1`. Change it when the state picker changes. */
+  /** Scorer version. Default: `2`. Change it when the state picker changes. */
   version?: string | undefined;
   /** Select JSON state. Default: `{ input, output }`; expected data is not sent by default. */
   state?: ((evalCase: EvalCase<I, E>, output: O, spans: readonly Span[]) => unknown) | undefined;
@@ -79,7 +79,7 @@ function nonblank(value: unknown, option: string): asserts value is string {
 function checkedLevels(levels: unknown, where: string): string[] {
   const items = Array.isArray(levels) ? levels : undefined;
   const count = items?.length ?? 0;
-  if (items === undefined || count < 2 || count > 10)
+  if (items === undefined || !Number.isInteger(count) || count < 2 || count > 10)
     throw new TypeError(
       `decisionJudge: ${where}.levels must have 2 to 10 distinct nonblank strings, got ${describeValue(levels)}`,
     );
@@ -141,7 +141,7 @@ function questionOf(question: unknown, index: number): Question {
 
 function questionsOf(raw: readonly DecisionJudgeQuestion[]): Question[] {
   const count = Array.isArray(raw) ? raw.length : 0;
-  if (count === 0)
+  if (!Number.isInteger(count) || count < 1 || count > 0xffff_ffff)
     throw new TypeError(
       `decisionJudge: questions must be a nonempty array, got ${describeValue(raw)}`,
     );
@@ -276,7 +276,7 @@ export function prepareDecision<I, O, E>(
   const client = decisionClientOf(options.client, 'decisionJudge: client');
   const { state } = options;
   const name = options.name === undefined ? 'decision' : options.name;
-  const version = options.version === undefined ? '1' : options.version;
+  const version = options.version === undefined ? '2' : options.version;
   nonblank(name, 'name');
   nonblank(version, 'version');
   if (state !== undefined && typeof state !== 'function')

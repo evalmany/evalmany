@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import threading
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any, Literal, Self
 
@@ -388,6 +389,25 @@ def test_schema_uses_mapping_keys_without_falling_back_to_attributes() -> None:
     trial = _schema_run(lambda _: result).cases[0].trials[0]
     assert trial.outcome == "fail"
     assert trial.scores[0].reason == "expected output to match the schema; 1 issue: bad"
+
+
+@pytest.mark.parametrize(
+    ("result", "outcome", "value"),
+    [
+        ({}, "error", None),
+        (defaultdict(lambda: None), "error", None),
+        ({"value": "ok"}, "pass", 1),
+        (defaultdict[str, Any](list, value="ok"), "pass", 1),
+    ],
+)
+def test_schema_cannot_create_missing_dict_fields(
+    result: dict[str, Any], outcome: str, value: int | None
+) -> None:
+    before = dict(result)
+    trial = _schema_run(lambda _: result).cases[0].trials[0]
+    assert (trial.outcome, trial.error_class) == (outcome, "misuse" if value is None else None)
+    assert [score.value for score in trial.scores] == ([] if value is None else [value])
+    assert result == before
 
 
 @pytest.mark.parametrize(("status", "error_class"), [(503, "infrastructure"), (None, "misuse")])

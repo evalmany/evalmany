@@ -95,12 +95,17 @@ def _choice_options(options: object, where: str) -> dict[str, float | None]:
 
 
 def _questions(raw: Sequence[DecisionJudgeQuestion]) -> list[dict[str, Any]]:
-    if not isinstance(raw, list | tuple) or not raw:
+    questions: Sequence[DecisionJudgeQuestion] = ()
+    if isinstance(raw, list):
+        questions = list.copy(raw)
+    elif isinstance(raw, tuple):
+        questions = tuple.__getitem__(raw, slice(None))
+    if not questions:
         raise TypeError(
             f"decision_judge: questions must be a nonempty array, got {describe_value(raw)}"
         )
     result: list[dict[str, Any]] = []
-    for index, question in enumerate(raw):
+    for index, question in enumerate(questions):
         where = f"questions[{index}]"
         if not isinstance(question, dict):
             raise TypeError(
@@ -319,7 +324,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     client: DecisionClient,
     questions: Sequence[DecisionJudgeQuestion],
     name: str = "decision",
-    version: str = "1",
+    version: str = "2",
     state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None = None,
     threshold: float = 0.5,
     strict: bool = False,
@@ -331,7 +336,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     Score levels run from worst to best. Choice credits are in [0, 1]; `None` excludes a label.
     Default threshold: 0.5. Strict mode (default `False`) ignores the threshold, requires the best
     modal answer for every applicable question, and returns 0 or 1.
-    Default name/version: `decision`/`1`. Change version when the state picker changes.
+    Default name/version: `decision`/`2`. Change version when the state picker changes.
     See `spec/decisions.md` for the full policy.
     """
     run = prepare_decision(

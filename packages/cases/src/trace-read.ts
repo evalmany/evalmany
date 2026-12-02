@@ -152,12 +152,7 @@ function readLine(
           // Validate the token, not the rounded number; keep other JSON objects unchanged.
           Object.defineProperty(this, INT_TOKEN, { value: context.source, configurable: true });
         }
-        if (
-          isTimestampKey(key) &&
-          typeof member === 'number' &&
-          context?.source !== undefined &&
-          /^\d+$/.test(context.source)
-        ) {
+        if (isTimestampKey(key) && typeof member === 'number' && context?.source !== undefined) {
           let fields = timestamps.get(this);
           if (fields === undefined) {
             fields = Object.create(null) as Record<string, string>;
@@ -177,9 +172,7 @@ function readLine(
   };
   let leafProblems: TraceProblem[] | undefined;
   for (const { span, resource } of records(value, report)) {
-    const exact = timestamps.get(span);
-    if (exact !== undefined) Object.assign(span, exact);
-    const problem = addRecord(span, resource, file, line, groups);
+    const problem = addRecord(span, resource, file, line, groups, timestamps.get(span));
     if (problem !== undefined) {
       leafProblems ??= [];
       leafProblems.push(problem);
@@ -288,6 +281,7 @@ function addRecord(
   file: string,
   line: number,
   groups: Map<string, Group>,
+  timestamps: Record<string, string> | undefined,
 ): TraceProblem | undefined {
   let traceId: string;
   try {
@@ -301,14 +295,19 @@ function addRecord(
     groups.set(traceId, group);
   }
   try {
-    group.spans.push(parseSpan(raw, resource, traceId));
+    group.spans.push(parseSpan(raw, resource, traceId, timestamps));
   } catch (error) {
     group.problem ??= { file, line, traceId, reason: errorMessage(error) };
   }
   return undefined;
 }
 
-function parseSpan(raw: ObjectValue, resource: ObjectValue, traceId: string): SourceSpan {
+function parseSpan(
+  raw: ObjectValue,
+  resource: ObjectValue,
+  traceId: string,
+  timestamps: Record<string, string> | undefined,
+): SourceSpan {
   const langfuse = Object.hasOwn(raw, 'id') && Object.hasOwn(raw, 'startTime');
   const spanId = identifier(langfuse ? raw['id'] : field(raw, 'spanId', 'span_id'), 16, 'spanId');
   const parent = langfuse
@@ -320,10 +319,10 @@ function parseSpan(raw: ObjectValue, resource: ObjectValue, traceId: string): So
       : identifier(parent, 16, 'parentSpanId');
   const start = langfuse
     ? isoTime(raw['startTime'])
-    : nanoTime(field(raw, 'startTimeUnixNano', 'start_time_unix_nano'));
+    : nanoTime(raw, timestamps, 'startTimeUnixNano', 'start_time_unix_nano');
   const end = langfuse
     ? isoTime(raw['endTime'])
-    : nanoTime(field(raw, 'endTimeUnixNano', 'end_time_unix_nano'));
+    : nanoTime(raw, timestamps, 'endTimeUnixNano', 'end_time_unix_nano');
   if (end < start) {
     throw new TypeError(`span end timestamp ${end} must not precede start timestamp ${start}`);
   }
@@ -375,18 +374,25 @@ function identifier(value: unknown, length: number, name: string): string {
   return value.toLowerCase();
 }
 
-function nanoTime(value: unknown): bigint {
-  if (
-    !(
-      (typeof value === 'string' && /^\d+$/.test(value)) ||
-      (typeof value === 'number' && Number.isInteger(value) && value >= 0)
-    )
-  ) {
-    throw new TypeError(
-      `timestamp must be non-negative integer nanoseconds, got ${describeValue(value)}`,
-    );
+function nanoTime(
+  raw: ObjectValue,
+  timestamps: Record<string, string> | undefined,
+  camel: string,
+  snake: string,
+): bigint {
+  const key = raw[camel] == null ? snake : camel;
+  const value = raw[key];
+  const token = timestamps?.[key];
+  const digits = token ?? value;
+  if (typeof digits === 'string' && digits !== '' && !/\D/.test(digits)) return BigInt(digits);
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // Keep the former finite-number range for decimal and exponent tokens.
+    const integer = decimalInteger(token ?? String(value), 309);
+    if (integer !== undefined && integer >= 0n) return integer;
   }
-  return BigInt(value as string | number);
+  throw new TypeError(
+    `timestamp must be non-negative integer nanoseconds, got ${describeValue(value)}`,
+  );
 }
 
 function isoTime(value: unknown): bigint {
@@ -506,8 +512,8 @@ function anyValue(value: unknown, depth: number): unknown {
   }
 }
 
-/** Parse the decimal before rounding; only build a bigint once it fits in 19 digits. */
-function decimalInteger(text: string): bigint | undefined {
+/** Parse the decimal before rounding; bound the number of digits before building a bigint. */
+function decimalInteger(text: string, maxDigits = 19): bigint | undefined {
   const match = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
   if (match === null || match[0] !== text) return undefined;
   const [, sign, whole, fraction = '', exponent = '0'] = match;
@@ -516,7 +522,7 @@ function decimalInteger(text: string): bigint | undefined {
   let end = digits.length;
   while (digits[end - 1] === '0') end--;
   const zeros = digits.length - end - fraction.length + Number(exponent);
-  if (zeros < 0 || end + zeros > 19) return undefined;
+  if (zeros < 0 || end + zeros > maxDigits) return undefined;
   return BigInt(`${sign}${digits.slice(0, end)}${'0'.repeat(zeros)}`);
 }
 

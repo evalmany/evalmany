@@ -4,7 +4,7 @@ A decision client answers bounded questions about JSON state. `DecisionRequest` 
 
 ## Judge
 
-`decisionJudge` / `decision_judge` takes a client and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `1`, `threshold` to 0.5 and `strict` to false. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
+`decisionJudge` / `decision_judge` takes a client and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `2`, `threshold` to 0.5 and `strict` to false. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
 
 State serialization rejects undefined array items and object properties, as well as other non-JSON values; it never silently omits them.
 
@@ -14,7 +14,7 @@ If reading the reply model or answers raises an exception, preserve that excepti
 Validate the accumulated total against the inclusive bounds `1 - 0.000001` and `1 + 0.000001`, without subtracting 1 from the observed total. `fixtures/decisions/cases.json` pins both endpoints and controls outside them for score and choice answers.
 
 Validate static question text, score-level strings and choice-option keys as well-formed Unicode at construction, before any client invocation. Diagnostics name the indexed `questions` option path and rejected value. Question SHA-256 computation may remain lazy.
-In TypeScript, the original array lengths set the required question and score-level slots. If a slot disappears during validation, reject the definition before calling the client.
+In TypeScript, question and score-level arrays must report valid lengths. The original lengths set the required slots. If a slot disappears during validation, reject the definition before calling the client. In Python, capture the question slots before reading choice options or other question fields.
 Read each choice credit once, and use those same captured values for validation and diagnostics. Reject repeated labels rather than overwriting their credits. Use only validated credits for grading and identity.
 
 The shared decision runner sends a deep copy of the questions to the client and validates the reply against the caller's original questions. Client mutations cannot change the required level count or allowed options, or alter later requests and question identity hashes.

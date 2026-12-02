@@ -287,7 +287,6 @@ def _add_record(
         trace_id = _identifier(_field(raw, "traceId", "trace_id"), 32, "traceId")
     except (TypeError, ValueError) as error:
         return TraceProblem(file, error_message(error), line=line)
-    _preserve_timestamps(raw)
     group = groups.get(trace_id)
     if group is None:
         group = _Group(file)
@@ -298,19 +297,6 @@ def _add_record(
         if group.problem is None:
             group.problem = TraceProblem(file, error_message(error), line=line, trace_id=trace_id)
     return None
-
-
-def _preserve_timestamps(raw: dict[str, Any]) -> None:
-    # Match the TypeScript reader's exact numeric timestamp tokens.
-    for name in (
-        "startTimeUnixNano",
-        "endTimeUnixNano",
-        "start_time_unix_nano",
-        "end_time_unix_nano",
-    ):
-        value = raw.get(name)
-        if isinstance(value, int) and not isinstance(value, bool):
-            raw[name] = str(value)
 
 
 def _normalize_numbers(value: Any) -> Any:
@@ -412,14 +398,13 @@ def _identifier(value: Any, length: int, name: str) -> str:
 def _nano_time(value: Any) -> int:
     if isinstance(value, str) and value.isascii() and value.isdigit():
         return int(value)
-    if (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value >= 0
-        and value == int(value)
-    ):
-        return int(value)
+    if type(value) is int and value >= 0:
+        return value
+    if isinstance(value, _WireFloat) and math.isfinite(value):
+        # Keep the former finite-number range for decimal and exponent tokens.
+        integer = _decimal_integer(value.text, max_digits=309)
+        if integer is not None and integer >= 0:
+            return integer
     raise TypeError(
         f"timestamp must be non-negative integer nanoseconds, got {describe_value(value)}"
     )
@@ -549,8 +534,8 @@ def _any_value(value: Any, depth: int) -> Any:
     raise TypeError(f"unknown AnyValue field {key}")
 
 
-def _decimal_integer(text: str) -> int | None:
-    """Parse the decimal before rounding; construct at most a 19-digit integer."""
+def _decimal_integer(text: str, *, max_digits: int = 19) -> int | None:
+    """Parse the decimal before rounding; bound the number of digits before building an int."""
     match = re.fullmatch(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?", text)
     if match is None:
         return None
@@ -565,7 +550,7 @@ def _decimal_integer(text: str) -> int | None:
     shift = int(magnitude or "0") * (-1 if exponent.startswith("-") else 1)
     significant = digits.rstrip("0")
     zeros = len(digits) - len(significant) - len(fraction) + shift
-    if zeros < 0 or len(significant) + zeros > 19:
+    if zeros < 0 or len(significant) + zeros > max_digits:
         return None
     return int(sign + significant + "0" * zeros)
 

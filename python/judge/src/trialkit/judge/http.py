@@ -15,6 +15,8 @@ from typing import IO, Any, Protocol
 
 __all__ = ["HttpRequest", "HttpResponse", "HttpTransport", "urllib_transport"]
 
+_MAX_ERROR_BODY = 64 * 1024
+
 
 @dataclass(frozen=True, slots=True)
 class HttpRequest:
@@ -61,8 +63,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _read_error_body(error: urllib.error.HTTPError) -> bytes:
+    try:
+        body = error.read(_MAX_ERROR_BODY + 1)
+    except (OSError, http.client.HTTPException, OverflowError):
+        return b""
+    # A sized read can return EOF before the declared Content-Length is met.
+    if len(body) > _MAX_ERROR_BODY or (
+        isinstance(error.fp, http.client.HTTPResponse) and error.fp.length
+    ):
+        return b""
+    return body
+
+
 def urllib_transport(request: HttpRequest) -> HttpResponse:
-    """Move bytes with urllib, without redirects, retries or HTTP status exceptions."""
+    """Move bytes with urllib, without redirects, retries or HTTP status exceptions.
+
+    Discard non-success bodies larger than 64 KiB or that cannot be read completely.
+    """
     outgoing = urllib.request.Request(
         request.url, data=request.body, headers=dict(request.headers), method=request.method
     )
@@ -79,10 +97,9 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
             }
             headers["Content-Type"] = ", ".join(content_types)
         status = response.status
-        try:
-            body = response.read()
-        except (OSError, http.client.HTTPException, OverflowError):
-            if 200 <= status <= 299:
-                raise
-            body = b""
+        body = (
+            _read_error_body(response)
+            if isinstance(response, urllib.error.HTTPError)
+            else response.read()
+        )
         return HttpResponse(status, headers, body)

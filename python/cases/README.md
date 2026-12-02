@@ -106,6 +106,8 @@ Within a page or OTLP document, a malformed observation, resource, scope or span
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
+OTLP span timestamps are read as exact integer nanoseconds. JSON number forms with a zero fractional part or exponent preserve the same precision as plain integers.
+
 An AnyValue `int_value` must be a signed 64-bit integer. Exponent notation and zero fractional parts are accepted on strings and JSON numbers; use `double_value` for fractions.
 
 For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.

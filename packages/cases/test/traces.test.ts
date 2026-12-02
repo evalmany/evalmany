@@ -76,6 +76,7 @@ const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8'
     traceIds?: string[];
     recordOrders?: string[][];
     rootAttributes?: Record<string, unknown>[];
+    rootEnds?: number[];
     problems: { line?: number; traceId?: string; reason: string }[];
   }
 >;
@@ -148,6 +149,9 @@ describe('trace fixtures', () => {
       }
       if (row.rootAttributes !== undefined) {
         expect(found.traces.map((trace) => trace.spans[0]?.attributes)).toEqual(row.rootAttributes);
+      }
+      if (row.rootEnds !== undefined) {
+        expect(found.traces.map((trace) => trace.spans[0]?.end)).toEqual(row.rootEnds);
       }
       if (row.recordOrders !== undefined) {
         expect(found.traces.map((trace) => trace.recordOrder)).toEqual(row.recordOrders);

@@ -32,10 +32,7 @@ from trialkit.core.util import describe_value, error_message
 
 from ._reply import loads_strict
 from ._text import escape_surrogates
-from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect
-
-# The reason of an HTTP error is at the start of its body, so the transport reads no more than this.
-_MAX_ERROR_BODY = 64 * 1024
+from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect, _read_error_body
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,14 +198,8 @@ async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureEr
 
 
 def _error_body(error: urllib.error.HTTPError) -> bytes:
-    # The status is the reason that matters: a body that cannot be read leaves it alone.
-    try:
-        body = error.read(_MAX_ERROR_BODY + 1)
-        return body if len(body) <= _MAX_ERROR_BODY else b""
-    except (OSError, http.client.HTTPException):
-        return b""
-    finally:
-        error.close()
+    with error:
+        return _read_error_body(error)
 
 
 def _error_detail(body: bytes) -> Mapping[str, Any]:

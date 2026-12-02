@@ -84,6 +84,8 @@ def test_shared_problems(file: str) -> None:
         assert [trace.trace_id for trace in found.traces] == row["traceIds"]
     if "rootAttributes" in row:
         assert [trace.spans[0]["attributes"] for trace in found.traces] == row["rootAttributes"]
+    if "rootEnds" in row:
+        assert [trace.spans[0]["end"] for trace in found.traces] == row["rootEnds"]
     if "recordOrders" in row:
         assert [list(trace.record_order) for trace in found.traces] == row["recordOrders"]
     assert [

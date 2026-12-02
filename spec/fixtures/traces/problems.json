@@ -80,6 +80,27 @@
       }
     ]
   },
+  "timestamps.jsonl": {
+    "traces": 3,
+    "traceIds": [
+      "11111111111111111111111111111111",
+      "22222222222222222222222222222222",
+      "33333333333333333333333333333333"
+    ],
+    "rootEnds": [0.000001, 0.000001, 0.000001],
+    "problems": [
+      {
+        "line": 4,
+        "traceId": "44444444444444444444444444444444",
+        "reason": "span end timestamp 1700000000000000000 must not precede start timestamp 1700000000000000001"
+      },
+      {
+        "line": 5,
+        "traceId": "55555555555555555555555555555555",
+        "reason": "timestamp must be non-negative integer nanoseconds, got 1700000000000000000"
+      }
+    ]
+  },
   "null-repeated.jsonl": {
     "traces": 2,
     "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],

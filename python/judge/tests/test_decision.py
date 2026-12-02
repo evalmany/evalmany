@@ -92,6 +92,28 @@ def test_shared_scoring(row: dict[str, Any]) -> None:
     assert requests[0].state == {"input": "hello", "output": "world"}
 
 
+def test_choice_options_cannot_drop_a_required_question() -> None:
+    questions: list[Any] = []
+
+    class Shortening(dict[str, float]):
+        def items(self) -> Any:
+            questions.pop()
+            return super().items()
+
+    questions.extend(
+        [
+            {"kind": "choice", "text": "Can read?", "options": Shortening(no=0, yes=1)},
+            {"kind": "yesNo", "text": "Can write?"},
+        ]
+    )
+    answer = {"kind": "choice", "name": "q1", "probabilities": {"no": 0, "yes": 1}}
+    requests: list[DecisionRequest] = []
+    judge = decision_judge(client=client([answer], requests), questions=questions, strict=True)
+    with pytest.raises(InfrastructureError):
+        score(judge)
+    assert [q["text"] for q in requests[0].questions] == ["Can read?", "Can write?"]
+
+
 @pytest.mark.parametrize("strict", [False, True])
 def test_no_applicable_question(strict: bool) -> None:  # noqa: FBT001 - pytest parameter
     row = FIXTURE["emptyApplicable"]
@@ -492,6 +514,7 @@ def test_calibration_identity() -> None:
     assert report.judge is not None
     assert report.judge.model == "fake:model"
     assert report.judge.reply_model == "snapshot"
+    assert report.judge.template == "decision@2"
     assert cast(str, report.judge.questions_hash).startswith("sha256:")
 
 

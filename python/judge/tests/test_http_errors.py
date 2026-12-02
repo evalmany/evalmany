@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import http.client
 import io
+import threading
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -14,8 +15,22 @@ from typing import Any
 import pytest
 
 from python.judge.tests.support import answering, server
-from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval
-from trialkit.judge import ModelClient, ModelRequest, anthropic_model, openai_model, rubric_judge
+from trialkit.core import (
+    Dataset,
+    DecisionRequest,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    run_eval,
+)
+from trialkit.judge import (
+    ModelClient,
+    ModelRequest,
+    anthropic_model,
+    openai_decisions,
+    openai_model,
+    rubric_judge,
+)
 from trialkit.judge.http import HttpTransport, urllib_transport
 
 KIB = 1024
@@ -97,6 +112,15 @@ def test_a_complete_64_kib_body_keeps_provider_details(monkeypatch: pytest.Monke
     detail = b'{"error":{"type":"overloaded_error","message":"Overloaded"}}'
     streams = _reject(monkeypatch, detail + b" " * (64 * KIB - len(detail)))
     clients = _clients()
+    clients.append(
+        openai_model(
+            base_url="http://localhost",
+            api_key="fake",
+            model="m",
+            id="fake:m",
+            transport=urllib_transport,
+        )
+    )
     for model in clients:
         assert str(_failure(model)) == "fake:m: HTTP 400 overloaded_error: Overloaded"
     assert [stream.bytes_read for stream in streams] == [64 * KIB] * len(clients)
@@ -275,3 +299,39 @@ def test_truncated_error_body_does_not_suppress_retry(
     assert reply.text == "ok"
     assert calls == 2
     assert delays == [0.125]
+
+
+@pytest.mark.parametrize("transport", [None, urllib_transport], ids=["default", "explicit"])
+def test_error_body_does_not_wait_for_bytes_after_cap(transport: HttpTransport | None) -> None:
+    sent = threading.Event()
+    release = threading.Event()
+    detail = b'{"error":{"type":"should_not_be_reported"}}'
+    prefix = detail.ljust(64 * KIB + 1, b" ")
+
+    class StalledError(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(400)
+            self.send_header("Content-Length", str(len(prefix) + 1))
+            self.end_headers()
+            self.wfile.write(prefix)
+            self.wfile.flush()
+            sent.set()
+            # Leave the last byte outstanding until the model client returns.
+            release.wait(5)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    with server(StalledError) as url:
+        model = openai_decisions(
+            base_url=url, api_key="fake", model="m", transport=transport, request_timeout_ms=500
+        )
+        request = DecisionRequest({}, [{"kind": "yesNo", "name": "q1", "text": "Check?"}])
+        try:
+            with pytest.raises(InfrastructureError) as caught:
+                asyncio.run(model.decide(request))
+        finally:
+            release.set()
+    assert sent.is_set()
+    assert str(caught.value) == "openai:m: HTTP 400 Bad Request"

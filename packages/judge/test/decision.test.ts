@@ -118,7 +118,7 @@ describe('shared decision scoring contract', () => {
       expect(data.judge).toMatchObject({
         model: 'fake:model',
         replyModel: 'snapshot',
-        template: 'decision@1',
+        template: 'decision@2',
       });
       expect(data.judge['questionsHash']).toBe(fixture.questionsHash);
       expect(requests).toHaveLength(1);
@@ -286,6 +286,30 @@ describe('validation and errors', () => {
         questions: [{ kind: 'score', text: 'Grade?', levels }],
       }),
     ).toThrow('questions[0].levels[1]');
+    expect(requests).toHaveLength(0);
+  });
+  it.each([NaN, 2.5, 2 ** 32])('rejects a reported length of %s for questions', (length) => {
+    const requests: DecisionRequest[] = [];
+    const questions = new Proxy(one, {
+      get: (target, key) => (key === 'length' ? length : Reflect.get(target, key)),
+    });
+    expect(() => decisionJudge({ client: model([], requests), questions, strict: true })).toThrow(
+      'questions must be a nonempty array',
+    );
+    expect(requests).toHaveLength(0);
+  });
+  it.each([NaN, 2.5, 2 ** 32])('rejects a reported length of %s for levels', (length) => {
+    const requests: DecisionRequest[] = [];
+    const levels = new Proxy(['worst', 'best'], {
+      get: (target, key) => (key === 'length' ? length : Reflect.get(target, key)),
+    });
+    expect(() =>
+      decisionJudge({
+        client: model([], requests),
+        questions: [{ kind: 'score', text: 'Grade?', levels }],
+        strict: true,
+      }),
+    ).toThrow('questions[0].levels must have');
     expect(requests).toHaveLength(0);
   });
   it('rejects unknown top-level options', () => {
@@ -531,7 +555,7 @@ it('infers inside defineEval and calibrates its identity', async () => {
   expect(report.judge).toMatchObject({
     model: 'fake:model',
     replyModel: 'snapshot',
-    template: 'decision@1',
+    template: 'decision@2',
   });
   expect(report.judge?.questionsHash).toMatch(/^sha256:/);
 });
