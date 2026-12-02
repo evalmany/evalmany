@@ -24,6 +24,7 @@ MUTABLE = {
     "_read._Collected": "the events of a run, while the reader collects them",
     "_run._CaseState": "the trials of a case, while the case runs",
     "_testform._ScoreCall": "the terminal outcome of a pending scorer task",
+    "stats._PassRateCounts": "the private case and trial counters while rates are tallied",
 }
 
 

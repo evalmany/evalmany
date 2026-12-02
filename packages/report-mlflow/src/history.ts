@@ -4,6 +4,7 @@ import type {
   RunStarted,
   TrialCompleted,
   TrialkitEvent,
+  TrialStarted,
 } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
@@ -28,22 +29,17 @@ export function historyProblem(events: readonly TrialkitEvent[]): string | undef
       checkEvent(event);
       switch (event.type) {
         case 'CaseStarted':
-          started.add(event.caseId);
+          if (!cases.has(event.caseId)) started.add(event.caseId);
           break;
         case 'TrialStarted':
-        case 'TrialCompleted': {
-          if (cases.has(event.caseId))
-            throw new Error(
-              `${event.type} after CaseCompleted for ${describeValue(event.caseId)}; restore an intact history`,
-            );
-          const counts: TrialCounts = trials.get(event.caseId) ?? { pass: 0, fail: 0, error: 0 };
-          if (event.type === 'TrialCompleted') recordTrial(counts, event);
-          trials.set(event.caseId, counts);
+        case 'TrialCompleted':
+          recordTrial(trials, event, cases.has(event.caseId));
           break;
-        }
         case 'CaseCompleted':
           completion(cases, event.caseId, event.outcome, event.type);
           reconcileCase(event, started.has(event.caseId), trials.get(event.caseId));
+          trials.delete(event.caseId);
+          started.delete(event.caseId);
           break;
         case 'CheckCompleted':
           completion(checks, event.name, event.outcome, event.type);
@@ -52,7 +48,7 @@ export function historyProblem(events: readonly TrialkitEvent[]): string | undef
       if (event.type === 'RunCompleted') {
         reconcile('cases', event.summary.cases, cases, CASE_OUTCOMES);
         reconcile('checks', event.summary.checks, checks, CHECK_OUTCOMES);
-        reconcileTrials(trials, cases);
+        reconcileTrials(trials);
       }
     }
   } catch (error) {
@@ -61,16 +57,30 @@ export function historyProblem(events: readonly TrialkitEvent[]): string | undef
   return undefined;
 }
 
-function reconcileTrials(trials: Map<string, TrialCounts>, cases: Map<string, string>): void {
+function reconcileTrials(trials: Map<string, TrialCounts>): void {
   for (const [caseId, counts] of trials) {
-    if (counts.completed?.size && !cases.has(caseId))
+    if (counts.completed?.size)
       throw new Error(
         `RunCompleted: missing CaseCompleted for ${describeValue(caseId)} with observed TrialCompleted events; restore an intact history`,
       );
   }
 }
 
-function recordTrial(counts: TrialCounts, event: TrialCompleted): void {
+function recordTrial(
+  trials: Map<string, TrialCounts>,
+  event: TrialStarted | TrialCompleted,
+  caseClosed: boolean,
+): void {
+  if (caseClosed)
+    throw new Error(
+      `${event.type} after CaseCompleted for ${describeValue(event.caseId)}; restore an intact history`,
+    );
+  let counts = trials.get(event.caseId);
+  if (counts === undefined) {
+    counts = { pass: 0, fail: 0, error: 0 };
+    trials.set(event.caseId, counts);
+  }
+  if (event.type === 'TrialStarted') return;
   const completed = counts.completed ?? new Set<number>();
   if (completed.has(event.trial))
     throw new Error(
@@ -251,8 +261,9 @@ function checkSummary(event: RunCompleted): void {
       number(value, `${path}.${kind}.${key}`, true);
   }
   if (summary['stoppedBy'] !== undefined) text(summary['stoppedBy'], `${path}.stoppedBy`);
-  if (summary['usage'] === undefined) return;
-  const usage = object(summary['usage'], `${path}.usage`);
+  const reported = summary['usage'];
+  if (reported === undefined || reported === null) return;
+  const usage = object(reported, `${path}.usage`);
   for (const key of [
     'inputTokens',
     'outputTokens',
@@ -260,6 +271,8 @@ function checkSummary(event: RunCompleted): void {
     'reasoningTokens',
     'cost',
   ]) {
-    if (usage[key] !== undefined) number(usage[key], `${path}.usage.${key}`, key !== 'cost');
+    const value = usage[key];
+    if (value !== undefined && value !== null)
+      number(value, `${path}.usage.${key}`, key !== 'cost');
   }
 }

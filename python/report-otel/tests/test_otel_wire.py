@@ -2,22 +2,32 @@
 
 from __future__ import annotations
 
+import asyncio
+import copy
 import json
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
-from opentelemetry.sdk.trace import SpanLimits, TracerProvider
+from opentelemetry.sdk.trace import Span, SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
+from opentelemetry.trace import StatusCode, Tracer
 
-from python.core.tests.support import assert_valid_event
-from trialkit.core import Event, Reporter
+from python.core.tests.support import assert_valid_event, single_case_eval
+from trialkit.core import Reporter, TrialContext, jsonl_file, read_runs, run_eval
 from trialkit.report_otel import otel_reporter
 
-FIXTURE = Path(__file__).parents[3] / "spec/fixtures/otel-wire.json"
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURE = ROOT / "spec/fixtures/otel-wire.json"
+WIRE = json.loads(FIXTURE.read_text("utf-8"))
+TRIAL = "trialkit.trial case � 😀 #1"
+OWNERS = {"labels": "trialkit.run wire � 😀", "scores": TRIAL, "recorded": "recorded � 😀"}
+PAIR = chr(0xD83D) + chr(0xDE00)
+SCALAR = "😀"
 _SPAN_LIMITS = SpanLimits(
     max_attributes=SpanLimits.UNSET,
     max_events=SpanLimits.UNSET,
@@ -30,115 +40,226 @@ _SPAN_LIMITS = SpanLimits(
 )
 
 
-def fixture() -> dict[str, Any]:
-    return cast("dict[str, Any]", json.loads(FIXTURE.read_text("utf-8")))
-
-
-def test_wire_fixture_contains_valid_core_events() -> None:
-    for event in fixture()["events"]:
-        assert_valid_event(event)
-
-
-@pytest.mark.parametrize("gen_ai", [False, True])
-def test_encodes_all_shared_wire_text_without_losing_a_sibling(*, gen_ai: bool) -> None:
-    row = fixture()
-    events = cast("list[Event]", row["events"])
-    original = json.dumps(events)
+@pytest.fixture(name="capture")
+def _capture() -> Iterator[tuple[Tracer, InMemorySpanExporter]]:
     exporter = InMemorySpanExporter()
     provider = TracerProvider(sampler=ALWAYS_ON, span_limits=_SPAN_LIMITS)
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     try:
-        reporter = otel_reporter(tracer=provider.get_tracer("wire"), gen_ai=gen_ai)
-        for event in events:
-            reporter.on_event(event)
-        spans = exporter.get_finished_spans()
-        assert len(spans) == row["spanCount"]
-        recorded = next(span for span in spans if "scalar" in (span.attributes or {}))
-        trial = next(span for span in spans if "trialkit.trial" in (span.attributes or {}))
-        run = next(span for span in spans if "trialkit.eval" in (span.attributes or {}))
-        attributes = recorded.attributes or {}
-        strings = attributes["strings"]
-        assert isinstance(strings, (list, tuple))
-        assert {
-            "recordedName": recorded.name,
-            "scalar": attributes["scalar"],
-            "strings": list(strings),
-            "logMessage": (trial.events[0].attributes or {})["trialkit.log.message"],
-            "statusMessage": trial.status.description,
-            "taskTraceId": (trial.attributes or {})["trialkit.task_trace_id"],
-            "runLabel": (run.attributes or {})["trialkit.label.wire"],
-        } == row["mapped"]
-        batch = encode_spans(spans)
-        wire = batch.SerializeToString()
-        assert (
-            sum(
-                len(scope.spans)
-                for resource in batch.resource_spans
-                for scope in resource.scope_spans
-            )
-            == row["spanCount"]
-        )
-        for text in row["wireText"]:
-            assert text.encode("utf-8") in wire, text
-        assert json.dumps(events) == original
+        yield provider.get_tracer("wire"), exporter
     finally:
         provider.shutdown()
 
 
-def deliver(reporter: Reporter, events: list[Any]) -> None:
+def test_wire_fixture_contains_valid_core_events() -> None:
+    for event in WIRE["events"]:
+        assert_valid_event(event)
+
+
+def sdk_attributes(attributes: Mapping[str, Any] | None) -> dict[str, Any]:
+    return {
+        key: list(value) if isinstance(value, tuple) else value
+        for key, value in (attributes or {}).items()
+    }
+
+
+def sdk_events(events: Sequence[Any]) -> list[dict[str, Any]]:
+    return [
+        {"name": event.name, "attributes": sdk_attributes(event.attributes)} for event in events
+    ]
+
+
+@pytest.mark.parametrize("row", WIRE["usageCases"], ids=lambda row: row["name"])
+@pytest.mark.parametrize("gen_ai", [False, True])
+def test_maps_wire_fields_before_serialization(
+    row: dict[str, Any],
+    *,
+    gen_ai: bool,
+    capture: tuple[Tracer, InMemorySpanExporter],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tracer, exporter = capture
+    events = copy.deepcopy(WIRE["events"])
+    if "usage" in row:
+        next(event for event in events if event["type"] == "TrialCompleted")["usage"] = row["usage"]
+    tokens = {f"trialkit.tokens.{key}": value for key, value in row["tokens"].items()}
+    if gen_ai:
+        tokens.update({f"gen_ai.usage.{key}_tokens": value for key, value in row["tokens"].items()})
+    token_writes: dict[str, Any] = {}
+    set_attributes = Span.set_attributes
+
+    def record_attributes(span: Span, attributes: Mapping[str, Any]) -> None:
+        if span.name == TRIAL:
+            token_writes.update(
+                (key, value)
+                for key, value in attributes.items()
+                if key.startswith(("trialkit.tokens.", "gen_ai.usage."))
+            )
+        set_attributes(span, attributes)
+
+    monkeypatch.setattr(Span, "set_attributes", record_attributes)
+    original = json.dumps(events)
+    deliver(otel_reporter(tracer=tracer, gen_ai=gen_ai), events)
+    assert token_writes == tokens
+    spans = exporter.get_finished_spans()
+    expected = {
+        name: {
+            "attributes": {
+                **fields["attributes"],
+                **(fields.get("genAiAttributes", {}) if gen_ai else {}),
+                **(tokens if name == TRIAL else {}),
+            },
+            "status": fields["status"],
+            "events": fields["events"],
+        }
+        for name, fields in WIRE["spans"].items()
+    }
+    assert len(spans) == len(expected)
+    assert {
+        span.name: {
+            "attributes": sdk_attributes(span.attributes),
+            "events": sdk_events(span.events),
+            "status": {
+                "code": span.status.status_code.name,
+                **({"message": span.status.description} if span.status.description else {}),
+            },
+        }
+        for span in spans
+    } == expected
+    assert json.dumps(events) == original
+
+
+def deliver(reporter: Reporter, events: Sequence[Any]) -> None:
     for event in events:
         reporter.on_event(event)
 
 
+def events_with_keys(target: str, keys: Sequence[str]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = copy.deepcopy(WIRE["events"])
+    values = {key: str(index) for index, key in enumerate(keys)}
+    for event in events:
+        if target == "labels" and event["type"] == "RunStarted":
+            event["labels"] = values
+        elif event["type"] == "TrialCompleted":
+            if target == "scores":
+                event.pop("error", None)
+                event["outcome"] = "pass"
+                event["usage"] = {"inputTokens": 2, "outputTokens": 3}
+                event["scores"] = [
+                    {"name": name, "version": "1", "value": index, "pass": True}
+                    for index, name in enumerate(keys)
+                ]
+            elif target == "recorded":
+                event["spans"][0]["attributes"] = values
+    return events
+
+
+def attribute_name(target: str, key: str) -> str:
+    if target == "labels":
+        return f"trialkit.label.{key}"
+    if target == "scores":
+        return f"trialkit.score.{key}.value"
+    return key
+
+
+@pytest.mark.parametrize("gen_ai", [False, True])
 @pytest.mark.parametrize(
     "row",
     json.loads((FIXTURE.parent / "otel-wire-keys.json").read_text("utf-8")),
     ids=lambda row: row["name"],
 )
-def test_preserves_attribute_key_identity(row: dict[str, Any]) -> None:
-    events = fixture()["events"]
-    values = {key: str(index) for index, key in enumerate(row["keys"])}
-    for event in events:
-        if row["target"] == "labels" and event["type"] == "RunStarted":
-            event["labels"] = values
-        elif event["type"] == "TrialCompleted":
-            if row["target"] == "scores":
-                event["scores"] = [
-                    {"name": name, "version": "1", "value": index, "pass": False}
-                    for index, name in enumerate(row["keys"])
-                ]
-            elif row["target"] == "recorded":
-                event["spans"][0]["attributes"] = values
+def test_preserves_attribute_key_identity(
+    row: dict[str, Any], *, gen_ai: bool, capture: tuple[Tracer, InMemorySpanExporter]
+) -> None:
+    tracer, exporter = capture
+    target = row["target"]
+    events = events_with_keys(target, row["keys"])
     original = json.dumps(events)
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider(sampler=ALWAYS_ON, span_limits=_SPAN_LIMITS)
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    try:
-        reporter = otel_reporter(tracer=provider.get_tracer("keys"))
-        if "error" in row:
-            with pytest.raises(TypeError) as raised:
-                deliver(reporter, events)
-            assert str(raised.value) == row["error"]
-            if row["target"] == "labels":
-                assert not exporter.get_finished_spans()
-        else:
+    reporter = otel_reporter(tracer=tracer, gen_ai=gen_ai)
+    if "error" in row:
+        with pytest.raises(TypeError) as raised:
             deliver(reporter, events)
-            spans = exporter.get_finished_spans()
-            wire = encode_spans(spans).SerializeToString()
-            for index, key in enumerate(row["keys"]):
-                attribute = (
-                    f"trialkit.label.{key}"
-                    if row["target"] == "labels"
-                    else f"trialkit.score.{key}.value"
-                    if row["target"] == "scores"
-                    else key
-                )
-                assert any(
-                    (span.attributes or {}).get(attribute)
-                    == (index if row["target"] == "scores" else str(index))
-                    for span in spans
-                )
-                assert attribute.encode("utf-8") in wire
-        assert json.dumps(events) == original
-    finally:
-        provider.shutdown()
+        assert str(raised.value) == row["error"]
+        spans = exporter.get_finished_spans()
+        if target == "labels":
+            assert not spans
+        if target == "scores":
+            trial = next(span for span in spans if span.name == TRIAL)
+            assert trial.status.status_code == StatusCode.ERROR
+            assert trial.status.description == f"reporter stopped: {row['error']}"
+            assert dict(trial.attributes or {}) == {
+                "trialkit.case_id": "case � 😀",
+                "trialkit.trial": 1,
+                **({"gen_ai.operation.name": "invoke_agent"} if gen_ai else {}),
+            }
+            assert sdk_events(trial.events) == WIRE["spans"][TRIAL]["events"]
+    else:
+        deliver(reporter, events)
+        owner = next(span for span in exporter.get_finished_spans() if span.name == OWNERS[target])
+        for index, key in enumerate(row["keys"]):
+            assert (owner.attributes or {})[attribute_name(target, key)] == (
+                index if target == "scores" else str(index)
+            )
+    assert json.dumps(events) == original
+
+
+@pytest.mark.parametrize("target", OWNERS)
+@pytest.mark.parametrize("keys", [(PAIR, SCALAR), (SCALAR, PAIR)])
+def test_refuses_visible_native_aliases(
+    target: str, keys: tuple[str, str], capture: tuple[Tracer, InMemorySpanExporter]
+) -> None:
+    tracer, _ = capture
+    with pytest.raises(TypeError, match="same UTF-8 spelling"):
+        deliver(otel_reporter(tracer=tracer), events_with_keys(target, keys))
+
+
+@pytest.mark.parametrize(
+    ("target", "keys", "expected"),
+    [("labels", [PAIR], "0"), ("scores", [PAIR], 0), ("scores", [PAIR, PAIR], 1)],
+)
+def test_native_pair_exports_as_one_scalar_and_exact_score_repeats_use_the_last_value(
+    target: str,
+    keys: list[str],
+    expected: str | int,
+    capture: tuple[Tracer, InMemorySpanExporter],
+) -> None:
+    tracer, exporter = capture
+    deliver(otel_reporter(tracer=tracer), events_with_keys(target, keys))
+    owner = next(span for span in exporter.get_finished_spans() if span.name == OWNERS[target])
+    assert (owner.attributes or {})[attribute_name(target, SCALAR)] == expected
+
+
+def test_native_recorded_pair_exports_live_and_from_jsonl(
+    tmp_path: Path, capture: tuple[Tracer, InMemorySpanExporter], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # pytest's importlib mode does not put the repository's scripts on the import path.
+    monkeypatch.syspath_prepend(str(ROOT))
+    from scripts.parity.otel_ops import wire_fields
+
+    tracer, exporter = capture
+    path = tmp_path / "run.jsonl"
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        ctx.span(
+            {"name": "paired key", "spanId": "1", "status": "ok", "attributes": {PAIR: "kept"}}
+        )
+        return "right"
+
+    result = asyncio.run(
+        run_eval(
+            single_case_eval(task),
+            reporters=[otel_reporter(tracer=tracer), jsonl_file(path=path)],
+        )
+    )
+    assert result.reporter_errors == ()
+    (found,) = read_runs([path])
+    assert not found.problems
+    live = exporter.get_finished_spans()
+    exporter.clear()
+    deliver(otel_reporter(tracer=tracer), found.runs[0].events)
+    for spans in (live, exporter.get_finished_spans()):
+        assert len(spans) == 4
+        child = next(span for span in spans if span.name == "paired key")
+        assert dict(child.attributes or {}) == {SCALAR: "kept"}
+        wire = encode_spans(spans).SerializeToString()
+        assert wire_fields(wire)["paired key"]["attributes"] == {SCALAR: "kept"}

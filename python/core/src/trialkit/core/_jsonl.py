@@ -54,7 +54,7 @@ def parse_json_line(text: str) -> tuple[object, str | None]:
         value = json.loads(
             text,
             parse_constant=_no_constant,
-            parse_int=_read_int if _LONG_DIGITS.search(text) else None,
+            parse_int=read_json_int if _LONG_DIGITS.search(text) else None,
         )
     except (ValueError, RecursionError):
         return None, INVALID_JSON
@@ -66,11 +66,13 @@ def _no_constant(name: str) -> NoReturn:
     raise ValueError(name)
 
 
-def _read_int(text: str) -> int | float:
+def read_json_int(text: str) -> int | float:
     """An integer literal as `JSON.parse` reads it: as the double that is nearest to it.
 
     `int` would read every digit, and refuses more than 4300 of them (a `ValueError`, so the line
     would be invalid here and not in TypeScript). One that no double holds is `Infinity`.
     """
+    if len(text) - text.startswith("-") <= 15:
+        return int(text)
     number = float(text)
     return number if math.isinf(number) else int(number)

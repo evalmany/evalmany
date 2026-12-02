@@ -211,6 +211,8 @@ Both languages give a function the same name, in `camelCase` or `snake_case`. A 
 
 The MLflow and case-generation request deadlines use `requestTimeoutMs`; calibration bounds a trial with `trialTimeoutMs`. Python uses `request_timeout_ms` and `trial_timeout_ms`. Python MLflow accepts an integer or `None` for its request timeout, while its OpenAI client accepts a float. Add the missing parity APIs when a caller needs them.
 
+In both MLflow clients, the request deadline ends at the complete response body, before local parsing or error formatting.
+
 ## 7. Trials, outcomes and statistics
 
 Each case runs up to `trials` counted trials, and a verdict rule turns their passes and fails into one case outcome ([reference](../packages/core/README.md#trialpolicy), [guide](guide.md#trial-policies)).
@@ -377,7 +379,7 @@ be reported as a quality regression.
 
 A reporter gets events in order. The run does not wait for it. In TypeScript, reporters share the event-loop thread with trials, so a synchronous `onEvent` that blocks it delays trials while their time limits keep running. In Python, synchronous reporter methods run in daemon worker threads; async methods run on the event loop and must not block it. A reporter that throws gets no more events and adds at most one error to `RunResult.reporterErrors` (`reporter_errors` in Python); it never changes an outcome, so check the reporter errors as well as `summary.ok`. Each run writes its own file, created exclusively, so concurrent runs and pytest-xdist workers never share one. JSON Lines is the complete record; the other reporters carry less.
 
-TypeScript passes a run-scoped delivery signal to `onEvent`; a drain timeout aborts it. MLflow removes that run's local state, ignores late success and attempts a bounded `FAILED` update without closing other runs that share the reporter.
+TypeScript passes a run-scoped delivery signal to `onEvent`; a drain timeout aborts it. MLflow stops ordinary requests for that run without closing other runs that share the reporter.
 
 ### Reading histories
 
@@ -425,11 +427,11 @@ JUnit testcase identities encode XML-forbidden characters and reserve literal es
 
 JUnit writes and closes a same-directory draft before publishing it through a no-replace hard link. Failed writes leave no partial final XML; an existing file or concurrent winner stays unchanged.
 
-JUnit projects each completed case to its finished testcase and releases its raw logs and trial records before later cases. It keeps only the common bounded per-trial excerpt, including omitted counts and event order, until the final XML is rendered.
+JUnit projects each case and set check to its testcase as soon as it completes. It keeps the bounded per-trial log excerpt, not raw logs, trial records or check data.
 
 OpenTelemetry accepts RFC 3339 lowercase `t` and `z` and numeric timezone offsets. Event timestamps truncate to milliseconds; recorded relative offsets keep nanosecond precision.
 
-Both OpenTelemetry reporters replace lone surrogates in mapped span text before calling the tracer so exporters can encode the batch without changing the recorded events. They refuse unencodable attribute keys so distinct keys cannot merge.
+Both OpenTelemetry reporters repair display text before calling the tracer without changing the recorded events. Keys preserve Unicode scalar identity: Python joins valid native pairs and rejects visible aliases. Scorer keys are checked before applying trial-completion attributes. Omitted and null token measurements do not produce attributes. See the [OpenTelemetry export contract](../spec/reporters.md#opentelemetry-export).
 
 OpenTelemetry exports are subject to the app's SDK limits. Defaults retain only 128 events and 128 span attributes, so accepted logs, checks, scores or labels can be dropped without a reporter error. Configure limits for 1000 trial logs and the app's checks and attributes ([TypeScript](../packages/report-otel/README.md#sdk-limits), [Python](../python/report-otel/README.md#sdk-limits)). The app owns provider flushing; the reporter does not bypass limits.
 
@@ -445,17 +447,17 @@ MLflow trial rates describe observed trials. Under multi-trial early stopping, s
 
 Both clients redact the request token in plain text, decoded JSON strings and percent-encoded forms before clipping server errors. Unrelated encoded text stays unchanged. Nested transport causes use the same redaction.
 
-Python MLflow owns callback tasks separately from request delivery. Deadline expiry or caller cancellation cancels them and ignores their late results, so a callback cannot resume dispatch by swallowing cancellation.
+Python MLflow owns callback tasks separately from request delivery. A callback that ignores cancellation cannot resume dispatch. An already-dispatched create may supply a late id within its original deadline, for cleanup only.
 
 The default Python MLflow transport rejects early EOF with a known remaining response length. A valid JSON prefix is not a complete acknowledgement.
 
-MLflow assessment times normalize RFC 3339 separators for protobuf JSON without rounding fractional seconds or changing timezone offsets.
+MLflow assessment times use protobuf JSON's uppercase separators and nanosecond precision. The mapper keeps the original timezone offset and drops extra fractional digits without rounding.
 
-Anonymous MLflow requests require an omitted token option. A callback that returns no token is a validation error before transport access.
+An omitted or `undefined` TypeScript MLflow token, or `None` in Python, allows anonymous requests. Returning no token from a callback is a validation error. See the [MLflow connection contract](../spec/mlflow.md#connection-and-cancellation).
 
 MLflow host validation rejects query and fragment delimiters even when their components are empty. Encoded delimiters remain valid proxy-path characters.
 
-Prompt loading uses strict JSON in both languages. Non-JSON numeric constants in HTTP replies are infrastructure errors; those in embedded chat templates are normal prompt errors.
+Prompt loading uses strict JSON in both languages and refuses templates that cannot fit canonical run config. Invalid HTTP JSON is infrastructure; a template that cannot be parsed or recorded is a prompt error.
 
 Prompt responses must match an explicit requested version and any returned name must match the requested prompt. A mismatch is infrastructure, so the loader never returns content with a misleading immutable provenance URI.
 
@@ -463,9 +465,9 @@ MLflow creation and log batches stay within the 1,000,000-byte encoded request l
 
 MLflow uploads reconcile each case's pass/fail/error counts with its observed trial completions before any request, and require a case start unless skipped before starting. Skipped trials can lack completion events; they never supply fabricated votes.
 
-The upload validator checks JSONL structure, not verdict policies: trial events cannot follow their case completion, completed trial numbers are unique within a case, and pass/fail cases need at least one counted trial verdict.
+The upload validator checks JSONL structure, not verdict policies: trial events cannot follow their case completion, completed trial numbers are unique within a case, and pass/fail cases need at least one counted trial verdict. Omitted and null usage is unreported, not zero or an invalid count.
 
-Python MLflow delivery cancellation forgets local state and attempts a terminal `FAILED` update within 250 ms or the shorter request timeout. It then propagates the original cancellation; a server outage can prevent the update.
+MLflow abandonment attempts one bounded `FAILED` update for a known remote id, unless the client has already accepted a successful `FINISHED` reply. See [MLflow cancellation](../spec/mlflow.md#connection-and-cancellation) for the late-create and cleanup limits.
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 

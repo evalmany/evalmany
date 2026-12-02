@@ -5,81 +5,100 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
-from trialkit.core import ReadEvent
+from trialkit.core import ReadEvent, TrialCompleted, TrialStarted
 from trialkit.core.util import describe_value, is_plain_object
 
 _CASE_OUTCOMES = ("pass", "fail", "error", "skip", "xfail", "xpass")
 _CHECK_OUTCOMES = ("pass", "fail", "error", "skip")
 
 
+@dataclass(slots=True)
+class _TrialEvidence:
+    counts: Counter[str] = field(default_factory=Counter)
+    completed: set[int] = field(default_factory=set)
+
+
 def history_problem(events: Sequence[ReadEvent]) -> str | None:
     cases: dict[str, str] = {}
     checks: dict[str, str] = {}
     started: set[str] = set()
-    trials: dict[str, Counter[str]] = {}
-    completed: set[tuple[str, int]] = set()
+    trials: dict[str, _TrialEvidence] = {}
     try:
         for event in events:
             _check_event(event)
             if event["type"] == "CaseStarted":
-                started.add(event["caseId"])
-            elif event["type"] in ("TrialStarted", "TrialCompleted"):
-                if event["caseId"] in cases:
-                    raise ValueError(
-                        f"{event['type']} after CaseCompleted for "
-                        f"{describe_value(event['caseId'])}; restore an intact history"
-                    )
-                counts = trials.get(event["caseId"])
-                if counts is None:
-                    counts = Counter()
-                    trials[event["caseId"]] = counts
-                if event["type"] == "TrialCompleted":
-                    key = (event["caseId"], event["trial"])
-                    if key in completed:
-                        raise ValueError(
-                            f"duplicate TrialCompleted trial {event['trial']} for "
-                            f"{describe_value(event['caseId'])}; restore an intact history"
-                        )
-                    completed.add(key)
-                    counts[event["outcome"]] += 1
+                if event["caseId"] not in cases:
+                    started.add(event["caseId"])
+            elif event["type"] == "TrialStarted" or event["type"] == "TrialCompleted":
+                _record_trial(trials, event, case_closed=event["caseId"] in cases)
             elif event["type"] == "CaseCompleted":
                 _completion(cases, event["caseId"], event["outcome"], event["type"])
                 _reconcile_case(
                     event, trials.get(event["caseId"]), started=event["caseId"] in started
                 )
+                trials.pop(event["caseId"], None)
+                started.discard(event["caseId"])
             elif event["type"] == "CheckCompleted":
                 _completion(checks, event["name"], event["outcome"], event["type"])
             if event["type"] == "RunCompleted":
                 _reconcile("cases", event["summary"]["cases"], cases, _CASE_OUTCOMES)
                 _reconcile("checks", event["summary"]["checks"], checks, _CHECK_OUTCOMES)
-                _reconcile_trials(trials, cases)
+                _reconcile_trials(trials)
     except ValueError as error:
         return str(error)
     return None
 
 
-def _reconcile_trials(trials: dict[str, Counter[str]], cases: dict[str, str]) -> None:
-    for case_id, counts in trials.items():
-        if counts and case_id not in cases:
+def _record_trial(
+    trials: dict[str, _TrialEvidence],
+    event: TrialStarted | TrialCompleted,
+    *,
+    case_closed: bool,
+) -> None:
+    case_id = event["caseId"]
+    if case_closed:
+        raise ValueError(
+            f"{event['type']} after CaseCompleted for {describe_value(case_id)}; "
+            "restore an intact history"
+        )
+    evidence = trials.get(case_id)
+    if evidence is None:
+        evidence = _TrialEvidence()
+        trials[case_id] = evidence
+    if event["type"] == "TrialCompleted":
+        number = event["trial"]
+        if number in evidence.completed:
+            raise ValueError(
+                f"duplicate TrialCompleted trial {number} for {describe_value(case_id)}; "
+                "restore an intact history"
+            )
+        evidence.completed.add(number)
+        evidence.counts[event["outcome"]] += 1
+
+
+def _reconcile_trials(trials: dict[str, _TrialEvidence]) -> None:
+    for case_id, evidence in trials.items():
+        if evidence.completed:
             raise ValueError(
                 f"RunCompleted: missing CaseCompleted for {describe_value(case_id)} "
                 "with observed TrialCompleted events; restore an intact history"
             )
 
 
-def _reconcile_case(event: Any, counts: Counter[str] | None, *, started: bool) -> None:
+def _reconcile_case(event: Any, evidence: _TrialEvidence | None, *, started: bool) -> None:
     identifier = describe_value(event["caseId"])
-    if not started and (event["outcome"] != "skip" or counts is not None):
+    if not started and (event["outcome"] != "skip" or evidence is not None):
         raise ValueError(
             f"CaseCompleted for {identifier} has no CaseStarted; restore an intact history"
         )
-    for field, outcome in (("passes", "pass"), ("failures", "fail"), ("errors", "error")):
-        observed = counts[outcome] if counts is not None else 0
-        if event[field] != observed:
+    for name, outcome in (("passes", "pass"), ("failures", "fail"), ("errors", "error")):
+        observed = evidence.counts[outcome] if evidence is not None else 0
+        if event[name] != observed:
             raise ValueError(
-                f"CaseCompleted.{field} for {identifier} is {event[field]}, but observed "
+                f"CaseCompleted.{name} for {identifier} is {event[name]}, but observed "
                 f"{observed} {outcome} TrialCompleted events; restore an intact history"
             )
     if event["outcome"] in ("pass", "fail") and event["passes"] + event["failures"] == 0:
@@ -232,8 +251,11 @@ def _check_summary(summary: Mapping[str, Any], path: str) -> None:
             _number(value, f"{path}.{kind}.{key}", integer=True)
     if "stoppedBy" in summary:
         _text(summary["stoppedBy"], f"{path}.stoppedBy")
-    if "usage" in summary:
-        usage = _object(summary["usage"], f"{path}.usage")
-        for key in ("inputTokens", "outputTokens", "cachedInputTokens", "reasoningTokens", "cost"):
-            if key in usage:
-                _number(usage[key], f"{path}.usage.{key}", integer=key != "cost")
+    reported = summary.get("usage")
+    if reported is None:
+        return
+    usage = _object(reported, f"{path}.usage")
+    for key in ("inputTokens", "outputTokens", "cachedInputTokens", "reasoningTokens", "cost"):
+        value = usage.get(key)
+        if value is not None:
+            _number(value, f"{path}.usage.{key}", integer=key != "cost")

@@ -19,9 +19,15 @@ interface Case {
   error?: { infrastructure: boolean; message: string };
 }
 
-const { models, cases } = JSON.parse(readFileSync(FILE, 'utf8')) as {
+type PeerCase = { name: string; path: string; status: number } & (
+  | { error: { code: string; message: string } }
+  | { modelVersion: Record<string, unknown>; exact?: boolean; absent?: string[] }
+);
+
+const { models, cases, peerCases } = JSON.parse(readFileSync(FILE, 'utf8')) as {
   models: NonNullable<FakeOptions['models']>;
   cases: Case[];
+  peerCases: PeerCase[];
 };
 
 describe('the MLflow prompt fixtures', () => {
@@ -29,6 +35,7 @@ describe('the MLflow prompt fixtures', () => {
     // A file without cases would pass every test below.
     expect(cases.length).toBeGreaterThanOrEqual(20);
     expect(models.length).toBeGreaterThanOrEqual(8);
+    expect(peerCases.length).toBeGreaterThanOrEqual(15);
   });
 
   it.each(cases.map((fixture) => [fixture.why, fixture] as const))('%s', async (_why, fixture) => {
@@ -64,5 +71,29 @@ describe('the MLflow prompt fixtures', () => {
     expect(cases.some((fixture) => fixture.options.version !== undefined)).toBe(true);
     expect(cases.some((fixture) => Array.isArray(fixture.result?.template))).toBe(true);
     expect(cases.some((fixture) => typeof fixture.result?.template === 'string')).toBe(true);
+  });
+});
+
+describe('the MLflow registry peer', () => {
+  it.each(peerCases)('$name', async (row) => {
+    const server = fakeMlflow({ models });
+    const reply = await server.fetch(`http://mlflow.test${row.path}`, {
+      method: 'GET',
+      headers: {},
+      signal: new AbortController().signal,
+      redirect: 'manual',
+    });
+    expect(reply.status).toBe(row.status);
+    const body: Record<string, unknown> = JSON.parse(await reply.text());
+    if ('error' in row) {
+      expect(body['error_code']).toBe(row.error.code);
+      expect(body['message']).toContain(row.error.message);
+    } else if (row.exact) {
+      expect(body).toEqual({ model_version: row.modelVersion });
+    } else {
+      const version = body['model_version'];
+      expect(version).toMatchObject(row.modelVersion);
+      for (const key of row.absent ?? []) expect(version).not.toHaveProperty(key);
+    }
   });
 });

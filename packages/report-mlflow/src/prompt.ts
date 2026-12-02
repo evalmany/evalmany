@@ -1,5 +1,5 @@
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { configText, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { MlflowApi, type ModelVersion } from './client.js';
 import { type Connection, checkConnection, checkText } from './connection.js';
 
@@ -101,11 +101,17 @@ function promptOf(name: string, { version, tags }: ModelVersion): Prompt {
   const shown = `version ${version} of ${describeValue(name)}`;
   const text = tags.get(TEMPLATE);
   if (text === undefined) throw new Error(`mlflow: ${shown} has no template (no tag ${TEMPLATE})`);
-  return {
+  const prompt: Prompt = {
     template: tags.get(KIND) === 'chat' ? messagesOf(text, shown) : text,
     version,
     uri: `prompts:/${name}/${version}`,
   };
+  try {
+    configText(prompt, 2); // The event and config objects enclose the prompt.
+  } catch (error) {
+    throw new Error(`mlflow: ${shown} cannot be stored in run config: ${errorMessage(error)}`);
+  }
+  return prompt;
 }
 
 /** The messages of a chat prompt, which MLflow stores as the JSON text of a list. */

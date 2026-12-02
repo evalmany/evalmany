@@ -13,7 +13,7 @@
       },
       "library": { "name": "@trialkit/core", "version": "0.1.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
-      "labels": { "wire": "label \ude00 😀" }
+      "labels": { "wire": "label \ude00 😀", "😀": "label scalar", "�": "label replacement" }
     },
     {
       "schemaVersion": 1,
@@ -54,10 +54,13 @@
       "caseId": "case \ud83d 😀",
       "trial": 1,
       "outcome": "error",
-      "scores": [],
+      "scores": [
+        { "name": "😀", "version": "1", "value": 0, "pass": false },
+        { "name": "�", "version": "1", "value": 1, "pass": true }
+      ],
       "durationMs": 20,
       "traceId": "trace \ude00 😀",
-      "error": { "name": "WireError", "message": "status \ud83d 😀" },
+      "error": { "name": "WireError \ud800", "message": "status \ud83d 😀" },
       "spans": [
         {
           "name": "recorded \ud83d 😀",
@@ -68,7 +71,9 @@
             "strings": ["list-high \ud83d", "list-low \ude00", "list-pair \ud83d\ude00"],
             "object": { "text": "object-json \ud83d 😀" },
             "mixed": ["mixed-json \ude00 😀", 1],
-            "escaped": "literal \\ud83d 😀"
+            "escaped": "literal \\ud83d 😀",
+            "😀": "recorded scalar",
+            "�": "recorded replacement"
           }
         },
         {
@@ -118,38 +123,111 @@
       }
     }
   ],
-  "spanCount": 6,
-  "mapped": {
-    "recordedName": "recorded � 😀",
-    "scalar": "scalar � 😀",
-    "strings": ["list-high �", "list-low �", "list-pair 😀"],
-    "logMessage": "event � 😀",
-    "statusMessage": "status � 😀",
-    "taskTraceId": "trace � 😀",
-    "runLabel": "label � 😀"
-  },
-  "wireText": [
-    "trialkit.run wire � 😀",
-    "trialkit.case case � 😀",
-    "trialkit.trial case � 😀 #1",
-    "recorded � 😀",
-    "ordinary sibling 😀",
-    "ordinary value 😀",
-    "paired 😀",
-    "paired value 😀",
-    "label � 😀",
-    "trace � 😀",
-    "scalar � 😀",
-    "list-high �",
-    "list-low �",
-    "list-pair 😀",
-    "event � 😀",
-    "status � 😀",
-    "check � 😀",
-    "check-reason � 😀",
-    "literal \\ud83d 😀",
-    "{\"text\":\"object-json \\ud83d 😀\"}",
-    "[\"mixed-json \\ude00 😀\",1]",
-    "{\"text\":\"log-json \\ud83d 😀\"}"
-  ]
+  "usageCases": [
+    { "name": "omitted", "tokens": {} },
+    { "name": "null object", "usage": null, "tokens": {} },
+    {
+      "name": "null counts",
+      "usage": { "inputTokens": null, "outputTokens": null },
+      "tokens": {}
+    },
+    {
+      "name": "mixed null and reported counts",
+      "usage": { "inputTokens": null, "outputTokens": 7 },
+      "tokens": { "output": 7 }
+    },
+    {
+      "name": "zero counts",
+      "usage": { "inputTokens": 0, "outputTokens": 0 },
+      "tokens": { "input": 0, "output": 0 }
+    }
+  ],
+  "spans": {
+    "trialkit.run wire � 😀": {
+      "attributes": {
+        "trialkit.eval": "wire � 😀",
+        "trialkit.run_id": "wire-text",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.label.wire": "label � 😀",
+        "trialkit.label.😀": "label scalar",
+        "trialkit.label.�": "label replacement",
+        "trialkit.ok": false
+      },
+      "genAiAttributes": {
+        "gen_ai.operation.name": "unknown",
+        "_dd.ml_obs.metadata": "{\"eval\":\"wire \\ud83d 😀\",\"run_id\":\"wire-text\",\"labels\":{\"wire\":\"label \\ude00 😀\",\"😀\":\"label scalar\",\"�\":\"label replacement\"},\"ok\":false}"
+      },
+      "status": { "code": "UNSET" },
+      "events": [
+        {
+          "name": "trialkit.check",
+          "attributes": {
+            "trialkit.check.name": "check � 😀",
+            "trialkit.check.outcome": "fail",
+            "trialkit.check.reason": "check-reason � 😀"
+          }
+        }
+      ]
+    },
+    "trialkit.case case � 😀": {
+      "attributes": { "trialkit.case_id": "case � 😀", "trialkit.outcome": "error" },
+      "genAiAttributes": {
+        "gen_ai.operation.name": "unknown",
+        "_dd.ml_obs.metadata": "{\"eval\":\"wire \\ud83d 😀\",\"run_id\":\"wire-text\",\"labels\":{\"wire\":\"label \\ude00 😀\",\"😀\":\"label scalar\",\"�\":\"label replacement\"},\"case_id\":\"case \\ud83d 😀\",\"outcome\":\"error\"}"
+      },
+      "status": { "code": "ERROR", "message": "status � 😀" },
+      "events": []
+    },
+    "trialkit.trial case � 😀 #1": {
+      "attributes": {
+        "trialkit.case_id": "case � 😀",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "error",
+        "trialkit.score.😀.value": 0,
+        "trialkit.score.😀.pass": false,
+        "trialkit.score.�.value": 1,
+        "trialkit.score.�.pass": true,
+        "trialkit.task_trace_id": "trace � 😀"
+      },
+      "genAiAttributes": {
+        "gen_ai.operation.name": "invoke_agent",
+        "error.type": "WireError �",
+        "_dd.ml_obs.metadata": "{\"eval\":\"wire \\ud83d 😀\",\"run_id\":\"wire-text\",\"labels\":{\"wire\":\"label \\ude00 😀\",\"😀\":\"label scalar\",\"�\":\"label replacement\"},\"case_id\":\"case \\ud83d 😀\",\"trial\":1,\"outcome\":\"error\",\"scores\":{\"😀\":{\"value\":0,\"pass\":false},\"�\":{\"value\":1,\"pass\":true}},\"task_trace_id\":\"trace \\ude00 😀\"}"
+      },
+      "status": { "code": "ERROR", "message": "status � 😀" },
+      "events": [
+        {
+          "name": "trialkit.log",
+          "attributes": {
+            "trialkit.log.sequence": 1,
+            "trialkit.log.message": "event � 😀",
+            "trialkit.log.data": "{\"text\":\"log-json \\ud83d 😀\"}"
+          }
+        }
+      ]
+    },
+    "recorded � 😀": {
+      "attributes": {
+        "scalar": "scalar � 😀",
+        "strings": ["list-high �", "list-low �", "list-pair 😀"],
+        "object": "{\"text\":\"object-json \\ud83d 😀\"}",
+        "mixed": "[\"mixed-json \\ude00 😀\",1]",
+        "escaped": "literal \\ud83d 😀",
+        "😀": "recorded scalar",
+        "�": "recorded replacement"
+      },
+      "status": { "code": "OK" },
+      "events": []
+    },
+    "ordinary sibling 😀": {
+      "attributes": { "text": "ordinary value 😀" },
+      "status": { "code": "OK" },
+      "events": []
+    },
+    "paired 😀": {
+      "attributes": { "text": "paired value 😀" },
+      "status": { "code": "OK" },
+      "events": []
+    }
+  }
 }

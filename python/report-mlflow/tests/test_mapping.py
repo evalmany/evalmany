@@ -13,10 +13,11 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import CaseResult, RunCompleted, RunStarted, ScoreEvent, TrialCompleted
+from trialkit.core import RunCompleted, RunStarted, ScoreEvent, TrialCompleted
 from trialkit.core.internal import utf16_order
 from trialkit.report_mlflow import _mapping as mapping_module
 from trialkit.report_mlflow._mapping import (
+    RateTally,
     _cut,
     _short_hash,
     assessments_of,
@@ -83,22 +84,8 @@ def score(**overrides: Any) -> ScoreEvent:
     return cast("ScoreEvent", {"name": "s", "version": "1", "value": 1, "pass": True, **overrides})
 
 
-def case(
-    outcome: str, tags: tuple[str, ...] = (), passes: int = 1, failures: int = 0
-) -> CaseResult:
-    return CaseResult(
-        case_id="c",
-        tags=tags,
-        outcome=cast("Any", outcome),
-        trials=(),
-        passes=passes,
-        failures=failures,
-        errors=0,
-    )
-
-
-def metrics_of(cases: list[CaseResult], event: RunCompleted | None = None) -> dict[str, Any]:
-    return {m["key"]: m["value"] for m in run_metrics(cases, event or completed())}
+def metrics_of(tally: RateTally, event: RunCompleted | None = None) -> dict[str, Any]:
+    return {m["key"]: m["value"] for m in run_metrics(tally, event or completed())}
 
 
 # U+1D49C, a letter outside the basic plane: two UTF-16 code units.
@@ -109,7 +96,7 @@ def test_config_hash_and_extended_usage_are_exported() -> None:
     tags = run_tags(started(config={"prompt": "private"}, configHash="sha256:abc"))
     assert {"key": "trialkit.config_hash", "value": "sha256:abc"} in tags
     values = metrics_of(
-        [],
+        RateTally(),
         completed(
             usage={
                 "inputTokens": 100,
@@ -467,13 +454,13 @@ class TestRunMetrics:
         event = completed()
         del event["summary"]["usage"]
 
-        keys = list(metrics_of([], event))
+        keys = list(metrics_of(RateTally(), event))
 
         assert "cases.pass" in keys
         assert not any(key.startswith("tokens.") for key in keys)
 
     def test_keeps_a_token_count_that_is_there_and_leaves_the_one_that_is_not(self) -> None:
-        metrics = metrics_of([], completed(usage={"inputTokens": 5}))
+        metrics = metrics_of(RateTally(), completed(usage={"inputTokens": 5}))
 
         assert metrics["tokens.input"] == 5
         assert "tokens.output" not in metrics
@@ -485,7 +472,7 @@ class TestRunMetrics:
             usage={"inputTokens": 7, "outputTokens": 9},
         )
 
-        keys = [m["key"] for m in run_metrics([], event)]
+        keys = [m["key"] for m in run_metrics(RateTally(), event)]
 
         assert keys == [
             *(f"cases.{o}" for o in ("pass", "fail", "error", "skip", "xfail", "xpass")),
@@ -493,26 +480,31 @@ class TestRunMetrics:
             "tokens.input",
             "tokens.output",
         ]
-        assert metrics_of([], event)["tokens.output"] == 9
+        assert metrics_of(RateTally(), event)["tokens.output"] == 9
 
     def test_uses_the_time_of_the_end_of_the_run_and_the_step_zero(self) -> None:
-        metrics = run_metrics([case("pass")], completed())
+        tally = RateTally()
+        tally.add("pass", 1, 0)
+        metrics = run_metrics(tally, completed())
 
         assert {(m["timestamp"], m["step"]) for m in metrics} == {(1767225600000, 0)}
 
     def test_counts_a_case_that_ended_in_xfail_or_xpass_in_no_rate(self) -> None:
-        cases = [case(outcome, ("t",)) for outcome in ("pass", "xfail", "xpass", "skip", "error")]
-
-        metrics = metrics_of(cases)
+        tally = RateTally()
+        for outcome in ("pass", "xfail", "xpass", "skip", "error"):
+            tally.add(outcome, 1, 0, ("t",))
+        metrics = metrics_of(tally)
 
         assert metrics["cases.pass_rate"] == 1
         assert metrics["trials.pass_rate"] == 1
         assert metrics["tag.t.cases.pass_rate"] == 1
 
     def test_has_a_rate_with_its_95_percent_wilson_bounds(self) -> None:
-        cases = [case("pass")] * 3 + [case("fail", passes=0, failures=1)]
-
-        metrics = metrics_of(cases)
+        tally = RateTally()
+        for _ in range(3):
+            tally.add("pass", 1, 0)
+        tally.add("fail", 0, 1)
+        metrics = metrics_of(tally)
 
         assert metrics["cases.pass_rate"] == 0.75
         # The Wilson interval of 3 of 4: from 0.3006 to 0.9544.
@@ -520,18 +512,18 @@ class TestRunMetrics:
         assert metrics["cases.pass_rate.high"] == pytest.approx(0.9544, abs=1e-4)
 
     def test_leaves_out_a_rate_over_no_case(self) -> None:
-        metrics = metrics_of([case("skip", ("t",), passes=0)])
+        tally = RateTally()
+        tally.add("skip", 0, 0, ("t",))
+        metrics = metrics_of(tally)
 
         assert not [key for key in metrics if "pass_rate" in key]
 
     def test_counts_tags_that_share_a_key_once_and_uses_a_key_that_mlflow_accepts(self) -> None:
-        cases = [
-            case("pass", ("a+", "c++/edge case")),
-            case("fail", ("a*",), passes=0, failures=1),
-            case("pass", ("a+", "a*", "(draft)", "naïve")),
-        ]
-
-        metrics = metrics_of(cases)
+        tally = RateTally()
+        tally.add("pass", 1, 0, ("a+", "c++/edge case"))
+        tally.add("fail", 0, 1, ("a*",))
+        tally.add("pass", 1, 0, ("a+", "a*", "(draft)", "naïve"))
+        metrics = metrics_of(tally)
 
         # `a+` and `a*` both become `a_`: the three cases are in the group, the third once.
         assert metrics["tag.a_.cases.pass_rate"] == pytest.approx(2 / 3, abs=1e-10)
@@ -543,9 +535,10 @@ class TestRunMetrics:
         # U+FF21 is a letter in the BMP, above the surrogates. U+1D49C is a letter outside the BMP:
         # its first UTF-16 unit is D835. By code point U+FF21 comes first, by UTF-16 unit U+1D49C
         # does.
-        cases = [case("pass", ("\uff21",)), case("pass", (ASTRAL,)), case("pass", ("a",))]
-
-        keys = [m["key"] for m in run_metrics(cases, completed())]
+        tally = RateTally()
+        for key in ("\uff21", ASTRAL, "a"):
+            tally.add("pass", 1, 0, (key,))
+        keys = [m["key"] for m in run_metrics(tally, completed())]
 
         tags = [
             key.split(".")[1]
@@ -557,16 +550,55 @@ class TestRunMetrics:
     def test_shortens_the_metric_names_of_a_long_case_tag_and_keeps_two_long_tags_apart(
         self,
     ) -> None:
-        cases = [case("pass", (f"{'t' * 300}1",)), case("pass", (f"{'t' * 300}2",))]
-
-        keys = [m["key"] for m in run_metrics(cases, completed())]
+        tally = RateTally()
+        for suffix in ("1", "2"):
+            tally.add("pass", 1, 0, (f"{'t' * 300}{suffix}",))
+        keys = [m["key"] for m in run_metrics(tally, completed())]
 
         assert len([key for key in keys if key.startswith("tag.")]) == 12
         assert len(set(keys)) == len(keys)
         assert all(utf16_length(key) <= 250 for key in keys)
 
+    def test_stores_one_counter_for_repeated_spellings_of_a_sanitized_tag(self) -> None:
+        tally = RateTally()
+        for _ in range(16):
+            tally.add("pass", 2, 1, ("a+", "a*"))
+        assert list(tally.groups) == ["a_"]
+        group = tally.groups["a_"]
+        assert (group.case_passes, group.case_n, group.trial_passes, group.trial_n) == (
+            16,
+            16,
+            32,
+            48,
+        )
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_reserves_skipped_tag_keys_in_both_completion_orders(self, *, reverse: bool) -> None:
+        path = Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-rate-groups.json"
+        fixture = json.loads(path.read_text("utf-8"))
+        rows = [
+            ("skip", 0, 0, (fixture["skippedTag"],)),
+            ("pass", 1, 0, (fixture["passingTag"],)),
+        ]
+        tally = RateTally()
+        for row in reversed(rows) if reverse else rows:
+            tally.add(*row)
+        prefix = f"tag.{fixture['emittedSegment']}."
+        grouped = {key: value for key, value in metrics_of(tally).items() if key.startswith("tag.")}
+        assert list(grouped) == [
+            f"{prefix}{kind}.pass_rate{part}"
+            for kind in ("cases", "trials")
+            for part in ("", ".low", ".high")
+        ]
+        assert [value for key, value in grouped.items() if key.endswith(".pass_rate")] == [
+            fixture["caseRate"],
+            fixture["trialRate"],
+        ]
+
     def test_leaves_out_a_value_that_is_no_finite_number(self) -> None:
-        metrics = metrics_of([], completed(usage={"inputTokens": float("inf"), "outputTokens": 1}))
+        metrics = metrics_of(
+            RateTally(), completed(usage={"inputTokens": float("inf"), "outputTokens": 1})
+        )
 
         assert "tokens.input" not in metrics
         assert metrics["tokens.output"] == 1

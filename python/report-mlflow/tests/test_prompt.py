@@ -195,8 +195,16 @@ class TestAChatPrompt:
             '[{"role": "user", "content": "x"}, null]',
             "not json",
             "[" * 100_000 + "]" * 100_000,
+            '[{"content":' + "[" * 10_000 + '"a]b\\"c"' + "]" * 10_000 + "},null]",
         ],
-        ids=["an object", "a list of strings", "a list that has a null", "not JSON", "too deep"],
+        ids=[
+            "an object",
+            "a list of strings",
+            "a list that has a null",
+            "not JSON",
+            "deep array of arrays",
+            "deep list that has a null",
+        ],
     )
     @asynctest
     async def test_is_refused_when_its_template_is_no_list_of_messages(self, text: str) -> None:
@@ -901,166 +909,6 @@ class TestTheOptions:
             await load(fake, version=1, token=5)
 
         assert fake.calls == []
-
-
-class TestTheFakeRegistry:
-    """The tests above rely on its checks, which are those of the real server (`handlers.py`,
-    `validation.py` and `sqlalchemy_store.py` of MLflow 3.17.2, which also answered the shape of the
-    replies in a manual run). Here they are asked directly."""
-
-    @staticmethod
-    def ask(path: str, *models: ModelSeed) -> tuple[int, dict[str, Any]]:
-        request = HttpRequest("GET", f"{HOST}{path}", {}, None, 1)
-        reply = registry(*models).transport(request)
-        body: dict[str, Any] = json.loads(reply.body)
-        return reply.status, body
-
-    @pytest.mark.parametrize(
-        ("path", "status", "code", "message"),
-        [
-            (
-                f"{BY_VERSION}?version=1",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Missing value for required parameter 'name'.",
-            ),
-            (
-                f"{BY_VERSION}?name=triage",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Missing value for required parameter 'version'.",
-            ),
-            (
-                f"{BY_VERSION}?name=triage&version=",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Missing value for required parameter 'version'.",
-            ),
-            (
-                f"{BY_VERSION}?name=triage&version=v1",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Parameter 'version' must be an integer, got 'v1'.",
-            ),
-            (
-                f"{BY_VERSION}?name=triage&version=4",
-                404,
-                "RESOURCE_DOES_NOT_EXIST",
-                "Model Version (name=triage, version=4) not found",
-            ),
-            (
-                f"{BY_VERSION}?name=nope&version=1",
-                404,
-                "RESOURCE_DOES_NOT_EXIST",
-                "Model Version (name=nope, version=1) not found",
-            ),
-            (
-                f"{BY_VERSION}?name=a%3Ab&version=1",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Invalid model name 'a:b'. Names cannot contain '/' or ':'.",
-            ),
-            (
-                f"{BY_ALIAS}?name=triage",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Missing value for required parameter 'alias'.",
-            ),
-            (
-                f"{BY_ALIAS}?name=triage&alias=a%2Fb",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Invalid alias name: 'a/b'.",
-            ),
-            (
-                f"{BY_ALIAS}?name=triage&alias=beta",
-                400,
-                "INVALID_PARAMETER_VALUE",
-                "Registered model alias beta not found.",
-            ),
-            (
-                f"{BY_ALIAS}?name=nope&alias=production",
-                404,
-                "RESOURCE_DOES_NOT_EXIST",
-                "Registered Model with name=nope not found",
-            ),
-            (
-                f"{BY_ALIAS}?name=nope&alias=latest",
-                404,
-                "RESOURCE_DOES_NOT_EXIST",
-                "Registered Model with name=nope not found",
-            ),
-        ],
-        ids=[
-            "no name",
-            "no version",
-            "an empty version",
-            "a version that is no integer",
-            "a version that does not exist",
-            "a model that does not exist",
-            "a name with a colon",
-            "no alias",
-            "an alias with a slash",
-            "an alias that does not exist",
-            "an alias of a model that does not exist",
-            "the alias latest of a model that does not exist",
-        ],
-    )
-    def test_refuses(self, path: str, status: int, code: str, message: str) -> None:
-        got, body = self.ask(path)
-
-        assert (got, body["error_code"]) == (status, code)
-        assert message in body["message"]
-
-    def test_writes_a_version_as_the_real_server_does_the_number_as_text_and_no_empty_list(
-        self,
-    ) -> None:
-        status, body = self.ask(f"{BY_VERSION}?name=triage&version=1")
-
-        assert status == 200
-        assert body == {
-            "model_version": {
-                "name": "triage",
-                "version": "1",
-                "creation_timestamp": 1_730_000_000_000,
-                "last_updated_timestamp": 1_730_000_000_000,
-                "current_stage": "None",
-                "description": "first draft",
-                "source": "dummy-source",
-                "run_id": "",
-                "status": "READY",
-                "tags": [
-                    {"key": "mlflow.prompt.is_prompt", "value": "true"},
-                    {"key": "mlflow.prompt.text", "value": "Classify {{ticket}}."},
-                    {"key": "_mlflow_prompt_type", "value": "text"},
-                ],
-                "run_link": "",
-            }
-        }
-
-    def test_writes_a_model_version_that_has_no_tags_and_no_description_without_a_list_of_tags(
-        self,
-    ) -> None:
-        _, body = self.ask(f"{BY_VERSION}?name=m&version=1", {"name": "m", "versions": [{}]})
-
-        assert body["model_version"] == {
-            "name": "m",
-            "version": "1",
-            "creation_timestamp": 1_730_000_000_000,
-            "last_updated_timestamp": 1_730_000_000_000,
-            "current_stage": "None",
-            "description": "",
-            "source": "s3://bucket/model",
-            "run_id": "",
-            "status": "READY",
-            "run_link": "",
-        }
-
-    def test_lists_the_aliases_of_a_version(self) -> None:
-        _, body = self.ask(f"{BY_ALIAS}?name=triage&alias=production")
-
-        assert body["model_version"]["version"] == "2"
-        assert body["model_version"]["aliases"] == ["production"]
 
 
 class TestOverHttp:

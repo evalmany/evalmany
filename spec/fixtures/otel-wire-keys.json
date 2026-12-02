@@ -18,6 +18,12 @@
     "error": "OpenTelemetry attribute key \"\\ud83d\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
   },
   {
+    "name": "valid scorer precedes an unencodable scorer",
+    "target": "scores",
+    "keys": ["good", "\ud800"],
+    "error": "OpenTelemetry attribute key \"\\ud800\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
+  },
+  {
     "name": "recorded keys collide after surrogate repair",
     "target": "recorded",
     "keys": ["\ud83d", "\ude00"],

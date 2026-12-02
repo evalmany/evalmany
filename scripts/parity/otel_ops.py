@@ -14,11 +14,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.sdk.trace import ReadableSpan, SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
+from trialkit.core import Event
 from trialkit.report_otel import otel_reporter
 
 # Above anything a generated history sets on one span. Length stays unlimited, the SDK default.
@@ -34,8 +37,18 @@ _LIMITS = SpanLimits(
 )
 
 
-def exported_spans(events: Sequence[Mapping[str, Any]], *, gen_ai: bool) -> list[dict[str, Any]]:
+def exported_spans(events: Sequence[Event], *, gen_ai: bool) -> list[dict[str, Any]]:
     """The spans exported for `events` with `gen_ai` passed to `otel_reporter`."""
+    return _project(_capture(events, gen_ai=gen_ai))
+
+
+def exported_wire(events: Sequence[Event], *, gen_ai: bool) -> dict[str, Any]:
+    """The projected fields of the Python exporter's actual OTLP request."""
+    spans = _capture(events, gen_ai=gen_ai)
+    return wire_fields(encode_spans(spans).SerializeToString())
+
+
+def _capture(events: Sequence[Event], *, gen_ai: bool) -> tuple[ReadableSpan, ...]:
     exporter = InMemorySpanExporter()
     provider = TracerProvider(sampler=ALWAYS_ON, shutdown_on_exit=False, span_limits=_LIMITS)
     provider.add_span_processor(SimpleSpanProcessor(exporter))
@@ -43,7 +56,7 @@ def exported_spans(events: Sequence[Mapping[str, Any]], *, gen_ai: bool) -> list
         reporter = otel_reporter(tracer=provider.get_tracer("parity"), gen_ai=gen_ai)
         for event in events:
             reporter.on_event(event)
-        return _project(tuple(exporter.get_finished_spans()))
+        return tuple(exporter.get_finished_spans())
     finally:
         provider.shutdown()
 
@@ -111,3 +124,47 @@ def _ns(value: int | None, what: str) -> str:
     if value is None:
         raise RuntimeError(f"a finished span has no {what}")
     return str(value)
+
+
+_WIRE_STATUS = ("UNSET", "OK", "ERROR")
+
+
+def wire_fields(payload: bytes) -> dict[str, Any]:
+    """Named span and event fields from the installed OTLP protobuf schema."""
+    batch = ExportTraceServiceRequest.FromString(payload)
+    fields: dict[str, Any] = {}
+    for resource in batch.resource_spans:
+        for scope in resource.scope_spans:
+            for span in scope.spans:
+                if span.name in fields:
+                    raise ValueError(f"duplicate span name in OTLP fixture: {span.name}")
+                status = {"code": _WIRE_STATUS[span.status.code]}
+                if span.status.message:
+                    status["message"] = span.status.message
+                fields[span.name] = {
+                    "status": status,
+                    "attributes": _wire_attributes(span.attributes),
+                    "events": [
+                        {"name": event.name, "attributes": _wire_attributes(event.attributes)}
+                        for event in span.events
+                    ],
+                }
+    return fields
+
+
+def _wire_attributes(items: Sequence[Any]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    for item in items:
+        if item.key in fields:
+            raise ValueError(f"duplicate OTLP attribute: {item.key}")
+        fields[item.key] = _wire_value(item.value)
+    return fields
+
+
+def _wire_value(value: Any) -> Any:
+    field = value.WhichOneof("value")
+    if field == "array_value":
+        return [_wire_value(item) for item in value.array_value.values]
+    if field in ("string_value", "bool_value", "int_value", "double_value"):
+        return getattr(value, field)
+    raise ValueError(f"unexpected OTLP attribute type in fixture: {field}")

@@ -1,5 +1,5 @@
 import { defineEval, runEval, wilson } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mlflowReporter } from '../src/index.js';
 import { fakeMlflow, latestMetrics } from './fake-mlflow.js';
 import {
@@ -553,6 +553,45 @@ describe('the assessments', () => {
       'POST /api/3.0/mlflow/traces/tr-france-2/assessments returned 404',
     );
   });
+
+  it.each([false, true])(
+    'send every assessment when local reply parsing crosses the deadline (HTTP error=%s)',
+    async (bad) => {
+      const { server } = setup();
+      let sent = 0;
+      let elapsed = 0;
+      const text = bad ? '{"error_code":"MISSING_TRACE"}' : '{"assessment_id":"timely"}';
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+      const parse = JSON.parse;
+      const decoder = vi.spyOn(JSON, 'parse').mockImplementation((value, reviver) => {
+        if (value === text) elapsed = 101;
+        return parse(value, reviver);
+      });
+      try {
+        const reporter = mlflowReporter({
+          host,
+          experimentId: '7',
+          requestTimeoutMs: 100,
+          fetch: async (url, init) => {
+            if (!url.endsWith('/assessments')) return server.fetch(url, init);
+            return ++sent === 1
+              ? { ok: !bad, status: bad ? 404 : 200, text: async () => text }
+              : Response.json({});
+          },
+        });
+        const { result } = await runWith(reporter);
+        expect(elapsed).toBe(101);
+        expect(result.reporterErrors.map(({ message }) => message)).toEqual(
+          bad ? [expect.stringContaining('1 of 13 assessments were not sent')] : [],
+        );
+        if (bad) expect(result.reporterErrors[0]?.message).toContain('returned 404');
+        expect(sent).toBe(13);
+      } finally {
+        decoder.mockRestore();
+        clock.mockRestore();
+      }
+    },
+  );
 
   it('stop when the server does not answer, because every other request would wait as long', async () => {
     const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });

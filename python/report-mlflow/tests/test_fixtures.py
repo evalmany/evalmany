@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from google.protobuf.timestamp_pb2 import Timestamp  # type: ignore[import-untyped]
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest, deliver, only_run
 
@@ -127,6 +128,25 @@ class TestFixture:
 
         for event in fixture["events"]:
             await deliver(reporter, event)
+
+        if file.stem == "traced-trials":
+            precision = {
+                "tr-refund-1": (1768469405, 873123456),
+                "tr-refund-2": (1768469406, 373000001),
+            }
+            seen: set[str] = set()
+            for call in fake.calls:
+                if not call.path.endswith("/assessments"):
+                    continue
+                assessment = call.body["assessment"]
+                trace = assessment["trace_id"]
+                if trace in precision:
+                    seen.add(trace)
+                    for field in ("create_time", "last_update_time"):
+                        stamp = Timestamp()
+                        stamp.FromJsonString(assessment[field])
+                        assert (stamp.seconds, stamp.nanos) == precision[trace]
+            assert seen == precision.keys()
 
         assert_same(sent_by(fake), expected_requests(fixture, fake))
 

@@ -6,11 +6,13 @@
 // trace ids are omitted. Both providers sample every span and use the same caps, so an OTEL_* limit
 // in the environment cannot drop a value on one side only.
 // Generated label keys can contain lone surrogates: both reporters must refuse the same key.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { otelReporter } from '../../packages/report-otel/dist/esm/index.js';
-import { expectSame } from './check.mjs';
+import { expectSame, okOf } from './check.mjs';
 import { runArbitrary, runEvents } from './histories.mjs';
 import { text } from './wire.mjs';
 
@@ -19,6 +21,13 @@ const requireFromReporter = createRequire(
 );
 const { AlwaysOnSampler, BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } =
   requireFromReporter('@opentelemetry/sdk-trace-base');
+const requireFromExporter = createRequire(
+  requireFromReporter.resolve('@opentelemetry/exporter-trace-otlp-proto'),
+);
+const { ProtobufTraceSerializer } = requireFromExporter('@opentelemetry/otlp-transformer');
+const wireFixture = JSON.parse(
+  readFileSync(new URL('../../spec/fixtures/otel-wire.json', import.meta.url), 'utf8'),
+);
 
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
 const STATUS = ['UNSET', 'OK', 'ERROR'];
@@ -151,7 +160,7 @@ function eventsOf(chosen) {
 }
 
 /** The finished spans or the attribute-key refusal. Other export errors fail the property. */
-async function typescriptSpans(events, genAi) {
+async function typescriptSpans(events, genAi, projection = project) {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({
     sampler: new AlwaysOnSampler(),
@@ -162,7 +171,7 @@ async function typescriptSpans(events, genAi) {
     const reporter = otelReporter({ tracer: provider.getTracer('parity'), genAi });
     for (const event of events) await reporter.onEvent(event);
     await provider.forceFlush();
-    return { ok: project(exporter.getFinishedSpans()) };
+    return { ok: projection(exporter.getFinishedSpans()) };
   } catch (error) {
     if (error instanceof TypeError && error.message.startsWith('OpenTelemetry attribute key '))
       return { err: `${error.name}: ${error.message}` };
@@ -185,6 +194,36 @@ export function otelProperties(oracle) {
         const ts = await typescriptSpans(events, chosen.genAi);
         const py = await oracle.ask({ op: 'otel', events, genAi: chosen.genAi });
         expectSame(ts, py);
+      },
+    },
+    {
+      name: 'OpenTelemetry reporter: OTLP wire fields',
+      runs: 1,
+      seed: 20261123,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        for (const genAi of [false, true]) {
+          const { ok: typescript, err } = await typescriptSpans(
+            wireFixture.events,
+            genAi,
+            (spans) =>
+              Buffer.from(ProtobufTraceSerializer.serializeRequest(spans)).toString('base64'),
+          );
+          assert.ok(typescript, err);
+          const replies = okOf(
+            await oracle.ask({ op: 'otelWire', events: wireFixture.events, genAi, typescript }),
+          );
+          const expected = Object.fromEntries(
+            Object.entries(wireFixture.spans).map(
+              ([name, { attributes, genAiAttributes, status, events }]) => [
+                name,
+                { attributes: { ...attributes, ...(genAi && genAiAttributes) }, status, events },
+              ],
+            ),
+          );
+          assert.deepEqual(replies.typescript, expected, `TypeScript OTLP, genAi=${genAi}`);
+          assert.deepEqual(replies.python, expected, `Python OTLP, genAi=${genAi}`);
+        }
       },
     },
   ];

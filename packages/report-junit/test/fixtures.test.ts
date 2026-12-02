@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url';
 import type { TrialkitEvent } from '@trialkit/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { junitFile } from '../src/index.js';
+import { identity } from '../src/xml.js';
 
 // The events and the XML of spec/fixtures/junit are the ones that the Python tests read: both
 // reporters write the same bytes for the same events.
 const FIXTURES = fileURLToPath(new URL('../../../spec/fixtures/junit/', import.meta.url));
-const NAMES = readdirSync(FIXTURES)
-  .filter((file) => file.endsWith('.events.jsonl'))
-  .map((file) => file.replace(/\.events\.jsonl$/, ''))
-  .sort();
+const { junit: NAMES } = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/reporter-fixtures.json', import.meta.url), 'utf8'),
+) as { junit: string[] };
 
 const folders: string[] = [];
 afterAll(() => {
@@ -20,22 +20,12 @@ afterAll(() => {
 });
 
 describe('the shared JUnit fixtures', () => {
-  it('names the same fixtures as the Python tests', () => {
-    expect(NAMES).toEqual([
-      'attributes',
-      'causes',
-      'characters',
-      'identities',
-      'identity-characters',
-      'label-order',
-      'logs',
-      'mixed',
-      'stopped',
-      'times',
-      'verdict',
-    ]);
-    const xml = readdirSync(FIXTURES).filter((file) => file.endsWith('.xml'));
-    expect(xml.map((file) => file.replace(/\.xml$/, '')).sort()).toEqual(NAMES);
+  it.each(['.events.jsonl', '.xml'])('matches the inventory for %s', (suffix) => {
+    const names = readdirSync(FIXTURES)
+      .filter((file) => file.endsWith(suffix))
+      .map((file) => file.slice(0, -suffix.length))
+      .sort();
+    expect(names).toEqual(NAMES);
   });
 
   it.each(NAMES)('writes the XML of %s', async (name) => {
@@ -48,11 +38,29 @@ describe('the shared JUnit fixtures', () => {
     const path = join(folder, 'report.xml');
     const reporter = junitFile({ path });
     for (const event of events) await reporter.onEvent(event);
-    const xml = readFileSync(path, 'utf8');
+    const bytes = readFileSync(path);
+    const xml = bytes.toString('utf8');
+    if (name === 'identity-characters') {
+      expect(xml).toContain('<testcase classname="e" name="_x0001_x0002_" time="0.000"/>');
+      expect(xml).toContain(
+        '<testcase classname="e" name="_x005f_x0001_x0002_" time="0.000">\n' +
+          '      <failure message="literal prefix failed"/>',
+      );
+    }
     const identities = [...xml.matchAll(/<testcase classname="([^"]*)" name="([^"]*)"/g)].map(
       ([, classname, caseName]) => JSON.stringify([classname, caseName]),
     );
     expect(new Set(identities).size).toBe(identities.length);
-    expect(xml).toBe(readFileSync(join(FIXTURES, `${name}.xml`), 'utf8'));
+    expect(bytes).toEqual(readFileSync(join(FIXTURES, `${name}.xml`)));
   });
+
+  it.each(['\u0001\u0002', '_x0001_x0002_', '_xAbCd', '_xAbCd_\u0002', 'ordinary _X0001_ text'])(
+    'round-trips identity %j with a single decode pass',
+    (value) => {
+      const decoded = identity(value).replace(/_x([0-9a-f]{4})_/g, (_, hex: string) =>
+        String.fromCharCode(Number.parseInt(hex, 16)),
+      );
+      expect(decoded).toBe(value);
+    },
+  );
 });

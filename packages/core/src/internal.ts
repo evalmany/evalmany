@@ -8,6 +8,7 @@ export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep } from '.
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { validateSpans } from './spans.js';
+export { addPassRateCase } from './stats.js';
 export { percent, plural } from './text.js';
 export { normalizeUsage } from './usage.js';
 export {

@@ -65,6 +65,24 @@ def lines_of(events: list[Any]) -> str:
     return "".join(f"{json.dumps(event)}\n" for event in events)
 
 
+async def check_recovery(
+    file: Path, intact: str, fake: FakeMlflow, run_id: str, diagnostic: str
+) -> None:
+    restored = file.with_name("b.jsonl")
+    restored.write_text(intact, "utf-8")
+    result = await upload_jsonl([file.parent], **options(fake))
+    assert result.runs == ()
+    first, second = result.skipped
+    assert first.file == str(file)
+    assert diagnostic in first.reason
+    assert second == Skipped(str(restored), f"run {run_id} is also in {file}")
+    assert fake.calls == []
+    assert await upload_jsonl([restored], **options(fake)) == UploadResult(
+        runs=(UploadedRun(run_id, "run-1"),), skipped=()
+    )
+    assert only_run(fake).status == "FINISHED"
+
+
 class TestUploadJsonl:
     @asynctest
     async def test_sends_the_run_of_a_file_in_the_same_requests_as_the_reporter(
@@ -232,6 +250,7 @@ class TestUploadJsonl:
             if source.endswith(".jsonl")
             else json.loads(contents)["events"]
         )
+        intact = lines_of(events) if mutation.get("recover") else None
         if "remove" in mutation:
             events = [
                 event
@@ -285,7 +304,7 @@ class TestUploadJsonl:
             for key in keys:
                 target = target[key]
             target[last] = mutation["value"]
-        file = tmp_path / "inconsistent.jsonl"
+        file = tmp_path / "a.jsonl"
         file.write_text(lines_of(events), "utf-8")
         fake = server()
         result = await upload_jsonl([file], **options(fake))
@@ -293,13 +312,22 @@ class TestUploadJsonl:
             assert result.skipped == ()
             assert len(result.runs) == 1
             assert fake.calls[-1].body["status"] == "FINISHED"
-            assert latest_metrics(only_run(fake))["trials.pass_rate"] == 0.5
+            metrics = latest_metrics(only_run(fake))
+            assert metrics.get("trials.pass_rate") == mutation["trialRate"]
+            if "usageMetrics" in mutation:
+                assert {
+                    key: value
+                    for key, value in metrics.items()
+                    if key.startswith("tokens.") or key == "cost"
+                } == mutation["usageMetrics"]
             return
         assert result.runs == ()
         assert len(result.skipped) == 1
         assert result.skipped[0].file == str(file)
         assert mutation["reason"] in result.skipped[0].reason
         assert fake.calls == []
+        if intact is not None:
+            await check_recovery(file, intact, fake, events[0]["runId"], mutation["reason"])
 
 
 class TestUploadJsonlSkips:
@@ -321,7 +349,9 @@ class TestUploadJsonlSkips:
         assert fake.calls == []
 
     @asynctest
-    async def test_a_run_whose_first_event_is_not_run_started(self, tmp_path: Path) -> None:
+    async def test_does_not_reserve_the_id_of_a_run_without_run_started(
+        self, tmp_path: Path
+    ) -> None:
         events, _ = await record(animals(), tmp_path / "recorded")
         headless = tmp_path / "headless.txt"
         headless.write_text(lines_of([e for e in events if e["type"] != "RunStarted"]), "utf-8")
@@ -332,6 +362,13 @@ class TestUploadJsonlSkips:
         run_id = event_of(events, "RunStarted")["runId"]
         assert result.skipped == (Skipped(str(headless), f"run {run_id} has no RunStarted event"),)
         assert fake.calls == []
+
+        restored = tmp_path / "restored.txt"
+        restored.write_text(lines_of(events), "utf-8")
+        assert await upload_jsonl([restored, headless], **options(fake)) == UploadResult(
+            runs=(UploadedRun(run_id, "run-1"),), skipped=result.skipped
+        )
+        assert only_run(fake).status == "FINISHED"
 
     @asynctest
     async def test_only_the_runs_that_did_not_finish_and_still_sends_the_others_of_the_same_file(

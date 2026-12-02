@@ -16,17 +16,19 @@ from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest
 
 from trialkit.core import is_infrastructure_error
-from trialkit.report_mlflow import HttpResponse, load_prompt
+from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
 
 FILE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "mlflow-prompts.json"
 FIXTURE: dict[str, Any] = json.loads(FILE.read_text("utf-8"))
 CASES: list[dict[str, Any]] = FIXTURE["cases"]
+PEER_CASES: list[dict[str, Any]] = FIXTURE["peerCases"]
 
 
 def test_the_file_has_cases() -> None:
     # A file without cases would pass every test below.
     assert len(CASES) >= 20
     assert len(FIXTURE["models"]) >= 8
+    assert len(PEER_CASES) >= 15
 
 
 def test_the_cases_cover_each_kind_of_reply_and_each_kind_of_error() -> None:
@@ -72,3 +74,20 @@ class TestTheCases:
             {"method": call.method, "path": call.path, "query": call.query} for call in fake.calls
         ]
         assert sent == [case["request"]]
+
+
+@pytest.mark.parametrize("row", PEER_CASES, ids=lambda row: row["name"])
+def test_registry_peer(row: dict[str, Any]) -> None:
+    fake = FakeMlflow(models=FIXTURE["models"])
+    reply = fake.transport(HttpRequest("GET", f"{HOST}{row['path']}", {}, None, 1))
+    assert reply.status == row["status"]
+    body = json.loads(reply.body)
+    if "error" in row:
+        assert body["error_code"] == row["error"]["code"]
+        assert row["error"]["message"] in body["message"]
+    elif row.get("exact"):
+        assert body == {"model_version": row["modelVersion"]}
+    else:
+        version = body["model_version"]
+        assert {key: version[key] for key in row["modelVersion"]} == row["modelVersion"]
+        assert not set(version).intersection(row.get("absent", ()))

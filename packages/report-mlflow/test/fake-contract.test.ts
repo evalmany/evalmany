@@ -11,6 +11,7 @@ const fixture: {
   paramLimit: number;
   tagCharacter: string;
   tagLimit: number;
+  assessmentTimes: { field: string; time: string; status: number }[];
 } = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/mlflow-fake.json', import.meta.url), 'utf8'),
 );
@@ -65,6 +66,22 @@ describe('MLflow fake validation', () => {
       ).status,
     ).toBe(200);
   });
+
+  it.each(fixture.assessmentTimes)(
+    'validates $field precision: $time',
+    async ({ field, time, status }) => {
+      const server = await started();
+      const reply = await post(server, '/api/3.0/mlflow/traces/t/assessments', {
+        assessment: {
+          assessment_name: 'a',
+          source: { source_type: 'CODE', source_id: 's' },
+          feedback: { value: 1 },
+          [field]: time,
+        },
+      });
+      expect(reply.status).toBe(status);
+    },
+  );
 
   it('counts Unicode code points in keys', async () => {
     const server = await started();

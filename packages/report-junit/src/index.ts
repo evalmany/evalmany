@@ -2,7 +2,7 @@ import type { Reporter } from '@trialkit/core';
 import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/internal';
 import { type RunFileOptions, runFilePath } from '@trialkit/core/node';
 import { publishXml } from './publish.js';
-import { caseTestCase, junitXml, type RunRecord, trialRecord } from './report.js';
+import { caseTestCase, checkTestCase, junitXml, type RunRecord, trialRecord } from './report.js';
 
 /**
  * Writes one JUnit XML file per run, when the run completes: a test suite per run, a test case per
@@ -53,7 +53,7 @@ export function junitFile(options: RunFileOptions): Reporter {
           return;
         }
         case 'CheckCompleted':
-          run.checks.push(event);
+          run.checks.push(checkTestCase(event));
           return;
         case 'RunCompleted': {
           runs.delete(event.runId);

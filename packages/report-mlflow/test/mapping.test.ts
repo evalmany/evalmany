@@ -12,6 +12,7 @@ import {
   judgeOf,
   judgeParams,
   millis,
+  RateTally,
   runMetrics,
   runParams,
   runTags,
@@ -121,7 +122,7 @@ describe('runTags and runParams', () => {
 
   it('exports known cached and reasoning tokens and cost from the summary', () => {
     const metrics = runMetrics(
-      [],
+      new RateTally(),
       completed({
         usage: {
           inputTokens: 100,
@@ -272,7 +273,7 @@ describe('runMetrics', () => {
     const { usage: _, ...summary } = noUsage.summary;
     const foreign = { ...noUsage, summary } as RunCompleted;
 
-    const keys = runMetrics([], foreign).map(({ key }) => key);
+    const keys = runMetrics(new RateTally(), foreign).map(({ key }) => key);
 
     expect(keys).toContain('cases.pass');
     expect(keys.some((key) => key.startsWith('tokens.'))).toBe(false);
@@ -280,7 +281,7 @@ describe('runMetrics', () => {
 
   it('keeps a token count that is there, and leaves the one that is not', () => {
     const keys = runMetrics(
-      [],
+      new RateTally(),
       completed({ usage: { inputTokens: 5 } as RunCompleted['summary']['usage'] }),
     );
 
@@ -289,15 +290,13 @@ describe('runMetrics', () => {
   });
 
   it('counts a case that ended in xfail or xpass in no rate', () => {
-    const cases = (['pass', 'xfail', 'xpass', 'skip', 'error'] as const).map((outcome) => ({
-      outcome,
-      passes: 1,
-      failures: 0,
-      tags: ['t'],
-    }));
+    const tally = new RateTally();
+    for (const outcome of ['pass', 'xfail', 'xpass', 'skip', 'error'] as const) {
+      tally.add({ outcome, passes: 1, failures: 0 }, ['t']);
+    }
 
     const metrics = Object.fromEntries(
-      runMetrics(cases, completed()).map(({ key, value }) => [key, value]),
+      runMetrics(tally, completed()).map(({ key, value }) => [key, value]),
     );
 
     expect(metrics['cases.pass_rate']).toBe(1);
@@ -306,20 +305,60 @@ describe('runMetrics', () => {
   });
 
   it('shortens the metric names of a long case tag, and keeps two long tags apart', () => {
-    const tags = [`${'t'.repeat(300)}1`, `${'t'.repeat(300)}2`];
-    const cases = tags.map((tag) => ({
-      outcome: 'pass' as const,
-      passes: 1,
-      failures: 0,
-      tags: [tag],
-    }));
-
-    const keys = runMetrics(cases, completed()).map(({ key }) => key);
+    const tally = new RateTally();
+    for (const suffix of ['1', '2']) {
+      tally.add({ outcome: 'pass', passes: 1, failures: 0 }, [`${'t'.repeat(300)}${suffix}`]);
+    }
+    const keys = runMetrics(tally, completed()).map(({ key }) => key);
 
     const tagKeys = keys.filter((key) => key.startsWith('tag.'));
     expect(tagKeys).toHaveLength(12);
     expect(new Set(keys).size).toBe(keys.length);
     for (const key of keys) expect(key.length).toBeLessThanOrEqual(250);
+  });
+
+  it('stores one counter for repeated spellings of a sanitized tag', () => {
+    const tally = new RateTally();
+    for (let i = 0; i < 16; i++) {
+      tally.add({ outcome: 'pass', passes: 2, failures: 1 }, ['a+', 'a*']);
+    }
+    expect(tally.groups.size).toBe(1);
+    expect(tally.groups.get('a_')).toEqual({
+      cases: { passes: 16, n: 16 },
+      trials: { passes: 32, n: 48 },
+    });
+  });
+
+  it.each([false, true])('reserves skipped tag keys (reversed=%s)', (reverse) => {
+    const fixture: {
+      skippedTag: string;
+      passingTag: string;
+      emittedSegment: string;
+      caseRate: number;
+      trialRate: number;
+    } = JSON.parse(
+      readFileSync(
+        new URL('../../../spec/fixtures/mlflow-rate-groups.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const { skippedTag, passingTag, emittedSegment, caseRate, trialRate } = fixture;
+    const rows = [
+      { outcome: 'skip', passes: 0, failures: 0, tags: [skippedTag] },
+      { outcome: 'pass', passes: 1, failures: 0, tags: [passingTag] },
+    ] as const;
+    const tally = new RateTally();
+    for (const row of reverse ? [...rows].reverse() : rows) tally.add(row, row.tags);
+    const prefix = `tag.${emittedSegment}.`;
+    const grouped = runMetrics(tally, completed()).filter(({ key }) => key.startsWith('tag.'));
+    expect(grouped.map(({ key }) => key)).toEqual(
+      ['cases', 'trials'].flatMap((kind) =>
+        ['', '.low', '.high'].map((part) => `${prefix}${kind}.pass_rate${part}`),
+      ),
+    );
+    expect(
+      grouped.filter(({ key }) => key.endsWith('.pass_rate')).map(({ value }) => value),
+    ).toEqual([caseRate, trialRate]);
   });
 });
 

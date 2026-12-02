@@ -47,10 +47,10 @@ Label properties use JavaScript property order in both languages: array-index ke
 | `skip`                          | `<skipped>` with reason.                                                             |
 | `xfail`                         | `<skipped>` with `known failure: <reason>`.                                          |
 | `xpass`                         | Pass with the reason in `<system-out>`.                                              |
-| Check `fail` / `error` / `skip` | Same elements, with the check value in the text.                                     |
+| Check `fail` / `error` / `skip` | Same elements. Only `fail` and `error` include the check value when present.         |
 
-Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML diagnostics drop XML 1.0-forbidden characters. Testcase identities instead encode them as `_xhhhh_` (lowercase hex) and escape a literal encoding's initial underscore as `_x005f_`, so distinct case and check names stay distinct. Ordinary names keep their spelling.
+Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML diagnostics drop XML 1.0-forbidden characters. Testcase identities encode them as `_xhhhh_` (lowercase hex). An underscore before `x` and four ASCII hex digits becomes `_x005f_`, even without a closing underscore, so names stay distinct. Other name text stays unchanged.
 
-Each case with recorded logs has bounded, escaped per-trial text in `<system-out>`. Keep JSONL for full logs, config contents, usage, cost and trial metrics. No XML file is created until the run completes.
+Each case with recorded logs has a bounded, escaped per-trial excerpt in `<system-out>`. Keep JSONL for full logs, check data, config contents, usage, cost and trial metrics. No XML file is created until the run completes.
 
-At case completion, raw logs and trial records are released. Only the common bounded per-trial log excerpt (including omitted counts in event order) and the finished testcase remain until run completion; keep JSONL for full payloads.
+After a case or check completes, only its testcase and any bounded log excerpt remain for XML output.

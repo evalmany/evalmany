@@ -8,16 +8,15 @@ import {
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
 import type { TrialkitEvent } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { otelReporter } from '../src/index.js';
 
 // The events and the spans of spec/fixtures/otel-export are the ones that the Python tests read:
 // both reporters export the same spans for the same events.
 const FIXTURES = fileURLToPath(new URL('../../../spec/fixtures/otel-export/', import.meta.url));
-const NAMES = readdirSync(FIXTURES)
-  .filter((file) => file.endsWith('.events.jsonl'))
-  .map((file) => file.replace(/\.events\.jsonl$/, ''))
-  .sort();
+const { otelExport: NAMES } = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/reporter-fixtures.json', import.meta.url), 'utf8'),
+) as { otelExport: string[] };
 
 interface Attributes {
   [key: string]: unknown;
@@ -89,60 +88,61 @@ function fixtureSpans(spans: readonly ReadableSpan[]): FixtureSpan[] {
 async function exported(events: readonly TrialkitEvent[], genAi: boolean): Promise<FixtureSpan[]> {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
-  const reporter = otelReporter({ tracer: provider.getTracer('fixture'), genAi });
-  for (const event of events) await reporter.onEvent(event);
-  // Spans are exported when they end; forceFlush waits for the export to finish.
-  await provider.forceFlush();
-  return fixtureSpans(exporter.getFinishedSpans());
+  try {
+    const reporter = otelReporter({ tracer: provider.getTracer('fixture'), genAi });
+    for (const event of events) await reporter.onEvent(event);
+    // Spans are exported when they end; forceFlush waits for the export to finish.
+    await provider.forceFlush();
+    return fixtureSpans(exporter.getFinishedSpans());
+  } finally {
+    await provider.shutdown();
+  }
 }
 
 describe('the shared OpenTelemetry export fixtures', () => {
-  it('names the same fixtures as the Python tests', () => {
-    expect(NAMES).toEqual([
-      'checks',
-      'concurrent',
-      'decided-skip',
-      'errors',
-      'gen-ai',
-      'logs',
-      'nanoseconds',
-      'outcomes',
-      'pass',
-      'prestart-skip',
-      'recorded-spans',
-      'timestamp-spellings',
-      'unfinished',
-    ]);
-    const spans = readdirSync(FIXTURES)
-      .filter((file) => file.endsWith('.spans.json'))
-      .map((file) => file.replace(/\.spans\.json$/, ''));
-    expect(spans.sort()).toEqual(NAMES);
+  it.each(['.events.jsonl', '.spans.json'])('matches the inventory for %s', (suffix) => {
+    const names = readdirSync(FIXTURES)
+      .filter((file) => file.endsWith(suffix))
+      .map((file) => file.slice(0, -suffix.length))
+      .sort();
+    expect(names).toEqual(NAMES);
   });
 
-  it.each(NAMES)('exports the spans of %s', async (name) => {
+  it.each(NAMES)('exports the spans of %s in both modes', async (name) => {
     const fixture = readFixture(name);
-    expect(await exported(eventsOf(name), fixture.genAi)).toEqual(fixture.spans);
-  });
+    const events = eventsOf(name);
+    const plain = await exported(events, false);
+    const rich = await exported(events, true);
+    const spans = fixture.genAi ? rich : plain;
+    expect(spans).toEqual(fixture.spans);
 
-  it.each(NAMES)('gives each span of %s a path of its own, and a parent that is a span', (name) => {
     // A span names its parent by the names of its ancestors: two spans must not share a path.
-    const { spans } = readFixture(name);
     const paths = spans.map((span) => JSON.stringify([...(span.parent ?? []), span.name]));
     expect(new Set(paths).size).toBe(paths.length);
     for (const span of spans) {
       if (span.parent !== null) expect(paths).toContain(JSON.stringify(span.parent));
     }
-  });
 
-  it.each(NAMES)('adds only attributes in genAi mode: %s', async (name) => {
-    const events = eventsOf(name);
-    const plain = await exported(events, false);
-    const rich = await exported(events, true);
-    const withoutAttributes = (spans: FixtureSpan[]) =>
-      spans.map((span) => ({ ...span, attributes: {} }));
+    const withoutAttributes = (result: FixtureSpan[]) =>
+      result.map((span) => ({ ...span, attributes: {} }));
     expect(withoutAttributes(rich)).toEqual(withoutAttributes(plain));
     for (const [index, span] of plain.entries()) {
       expect(rich[index]?.attributes).toMatchObject(span.attributes);
+    }
+  });
+
+  it('shuts down its provider if export fails', async () => {
+    const failure = new Error('flush failed');
+    const flush = vi
+      .spyOn(BasicTracerProvider.prototype, 'forceFlush')
+      .mockRejectedValueOnce(failure);
+    const shutdown = vi.spyOn(BasicTracerProvider.prototype, 'shutdown');
+    try {
+      await expect(exported([], false)).rejects.toBe(failure);
+      expect(shutdown).toHaveBeenCalledOnce();
+    } finally {
+      shutdown.mockRestore();
+      flush.mockRestore();
     }
   });
 });

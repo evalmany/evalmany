@@ -9,9 +9,11 @@ separates these helpers in `@trialkit/core/internal`.
 """
 
 from trialkit.core._json_syntax import valid_json_syntax
+from trialkit.core._jsonl import read_json_int
 from trialkit.core._jsontext import (
     javascript_items,
     js_number,
+    json_problem,
     json_text,
     nests_too_deep,
     utf16_order,
@@ -27,18 +29,22 @@ from trialkit.core._util import (
     check_paths,
     retrieve_exception,
 )
+from trialkit.core.stats import _PassRateCounts as PassRateCounts
 
 __all__ = [
     "MAX_CASE_FILE_DEPTH",
     "MAX_LOG_BYTES",
+    "PassRateCounts",
     "call_in_thread",
     "case_row",
     "case_row_too_deep",
     "check_paths",
     "javascript_items",
     "js_number",
+    "json_problem",
     "json_text",
     "nests_too_deep",
+    "read_json_int",
     "retrieve_exception",
     "utf16_order",
     "valid_json_syntax",

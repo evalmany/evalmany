@@ -1,17 +1,20 @@
-"""The response and chat-template parsers accept JSON, not Python's numeric extensions."""
+"""Strict HTTP and embedded JSON parsing, and prompts that round-trip through run config."""
 
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pytest
-from mlflow_support import asynctest
+from mlflow_support import HOST, asynctest, run_with
 
-from trialkit.core import InfrastructureError
+from trialkit.core import InfrastructureError, jsonl_file, read_runs
+from trialkit.core.util import canonical_json
 from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
 
-ROWS = json.loads(
+FIXTURE = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-prompt-json.json").read_text(
         encoding="utf-8"
     )
@@ -19,12 +22,14 @@ ROWS = json.loads(
 
 
 @asynctest
-@pytest.mark.parametrize("row", ROWS, ids=lambda row: row["name"])
+@pytest.mark.parametrize("row", FIXTURE["nonJson"], ids=lambda row: row["name"])
 @pytest.mark.parametrize("place", ["http", "chat"])
-async def test_rejects_constants_with_the_right_error_category(
-    row: dict[str, str], place: str
+async def test_rejects_invalid_json_with_the_right_error_category(
+    row: dict[str, Any], place: str
 ) -> None:
-    template = '[{"role":"user","content":' + row["content"] + "}]" if place == "chat" else "[]"
+    depth = row.get("depth", 0)
+    raw = "[" * depth + row["content"] + "]" * depth
+    template = '[{"role":"user","content":' + raw + "}]" if place == "chat" else "[]"
     version = {
         "version": "1",
         "tags": [
@@ -34,7 +39,7 @@ async def test_rejects_constants_with_the_right_error_category(
         ],
     }
     body = (
-        '{"model_version":' + json.dumps(version) + ',"extra":' + row["content"] + "}"
+        '{"model_version":' + json.dumps(version) + ',"extra":' + raw + "}"
         if place == "http"
         else json.dumps({"model_version": version})
     )
@@ -46,3 +51,59 @@ async def test_rejects_constants_with_the_right_error_category(
         await load_prompt(host="http://mlflow.test", name="strict", version=1, transport=transport)
     assert isinstance(raised.value, InfrastructureError) == (place == "http")
     assert ("not JSON" if place == "http" else "not a list of messages") in str(raised.value)
+
+
+@asynctest
+@pytest.mark.parametrize("row", FIXTURE["config"], ids=lambda row: row["name"])
+async def test_prompt_fits_config_and_preserves_the_recorded_value(
+    row: dict[str, Any], tmp_path: Path
+) -> None:
+    raw = row.get("chat")
+    if raw is None:
+        depth = row.get("depth", 0)
+        raw = "9" * row["digits"] if "digits" in row else "[" * depth + "0" + "]" * depth
+    text = row.get("text")
+    tags = [{"key": "mlflow.prompt.is_prompt", "value": "true"}]
+    if text is None:
+        tags.append({"key": "_mlflow_prompt_type", "value": "chat"})
+    replacement = f',"content":{row["replaceContent"]}' if "replaceContent" in row else ""
+    tags.append(
+        {
+            "key": "mlflow.prompt.text",
+            "value": (
+                text
+                if text is not None
+                else '[{"role":"user","content":' + raw + replacement + "}]"
+            ),
+        }
+    )
+    body = json.dumps({"model_version": {"version": "1", "tags": tags}}).encode("utf-8")
+
+    def transport(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(200, body)
+
+    pending = load_prompt(host=HOST, name="strict", version=1, transport=transport)
+    error = row.get("pythonError", row.get("error"))
+    if error is not None:
+        with pytest.raises(RuntimeError) as raised:
+            await pending
+        assert not isinstance(raised.value, InfrastructureError)
+        assert 'version 1 of "strict"' in str(raised.value)
+        assert error in str(raised.value)
+        return
+
+    prompt = await pending
+    if text is None:
+        content = row["expected"] if "expected" in row else json.loads(raw)
+        text = [{"role": "user", "content": content}]
+    expected = {"prompt": {"uri": "prompts:/strict/1", "version": 1, "template": text}}
+    assert prompt == expected["prompt"]
+    file = tmp_path / "run.jsonl"
+    await run_with(jsonl_file(path=file), config={"prompt": prompt})
+    (found,) = read_runs([file])
+    assert not found.problems
+    started = found.runs[0].events[0]
+    assert started["type"] == "RunStarted"
+    assert started["config"] == expected
+    expected_hash = sha256(canonical_json(expected).encode("utf-8")).hexdigest()
+    assert started["configHash"] == f"sha256:{expected_hash}"

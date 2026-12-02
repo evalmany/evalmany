@@ -28,7 +28,7 @@ export interface RunRecord {
   trials: Map<string, TrialRecord[]>;
   logs: Map<string, Map<number, AttachmentAdded[]>>;
   cases: TestCase[];
-  checks: CheckCompleted[];
+  checks: TestCase[];
 }
 
 export function trialRecord({
@@ -68,7 +68,7 @@ interface TestCase {
 
 /** The JUnit XML document of one run. Each case and each set check is one `testcase`. */
 export function junitXml(run: RunRecord, completed: RunCompleted): string {
-  const testCases = [...run.cases, ...run.checks.map(checkTestCase)];
+  const testCases = [...run.cases, ...run.checks];
   if (
     completed.summary.stoppedBy !== undefined ||
     !(completed.summary.ok || testCases.some(({ kind }) => kind === 'failure' || kind === 'error'))
@@ -163,28 +163,22 @@ export function caseTestCase(
   }
 }
 
-function checkTestCase(c: CheckCompleted): TestCase {
+export function checkTestCase(c: CheckCompleted): TestCase {
   const name = `set checks > ${c.name}`;
-  const value = c.value === undefined ? undefined : `value ${c.value}`;
   switch (c.outcome) {
     case 'pass':
       return { name, setCheck: true, kind: 'pass' };
     case 'fail':
+    case 'error': {
+      const failed = c.outcome === 'fail';
       return {
         name,
         setCheck: true,
-        kind: 'failure',
-        message: c.reason ?? 'check failed',
-        body: value,
+        kind: failed ? 'failure' : 'error',
+        message: c.reason ?? (failed ? 'check failed' : 'check errored'),
+        body: c.value === undefined ? undefined : `value ${c.value}`,
       };
-    case 'error':
-      return {
-        name,
-        setCheck: true,
-        kind: 'error',
-        message: c.reason ?? 'check errored',
-        body: value,
-      };
+    }
     case 'skip':
       return { name, setCheck: true, kind: 'skipped', message: c.reason ?? 'skipped' };
   }

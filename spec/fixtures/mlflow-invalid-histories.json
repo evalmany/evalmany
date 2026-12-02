@@ -5,6 +5,7 @@
     "remove": "fail",
     "field": "summary.cases.fail",
     "value": 0,
+    "recover": true,
     "reason": "missing CaseCompleted for \"fail\""
   },
   { "name": "duplicate completion", "duplicate": "pass", "reason": "duplicate CaseCompleted" },
@@ -53,6 +54,86 @@
   {
     "name": "valid skipped trials after decided verdicts",
     "source": "otel-export/decided-skip.events.jsonl",
-    "valid": true
+    "valid": true,
+    "trialRate": 0.5
+  },
+  {
+    "name": "valid start-only trials in a stopped run",
+    "source": "otel-export/unfinished.events.jsonl",
+    "valid": true,
+    "trialRate": null,
+    "usageMetrics": {}
+  },
+  {
+    "name": "valid explicit null usage",
+    "source": "otel-export/unfinished.events.jsonl",
+    "field": "summary.usage",
+    "value": null,
+    "valid": true,
+    "trialRate": null,
+    "usageMetrics": {}
+  },
+  {
+    "name": "valid null usage measurements",
+    "source": "otel-export/unfinished.events.jsonl",
+    "field": "summary.usage",
+    "value": {
+      "inputTokens": null,
+      "outputTokens": null,
+      "cachedInputTokens": null,
+      "reasoningTokens": null,
+      "cost": null
+    },
+    "valid": true,
+    "trialRate": null,
+    "usageMetrics": {}
+  },
+  {
+    "name": "valid mixed null and reported usage",
+    "source": "otel-export/unfinished.events.jsonl",
+    "field": "summary.usage",
+    "value": { "inputTokens": null, "outputTokens": 7 },
+    "valid": true,
+    "trialRate": null,
+    "usageMetrics": { "tokens.output": 7 }
+  },
+  {
+    "name": "valid zero usage measurements",
+    "source": "otel-export/unfinished.events.jsonl",
+    "field": "summary.usage",
+    "value": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "reasoningTokens": 0,
+      "cost": 0
+    },
+    "valid": true,
+    "trialRate": null,
+    "usageMetrics": {
+      "tokens.input": 0,
+      "tokens.output": 0,
+      "tokens.cached": 0,
+      "tokens.reasoning": 0,
+      "cost": 0
+    }
+  },
+  {
+    "name": "malformed usage",
+    "field": "summary.usage",
+    "value": [],
+    "reason": "summary.usage must be an object"
+  },
+  {
+    "name": "malformed usage count",
+    "field": "summary.usage",
+    "value": { "inputTokens": "0" },
+    "reason": "summary.usage.inputTokens must be a nonnegative integer"
+  },
+  {
+    "name": "malformed cost",
+    "field": "summary.usage",
+    "value": { "cost": false },
+    "reason": "summary.usage.cost must be a nonnegative finite number"
   }
 ]

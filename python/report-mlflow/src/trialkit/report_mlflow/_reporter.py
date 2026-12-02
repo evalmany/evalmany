@@ -11,13 +11,14 @@ import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from trialkit.core import CaseResult, Event, Reporter, RunCompleted, RunStarted
+from trialkit.core import Event, Reporter, RunCompleted, RunStarted
 
 from ._api import EntryCursor, MlflowApi, Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
 from ._http import Transport
 from ._mapping import (
     PendingAssessment,
+    RateTally,
     assessments_of,
     completion_tags,
     judge_of,
@@ -47,7 +48,7 @@ class _RunState:
     source: str
     # The tags of the cases that started and have not completed.
     case_tags: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    cases: list[CaseResult] = field(default_factory=list)
+    rates: RateTally = field(default_factory=RateTally)
     judges: dict[str, dict[str, str]] = field(default_factory=dict)
     assessments: list[PendingAssessment] = field(default_factory=list)
 
@@ -114,6 +115,19 @@ class MlflowReporter:
         else:
             self._found = lookup.result()
 
+    async def _fail_run(self, run_id: str, time: str, *, abandoned: bool = False) -> None:
+        api = self._api
+        if abandoned:
+            connection = self._settings.connection
+            api = MlflowApi(
+                connection.base,
+                connection.token,
+                connection.transport,
+                min(250, connection.timeout_ms),
+            )
+        with contextlib.suppress(Exception):
+            await api.update_run(run_id, "FAILED", millis(time))
+
     async def _guarded(
         self,
         run_id: str,
@@ -132,35 +146,29 @@ class MlflowReporter:
                 await result
         except asyncio.CancelledError:
             self._runs.pop(run_id, None)
-            cleanup = asyncio.create_task(
-                self._api.update_run(mlflow_run_id, "FAILED", millis(time))
-            )
-            cleanup.add_done_callback(lambda task: None if task.cancelled() else task.exception())
-            waiting = asyncio.create_task(
-                asyncio.wait(
-                    {cleanup},
-                    timeout=min(0.25, self._settings.connection.timeout_ms / 1000),
-                )
-            )
-            # Shield the update from repeated cancellation, but not from its own deadline.
-            while not waiting.done():
+            cleanup = asyncio.create_task(self._fail_run(mlflow_run_id, time, abandoned=True))
+            # The request has its own short deadline. Repeated cancellation cannot cut it short.
+            while not cleanup.done():
                 with contextlib.suppress(asyncio.CancelledError):
-                    await asyncio.shield(waiting)
-            cleanup.cancel()
+                    await asyncio.shield(cleanup)
             raise
         except Exception:
             self._runs.pop(run_id, None)
-            with contextlib.suppress(Exception):
-                await self._api.update_run(mlflow_run_id, "FAILED", millis(time))
+            await self._fail_run(mlflow_run_id, time)
             raise
 
     async def _start(self, event: RunStarted) -> None:
         tags = EntryCursor(run_tags(event))
+
+        async def fail_late_create(run_id: str) -> None:
+            await self._fail_run(run_id, event["time"], abandoned=True)
+
         mlflow_run_id = await self._api.create_run(
             experiment_id=await self._experiment_id(),
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
             start_time=millis(event["time"]),
             tags=tags,
+            on_late_id=fail_late_create,
         )
 
         async def log_params() -> None:
@@ -191,24 +199,18 @@ class MlflowReporter:
                     assessments_of(event, trace_id, run.mlflow_run_id, run.source)
                 )
         elif event["type"] == "CaseCompleted":
-            run.cases.append(
-                # The record has no trials: the rates read only the counts of the case.
-                CaseResult(
-                    case_id=event["caseId"],
-                    tags=run.case_tags.pop(event["caseId"], ()),
-                    outcome=event["outcome"],
-                    trials=(),
-                    passes=event["passes"],
-                    failures=event["failures"],
-                    errors=event.get("errors", 0),
-                )
+            run.rates.add(
+                event["outcome"],
+                event["passes"],
+                event["failures"],
+                run.case_tags.pop(event["caseId"], ()),
             )
 
     async def _finish(self, run: _RunState, event: RunCompleted) -> None:
         async def complete() -> None:
             await self._api.log_batch(
                 run.mlflow_run_id,
-                metrics=EntryCursor(run_metrics(run.cases, event)),
+                metrics=EntryCursor(run_metrics(run.rates, event)),
                 params=EntryCursor(judge_params(run.judges)),
                 tags=EntryCursor(completion_tags(event)),
             )

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { SpanStatusCode } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
@@ -8,68 +8,114 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import type { TrialkitEvent } from '@trialkit/core';
 import { expect, it } from 'vitest';
-import { otelReporter } from '../src/index.js';
+import { type OtelTracer, otelReporter } from '../src/index.js';
 
-// Use the protobuf serializer of the installed official exporter, not a JSON approximation.
-const require = createRequire(import.meta.url);
-const exporterRequire = createRequire(require.resolve('@opentelemetry/exporter-trace-otlp-proto'));
-const { ProtobufTraceSerializer } = exporterRequire('@opentelemetry/otlp-transformer') as {
-  ProtobufTraceSerializer: { serializeRequest(spans: ReadableSpan[]): Uint8Array };
+const STATUS = ['UNSET', 'OK', 'ERROR'];
+const TRIAL = 'trialkit.trial case � 😀 #1';
+const OWNERS = {
+  labels: 'trialkit.run wire � 😀',
+  scores: TRIAL,
+  recorded: 'recorded � 😀',
 };
 
 interface WireFixture {
   events: TrialkitEvent[];
-  spanCount: number;
-  mapped: {
-    recordedName: string;
-    scalar: string;
-    strings: string[];
-    logMessage: string;
-    statusMessage: string;
-    taskTraceId: string;
-    runLabel: string;
-  };
-  wireText: string[];
+  usageCases: {
+    name: string;
+    usage?: { inputTokens: number | null; outputTokens: number | null } | null;
+    tokens: Partial<Record<'input' | 'output', number>>;
+  }[];
+  spans: Record<
+    string,
+    {
+      attributes: Record<string, unknown>;
+      genAiAttributes?: Record<string, unknown>;
+      status: { code: string; message?: string };
+      events: { name: string; attributes: Record<string, unknown> }[];
+    }
+  >;
 }
 
-it.each([false, true])(
-  'encodes all shared wire text without losing a sibling (genAi=%s)',
-  async (genAi) => {
-    const fixture = JSON.parse(
-      readFileSync(new URL('../../../spec/fixtures/otel-wire.json', import.meta.url), 'utf8'),
-    ) as WireFixture;
-    const original = JSON.stringify(fixture.events);
-    const exporter = new InMemorySpanExporter();
-    const provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
-    });
-    try {
-      const reporter = otelReporter({ tracer: provider.getTracer('wire'), genAi });
-      for (const event of fixture.events) await reporter.onEvent(event);
-      const spans = exporter.getFinishedSpans();
-      expect(spans).toHaveLength(fixture.spanCount);
-      const recorded = spans.find((span) => span.attributes['scalar'] !== undefined);
-      const trial = spans.find((span) => span.attributes['trialkit.trial'] !== undefined);
-      const run = spans.find((span) => span.attributes['trialkit.eval'] !== undefined);
-      expect({
-        recordedName: recorded?.name,
-        scalar: recorded?.attributes['scalar'],
-        strings: recorded?.attributes['strings'],
-        logMessage: trial?.events[0]?.attributes?.['trialkit.log.message'],
-        statusMessage: trial?.status.message,
-        taskTraceId: trial?.attributes['trialkit.task_trace_id'],
-        runLabel: run?.attributes['trialkit.label.wire'],
-      }).toEqual(fixture.mapped);
-      const wire = Buffer.from(ProtobufTraceSerializer.serializeRequest(spans));
-      // Each field has distinct text, so a dropped name, scalar, list item or event fails here.
-      for (const text of fixture.wireText)
-        expect(wire.includes(Buffer.from(text)), text).toBe(true);
-      expect(JSON.stringify(fixture.events)).toBe(original);
-    } finally {
-      await provider.shutdown();
-    }
-  },
+const WIRE = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/otel-wire.json', import.meta.url), 'utf8'),
+) as WireFixture;
+
+const usageModes = WIRE.usageCases.flatMap((row) =>
+  [false, true].map((genAi) => ({ ...row, genAi })),
 );
+
+it.each(usageModes)('maps $name usage before serialization (genAi=$genAi)', async (row) => {
+  const { genAi, tokens, usage } = row;
+  const inputs =
+    usage === undefined
+      ? WIRE.events
+      : WIRE.events.map((event) =>
+          event.type === 'TrialCompleted' ? ({ ...event, usage } as TrialkitEvent) : event,
+        );
+  const original = JSON.stringify(inputs);
+  const expectedTokens: Record<string, number> = {};
+  for (const [key, value] of Object.entries(tokens)) {
+    expectedTokens[`trialkit.tokens.${key}`] = value;
+    if (genAi) expectedTokens[`gen_ai.usage.${key}_tokens`] = value;
+  }
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  try {
+    const sdk: OtelTracer = provider.getTracer('wire');
+    const tokenWrites: Record<string, unknown> = {};
+    const tracer: OtelTracer = {
+      startSpan(...args) {
+        const span = sdk.startSpan(...args);
+        if (args[0] === TRIAL) {
+          const setAttribute = span.setAttribute.bind(span);
+          span.setAttribute = (key, value) => {
+            if (key.startsWith('trialkit.tokens.') || key.startsWith('gen_ai.usage.'))
+              tokenWrites[key] = value;
+            setAttribute(key, value);
+          };
+        }
+        return span;
+      },
+    };
+    const reporter = otelReporter({ tracer, genAi });
+    for (const event of inputs) await reporter.onEvent(event);
+    expect(tokenWrites).toStrictEqual(expectedTokens);
+    const spans = exporter.getFinishedSpans();
+    const expected = Object.fromEntries(
+      Object.entries(WIRE.spans).map(([name, { attributes, genAiAttributes, status, events }]) => [
+        name,
+        {
+          attributes: {
+            ...attributes,
+            ...(genAi && genAiAttributes),
+            ...(name === TRIAL && expectedTokens),
+          },
+          status,
+          events,
+        },
+      ]),
+    );
+    expect(spans).toHaveLength(Object.keys(expected).length);
+    expect(
+      Object.fromEntries(
+        spans.map(({ name, attributes, events, status }) => [
+          name,
+          {
+            attributes,
+            events: events.map((event) => ({ name: event.name, attributes: event.attributes })),
+            status: {
+              code: STATUS[status.code],
+              ...(status.message !== undefined && { message: status.message }),
+            },
+          },
+        ]),
+      ),
+    ).toEqual(expected);
+    expect(JSON.stringify(inputs)).toBe(original);
+  } finally {
+    await provider.shutdown();
+  }
+});
 
 interface KeyFixture {
   name: string;
@@ -82,19 +128,20 @@ const KEY_FIXTURES = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/otel-wire-keys.json', import.meta.url), 'utf8'),
 ) as KeyFixture[];
 
-it.each(KEY_FIXTURES)('preserves attribute key identity: $name', async (row) => {
-  const fixture = JSON.parse(
-    readFileSync(new URL('../../../spec/fixtures/otel-wire.json', import.meta.url), 'utf8'),
-  ) as WireFixture;
+function eventsWithKeys(row: KeyFixture): TrialkitEvent[] {
   const values = Object.fromEntries(row.keys.map((key, index) => [key, String(index)]));
-  const events = fixture.events.map((event): TrialkitEvent => {
+  return WIRE.events.map((event): TrialkitEvent => {
     if (row.target === 'labels' && event.type === 'RunStarted') return { ...event, labels: values };
     if (event.type !== 'TrialCompleted') return event;
-    if (row.target === 'scores')
+    if (row.target === 'scores') {
+      const { error, ...rest } = event;
       return {
-        ...event,
-        scores: row.keys.map((name, index) => ({ name, version: '1', value: index, pass: false })),
+        ...rest,
+        outcome: 'pass',
+        usage: { inputTokens: 2, outputTokens: 3 },
+        scores: row.keys.map((name, index) => ({ name, version: '1', value: index, pass: true })),
       };
+    }
     if (row.target !== 'recorded') return event;
     return {
       ...event,
@@ -103,11 +150,41 @@ it.each(KEY_FIXTURES)('preserves attribute key identity: $name', async (row) => 
       ),
     };
   });
+}
+
+function expectStartOnly(span: ReadableSpan | undefined, error: string, genAi: boolean): void {
+  expect(span?.status).toEqual({
+    code: SpanStatusCode.ERROR,
+    message: `reporter stopped: ${error}`,
+  });
+  expect(span?.attributes).toEqual({
+    'trialkit.case_id': 'case � 😀',
+    'trialkit.trial': 1,
+    ...(genAi && { 'gen_ai.operation.name': 'invoke_agent' }),
+  });
+  expect(span?.events.map(({ name, attributes }) => ({ name, attributes }))).toEqual(
+    WIRE.spans[TRIAL]?.events,
+  );
+}
+
+function expectOwnedKeys(span: ReadableSpan | undefined, { keys, target }: KeyFixture): void {
+  for (const [index, key] of keys.entries()) {
+    let attribute = key;
+    if (target === 'labels') attribute = `trialkit.label.${key}`;
+    else if (target === 'scores') attribute = `trialkit.score.${key}.value`;
+    expect(span?.attributes[attribute]).toBe(target === 'scores' ? index : String(index));
+  }
+}
+
+const keyModes = KEY_FIXTURES.flatMap((row) => [false, true].map((genAi) => ({ ...row, genAi })));
+
+it.each(keyModes)('preserves $name (genAi=$genAi)', async (row) => {
+  const events = eventsWithKeys(row);
   const original = JSON.stringify(events);
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
   try {
-    const reporter = otelReporter({ tracer: provider.getTracer('keys') });
+    const reporter = otelReporter({ tracer: provider.getTracer('keys'), genAi: row.genAi });
     let problem: unknown;
     try {
       for (const event of events) await reporter.onEvent(event);
@@ -115,27 +192,17 @@ it.each(KEY_FIXTURES)('preserves attribute key identity: $name', async (row) => 
       problem = error;
     }
     expect(JSON.stringify(events)).toBe(original);
+    const spans = exporter.getFinishedSpans();
+    const owner = spans.find((span) => span.name === OWNERS[row.target]);
     if (row.error !== undefined) {
       expect(problem).toBeInstanceOf(TypeError);
-      expect((problem as Error).message).toBe(row.error);
-      if (row.target === 'labels') expect(exporter.getFinishedSpans()).toEqual([]);
+      expect(problem instanceof Error ? problem.message : undefined).toBe(row.error);
+      if (row.target === 'labels') expect(spans).toEqual([]);
+      if (row.target === 'scores') expectStartOnly(owner, row.error, row.genAi);
       return;
     }
     expect(problem).toBeUndefined();
-    const spans = exporter.getFinishedSpans();
-    const wire = Buffer.from(ProtobufTraceSerializer.serializeRequest(spans));
-    for (const [index, key] of row.keys.entries()) {
-      let attribute = key;
-      if (row.target === 'labels') attribute = `trialkit.label.${key}`;
-      else if (row.target === 'scores') attribute = `trialkit.score.${key}.value`;
-      expect(
-        spans.some(
-          (span) =>
-            span.attributes[attribute] === (row.target === 'scores' ? index : String(index)),
-        ),
-      ).toBe(true);
-      expect(wire.includes(Buffer.from(attribute))).toBe(true);
-    }
+    expectOwnedKeys(owner, row);
   } finally {
     await provider.shutdown();
   }

@@ -165,6 +165,25 @@ def rate_difference(a: Rate, b: Rate) -> RateDifference:
     )
 
 
+@dataclass(slots=True)
+class _PassRateCounts:
+    """Mutable counts for the one decided-case denominator used by rates and reporters."""
+
+    case_passes: int = 0
+    case_n: int = 0
+    trial_passes: int = 0
+    trial_n: int = 0
+
+    def add(self, outcome: str, passes: int, failures: int) -> None:
+        """Count one case and its passing and failing trials if it has a decided verdict."""
+        if outcome not in ("pass", "fail"):
+            return
+        self.case_passes += outcome == "pass"
+        self.case_n += 1
+        self.trial_passes += passes
+        self.trial_n += passes + failures
+
+
 def pass_rates(results: Iterable[CaseResult]) -> PassRates:
     """The pass counts of the cases that ran to a verdict.
 
@@ -174,12 +193,10 @@ def pass_rates(results: Iterable[CaseResult]) -> PassRates:
     count, and neither are its trials. `rate()` counts this way, so that a report and a set check
     give the same numbers. With no case that has a verdict, `n` is `0` in both.
     """
-    case_passes = case_n = trial_passes = trial_n = 0
+    counts = _PassRateCounts()
     for result in results:
-        if result.outcome not in ("pass", "fail"):
-            continue
-        case_passes += result.outcome == "pass"
-        case_n += 1
-        trial_passes += result.passes
-        trial_n += result.passes + result.failures
-    return PassRates(cases=Rate(case_passes, case_n), trials=Rate(trial_passes, trial_n))
+        counts.add(result.outcome, result.passes, result.failures)
+    return PassRates(
+        cases=Rate(counts.case_passes, counts.case_n),
+        trials=Rate(counts.trial_passes, counts.trial_n),
+    )

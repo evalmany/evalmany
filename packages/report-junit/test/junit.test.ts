@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  type CheckCompleted,
   defineEval,
   rate,
   runEval,
@@ -579,7 +580,7 @@ it('writes bounded, escaped logs to system-out for passing, failing and skipped 
   expect(testcase(xml, 'skip')).toContain('<skipped');
 });
 
-it('releases a closed case raw log payloads before a following case and run completion', async () => {
+it('releases raw case and check payloads before run completion', async () => {
   const events = (
     await readFile(
       new URL('../../../spec/fixtures/junit/logs.events.jsonl', import.meta.url),
@@ -591,25 +592,29 @@ it('releases a closed case raw log payloads before a following case and run comp
     .map((line) => JSON.parse(line) as TrialkitEvent);
   const dir = await tempDir();
   const reporter = junitFile({ dir });
-  for (const item of events.slice(0, 3)) await reporter.onEvent(item);
+  const started = events[0];
+  if (started?.type !== 'RunStarted') throw new Error('expected fixture run');
   const source = events[3];
   if (source?.type !== 'AttachmentAdded') throw new Error('expected fixture log');
   const raw = Array.from({ length: 30 }, (_, index) => ({
     ...source,
     value: { sequence: index + 1, offsetMs: 2, message: `payload <&> ${'x'.repeat(8000)}` },
   }));
-  // Observe the existing private log map without exposing reporter state as public API.
+  // Observe the private run and log maps without exposing reporter state as public API.
   let logMap: Map<unknown, unknown> | undefined;
+  let runState: unknown;
   const set = Map.prototype.set;
   const capture = vi.spyOn(Map.prototype, 'set').mockImplementation(function (
     this: Map<unknown, unknown>,
     key: unknown,
     value: unknown,
   ) {
+    if (key === started.runId) runState = value;
     if (key === 'pass' && value instanceof Map) logMap = this;
     return set.call(this, key, value);
   });
   try {
+    for (const item of events.slice(0, 3)) await reporter.onEvent(item);
     for (const item of raw) await reporter.onEvent(item);
   } finally {
     capture.mockRestore();
@@ -619,6 +624,33 @@ it('releases a closed case raw log payloads before a following case and run comp
   expect(logMap?.has('pass')).toBe(false);
   // A completed case owns a bounded text excerpt, not mutable source log payloads.
   for (const item of raw) item.value.message = 'mutated after case completion';
+  const check: CheckCompleted = {
+    schemaVersion: started.schemaVersion,
+    runId: started.runId,
+    time: source.time,
+    type: 'CheckCompleted',
+    name: 'bounded',
+    outcome: 'fail',
+    reason: 'kept check',
+    value: 0,
+    data: { payload: 'check payload '.repeat(8000) },
+  };
+  await reporter.onEvent(check);
+  if (typeof runState !== 'object' || runState === null || !('checks' in runState)) {
+    throw new Error('expected retained JUnit check state');
+  }
+  expect(runState.checks).toEqual([
+    {
+      name: 'set checks > bounded',
+      setCheck: true,
+      kind: 'failure',
+      message: 'kept check',
+      body: 'value 0',
+    },
+  ]);
+  check.name = 'mutated check';
+  check.value = 1;
+  check.reason = 'mutated reason';
   for (const item of events.slice(7)) await reporter.onEvent(item);
   const xml = await onlyFile(dir);
   const first = testcase(xml, 'pass');
@@ -628,5 +660,9 @@ it('releases a closed case raw log payloads before a following case and run comp
   expect(first).not.toContain('trial 1: #14');
   expect(first).not.toContain('mutated after case completion');
   expect(first).not.toContain('x'.repeat(1000));
-  expect(testcaseNames(xml)).toEqual(['pass', 'fail', 'skip', 'many']);
+  expect(testcaseNames(xml)).toEqual(['pass', 'fail', 'skip', 'many', 'set checks &gt; bounded']);
+  expect(testcase(xml, 'set checks &gt; bounded')).toContain(
+    '<failure message="kept check">value 0</failure>',
+  );
+  expect(xml).not.toContain('check payload');
 });

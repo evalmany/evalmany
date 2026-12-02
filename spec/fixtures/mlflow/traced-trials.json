@@ -42,7 +42,7 @@
     {
       "schemaVersion": 1,
       "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-      "time": "2026-01-15t09:30:05.873123456z",
+      "time": "2026-01-15t09:30:05.8731234560z",
       "type": "TrialCompleted",
       "caseId": "refund",
       "trial": 1,
@@ -79,7 +79,7 @@
     {
       "schemaVersion": 1,
       "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-      "time": "2026-01-15t11:30:06.373000001+02:00",
+      "time": "2026-01-15t11:30:06.3730000017+02:00",
       "type": "TrialCompleted",
       "caseId": "refund",
       "trial": 2,

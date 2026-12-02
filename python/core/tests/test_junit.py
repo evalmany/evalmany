@@ -10,7 +10,10 @@ import asyncio
 import builtins
 import json
 import os
+import re
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -18,21 +21,12 @@ import pytest
 
 from python.core.tests.support import SPEC, asynctest, scripted_eval
 from trialkit.core import junit_file, rate, run_eval
+from trialkit.core._junit import _identity
 
 FIXTURES = SPEC / "fixtures" / "junit"
-NAMES = [
-    "attributes",
-    "causes",
-    "characters",
-    "identities",
-    "identity-characters",
-    "label-order",
-    "logs",
-    "mixed",
-    "stopped",
-    "times",
-    "verdict",
-]
+INVENTORY = FIXTURES.parent / "reporter-fixtures.json"
+NAMES: list[str] = json.loads(INVENTORY.read_text("utf-8"))["junit"]
+Render = Callable[[str], bytes]
 
 
 def events_of(name: str) -> list[dict[str, Any]]:
@@ -48,6 +42,17 @@ def written(path: Path, events: list[dict[str, Any]]) -> bytes:
     return path.read_bytes()
 
 
+@pytest.fixture(scope="module")
+def rendered(tmp_path_factory: pytest.TempPathFactory) -> Render:
+    folder = tmp_path_factory.mktemp("junit-fixtures")
+
+    @cache
+    def render(name: str) -> bytes:
+        return written(folder / f"{name}.xml", events_of(name))
+
+    return render
+
+
 def suite(xml: bytes) -> ElementTree.Element:
     """The one test suite of a document, which must be well formed."""
     root = ElementTree.fromstring(xml)
@@ -56,24 +61,15 @@ def suite(xml: bytes) -> ElementTree.Element:
     return suite_element
 
 
-def test_the_fixtures_are_the_ones_that_both_languages_read() -> None:
-    names = sorted(
-        path.name.removesuffix(".events.jsonl") for path in FIXTURES.glob("*.events.jsonl")
-    )
-    assert names == NAMES
-    assert sorted(path.name.removesuffix(".xml") for path in FIXTURES.glob("*.xml")) == NAMES
+@pytest.mark.parametrize("suffix", [".events.jsonl", ".xml"])
+def test_fixture_files_match_the_inventory(suffix: str) -> None:
+    assert sorted(path.name.removesuffix(suffix) for path in FIXTURES.glob(f"*{suffix}")) == NAMES
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_writes_the_bytes_that_the_typescript_reporter_writes(tmp_path: Path, name: str) -> None:
-    assert (
-        written(tmp_path / "report.xml", events_of(name)) == (FIXTURES / f"{name}.xml").read_bytes()
-    )
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_writes_a_well_formed_document_with_unix_line_ends(tmp_path: Path, name: str) -> None:
-    xml = written(tmp_path / "report.xml", events_of(name))
+def test_writes_the_shared_well_formed_xml(rendered: Render, name: str) -> None:
+    xml = rendered(name)
+    assert xml == (FIXTURES / f"{name}.xml").read_bytes()
 
     element = suite(xml)
     identities = [
@@ -86,27 +82,48 @@ def test_writes_a_well_formed_document_with_unix_line_ends(tmp_path: Path, name:
     assert not xml.startswith(b"\xef\xbb\xbf")
 
 
-def test_keeps_a_case_and_check_with_the_same_display_name_separate(tmp_path: Path) -> None:
-    element = suite(written(tmp_path / "report.xml", events_of("identities")))
+def test_keeps_a_case_and_check_with_the_same_display_name_separate(rendered: Render) -> None:
+    element = suite(rendered("identities"))
     case, check = list(element.iter("testcase"))
     assert case.attrib["name"] == check.attrib["name"] == "set checks > quality"
     assert case.find("failure") is None
     assert check.find("failure") is not None
 
 
-def test_keeps_forbidden_identity_characters_and_literal_encodings_distinct(tmp_path: Path) -> None:
-    element = suite(written(tmp_path / "report.xml", events_of("identity-characters")))
+def test_keeps_forbidden_identity_characters_and_literal_encodings_distinct(
+    rendered: Render,
+) -> None:
+    element = suite(rendered("identity-characters"))
     cases = list(element.iter("testcase"))
-    assert [case.attrib["name"] for case in cases] == ["a", "a_x0001_", "a_x005f_x0001_"]
-    assert [case.find("failure") is not None for case in cases] == [False, True, False]
+    assert [case.attrib["name"] for case in cases] == [
+        "a",
+        "a_x0001_",
+        "a_x005f_x0001_",
+        "_x0001_x0002_",
+        "_x005f_x0001_x0002_",
+    ]
+    assert [case.find("failure") is not None for case in cases] == [False, True, False, False, True]
     failure = cases[1].find("failure")
     assert failure is not None
     assert failure.attrib["message"] == "wrong\u2028answer"
+    marked_failure = cases[4].find("failure")
+    assert marked_failure is not None
+    assert marked_failure.attrib["message"] == "literal prefix failed"
+
+
+@pytest.mark.parametrize(
+    "value", ["\x01\x02", "_x0001_x0002_", "_xAbCd", "_xAbCd_\x02", "ordinary _X0001_ text"]
+)
+def test_identity_round_trips_with_one_decode_pass(value: str) -> None:
+    decoded = re.sub(r"_x([0-9a-f]{4})_", lambda match: chr(int(match[1], 16)), _identity(value))
+    assert decoded == value
 
 
 class TestTheEvents:
-    def test_counts_each_kind_and_names_each_case_and_each_set_check(self, tmp_path: Path) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("mixed")))
+    def test_counts_each_kind_and_names_each_case_and_each_set_check(
+        self, rendered: Render
+    ) -> None:
+        element = suite(rendered("mixed"))
 
         assert element.attrib["name"] == 'suite <&> "x"'
         assert {key: element.attrib[key] for key in ("tests", "failures", "errors", "skipped")} == {
@@ -127,9 +144,9 @@ class TestTheEvents:
         ]
 
     def test_gives_the_failing_score_the_reason_and_the_details_of_each_failing_trial(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("causes")))
+        element = suite(rendered("causes"))
 
         mixed = next(
             case for case in element.iter("testcase") if case.attrib["name"] == "mixed-trials"
@@ -140,9 +157,9 @@ class TestTheEvents:
         assert failure.text == "trial 2: fail\n  tone: value 0.25, too curt\n  plain: value 0"
 
     def test_writes_the_cause_chain_and_then_the_stacks_from_the_innermost(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("causes")))
+        element = suite(rendered("causes"))
 
         chain = next(case for case in element.iter("testcase") if case.attrib["name"] == "chain")
         error = chain.find("error")
@@ -159,9 +176,9 @@ class TestTheEvents:
         )
 
     def test_writes_the_time_of_a_case_as_the_sum_of_its_trials_and_a_tie_up(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("times")))
+        element = suite(rendered("times"))
 
         times = {case.attrib["name"]: case.attrib.get("time") for case in element.iter("testcase")}
         # 62.5 ms is 0.0625 s, a tie at three decimals: ECMAScript rounds it up, `format` down.
@@ -178,8 +195,8 @@ class TestTheEvents:
         }
         assert element.attrib["time"] == "62.500"
 
-    def test_gives_a_set_check_no_time(self, tmp_path: Path) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("mixed")))
+    def test_gives_a_set_check_no_time(self, rendered: Render) -> None:
+        element = suite(rendered("mixed"))
 
         checks = [
             case
@@ -188,8 +205,10 @@ class TestTheEvents:
         ]
         assert [("time" in case.attrib) for case in checks] == [False, False]
 
-    def test_marks_a_stopped_run_as_a_failure_and_keeps_the_run_facts(self, tmp_path: Path) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("stopped")))
+    def test_marks_a_stopped_run_as_a_failure_and_keeps_the_run_facts(
+        self, rendered: Render
+    ) -> None:
+        element = suite(rendered("stopped"))
 
         properties = {
             item.attrib["name"]: item.attrib["value"] for item in element.iter("property")
@@ -208,9 +227,9 @@ class TestTheEvents:
         assert failure.attrib["message"] == "run stopped early (tokenBudget)"
 
     def test_gives_the_run_verdict_a_class_of_its_own_when_a_case_is_named_run(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("stopped")))
+        element = suite(rendered("stopped"))
 
         classes = [
             case.attrib["classname"]
@@ -221,9 +240,9 @@ class TestTheEvents:
         assert len(set(classes)) == 2
 
     def test_keeps_the_labels_apart_from_the_properties_of_the_reporter(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("stopped")))
+        element = suite(rendered("stopped"))
 
         names = [item.attrib["name"] for item in element.iter("property")]
         assert len(set(names)) == len(names)
@@ -235,17 +254,17 @@ class TestTheEvents:
         assert properties["label.dataset.hash"] == "label-dataset"
 
     def test_adds_a_failure_for_a_run_that_did_not_pass_when_no_case_failed(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("verdict")))
+        element = suite(rendered("verdict"))
 
         assert element.attrib["failures"] == "1"
         assert [case.attrib["name"] for case in element.iter("testcase")] == ["skipped-all", "run"]
 
     def test_keeps_a_tab_and_a_line_break_of_an_attribute_as_references(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        xml = written(tmp_path / "report.xml", events_of("attributes")).decode("utf-8")
+        xml = rendered("attributes").decode("utf-8")
 
         assert 'name="it&apos;s&#9;a&#10;b&#13;c"' in xml
         assert 'message="a&#9;b"' in xml
@@ -256,9 +275,9 @@ class TestTheEvents:
         assert case.attrib["name"] == "it's\ta\nb\rc"
 
     def test_drops_the_characters_that_xml_forbids_and_keeps_a_whole_pair(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        xml = written(tmp_path / "report.xml", events_of("characters")).decode("utf-8")
+        xml = rendered("characters").decode("utf-8")
 
         assert "\ufffe" not in xml
         assert "\uffff" not in xml
@@ -266,9 +285,9 @@ class TestTheEvents:
         assert xml.count("got high  low  pair 😀 marks  end") == 2
 
     def test_drops_a_control_character_and_escapes_markup_in_every_text(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        xml = written(tmp_path / "report.xml", events_of("mixed")).decode("utf-8")
+        xml = rendered("mixed").decode("utf-8")
 
         assert "\u0001" not in xml
         assert "<b>" not in xml
@@ -276,9 +295,9 @@ class TestTheEvents:
         assert 'classname="suite &lt;&amp;&gt; &quot;x&quot;"' in xml
 
     def test_writes_bounded_escaped_logs_to_system_out_for_each_kind_of_case(
-        self, tmp_path: Path
+        self, rendered: Render
     ) -> None:
-        element = suite(written(tmp_path / "report.xml", events_of("logs")))
+        element = suite(rendered("logs"))
 
         cases = {case.attrib["name"]: case for case in element.iter("testcase")}
         for name in ("pass", "fail", "skip"):
@@ -535,8 +554,8 @@ def test_publication_reports_an_unremoved_draft_and_preserves_the_first_error(
         assert drafts[0] in str(raised.value)
 
 
-def test_releases_closed_case_raw_logs_before_following_case_and_run_end(tmp_path: Path) -> None:
-    from trialkit.core._junit import _JunitFile
+def test_releases_raw_case_and_check_payloads_before_run_end(tmp_path: Path) -> None:
+    from trialkit.core._junit import _JunitFile, _TestCase
 
     events = events_of("logs")
     reporter = _JunitFile(lambda _: str(tmp_path / "report.xml"))
@@ -563,9 +582,32 @@ def test_releases_closed_case_raw_logs_before_following_case_and_run_end(tmp_pat
     assert "pass" not in run.trials
     for event in raw:
         event["value"]["message"] = "mutated after case completion"
+    check = {
+        "schemaVersion": events[0]["schemaVersion"],
+        "runId": events[0]["runId"],
+        "time": events[3]["time"],
+        "type": "CheckCompleted",
+        "name": "bounded",
+        "outcome": "fail",
+        "reason": "kept check",
+        "value": 0,
+        "data": {"payload": "check payload " * 8000},
+    }
+    reporter.on_event(check)  # type: ignore[arg-type]
+    assert run.checks == [
+        _TestCase(
+            name="set checks > bounded",
+            set_check=True,
+            kind="failure",
+            message="kept check",
+            body="value 0",
+        )
+    ]
+    check.update(name="mutated check", value=1, reason="mutated reason")
     for event in events[7:]:
         reporter.on_event(event)  # type: ignore[arg-type]
-    cases = list(suite((tmp_path / "report.xml").read_bytes()).iter("testcase"))
+    xml = (tmp_path / "report.xml").read_bytes()
+    cases = list(suite(xml).iter("testcase"))
     output = cases[0].findtext("system-out") or ""
     assert "payload <&>" in output
     assert "17 log(s) omitted; see source JSONL" in output
@@ -573,4 +615,15 @@ def test_releases_closed_case_raw_logs_before_following_case_and_run_end(tmp_pat
     assert "trial 1: #14" not in output
     assert "mutated after case completion" not in output
     assert "x" * 1000 not in output
-    assert [case.attrib["name"] for case in cases] == ["pass", "fail", "skip", "many"]
+    assert [case.attrib["name"] for case in cases] == [
+        "pass",
+        "fail",
+        "skip",
+        "many",
+        "set checks > bounded",
+    ]
+    failure = cases[-1].find("failure")
+    assert failure is not None
+    assert failure.get("message") == "kept check"
+    assert failure.text == "value 0"
+    assert b"check payload" not in xml

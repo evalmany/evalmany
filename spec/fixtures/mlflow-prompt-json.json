@@ -1,8 +1,42 @@
-[
-  { "name": "NaN", "content": "NaN" },
-  { "name": "Infinity", "content": "Infinity" },
-  { "name": "-Infinity", "content": "-Infinity" },
-  { "name": "nested NaN", "content": "{\"parts\":[NaN]}" },
-  { "name": "nested Infinity", "content": "{\"parts\":[Infinity]}" },
-  { "name": "nested -Infinity", "content": "{\"parts\":[-Infinity]}" }
-]
+{
+  "nonJson": [
+    { "name": "NaN", "content": "NaN" },
+    { "name": "Infinity", "content": "Infinity" },
+    { "name": "-Infinity", "content": "-Infinity" },
+    { "name": "nested NaN", "content": "{\"parts\":[NaN]}" },
+    { "name": "nested Infinity", "content": "{\"parts\":[Infinity]}" },
+    { "name": "nested -Infinity", "content": "{\"parts\":[-Infinity]}" },
+    { "name": "malformed deep array", "depth": 10000, "content": "invalid" }
+  ],
+  "config": [
+    { "name": "rounded integer", "chat": "9007199254740993", "expected": 9007199254740992 },
+    { "name": "underflow", "chat": "1e-400", "expected": 0 },
+    { "name": "finite exponent", "chat": "1.25e3", "expected": 1250 },
+    { "name": "positive overflow", "chat": "1e400", "error": "Infinity is not valid JSON" },
+    { "name": "negative overflow", "chat": "-1e400", "error": "-Infinity is not valid JSON" },
+    { "name": "long integer", "digits": 4301, "error": "Infinity is not valid JSON" },
+    { "name": "lone surrogate", "text": "\ud800", "error": "a string has a lone surrogate" },
+    { "name": "supplementary character", "text": "Use 😀 for {{rating}}." },
+    { "name": "deepest chat", "depth": 495 },
+    { "name": "chat one level too deep", "depth": 496, "error": "nested deeper than 500 levels" },
+    {
+      "name": "chat beyond decoder recursion",
+      "depth": 10000,
+      "error": "nested deeper than 500 levels",
+      "pythonError": "chat template exceeds Python's JSON decoder nesting limit"
+    },
+    {
+      "name": "duplicate member replaces an over-depth value",
+      "depth": 496,
+      "replaceContent": 1,
+      "expected": 1
+    },
+    {
+      "name": "duplicate member replaces a value beyond Python's decoder limit",
+      "depth": 10000,
+      "replaceContent": 1,
+      "expected": 1,
+      "pythonError": "chat template exceeds Python's JSON decoder nesting limit"
+    }
+  ]
+}

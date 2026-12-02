@@ -124,6 +124,18 @@ export function rateDifference(a: Rate, b: Rate): RateDifference {
   };
 }
 
+/** Add one case to mutable case and trial pass counts, using the `passRates` denominator. */
+export function addPassRateCase(
+  { cases, trials }: { cases: Rate; trials: Rate },
+  { outcome, passes, failures }: Pick<CaseResult, 'outcome' | 'passes' | 'failures'>,
+): void {
+  if (outcome !== 'pass' && outcome !== 'fail') return;
+  cases.passes += Number(outcome === 'pass');
+  cases.n += 1;
+  trials.passes += passes;
+  trials.n += passes + failures;
+}
+
 /**
  * The pass counts of the cases that ran to a verdict. `cases` counts the cases with the outcome
  * `pass` out of the cases with the outcome `pass` or `fail`. `trials` counts the passing trials out
@@ -137,14 +149,7 @@ export function passRates(
   cases: Rate;
   trials: Rate;
 } {
-  const cases: Rate = { passes: 0, n: 0 };
-  const trials: Rate = { passes: 0, n: 0 };
-  for (const { outcome, passes, failures } of results) {
-    if (outcome !== 'pass' && outcome !== 'fail') continue;
-    cases.passes += Number(outcome === 'pass');
-    cases.n += 1;
-    trials.passes += passes;
-    trials.n += passes + failures;
-  }
-  return { cases, trials };
+  const counts = { cases: { passes: 0, n: 0 }, trials: { passes: 0, n: 0 } };
+  for (const result of results) addPassRateCase(counts, result);
+  return counts;
 }

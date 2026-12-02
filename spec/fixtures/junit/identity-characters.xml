@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
-  <testsuite name="e" tests="3" failures="1" errors="0" skipped="0" time="0.020" timestamp="2026-10-31T12:00:00.000Z">
+  <testsuite name="e" tests="5" failures="2" errors="0" skipped="0" time="0.020" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
       <property name="trialkit.run_id" value="run-identity-characters"/>
@@ -11,5 +11,9 @@
       <failure message="wrong answer"/>
     </testcase>
     <testcase classname="e" name="a_x005f_x0001_" time="0.000"/>
+    <testcase classname="e" name="_x0001_x0002_" time="0.000"/>
+    <testcase classname="e" name="_x005f_x0001_x0002_" time="0.000">
+      <failure message="literal prefix failed"/>
+    </testcase>
   </testsuite>
 </testsuites>

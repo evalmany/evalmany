@@ -198,6 +198,9 @@ interface HistoryMutation {
   trial?: number;
   source?: string;
   valid?: boolean;
+  trialRate?: number | null;
+  usageMetrics?: Record<string, number>;
+  recover?: boolean;
   duplicate?: string;
   late?: string;
   lateType?: 'TrialStarted' | 'TrialCompleted';
@@ -245,6 +248,58 @@ function mutateTrialHistory(
   return kept;
 }
 
+function mutateHistory(
+  original: Record<string, unknown>[],
+  mutation: HistoryMutation,
+): Record<string, unknown>[] {
+  let events = original;
+  if (mutation.remove)
+    events = events.filter(
+      (event) =>
+        event['type'] !== (mutation.removeType ?? 'CaseCompleted') ||
+        event['caseId'] !== mutation.remove ||
+        (mutation.trial !== undefined && event['trial'] !== mutation.trial),
+    );
+  if (mutation.duplicate) {
+    const index = events.findIndex(
+      (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.duplicate,
+    );
+    events.splice(index, 0, { ...events[index] });
+  }
+  events = mutateTrialHistory(events, mutation);
+  if (mutation.field) {
+    const end = events.find((event) => event['type'] === 'RunCompleted');
+    let target = end as Record<string, unknown>;
+    const keys = mutation.field.split('.');
+    for (const key of keys.slice(0, -1)) target = target[key] as Record<string, unknown>;
+    target[keys.at(-1) as string] = mutation.value;
+  }
+  return events;
+}
+
+async function checkRecovery(
+  file: string,
+  intact: string,
+  fake: FakeMlflow,
+  runId: unknown,
+  diagnostic: string | undefined,
+): Promise<void> {
+  const restored = join(dir, 'b.jsonl');
+  await writeFile(restored, intact);
+  const result = await uploadJsonl([dir], options(fake));
+  expect(result.runs).toEqual([]);
+  expect(result.skipped).toHaveLength(2);
+  expect(result.skipped[0]?.file).toBe(file);
+  expect(result.skipped[0]?.reason).toContain(diagnostic);
+  expect(result.skipped[1]).toEqual({ file: restored, reason: `run ${runId} is also in ${file}` });
+  expect(fake.calls).toEqual([]);
+  expect(await uploadJsonl([restored], options(fake))).toEqual({
+    runs: [{ runId, mlflowRunId: 'run-1' }],
+    skipped: [],
+  });
+  expect(onlyRun(fake).status).toBe('FINISHED');
+}
+
 describe('uploadJsonl skips', () => {
   it.each(
     JSON.parse(
@@ -259,7 +314,7 @@ describe('uploadJsonl skips', () => {
       new URL(`../../../spec/fixtures/${source}`, import.meta.url),
       'utf8',
     );
-    let events = (
+    const original = (
       source.endsWith('.jsonl')
         ? contents
             .trim()
@@ -267,28 +322,11 @@ describe('uploadJsonl skips', () => {
             .map((line) => JSON.parse(line))
         : JSON.parse(contents).events
     ) as Record<string, unknown>[];
-    if (mutation.remove)
-      events = events.filter(
-        (event) =>
-          event['type'] !== (mutation.removeType ?? 'CaseCompleted') ||
-          event['caseId'] !== mutation.remove ||
-          (mutation.trial !== undefined && event['trial'] !== mutation.trial),
-      );
-    if (mutation.duplicate) {
-      const index = events.findIndex(
-        (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.duplicate,
-      );
-      events.splice(index, 0, { ...events[index] });
-    }
-    events = mutateTrialHistory(events, mutation);
-    if (mutation.field) {
-      const end = events.find((event) => event['type'] === 'RunCompleted');
-      let target = end as Record<string, unknown>;
-      const keys = mutation.field.split('.');
-      for (const key of keys.slice(0, -1)) target = target[key] as Record<string, unknown>;
-      target[keys.at(-1) as string] = mutation.value;
-    }
-    const file = join(dir, 'inconsistent.jsonl');
+    const intact = mutation.recover
+      ? `${original.map((event) => JSON.stringify(event)).join('\n')}\n`
+      : undefined;
+    const events = mutateHistory(original, mutation);
+    const file = join(dir, 'a.jsonl');
     await writeFile(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
     const fake = server();
     const result = await uploadJsonl([file], options(fake));
@@ -296,7 +334,15 @@ describe('uploadJsonl skips', () => {
       expect(result.skipped).toEqual([]);
       expect(result.runs).toHaveLength(1);
       expect(fake.calls.at(-1)?.body).toMatchObject({ status: 'FINISHED' });
-      expect(latestMetrics(onlyRun(fake))['trials.pass_rate']).toBe(0.5);
+      const metrics = latestMetrics(onlyRun(fake));
+      expect(metrics['trials.pass_rate']).toBe(mutation.trialRate ?? undefined);
+      if (mutation.usageMetrics !== undefined) {
+        expect(
+          Object.fromEntries(
+            Object.entries(metrics).filter(([key]) => key.startsWith('tokens.') || key === 'cost'),
+          ),
+        ).toEqual(mutation.usageMetrics);
+      }
       return;
     }
     expect(result.runs).toEqual([]);
@@ -304,6 +350,8 @@ describe('uploadJsonl skips', () => {
     expect(result.skipped[0]?.file).toBe(file);
     expect(result.skipped[0]?.reason).toContain(mutation.reason);
     expect(fake.calls).toEqual([]);
+    if (intact !== undefined)
+      await checkRecovery(file, intact, fake, events[0]?.['runId'], mutation.reason);
   });
 
   it('a run that did not finish, and sends nothing for it', async () => {
@@ -327,7 +375,7 @@ describe('uploadJsonl skips', () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it('a run whose first event is not RunStarted', async () => {
+  it('does not reserve the id of a run with no RunStarted event', async () => {
     const { events } = await record(animals());
     const headless = join(dir, 'headless.txt');
     const lines = events
@@ -345,6 +393,14 @@ describe('uploadJsonl skips', () => {
       },
     ]);
     expect(fake.calls).toEqual([]);
+
+    const restored = join(dir, 'restored.txt');
+    await writeFile(restored, events.map((event) => `${JSON.stringify(event)}\n`).join(''));
+    expect(await uploadJsonl([restored, headless], options(fake))).toEqual({
+      runs: [{ runId: eventOf(events, 'RunStarted').runId, mlflowRunId: 'run-1' }],
+      skipped: result.skipped,
+    });
+    expect(onlyRun(fake).status).toBe('FINISHED');
   });
 
   it('only the runs that did not finish, and still sends the others of the same file', async () => {

@@ -36,7 +36,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from otel_ops import exported_spans
+from otel_ops import exported_spans, exported_wire, wire_fields
 from scorer_ops import score_request
 
 from trialkit.cases import read_toml_cases, read_yaml_cases
@@ -465,6 +465,14 @@ def op_otel(request: dict[str, Any]) -> list[dict[str, Any]]:
     return exported_spans(request["events"], gen_ai=request["genAi"])
 
 
+def op_otel_wire(request: dict[str, Any]) -> dict[str, Any]:
+    """Project both SDKs' actual serialized requests through the same OTLP decoder."""
+    return {
+        "typescript": wire_fields(base64.b64decode(request["typescript"], validate=True)),
+        "python": exported_wire(request["events"], gen_ai=request["genAi"]),
+    }
+
+
 # --- the loop ----------------------------------------------------------------------------------
 
 OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
@@ -488,6 +496,7 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "cli": op_cli,
     "junit": op_junit,
     "otel": op_otel,
+    "otelWire": op_otel_wire,
     "initGlob": lambda request: _glob_selects(request["pattern"], request["path"]),
     "fisherTail": lambda request: fall_p_value(request["base"], request["head"]),
 }

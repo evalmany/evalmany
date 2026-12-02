@@ -290,8 +290,9 @@ def otel_reporter(*, tracer: Tracer | None = None, gen_ai: bool | None = False) 
     child of its case span, a case span the child of the run span, and the run span the child of
     the span that is active in your app when the run starts. The spans that a task recorded with
     `ctx.span` are children of their trial span, and each `ctx.log` entry is an event of its trial
-    span. The reporter keeps its state for each run, so one reporter can serve several runs. It
-    never registers a tracer provider: register one in your app, or no span is exported.
+    span. The reporter keeps its state for each run, so one reporter can serve several runs.
+    Pass a tracer from a provider with an exporter, or register such a provider in your app
+    and use the default tracer. The app owns provider flushing and shutdown.
 
     The options are checked when you call the function. `None` for an option counts as not given.
     A wrong option raises a `TypeError`.

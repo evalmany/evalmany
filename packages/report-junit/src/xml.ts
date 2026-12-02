@@ -1,13 +1,12 @@
 /** Characters that XML 1.0 forbids, including lone surrogates (the `u` flag matches code points). */
 const FORBIDDEN = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
-const IDENTITY = new RegExp(`_x[0-9a-fA-F]{4}_|${FORBIDDEN.source}`, 'gu');
+const IDENTITY = new RegExp(`_(?=x[0-9a-fA-F]{4})|${FORBIDDEN.source}`, 'gu');
 
 /** Preserve identity instead of dropping illegal characters, reserving literal escape spellings. */
 export function identity(value: string): string {
-  return value.replace(IDENTITY, (match) =>
-    match.startsWith('_')
-      ? `_x005f_${match.slice(1)}`
-      : `_x${match.charCodeAt(0).toString(16).padStart(4, '0')}_`,
+  return value.replace(
+    IDENTITY,
+    (char) => `_x${char.charCodeAt(0).toString(16).padStart(4, '0')}_`,
   );
 }
 

@@ -25,21 +25,29 @@ _SURROGATE = re.compile(r"[\ud800-\udfff]")
 Primitive = str | bool | int | float
 
 
-def wire_text(value: str) -> str:
+def wire_text(value: str, *, errors: str = "replace") -> str:
     """Match JavaScript's UTF-8 encoder without changing valid supplementary characters."""
     if _SURROGATE.search(value) is None:
         return value
-    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", errors)
 
 
-def attribute_key(key: str) -> str:
-    """Keep attribute identities lossless instead of merging repaired keys."""
-    if _SURROGATE.search(key) is not None:
+def _claim_key(key: str, spellings: dict[str, str]) -> str:
+    """Keep the scalar spelling, but never merge distinct native keys."""
+    try:
+        scalar = wire_text(key, errors="strict")
+    except UnicodeDecodeError:
         raise TypeError(
             f"OpenTelemetry attribute key {describe_value(key)} cannot be encoded losslessly "
             "as UTF-8; use Unicode scalar characters in attribute keys"
+        ) from None
+    previous = spellings.setdefault(scalar, key)
+    if previous != key:
+        raise TypeError(
+            f"OpenTelemetry attribute key {describe_value(key)} has the same UTF-8 spelling as "
+            f"{describe_value(previous)}; use one Unicode scalar spelling for each attribute key"
         )
-    return key
+    return scalar
 
 
 def run_attributes(event: RunStarted) -> dict[str, AttributeValue]:
@@ -51,16 +59,18 @@ def run_attributes(event: RunStarted) -> dict[str, AttributeValue]:
     config_hash = event.get("configHash")
     if config_hash is not None:
         attributes["trialkit.config_hash"] = wire_text(config_hash)
+    spellings: dict[str, str] = {}
     for key, value in event["labels"].items():
-        attributes[attribute_key(f"trialkit.label.{key}")] = wire_text(value)
+        attributes[_claim_key(f"trialkit.label.{key}", spellings)] = wire_text(value)
     return attributes
 
 
 def trial_attributes(event: TrialCompleted) -> dict[str, AttributeValue]:
     """The outcome, scores, tokens and task trace id of a finished trial."""
     attributes: dict[str, AttributeValue] = {"trialkit.outcome": event["outcome"]}
+    spellings: dict[str, str] = {}
     for score in event["scores"]:
-        name = attribute_key(score["name"])
+        name = _claim_key(score["name"], spellings)
         attributes[f"trialkit.score.{name}.value"] = score["value"]
         attributes[f"trialkit.score.{name}.pass"] = score["pass"]
     for name, count in token_counts(event).items():
@@ -98,12 +108,14 @@ def trial_gen_ai_attributes(
 
 def token_counts(event: TrialCompleted) -> dict[str, int]:
     """The `input` and `output` tokens of a trial, for the ones that it reports."""
-    usage = event.get("usage", {})
+    usage = event.get("usage")
     counts: dict[str, int] = {}
-    if "inputTokens" in usage:
-        counts["input"] = usage["inputTokens"]
-    if "outputTokens" in usage:
-        counts["output"] = usage["outputTokens"]
+    if usage is None:
+        return counts
+    if (input_tokens := usage.get("inputTokens")) is not None:
+        counts["input"] = input_tokens
+    if (output_tokens := usage.get("outputTokens")) is not None:
+        counts["output"] = output_tokens
     return counts
 
 
@@ -143,7 +155,8 @@ def recorded_attributes(attributes: SpanAttributes) -> dict[str, AttributeValue]
     A string, a number, a boolean and a list of one of them stay attributes. An object, a list of
     mixed values and `null` become JSON text.
     """
-    return {attribute_key(key): _recorded_value(value) for key, value in attributes.items()}
+    spellings: dict[str, str] = {}
+    return {_claim_key(key, spellings): _recorded_value(value) for key, value in attributes.items()}
 
 
 def _recorded_value(value: object) -> AttributeValue:

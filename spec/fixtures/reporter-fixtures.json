@@ -1,0 +1,30 @@
+{
+  "junit": [
+    "attributes",
+    "causes",
+    "characters",
+    "identities",
+    "identity-characters",
+    "label-order",
+    "logs",
+    "mixed",
+    "stopped",
+    "times",
+    "verdict"
+  ],
+  "otelExport": [
+    "checks",
+    "concurrent",
+    "decided-skip",
+    "errors",
+    "gen-ai",
+    "logs",
+    "nanoseconds",
+    "outcomes",
+    "pass",
+    "prestart-skip",
+    "recorded-spans",
+    "timestamp-spellings",
+    "unfinished"
+  ]
+}

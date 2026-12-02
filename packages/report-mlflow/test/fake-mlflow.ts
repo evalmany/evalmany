@@ -109,7 +109,7 @@ const LIMITS = {
   paramValue: 6000,
   tagValue: 8000,
 };
-const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$/;
 
 type Json = Record<string, unknown>;
 

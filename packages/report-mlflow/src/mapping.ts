@@ -1,22 +1,43 @@
 import {
-  type CaseOutcome,
   type ErrorInfo,
-  passRates,
   type RunCompleted,
   type RunStarted,
   type Score,
   type TrialCompleted,
   wilson,
 } from '@trialkit/core';
+import { addPassRateCase } from '@trialkit/core/internal';
 import { isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Entry, Metric } from './client.js';
 
-/** What the reporter keeps of a case until the run completes. */
-export interface CaseRecord {
-  outcome: CaseOutcome;
-  passes: number;
-  failures: number;
-  tags: readonly string[];
+type RateCounts = Parameters<typeof addPassRateCase>[0];
+type RatedCase = Parameters<typeof addPassRateCase>[1];
+
+function emptyRates(): RateCounts {
+  return { cases: { passes: 0, n: 0 }, trials: { passes: 0, n: 0 } };
+}
+
+/** Counts each completed case once in the run and once per distinct sanitized tag. */
+export class RateTally {
+  readonly total = emptyRates();
+  readonly groups = new Map<string, RateCounts>();
+
+  add(result: RatedCase, tags?: readonly string[]): void {
+    addPassRateCase(this.total, result);
+    if (tags === undefined || tags.length === 0) return;
+    const seen = tags.length > 1 ? new Set<string>() : undefined;
+    for (const tag of tags) {
+      const key = safeKey(tag);
+      if (seen?.has(key)) continue;
+      seen?.add(key);
+      let group = this.groups.get(key);
+      if (group === undefined) {
+        group = emptyRates();
+        this.groups.set(key, group);
+      }
+      addPassRateCase(group, result);
+    }
+  }
 }
 
 /** The fields of `data.judge` that become params of the run. */
@@ -81,11 +102,10 @@ function cutUnits(text: string, units: number): string {
 }
 
 /** Case-tag key segments retain sanitized grouping and bounded short-hash truncation. */
-function keySegment(name: string, room: number, taken: Set<string>): string {
-  const safe = safeKey(name);
+function keySegment(safe: string, room: number, taken: Set<string>): string {
   let segment = safe;
   if (safe.length > room || taken.has(safe)) {
-    const hash = `_${shortHash(name)}`;
+    const hash = `_${shortHash(safe)}`;
     segment = `${cutUnits(safe, Math.max(0, room - hash.length))}${hash}`;
     // Only a clash of two 32-bit hashes gets here: a counter settles it.
     for (let n = 2; taken.has(segment); n++) {
@@ -207,10 +227,7 @@ export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<E
  *
  * A rate over no case, or over no trial, is left out.
  */
-export function runMetrics(
-  cases: readonly CaseRecord[],
-  { summary, time }: RunCompleted,
-): Metric[] {
+export function runMetrics(tally: RateTally, { summary, time }: RunCompleted): Metric[] {
   const timestamp = millis(time);
   // The event schema leaves `usage` and its two counts optional, so another writer may omit them.
   const usage: Partial<typeof summary.usage> = summary.usage ?? {};
@@ -222,9 +239,13 @@ export function runMetrics(
     ['tokens.cached', usage.cachedInputTokens],
     ['tokens.reasoning', usage.reasoningTokens],
     ['cost', usage.cost],
-    ...rates('', cases),
-    ...groupByTag(cases).flatMap(([tag, group]) => rates(`tag.${tag}.`, group)),
+    ...rates('', tally.total),
   ];
+  const taken = new Set<string>();
+  for (const [tag, group] of [...tally.groups].sort(([a], [b]) => byCodeUnits(a, b))) {
+    const segment = keySegment(tag, TAG_ROOM, taken);
+    values.push(...rates(`tag.${segment}.`, group));
+  }
   return values.flatMap(([key, value]) =>
     value !== undefined && Number.isFinite(value) ? [{ key, value, timestamp, step: 0 }] : [],
   );
@@ -235,8 +256,7 @@ function counts(prefix: string, record: Record<string, number>): [string, number
 }
 
 /** The pass rate of the cases and the pass rate of their trials, each with its bounds. */
-function rates(prefix: string, cases: readonly CaseRecord[]): [string, number][] {
-  const { cases: byCase, trials } = passRates(cases);
+function rates(prefix: string, { cases: byCase, trials }: RateCounts): [string, number][] {
   return [
     ...rate(`${prefix}cases`, byCase.passes, byCase.n),
     ...rate(`${prefix}trials`, trials.passes, trials.n),
@@ -253,29 +273,17 @@ function rate(name: string, passes: number, n: number): [string, number][] {
   ];
 }
 
-/**
- * The cases of each tag, by the key that the tag has in a metric name, in the order of those keys.
- * Two tags with the same key share one group, and a case counts once in a group.
- */
-function groupByTag(cases: readonly CaseRecord[]): [string, CaseRecord[]][] {
-  const groups = new Map<string, CaseRecord[]>();
-  for (const record of cases) {
-    for (const key of new Set(record.tags.map(safeKey))) {
-      const group = groups.get(key);
-      if (group) group.push(record);
-      else groups.set(key, [record]);
-    }
-  }
-  const taken = new Set<string>();
-  return [...groups]
-    .sort(([a], [b]) => byCodeUnits(a, b))
-    .map(([key, group]): [string, CaseRecord[]] => [keySegment(key, TAG_ROOM, taken), group]);
-}
-
 /** The order of `sort` without a comparator: by UTF-16 code units. */
 function byCodeUnits(a: string, b: string): number {
   if (a < b) return -1;
   return a > b ? 1 : 0;
+}
+
+const ASSESSMENT_TIME_PART = /[tz]|(\.[0-9]{9})[0-9]+/g;
+
+/** Protobuf needs uppercase separators and accepts at most nanosecond precision. */
+function assessmentTimePart(part: string, nanos?: string): string {
+  return nanos ?? part.toUpperCase();
 }
 
 /**
@@ -293,7 +301,7 @@ export function assessmentsOf(
     'trialkit.case_id': trial.caseId,
     'trialkit.trial': String(trial.trial),
   };
-  const time = trial.time.replace('t', 'T').replace('z', 'Z');
+  const time = trial.time.replace(ASSESSMENT_TIME_PART, assessmentTimePart);
   const common = { trace_id: traceId, create_time: time, last_update_time: time };
 
   if (trial.outcome === 'error') {

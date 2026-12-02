@@ -6,9 +6,15 @@ This is the Python twin of `prompt.ts` in `@trialkit/report-mlflow`.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, TypedDict
 
-from trialkit.core.internal import whole_number
+from trialkit.core.internal import (
+    json_problem,
+    read_json_int,
+    valid_json_syntax,
+    whole_number,
+)
 from trialkit.core.util import describe_value, is_plain_object
 
 from ._api import MAX_VERSION, MlflowApi, ModelVersion, Token, _reject_constant
@@ -20,6 +26,7 @@ from ._http import Transport
 _IS_PROMPT = "mlflow.prompt.is_prompt"
 _TEMPLATE = "mlflow.prompt.text"
 _KIND = "_mlflow_prompt_type"
+_JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[^ \t\r\n]')
 
 
 class Prompt(TypedDict):
@@ -106,18 +113,31 @@ def _prompt_of(name: str, found: ModelVersion) -> Prompt:
     text = found.tags.get(_TEMPLATE)
     if text is None:
         raise RuntimeError(f"mlflow: {shown} has no template (no tag {_TEMPLATE})")
-    return {
+    prompt: Prompt = {
         "template": _messages_of(text, shown) if found.tags.get(_KIND) == "chat" else text,
         "version": found.version,
         "uri": f"prompts:/{name}/{found.version}",
     }
+    problem = json_problem(prompt, 2, canonical=True)  # The enclosing event and config objects.
+    if problem is not None:
+        raise RuntimeError(f"mlflow: {shown} cannot be stored in run config: {problem}")
+    return prompt
 
 
 def _messages_of(text: str, shown: str) -> list[dict[str, Any]]:
     """The messages of a chat prompt, which MLflow stores as the JSON text of a list."""
     try:
-        messages = json.loads(text, parse_constant=_reject_constant)
-    except (ValueError, RecursionError):
+        messages = json.loads(text, parse_constant=_reject_constant, parse_int=read_json_int)
+    except (ValueError, RecursionError) as error:
+        # The decoder may reach its stack limit before it can check syntax and message shape.
+        if (
+            isinstance(error, RecursionError)
+            and valid_json_syntax(text)
+            and _has_message_shape(text)
+        ):
+            raise RuntimeError(
+                f"mlflow: {shown} chat template exceeds Python's JSON decoder nesting limit"
+            ) from None
         # Text that is not JSON is the same problem as JSON that is no list of messages.
         messages = None
     if isinstance(messages, list) and all(is_plain_object(message) for message in messages):
@@ -125,3 +145,17 @@ def _messages_of(text: str, shown: str) -> list[dict[str, Any]]:
     raise RuntimeError(
         f"mlflow: {shown} is a chat prompt, but its template is not a list of messages"
     )
+
+
+def _has_message_shape(text: str) -> bool:
+    """On valid JSON, check only the outer array and the kinds of its items."""
+    depth = 0
+    for token in _JSON_TOKEN.finditer(text):
+        char = text[token.start()]
+        if (depth == 0 and char != "[") or (depth == 1 and char not in "{,]"):
+            return False
+        if char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+    return True

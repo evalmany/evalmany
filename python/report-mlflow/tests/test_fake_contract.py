@@ -79,6 +79,23 @@ def test_null_fields_and_astral_keys() -> None:
         )
 
 
+@pytest.mark.parametrize("row", FIXTURE["assessmentTimes"], ids=lambda row: row["time"])
+def test_assessment_timestamp_precision(row: dict[str, Any]) -> None:
+    status = post(
+        started(),
+        "/api/3.0/mlflow/traces/t/assessments",
+        {
+            "assessment": {
+                "assessment_name": "a",
+                "source": {"source_type": "CODE", "source_id": "s"},
+                "feedback": {"value": 1},
+                row["field"]: row["time"],
+            },
+        },
+    )
+    assert status == row["status"]
+
+
 @pytest.mark.parametrize("truncate", [True, False])
 def test_value_length_rule(*, truncate: bool) -> None:
     fake = started(truncate_long_values=truncate)

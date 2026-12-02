@@ -17,7 +17,7 @@ from types import UnionType
 from typing import Any, Literal, NoReturn, TypeAlias, TypeVar
 
 from trialkit.core import InfrastructureError
-from trialkit.core.internal import call_in_thread
+from trialkit.core.internal import call_in_thread, retrieve_exception, valid_json_syntax
 from trialkit.core.util import describe_value, error_message, is_plain_object
 
 from ._http import HttpRequest, HttpResponse, Transport
@@ -54,20 +54,33 @@ class _RequestExpired(Exception):
     """Only the request deadline expired, not a callback's own timeout."""
 
 
-async def _within_deadline(work: Coroutine[Any, Any, _T], deadline: float) -> _T:
+async def _task_result(task: asyncio.Task[_T], deadline: float) -> _T:
     loop = asyncio.get_running_loop()
-    if loop.time() >= deadline:
+    done, _ = await asyncio.wait({task}, timeout=max(0, deadline - loop.time()))
+    if not done or loop.time() >= deadline:
+        raise _RequestExpired
+    return task.result()
+
+
+async def _within_deadline(
+    work: Coroutine[Any, Any, _T],
+    deadline: float,
+    handoff: Callable[[asyncio.Task[_T]], bool] | None = None,
+) -> _T:
+    if asyncio.get_running_loop().time() >= deadline:
         work.close()
         raise _RequestExpired
     task = asyncio.create_task(work)
-    task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    task.add_done_callback(retrieve_exception)
+    handed_off = False
     try:
-        done, _ = await asyncio.wait({task}, timeout=max(0, deadline - loop.time()))
-        if not done or loop.time() >= deadline:
-            raise _RequestExpired
-        return task.result()
+        return await _task_result(task, deadline)
+    except asyncio.CancelledError:
+        if handoff is not None:
+            handed_off = handoff(task)
+        raise
     finally:
-        if not task.done():
+        if not handed_off and not task.done():
             task.cancel()
 
 
@@ -130,6 +143,15 @@ class _Reply:
         return _redact(self.text, self.token)
 
 
+def _decoded_reply(response: Any, token: str | None) -> _Reply:
+    if not isinstance(response, HttpResponse):
+        raise TypeError(
+            f"the transport returned {_redact(describe_value(response), token)}, "
+            "not an HttpResponse"
+        )
+    return _Reply(response.status, response.body.decode("utf-8", errors="replace"), token)
+
+
 def _json(body: Any) -> str:
     """The request encoder writes ASCII, including escaped Unicode and lone surrogates."""
     return json.dumps(body, allow_nan=False, separators=(",", ":"))
@@ -176,6 +198,7 @@ class MlflowApi:
         self._token = token
         self._transport = transport
         self._timeout_ms = timeout_ms
+        self._late_creates: set[asyncio.Task[None]] = set()
 
     async def experiment_by_name(self, name: str) -> str:
         """The id of the experiment with this name. Creates the experiment when there is none."""
@@ -196,7 +219,13 @@ class MlflowApi:
         raise _failure("POST", path, reply)
 
     async def create_run(
-        self, *, experiment_id: str, name: str, start_time: int, tags: EntryCursor
+        self,
+        *,
+        experiment_id: str,
+        name: str,
+        start_time: int,
+        tags: EntryCursor,
+        on_late_id: Callable[[str], Awaitable[None]] | None = None,
     ) -> str:
         """Create the run and leave tags that did not fit for initial log batches."""
         prefix = (
@@ -218,12 +247,26 @@ class MlflowApi:
             selected.append(text)
             tags.advance()
             size += extra
-        reply, _ = await self._call(
+        path = "/api/2.0/mlflow/runs/create"
+
+        def run_id(reply: _Reply) -> str:
+            if not reply.ok:
+                raise _failure("POST", path, reply)
+            return _required(
+                _parse_reply("POST", path, reply), ("run", "info", "run_id"), f"POST {path}"
+            )
+
+        async def late(reply: _Reply) -> None:
+            assert on_late_id is not None
+            await on_late_id(run_id(reply))
+
+        reply = await self._request(
             "POST",
-            "/api/2.0/mlflow/runs/create",
+            path,
             (prefix + ",".join(selected) + "]}").encode("ascii"),
+            late=late if on_late_id is not None else None,
         )
-        return _required(reply, ("run", "info", "run_id"), "POST /api/2.0/mlflow/runs/create")
+        return run_id(reply)
 
     async def log_batch(
         self,
@@ -330,7 +373,12 @@ class MlflowApi:
         return _parse_reply(method, path, reply), reply.token
 
     async def _request(
-        self, method: Literal["GET", "POST"], path: str, body: bytes | None = None
+        self,
+        method: Literal["GET", "POST"],
+        path: str,
+        body: bytes | None = None,
+        *,
+        late: Callable[[_Reply], Awaitable[None]] | None = None,
     ) -> _Reply:
         """Send prepared bytes and return the answer, with any status. No answer raises."""
         headers = {"accept": "application/json"}
@@ -348,7 +396,10 @@ class MlflowApi:
             request = HttpRequest(method, self._base + path, headers, body, timeout)
             failure: tuple[str, BaseException] | None = None
             try:
-                reply = await _within_deadline(self._response(request), deadline)
+                if late is None:
+                    reply = await _within_deadline(self._response(request, deadline), deadline)
+                else:
+                    reply = await self._receive_create(request, token, deadline, late)
             except _RequestExpired:
                 raise
             except Exception as error:
@@ -362,16 +413,76 @@ class MlflowApi:
             raise InfrastructureError(
                 f"mlflow: {method} {path} failed: no reply within {self._timeout_ms} ms"
             ) from None
-        if not isinstance(reply, HttpResponse):
-            raise TypeError(
-                f"the transport returned {_redact(describe_value(reply), token)}, "
-                "not an HttpResponse"
-            )
-        return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"), token)
+        return _decoded_reply(reply, token)
 
-    async def _response(self, request: HttpRequest) -> Any:
-        reply = await call_in_thread(lambda: self._transport(request))
-        return await reply if inspect.isawaitable(reply) else reply
+    async def _receive_create(
+        self,
+        request: HttpRequest,
+        token: str | None,
+        deadline: float,
+        late: Callable[[_Reply], Awaitable[None]],
+    ) -> Any:
+        dispatched = False
+
+        async def dispatch() -> Any:
+            nonlocal dispatched
+            dispatched = True
+            return await self._response(request, deadline)
+
+        async def accept_late(task: asyncio.Task[Any]) -> None:
+            try:
+                with contextlib.suppress(Exception):
+                    reply = await _task_result(task, deadline)
+                    await late(_decoded_reply(reply, token))
+            finally:
+                if not task.done():
+                    task.cancel()
+
+        def handoff(task: asyncio.Task[Any]) -> bool:
+            if not dispatched:
+                return False
+            continuation = asyncio.create_task(accept_late(task))
+            self._late_creates.add(continuation)
+            continuation.add_done_callback(self._late_creates.discard)
+            return True
+
+        return await _within_deadline(dispatch(), deadline, handoff)
+
+    async def _response(self, request: HttpRequest, deadline: float) -> Any:
+        loop = asyncio.get_running_loop()
+        now = loop.time
+        owner = asyncio.current_task()
+        assert owner is not None
+
+        def track_future(reply: asyncio.Future[HttpResponse]) -> None:
+            if reply.done():
+                retrieve_exception(reply)
+                return
+            reply.add_done_callback(retrieve_exception)
+            if owner.done() or now() >= deadline:
+                reply.cancel()
+            else:
+                owner.add_done_callback(lambda _: None if reply.done() else reply.cancel())
+
+        def send() -> HttpResponse | Awaitable[HttpResponse]:
+            if now() >= deadline:
+                raise _RequestExpired
+            reply = self._transport(request)
+            if isinstance(reply, asyncio.Future):
+                # The worker can return after cancellation has dropped its result.
+                with contextlib.suppress(RuntimeError):  # The caller's loop may have closed.
+                    loop.call_soon_threadsafe(track_future, reply)
+            return reply
+
+        reply = await call_in_thread(send)
+        if not inspect.isawaitable(reply):
+            return reply
+        # Calling an async transport makes its coroutine; it dispatches when awaited.
+        if now() >= deadline:
+            if inspect.iscoroutine(reply):
+                reply.close()
+            raise _RequestExpired
+        return await reply
 
     async def _token_value(self) -> str | None:
         """The token of one request: the value of the function for this request, or the token."""
@@ -463,9 +574,8 @@ def _error_code(text: str) -> str | None:
     Give it the body as the server sent it: the client decides from this code, and the token
     redacts only the text of an error.
     """
-    # A body that is not JSON, for example the page of a proxy, has no error code.
     with contextlib.suppress(ValueError):
-        code = _pick(json.loads(text, parse_constant=_reject_constant), ("error_code",))
+        code = _pick(_decode_reply_json(text), ("error_code",))
         if isinstance(code, str):
             return code
     return None
@@ -475,17 +585,27 @@ def _reject_constant(value: str) -> NoReturn:
     raise ValueError(f"not a JSON number: {value}")
 
 
+def _decode_reply_json(text: str) -> Any:
+    """Decode strict JSON, or give the reason the HTTP body cannot be decoded."""
+    try:
+        return json.loads(text, parse_constant=_reject_constant)
+    except RecursionError:
+        if valid_json_syntax(text):
+            raise ValueError("reply exceeds the JSON decoder's nesting limit") from None
+    except ValueError:
+        pass
+    raise ValueError("replied with text that is not JSON")
+
+
 def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
     if reply.text.strip() == "":
         return {}
     try:
-        return json.loads(reply.text, parse_constant=_reject_constant)
-    except ValueError:
+        return _decode_reply_json(reply.text)
+    except ValueError as error:
         text = reply.safe
         shown = text[:_MAX_BODY_SHOWN] + "…" if len(text) > _MAX_BODY_SHOWN else text
-        raise InfrastructureError(
-            f"mlflow: {method} {path} replied with text that is not JSON: {shown}"
-        ) from None
+        raise InfrastructureError(f"mlflow: {method} {path} {error}: {shown}") from None
 
 
 def _token_pattern(token: str) -> str:

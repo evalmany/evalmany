@@ -8,7 +8,9 @@ Export run, case, trial, and recorded agent spans through an OpenTelemetry trace
 npm install --save-dev @trialkit/report-otel @trialkit/core @opentelemetry/api
 ```
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `@opentelemetry/api` `^1.0.0`; no other dependencies. CI tests the API floor. Register a tracer provider or no spans are exported.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `@opentelemetry/api` `^1.0.0`; no other dependencies. CI tests the API floor.
+
+Pass a tracer from a provider configured with an exporter, or register such a provider in your app and use the default tracer as below. The app owns provider flushing and shutdown.
 
 ## Example
 
@@ -44,6 +46,8 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 
 Event times set span start and end. `CheckCompleted` adds `trialkit.check` on the run with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`. An errored trial and its case get ERROR status and the error message; a skipped open trial ends at `CaseCompleted` with outcome `skip`.
 
+Omitted or `null` trial usage and token counts emit no token attributes. A reported zero does.
+
 A skipped trial stays `skip` in both outcome attributes, even when earlier trials decided a passing or failing case. The case span keeps that verdict; no score or trial completion is invented.
 
 A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
@@ -56,7 +60,7 @@ Recorded `TrialCompleted.spans` become trial descendants using recorded parent i
 
 Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
 
-Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded attribute key with a `TypeError` that names the key and the fix. It never repairs keys: two distinct keys must not become one attribute.
+Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded key and does not publish partial completion attributes for an invalid scorer. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
 
 Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
 

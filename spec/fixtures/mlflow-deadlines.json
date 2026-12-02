@@ -1,0 +1,4 @@
+{
+  "timeoutMs": 100,
+  "cases": [{ "atMs": 99, "dispatched": true }, { "atMs": 100, "dispatched": false }]
+}

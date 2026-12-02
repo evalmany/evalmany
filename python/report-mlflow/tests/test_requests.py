@@ -28,6 +28,7 @@ from mlflow_support import (
     asynctest,
     calls_to,
     capitals,
+    deliver,
     event_of,
     metadata_of,
     only_run,
@@ -35,6 +36,7 @@ from mlflow_support import (
     tiny,
 )
 
+from trialkit.core import InfrastructureError
 from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
 from trialkit.report_mlflow import _connection as connection_module
 
@@ -168,6 +170,32 @@ class TestTheExperiment:
 
         assert len(fake.runs) == 2
         assert len(calls_to(fake, "GET", GET_BY_NAME)) == 1
+
+    @pytest.mark.parametrize(
+        ("status", "leaf", "diagnostic"),
+        [
+            (404, "invalid", "returned 404"),
+            (500, "0", "returned 500"),
+            (200, "invalid", "replied with text that is not JSON"),
+            (200, "0", "reply exceeds the JSON decoder's nesting limit"),
+        ],
+    )
+    @asynctest
+    async def test_deep_experiment_replies_keep_the_http_error_category(
+        self, status: int, leaf: str, diagnostic: str
+    ) -> None:
+        body = '{"extra":' + "[" * 10_000 + leaf + "]" * 10_000 + "}"
+
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            return HttpResponse(status, body.encode()) if call.path == GET_BY_NAME else None
+
+        fake = FakeMlflow(intercept=intercept)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+        events, _ = await run_with(Recorder(), tiny())
+        with pytest.raises(InfrastructureError) as raised:
+            await deliver(reporter, event_of(events, "RunStarted"))
+        assert f"GET {GET_BY_NAME}?experiment_name=evals {diagnostic}" in str(raised.value)
+        assert [call.path for call in fake.calls] == [GET_BY_NAME]
 
     @asynctest
     async def test_is_not_created_when_the_lookup_fails_for_another_reason_than_a_missing_one(

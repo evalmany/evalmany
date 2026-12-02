@@ -31,7 +31,7 @@ from trialkit.core._util import to_fixed
 
 # The characters that XML 1.0 forbids, with the lone surrogates (Python counts code points).
 _FORBIDDEN = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
-_IDENTITY = re.compile(r"_x[0-9a-fA-F]{4}_|" + _FORBIDDEN.pattern)
+_IDENTITY = re.compile(r"_(?=x[0-9a-fA-F]{4})|" + _FORBIDDEN.pattern)
 _TEXT_ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\r": "&#13;"}
 _ATTRIBUTE_ESCAPES = {
     **_TEXT_ESCAPES,
@@ -68,7 +68,7 @@ class _Run:
     # The log entries by case id and trial number.
     logs: dict[str, dict[int, list[Attachment]]] = field(default_factory=dict)
     cases: list[_TestCase] = field(default_factory=list)
-    checks: list[CheckCompleted] = field(default_factory=list)
+    checks: list[_TestCase] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +132,7 @@ class _JunitFile:
                 )
             )
         elif event["type"] == "CheckCompleted":
-            run.checks.append(event)
+            run.checks.append(_check_test_case(event))
         elif event["type"] == "RunCompleted":
             del self._runs[run_id]
             xml = _junit_xml(run, event)
@@ -206,12 +206,7 @@ def _publish_xml(target: str, xml: str) -> None:
 
 def _identity(value: str) -> str:
     """Preserve illegal identity characters and reserve literal escape spellings."""
-    return _IDENTITY.sub(
-        lambda match: (
-            "_x005f_" + match[0][1:] if match[0].startswith("_") else f"_x{ord(match[0]):04x}_"
-        ),
-        value,
-    )
+    return _IDENTITY.sub(lambda match: f"_x{ord(match[0]):04x}_", value)
 
 
 def _escape_text(value: str) -> str:
@@ -244,7 +239,7 @@ def _seconds(milliseconds: float) -> str:
 
 def _junit_xml(run: _Run, completed: RunCompleted) -> str:
     """The JUnit XML document of one run. Each case and each set check is one `testcase`."""
-    cases = [*run.cases, *(_check_test_case(c) for c in run.checks)]
+    cases = [*run.cases, *run.checks]
     summary = completed["summary"]
     stopped_by = summary.get("stoppedBy")
     if stopped_by is not None or not (
@@ -356,27 +351,20 @@ def _marked(base: _TestCase, kind: _Kind, message: str, body: str | None) -> _Te
 
 def _check_test_case(check: CheckCompleted) -> _TestCase:
     name = f"set checks > {check['name']}"
-    value = check.get("value")
-    body = None if value is None else f"value {js_number(value)}"
     reason = check.get("reason")
     outcome = check["outcome"]
     if outcome == "pass":
         return _TestCase(name=name, set_check=True, kind="pass")
-    if outcome == "fail":
+    if outcome in ("fail", "error"):
+        failed = outcome == "fail"
+        default_reason = "check failed" if failed else "check errored"
+        value = check.get("value")
         return _TestCase(
             name=name,
             set_check=True,
-            kind="failure",
-            message=reason if reason is not None else "check failed",
-            body=body,
-        )
-    if outcome == "error":
-        return _TestCase(
-            name=name,
-            set_check=True,
-            kind="error",
-            message=reason if reason is not None else "check errored",
-            body=body,
+            kind="failure" if failed else "error",
+            message=reason if reason is not None else default_reason,
+            body=None if value is None else f"value {js_number(value)}",
         )
     return _TestCase(
         name=name,

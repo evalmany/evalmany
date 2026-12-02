@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
-import { defineEval, type EvalDefinition, type TrialkitEvent } from '@trialkit/core';
+import {
+  defineEval,
+  type EvalDefinition,
+  isInfrastructureError,
+  type TrialkitEvent,
+} from '@trialkit/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type MlflowReporterOptions, mlflowReporter } from '../src/index.js';
 import { errorReply, type FakeMlflow, fakeMlflow, latestMetrics } from './fake-mlflow.js';
@@ -188,6 +193,27 @@ describe('the experiment', () => {
     expect(first.result.reporterErrors).toHaveLength(1);
     expect(second.result.reporterErrors).toEqual([]);
     expect(server.runs).toHaveLength(1);
+  });
+
+  it.each([
+    { status: 404, leaf: 'invalid', diagnostic: 'returned 404' },
+    { status: 500, leaf: '0', diagnostic: 'returned 500' },
+    { status: 200, leaf: 'invalid', diagnostic: 'replied with text that is not JSON' },
+    { status: 200, leaf: '0', diagnostic: 'has no "experiment.experiment_id"' },
+  ])('keeps the error category for a deep $status experiment reply ($leaf)', async (row) => {
+    const body = `{"extra":${'['.repeat(10_000)}${row.leaf}${']'.repeat(10_000)}}`;
+    const server = fakeMlflow({
+      intercept: (call) =>
+        call.path === GET_BY_NAME ? new Response(body, { status: row.status }) : undefined,
+    });
+    const reporter = mlflowReporter({ host, experimentName: 'evals', fetch: server.fetch });
+    const { events } = await runWith(recorder(), tiny());
+    const error = await Promise.resolve(reporter.onEvent(eventOf(events, 'RunStarted'))).catch(
+      (failure: unknown) => failure,
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error).toHaveProperty('message', expect.stringContaining(row.diagnostic));
+    expect(server.calls.map((call) => call.path)).toEqual([GET_BY_NAME]);
   });
 
   it('is not created when the lookup fails for another reason than a missing experiment', async () => {

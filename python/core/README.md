@@ -278,9 +278,9 @@ JUnit cases use the eval name as `classname`. Set checks use `<eval name> [set c
 
 JUnit label properties use JavaScript property order: array-index keys sort numerically, then other keys keep insertion order (`01` and `4294967295` are not array indices).
 
-JUnit identity fields encode XML-forbidden characters as `_xhhhh_` (lowercase hex). A literal encoding escapes its initial underscore as `_x005f_`, so names stay distinct; ordinary names keep their spelling. Diagnostic text still drops forbidden characters.
+JUnit identity fields encode XML-forbidden characters as `_xhhhh_` (lowercase hex). An underscore before `x` and four ASCII hex digits becomes `_x005f_`, even without a closing underscore, so names stay distinct. Other name text stays unchanged. Diagnostic text still drops forbidden characters.
 
-At JUnit case completion, raw logs and trial records are released. Only the common bounded per-trial excerpt (with omitted counts in event order) and the finished testcase remain until run completion; keep JSONL for full payloads.
+JUnit retains only the testcase and its bounded per-trial log excerpt after a case or set check completes. Failure and error elements include the check value when present. Keep JSONL for full log payloads and check data.
 
 JUnit writes and closes a same-directory draft, then atomically publishes it without replacement. A write or close failure leaves no final file, so the path can be retried; a concurrent winner stays unchanged. Publication requires filesystem hard links. A cleanup failure names the remaining draft to remove.
 

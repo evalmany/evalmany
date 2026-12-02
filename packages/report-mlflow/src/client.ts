@@ -3,8 +3,8 @@ import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util'
 
 /**
  * The part of `fetch` that this package uses. The global `fetch` fits. `signal` aborts when the
- * request takes longer than `requestTimeoutMs`. `redirect` is always `manual`: the client follows
- * no redirect, so that the data of a run never goes to a host that `host` does not name.
+ * request exceeds `requestTimeoutMs` or ordinary run delivery is abandoned. A dispatched create
+ * still waits within its original deadline for an id for cleanup. `redirect` is always `manual`.
  */
 export type Fetch = (
   url: string,
@@ -115,7 +115,26 @@ export interface ModelVersion {
   tags: ReadonlyMap<string, string>;
 }
 
+interface RequestScope {
+  signal: AbortSignal | undefined;
+  keepDispatched?: true;
+  accepted?: () => void;
+  /** Lets the delivery owner shorten the in-flight request without issuing another one. */
+  trackDeadline?: (shorten: (timeoutMs: number) => void) => void;
+}
+
 const MAX_BODY_SHOWN = 300;
+const EXPIRED = Symbol('MLflow request expired');
+
+function checkDeadline(deadline: number): void {
+  if (performance.now() >= deadline) throw EXPIRED;
+}
+
+function requestFailure(method: string, path: string, error: unknown, token: string | undefined) {
+  // The original error can hold the token in its message, stack or own fields.
+  const cause = token === undefined ? error : redactedCause(error, token);
+  return infrastructureError(`mlflow: ${method} ${path} failed: ${errorMessage(cause)}`, { cause });
+}
 
 /**
  * The part of the MLflow REST API that the reporter and `loadPrompt` use, over `fetch`. A reply
@@ -156,7 +175,11 @@ export class MlflowApi {
   }
 
   /** Creates the run and leaves tags that did not fit in the cursor for initial log batches. */
-  async createRun({ experimentId, name, startTime, tags }: NewRun): Promise<string> {
+  async createRun(
+    { experimentId, name, startTime, tags }: NewRun,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    signal?.throwIfAborted();
     const prefix = `${JSON.stringify({
       experiment_id: experimentId,
       run_name: name,
@@ -181,23 +204,35 @@ export class MlflowApi {
       'POST',
       '/api/2.0/mlflow/runs/create',
       `${prefix}${selected.join(',')}]}`,
+      { signal, keepDispatched: true },
     );
     return required(reply, ['run', 'info', 'run_id'], 'POST /api/2.0/mlflow/runs/create');
   }
 
   /** Logs the metrics, params and tags in as many calls as the limits of MLflow need. */
-  async logBatch(runId: string, batch: Batch): Promise<void> {
-    for (const body of batches(batch, runId)) {
-      await this.#call('POST', '/api/2.0/mlflow/runs/log-batch', body);
+  async logBatch(runId: string, batch: Batch, signal?: AbortSignal): Promise<void> {
+    const bodies = batches(batch, runId);
+    const scope = { signal };
+    for (;;) {
+      signal?.throwIfAborted();
+      const next = bodies.next();
+      if (next.done) return;
+      await this.#call('POST', '/api/2.0/mlflow/runs/log-batch', next.value, scope);
     }
   }
 
-  async updateRun(runId: string, status: 'FINISHED' | 'FAILED', endTime: number): Promise<void> {
-    await this.#send('POST', '/api/2.0/mlflow/runs/update', {
-      run_id: runId,
-      status,
-      end_time: endTime,
-    });
+  async updateRun(
+    runId: string,
+    status: 'FINISHED' | 'FAILED',
+    endTime: number,
+    scope?: RequestScope,
+  ): Promise<void> {
+    await this.#send(
+      'POST',
+      '/api/2.0/mlflow/runs/update',
+      { run_id: runId, status, end_time: endTime },
+      scope,
+    );
   }
 
   /**
@@ -227,14 +262,20 @@ export class MlflowApi {
    * there is no answer (the server is not reachable, or the request timed out), the rest would
    * wait as long, so the loop stops. At the end, one error says how many were not sent.
    */
-  async createAssessments(items: readonly { traceId: string; body: unknown }[]): Promise<void> {
+  async createAssessments(
+    items: readonly { traceId: string; body: unknown }[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const scope = { signal };
     const failures: unknown[] = [];
     let unsent = 0;
     for (const [index, { traceId, body }] of items.entries()) {
+      signal?.throwIfAborted();
       try {
         const path = `/api/3.0/mlflow/traces/${encodeURIComponent(traceId)}/assessments`;
-        await this.#send('POST', path, body);
+        await this.#send('POST', path, body, scope);
       } catch (error) {
+        signal?.throwIfAborted();
         failures.push(error);
         // The server answered a failure that is in `answers`: the others still go out.
         if (!(error instanceof Error && answers.has(error))) {
@@ -271,9 +312,15 @@ export class MlflowApi {
   }
 
   /** The JSON of the reply to one request. */
-  async #send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    return (await this.#call(method, path, body === undefined ? undefined : JSON.stringify(body)))
-      .reply;
+  async #send(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+    scope?: RequestScope,
+  ): Promise<unknown> {
+    scope?.signal?.throwIfAborted();
+    const encoded = body === undefined ? undefined : JSON.stringify(body);
+    return (await this.#call(method, path, encoded, scope)).reply;
   }
 
   /**
@@ -286,41 +333,73 @@ export class MlflowApi {
     method: 'GET' | 'POST',
     path: string,
     body?: string,
+    scope?: RequestScope,
   ): Promise<{ reply: unknown; token: string | undefined }> {
+    const signal = scope?.signal;
+    signal?.throwIfAborted();
+    let timeoutMs = this.#timeoutMs;
+    let deadline = performance.now() + timeoutMs;
     // The timer is a ref'd `setTimeout`: `AbortSignal.timeout` does not keep a plain Node.js or Bun
     // process alive. The limit also holds for a token function or a `fetch` that ignores it.
     const controller = new AbortController();
-    const limit = new Error(`no reply within ${this.#timeoutMs} ms`);
-    const { promise: timedOut, reject } = Promise.withResolvers<never>();
-    const timer = setTimeout(() => {
+    const { promise: stopped, reject } = Promise.withResolvers<never>();
+    const expire = () => {
       controller.abort();
-      reject(limit);
-    }, this.#timeoutMs);
+      reject(EXPIRED);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(expire, timeoutMs);
+    let dispatched = false;
+    const abort = () => {
+      if (dispatched && scope?.keepDispatched) return;
+      controller.abort();
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', abort, { once: true });
 
     let token: string | undefined;
-    let tokenKnown = false;
-    let reply: { ok: boolean; status: number; text: string };
+    let response: { ok: boolean; status: number; text: string };
     try {
-      token = await Promise.race([this.#tokenValue(), timedOut]);
-      tokenKnown = true;
-      reply = await Promise.race([
-        this.#exchange(method, path, token, body, controller.signal),
-        timedOut,
-      ]);
-    } catch (error) {
-      // An error of the token function is its own: it is no failure of the request.
-      if (!tokenKnown && error !== limit) throw error;
-      // With a token, the cause is a redacted copy: the original can hold the token in its message,
-      // its stack or its own fields, and a log prints the cause too.
-      const cause = token === undefined ? error : redactedCause(error, token);
-      throw infrastructureError(`mlflow: ${method} ${path} failed: ${errorMessage(cause)}`, {
-        cause,
+      scope?.trackDeadline?.((capMs) => {
+        if (timer === undefined) return;
+        const cap = performance.now() + capMs;
+        if (cap >= deadline) return;
+        deadline = cap;
+        timeoutMs = capMs;
+        clearTimeout(timer);
+        timer = setTimeout(expire, capMs);
       });
+      token = await Promise.race([this.#tokenValue(), stopped]);
+      signal?.throwIfAborted();
+      checkDeadline(deadline);
+      dispatched = true;
+      response = await Promise.race([
+        this.#exchange(method, path, token, body, controller.signal),
+        stopped,
+      ]);
+      checkDeadline(deadline);
+    } catch (error) {
+      if (!(scope?.keepDispatched && dispatched)) signal?.throwIfAborted();
+      if (error === EXPIRED || performance.now() >= deadline) {
+        controller.abort();
+        const timeout = new Error(`no reply within ${timeoutMs} ms`);
+        throw requestFailure(method, path, timeout, token);
+      }
+      // A timely token error is the app's.
+      if (!dispatched) throw error;
+      throw requestFailure(method, path, error, token);
     } finally {
-      clearTimeout(timer);
+      const pending = timer;
+      timer = undefined;
+      clearTimeout(pending);
+      signal?.removeEventListener('abort', abort);
     }
-    if (!reply.ok) throw httpFailure(method, path, reply.status, reply.text, token);
-    return { reply: parseReply(method, path, reply.text, token), token };
+
+    // A complete reply ends the transport deadline. Local diagnostics must keep its status.
+    if (!scope?.keepDispatched) signal?.throwIfAborted();
+    if (!response.ok) throw httpFailure(method, path, response.status, response.text, token);
+    const reply = parseReply(method, path, response.text, token);
+    scope?.accepted?.();
+    return { reply, token };
   }
 
   /** One call of `fetch`, to the end of the reply body. */

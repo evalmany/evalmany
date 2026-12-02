@@ -13,22 +13,26 @@ import math
 import re
 import time
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, TypedDict
 
 from trialkit.core import (
-    CaseResult,
     ErrorEvent,
     RunCompleted,
     RunStarted,
     ScoreEvent,
     TrialCompleted,
-    pass_rates,
     wilson,
 )
-from trialkit.core.internal import javascript_items, js_number, json_text, utf16_order
+from trialkit.core.internal import (
+    PassRateCounts,
+    javascript_items,
+    js_number,
+    json_text,
+    utf16_order,
+)
 from trialkit.core.util import is_plain_object
 
 # The name of the assessment of a trial that ended in `error`: no scorer made it.
@@ -77,6 +81,23 @@ class PendingAssessment:
     body: dict[str, Any]
 
 
+@dataclass(slots=True)
+class RateTally:
+    """Count each completed case once in the run and once per distinct sanitized tag."""
+
+    total: PassRateCounts = field(default_factory=PassRateCounts)
+    groups: dict[str, PassRateCounts] = field(default_factory=dict)
+
+    def add(self, outcome: str, passes: int, failures: int, tags: Sequence[str] = ()) -> None:
+        self.total.add(outcome, passes, failures)
+        for key in set(map(safe_key, tags)):
+            group = self.groups.get(key)
+            if group is None:
+                group = PassRateCounts()
+                self.groups[key] = group
+            group.add(outcome, passes, failures)
+
+
 def safe_key(text: str) -> str:
     """The text as a key that MLflow accepts.
 
@@ -123,7 +144,7 @@ def _short_hash(text: str) -> str:
 
 
 def key_segment(name: str, room: int, taken: set[str]) -> str:
-    """The part of a key that comes from your data (a label key, a scorer name, a case tag).
+    """The part of a metric key that comes from a case tag.
 
     It is the name with `safe_key` applied, at most `room` characters long. A name that is too
     long, or that gives a segment that `taken` already has, ends in `_` and a hash of the original
@@ -269,7 +290,7 @@ def judge_params(judges: Mapping[str, Mapping[str, str]]) -> list[Entry]:
     return params
 
 
-def run_metrics(cases: Sequence[CaseResult], event: RunCompleted) -> list[Metric]:
+def run_metrics(tally: RateTally, event: RunCompleted) -> list[Metric]:
     """The metrics of a run:
 
     - `cases.<outcome>` and `checks.<outcome>`: the counts of the run summary.
@@ -293,10 +314,12 @@ def run_metrics(cases: Sequence[CaseResult], event: RunCompleted) -> list[Metric
         ("tokens.cached", usage.get("cachedInputTokens")),
         ("tokens.reasoning", usage.get("reasoningTokens")),
         ("cost", usage.get("cost")),
-        *_rates("", cases),
+        *_rates("", tally.total),
     ]
-    for tag, group in _group_by_tag(cases):
-        values.extend(_rates(f"tag.{tag}.", group))
+    taken: set[str] = set()
+    for tag, group in sorted(tally.groups.items(), key=lambda item: utf16_order(item[0])):
+        segment = key_segment(tag, _TAG_ROOM, taken)
+        values.extend(_rates(f"tag.{segment}.", group))
     return [
         {"key": key, "value": value, "timestamp": stamp, "step": 0}
         for key, value in values
@@ -312,12 +335,11 @@ def _counts(prefix: str, record: Mapping[str, int]) -> list[tuple[str, int]]:
     return [(f"{prefix}.{outcome}", count) for outcome, count in record.items()]
 
 
-def _rates(prefix: str, cases: Iterable[CaseResult]) -> list[tuple[str, float]]:
+def _rates(prefix: str, rates: PassRateCounts) -> list[tuple[str, float]]:
     """The pass rate of the cases and the pass rate of their trials, each with its bounds."""
-    rates = pass_rates(cases)
     return [
-        *_rate(f"{prefix}cases", rates.cases.passes, rates.cases.n),
-        *_rate(f"{prefix}trials", rates.trials.passes, rates.trials.n),
+        *_rate(f"{prefix}cases", rates.case_passes, rates.case_n),
+        *_rate(f"{prefix}trials", rates.trial_passes, rates.trial_n),
     ]
 
 
@@ -332,20 +354,12 @@ def _rate(name: str, passes: int, n: int) -> list[tuple[str, float]]:
     ]
 
 
-def _group_by_tag(cases: Iterable[CaseResult]) -> list[tuple[str, list[CaseResult]]]:
-    """The cases of each tag, by the key of the tag in a metric name, in the order of the keys.
+_ASSESSMENT_TIME_PART = re.compile(r"[tz]|(\.[0-9]{9})[0-9]+")
 
-    Two tags with the same key share one group, and a case counts once in a group.
-    """
-    groups: dict[str, list[CaseResult]] = {}
-    for record in cases:
-        for key in dict.fromkeys(safe_key(tag) for tag in record.tags):
-            groups.setdefault(key, []).append(record)
-    taken: set[str] = set()
-    return [
-        (key_segment(key, _TAG_ROOM, taken), group)
-        for key, group in sorted(groups.items(), key=lambda item: utf16_order(item[0]))
-    ]
+
+def _assessment_time(time: str) -> str:
+    """Protobuf uses uppercase separators and at most nanosecond precision."""
+    return _ASSESSMENT_TIME_PART.sub(lambda part: part[1] or part[0].upper(), time)
 
 
 def assessments_of(
@@ -362,7 +376,7 @@ def assessments_of(
         "trialkit.case_id": trial["caseId"],
         "trialkit.trial": js_number(trial["trial"]),
     }
-    stamp = trial["time"].replace("t", "T").replace("z", "Z")
+    stamp = _assessment_time(trial["time"])
     common = {"trace_id": trace_id, "create_time": stamp, "last_update_time": stamp}
 
     if trial["outcome"] == "error":

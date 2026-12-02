@@ -44,7 +44,7 @@ MAX_KEY = 250
 MAX_PARAM_VALUE = 6000
 MAX_TAG_VALUE = 8000
 
-_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)")
+_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)")
 # `_VALID_PARAM_AND_METRIC_NAMES` in `mlflow/utils/validation.py`.
 _KEY = re.compile(r"[/\w.\- :]*")
 _ASSESSMENTS = re.compile(r"/api/3\.0/mlflow/traces/([^/]+)/assessments")

@@ -526,16 +526,16 @@ function registered<T>(span: OtelSpan, time: Date, register: () => T): T {
 
 /** Writes the outcome, scores, tokens and task trace id of a finished trial. */
 function recordTrialResult(span: OtelSpan, event: TrialCompleted): void {
+  for (const score of event.scores) attributeKey(score.name);
   span.setAttribute('trialkit.outcome', event.outcome);
   for (const score of event.scores) {
-    const name = attributeKey(score.name);
-    span.setAttribute(`trialkit.score.${name}.value`, score.value);
-    span.setAttribute(`trialkit.score.${name}.pass`, score.pass);
+    span.setAttribute(`trialkit.score.${score.name}.value`, score.value);
+    span.setAttribute(`trialkit.score.${score.name}.pass`, score.pass);
   }
-  if (event.usage?.inputTokens !== undefined)
-    span.setAttribute('trialkit.tokens.input', event.usage.inputTokens);
-  if (event.usage?.outputTokens !== undefined)
-    span.setAttribute('trialkit.tokens.output', event.usage.outputTokens);
+  const input = event.usage?.inputTokens;
+  const output = event.usage?.outputTokens;
+  if (input !== undefined && input !== null) span.setAttribute('trialkit.tokens.input', input);
+  if (output !== undefined && output !== null) span.setAttribute('trialkit.tokens.output', output);
   if (event.traceId !== undefined)
     span.setAttribute('trialkit.task_trace_id', event.traceId.toWellFormed());
 }
@@ -551,10 +551,11 @@ function recordTrialGenAi(
   event: TrialCompleted,
   identity: RunSpan['identity'],
 ): void {
-  if (event.usage?.inputTokens !== undefined)
-    span.setAttribute('gen_ai.usage.input_tokens', event.usage.inputTokens);
-  if (event.usage?.outputTokens !== undefined)
-    span.setAttribute('gen_ai.usage.output_tokens', event.usage.outputTokens);
+  const input = event.usage?.inputTokens;
+  const output = event.usage?.outputTokens;
+  if (input !== undefined && input !== null) span.setAttribute('gen_ai.usage.input_tokens', input);
+  if (output !== undefined && output !== null)
+    span.setAttribute('gen_ai.usage.output_tokens', output);
   if (event.outcome === 'error' && event.error?.name !== undefined)
     span.setAttribute('error.type', event.error.name.toWellFormed());
   setMetadata(span, {

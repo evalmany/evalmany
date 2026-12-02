@@ -102,6 +102,154 @@
       ]
     }
   ],
+  "peerCases": [
+    {
+      "name": "no name",
+      "path": "/api/2.0/mlflow/model-versions/get?version=1",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Missing value for required parameter 'name'."
+      }
+    },
+    {
+      "name": "no version",
+      "path": "/api/2.0/mlflow/model-versions/get?name=triage",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Missing value for required parameter 'version'."
+      }
+    },
+    {
+      "name": "empty version",
+      "path": "/api/2.0/mlflow/model-versions/get?name=triage&version=",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Missing value for required parameter 'version'."
+      }
+    },
+    {
+      "name": "version is not an integer",
+      "path": "/api/2.0/mlflow/model-versions/get?name=triage&version=v1",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Parameter 'version' must be an integer, got 'v1'."
+      }
+    },
+    {
+      "name": "version does not exist",
+      "path": "/api/2.0/mlflow/model-versions/get?name=triage&version=4",
+      "status": 404,
+      "error": {
+        "code": "RESOURCE_DOES_NOT_EXIST",
+        "message": "Model Version (name=triage, version=4) not found"
+      }
+    },
+    {
+      "name": "model does not exist",
+      "path": "/api/2.0/mlflow/model-versions/get?name=nope&version=1",
+      "status": 404,
+      "error": {
+        "code": "RESOURCE_DOES_NOT_EXIST",
+        "message": "Model Version (name=nope, version=1) not found"
+      }
+    },
+    {
+      "name": "model name has a colon",
+      "path": "/api/2.0/mlflow/model-versions/get?name=a%3Ab&version=1",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Invalid model name 'a:b'. Names cannot contain '/' or ':'."
+      }
+    },
+    {
+      "name": "no alias",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=triage",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Missing value for required parameter 'alias'."
+      }
+    },
+    {
+      "name": "alias has a slash",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=triage&alias=a%2Fb",
+      "status": 400,
+      "error": { "code": "INVALID_PARAMETER_VALUE", "message": "Invalid alias name: 'a/b'." }
+    },
+    {
+      "name": "alias does not exist",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=triage&alias=beta",
+      "status": 400,
+      "error": {
+        "code": "INVALID_PARAMETER_VALUE",
+        "message": "Registered model alias beta not found."
+      }
+    },
+    {
+      "name": "alias for a missing model",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=nope&alias=production",
+      "status": 404,
+      "error": {
+        "code": "RESOURCE_DOES_NOT_EXIST",
+        "message": "Registered Model with name=nope not found"
+      }
+    },
+    {
+      "name": "latest for a missing model",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=nope&alias=latest",
+      "status": 404,
+      "error": {
+        "code": "RESOURCE_DOES_NOT_EXIST",
+        "message": "Registered Model with name=nope not found"
+      }
+    },
+    {
+      "name": "prompt version body",
+      "path": "/api/2.0/mlflow/model-versions/get?name=triage&version=1",
+      "status": 200,
+      "exact": true,
+      "modelVersion": {
+        "name": "triage",
+        "version": "1",
+        "creation_timestamp": 1730000000000,
+        "last_updated_timestamp": 1730000000000,
+        "current_stage": "None",
+        "description": "first draft",
+        "source": "dummy-source",
+        "run_id": "",
+        "status": "READY",
+        "tags": [
+          { "key": "mlflow.prompt.is_prompt", "value": "true" },
+          { "key": "mlflow.prompt.text", "value": "Classify {{ticket}}." },
+          { "key": "_mlflow_prompt_type", "value": "text" }
+        ],
+        "run_link": ""
+      }
+    },
+    {
+      "name": "model version without tags",
+      "path": "/api/2.0/mlflow/model-versions/get?name=my-model&version=1",
+      "status": 200,
+      "modelVersion": {
+        "name": "my-model",
+        "version": "1",
+        "description": "",
+        "source": "s3://bucket/model"
+      },
+      "absent": ["tags"]
+    },
+    {
+      "name": "version lists its aliases",
+      "path": "/api/2.0/mlflow/registered-models/alias?name=triage&alias=production",
+      "status": 200,
+      "modelVersion": { "version": "2", "aliases": ["production"] }
+    }
+  ],
   "cases": [
     {
       "why": "a text prompt by version",

@@ -72,10 +72,10 @@ _BLOCKING_EXPORTER = textwrap.dedent(
 
 
     async def main():
-        provider = TracerProvider()
-        provider.add_span_processor(SimpleSpanProcessor(Blocking()))
-        definition, _ = scripted_eval({"a": ["pass"]})
+        provider = TracerProvider(shutdown_on_exit=False)
         try:
+            provider.add_span_processor(SimpleSpanProcessor(Blocking()))
+            definition, _ = scripted_eval({"a": ["pass"]})
             result, _ = await asyncio.gather(
                 run_eval(
                     definition, reporters=[otel_reporter(tracer=provider.get_tracer("test"))]
@@ -84,6 +84,7 @@ _BLOCKING_EXPORTER = textwrap.dedent(
             )
         finally:
             release.set()
+            provider.shutdown()
         assert result.reporter_errors == ()
 
 
@@ -92,29 +93,17 @@ _BLOCKING_EXPORTER = textwrap.dedent(
 )
 
 FIXTURES = SPEC / "fixtures" / "otel-export"
-NAMES = [
-    "checks",
-    "concurrent",
-    "decided-skip",
-    "errors",
-    "gen-ai",
-    "logs",
-    "nanoseconds",
-    "outcomes",
-    "pass",
-    "prestart-skip",
-    "recorded-spans",
-    "timestamp-spellings",
-    "unfinished",
-]
+INVENTORY = FIXTURES.parent / "reporter-fixtures.json"
+NAMES: list[str] = json.loads(INVENTORY.read_text("utf-8"))["otelExport"]
 
 
 class Capture:
     """A tracer provider that keeps each span that ends, and a tracer of it."""
 
-    def __init__(self) -> None:
+    def __init__(self, request: pytest.FixtureRequest) -> None:
         self.exporter = InMemorySpanExporter()
-        self.provider = TracerProvider()
+        self.provider = TracerProvider(shutdown_on_exit=False)
+        request.addfinalizer(self.provider.shutdown)
         self.provider.add_span_processor(SimpleSpanProcessor(self.exporter))
         self.tracer = self.provider.get_tracer("test")
 
@@ -125,6 +114,11 @@ class Capture:
     def named(self, name: str) -> ReadableSpan:
         (span,) = (span for span in self.spans() if span.name == name)
         return span
+
+
+@pytest.fixture
+def capture(request: pytest.FixtureRequest) -> Capture:
+    return Capture(request)
 
 
 def required(value: T | None) -> T:
@@ -184,47 +178,34 @@ def _plain(value: object) -> Any:
     return value
 
 
-def fixture_of(name: str) -> dict[str, Any]:
-    fixture: dict[str, Any] = json.loads((FIXTURES / f"{name}.spans.json").read_text("utf-8"))
-    return fixture
-
-
-def exported(name: str, *, gen_ai: bool) -> list[dict[str, Any]]:
-    """What the reporter exports for the events of the fixture: it gets them in file order."""
-    capture = Capture()
+def exported(
+    request: pytest.FixtureRequest, events: list[Event], *, gen_ai: bool
+) -> list[dict[str, Any]]:
+    capture = Capture(request)
     reporter = otel_reporter(tracer=capture.tracer, gen_ai=gen_ai)
-    for event in events_of(name):
+    for event in events:
         reporter.on_event(event)
     return fixture_spans(capture.spans())
 
 
-def names_with(suffix: str) -> list[str]:
-    return sorted(path.name.removesuffix(suffix) for path in FIXTURES.glob(f"*{suffix}"))
-
-
-def test_the_fixtures_are_the_ones_that_both_languages_read() -> None:
-    assert names_with(".events.jsonl") == NAMES
-    assert names_with(".spans.json") == NAMES
+@pytest.mark.parametrize("suffix", [".events.jsonl", ".spans.json"])
+def test_fixture_files_match_the_inventory(suffix: str) -> None:
+    assert sorted(path.name.removesuffix(suffix) for path in FIXTURES.glob(f"*{suffix}")) == NAMES
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_exports_the_spans_that_the_typescript_reporter_exports(name: str) -> None:
-    fixture = fixture_of(name)
-
-    assert exported(name, gen_ai=fixture["genAi"]) == fixture["spans"]
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_the_events_follow_the_schema(name: str) -> None:
+def test_exports_the_spans_that_the_typescript_reporter_exports(
+    request: pytest.FixtureRequest, name: str
+) -> None:
+    events = events_of(name)
     # The shared events are what a core writes: a reporter needs no event that no core makes.
-    for event in events_of(name):
+    for event in events:
         assert_valid_event(event)
 
-
-@pytest.mark.parametrize("name", NAMES)
-def test_gen_ai_only_adds_attributes(name: str) -> None:
-    plain = exported(name, gen_ai=False)
-    rich = exported(name, gen_ai=True)
+    fixture = json.loads((FIXTURES / f"{name}.spans.json").read_text("utf-8"))
+    plain = exported(request, events, gen_ai=False)
+    rich = exported(request, events, gen_ai=True)
+    assert (rich if fixture["genAi"] else plain) == fixture["spans"]
 
     def without_attributes(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{**span, "attributes": {}} for span in spans]
@@ -235,8 +216,9 @@ def test_gen_ai_only_adds_attributes(name: str) -> None:
 
 
 @pytest.mark.parametrize("options", [{}, {"gen_ai": False}, {"gen_ai": None}], ids=str)
-def test_no_span_has_a_gen_ai_attribute_unless_the_option_is_on(options: dict[str, Any]) -> None:
-    capture = Capture()
+def test_no_span_has_a_gen_ai_attribute_unless_the_option_is_on(
+    capture: Capture, options: dict[str, Any]
+) -> None:
     reporter = otel_reporter(tracer=capture.tracer, **options)
 
     for event in events_of("gen-ai"):
@@ -301,8 +283,8 @@ class TestOptionsThatAreRight:
         assert otel_reporter() is not None
 
     @pytest.mark.parametrize("gen_ai", [True, False])
-    def test_takes_a_tracer_and_a_boolean(self, *, gen_ai: bool) -> None:
-        assert otel_reporter(tracer=Capture().tracer, gen_ai=gen_ai) is not None
+    def test_takes_a_tracer_and_a_boolean(self, capture: Capture, *, gen_ai: bool) -> None:
+        assert otel_reporter(tracer=capture.tracer, gen_ai=gen_ai) is not None
 
 
 class EndFails:
@@ -371,8 +353,7 @@ class Forwarder:
 
 
 class TestARealRun:
-    def test_exports_a_span_for_the_run_each_case_and_each_trial(self) -> None:
-        capture = Capture()
+    def test_exports_a_span_for_the_run_each_case_and_each_trial(self, capture: Capture) -> None:
         definition, _ = scripted_eval({"a": ["pass"], "b": ["error"]})
 
         result = asyncio.run(run_eval(definition, reporters=[otel_reporter(tracer=capture.tracer)]))
@@ -400,9 +381,8 @@ class TestARealRun:
 
     @asynctest
     async def test_the_run_span_is_a_child_of_the_span_that_is_active_when_the_run_starts(
-        self,
+        self, capture: Capture
     ) -> None:
-        capture = Capture()
         definition, _ = scripted_eval({"a": ["pass"]})
 
         with capture.tracer.start_as_current_span("ci") as ci:
@@ -414,8 +394,9 @@ class TestARealRun:
         assert required(run.get_span_context()).trace_id == ci.get_span_context().trace_id
 
     @asynctest
-    async def test_one_reporter_serves_runs_that_overlap_and_keeps_them_apart(self) -> None:
-        capture = Capture()
+    async def test_one_reporter_serves_runs_that_overlap_and_keeps_them_apart(
+        self, capture: Capture
+    ) -> None:
         reporter = otel_reporter(tracer=capture.tracer)
         first, _ = scripted_eval({"a": ["pass"]}, name="first")
         second, _ = scripted_eval({"a": ["error"]}, name="second")
@@ -454,8 +435,9 @@ class TestARealRun:
 
 
 class TestATracerThatFails:
-    def test_ends_the_reporter_for_the_run_and_leaves_the_verdict_alone(self) -> None:
-        capture = Capture()
+    def test_ends_the_reporter_for_the_run_and_leaves_the_verdict_alone(
+        self, capture: Capture
+    ) -> None:
         tracer = Forwarder(capture.tracer, fail_on="trialkit.case a")
         definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]})
 
@@ -472,8 +454,9 @@ class TestATracerThatFails:
         # The run span ended with the error: an SDK exports a span only when it ends.
         assert [span.name for span in capture.spans()] == ["trialkit.run scripted"]
 
-    def test_ends_the_open_spans_with_error_the_children_first_and_raises_the_error(self) -> None:
-        capture = Capture()
+    def test_ends_the_open_spans_with_error_the_children_first_and_raises_the_error(
+        self, capture: Capture
+    ) -> None:
         tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
@@ -496,8 +479,7 @@ class TestATracerThatFails:
             assert span.status.status_code == StatusCode.ERROR
             assert "the tracer is down" in (span.status.description or "")
 
-    def test_forgets_the_run_so_that_its_later_events_do_nothing(self) -> None:
-        capture = Capture()
+    def test_forgets_the_run_so_that_its_later_events_do_nothing(self, capture: Capture) -> None:
         tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
@@ -512,8 +494,9 @@ class TestATracerThatFails:
 
         assert tracer.started == started
 
-    def test_keeps_the_spans_of_another_run_that_shares_the_reporter(self) -> None:
-        capture = Capture()
+    def test_keeps_the_spans_of_another_run_that_shares_the_reporter(
+        self, capture: Capture
+    ) -> None:
         tracer = Forwarder(capture.tracer, fail_on="trialkit.case a")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         first, second = events_of("unfinished"), copy.deepcopy(events_of("unfinished"))
@@ -532,9 +515,8 @@ class TestATracerThatFails:
         ]
 
     def test_ignores_a_second_tracer_error_while_it_ends_the_spans_and_ends_the_others(
-        self,
+        self, capture: Capture
     ) -> None:
-        capture = Capture()
         tracer = Forwarder(capture.tracer, fail_on="trialkit.case c", end_fails=["trialkit.case a"])
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
@@ -553,9 +535,8 @@ class TestATracerThatFails:
         assert len(capture.spans()) == 5
 
     def test_ends_the_recorded_spans_that_started_with_error_also_one_that_recorded_ok(
-        self,
+        self, capture: Capture
     ) -> None:
-        capture = Capture()
         tracer = Forwarder(capture.tracer, fail_on="execute_tool grandchild")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("recorded-spans")
@@ -578,8 +559,9 @@ class TestATracerThatFails:
             assert span.status.status_code == StatusCode.ERROR
             assert "the tracer is down" in (span.status.description or "")
 
-    def test_ends_every_recorded_span_on_its_own_and_raises_the_first_error(self) -> None:
-        capture = Capture()
+    def test_ends_every_recorded_span_on_its_own_and_raises_the_first_error(
+        self, capture: Capture
+    ) -> None:
         tracer = Forwarder(capture.tracer, fail_on="execute_tool later", end_fails=["chat child"])
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("recorded-spans")
@@ -599,9 +581,8 @@ class TestATracerThatFails:
         ]
 
     def test_ends_every_recorded_span_when_ending_one_fails_and_raises_the_first_error(
-        self,
+        self, capture: Capture
     ) -> None:
-        capture = Capture()
         tracer = Forwarder(capture.tracer, end_fails=["reversed", "invoke_agent parent"])
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("recorded-spans")
@@ -625,9 +606,8 @@ class TestATracerThatFails:
         assert spans[0].status.status_code == StatusCode.ERROR
 
     def test_ends_every_started_span_when_setting_the_status_fails_too_and_raises_the_first_error(
-        self,
+        self, capture: Capture
     ) -> None:
-        capture = Capture()
         names = [
             "invoke_agent parent",
             "chat child",
@@ -666,9 +646,13 @@ class TestATracerThatFails:
         ],
     )
     def test_ends_a_span_that_fails_after_it_started_with_error_and_registers_nothing(
-        self, monkeypatch: pytest.MonkeyPatch, kind: str, before: int, names: list[str]
+        self,
+        capture: Capture,
+        monkeypatch: pytest.MonkeyPatch,
+        kind: str,
+        before: int,
+        names: list[str],
     ) -> None:
-        capture = Capture()
         reporter = otel_reporter(tracer=capture.tracer)
         events = events_of("unfinished")
         for event in events[:before]:
@@ -692,9 +676,8 @@ class TestATracerThatFails:
 
 class TestTheProvider:
     def test_the_default_tracer_is_the_tracer_of_the_provider_that_the_app_registers(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, capture: Capture, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        capture = Capture()
         monkeypatch.setattr(trace, "_TRACER_PROVIDER", None)
         reporter = otel_reporter()
         # The app registers its provider after it made the reporter: the tracer finds it.
@@ -721,19 +704,20 @@ class TestTheProvider:
 
 class TestTheEvents:
     @pytest.mark.parametrize("name", ["gen-ai", "recorded-spans", "logs"])
-    def test_the_reporter_does_not_change_an_event(self, name: str) -> None:
+    def test_the_reporter_does_not_change_an_event(self, capture: Capture, name: str) -> None:
         # The reporters of a run share its events.
         events = events_of(name)
         before = copy.deepcopy(events)
-        reporter = otel_reporter(tracer=Capture().tracer, gen_ai=True)
+        reporter = otel_reporter(tracer=capture.tracer, gen_ai=True)
 
         for event in events:
             reporter.on_event(event)
 
         assert events == before
 
-    def test_ignores_an_event_type_that_it_does_not_know_and_keeps_the_run_open(self) -> None:
-        capture = Capture()
+    def test_ignores_an_event_type_that_it_does_not_know_and_keeps_the_run_open(
+        self, capture: Capture
+    ) -> None:
         reporter = otel_reporter(tracer=capture.tracer)
         events = events_of("pass")
         reporter.on_event(events[0])
