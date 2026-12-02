@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import {
+  type FileHandle,
+  link,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  unlink,
+} from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { errorMessage } from '@trialkit/core/util';
 import { BRAND } from './branding.js';
-import type { Project } from './detect.js';
-import { workflowPath } from './detect.js';
+import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
 import { evalTemplate } from './eval-template.js';
 import { updateGitignore } from './gitignore.js';
 import type { Model, PackageManager, Runner, Syntax } from './options.js';
@@ -33,10 +40,6 @@ export interface FilePlan {
   manual?: boolean;
 }
 
-function existing(path: string): string | undefined {
-  return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-}
-
 function planned(
   p: Project,
   path: string,
@@ -54,7 +57,7 @@ function planned(
 
 function omittedWorkflow(p: Project, settings: Settings): FilePlan | undefined {
   const path = workflowPath(p);
-  const before = existing(path);
+  const before = readInitText(path);
   if (before === undefined) return undefined;
   const status = workflowStatus(before);
   const generated = status === 'intact' && ownsWorkflow(before, p);
@@ -114,7 +117,7 @@ function oldExamples(p: Project, settings: Settings): FilePlan[] {
   for (const syntax of ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'] as const) {
     if (syntax === settings.syntax) continue;
     const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
-    const before = existing(path);
+    const before = readInitText(path);
     if (before === undefined) continue;
     const generated = generatedExample(before, syntax);
     rows.push({
@@ -137,7 +140,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const evalFile = planned(
     p,
     evalPath,
-    existing(evalPath),
+    readInitText(evalPath),
     evalTemplate({ ...settings, moduleType: p.packageJson['type'] }),
     false,
     settings.force,
@@ -145,7 +148,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const files = [evalFile, ...oldExamples(p, settings)];
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
     const path = workflowPath(p);
-    const before = existing(path);
+    const before = readInitText(path);
     const owned = before === undefined || ownsWorkflow(before, p);
     const row = planned(
       p,
@@ -166,7 +169,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
     if (omitted) files.push(omitted);
   }
   const ignore = join(p.dir, '.gitignore');
-  const ignoreBefore = existing(ignore);
+  const ignoreBefore = readInitText(ignore);
   files.push(planned(p, ignore, ignoreBefore, updateGitignore(ignoreBefore), true, settings.force));
   const packagePath = join(p.dir, 'package.json');
   const result = packageScripts(
@@ -193,18 +196,18 @@ export function diff(file: FilePlan): string {
 
 interface StagedFile {
   temporary: string;
-  destination: string;
-  display: string;
+  plan: FilePlan;
+  consumed: boolean;
 }
 
-async function cleanupStaged(staged: StagedFile[], written: string[]): Promise<string[]> {
-  const left: string[] = [];
+async function cleanupStaged(staged: StagedFile[]) {
+  const left: { file: StagedFile; cause: unknown }[] = [];
   for (const file of staged) {
-    if (written.includes(file.display)) continue;
+    if (file.consumed) continue;
     try {
       await unlink(file.temporary);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') left.push(file.temporary);
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') left.push({ file, cause });
     }
   }
   return left;
@@ -216,33 +219,61 @@ interface WriteProgress {
   removed: string[];
 }
 
-async function validateFiles(files: readonly FilePlan[], progress: WriteProgress) {
-  for (const file of files) {
-    progress.current = file.display;
-    let present = true;
-    try {
-      await lstat(file.path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      present = false;
-    }
-    const current = present ? await readFile(file.path, 'utf8') : undefined;
-    if (current !== file.before)
-      throw new Error(`${file.display} changed since planning; rerun trialkit init`);
+function changed(file: FilePlan, cause?: unknown): Error {
+  return new Error(`${file.display} changed since planning; rerun trialkit init`, { cause });
+}
+
+async function validateFile(file: FilePlan): Promise<void> {
+  try {
+    if (file.before === undefined) await lstat(file.path);
+    else if (decodeInitText(file.path, await readFile(file.path)) === file.before) return;
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause;
+    if (file.before === undefined) return;
+    throw changed(file, cause);
   }
+  throw changed(file);
 }
 
 async function commitFiles(staged: StagedFile[], removals: FilePlan[], progress: WriteProgress) {
   for (const file of removals) {
     progress.current = file.display;
+    await validateFile(file);
     await unlink(file.path);
     progress.removed.push(file.display);
   }
-  for (const file of staged) {
-    progress.current = file.display;
-    await rename(file.temporary, file.destination);
-    progress.written.push(file.display);
+  for (const draft of staged) {
+    const { plan, temporary } = draft;
+    progress.current = plan.display;
+    if (plan.before === undefined) {
+      try {
+        await link(temporary, plan.path);
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code === 'EEXIST') throw changed(plan, cause);
+        throw cause;
+      }
+    } else {
+      await validateFile(plan);
+      await rename(temporary, plan.path);
+      draft.consumed = true;
+    }
+    progress.written.push(plan.display);
   }
+}
+
+async function writeDraft(handle: FileHandle, text: string): Promise<void> {
+  let failure: { cause: unknown } | undefined;
+  try {
+    await handle.writeFile(text);
+  } catch (cause) {
+    failure = { cause };
+  }
+  try {
+    await handle.close();
+  } catch (cause) {
+    failure ??= { cause };
+  }
+  if (failure) throw failure.cause;
 }
 
 async function stageFiles(
@@ -261,8 +292,9 @@ async function stageFiles(
     }
     await mkdir(dirname(file.path), { recursive: true });
     const temporary = join(dirname(file.path), `.${basename(file.path)}.${randomUUID()}.tmp`);
-    staged.push({ temporary, destination: file.path, display: file.display });
-    await writeFile(temporary, file.after, { flag: 'wx' });
+    const handle = await open(temporary, 'wx');
+    staged.push({ temporary, plan: file, consumed: false });
+    await writeDraft(handle, file.after);
   }
 }
 
@@ -271,23 +303,31 @@ export async function writePlan(files: readonly FilePlan[]): Promise<void> {
   const staged: StagedFile[] = [];
   const removals: FilePlan[] = [];
   const progress: WriteProgress = { current: '', written: [], removed: [] };
+  let failure: { cause: unknown } | undefined;
   try {
     await stageFiles(files, staged, removals, progress);
-    await validateFiles(files, progress);
+    for (const file of files) {
+      progress.current = file.display;
+      await validateFile(file);
+    }
     await commitFiles(staged, removals, progress);
-  } catch (cause) {
-    const left = await cleanupStaged(staged, progress.written);
-    const writes = progress.written.length
-      ? `; already written: ${progress.written.join(', ')}`
-      : '';
-    const deletes = progress.removed.length
-      ? `; already removed: ${progress.removed.join(', ')}`
-      : '';
-    const status = writes || deletes ? `${writes}${deletes}` : '; nothing written';
-    const cleanup = left.length ? `; could not remove temporary files: ${left.join(', ')}` : '';
-    throw new Error(
-      `init write failed for ${progress.current}${status}${cleanup}: ${errorMessage(cause)}`,
-      { cause },
-    );
+  } catch (problem) {
+    failure = { cause: problem };
   }
+  const left = await cleanupStaged(staged);
+  const first = left[0];
+  if (!(failure || first)) return;
+  const path = failure ? progress.current : first?.file.plan.display;
+  const cause = failure ? failure.cause : first?.cause;
+  const writes = progress.written.length ? `; already written: ${progress.written.join(', ')}` : '';
+  const deletes = progress.removed.length
+    ? `; already removed: ${progress.removed.join(', ')}`
+    : '';
+  const status = writes || deletes ? `${writes}${deletes}` : '; nothing written';
+  const cleanup = first
+    ? `; could not remove temporary files: ${left.map(({ file }) => file.temporary).join(', ')}`
+    : '';
+  throw new Error(`init write failed for ${path}${status}${cleanup}: ${errorMessage(cause)}`, {
+    cause,
+  });
 }

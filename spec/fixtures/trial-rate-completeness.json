@@ -33,5 +33,31 @@
     "cases": 6,
     "referenceSteps": ["pass", "fail", "fail"],
     "referenceHistory": "cli/histories/gate/trial-rate-reference.jsonl"
+  },
+  "comparePolicies": [
+    {
+      "name": "outcome-dependent stopping on both sides",
+      "base": { "trials": 3, "earlyStop": true, "steps": ["pass"], "observed": 1 },
+      "head": { "trials": 3, "earlyStop": true, "steps": ["pass"], "observed": 1 },
+      "apart": true
+    },
+    {
+      "name": "intentional stopping takes precedence over incomplete fixed trials",
+      "base": { "trials": 3, "earlyStop": true, "steps": ["pass"], "observed": 1 },
+      "head": { "trials": 3, "earlyStop": false, "steps": ["pass", "skip"], "observed": 1 },
+      "apart": true
+    },
+    {
+      "name": "unequal fixed counts use each side's requested trials",
+      "base": { "trials": 1, "earlyStop": true, "steps": ["pass"], "observed": 1 },
+      "head": { "trials": 3, "earlyStop": false, "steps": ["pass", "pass", "pass"], "observed": 3 },
+      "apart": false
+    }
+  ],
+  "flip": {
+    "trials": 50,
+    "short": "short-flip",
+    "complete": "complete-flip",
+    "shortHead": ["fail", "skip"]
   }
 }

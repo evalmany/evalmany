@@ -9,13 +9,17 @@ const MAX_TERMS = 10_000_000;
  * Agresti–Min Wald+2, extended through the first two moments of case-rate differences.
  * The sample unit is a case, never a trial. See spec/usage-and-rates.md.
  */
-export function pairedChange(pairs: readonly { base: Counts; head: Counts }[]): PairedRateChange {
+export function pairedChange(
+  pairs: readonly { base: Counts; head: Counts }[],
+  reason?: string,
+): PairedRateChange {
   let before = 0;
   let after = 0;
   let total = 0;
   let squares = 0;
   let baseTrials = 0;
   let headTrials = 0;
+  const infer = reason === undefined && pairs.length > 0;
   for (const { base, head } of pairs) {
     const bn = addCounts('paired base case trials', base.passes, base.failures);
     const hn = addCounts('paired head case trials', head.passes, head.failures);
@@ -25,30 +29,35 @@ export function pairedChange(pairs: readonly { base: Counts; head: Counts }[]): 
     headTrials = addCounts('counted trials', headTrials, hn);
     const b = base.passes / bn;
     const h = head.passes / hn;
-    const d = h - b;
     before += b;
     after += h;
-    total += d;
-    squares += d * d;
+    if (infer) {
+      const d = h - b;
+      total += d;
+      squares += d * d;
+    }
   }
   const n = pairs.length;
-  const adjusted = n + 2;
-  const mean = total / adjusted;
-  const variance = (squares + 1) / adjusted - mean * mean;
-  const radius = 1.959963984540054 * Math.sqrt(Math.max(0, variance) / adjusted);
+  let change: PairedRateChange['change'] = null;
+  if (infer) {
+    const adjusted = n + 2;
+    const mean = total / adjusted;
+    const variance = (squares + 1) / adjusted - mean * mean;
+    const radius = 1.959963984540054 * Math.sqrt(Math.max(0, variance) / adjusted);
+    change = {
+      difference: total / n,
+      low: n === 1 ? -1 : Math.max(-1, mean - radius),
+      high: n === 1 ? 1 : Math.min(1, mean + radius),
+    };
+  }
   return {
     base: n ? before / n : null,
     head: n ? after / n : null,
     cases: n,
     baseTrials,
     headTrials,
-    change: n
-      ? {
-          difference: total / n,
-          low: n === 1 ? -1 : Math.max(-1, mean - radius),
-          high: n === 1 ? 1 : Math.min(1, mean + radius),
-        }
-      : null,
+    change,
+    ...(reason !== undefined && { reason }),
   };
 }
 

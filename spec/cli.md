@@ -96,7 +96,6 @@ When `report` or `compare` writes UTF-8 output, replace each unpaired UTF-16 sur
 A valid surrogate pair is encoded as its Unicode character. This applies to stdout, stderr and
 `--out` files. JSON escapes unpaired surrogates, so it preserves them as JSON values instead of
 replacing them. The `surrogate` histories and their report and comparison cases pin these bytes.
-`--out` must not name an input file, including a file discovered below an input directory, a symlink or a hard-link alias. Refuse it with exit 2 before writing, and keep the source bytes unchanged. Compare filesystem identities, not path spellings. A separate report file inside an input directory is valid. [output-aliases.json](fixtures/cli/output-aliases.json) pins the alias cases.
 Metric means must remain finite when their samples are finite, even if the raw sum overflows. Sum left to right; if that sum is nonfinite, scale each sample by the largest absolute sample, divide by the count, sum in input order, clamp the scaled mean to `[-1, 1]`, and multiply by the scale. A known head-minus-base delta outside finite binary64 range is an explicit error naming the metric and asking the user to rescale, not `null`. [finite-metrics.json](fixtures/cli/finite-metrics.json) pins the two-value overflow.
 
 For plain Markdown text, escape `\`, backtick, `*`, `_`, `[`, `]`, `<`, `>`, `|`, `#`, `~` and `&`
@@ -107,6 +106,23 @@ line-terminator set: U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U
 U+202F, U+205F, U+3000 and U+FEFF. In particular, U+0085 and U+001C–U+001F are not whitespace,
 even though Python treats them as such. A line separator without CR or LF is not replaced. The
 `markdown` rows pin escaping and whitespace.
+
+## Output paths
+
+Use a separate path for `--out`. `report` and `compare` refuse a path that names an input file or
+its referent, including a file discovered in an input directory, a dangling link, a hard link,
+or a missing path waived by `--allow-missing-base`. Check every missing output parent as a
+separate directory creation, using the platform's normalization for that path.
+Follow links relative to their real parent. Compare existing files by filesystem identity.
+For a missing input or dangling link target, compare exact resolved absolute paths after
+platform normalization; do not fold case. A trailing separator left by Windows normalization
+does not distinguish a missing name, for example when `missing\...` normalizes to `missing\`.
+On Windows, use ordinary paths for `--out` and any missing input when writing a file;
+verbatim `\\?\` paths are not supported for those paths.
+A refusal exits 2 before creating a directory or writing a file.
+A separate report inside an input directory is valid, even beside an unrelated dangling link.
+These checks do not guard against concurrent path changes. [output-aliases.json](fixtures/cli/output-aliases.json)
+pins the cases.
 
 ## Markdown report limits
 
@@ -223,15 +239,25 @@ keeps the original coverage and marks the change accepted only when the floor wo
 case must compare. This option never accepts lost verdicts, even beside changed inputs, nor
 errors, partial or incomplete runs, gated removals, or nothing compared. `--allow-removed` still
 applies only to entirely absent named evals.
-`--allow-missing-base` still applies only to an entirely absent base. Neither option waives
-coverage for a series that has a base and head. An explicitly allowed whole-eval removal is also marked accepted. Total coverage includes allowed removals and
+`--allow-missing-base` permits an absent path, a valid empty history, or a selected eval never
+seen in a usable base. It does not waive a config miss, unfinished baseline or unreadable required
+input. Neither dataset nor missing-base options waive coverage for a series that has base and head
+runs. An allowed whole-eval removal is also marked accepted. Total coverage includes allowed removals and
 accepted dataset changes, so the printed total can be below the floor for those explicit exceptions.
 The total is marked accepted only when some series is accepted and no series stays below the
 floor without acceptance.
 For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio,
 not zero coverage, and cannot trigger this floor.
-With `--fail-on-regression`, an `unreadable` or `unusable` input file is a preparation error, even beside usable runs or with `--allow-missing-base`. It is not evidence of absence or a new series. Informational reports remain tolerant; empty files, duplicate runs and omitted optional evidence do not trigger this rule. [Input preparation fixtures](fixtures/cli/input-preparation.json) pin the distinction.
-Grant the missing-path waiver only when the named directory entry is absent: inspect its final link without following it. A dangling `.jsonl` link, whether named directly or discovered in a directory, is unreadable input, not an absent baseline; other access errors propagate.
+With `--fail-on-regression`, check every discovered file on both sides. With `--max-cost` alone,
+including a cap of zero, check every head file. An `unreadable` or `unusable` required file fails
+preparation with exit 1, even beside usable runs. No verdict is written, and an existing `--out`
+file stays unchanged. Informational reports remain tolerant; empty files, duplicate runs and
+omitted optional evidence do not trigger this rule. Ambiguous selectors still fail first with exit 2.
+With a standalone cost cap, `--allow-missing-base` can also accept a base that was read
+but yielded no usable runs. No quality comparison is made; the head cost cap still applies.
+Use `--fail-on-regression` to check baseline integrity.
+[Input preparation fixtures](fixtures/cli/input-preparation.json) pin the distinction.
+For an absent path, inspect the final directory entry without following it. A dangling `.jsonl` link, whether named directly or discovered in a directory, is unreadable input, not an absent path. Other access errors propagate.
 A selected baseline with `stoppedBy` fails for coverage even when all observed verdicts compare; keep its stop cause and numeric verdict coverage, and never waive that stop with dataset-change or missing-base options. Ordinary completed baseline quality failures remain comparable. `fixtures/cli/histories/gate/budget-*.jsonl` records a genuine one-of-six token-budget stop and its completed controls.
 `failure.baseStoppedBy` names a paired baseline stop; a `notCompared` series retains the same optional field when it cannot pair.
 
@@ -245,7 +271,7 @@ Pooled case and trial rates remain descriptive; their independent-sample change 
 not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
 table. Every displayed rate gives unique case and counted trial counts together, with singular
 or plural units as needed.
-Before computing that interval, both selected fixed-trial samples must contain the requested observations for every shared decided case. A later skip or exhausted error retry suppresses inference for the whole cohort, without dropping the short cases or changing their verdicts. `rates.paired.reason` names the side, case and observed/requested counts; when the rate gate is enabled, `failure.partialTrials` retains that reason and fails for coverage. Successful retries count when they supply the missing observations. Disabling the rate gate does not make the interval valid.
+With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage while the rate gate is enabled. `--no-gate-rate` waives that failure, not statistical eligibility. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
 
 
 A completed base series with a pass or fail case fails the coverage gate if it has no head run or no
@@ -261,15 +287,14 @@ when at least one series exists and every selected series is an allowed removal;
 those removals. The option does not permit an incomplete run or a pair with no comparable cases,
 and it does not disable the other gate rules. A new head-only series remains informational.
 
-The TypeScript `compareRuns(base, head, options?)` API and the Python comparison model take
-complete histories. Config selection belongs to the comparison: `baseConfig` and `headConfig`
-(`base_config` and `head_config` in Python) are lists of the same selectors as the CLI flags,
-with no selection by default. Both CLIs pass histories before config selection to this rule.
-When either selector list is nonempty, both models remove whole `config` from the effective `by` names before pairing. They preserve `config.<field>`, and preserve whole `config` without selectors. Commands and direct model calls return the same effective `by`, selected run ids, coverage and verdict. [config-promotion.json](fixtures/cli/config-promotion.json) pins it.
-Removal eligibility uses the supplied head history before applying selectors, whether options
-are omitted or supplied. It never uses only the selected head runs. A genuinely absent eval
-can still be allowed without a filter or an extra history argument.
-The former selected-head plus fourth-history form is not supported.
+Both commands and the comparison models select each side within its history. The TypeScript
+`compareRuns(base, head, options?)` API and the Python model take complete histories; their
+`baseConfig` and `headConfig` options (`base_config` and `head_config` in Python) use the same
+selectors as the flags. With selectors, pairing leaves out whole `config` but keeps `config.<field>`.
+Without selectors, it keeps both. [config-promotion.json](fixtures/cli/config-promotion.json)
+pins matching pairing names, chosen run ids, coverage and verdict between commands and models.
+The command shares one read and one set of warnings for identical arguments, or when both
+paths identify the same successfully read regular file. Otherwise each path is read separately.
 
 Config hash prefixes must identify at most one distinct full hash after all selectors for that
 side have matched. A field selector or a longer hash selector may disambiguate a short prefix.
@@ -278,10 +303,9 @@ model errors name the base/head config option, and CLI errors retain the flag an
 The shared [config selection cases](fixtures/cli/config-selection.json) pin ambiguity, field and
 hash disambiguation, unique prefixes and repeated runs with one full hash on both sides.
 
-The library cannot recover runs a caller discarded before calling it. A caller that filters
-arrays outside the library defines a smaller history; the library cannot distinguish that from
-a real removal. Use the comparison's config options with complete histories to retain provenance.
-The shared `gate-filtered-head-is-not-removed` fixture pins this rule for the commands and models.
+A head config filter does not make an eval eligible for removal. Callers must supply its runs;
+the comparison cannot recover discarded runs. The shared `gate-filtered-head-is-not-removed`
+fixture pins the distinction in both commands and models.
 The shared [coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, its
 boundary, lost verdicts, dataset-change acceptance, and the fact that disabling the rate rule
 does not disable coverage. Both languages read the same cases through their model and CLI.
@@ -296,7 +320,7 @@ series, and the total comparison. Its values, in order, are `quality-regression`
 `errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`, and `cost`.
 An empty list means that the series has no gate failure. The total is the union of all series.
 `failure` holds the detailed reasons for a paired series, or null. `failed` is true when any series
-has a failure category. These replace the former `regression` and `regressed` fields.
+has a failure category.
 
 Only a covered pass-to-fail case, a failed set check, or a paired rate drop is a quality regression.
 An errored case or set check fails for errors, even when it was already errored in base, was added,

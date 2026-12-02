@@ -58,7 +58,7 @@ from trialkit.core.util import describe_value, to_fixed
 
 # The case ids that a sentence lists; one more word counts the rest.
 _MAX_LISTED_IDS = 5
-# A flipped case with a p-value at or below this is unlikely to have flipped by chance.
+# Descriptive low-p display cutoff, conditional on exchangeable trials; never a gate.
 _FLIP_ALPHA = 0.05
 # Four relative machine epsilons allow for floating-point rounding at the exact cutoff.
 _FLIP_THRESHOLD = _FLIP_ALPHA * (1 + 4 * sys.float_info.epsilon)

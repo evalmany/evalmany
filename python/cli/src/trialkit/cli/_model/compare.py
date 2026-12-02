@@ -15,7 +15,7 @@ line has the regression rule.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from trialkit.cli._format import eval_text, plural, policy_value_text
@@ -23,6 +23,8 @@ from trialkit.cli._history.types import CaseRecord, HistoryRun, ScorerRecord
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, in_context
 from trialkit.cli._model.changes import label_changes, policy_changes
 from trialkit.cli._model.config import (
+    CONFIG,
+    RunSelection,
     by_text,
     config_differences,
     config_selectors,
@@ -37,6 +39,7 @@ from trialkit.cli._model.failures import (
     unpaired_categories,
 )
 from trialkit.cli._model.gate import (
+    _covers,
     case_flip_kind,
     change_kind,
     fails_cost_limit,
@@ -53,6 +56,7 @@ from trialkit.cli._model.types import (
     CaseFlip,
     CompareOptions,
     Comparison,
+    ComparisonSettings,
     Coverage,
     Difference,
     EvalComparison,
@@ -115,19 +119,25 @@ class _Latest:
 
 
 @dataclass(frozen=True, slots=True)
-class _CasePairs:
-    """The cases of two runs: the ones that both have with the same input, the ones among them
-    that passed or failed in both runs, the ids of the other ones, the ids of the ones whose input
-    changed, and the ids of the ones that only one run has."""
+class _TrialEvidence:
+    policy_reason: str | None
+    requested: tuple[int, int]
+    short: dict[str, tuple[int | None, int | None]]
+    complete_flips: set[str]
 
-    # The cases that both runs have and that ran the same input. The flips cover them.
-    pairs: list[tuple[CaseRecord, CaseRecord]]
-    # The pairs whose two cases passed or failed. The rates cover them.
-    counted: list[tuple[CaseRecord, CaseRecord]]
-    uncounted: list[str]
-    input_changed: list[str]
-    only_base: list[str]
-    only_head: list[str]
+
+@dataclass(frozen=True, slots=True)
+class _CasePairs:
+    """The same-input pairs, verdict samples and ID lists of two completed runs."""
+
+    evidence: _TrialEvidence
+    pairs: list[tuple[CaseRecord, CaseRecord]] = field(default_factory=list)
+    counted: list[tuple[CaseRecord, CaseRecord]] = field(default_factory=list)
+    uncounted: list[str] = field(default_factory=list)
+    input_changed: list[str] = field(default_factory=list)
+    only_base: list[str] = field(default_factory=list)
+    only_head: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
 
 
 def compare_runs(
@@ -143,26 +153,32 @@ def compare_runs(
     configs. Removal eligibility checks head before selection. Runs discarded by the caller
     are unknowable."""
     options = options or CompareOptions()
+    return compare_selected(
+        select_configs(base, config_selectors("compare_runs: base_config", options.base_config)),
+        select_configs(head, config_selectors("compare_runs: head_config", options.head_config)),
+        options,
+    )
+
+
+def compare_selected(
+    base: RunSelection, head: RunSelection, options: ComparisonSettings
+) -> Comparison:
+    """CLI and model share pairing over prepared sides."""
     by = _DEFAULT_BY if options.by is None else options.by
-    if options.base_config or options.head_config:
-        by = [name for name in by if name != "config"]
+    if base.selectors or head.selectors:
+        by = [name for name in by if name != CONFIG]
     rule = resolve_gate(options)
     allowed = set(options.allow_removed or [])
-    head_names = {run["evalName"] for run in head} if allowed else set()
-    selected_base = select_configs(
-        base, config_selectors("compare_runs: base_config", options.base_config)
-    )
-    selected_head = select_configs(
-        head, config_selectors("compare_runs: head_config", options.head_config)
-    )
-    pairings = _pair_runs(selected_base, selected_head, by)
+    head_names = {run["evalName"] for run in head.of_eval} if allowed else set()
+    pairings = _pair_runs(base.selected, head.selected, by)
     _reject_ambiguous_runs(pairings, by)
     evals: list[EvalComparison] = []
     not_compared: list[NotCompared] = []
     budget = PassKBudget()
+    fisher: set[int] = set()
     for pairing in pairings:
         try:
-            result = _compare_series(pairing, rule, options.k, budget)
+            result = _compare_series(pairing, rule, options.k, budget, fisher)
         except (UnsafeCountError, FisherLimitError, PassKLimitError) as error:
             if error.context is None:
                 error.context = eval_text(pairing.name, pairing.key)
@@ -182,7 +198,7 @@ def compare_runs(
                 series["coverage"]["accepted"] = True
             series["failureCategories"] = unpaired_categories(series)
             not_compared.append(series)
-    _fill_fisher_p_values(evals)
+    _fill_fisher_p_values(evals, fisher)
     categories = total_categories([*evals, *not_compared])
     return {
         "coverage": _total_coverage([*evals, *not_compared], rule["minCoverage"]),
@@ -195,25 +211,23 @@ def compare_runs(
     }
 
 
-def _fisher_flips(series: EvalComparison) -> Iterator[CaseFlip]:
-    if stops_early(series["base"]["policy"]) or stops_early(series["head"]["policy"]):
-        return
+def _fisher_flips(series: EvalComparison, eligible: set[int]) -> Iterator[CaseFlip]:
     for flip in series["flips"]:
-        if flip["base"]["outcome"] == "pass" and flip["head"]["outcome"] == "fail":
+        if id(flip) in eligible:
             yield flip
 
 
-def _fill_fisher_p_values(evals: Sequence[EvalComparison]) -> None:
+def _fill_fisher_p_values(evals: Sequence[EvalComparison], eligible: set[int]) -> None:
     budget = FisherBudget()
     for series in evals:
         context = eval_text(series["name"], series["key"])
         with in_context(context):
-            for flip in _fisher_flips(series):
+            for flip in _fisher_flips(series, eligible):
                 budget.reserve(
                     flip["base"], flip["head"], f"{context}: case {json_text(flip['caseId'])}"
                 )
     for series in evals:
-        for flip in _fisher_flips(series):
+        for flip in _fisher_flips(series, eligible):
             flip["pValue"] = fall_p_value(flip["base"], flip["head"])
 
 
@@ -291,7 +305,11 @@ def _ambiguous_runs_message(
 
 
 def _compare_series(
-    pairing: _Pairing, rule: GateRule, k: Sequence[int] | None, budget: PassKBudget
+    pairing: _Pairing,
+    rule: GateRule,
+    k: Sequence[int] | None,
+    budget: PassKBudget,
+    fisher: set[int],
 ) -> dict[str, Any]:
     """The comparison of one series, or why it cannot be compared."""
     base_latest = _latest_completed(pairing.base)
@@ -303,7 +321,7 @@ def _compare_series(
             f'cannot compare eval "{pairing.name}": base and head chose the same run id '
             f"{base_latest.run['runId']}; choose two different runs"
         )
-    result = _compare_eval(pairing, base_latest, head_latest, rule, (k, budget))
+    result = _compare_eval(pairing, base_latest, head_latest, rule, (k, budget, fisher))
     cases = result["cases"]
     # Each pair that both runs have is counted, or it is not: a series with no counted pair has
     # nothing to compare.
@@ -323,7 +341,7 @@ def _compare_series(
                 "onlyHead": cases["onlyHead"],
             },
         }
-        if any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"]):
+        if result["coverage"]["baseline"] > 0:
             series["noComparableCases"] = True
         series["comparison"] = result
         regression = result["failure"]
@@ -361,24 +379,18 @@ def _unpaired_series(
         if latest is not None and stops_early(latest.run["policy"])
         else "a completed run is missing on one side"
     )
+    newest_head = max(pairing.head, key=start_order) if pairing.head else None
+    coverage = _partition_cases(base_latest.run if base_latest else None, newest_head, rule)
     series: dict[str, Any] = {
         "name": pairing.name,
         "key": pairing.key,
-        "coverage": _case_coverage(
-            base_latest.run if base_latest else None,
-            max(pairing.head, key=start_order) if pairing.head else None,
-            rule,
-        ),
+        "coverage": coverage,
         "failureCategories": [],
-        "errors": error_evidence(max(pairing.head, key=start_order) if pairing.head else None),
+        "errors": error_evidence(newest_head),
         "base": _side_state(pairing.base, base_latest),
         "head": _side_state(pairing.head, head_latest),
     }
-    if (
-        base_latest is not None
-        and not pairing.head
-        and not any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"])
-    ):
+    if base_latest is not None and not pairing.head and coverage["baseline"] == 0:
         series["baseNoVerdicts"] = True
     if head_latest is None and completed_head is not None:
         series["headNewestIncomplete"] = True
@@ -436,54 +448,44 @@ def _side_state(runs: Sequence[HistoryRun], latest: _Latest | None) -> str:
     return "incomplete" if runs else "none"
 
 
-def _pair_cases(base: HistoryRun, head: HistoryRun) -> _CasePairs:
-    base_cases = {record["caseId"]: record for record in base["cases"]}
-    head_cases = {record["caseId"]: record for record in head["cases"]}
-    pairs: list[tuple[CaseRecord, CaseRecord]] = []
-    input_changed: list[str] = []
-    for case_id, record in base_cases.items():
-        other = head_cases.get(case_id)
-        if other is None:
-            continue
-        if input_differs(record, other):
-            input_changed.append(case_id)
-        else:
-            pairs.append((record, other))
-    # A case has a verdict when it passed or failed. The rates cover the cases that have one in both
-    # runs, so that both sides count the same cases.
-    counted: list[tuple[CaseRecord, CaseRecord]] = []
-    uncounted: list[str] = []
-    for pair in pairs:
-        if all(
-            record["outcome"] in ("pass", "fail") and counted_trials(record) > 0 for record in pair
-        ):
-            counted.append(pair)
-        else:
-            uncounted.append(pair[0]["caseId"])
-    return _CasePairs(
-        pairs=pairs,
-        counted=counted,
-        uncounted=sorted(uncounted, key=names_order),
-        input_changed=sorted(input_changed, key=names_order),
-        only_base=_ids_missing_from(base_cases, head_cases),
-        only_head=_ids_missing_from(head_cases, base_cases),
-    )
+def _verdict_trials(record: CaseRecord) -> int:
+    return counted_trials(record) if record["outcome"] in ("pass", "fail") else 0
 
 
-def _short_trial_sample(
-    base: HistoryRun, head: HistoryRun, pairs: Sequence[tuple[CaseRecord, CaseRecord]]
+def _record_sampling(
+    pair: tuple[CaseRecord, CaseRecord], evidence: _TrialEvidence, before: int, after: int
+) -> None:
+    base, head = pair
+    if evidence.policy_reason is None:
+        short_base = before if before < evidence.requested[0] else None
+        short_head = after if after < evidence.requested[1] else None
+        if short_base is not None or short_head is not None:
+            evidence.short[base["caseId"]] = (short_base, short_head)
+        elif base["outcome"] == "pass" and head["outcome"] == "fail":
+            evidence.complete_flips.add(base["caseId"])
+
+
+def _sample_reason(
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]], evidence: _TrialEvidence
 ) -> str | None:
+    if evidence.policy_reason is not None or not evidence.short:
+        return evidence.policy_reason
     missing: list[str] = []
-    for index, (side, run) in enumerate((("base", base), ("head", head))):
-        requested = run["policy"]["trials"]
-        for pair in pairs:
-            record = pair[index]
-            observed = counted_trials(record)
-            if observed < requested:
+    omitted = 0
+    for index, side in enumerate(("base", "head")):
+        for base, _ in pairs:
+            measurements = evidence.short.get(base["caseId"])
+            if measurements is None or (observed := measurements[index]) is None:
+                continue
+            if len(missing) < 8:
                 missing.append(
-                    f"{side} case {json_text(record['caseId'])}: "
-                    f"{observed} of {requested} counted trials"
+                    f"{side} case {json_text(base['caseId'])}: "
+                    f"{observed} of {evidence.requested[index]} counted trials"
                 )
+            else:
+                omitted += 1
+    if omitted:
+        missing.append(f"… {omitted} more")
     return f"incomplete fixed-trial sample: {'; '.join(missing)}" if missing else None
 
 
@@ -492,16 +494,22 @@ def _compare_eval(
     base: _Latest,
     head: _Latest,
     rule: GateRule,
-    work: tuple[Sequence[int] | None, PassKBudget],
+    work: tuple[Sequence[int] | None, PassKBudget, set[int]],
 ) -> dict[str, Any]:
-    k, budget = work
-    cases = _pair_cases(base.run, head.run)
-    apart = trial_rates_apart(base.run["policy"], head.run["policy"])
-    partial_trials = (
-        _short_trial_sample(base.run, head.run, cases.counted) if apart is None else None
+    k, budget, fisher = work
+    cases = _CasePairs(
+        _TrialEvidence(
+            trial_rates_apart(base.run["policy"], head.run["policy"]),
+            (base.run["policy"]["trials"], head.run["policy"]["trials"]),
+            {},
+            set(),
+        )
     )
-    flips = _case_flips(cases.pairs, rule)
-    rates = _rate_changes(cases.counted, apart or partial_trials)
+    coverage = _partition_cases(base.run, head.run, rule, cases)
+    reason = _sample_reason(cases.counted, cases.evidence)
+    partial_trials = reason if cases.evidence.policy_reason is None else None
+    flips = _case_flips(cases.pairs, rule, cases.evidence.complete_flips, fisher)
+    rates = _rate_changes(cases.counted, reason)
     check_flips = _set_check_flips(base.run, head.run)
     base_metrics = metric_means([base.run])
     head_metrics = metric_means([head.run])
@@ -512,7 +520,7 @@ def _compare_eval(
     result: dict[str, Any] = {
         "name": pairing.name,
         "key": pairing.key,
-        "coverage": _case_coverage(base.run, head.run, rule),
+        "coverage": coverage,
         "base": _run_ref(base),
         "head": _run_ref(head),
         "differences": _differences(base.run, head.run),
@@ -546,7 +554,7 @@ def _compare_eval(
     if base_metrics or head_metrics:
         result["metrics"] = changes(base_metrics, head_metrics)
     result["tags"] = _tag_rates(
-        cases.counted, apart or partial_trials, base.run, head.run, cases.input_changed
+        cases.counted, cases.evidence, base.run, head.run, cases.input_changed
     )
     result["flips"] = flips
     result["checkFlips"] = check_flips
@@ -554,7 +562,7 @@ def _compare_eval(
         result["checksOnlyBase"] = checks_only_base
     if checks_only_head:
         result["checksOnlyHead"] = checks_only_head
-    failure = failure_of(result, base.run, head.run, rule, partial_trials)
+    failure = failure_of(result, (base.run, head.run), rule, cases.removed, partial_trials)
     errors = error_evidence(head.run)
     # Put category evidence next to coverage, in the same key order as TypeScript.
     result = {
@@ -584,30 +592,22 @@ def _run_ref(latest: _Latest) -> RunRef:
     return cast("RunRef", ref)
 
 
-def _ids_missing_from(cases: dict[str, CaseRecord], other: dict[str, CaseRecord]) -> list[str]:
-    """The ids of the cases in `cases` that `other` does not have, sorted."""
-    return sorted((case_id for case_id in cases if case_id not in other), key=names_order)
-
-
 def _rate_changes(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
 ) -> PassRateChanges:
     """Descriptive rates and the paired case interval over exactly the same case set."""
     before_cases, before_trials = estimates([base for base, _ in pairs])
     after_cases, after_trials = estimates([head for _, head in pairs])
-    paired = paired_change(pairs)
-    if apart is not None:
-        paired = {**paired, "change": None, "reason": apart}
     return {
         "cases": {"base": before_cases, "head": after_cases, "change": None},
         "trials": {"base": before_trials, "head": after_trials, "change": None},
-        "paired": paired,
+        "paired": paired_change(pairs, apart),
     }
 
 
 def _tag_rates(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]],
-    apart: str | None,
+    evidence: _TrialEvidence,
     base_run: HistoryRun,
     head_run: HistoryRun,
     input_changed: Sequence[str],
@@ -631,13 +631,16 @@ def _tag_rates(
         for tag in after:
             groups.setdefault(tag, [])
     return [
-        {"tag": tag, **_rate_changes(groups[tag], apart)} for tag in sorted(groups, key=names_order)
+        {"tag": tag, **_rate_changes(groups[tag], _sample_reason(groups[tag], evidence))}
+        for tag in sorted(groups, key=names_order)
     ]
 
 
 def _case_flips(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]],
     rule: GateRule,
+    complete: set[str],
+    fisher: set[int],
 ) -> list[dict[str, Any]]:
     """Outcome changes, before comparison-wide preflight fills descriptive Fisher tails."""
     flips: list[dict[str, Any]] = []
@@ -650,6 +653,8 @@ def _case_flips(
             "base": case_for_flip(base),
             "head": case_for_flip(head),
         }
+        if base["caseId"] in complete:
+            fisher.add(id(flip))
         flips.append(flip)
     flips.sort(key=lambda flip: (_FLIP_ORDER[flip["kind"]], names_order(flip["caseId"])))
     return flips
@@ -765,7 +770,13 @@ def _list_value(items: Sequence[str]) -> Value:
     return Value(text, ", ".join(items), text)
 
 
-def _case_coverage(base: HistoryRun | None, head: HistoryRun | None, rule: GateRule) -> Coverage:
+def _partition_cases(
+    base: HistoryRun | None,
+    head: HistoryRun | None,
+    rule: GateRule,
+    cases: _CasePairs | None = None,
+) -> Coverage:
+    """Classify IDs once; only a paired series needs case lists and sampling evidence."""
     coverage: Coverage = {
         "baseline": 0,
         "compared": 0,
@@ -778,26 +789,58 @@ def _case_coverage(base: HistoryRun | None, head: HistoryRun | None, rule: GateR
     }
     before = {record["caseId"]: record for record in base["cases"]} if base else {}
     after = {record["caseId"]: record for record in head["cases"]} if head else {}
-    for record in before.values():
-        if record["outcome"] not in ("pass", "fail"):
-            continue
-        coverage["baseline"] += 1
-        other = after.get(record["caseId"])
+    completed = head is not None and head["completed"]
+
+    def record_base(record: CaseRecord, other: CaseRecord | None) -> None:
+        case_id = record["caseId"]
+        verdict = record["outcome"] in ("pass", "fail")
+        coverage["baseline"] += int(verdict)
         if other is None:
-            coverage["removed"] += 1
-        elif input_differs(record, other):
-            coverage["inputChanged"] += 1
-        elif (
-            head is not None
-            and head["completed"]
-            and other["outcome"] in ("pass", "fail")
-            and counted_trials(record) > 0
-            and counted_trials(other) > 0
+            coverage["removed"] += int(verdict)
+            if cases is not None:
+                cases.only_base.append(case_id)
+                if verdict:
+                    _record_removed(cases, record, other, rule)
+            return
+        if input_differs(record, other):
+            coverage["inputChanged"] += int(verdict)
+            if cases is not None:
+                cases.input_changed.append(case_id)
+            return
+        base_trials = counted_trials(record) if verdict and completed else 0
+        head_trials = _verdict_trials(other) if base_trials else 0
+        if verdict:
+            lane: Literal["compared", "uncounted"] = "compared" if head_trials else "uncounted"
+            coverage[lane] += 1
+        if cases is None:
+            return
+        pair = (record, other)
+        cases.pairs.append(pair)
+        if head_trials:
+            cases.counted.append(pair)
+            _record_sampling(pair, cases.evidence, base_trials, head_trials)
+            return
+        cases.uncounted.append(case_id)
+        if verdict:
+            _record_removed(cases, record, other, rule)
+
+    for case_id, record in before.items():
+        record_base(record, after.get(case_id))
+    for case_id in after:
+        if case_id in before:
+            continue
+        coverage["added"] += 1
+        if cases is not None:
+            cases.only_head.append(case_id)
+    if cases is not None:
+        for ids in (
+            cases.only_base,
+            cases.only_head,
+            cases.input_changed,
+            cases.uncounted,
+            cases.removed,
         ):
-            coverage["compared"] += 1
-        else:
-            coverage["uncounted"] += 1
-    coverage["added"] = len(after.keys() - before.keys())
+            ids.sort(key=names_order)
     ratio = coverage["compared"] / coverage["baseline"] if coverage["baseline"] else None
     coverage["ratio"] = ratio
     # Acceptance removes only intentional dataset edits from the denominator. A retained case that
@@ -812,6 +855,15 @@ def _case_coverage(base: HistoryRun | None, head: HistoryRun | None, rule: GateR
         and coverage["compared"] / retained >= rule["minCoverage"]
     )
     return coverage
+
+
+def _record_removed(
+    cases: _CasePairs, base: CaseRecord, head: CaseRecord | None, rule: GateRule
+) -> None:
+    if head is not None and head["outcome"] not in ("skip", "xfail", "xpass"):
+        return
+    if _covers(rule["flips"], base, head if head is not None else base):
+        cases.removed.append(base["caseId"])
 
 
 def _total_coverage(
@@ -833,8 +885,8 @@ def _total_coverage(
     ] = ("baseline", "compared", "inputChanged", "removed", "added", "uncounted")
     for item in series:
         coverage = item["coverage"]
-        for field in fields:
-            total[field] = add_counts(f"coverage {field}", total[field], coverage[field])
+        for key in fields:
+            total[key] = add_counts(f"coverage {key}", total[key], coverage[key])
     coverages = [item["coverage"] for item in series]
     total["accepted"] = any(c["accepted"] for c in coverages) and not any(
         c["ratio"] is not None and c["ratio"] < min_coverage and not c["accepted"]

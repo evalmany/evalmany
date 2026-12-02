@@ -100,15 +100,25 @@ correlated repeated trials; shared `cli/paired-change.json` fixtures pin both im
 
 The interval concerns mean performance on new independent cases drawn from this dataset's
 case population, not repeated-trial noise on these fixed cases. It does not cover selection
-bias, correlated cases, changed inputs or optional stopping. If either side stops cases early,
-the paired rate interval is not computed: stopping changes the observed case rate. Strict
-tagged flips, lost verdicts, coverage, set checks and run-completion rules still apply.
+bias, correlated cases, changed inputs or optional stopping. If either policy enables early stop
+with more than one trial, that policy disables the paired interval, even when the other side also
+has a short fixed sample. It does not add a fixed-trial coverage failure.
+
+Otherwise, compare each decided case pair's counted observations to each side's own requested
+trials. Keep short cases in means and counts. A short case suppresses the overall interval and
+only the intervals of tags that the pair shares. A cohort's reason lists up to eight of its own
+short measurements and counts the rest. A successful retry can supply a counted observation.
+The rate gate treats a short overall sample as lost coverage; `--no-gate-rate` waives that
+failure, not the sampling requirement. Strict tagged flips, lost verdicts, set checks and run
+completion still gate.
 There is no independent-trial detectable-fall estimate: it would describe a different gate.
 
 ## One-sided Fisher tail for a case flip
 
-For fixed trial counts, a case that changes from pass to fail reports the one-sided Fisher exact
-p-value. It is the probability that the head has at most its observed number of passes, given the
+An unchanged-input pass-to-fail case reports the one-sided Fisher exact p-value only when both
+policies use fixed counts and the pair supplies the requested observations on each side. A short
+flip remains a flip but reserves no Fisher work. The p-value is the probability that the head
+has at most its observed number of passes, given the
 same total passes and failures and the head's trial count. This is a lower tail, not a two-sided
 sum of tables ordered by probability.
 This probability is conditional on exchangeable trials under the null, not merely fixed counts.

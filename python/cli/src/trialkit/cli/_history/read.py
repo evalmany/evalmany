@@ -1,8 +1,8 @@
 """Reads the runs of JSON Lines files for the reports, as the TypeScript command line does
 (`read/history.ts`): the same runs, the same numbers and the same warnings.
 
-`read_runs` of core finds and reads the files. This module checks the fields that the reports use
-(`invalid_fields`), and builds one `HistoryRun` for each run.
+`read_runs` of core finds and reads the files. This module builds one `HistoryRun` for each run
+from the projection validated during the read.
 """
 
 from __future__ import annotations
@@ -22,8 +22,7 @@ from trialkit.cli._history.decode import (
     StartedEvent,
     TrialEvent,
     TrialScore,
-    decode_event,
-    invalid_fields,
+    projected_files,
 )
 from trialkit.cli._history.types import (
     CASE_OUTCOMES,
@@ -41,7 +40,7 @@ from trialkit.cli._model._counts import add_counts, in_context, safe_count, sum_
 from trialkit.cli._model.pairwise import pairwise_summary
 from trialkit.cli._rates import estimates
 from trialkit.cli._util import names_order
-from trialkit.core import ReadProblem, ReadRun, read_runs
+from trialkit.core import ReadProblem, ReadRun
 from trialkit.core.internal import js_number, json_text, validate_spans
 
 # Per file, the invalid lines that get their own warning; one more warning counts the rest.
@@ -99,7 +98,7 @@ def _load_history(paths: Sequence[str], *, replay: bool) -> History:
     warnings: list[str] = []
     runs: list[HistoryRun] = []
     files: list[HistoryFile] = []
-    for found in read_runs(list(paths), check=invalid_fields):
+    for found, projected in projected_files(list(paths)):
         if replay and found.problems:
             raise ValueError("eval recording contains unreadable files or invalid records")
         files.append({"file": found.file, "status": found.status})
@@ -110,7 +109,7 @@ def _load_history(paths: Sequence[str], *, replay: bool) -> History:
                 for warning in _evidence_warnings(run)
             )
             with in_context(f"{found.file}: run {run.run_id}"):
-                runs.append(_read_run(run, found.file, warnings, replay=replay))
+                runs.append(_read_run(run, found.file, warnings, projected, replay=replay))
     return {"runs": runs, "warnings": warnings, "files": files}
 
 
@@ -154,13 +153,22 @@ def _file_warnings(file: str, problems: Sequence[ReadProblem]) -> list[str]:
     return warnings
 
 
-def _read_run(run: ReadRun, file: str, warnings: list[str], *, replay: bool) -> HistoryRun:
-    first, *rest = run.events
+def _read_run(
+    run: ReadRun,
+    file: str,
+    warnings: list[str],
+    projected: dict[int, DecodedEvent],
+    *,
+    replay: bool,
+) -> HistoryRun:
+    first = run.events[0]
     builder = _Builder()
-    for event in rest:
+    for event in run.events:
+        if event is first:
+            continue
         if event["type"] == "TrialStarted":
             builder.started_trials += 1
-        decoded = decode_event(event)
+        decoded = projected.get(id(event))
         if decoded is not None:
             _add_event(builder, decoded)
     cases = {item["caseId"]: item for item in builder.cases}
@@ -173,7 +181,7 @@ def _read_run(run: ReadRun, file: str, warnings: list[str], *, replay: bool) -> 
         )
         builder.cases = list(cases.values())
         builder.checks = list(checks.values())
-    started = decode_event(first)
+    started = projected[id(first)]
     assert isinstance(started, StartedEvent)
     return _build_run(started, builder, file)
 

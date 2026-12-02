@@ -240,25 +240,42 @@ it.each([false, true])(
 );
 
 const jsonReplays = (['jest', 'vitest'] as const).flatMap((runner) =>
-  [false, true].map((hookError) => ({ runner, hookError })),
+  [
+    { quality: true, xpass: false, hook: '', failureMessages: [1] },
+    { quality: true, xpass: false, hook: 'quality', failureMessages: [2] },
+    { quality: false, xpass: true, hook: '', failureMessages: [0] },
+    { quality: true, xpass: true, hook: '', failureMessages: [1, 0] },
+    { quality: true, xpass: true, hook: 'xpass', failureMessages: [1, 1] },
+  ].map((row) => ({ ...row, runner })),
 );
 it.each(jsonReplays)(
-  'checks real $runner replay with afterEach error=$hookError',
-  async ({ runner, hookError }) => {
+  'checks real $runner replay with quality=$quality xpass=$xpass hook=$hook',
+  async ({ runner, quality, xpass, hook, failureMessages }) => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `trialkit-${runner}-replay-`)));
     folders.push(dir);
     const jest = runner === 'jest';
     const adapter = jest
       ? `const { describeEval } = require(${JSON.stringify(fileURLToPath(new URL('../../jest/dist/cjs/index.js', import.meta.url)))});`
       : `import { describeEval } from ${JSON.stringify(new URL('../../vitest/dist/esm/index.js', import.meta.url).href)};`;
+    const ordinary = quality
+      ? `describe('quality', () => {
+  describeEval('probe', { task: (input) => input }, (it) => {
+    it('A', async ({ run }) => { expect(await run('input')).toBe('expected'); });
+  });
+  ${hook === 'quality' ? "afterEach(() => { throw new Error('cleanup failed'); });" : ''}
+});`
+      : '';
+    const expected = xpass
+      ? `describe('expected', () => {
+  describeEval('expected', { task: (input) => input }, (it) => {
+    it('B', { xfail: 'old bug' }, async ({ run }) => { expect(await run('input')).toBe('input'); });
+  });
+  ${hook === 'xpass' ? "afterEach(() => { throw new Error('cleanup failed'); });" : ''}
+});`
+      : '';
     writeFileSync(
       join(dir, jest ? 'probe.test.cjs' : 'probe.test.mjs'),
-      `${adapter}
-describeEval('probe', { task: (input) => input }, (it) => {
-  it('A', async ({ run }) => { expect(await run('input')).toBe('expected'); });
-});
-${hookError ? "afterEach(() => { throw new Error('cleanup failed'); });" : ''}
-`,
+      `${adapter}\n${ordinary}\n${expected}\n`,
     );
     const report = join(dir, 'replay.json');
     const args = jest
@@ -285,27 +302,33 @@ ${hookError ? "afterEach(() => { throw new Error('cleanup failed'); });" : ''}
       encoding: 'utf8',
       timeout: 20_000,
     });
-    expect(result.status, result.stdout + result.stderr).toBe(1);
+    const exit = Number(quality);
+    expect(result.status, result.stdout + result.stderr).toBe(exit);
     const receipt = JSON.parse(readFileSync(report, 'utf8'));
-    expect(receipt.numTotalTests).toBe(1);
-    expect(receipt.numFailedTests).toBe(1);
+    expect(receipt.numTotalTests).toBe(failureMessages.length);
+    expect(receipt.numFailedTests).toBe(failureMessages.filter((count) => count > 0).length);
     if (jest) expect(receipt.numRuntimeErrorTestSuites).toBe(0);
-    expect(receipt.testResults[0].assertionResults[0].failureMessages).toHaveLength(
-      hookError ? 2 : 1,
-    );
+    expect(
+      receipt.testResults[0].assertionResults.map(
+        (test: { failureMessages?: string[] }) => test.failureMessages?.length ?? 0,
+      ),
+    ).toEqual(failureMessages);
     const results = join(dir, 'eval-results');
     const history = await readHistory([results]);
     expect(history.warnings).toEqual([]);
-    expect(history.runs).toHaveLength(1);
-    expect(history.runs[0]).toMatchObject({ completed: true, cases: [{ outcome: 'fail' }] });
+    expect(history.runs.every((run) => run.completed)).toBe(true);
+    expect(history.runs.flatMap((run) => run.cases.map((item) => item.outcome)).sort()).toEqual([
+      ...(quality ? ['fail'] : []),
+      ...(xpass ? ['xpass'] : []),
+    ]);
     const output = join(dir, 'comparison.md');
     writeFileSync(output, 'Comparison first.\n');
     expect(
-      await main(['_check-replay', runner, '1', report, results, 'base', output], {
+      await main(['_check-replay', runner, String(exit), report, results, 'base', output], {
         stdout: () => {},
         stderr: () => {},
       }),
-    ).toBe(hookError ? 1 : 0);
-    expect(readFileSync(output, 'utf8').includes('Runner failure')).toBe(hookError);
+    ).toBe(hook ? 1 : 0);
+    expect(readFileSync(output, 'utf8').includes('Runner failure')).toBe(hook !== '');
   },
 );

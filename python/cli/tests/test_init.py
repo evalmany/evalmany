@@ -14,10 +14,11 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from ruamel.yaml import YAML
@@ -753,7 +754,7 @@ def test_the_workflow_pins_its_actions_replays_before_the_base_and_gates_on_comp
     names = [step.get("name") for step in compare]
     assert names.index("Replay the head evals") < names.index("Replay the base evals")
     assert any(
-        "uvx trialkit@0.1.0 compare" in step.get("run", "")
+        "uvx trialkit@0.1.0 _compare-workflow" in step.get("run", "")
         and "--fail-on-regression" in step["run"]
         for step in compare
     )
@@ -834,6 +835,7 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
     uv.chmod(0o755)
     summary = tmp_path / "summary.md"
     summary.touch()
+    step_output = tmp_path / "github-output"
     env = {
         **os.environ,
         "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
@@ -843,6 +845,7 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
         "BASE_RESULTS": base.as_posix(),
         "ALLOW_DATASET_CHANGE": str(accept).lower(),
         "RUNNER_TEMP": tmp_path.as_posix(),
+        "GITHUB_OUTPUT": step_output.as_posix(),
         "GITHUB_STEP_SUMMARY": summary.as_posix(),
     }
     for key in (
@@ -868,6 +871,9 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
     )
     assert failed_replay.returncode == 1, failed_replay.stderr
     assert "synthetic replay failed after writing results" in failed_replay.stdout
+    assert step_output.read_text(encoding="utf-8") == "exit_code=1\n"
+    step_output.unlink()
+    env["BASE_EXIT"] = str(failed_replay.returncode)
     result = subprocess.run(
         [bash, "--noprofile", "--norc", "-c", step["run"]],
         cwd=tmp_path,
@@ -879,7 +885,11 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
         check=False,
     )
     assert result.returncode == 1, result.stderr
-    artifact = (tmp_path / "comparison.md").read_text(encoding="utf-8")
+    key, _, path = step_output.read_text(encoding="utf-8").strip().partition("=")
+    assert key == "comparison"
+    artifact_path = Path(path)
+    assert artifact_path.parent.parent == tmp_path
+    artifact = artifact_path.read_text(encoding="utf-8")
     assert "coverage" in artifact.lower()
     assert "no run in base completed" in artifact
     assert "no run in base completed" in summary.read_text(encoding="utf-8")
@@ -1105,17 +1115,124 @@ def test_does_not_remove_a_workflow_that_changed_after_planning(tmp_path: Path) 
     assert temporary_files(tmp_path) == []
 
 
+@pytest.mark.parametrize(
+    ("action", "before", "edited"),
+    [
+        ("create", None, b"concurrent entry"),
+        ("update", "\ufffd", b"\xff"),
+        ("remove", "old", b"edited before unlink"),
+    ],
+)
+def test_does_not_clobber_a_late_target_change(
+    action: Literal["create", "update", "remove"],
+    before: str | None,
+    edited: bytes,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "target"
+    last = tmp_path / "last"
+    if before is not None:
+        put(tmp_path, "target", before)
+    lstat = Path.lstat
+
+    def check(path: Path) -> os.stat_result:
+        if path == last:
+            target.write_bytes(edited)
+        return lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", check)
+    with pytest.raises(OSError, match=r"target.*(changed since planning|not UTF-8)"):
+        write_plan(
+            [
+                FilePlan(target, "target", action, before, "new"),
+                FilePlan(last, "last", "create", None, "last"),
+            ]
+        )
+    assert target.read_bytes() == edited
+    assert sorted(path.name for path in tmp_path.iterdir()) == [".git", "target"]
+
+
+def test_does_not_delete_a_draft_that_refused_exclusive_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nonce = uuid.UUID(int=1)
+    monkeypatch.setattr(uuid, "uuid4", lambda: nonce)
+    occupied = tmp_path / f".target.{nonce.hex}.tmp"
+    occupied.write_bytes(b"not owned by init")
+    target = tmp_path / "target"
+    with pytest.raises(OSError, match="init write failed for target") as error:
+        write_plan([FilePlan(target, "target", "create", None, "new")])
+    assert isinstance(error.value.__cause__, FileExistsError)
+    assert occupied.read_bytes() == b"not owned by init"
+    assert not target.exists()
+
+
+def test_does_not_fall_back_to_replacing_writes_when_hard_links_are_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(_source: Path, _dest: Path) -> None:
+        raise OSError("hard links unavailable")
+
+    monkeypatch.setattr(os, "link", refuse)
+    with pytest.raises(OSError, match="hard links unavailable"):
+        run(tmp_path, "--yes", "--force")
+    assert files(tmp_path) == {}
+
+
+@pytest.mark.parametrize("rename_failure", [False, True])
+def test_reports_the_committed_path_and_owned_draft_that_cleanup_could_not_remove(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, rename_failure: bool
+) -> None:
+    target = tmp_path / "target"
+    existing = tmp_path / "existing"
+    existing.write_bytes(b"old")
+    unlink = Path.unlink
+    cleanup = PermissionError("injected unlink failure")
+    primary = OSError("injected rename failure")
+    left: list[Path] = []
+
+    def refuse_unlink(path: Path, *, missing_ok: bool = False) -> None:
+        if path.name.startswith(".target."):
+            left.append(path)
+            raise cleanup
+        unlink(path, missing_ok=missing_ok)
+
+    def refuse_rename(_source: Path, _dest: Path) -> None:
+        raise primary
+
+    monkeypatch.setattr(Path, "unlink", refuse_unlink)
+    if rename_failure:
+        monkeypatch.setattr(os, "replace", refuse_rename)
+    with pytest.raises(OSError, match="init write failed") as error:
+        write_plan(
+            [
+                FilePlan(target, "target", "create", None, "new"),
+                FilePlan(existing, "existing", "update", "old", "updated"),
+            ]
+        )
+    assert error.value.__cause__ is (primary if rename_failure else cleanup)
+    assert len(left) == 1
+    assert str(left[0]) in str(error.value)
+    assert "already written: target" in str(error.value)
+    assert target.read_bytes() == left[0].read_bytes() == b"new"
+    assert existing.read_bytes() == (b"old" if rename_failure else b"updated")
+
+
 def test_names_the_temporary_file_that_it_cannot_delete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     blocked = tmp_path / "blocked"
-    blocked.mkdir()
     rows = [FilePlan(blocked, "blocked", "create", None, "x")]
+
+    def link_failed(_source: Path, _destination: Path) -> None:
+        raise OSError("hard links unavailable")
 
     def refuse(self: Path) -> None:
         raise PermissionError("locked")
 
     monkeypatch.setattr(Path, "unlink", refuse)
+    monkeypatch.setattr(os, "link", link_failed)
 
     with pytest.raises(OSError, match=r"could not remove temporary files: .*\.blocked\..*\.tmp"):
         write_plan(rows)
@@ -1128,7 +1245,7 @@ def test_passes_an_interrupt_on_with_the_report_as_a_note(
         FilePlan(tmp_path / "first", "first", "create", None, "first"),
         FilePlan(tmp_path / "second", "second", "create", None, "second"),
     ]
-    real = os.replace
+    real = os.link
     calls: list[int] = []
 
     def interrupt(source: Any, destination: Any) -> None:
@@ -1137,13 +1254,40 @@ def test_passes_an_interrupt_on_with_the_report_as_a_note(
             raise KeyboardInterrupt
         real(source, destination)
 
-    monkeypatch.setattr(os, "replace", interrupt)
+    monkeypatch.setattr(os, "link", interrupt)
 
     with pytest.raises(KeyboardInterrupt) as error:
         write_plan(rows)
 
     assert error.value.__notes__ == ["init write failed for second; already written: first"]
     assert temporary_files(tmp_path) == []
+
+
+def test_preserves_progress_when_draft_cleanup_is_interrupted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ["first", "second", "third"]
+    rows = [FilePlan(tmp_path / name, name, "create", None, name) for name in names]
+    real_unlink = Path.unlink
+    interrupt = KeyboardInterrupt()
+
+    def unlink(path: Path) -> None:
+        if path.name.startswith(".second."):
+            raise interrupt
+        real_unlink(path)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with pytest.raises(KeyboardInterrupt) as error:
+        write_plan(rows)
+
+    assert error.value is interrupt
+    assert [(tmp_path / name).read_text(encoding="utf-8") for name in names] == names
+    left = sorted(temporary_files(tmp_path))
+    assert [name.split(".")[1] for name in left] == ["second", "third"]
+    assert error.value.__notes__ == [
+        "init draft cleanup interrupted; already written: first, second, third; "
+        f"could not remove temporary files: {tmp_path / left[0]}, {tmp_path / left[1]}"
+    ]
 
 
 def test_refuses_to_write_a_conflict(tmp_path: Path) -> None:

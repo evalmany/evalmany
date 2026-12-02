@@ -11,6 +11,7 @@ from typing import cast
 from trialkit.cli._history.read import read_history
 from trialkit.cli._history.types import CaseRecord, HistoryRun
 from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._model.types import CompareOptions
 from trialkit.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
@@ -79,7 +80,8 @@ def test_shared_tags_are_intersected_and_deduplicated() -> None:
         ]
 
     result = compare_runs(
-        [{**base, "cases": records("base")}], [{**head, "cases": records("head")}]
+        [{**base, "policy": {**base["policy"], "trials": 3}, "cases": records("base")}],
+        [{**head, "policy": {**head["policy"], "trials": 3}, "cases": records("head")}],
     )
     tags = result["evals"][0]["tags"]
     for format_ in ("text", "markdown"):
@@ -95,6 +97,56 @@ def test_shared_tags_are_intersected_and_deduplicated() -> None:
         for name, value in expected.items():
             if name != "tag":
                 assert paired[name] == value
+
+
+def test_only_shared_tag_cases_need_complete_trial_counts() -> None:
+    fixture = FIXTURE["completeness"]
+    base, head = templates()
+    template = base["cases"][0]
+
+    def records(side: str) -> list[CaseRecord]:
+        return [
+            {
+                **template,
+                "caseId": row["caseId"],
+                "tags": row[f"{side}Tags"],
+                "passes": row[f"{side}Trials"],
+                "failures": 0,
+            }
+            for row in fixture["pairs"]
+        ]
+
+    for gate_rate in (True, False):
+        result = compare_runs(
+            [
+                {
+                    **base,
+                    "policy": {**base["policy"], "trials": fixture["trials"]},
+                    "cases": records("base"),
+                }
+            ],
+            [
+                {
+                    **head,
+                    "policy": {**head["policy"], "trials": fixture["trials"]},
+                    "cases": records("head"),
+                }
+            ],
+            CompareOptions(gate_rate=gate_rate),
+        )
+        series = result["evals"][0]
+        paired = series["rates"]["paired"]
+        assert paired["base"] == paired["head"] == 1
+        assert (paired["cases"], paired["baseTrials"], paired["headTrials"]) == (4, 9, 11)
+        assert paired["change"] is None
+        assert "untagged-short" in paired["reason"]
+        assert [row["tag"] for row in series["tags"]] == [row["tag"] for row in fixture["expected"]]
+        for tag, expected in zip(series["tags"], fixture["expected"], strict=True):
+            for name, value in expected.items():
+                if name != "tag":
+                    assert tag["paired"][name] == value
+            assert tag["paired"].get("reason") == expected.get("reason")
+        assert result["failureCategories"] == (["coverage"] if gate_rate else [])
 
 
 def test_tag_membership_work_is_linear() -> None:

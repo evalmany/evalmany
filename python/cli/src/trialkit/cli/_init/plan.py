@@ -199,11 +199,11 @@ def diff(file: FilePlan) -> str:
     return head + "".join(f"-{line}\n" for line in old) + "".join(f"+{line}\n" for line in new)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Staged:
     temporary: Path
-    destination: Path
-    display: str
+    plan: FilePlan
+    consumed: bool = False
 
 
 @dataclass(slots=True)
@@ -213,18 +213,20 @@ class _Progress:
     removed: list[str] = field(default_factory=list)
 
 
-def _cleanup(staged: Sequence[_Staged], written: Sequence[str]) -> list[str]:
-    """Deletes the temporary files that no rename used, and returns those that stay."""
-    left: list[str] = []
+def _cleanup(staged: Sequence[_Staged]) -> list[tuple[_Staged, OSError]]:
+    """Deletes owned drafts that a rename did not consume; returns the failures."""
+    left: list[tuple[_Staged, OSError]] = []
     for item in staged:
-        if item.display in written:
+        if item.consumed:
             continue
         try:
             item.temporary.unlink()
         except FileNotFoundError:
+            pass
+        except OSError as cause:
+            left.append((item, cause))
             continue
-        except OSError:
-            left.append(str(item.temporary))
+        item.consumed = True
     return left
 
 
@@ -242,22 +244,24 @@ def _stage_files(
             continue
         file.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = file.path.parent / f".{file.path.name}.{uuid.uuid4().hex}.tmp"
-        staged.append(_Staged(temporary, file.path, file.display))
         with temporary.open("xb") as handle:
+            staged.append(_Staged(temporary, file))
             handle.write(file.after.encode("utf-8"))
 
 
-def _validate_files(files: Sequence[FilePlan], progress: _Progress) -> None:
-    for file in files:
-        progress.current = file.display
+def _changed(file: FilePlan) -> RuntimeError:
+    return RuntimeError(f"{file.display} changed since planning; rerun trialkit init")
+
+
+def _validate_file(file: FilePlan) -> None:
+    if file.before is None:
         try:
             file.path.lstat()
         except FileNotFoundError:
-            current = None
-        else:
-            current = file.path.read_bytes().decode("utf-8")
-        if current != file.before:
-            raise RuntimeError(f"{file.display} changed since planning; rerun trialkit init")
+            return
+    elif read_text(file.path) == file.before:
+        return
+    raise _changed(file)
 
 
 def _commit_files(
@@ -265,12 +269,22 @@ def _commit_files(
 ) -> None:
     for file in removals:
         progress.current = file.display
+        _validate_file(file)
         file.path.unlink()
         progress.removed.append(file.display)
     for item in staged:
-        progress.current = item.display
-        os.replace(item.temporary, item.destination)
-        progress.written.append(item.display)
+        file = item.plan
+        progress.current = file.display
+        if file.before is None:
+            try:
+                os.link(item.temporary, file.path)
+            except FileExistsError as cause:
+                raise _changed(file) from cause
+        else:
+            _validate_file(file)
+            os.replace(item.temporary, file.path)
+            item.consumed = True
+        progress.written.append(file.display)
 
 
 def _report(progress: _Progress, left: Sequence[str]) -> str:
@@ -282,23 +296,39 @@ def _report(progress: _Progress, left: Sequence[str]) -> str:
 
 
 def write_plan(files: Sequence[FilePlan]) -> None:
-    """Writes every file or none that is not already in place.
+    """Stages and checks every destination before removing, linking or replacing files.
 
-    Each new text goes to a temporary file first. Then init removes a workflow that it may remove,
-    and renames the temporary files over their targets. When a step fails, the error names what
-    already changed. A keyboard interrupt passes on as it is, with that report as a note.
+    Each create must find no existing entry. Updates and removals recheck their original bytes.
+    Earlier writes are not rolled back. A failure names them and any drafts left behind.
     """
     staged: list[_Staged] = []
     removals: list[FilePlan] = []
     progress = _Progress()
+    failure: BaseException | None = None
     try:
         _stage_files(files, staged, removals, progress)
-        _validate_files(files, progress)
+        for file in files:
+            progress.current = file.display
+            _validate_file(file)
         _commit_files(staged, removals, progress)
     except BaseException as cause:
-        left = _cleanup(staged, progress.written)
-        message = f"init write failed for {progress.current}{_report(progress, left)}"
-        if isinstance(cause, Exception):
-            raise OSError(f"{message}: {cause}") from cause
-        cause.add_note(message)
+        failure = cause
+    try:
+        left = _cleanup(staged)
+    except BaseException as interrupt:
+        paths = [str(item.temporary) for item in staged if not item.consumed]
+        interrupt.add_note(f"init draft cleanup interrupted{_report(progress, paths)}")
+        if failure is not None:
+            raise interrupt from failure
         raise
+    if failure is None:
+        if not left:
+            return
+        draft, failure = left[0]
+        progress.current = draft.plan.display
+    paths = [str(item.temporary) for item, _ in left]
+    message = f"init write failed for {progress.current}{_report(progress, paths)}"
+    if isinstance(failure, Exception):
+        raise OSError(f"{message}: {failure}") from failure
+    failure.add_note(message)
+    raise failure

@@ -1,19 +1,133 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { parse } from 'yaml';
+// @ts-expect-error The standalone action is a JavaScript entry point with no declarations.
+import { MAX_COMMENT_CHARS, run } from '../../../action/comment.mjs';
+// @ts-expect-error The standalone action's test transport has no declarations.
+import { fakeGitHub } from '../../../scripts/test/action-github.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const fixtures = new URL('../../../spec/fixtures/', import.meta.url);
 const scenarios = JSON.parse(
   readFileSync(new URL('init/fatal-base-replay.json', fixtures), 'utf8'),
-) as { name: string; exit: number; failed: boolean }[];
+) as {
+  name: string;
+  exit: number;
+  headExit?: number;
+  baseExit?: number;
+  first?: boolean;
+  mode?:
+    | 'usage'
+    | 'silent'
+    | 'assembly'
+    | 'large'
+    | 'stale'
+    | 'publication'
+    | 'partial'
+    | 'missing-receipt';
+  regression?: boolean;
+}[];
 const rows = scenarios.flatMap((row) =>
   (['typescript', 'python'] as const).map((language) => ({ ...row, language })),
 );
+const banner = '**Replay failed — comparison is diagnostic.**';
+const marker = '<!-- trialkit-compare -->';
+const summaryLimit = 1024 * 1024;
+const partialVerdict = '2 evals compared; gate passed\n';
+const nodeEntry = `
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+import {basename} from 'node:path';
+import {main} from ${JSON.stringify(new URL('../dist/esm/cli.js', import.meta.url).href)};
+if (process.env.TRIALKIT_TEST_MODE === 'partial') {
+  const write = fs.writeFile;
+  fs.writeFile = async (path, ...args) => {
+    if (basename(path) !== 'body.md') return write(path, ...args);
+    await write(path, ${JSON.stringify(partialVerdict)});
+    throw new Error('injected comparison write failure');
+  };
+  syncBuiltinESMExports();
+}
+process.exitCode = await main(process.argv.slice(2));
+`;
+const pythonEntry = `
+import os
+import sys
+from pathlib import Path
+from trialkit.cli import main
+
+if os.environ.get("TRIALKIT_TEST_MODE") == "partial":
+    write = Path.write_text
+
+    def partial(path, *args, **kwargs):
+        if path.name != "body.md":
+            return write(path, *args, **kwargs)
+        write(path, ${JSON.stringify(partialVerdict)}, encoding="utf-8", newline="\\n")
+        raise OSError("injected comparison write failure")
+
+    Path.write_text = partial
+
+sys.exit(main(sys.argv[1:]))
+`;
+const padding = `${'More comparison detail.\n'.repeat(48_000)}End of complete comparison.\n`;
+const cliProbe = `
+run_cli() { "$TRIALKIT_TEST_PROGRAM" "$TRIALKIT_TEST_ENTRY" "$@"; }
+probe_cli() {
+  case "$1" in
+    compare|_compare-workflow)
+      case "$TRIALKIT_TEST_MODE" in usage|silent) return 2;; esac
+      local status=0 out="\${@: -1}"
+      printf '%s\\n' 'package manager started'
+      if [ "$TRIALKIT_TEST_MODE" = missing-receipt ]; then
+        run_cli "$@" > /dev/null || status=$?
+      else
+        run_cli "$@" || status=$?
+      fi
+      printf '%s\\n' 'package manager finished'
+      if [ -f "$out" ]; then
+        if [ "$TRIALKIT_TEST_MODE" = large ]; then
+          command cat "$RUNNER_TEMP/padding.md" >> "$out" || return 1
+        fi
+        cp -- "$out" "$RUNNER_TEMP/observed-body.md" || return 1
+      fi
+      return "$status"
+      ;;
+    _check-replay)
+      printf '%s\\n' "\${@: -2:1}" >> "$RUNNER_TEMP/checked"
+      if [ "$TRIALKIT_TEST_MODE" = silent ]; then return 1; fi
+      ;;
+  esac
+  run_cli "$@"
+}
+npm() { shift 3; probe_cli "$@"; }
+uvx() { shift; probe_cli "$@"; }
+cat() {
+  if [ "$TRIALKIT_TEST_MODE" = assembly ]; then return 1; fi
+  command cat "$@"
+}
+rm() {
+  if [ "$TRIALKIT_TEST_MODE" = stale ] && [ "\${@: -1}" = "$RUNNER_TEMP/comparison.md" ]; then
+    return 1
+  fi
+  command rm "$@"
+}
+mv() {
+  if [ "$TRIALKIT_TEST_MODE" = publication ]; then return 1; fi
+  command mv "$@"
+}
+`;
 const seed = readFileSync(new URL('cli/replay-reports/passed.jsonl', fixtures), 'utf8')
   .trim()
   .split('\n')
@@ -32,67 +146,121 @@ beforeAll(() => {
 afterEach(() => {
   for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-function history(dir: string, side: string, names: string[]) {
+function history(dir: string, side: string, names: string[], failed?: string) {
   mkdirSync(dir, { recursive: true });
   for (const name of names) {
-    const events = seed.map((event) => ({
-      ...event,
-      runId: `${side}-${name}`,
-      ...(event['type'] === 'RunStarted' ? { evalName: name } : {}),
-    }));
+    const events = seed.map((event) => {
+      const row = { ...event, runId: `${side}-${name}` };
+      switch (event['type']) {
+        case 'RunStarted':
+          return { ...row, evalName: name };
+        case 'CaseStarted':
+          return { ...row, tags: ['regression'] };
+        case 'CaseCompleted':
+          if (name === failed) return { ...row, outcome: 'fail', passes: 0, failures: 1 };
+          break;
+        case 'RunCompleted':
+          if (name === failed) return { ...row, summary: { ok: false } };
+          break;
+      }
+      return row;
+    });
     writeFileSync(
       join(dir, `${name}.jsonl`),
       `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
     );
   }
 }
-function nativeReport(dir: string, name: string, names: string[], language: string) {
+function nativeReport(
+  dir: string,
+  name: string,
+  names: string[],
+  language: string,
+  failed?: string,
+) {
+  const exit = failed === undefined ? 0 : 1;
   if (language === 'python') {
     const source = join(dir, `${name.replaceAll('-', '_')}.py`);
     const path = join(dir, `${name}.xml`);
-    writeFileSync(source, names.map((id) => `def test_${id}():\n    pass\n`).join('\n'));
+    writeFileSync(
+      source,
+      names
+        .map((id) => `def test_${id}():\n    ${id === failed ? 'assert False' : 'pass'}\n`)
+        .join('\n'),
+    );
     const result = spawnSync(
       python,
       ['-m', 'pytest', source, '-q', '-p', 'no:xdist', '-p', 'no:asyncio', `--junitxml=${path}`],
       { cwd: dir, encoding: 'utf8' },
     );
-    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.status, result.stdout + result.stderr).toBe(exit);
     return path;
   }
   const source = join(dir, `${name}.test.cjs`);
-  writeFileSync(source, names.map((id) => `require('node:test')('${id}',()=>{});`).join('\n'));
+  writeFileSync(
+    source,
+    names
+      .map(
+        (id) =>
+          `require('node:test')('${id}',()=>{${id === failed ? "throw new Error('bad answer');" : ''}});`,
+      )
+      .join('\n'),
+  );
   const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', source], {
     encoding: 'utf8',
   });
-  expect(result.status, result.stderr).toBe(0);
+  expect(result.status, result.stderr).toBe(exit);
   const path = join(dir, `${name}.tap`);
   writeFileSync(path, result.stdout);
   return path;
 }
-it.each(rows)('$language workflow: $name', (row) => {
+async function postComment(dir: string, file: string) {
+  const github = fakeGitHub();
+  const event = join(dir, 'event.json');
+  const summary = join(dir, 'comment-summary.md');
+  writeFileSync(
+    event,
+    JSON.stringify({
+      pull_request: {
+        number: 7,
+        head: { sha: 'a'.repeat(40), repo: { full_name: 'octo/repo' } },
+        base: { sha: 'b'.repeat(40) },
+      },
+    }),
+  );
+  await run(
+    {
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_EVENT_PATH: event,
+      GITHUB_REPOSITORY: 'octo/repo',
+      GITHUB_API_URL: 'https://api.github.test/',
+      GITHUB_SERVER_URL: 'https://github.test',
+      GITHUB_RUN_ID: '1234',
+      GITHUB_STEP_SUMMARY: summary,
+      INPUT_FILE: file,
+      INPUT_MARKER: marker,
+      INPUT_TOKEN: 'test-token',
+      INPUT_AUTHOR: 'github-actions[bot]',
+    },
+    { fetch: github.fetch, write: () => {} },
+  );
+  expect(github.comments).toHaveLength(1);
+  const body: string = github.comments[0].body;
+  expect(body.length).toBeLessThanOrEqual(MAX_COMMENT_CHARS);
+  return { body, summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
+}
+
+function runGeneratedCompare(row: (typeof rows)[number]) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-replay-'));
   folders.push(dir);
   mkdirSync(join(dir, '.git'));
   writeFileSync(join(dir, 'package.json'), '{}');
-  const entry = join(dir, 'cli.mjs');
-  writeFileSync(
-    entry,
-    'import {main} from ' +
-      JSON.stringify(new URL('../dist/esm/cli.js', import.meta.url).href) +
-      ';process.exitCode=await main(process.argv.slice(2));\n',
-  );
-  const args = ['init', '--yes', '--dir', dir];
-  const command = row.language === 'typescript' ? process.execPath : python;
-  const argv =
-    row.language === 'typescript'
-      ? [entry, ...args, '--runner', 'node-test', '--pm', 'npm']
-      : [
-          '-c',
-          'import sys; from trialkit.cli import main; sys.exit(main(sys.argv[1:]))',
-          ...args,
-          '--pm',
-          'uv',
-        ];
+  const typescript = row.language === 'typescript';
+  const entry = join(dir, typescript ? 'cli.mjs' : 'cli.py');
+  writeFileSync(entry, typescript ? nodeEntry : pythonEntry);
+  const command = typescript ? process.execPath : python;
+  const argv = [entry, 'init', '--yes', '--dir', dir, '--pm', typescript ? 'npm' : 'uv'];
+  if (typescript) argv.push('--runner', 'node-test');
   const initialized = spawnSync(command, argv, { cwd: repo, encoding: 'utf8' });
   expect(initialized.status, initialized.stderr).toBe(0);
   const model = parse(readFileSync(join(dir, '.github/workflows/trialkit.yml'), 'utf8')) as {
@@ -102,18 +270,26 @@ it.each(rows)('$language workflow: $name', (row) => {
     (candidate) => candidate.name === 'Compare with the base',
   );
   if (!step) throw new Error('missing generated compare step');
-  history(join(dir, 'eval-results'), 'head', ['A', 'B']);
-  history(join(dir, '.trialkit-base/eval-results'), 'base', ['A']);
-  nativeReport(dir, 'head-replay', ['A', 'B'], row.language);
-  const baseReport = nativeReport(dir, 'base-replay', ['A'], row.language);
-  writeFileSync(
-    join(dir, 'base-replay-status.json'),
-    JSON.stringify({ runner: 'node-test', report: baseReport, exitCode: row.exit }),
-  );
-  const script =
-    'npm() { shift 3; "$TRIALKIT_TEST_NODE" "$TRIALKIT_TEST_ENTRY" "$@"; }\nuvx() { shift; "$TRIALKIT_TEST_PYTHON" -c \'import sys; from trialkit.cli import main; sys.exit(main(sys.argv[1:]))\' "$@"; }\n' +
-    step.run;
-  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', script], {
+  const failed = row.regression ? 'A' : undefined;
+  history(join(dir, 'eval-results'), 'head', ['A', 'B'], failed);
+  const headExit = row.headExit ?? 0;
+  const baseExit = row.baseExit ?? 0;
+  if (row.mode !== 'silent') nativeReport(dir, 'head-replay', ['A', 'B'], row.language, failed);
+  if (!row.first) {
+    history(join(dir, '.trialkit-base/eval-results'), 'base', ['A']);
+    const report = nativeReport(dir, 'base-replay', ['A'], row.language);
+    writeFileSync(
+      join(dir, 'base-replay-status.json'),
+      JSON.stringify({ runner: 'node-test', report, exitCode: baseExit }),
+    );
+  }
+  const stale = join(dir, 'comparison.md');
+  writeFileSync(stale, 'Stale green report.\n');
+  const stepOutput = join(dir, 'step-output');
+  writeFileSync(stepOutput, '');
+  if (row.mode === 'large') writeFileSync(join(dir, 'padding.md'), padding);
+  const summaryFile = join(dir, 'summary.md');
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', cliProbe + step.run], {
     cwd: dir,
     encoding: 'utf8',
     timeout: 20000,
@@ -121,23 +297,114 @@ it.each(rows)('$language workflow: $name', (row) => {
       ...process.env,
       ...step.env,
       BASE: 'success',
-      FIRST: 'false',
-      HEAD_EXIT: '0',
-      BASE_EXIT: String(row.exit),
+      FIRST: String(row.first ?? false),
+      HEAD_EXIT: String(headExit),
+      BASE_EXIT: String(baseExit),
       ALLOW_DATASET_CHANGE: 'false',
       RUNNER_TEMP: dir.replaceAll('\\', '/'),
-      GITHUB_STEP_SUMMARY: join(dir, 'summary.md').replaceAll('\\', '/'),
-      TRIALKIT_TEST_NODE: process.execPath.replaceAll('\\', '/'),
+      GITHUB_OUTPUT: stepOutput.replaceAll('\\', '/'),
+      GITHUB_STEP_SUMMARY: summaryFile.replaceAll('\\', '/'),
+      TRIALKIT_TEST_MODE: row.mode ?? '',
+      TRIALKIT_TEST_PROGRAM: command.replaceAll('\\', '/'),
       TRIALKIT_TEST_ENTRY: entry.replaceAll('\\', '/'),
-      TRIALKIT_TEST_PYTHON: python,
     },
   });
-  expect(result.status, result.stderr).toBe(row.failed ? 1 : 0);
-  const text = readFileSync(join(dir, 'comparison.md'), 'utf8');
-  expect(text).toContain('Total coverage:');
-  expect(text).toContain('no run in base');
-  expect(text.includes('Runner failure: the base replay')).toBe(row.failed);
-  expect(readFileSync(join(dir, 'summary.md'), 'utf8')).toContain(text.trim());
-  if (row.failed)
-    expect(text.indexOf('Runner failure')).toBeGreaterThan(text.indexOf('Total coverage:'));
+  return { result, dir, stale, stepOutput, summaryFile, headExit, baseExit };
+}
+
+type WorkflowRun = ReturnType<typeof runGeneratedCompare>;
+
+async function expectUnpublished({ dir, stale, summaryFile }: WorkflowRun, receipt: string) {
+  expect(receipt).toBe('');
+  const comparisons = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(
+    (entry) => entry.name === 'comparison.md',
+  );
+  expect(comparisons, 'only the stale file exists').toHaveLength(1);
+  expect(readFileSync(stale, 'utf8')).toBe('Stale green report.\n');
+  expect(existsSync(summaryFile)).toBe(false);
+  const post = await postComment(dir, join(dir, 'download', 'comparison.md'));
+  expect(post.body).toContain('Not compared: the compare step wrote no comparison');
+  expect(post.body).not.toContain('gate passed');
+}
+
+async function expectInterruptedWrite(workflow: WorkflowRun, observed: string, receipt: string) {
+  expect(workflow.result.stderr).toContain('injected comparison write failure');
+  expect(readFileSync(observed, 'utf8')).toBe(partialVerdict);
+  if (workflow.headExit === 0) return expectUnpublished(workflow, receipt);
+  expect(receipt).toMatch(/^comparison=.+\/comparison\.md\n$/);
+  const report = readFileSync(receipt.slice('comparison='.length).trimEnd(), 'utf8');
+  expect(report.startsWith(banner)).toBe(true);
+  expect(report).toContain('Runner failure: the head replay');
+  expect(report).not.toContain(partialVerdict);
+  expect(readFileSync(workflow.summaryFile, 'utf8')).not.toContain(partialVerdict);
+}
+
+it.each(rows)('$language workflow: $name', async (row) => {
+  const workflow = runGeneratedCompare(row);
+  const { result, dir, stale, stepOutput, summaryFile, headExit, baseExit } = workflow;
+  expect(result.status, result.stderr).toBe(row.exit);
+  expect(readFileSync(join(dir, 'checked'), 'utf8')).toBe(row.first ? 'head\n' : 'head\nbase\n');
+  const observed = join(dir, 'observed-body.md');
+  const receipt = readFileSync(stepOutput, 'utf8');
+  const missingReceiptError = result.stderr.includes(
+    'compare exited 0 without a completion receipt',
+  );
+  const unpublishedBody =
+    row.mode === 'assembly' || row.mode === 'publication' || row.mode === 'missing-receipt';
+  if (row.mode === 'partial') {
+    expect(missingReceiptError).toBe(false);
+    return expectInterruptedWrite(workflow, observed, receipt);
+  }
+  if (unpublishedBody || row.mode === 'usage') {
+    if (unpublishedBody) expect(readFileSync(observed, 'utf8')).toContain('gate passed');
+    await expectUnpublished(workflow, receipt);
+    expect(missingReceiptError).toBe(row.mode === 'missing-receipt');
+    return;
+  }
+  expect(missingReceiptError).toBe(false);
+
+  expect(receipt).toMatch(/^comparison=.+\/comparison\.md\n$/);
+  const output = receipt.slice('comparison='.length).trimEnd();
+  expect(output).not.toBe(stale.replaceAll('\\', '/'));
+  expect(readFileSync(stale, 'utf8')).toBe('Stale green report.\n');
+  const text = readFileSync(output, 'utf8');
+  const summary = readFileSync(summaryFile, 'utf8');
+  if (row.mode === 'silent') {
+    expect(text.trimEnd()).toBe(banner);
+    expect(summary.trimEnd()).toBe(banner);
+    return;
+  }
+
+  const body = readFileSync(observed, 'utf8');
+  expect(body).toContain('Total coverage:');
+  expect(body).toContain('no run in base');
+  if (row.regression) {
+    expect(text).toBe(body);
+    expect(text).toContain('Gate failed: quality regression');
+    expect(text).not.toContain(banner);
+  } else if (row.exit === 0) {
+    expect(text).toBe(body);
+  } else {
+    expect(text.split('\n')[0]).toBe(banner);
+    expect(text.split(banner)).toHaveLength(2);
+    expect(text.endsWith(body)).toBe(true);
+    const notes = text.slice(0, -body.length);
+    expect(notes.includes('Runner failure: the head replay')).toBe(headExit !== 0);
+    expect(notes.includes('Runner failure: the base replay')).toBe(baseExit !== 0);
+  }
+  if (row.mode === 'large') {
+    const post = await postComment(dir, output);
+    expect(post.body.startsWith(`${marker}\n\n${banner}\n`)).toBe(true);
+    expect(post.body).toContain('longer than a comment or step summary');
+    for (const limited of [summary, post.summary]) {
+      expect(limited.startsWith(`${banner}\n`)).toBe(true);
+      expect(limited).toContain('Summary truncated');
+      expect(Buffer.byteLength(limited)).toBeLessThanOrEqual(summaryLimit);
+      expect(limited).not.toContain('End of complete comparison.');
+    }
+    expect(Buffer.byteLength(text)).toBeGreaterThan(summaryLimit);
+    expect(readFileSync(output, 'utf8')).toBe(text);
+  } else {
+    expect(summary.trimEnd()).toBe(text.trimEnd());
+  }
 });

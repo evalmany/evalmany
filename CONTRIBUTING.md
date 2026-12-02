@@ -33,7 +33,7 @@ The Linux Node.js 26 job replays the base and head evals, then runs `trialkit co
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment on each push. A missing comparison replaces it with a "Not compared" notice. Fork pull requests do not run this job.
 
-For workflows written by `trialkit init`, follow [Dataset changes](docs/guide.md#dataset-changes) to accept deliberate input edits or removals.
+Workflows written by `trialkit init` fail when replay fails, and put **Replay failed — comparison is diagnostic.** before any comparison in the artifact and comment. Review `trialkit init --dry-run` and the workflow diff before updating an existing workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) to accept deliberate input edits or removals.
 Generated workflows check replay execution separately from comparison. Runner interruption and incomplete recording fail preparation, even when another series compares. Ordinary recorded failures remain inputs to the quality gate.
 The gate also rejects unreadable or nonempty unusable result files. A warning about missing optional evidence does not fail preparation.
 Write comparison output to a separate path. Both CLIs refuse an `--out` file that aliases source JSONL, including a hard link.

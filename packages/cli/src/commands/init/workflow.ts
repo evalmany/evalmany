@@ -144,6 +144,8 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      comparison_artifact: ${expression('steps.upload_comparison.outputs.artifact-id')}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,6 +193,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
       - name: Compare with the base
+        id: verdict
         if: ${expression('!cancelled()')}
         working-directory: ${yaml(dir)}
         env:
@@ -201,36 +204,67 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           BASE_RESULTS: ${yaml(baseResults)}
           ALLOW_DATASET_CHANGE: ${expression("contains(github.event.pull_request.labels.*.name, 'dataset-change')")}
         run: |
-          out="$RUNNER_TEMP/comparison.md"
+          folder=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX") || exit 1
+          out="$folder/comparison.md"
+          draft="$folder/draft.md"
+          body="$folder/body.md"
+          notes="$folder/notes.md"
+          trap 'rm -f -- "$draft" "$body" "$notes"' EXIT
+          publish() {
+            mv -fT -- "$1" "$out" || return 1
+            printf 'comparison=%s\\n' "$out" >> "$GITHUB_OUTPUT" || return 1
+            ${cmd.compare} ${BRAND} _write-summary "$out" "$GITHUB_STEP_SUMMARY"
+          }
           reason=''
           if [ ! -d eval-results ]; then reason='the head evals did not run'
           elif [ "$BASE" != success ]; then reason='the base did not install'; fi
           if [ -n "$reason" ]; then
-            printf '## ${BRAND} compare\\n\\nNot compared: %s.\\n' "$reason" | tee "$out" >> "$GITHUB_STEP_SUMMARY"
+            printf '## ${BRAND} compare\\n\\nNot compared: %s.\\n' "$reason" > "$body" || exit 1
+            publish "$body" || exit 1
             exit 1
           fi
           status=0
-          dataset_change=()
+          options=(--fail-on-regression)
           if [ "$ALLOW_DATASET_CHANGE" = true ]; then
-            dataset_change+=(--allow-dataset-change)
+            options+=(--allow-dataset-change)
           fi
           if [ "$FIRST" = true ]; then
-            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression "\${dataset_change[@]}" --allow-missing-base --format markdown --out "$out" || status=$?
-          else
-            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression "\${dataset_change[@]}" --format markdown --out "$out" || status=$?
+            options+=(--allow-missing-base)
           fi
-          ${cmd.compare} ${BRAND} _check-replay ${runner} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.${runner === 'node-test' ? 'tap' : 'json'}" eval-results head "$out" || status=1
+          completed=$(${cmd.compare} ${BRAND} _compare-workflow "$BASE_RESULTS" eval-results "\${options[@]}" --format markdown --out "$body") || status=$?
+          ready=''
+          if [ -f "$body" ] && grep -Fxq -- "complete=$body" <<< "$completed"; then
+            ready="$body"
+          fi
+          replay_failed=false
+          ${cmd.compare} ${BRAND} _check-replay ${runner} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.${runner === 'node-test' ? 'tap' : 'json'}" eval-results head "$notes" || replay_failed=true
           if [ "$FIRST" != true ]; then
-            ${cmd.compare} ${BRAND} _check-replay recorded "$BASE_EXIT" "$RUNNER_TEMP/base-replay-status.json" "$BASE_RESULTS" base "$out" || status=1
+            ${cmd.compare} ${BRAND} _check-replay recorded "$BASE_EXIT" "$RUNNER_TEMP/base-replay-status.json" "$BASE_RESULTS" base "$notes" || replay_failed=true
           fi
-          if [ -f "$out" ]; then ${cmd.compare} ${BRAND} _write-summary "$out" "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$status" -eq 0 ] && [ -z "$ready" ]; then
+            printf '%s\\n' 'trialkit: compare exited 0 without a completion receipt' >&2
+            exit 1
+          fi
+          if [ "$replay_failed" = true ]; then
+            {
+              printf '%s\\n' '**Replay failed — comparison is diagnostic.**' &&
+              { [ ! -f "$notes" ] || cat -- "$notes"; } &&
+              { [ -z "$ready" ] || { printf '\\n' && cat -- "$ready"; }; }
+            } > "$draft" || exit 1
+            publish "$draft" || exit 1
+            exit 1
+          fi
+          if [ -n "$ready" ]; then
+            publish "$ready" || exit 1
+          fi
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${expression('!cancelled()')}
+        id: upload_comparison
+        if: ${expression("!cancelled() && steps.verdict.outputs.comparison != ''")}
         with:
           name: ${identity}-comparison
-          path: ${expression('runner.temp')}/comparison.md
-          if-no-files-found: ignore
+          path: ${expression('steps.verdict.outputs.comparison')}
+          if-no-files-found: error
   comment:
     needs: compare
     if: ${expression('!cancelled() && github.event.pull_request.head.repo.full_name == github.repository')}
@@ -240,9 +274,10 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
       pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${expression("needs.compare.outputs.comparison_artifact != ''")}
         continue-on-error: true
         with:
-          name: ${identity}-comparison
+          artifact-ids: ${expression('needs.compare.outputs.comparison_artifact')}
           path: ${expression('runner.temp')}/comparison
       - uses: ${ACTION_REPOSITORY}@${sha} # v${VERSION}
         continue-on-error: true

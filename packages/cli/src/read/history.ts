@@ -7,7 +7,13 @@ import {
   RUN_ATTACHMENT,
   validateSpans,
 } from '@trialkit/core/internal';
-import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
+import {
+  type ReadEvent,
+  type ReadProblem,
+  type ReadRun,
+  type ReadRunsOptions,
+  readRuns,
+} from '@trialkit/core/node';
 import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates } from '../rates.js';
@@ -85,9 +91,7 @@ async function loadHistory(paths: readonly string[], replay: boolean): Promise<H
   const warnings: string[] = [];
   const runs: HistoryRun[] = [];
   const files: NonNullable<History['files']> = [];
-  for await (const { file, runs: read, problems, status } of readRuns(paths, {
-    check: invalidFields,
-  })) {
+  for await (const [{ file, runs: read, problems, status }, projected] of readProjected(paths)) {
     if (replay && problems.length > 0)
       throw new Error('eval recording contains unreadable files or invalid records');
     files.push({ file, ...(status !== undefined && { status }) });
@@ -98,7 +102,11 @@ async function loadHistory(paths: readonly string[], replay: boolean): Promise<H
           (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
         ),
       );
-      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file, warnings, replay)));
+      runs.push(
+        inContext(`${file}: run ${run.runId}`, () =>
+          readRun(run, file, warnings, replay, projected),
+        ),
+      );
     }
   }
   return { runs, warnings, files };
@@ -115,22 +123,26 @@ export async function readTrials(
   const runIds = [...new Set(runs.map((run) => run.runId))];
   const files = [...new Set(runs.map((run) => run.file))];
   const trials = new Map<string, Map<string, TrialRecord[]>>();
-  const options = { check: invalidFields, runIds, attachments: [RUN_ATTACHMENT, LOG_ATTACHMENT] };
-  for await (const { file, runs: read } of readRuns(files, options)) {
+  const options = { runIds, attachments: [RUN_ATTACHMENT, LOG_ATTACHMENT] };
+  for await (const [{ file, runs: read }, projected] of readProjected(files, options)) {
     for (const run of read) {
       const evidence = logEvidence(run);
       for (const warning of evidence.warnings) onWarning?.(`${file}: run ${run.runId}: ${warning}`);
-      trials.set(run.runId, caseTrials(run, evidence.groups));
+      trials.set(run.runId, caseTrials(run, evidence.groups, projected));
     }
   }
   return trials;
 }
 
 /** The completed trials and any started trials with logs but no completion. */
-function caseTrials(run: ReadRun, groups: readonly LogGroup[]): Map<string, TrialRecord[]> {
+function caseTrials(
+  run: ReadRun,
+  groups: readonly LogGroup[],
+  projected: WeakMap<ReadEvent, DecodedEvent>,
+): Map<string, TrialRecord[]> {
   const cases = new Map<string, TrialRecord[]>();
   const records = new Map<string, TrialRecord>();
-  for (const event of run.events) addCompletedTrial(event, cases, records);
+  for (const event of run.events) addCompletedTrial(event, cases, records, projected);
   for (const group of groups) addTrialLogs(group, cases, records);
   for (const attachment of run.attachments) {
     if (attachment.name !== RUN_ATTACHMENT) continue;
@@ -150,9 +162,10 @@ function addCompletedTrial(
   event: ReadEvent,
   cases: Map<string, TrialRecord[]>,
   records: Map<string, TrialRecord>,
+  projected: WeakMap<ReadEvent, DecodedEvent>,
 ): void {
   if (event.type !== 'TrialCompleted') return;
-  const decoded = decodeEvent(event);
+  const decoded = projected.get(event);
   if (decoded?.type !== 'TrialCompleted') return;
   const { caseId, trial, outcome, scores, error } = decoded;
   const spans = event['spans'] === undefined ? undefined : validSpans(event['spans']);
@@ -276,14 +289,28 @@ function evidenceWarnings(run: ReadRun): string[] {
   return warnings;
 }
 
-/** Why the reports cannot use the event, or undefined: the fields that they read must be valid. */
-function invalidFields(event: ReadEvent): string | undefined {
-  try {
-    decodeEvent(event);
-    return undefined;
-  } catch (error) {
-    if (error instanceof InvalidEvent) return error.message;
-    throw error;
+/** The reader decides what survives; only consume projections of the events it yields. */
+async function* readProjected(
+  paths: readonly string[],
+  options: Omit<ReadRunsOptions, 'check'> = {},
+) {
+  let projected = new WeakMap<ReadEvent, DecodedEvent>();
+  const files = readRuns(paths, {
+    ...options,
+    check(event) {
+      try {
+        const decoded = decodeEvent(event);
+        if (decoded !== undefined) projected.set(event, decoded);
+        return undefined;
+      } catch (error) {
+        if (error instanceof InvalidEvent) return error.message;
+        throw error;
+      }
+    },
+  });
+  for await (const file of files) {
+    yield [file, projected] as const;
+    projected = new WeakMap();
   }
 }
 
@@ -310,8 +337,11 @@ function readRun(
   file: string,
   warnings: string[],
   replay: boolean,
+  projected: WeakMap<ReadEvent, DecodedEvent>,
 ): HistoryRun {
-  const [first, ...rest] = events;
+  const first = events[0];
+  const started = projected.get(first);
+  if (started?.type !== 'RunStarted') throw new Error('the validated run has no start projection');
   const builder: RunBuilder = {
     tags: new Map(),
     cases: [],
@@ -334,9 +364,10 @@ function readRun(
     scores: new Map(),
     scorers: new Map(),
   };
-  for (const event of rest) {
+  for (const event of events) {
+    if (event === first) continue;
     if (event.type === 'TrialStarted') builder.startedTrials++;
-    const decoded = decodeEvent(event);
+    const decoded = projected.get(event);
     if (decoded) addEvent(builder, decoded);
   }
   const cases = new Map(builder.cases.map((item) => [item.caseId, item]));
@@ -349,7 +380,7 @@ function readRun(
     builder.cases = [...cases.values()];
     builder.checks = [...checks.values()];
   }
-  return buildRun(decodeEvent(first), builder, file);
+  return buildRun(started, builder, file);
 }
 
 function addEvent(run: RunBuilder, event: DecodedEvent): void {

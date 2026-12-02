@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runEval, type Scorer } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type History, readHistory, readTrials } from '../src/index.js';
+import * as decoder from '../src/read/decode.js';
 import {
   BASE_JUDGE,
   type BudgetedIds,
@@ -326,5 +327,47 @@ describe('readHistory', () => {
     expect(records.map((record) => [record.trial, record.logs?.length])).toEqual([
       [Number.MAX_SAFE_INTEGER, 1],
     ]);
+  });
+
+  it('decodes each candidate once in each pass, even when the reader later drops it', async () => {
+    const fixture = new URL(
+      '../../../spec/fixtures/cli/replay-reports/optional-spans.jsonl',
+      import.meta.url,
+    );
+    const events = (await readFile(fixture, 'utf8'))
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const trial = events.find((event) => event['type'] === 'TrialCompleted');
+    const other = events.map((event) => ({ ...event, runId: 'unselected' }));
+    const first = join(dir, 'projected-a.jsonl');
+    const copy = join(dir, 'projected-b.jsonl');
+    await writeFile(
+      first,
+      [...events, { ...trial, trial: 2 }, ...other]
+        .map((event) => JSON.stringify(event))
+        .join('\n'),
+    );
+    await writeFile(copy, events.map((event) => JSON.stringify(event)).join('\n'));
+    const decode = vi.spyOn(decoder, 'decodeEvent');
+    try {
+      const history = await readHistory([first, copy]);
+      expect(decode).toHaveBeenCalledTimes(3 * events.length + 1);
+      expect(history.runs.map(({ runId }) => runId)).toEqual(['recorded', 'unselected']);
+      expect(history.warnings.join('\n')).toContain('an event after RunCompleted');
+      expect(history.warnings.join('\n')).toContain('spans omitted');
+      expect(history.warnings.join('\n')).toContain('is also in');
+
+      decode.mockClear();
+      const trials = await readTrials([
+        { file: first, runId: 'recorded' },
+        { file: copy, runId: 'recorded' },
+      ]);
+      expect(decode).toHaveBeenCalledTimes(2 * events.length + 1);
+      expect([...trials.keys()]).toEqual(['recorded']);
+      expect(trials.get('recorded')?.get('A')).toEqual([{ trial: 1, outcome: 'fail', scores: [] }]);
+    } finally {
+      decode.mockRestore();
+    }
   });
 });

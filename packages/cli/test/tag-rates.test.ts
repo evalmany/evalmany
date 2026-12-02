@@ -26,6 +26,17 @@ const fixture = JSON.parse(readFileSync(new URL('tag-rates.json', root), 'utf8')
     head?: number;
   }[];
   renderedTags: string[];
+  completeness: {
+    trials: number;
+    pairs: {
+      caseId: string;
+      baseTags: string[];
+      headTags: string[];
+      baseTrials: number;
+      headTrials: number;
+    }[];
+    expected: { tag: string; reason?: string }[];
+  };
 };
 let base: HistoryRun;
 let head: HistoryRun;
@@ -36,8 +47,11 @@ beforeAll(async () => {
     .runs[0] as HistoryRun;
 });
 
-function runs(before: CaseRecord[], after: CaseRecord[]): [HistoryRun[], HistoryRun[]] {
-  return [[{ ...base, cases: before }], [{ ...head, cases: after }]];
+function runs(before: CaseRecord[], after: CaseRecord[], trials = 1): [HistoryRun[], HistoryRun[]] {
+  return [
+    [{ ...base, policy: { ...base.policy, trials }, cases: before }],
+    [{ ...head, policy: { ...head.policy, trials }, cases: after }],
+  ];
 }
 
 function tagged(count: number, meter?: { operations: number }): [HistoryRun[], HistoryRun[]] {
@@ -116,7 +130,7 @@ describe('tag rates', () => {
             }),
           };
         });
-    const result = compareRuns(...runs(records('base'), records('head')));
+    const result = compareRuns(...runs(records('base'), records('head'), 3));
     const tags = result.evals[0]?.tags ?? [];
     const output = renderComparison(result, format);
     for (const { tag } of fixture.expected)
@@ -135,6 +149,41 @@ describe('tag rates', () => {
         });
       }
       if (row.cases === 0) expect(paired).toMatchObject({ base: null, head: null, change: null });
+    }
+  });
+
+  it('requires complete trials only from cases shared by each cohort', () => {
+    const { trials, pairs, expected } = fixture.completeness;
+    const template = base.cases[0];
+    if (!template) throw new Error('missing case');
+    const records = (side: 'base' | 'head') =>
+      pairs.map((row) => ({
+        ...template,
+        caseId: row.caseId,
+        tags: row[`${side}Tags`],
+        passes: row[`${side}Trials`],
+        failures: 0,
+      }));
+    const input = runs(records('base'), records('head'), trials);
+    for (const gateRate of [true, false]) {
+      const result = compareRuns(...input, { gateRate });
+      const series = result.evals[0];
+      expect(series?.rates.paired).toMatchObject({
+        base: 1,
+        head: 1,
+        cases: 4,
+        baseTrials: 9,
+        headTrials: 11,
+        change: null,
+        reason: expect.stringContaining('untagged-short'),
+      });
+      expect(series?.tags.map(({ tag }) => tag)).toEqual(expected.map(({ tag }) => tag));
+      for (const { tag, reason, ...expectedFields } of expected) {
+        const row = series?.tags.find((entry) => entry.tag === tag)?.paired;
+        expect(row, tag).toMatchObject(expectedFields);
+        expect(row?.reason, tag).toBe(reason);
+      }
+      expect(result.failureCategories).toEqual(gateRate ? ['coverage'] : []);
     }
   });
 

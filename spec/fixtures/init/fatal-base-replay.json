@@ -1,12 +1,89 @@
 [
   {
-    "name": "ordinary completed baseline",
-    "exit": 0,
-    "failed": false
+    "name": "completed replays preserve the comparison",
+    "exit": 0
+  },
+  {
+    "name": "verified replays publish a real quality regression",
+    "headExit": 1,
+    "regression": true,
+    "exit": 1
   },
   {
     "name": "fatal exit after partial baseline",
-    "exit": 3,
-    "failed": true
+    "baseExit": 3,
+    "exit": 1
+  },
+  {
+    "name": "fatal head replay",
+    "headExit": 2,
+    "exit": 1
+  },
+  {
+    "name": "both replays fail",
+    "baseExit": 3,
+    "headExit": 2,
+    "exit": 1
+  },
+  {
+    "name": "first run checks only the head",
+    "first": true,
+    "baseExit": 3,
+    "exit": 0
+  },
+  {
+    "name": "verified replays preserve a comparison usage exit",
+    "mode": "usage",
+    "exit": 2
+  },
+  {
+    "name": "an interrupted write cannot publish a partial verdict",
+    "mode": "partial",
+    "exit": 1
+  },
+  {
+    "name": "a successful wrapper with no completion receipt fails without an upload",
+    "mode": "missing-receipt",
+    "exit": 1
+  },
+  {
+    "name": "a failed replay cannot publish when a successful wrapper omits the receipt",
+    "mode": "missing-receipt",
+    "headExit": 2,
+    "exit": 1
+  },
+  {
+    "name": "a replay failure keeps its notice but not a partial verdict",
+    "mode": "partial",
+    "headExit": 2,
+    "exit": 1
+  },
+  {
+    "name": "failed check without a notice or a comparison",
+    "mode": "silent",
+    "first": true,
+    "exit": 1
+  },
+  {
+    "name": "failed assembly leaves no uploadable comparison",
+    "mode": "assembly",
+    "headExit": 2,
+    "exit": 1
+  },
+  {
+    "name": "a stale report does not participate in publication",
+    "mode": "stale",
+    "exit": 0
+  },
+  {
+    "name": "a failed move issues no upload receipt",
+    "mode": "publication",
+    "exit": 1
+  },
+  {
+    "name": "truncated summaries and comment keep the replay failure",
+    "mode": "large",
+    "baseExit": 3,
+    "exit": 1
   }
 ]

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+from types import FrameType
 from typing import Any
 
 import pytest
 
 from trialkit.cli import main
+from trialkit.cli._history.decode import decode_event
 from trialkit.cli._history.read import read_history
+from trialkit.cli._history.trials import read_trials
 from trialkit.cli._model.compare import compare_runs
 from trialkit.cli._model.types import CompareOptions
 
@@ -48,6 +52,47 @@ def _event(run: str, kind: str, **fields: Any) -> dict[str, Any]:
 def _write(path: Path, events: list[dict[str, Any]]) -> str:
     path.write_text("\n".join(json.dumps(event) for event in events) + "\n", encoding="utf-8")
     return str(path)
+
+
+def test_each_candidate_is_decoded_once_even_if_the_reader_later_drops_it(
+    tmp_path: Path,
+) -> None:
+    fixture = (
+        Path(__file__).resolve().parents[3]
+        / "spec/fixtures/cli/replay-reports/optional-spans.jsonl"
+    )
+    events = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()]
+    trial = next(event for event in events if event["type"] == "TrialCompleted")
+    other = [{**event, "runId": "unselected"} for event in events]
+    first = _write(tmp_path / "a.jsonl", [*events, {**trial, "trial": 2}, *other])
+    copy = _write(tmp_path / "b.jsonl", events)
+    calls = 0
+
+    def profile(frame: FrameType, event: str, _arg: object) -> None:
+        nonlocal calls
+        if event == "call" and frame.f_code is decode_event.__code__:
+            calls += 1
+
+    previous = sys.getprofile()
+    sys.setprofile(profile)
+    try:
+        history = read_history([first, copy])
+        assert calls == 3 * len(events) + 1
+        assert [run["runId"] for run in history["runs"]] == ["recorded", "unselected"]
+        warnings = "\n".join(history["warnings"])
+        assert "an event after RunCompleted" in warnings
+        assert "spans omitted" in warnings
+        assert "is also in" in warnings
+
+        calls = 0
+        selected = history["runs"][0]
+        trial_warnings: list[str] = []
+        trials = read_trials([selected, {**selected, "file": copy}], trial_warnings.append)
+        assert not trial_warnings
+        assert calls == 2 * len(events) + 1
+        assert trials == {"recorded": {"A": [{"trial": 1, "outcome": "fail"}]}}
+    finally:
+        sys.setprofile(previous)
 
 
 _SCORE = {"name": "exact", "version": "1", "value": 1, "pass": True}

@@ -9,6 +9,7 @@ import { replayEvals } from './commands/replay.js';
 import { checkReplay } from './commands/replay-check.js';
 import { report } from './commands/report.js';
 import { writeSummary } from './commands/summary.js';
+import { ConfigAmbiguityError } from './model/config.js';
 import { UnsafeCount } from './model/counts.js';
 import { FisherLimitError } from './model/stats.js';
 import { PassKLimitError } from './rates.js';
@@ -38,7 +39,9 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
       }
       return await init(args, io);
     }
-    const args = parse(argv);
+    const workflowArgs = argv[0] === '_compare-workflow' ? argv.slice() : undefined;
+    if (workflowArgs) workflowArgs[0] = 'compare';
+    const args = parse(workflowArgs ?? argv);
     if (args === 'help') {
       io.stdout(USAGE);
       return 0;
@@ -47,7 +50,9 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
       io.stdout(`${VERSION}\n`);
       return 0;
     }
-    return await (args.command === 'report' ? report(args, io) : compare(args, io));
+    return await (args.command === 'report'
+      ? report(args, io)
+      : compare(args, io, workflowArgs !== undefined));
   } catch (error) {
     return commandError(error, argv, io);
   }
@@ -63,7 +68,11 @@ function commandError(error: unknown, argv: readonly string[], io: Io): number {
     io.stderr(`trialkit ${argv[0]}: ${context}${error.message}\n`);
     return 2;
   }
-  if (error instanceof UsageError || isParseArgsError(error)) {
+  if (
+    error instanceof UsageError ||
+    error instanceof ConfigAmbiguityError ||
+    isParseArgsError(error)
+  ) {
     io.stderr(
       `trialkit: ${error.message}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
     );

@@ -1,56 +1,187 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
+import { symlinkForTest } from './helpers.js';
 
 const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
 const rows = JSON.parse(readFileSync(new URL('input-preparation.json', root), 'utf8')) as {
   name: string;
   base: string;
+  head?: 'cost' | 'cost-mixed';
   allowMissing: boolean;
   gate: boolean;
   exitCode: number;
   inputStatus?: string;
+  inputCount?: number;
+  lineWarnings?: number;
+  flags?: string[];
+  runIds?: string[];
+  preserveOut?: boolean;
+  noComparison?: true;
 }[];
+const seed = readFileSync(new URL('histories/gate/base.jsonl', root), 'utf8')
+  .trim()
+  .split('\n')
+  .map((line) => JSON.parse(line) as Record<string, unknown>)
+  .filter((event) => event['runId'] === 'a-base');
+
+function configuredRun(runId: string, cohort: string, failure = false, hash?: string): string {
+  const lines = seed.map((event) => {
+    const row = { ...event, runId };
+    if (event['type'] === 'RunStarted')
+      return { ...row, config: { cohort }, ...(hash && { configHash: hash }) };
+    if (failure && event['type'] === 'CaseCompleted')
+      return { ...row, outcome: 'fail', passes: 0, failures: 1 };
+    if (event['type'] === 'RunCompleted')
+      return { ...row, summary: { ok: !failure, usage: { cost: 0 } } };
+    return row;
+  });
+  return `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`;
+}
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-it.each(rows)('$name', async (row) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-history-safety-'));
-  folders.push(folder);
+type Row = (typeof rows)[number];
+type Skip = (note: string) => void;
+
+function linkedHistory(folder: string, skip: Skip): [string, string] {
+  const nested = join(folder, 'other', 'nested');
+  mkdirSync(nested, { recursive: true });
+  symlinkForTest(nested, join(folder, 'link'), 'dir', skip);
+  // Win32 normalizes `..` before following the link; use direct traversal there.
+  const windows = process.platform === 'win32';
+  const head = join(folder, 'runs.jsonl');
+  writeFileSync(
+    join(folder, 'other', windows ? 'nested' : '', 'runs.jsonl'),
+    configuredRun('resolved-base', 'baseline') + configuredRun('wrong-head', 'candidate'),
+  );
+  writeFileSync(head, configuredRun('actual-head', 'candidate', true));
+  return [`${folder}/${windows ? 'link/runs.jsonl' : 'link/../runs.jsonl'}`, head];
+}
+
+function linkedDirectory(folder: string, skip: Skip): [string, string] {
+  const actual = join(folder, 'actual');
+  const head = join(actual, 'history');
+  const nested = join(actual, 'nested');
+  mkdirSync(head, { recursive: true });
+  mkdirSync(nested);
+  const windows = process.platform === 'win32';
+  symlinkForTest(windows ? head : nested, join(folder, 'link'), 'dir', skip);
+  writeFileSync(
+    join(head, 'runs.jsonl'),
+    configuredRun('resolved-base', 'baseline') + configuredRun('actual-head', 'candidate', true),
+  );
+  const wrong = join(folder, 'history');
+  mkdirSync(wrong);
+  writeFileSync(
+    join(wrong, 'runs.jsonl'),
+    configuredRun('wrong-base', 'baseline') + configuredRun('wrong-head', 'candidate'),
+  );
+  return [`${folder}/${windows ? 'link' : 'link/../history'}`, head];
+}
+
+function aliasedFile(folder: string, usable: boolean): [string, string] {
+  const base = join(folder, 'base.jsonl');
+  const head = join(folder, 'head.jsonl');
+  const runs = usable
+    ? configuredRun('resolved-base', 'baseline') + configuredRun('actual-head', 'candidate', true)
+    : '';
+  writeFileSync(base, `${runs}not JSON\n`);
+  linkSync(base, head);
+  mkdirSync(join(folder, 'parent'));
+  return [`${folder}/parent/../base.jsonl`, head];
+}
+
+function historyPaths(row: Row, folder: string, skip: Skip): [string, string] {
+  switch (row.base) {
+    case 'linked-parent':
+      return linkedHistory(folder, skip);
+    case 'linked-directory':
+      return linkedDirectory(folder, skip);
+    case 'shared-file':
+    case 'unusable-alias':
+      return aliasedFile(folder, row.base === 'shared-file');
+  }
   let base = join(folder, row.base === 'missing-file' ? 'base.jsonl' : 'base');
+  let head = fileURLToPath(new URL('histories/gate/head-configured.jsonl', root));
   if (row.base.startsWith('dangling-')) {
     mkdirSync(base);
     const link = join(base, 'dangling.jsonl');
-    symlinkSync(join(folder, 'missing-target.jsonl'), link, 'file');
+    symlinkForTest(join(folder, 'missing-target.jsonl'), link, 'file', skip);
     if (row.base === 'dangling-file') base = link;
+  } else if (row.base === 'shared-mixed') {
+    mkdirSync(base);
+    writeFileSync(join(base, 'bad.jsonl'), '{"type":');
+    writeFileSync(
+      join(base, 'good.jsonl'),
+      configuredRun('selected-base', 'baseline', false, `sha256:a${'0'.repeat(63)}`) +
+        configuredRun('selected-head', 'candidate', false, `sha256:a${'1'.repeat(63)}`),
+    );
+    head = base;
+  } else if (row.base === 'clean') {
+    writeFileSync(base, configuredRun('clean-base', 'baseline'));
   } else if (!row.base.startsWith('missing')) {
     mkdirSync(base);
     writeFileSync(join(base, 'bad.jsonl'), 'not JSON\n');
-    if (row.base === 'mixed') {
-      const events = readFileSync(new URL('histories/gate/base.jsonl', root), 'utf8')
-        .trim()
-        .split('\n')
-        .filter((line) => JSON.parse(line).runId === 'a-base');
-      writeFileSync(join(base, 'good.jsonl'), `${events.join('\n')}\n`);
-    }
+    if (row.base === 'mixed')
+      writeFileSync(
+        join(base, 'good.jsonl'),
+        `${seed.map((event) => JSON.stringify(event)).join('\n')}\n`,
+      );
   }
+  if (row.head) {
+    head = join(folder, 'head');
+    mkdirSync(head);
+    writeFileSync(join(head, 'good.jsonl'), configuredRun('zero-head', 'candidate'));
+    if (row.head === 'cost-mixed') writeFileSync(join(head, 'bad.jsonl'), '{"type":');
+  }
+  return [base, head];
+}
+
+function expectRegression(row: Row, stdout: string): void {
+  const result = JSON.parse(stdout);
+  expect(result.evals).toHaveLength(1);
+  expect([result.evals[0].base.runId, result.evals[0].head.runId]).toEqual(row.runIds);
+  expect(result.failureCategories).toEqual(['quality-regression']);
+  expect(result.failed).toBe(true);
+}
+
+function expectCostOnly(row: Row, stdout: string, stderr: string): void {
+  const comparison = JSON.parse(stdout);
+  expect(comparison.failed).toBe(false);
+  expect(stderr).not.toMatch(/input is (unreadable|unusable)/);
+  if (row.noComparison) {
+    expect(comparison.evals).toEqual([]);
+    expect(comparison.notCompared).toHaveLength(1);
+    expect(stderr).toContain('the cost gate still applies');
+  }
+}
+
+it.for(rows)('$name', async (row, { skip }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'trialkit-history-safety-'));
+  folders.push(folder);
+  const [base, head] = historyPaths(row, folder, skip);
+  const output = join(folder, 'existing.md');
+  if (row.preserveOut) writeFileSync(output, 'keep this exact output\n');
   let stderr = '';
   let stdout = '';
   const code = await main(
     [
       'compare',
       base,
-      fileURLToPath(new URL('histories/gate/head-configured.jsonl', root)),
+      head,
       '--format',
       'json',
       '--no-gate-rate',
       ...(row.allowMissing ? ['--allow-missing-base'] : []),
       ...(row.gate ? ['--fail-on-regression'] : []),
+      ...(row.flags ?? []),
+      ...(row.preserveOut ? ['--out', output] : []),
     ],
     {
       stdout: (text) => {
@@ -62,7 +193,22 @@ it.each(rows)('$name', async (row) => {
     },
   );
   expect(code, stderr).toBe(row.exitCode);
-  if (row.gate && !row.base.startsWith('missing'))
-    expect(stderr).toContain(row.inputStatus ?? 'unusable');
-  if (row.inputStatus !== undefined) expect(stdout).toBe('');
+  if (row.lineWarnings !== undefined)
+    expect(stderr.split('invalid JSON')).toHaveLength(row.lineWarnings + 1);
+  if (row.runIds) {
+    expectRegression(row, stdout);
+  } else if (row.exitCode === 2) {
+    expect(stderr).toContain(`--base-config sha256:a matches 2 configs in ${base}`);
+    expect(stderr).not.toContain('input is unusable');
+  } else if (row.inputStatus || (row.gate && !row.base.startsWith('missing'))) {
+    const status = row.inputStatus ?? 'unusable';
+    expect(stderr.split(`input is ${status}`)).toHaveLength((row.inputCount ?? 1) + 1);
+    expect(stdout).toBe('');
+  } else if (row.head) {
+    expectCostOnly(row, stdout, stderr);
+  }
+  if (row.preserveOut) {
+    expect(stdout).toBe('');
+    expect(readFileSync(output, 'utf8')).toBe('keep this exact output\n');
+  }
 });

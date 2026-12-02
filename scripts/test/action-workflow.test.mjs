@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -57,44 +57,54 @@ describe('the workflows that run the action of this repository', () => {
   });
 });
 
-// `trialkit init` writes a workflow that pins a release of the action. Its goldens (the files that
-// `packages/cli/test/init` expects) must pass inputs that the manifest has, and the required ones.
-describe('the workflows that trialkit init writes', () => {
-  const goldens = join(root, 'packages', 'cli', 'test', 'init');
-  // `owner/repo/action@<40-hex SHA>`, whatever the name of the repository is.
+// Each language stores its distinct generated workflows once.
+describe.each([
+  ['TypeScript', 'packages/cli/test/init/workflows'],
+  ['Python', 'python/cli/tests/init/workflows'],
+])('the workflows that %s trialkit init writes', (_language, directory) => {
+  const generated = readWorkflows(join(root, directory));
   const RELEASED_ACTION = /^[^@]+\/action@[0-9a-f]{40}$/;
   const expression = (value) => `\${{ ${value} }}`;
 
   it('checks out the head and base commits named by the comment', () => {
-    for (const matrix of [goldens, join(root, 'python', 'cli', 'tests', 'init')]) {
-      const folders = readdirSync(matrix, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => join(matrix, entry.name, 'expected', '.github', 'workflows'))
-        .filter(existsSync);
-      for (const folder of folders)
-        for (const { file, workflow } of readWorkflows(folder)) {
-          const checkouts = using(workflow.jobs.compare, 'actions/checkout@');
-          expect(checkouts[0].with.ref, file).toBe(
-            expression('github.event.pull_request.head.sha'),
-          );
-          expect(checkouts[1].with.ref, file).toBe(
-            expression('github.event.pull_request.base.sha'),
-          );
-        }
+    expect(generated.length).toBeGreaterThan(0);
+    for (const { name, workflow } of generated) {
+      const checkouts = using(workflow.jobs.compare, 'actions/checkout@');
+      expect(checkouts[0].with.ref, name).toBe(expression('github.event.pull_request.head.sha'));
+      expect(checkouts[1].with.ref, name).toBe(expression('github.event.pull_request.base.sha'));
+    }
+  });
+
+  it('uploads only this step’s final publication and downloads by that upload’s ID', () => {
+    expect(generated.length).toBeGreaterThan(0);
+    for (const { name, workflow } of generated) {
+      const { compare: job, comment: posting } = workflow.jobs;
+      const verdict = job.steps.find((step) => step.id === 'verdict');
+      const [upload] = using(job, 'actions/upload-artifact@');
+      const [download] = using(posting, 'actions/download-artifact@');
+      expect(verdict?.name, name).toBe('Compare with the base');
+      expect(job.steps.indexOf(upload), name).toBeGreaterThan(job.steps.indexOf(verdict));
+      expect(upload.if, name).toBe(
+        expression("!cancelled() && steps.verdict.outputs.comparison != ''"),
+      );
+      expect(upload.with.path, name).toBe(expression('steps.verdict.outputs.comparison'));
+      expect(job.outputs.comparison_artifact, name).toBe(
+        expression(`steps.${upload.id}.outputs.artifact-id`),
+      );
+      expect(download.if, name).toBe(expression("needs.compare.outputs.comparison_artifact != ''"));
+      expect(download.with['artifact-ids'], name).toBe(
+        expression('needs.compare.outputs.comparison_artifact'),
+      );
+      expect(download.with.name, name).toBeUndefined();
     }
   });
 
   it('pass inputs that the manifest has, and each input that it requires', () => {
     const { inputs } = parse(readFileSync(join(root, 'action', 'action.yml'), 'utf8'));
     const required = Object.keys(inputs).filter((name) => inputs[name].required);
-    const posts = readdirSync(goldens, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(goldens, entry.name, 'expected', '.github', 'workflows'))
-      .filter((folder) => existsSync(folder))
-      .flatMap((folder) => stepsOf(readWorkflows(folder)))
-      .filter(({ step }) => RELEASED_ACTION.test(step.uses ?? ''));
-
+    const posts = stepsOf(generated).filter(({ step }) => RELEASED_ACTION.test(step.uses ?? ''));
     expect(posts.length).toBeGreaterThan(0);
+    expect(posts.map(({ file }) => file)).toEqual(generated.map(({ name }) => name));
     for (const { file, step } of posts) {
       const given = Object.keys(step.with ?? {});
       expect(

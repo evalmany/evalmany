@@ -10,8 +10,8 @@ from trialkit.cli._history.types import CaseRecord, HistoryRun, RunPolicy
 from trialkit.cli._model.types import (
     CaseFlip,
     CheckFlip,
-    CompareOptions,
     Comparison,
+    ComparisonSettings,
     GateReasons,
     GateRule,
     NotCompared,
@@ -69,9 +69,7 @@ def gate_failure(
 
 
 def trial_rate_fell(rates: PassRateChanges) -> bool:
-    """True when the whole 95% interval of the change of the overall trial pass rate is below 0, so
-    the rate fell. False when the interval includes 0, when a side has no counted trial, and when
-    the two trial pass rates do not compare (`trial_rates_apart`)."""
+    """Whether the entire 95% interval for the mean paired case-rate difference is below zero."""
     change = rates["paired"]["change"]
     return change is not None and change["high"] < 0
 
@@ -83,7 +81,7 @@ def trial_rates_apart(base: RunPolicy, head: RunPolicy) -> str | None:
     return None
 
 
-def resolve_gate(options: CompareOptions) -> GateRule:
+def resolve_gate(options: ComparisonSettings) -> GateRule:
     """The rule from the options of a comparison, with the defaults filled in."""
     flips = options.gate_flips
     rule: GateRule = {
@@ -134,23 +132,6 @@ def input_differs(base: CaseRecord, head: CaseRecord) -> bool:
     return base_hash is not None and head_hash is not None and base_hash != head_hash
 
 
-def removed_cases(base: HistoryRun, head: HistoryRun, rule: GateRule) -> list[str]:
-    """Gated base verdicts absent in head or replaced by skip, xfail or xpass for the same input."""
-    present = {record["caseId"]: record for record in head["cases"]}
-    removed: list[str] = []
-    for record in base["cases"]:
-        if record["outcome"] not in ("pass", "fail"):
-            continue
-        after = present.get(record["caseId"])
-        if after is not None and input_differs(record, after):
-            continue
-        if not _covers(rule["flips"], record, after if after is not None else record):
-            continue
-        if after is None or after["outcome"] in ("skip", "xfail", "xpass"):
-            removed.append(record["caseId"])
-    return sorted(removed, key=names_order)
-
-
 def lost_checks(base: HistoryRun, head: HistoryRun) -> list[str]:
     """Set checks with a base verdict which are absent or no longer have a head verdict."""
     present = {check["name"]: check for check in head["checks"]}
@@ -173,15 +154,15 @@ def partial_run(run: Mapping[str, Any]) -> dict[str, int] | None:
 
 def failure_of(
     evaluation: Mapping[str, Any],
-    base: HistoryRun,
-    head: HistoryRun,
+    runs: tuple[HistoryRun, HistoryRun],
     rule: GateRule,
+    removed: list[str],
     partial_trials: str | None = None,
 ) -> GateReasons | None:
     """Detailed reasons for a failed series; errors are not quality regressions."""
+    base, head = runs
     flips: Sequence[CaseFlip] = evaluation["flips"]
     check_flips: Sequence[CheckFlip] = evaluation["checkFlips"]
-    removed = removed_cases(base, head, rule)
     missing_checks = lost_checks(base, head)
     cases = [item["caseId"] for item in flips if item["kind"] == "regression"]
     errored = sorted(

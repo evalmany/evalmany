@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from trialkit.cli._model.config import ConfigSelector, config_selectors
-from trialkit.cli._model.types import CompareOptions, SummaryOptions
+from trialkit.cli._model.types import ComparisonSettings, SummaryOptions
 from trialkit.cli._time import parse_time
 from trialkit.core.util import trim_text
 
@@ -25,7 +25,7 @@ class Arguments:
     format: str = ""
     out: str = "-"
     summary: SummaryOptions | None = None
-    compare: CompareOptions | None = None
+    compare: ComparisonSettings | None = None
     eval_name: str | None = None
     base_config: list[ConfigSelector] = field(default_factory=list)
     head_config: list[ConfigSelector] = field(default_factory=list)
@@ -278,7 +278,7 @@ def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
     allow_removed = values.get("allow-removed")
     if allow_removed is not None and any(name == "" for name in allow_removed):
         raise UsageError('--allow-removed must be a non-empty eval name, got ""')
-    options = CompareOptions(
+    options = ComparisonSettings(
         by=_by(values.get("by")),
         gate_flips=flips,
         gate_rate=not values.get("no-gate-rate", False),
@@ -287,8 +287,6 @@ def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
         allow_dataset_change=values.get("allow-dataset-change", False),
         k=_integers(k, "k") if k is not None else None,
         allow_removed=allow_removed,
-        base_config=values.get("base-config"),
-        head_config=values.get("head-config"),
     )
     return Arguments(
         "compare",

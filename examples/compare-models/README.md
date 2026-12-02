@@ -71,7 +71,7 @@ The table and observations below describe the November 2 live runs. Costs come f
 | `inclusionai/ling-3.0-flash` | $0.0062         | $0.0014    | $0.0049     | None                         | Run 2: `sarcasm-crash` (2 of 3 trials passed) |
 
 - Both task models think before they answer, and a thinking token is billed as output: 78% (GLM) and 91% (Ling) of the task-call output tokens in the recording are thinking tokens. The 36 judge calls cost 2.5 to 3.5 times the 36 task calls.
-- The 95% intervals of the trial pass rates overlap (94.4%, 81.9–98.5%, and 97.2%, 85.8–99.5%), and so do the case pass rates. `trialkit compare` reports Ling 2.8 points higher, 95% interval −9.3 to +15.6, on 36 trials. The models differ on `invite-greyed` only: the prompt rule is `account`, GLM answered `bug` in 5 of 6 trials, and Ling answered `account` in 6 of 6. In run 2 the judge failed one Ling summary for adding the word "recent".
+- Compare the November 2 second runs with `trialkit compare --by=`: GLM `22dda106` as base and Ling `228174ab` as head. Ling is +2.8 pp (approximate 95% interval −15.0 to +19.8 pp; 12 paired cases, 36 trials per model). Only `invite-greyed` changes case verdict; the prompt rule is `account`, which GLM missed in 5 of 6 trials across both runs and Ling got in all 6. `sarcasm-crash` also changes trial pass count: the judge failed one Ling summary for adding the word "recent".
 - The `provider` field of each reply names who answered: six providers for GLM (OpenInference served the three trials of `invite-greyed`), DeepInfra for Ling, and Azure for the judge. Nothing pins a provider, so the comparison measures what OpenRouter routed. Pin one with `only` and `allow_fallbacks` ([provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)).
 - A case in `error` (a stale cassette answers 404) fails `pnpm test`. A wrong recorded answer leaves the test green. The example writes no `eval-results/`, so the pull-request comparison of [check.yml](../../.github/workflows/check.yml) skips it. For the shape of a comparison script, see [History and reports](../../docs/guide.md#history-and-reports).
 
@@ -107,7 +107,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-The numbers below pool both recorded runs: 30 trials of a model on each tag, 60 in all. The pass rates in the report above are the latest run of each series. The router met both bars in both runs.
+The table pools both November 2 runs per model: 30 trials per tag, 60 in all. The report above shows each model's latest run. The router met both bars in both runs.
 
 |                            | `typesafe/jev-router` | `z-ai/glm-5.3-flash` |
 | -------------------------- | --------------------: | -------------------: |
@@ -115,7 +115,7 @@ The numbers below pool both recorded runs: 30 trials of a model on each tag, 60 
 | Mean cost of an easy trial |             $0.000700 |            $0.000033 |
 | Mean cost of a hard trial  |             $0.001157 |            $0.000120 |
 
-- On hard trials the difference is −13.3 points, 95% interval −31.3 to +4.7, so these runs do not separate the models. Costs come from the recorded usage (the mean of `costUsd` per trial, the `usage.cost` of each reply), not from a list price. The router cost about 21 times the baseline on an easy trial and about 10 times on a hard trial, and an easy trial cost it less than a hard trial.
+- Pool the trials from both runs within each hard case before comparing cases. Router minus GLM is −13.3 pp (approximate 95% interval −46.2 to +27.1 pp; 5 paired cases, 30 trials per model). This is not a latest-run comparison, and the interval includes zero. The recorded costs, not list prices, put the router at about 21 times the baseline on an easy trial and 10 times on a hard trial.
 - The router served `anthropic/claude-sonnet-5.5` in 24 of its 60 trials, `deepseek/deepseek-v4.1-flash-1017` in 12, `openai/gpt-6.1-sol` in 11, `moonshotai/kimi-k3.1-pro` in 6, `x-ai/grok-4.7` in 6 and `anthropic/claude-opus-5.5` in 1. Five of its six failed trials are one case, `clause-upgrade`: `anthropic/claude-sonnet-5.5` answered with an explanation, and `exact` fails that. The sample is 10 cases, the trials of one case are not independent, and the router picks other models over time.
 
 ## Record again

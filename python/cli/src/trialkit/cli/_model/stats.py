@@ -14,10 +14,12 @@ _MAX_TERMS = 10_000_000
 
 def paired_change(
     pairs: Sequence[tuple[Mapping[str, int] | CaseRecord, Mapping[str, int] | CaseRecord]],
+    reason: str | None = None,
 ) -> PairedRateChange:
     """Agresti-Min Wald+2 through the moments of paired case-rate differences."""
     before = after = total = squares = 0.0
     base_trials = head_trials = 0
+    infer = reason is None and bool(pairs)
     for base, head in pairs:
         bn = add_counts("paired base case trials", base["passes"], base["failures"])
         hn = add_counts("paired head case trials", head["passes"], head["failures"])
@@ -27,30 +29,34 @@ def paired_change(
         head_trials = add_counts("counted trials", head_trials, hn)
         b = base["passes"] / bn
         h = head["passes"] / hn
-        d = h - b
         before += b
         after += h
-        total += d
-        squares += d * d
+        if infer:
+            d = h - b
+            total += d
+            squares += d * d
     n = len(pairs)
-    adjusted = n + 2
-    mean = total / adjusted
-    variance = (squares + 1) / adjusted - mean * mean
-    radius = 1.959963984540054 * math.sqrt(max(0, variance) / adjusted)
-    return {
+    result: PairedRateChange = {
         "base": before / n if n else None,
         "head": after / n if n else None,
         "cases": n,
         "baseTrials": base_trials,
         "headTrials": head_trials,
-        "change": {
+        "change": None,
+    }
+    if infer:
+        adjusted = n + 2
+        mean = total / adjusted
+        variance = (squares + 1) / adjusted - mean * mean
+        radius = 1.959963984540054 * math.sqrt(max(0, variance) / adjusted)
+        result["change"] = {
             "difference": total / n,
             "low": -1 if n == 1 else max(-1, mean - radius),
             "high": 1 if n == 1 else min(1, mean + radius),
         }
-        if n
-        else None,
-    }
+    if reason is not None:
+        result["reason"] = reason
+    return result
 
 
 class FisherLimitError(Exception):

@@ -1,21 +1,6 @@
 # trialkit
 
 `trialkit report` turns recorded eval JSON Lines into HTML, Markdown, or JSON. `trialkit compare` compares a base history with a head history and can gate regressions. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
-With `--fail-on-regression`, an unreadable or nonempty unusable input file fails preparation. `--allow-missing-base` does not waive it. Informational reports remain tolerant.
-A named dangling baseline link is unreadable, not missing; the waiver applies only to an absent directory entry.
-`--out` cannot replace a source file, including a discovered file or a filesystem alias. Choose a separate report path; `eval-results/report.html` is valid.
-Nested projects use workflow identities derived from the full repo-relative path, so matching basenames do not collide. A workflow must record this project's owner before init replaces or removes it. Ambiguous legacy workflows stay for manual review.
-Config selectors remove whole `config` from pairing in both the CLI and `compareRuns`; `config.<field>` remains, and no selector preserves whole-config pairing.
-When changing runners changes the example extension, `--force` retires unedited generated variants. An edited old variant blocks the change until you remove or edit it manually.
-Metric means remain finite when the raw sum overflows. An unrepresentable known delta is an explicit rescaling error, not a missing measurement.
-Reports separate known input changes from outcome flips and do not pool different known inputs as case variability. Missing hashes retain legacy matching.
-Score samples retain raw names and versions (`run.scores[name][version]`). Distribution labels normally show the original `name@version`; only collisions require escaping `%` and `@` within the components.
-JSON retains tags found only on removed, added or uncounted cases, with unavailable rates rather than measured zeros. Human rate tables omit empty cohorts. Known input changes contribute no tags.
-Fisher work is reserved across the whole comparison before any tail is enumerated. The 10,000,000-term limit exits 2 with the series and case; immediate exact tails consume no budget.
-The generated workflow evaluates the exact PR head and base commits named in its comment, not GitHub's default merge ref.
-Generated summaries stay within GitHub's 1 MiB UTF-8 limit, including the final newline. Truncated summaries direct readers to the complete comparison artifact.
-Cost failures show extra digits when rounding would make the unequal operands look equal. The USD gate itself remains unrounded.
-Score histograms snap only binary64-scale roundoff near bin boundaries; a genuinely sub-boundary score such as `0.09999999995` stays below `0.1`.
 
 ## Install
 
@@ -54,11 +39,14 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--force`                 | Off                     | Replace conflicting generated files or scripts.                                 |
 | `--yes`                   | Off                     | Do not ask questions.                                                           |
 
-The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job.
-The workflow reconciles native runner failures with recorded eval outcomes; exit 1 without a recorded quality failure (`fail`) blocks preparation and leaves the comparison as diagnostic evidence. A runner-failure notice follows it in the comment and artifact. Vitest JSON cannot expose an additional unhandled error beside an otherwise eligible recorded failure.
+The workflow replays the exact head and base commits named in the comment, not the default merge ref. It compares without a key and posts the comment from a separate job.
+Exit 1 without a recorded quality failure (`fail`) blocks replay. The artifact and comment put **Replay failed — comparison is diagnostic.** before any comparison when replay fails. If the workflow does not publish and upload a comparison, the comment says `Not compared`; it does not reuse an earlier artifact. To update an existing workflow, inspect `trialkit init --dry-run` and review the workflow diff before updating the file.
+The workflow publishes a comparison once the CLI confirms the write, even when the gate fails. A successful exit without confirmation fails the step and uploads nothing, even if replay failed.
 Jest and Vitest replays also fail preparation when a failed test carries a second native failure, such as a teardown hook error. A node:test `hookFailed` diagnostic fails preparation even beside a recorded quality failure. A recorded `xpass` is a native pass with a warning, not a native failure.
+Run ordinary tests outside the generated eval selection: native totals cannot tell an ordinary pass from an unrecorded eval. Vitest JSON cannot expose an additional unhandled error beside an otherwise eligible recorded failure.
 Exit 0 without a recorded eval case blocks preparation. Unreadable history files, invalid records and duplicate results also block preparation; invalid optional trace spans do not.
 The installed head CLI detects the base checkout's runner at replay time and checks its matching report, so a runner change does not reuse the head's reporter flags. Missing or ambiguous runner detection fails preparation and names the project and cause.
+If the job summary is truncated, download the full comparison artifact.
 
 The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile applies to the project. A lockfile in the project folder applies. For pnpm, Yarn and Bun, a workspace lockfile also applies when that workspace lists the project in `pnpm-workspace.yaml` `packages` or root `package.json` `workspaces`. Otherwise the head uses a plain install. The base always uses a plain install.
 
@@ -68,11 +56,13 @@ The generated eval closes the recorder after testing so a capture or save failur
 
 Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals. The [regression rule](#the-regression-rule) defines acceptance conditions.
 
+Nested projects use separate workflow paths based on their repository-relative paths. Init replaces or removes a generated workflow only when it belongs to this project. Remove or edit an ambiguous legacy workflow manually. When switching runners changes the example extension, `--force` retires the unedited generated example; remove or edit an edited example manually before retrying.
+
 If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.
 
 Init refuses duplicate keys anywhere in `package.json`, including nested objects, and writes
 nothing. Remove the duplicate; `--force` does not replace an ambiguous manifest.
-Init rechecks every destination before committing files; an intervening edit or create stops all writes and asks you to rerun, even with `--force`.
+Init checks all destinations before changing any and rechecks each update and removal just before changing it. It needs hard-link support to publish a new file without replacing a late entry, even with `--force`. A failed write names the failed path, any earlier changes and any draft it could not remove. Init does not roll back or install after a failed write.
 
 Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
 
@@ -134,6 +124,11 @@ HTML previews recorded values at 300 characters and includes at most 4 KiB per v
 
 Reports build table rows as needed within the output limits instead of formatting every omitted row.
 
+Reports separate known input changes from outcome flips and do not pool different inputs as
+case variability. Without an input hash, records still match by case ID. Score samples retain
+raw names and versions (`run.scores[name][version]`); distribution labels show `name@version`
+and escape `%` and `@` in the components only to resolve collisions.
+
 | Option              | Default                                             | Meaning                                                                                                       |
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>` that define a series. `--by=` makes one series per eval. |
@@ -148,6 +143,11 @@ Reports build table rows as needed within the output limits instead of formattin
 | `--version`         | —                                                   | Print the version and exit 0.                                                                                 |
 
 `config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments, a missing input path or an unsafe count sum.
+
+Choose a separate `--out` path, such as `eval-results/report.html`. The CLI enforces the [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating a file or folder.
+For a missing input or dangling link target, the CLI compares exact resolved absolute paths after platform normalization; it does not fold case.
+On Windows, a trailing separator after normalization does not distinguish a missing name.
+On Windows, use ordinary paths for file output and any missing input when writing a file; do not use the verbatim `\\?\` prefix.
 
 With `--k`, report shows each estimate's mean over `pass` and `fail` cases with at least `k`
 counted trials, and the number left out for having fewer. Markdown, the HTML latest run page, and
@@ -183,10 +183,13 @@ npx trialkit compare main-results pr-results --by= --fail-on-regression
 npx trialkit compare main-results pr-results --k 1,3
 ```
 
+Choose a separate `--out` path. The [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) also protect a missing base allowed by `--allow-missing-base`.
+
 Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed base run and the newest head run. A series with base runs but no completed base fails for coverage. An incomplete newest head also fails for coverage, even when an older run completed. It compares shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. When no case is comparable, it still shows the run and outcome evidence without comparable rates. A config change is information, not a comparability warning.
 
-Per-tag rates use comparable cases tagged on both sides. Tags with no cases tagged on both sides
-remain listed with no shared cases.
+Per-tag rates use comparable cases tagged on both sides. JSON retains tags found only on removed,
+added or uncounted cases, with unavailable rates rather than zeros. Text and Markdown omit
+empty tag cohorts. Known input changes contribute no tags.
 
 A changed case is a `regression` only for a covered pass-to-fail change. An `errored` case fails separately for errors, whatever its tags or prior outcome. Other pass-to-fail changes are `flipped`; fail or error to pass is an `improvement`; other changes are `change`. A change in dataset hash, policy, scorer version, judge template, prompt hash, settings hash, prompt source or model warns; a change in config or labels only informs. The prompt source of a judge is `built-in` or `override` (`@trialkit/judge`: a `metricJudge` with a `prompt`), and a history that records none is `built-in`. It has its own line, `judge <scorer> prompt source: built-in → override`, so an override that has the text of the built-in prompt is still a change. Long or multiline config text displays as a short hash.
 
@@ -205,12 +208,12 @@ A changed case is a `regression` only for a covered pass-to-fail change. An `err
 | `--min-coverage <fraction>` | `0.8`         | Minimum compared fraction of baseline verdict cases; finite and in `(0, 1]`.                      |
 | `--allow-dataset-change`    | Off           | Accept intended changed inputs and removed cases, not lost verdicts or zero comparisons.          |
 | `--max-cost <usd>`          | No cost gate  | Finite non-negative USD limit for the latest completed head run; unknown cost fails it.           |
-| `--allow-missing-base`      | Off           | Allow a missing base path or no base run of the selected eval; report the first run on stderr.    |
+| `--allow-missing-base`      | Off           | Allow an absent base path, empty history or eval never seen in base; write a notice.              |
 | `--allow-removed <eval>`    | Off           | Repeat to permit an eval with no head runs to be removed deliberately.                            |
 | `-h`, `--help`              | —             | Print usage and exit 0.                                                                           |
 | `--version`                 | —             | Print the version and exit 0.                                                                     |
 
-A selector's field value is JSON when valid JSON, otherwise a string. Repeat selectors require every match. A config selector removes whole `config` from pairing because the sides intentionally differ; `config.<path>` still pairs. Ambiguous hash prefixes and malformed selectors exit 2.
+A selector's field value is JSON when valid JSON, otherwise a string. Repeat selectors require every match. With either selector flag, pairing leaves out whole `config` but keeps `config.<path>`. Without selectors, both names work as requested. Ambiguous hash prefixes and malformed selectors exit 2.
 
 For `--k`, both sides use only shared cases that passed or failed on both sides and have at least
 `k` counted trials on each side. The output gives per-case values, the mean, the number included
@@ -226,7 +229,9 @@ with the same input. They show each side's counts, win and not-worse rates, orde
 change. They count cases left out. If no scored case matches, they show each available full-run
 summary with no change. Pairwise results do not affect the gate.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable gate rule failed. It does not prove that no quality regression occurred. Exit code 1 means the base has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum, or a Fisher or pass@k calculation above its computation limit. The command writes output before code 1 for a comparison or cost gate. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
+Exit code 0 means the comparison was written and no enabled gate failed. It does not prove that no quality regression occurred. Exit code 1 means the base has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum, or a Fisher or pass@k calculation above its limit. A comparison or cost gate writes its verdict before exit 1; a preparation error does not write one.
+
+`--fail-on-regression` checks every discovered file on both sides; `--max-cost` alone checks head files, including with a cap of zero. An unreadable or unusable required input fails preparation, even beside usable runs. `--allow-missing-base` does not waive that error, a dangling link, a config miss or an incomplete base. It also does not allow a missing head or disable the cost gate.
 
 ### The regression rule
 
@@ -237,6 +242,7 @@ The summary counts failed series and names the categories. Only quality failures
 3. **Coverage:** a covered base verdict has no head result or becomes `skip`, `xfail` or `xpass`; a base check verdict is absent or skipped; the head stops early, is partial or incomplete; a series has base runs but no completed base; a base with verdicts has no head or comparable case; or fewer than 80% of baseline verdict cases compare. Set `--min-coverage` to another finite fraction in `(0, 1]`; each series must meet it.
    A selected baseline with `stoppedBy` also fails coverage, even with 100% observed verdict coverage; its cause appears as `baseStoppedBy`, and dataset-change or missing-base options do not waive it.
 4. **Cost:** with `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
+   Cost failures show extra digits when rounding would make the operands look equal; the gate is unrounded.
 
 Each errored case or check shows its recorded class and the first line of its message, clipped to
 200 characters. At the first `/` or `\`, the CLI cuts and appends `[path]`. For an HTTP(S) URL
@@ -250,13 +256,18 @@ JSON applies the same clipping to errored case and check records on either side 
 including flips in a series with no comparable cases. Reasons for other outcomes stay unchanged.
 
 `--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other pass-to-fail changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; a new head-only series is informational unless it has errors, incomplete coverage or a failed cost limit. A removed eval can be permitted with `--allow-removed <eval>` only when it has no runs in the unfiltered head history. This does not waive incomplete runs, zero comparable cases or any other rule. With no compared series, the command exits 1 unless `--allow-missing-base` allowed a missing base or every selected series is an allowed removal.
+With a standalone cost cap, `--allow-missing-base` can also accept a base that was read but yielded no usable runs. Use `--fail-on-regression` to check baseline integrity.
 
-Flips covered by `--gate-flips` have no noise allowance. Tag cases that must pass even in a sampled run; for `k`
-independent tagged cases with case-pass probability `P`, the chance of at least one pass-to-fail
-flip under no change is `1 - (1 - P * (1 - P)) ** k`. A flip that no `--gate-flips` tag covers does not fail the gate.
-With fixed trials on both sides, each pass-to-fail flip shows a one-sided Fisher exact p-value,
-conditional on exchangeable trials under the null. Replayed or dependent trials need not satisfy
-that assumption. A low p-value is descriptive, not a gate; a large p-value does not establish noise.
+Flips covered by `--gate-flips` have no noise allowance. Suppose both runs have the same case
+pass probability `P`, the two outcomes for each case are independent, and the `k` tagged cases
+are independent of one another. Then the chance that at least one case flips from pass to fail
+under no change is `1 - (1 - P * (1 - P)) ** k`. A pass-to-fail flip alone does not fail the gate
+unless the flip rule covers it.
+For a pass-to-fail flip, the CLI shows a one-sided Fisher exact p-value only if both policies
+use fixed counts and the case supplies each side's requested trials. A short sample does not
+waive a strict tagged flip. The p-value assumes exchangeable trials under the null; replayed or
+dependent trials may not meet that assumption. A low p-value is descriptive, not a gate; a
+large p-value does not establish noise.
 The 0.05 display cutoff allows four relative machine epsilons for rounding. These per-case tests
 are not adjusted for the number of cases.
 
@@ -284,9 +295,13 @@ Each rate shows unique cases and trials together. Markdown comments show only th
 table that controls the rate gate. Text and JSON also keep descriptive pooled trial and
 case-verdict rates, without a change interval or rate gate. Tag rows use only cases tagged on
 both sides. Each series is tested separately, without multiplicity correction. More series
-increase the chance of at least one false alarm. If either run stops cases early with multiple
-trials, the paired interval is unavailable; the other gate rules still apply.
-A short fixed-trial sample also suppresses the interval and names each short side, case and observed/requested count; an enabled rate gate fails for coverage, not a rate regression, while `--no-gate-rate` leaves the verdicts and descriptive counts.
+increase the chance of at least one false alarm. If either policy enables early stop with more
+than one trial, the interval is unavailable and there is no fixed-trial coverage failure, even
+if the other side's sample is short. With two fixed policies, a short decided pair suppresses the
+overall interval and only the intervals for tags shared by that pair. Each reason names the
+short measurements in its own cohort. Short pairs keep their verdicts, means and counts.
+`--no-gate-rate` waives the fixed-trial coverage failure, not statistical eligibility or
+strict tagged flips.
 
 A seeded, deterministic simulation in both languages uses 2,000 comparisons of 50 cases × 3
 trials. Each side draws a case-specific pass probability, 0.05 or 0.95; trials share that probability.
@@ -299,11 +314,11 @@ regressed heads use 0.5 and 0.45, mean regressions of 22.5 pp and 27 pp. Observe
 | -22.5 pp    | 94.65%              | 77.80%                  | 69.40%                       |
 | -27 pp      | 94.25%              | 77.15%                  | 84.25%                       |
 
-These results describe this simulation, not a guarantee for every dataset. No independent-trial
-power estimate is printed for the new case-level gate. Former verdicts that become infrastructure
-errors still fail strictly; use `errorRetries` for transient errors. The one-sided per-case Fisher
-test still has a 10,000,000-table computation limit. Above it, or above a safe count sum of
-`2^53 - 1`, comparison stops with exit 2 and a named error.
+These results describe this simulation, not a guarantee for every dataset. For transient
+infrastructure errors, use `errorRetries`. The CLI reserves at most 10,000,000 Fisher terms
+across all eligible flips before evaluating any tail; immediate exact tails use none. If the
+limit is exceeded, it exits 2 and names the series and case. An unsafe count sum also exits 2.
+If a known metric difference is too large to represent, rescale the metric and run again.
 
 An allowed entirely missing base has no statistical comparison. A head-only series can pass if
 another series was compared, subject to the incomplete-head and cost rules.

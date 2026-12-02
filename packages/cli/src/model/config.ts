@@ -121,22 +121,34 @@ function configSelector(flag: string, text: string): ConfigSelector {
   }
 }
 
-/** Select configs within the complete history supplied to a comparison. */
+export interface RunSelection {
+  all: readonly HistoryRun[];
+  ofEval: readonly HistoryRun[];
+  selected: readonly HistoryRun[];
+  selectors: readonly ConfigSelector[];
+}
+
+export class ConfigAmbiguityError extends TypeError {}
+
+/** Select each side once, retaining its pre-config run membership. */
 export function selectConfigs(
-  runs: readonly HistoryRun[],
+  all: readonly HistoryRun[],
   selectors: readonly ConfigSelector[],
-): readonly HistoryRun[] {
-  if (selectors.length === 0) return runs;
-  const selected = runs.filter((run) =>
-    selectors.every((selector) => matchesConfig(run, selector)),
-  );
-  const ambiguity = configAmbiguity(selected, selectors);
-  if (ambiguity !== undefined) throw new TypeError(ambiguity);
-  return selected;
+  evalName?: string,
+  path?: string,
+): RunSelection {
+  const ofEval = evalName === undefined ? all : all.filter((run) => run.evalName === evalName);
+  const selected =
+    selectors.length === 0
+      ? ofEval
+      : ofEval.filter((run) => selectors.every((selector) => matchesConfig(run, selector)));
+  const ambiguity = configAmbiguity(selected, selectors, path);
+  if (ambiguity !== undefined) throw new ConfigAmbiguityError(ambiguity);
+  return { all, ofEval, selected, selectors };
 }
 
 /** Explain a hash prefix that still names distinct configs after all selectors matched. */
-export function configAmbiguity(
+function configAmbiguity(
   selected: readonly HistoryRun[],
   selectors: readonly ConfigSelector[],
   path?: string,
@@ -175,7 +187,7 @@ export function fieldMatch(text: string): FieldMatch {
  * True when the run has the config that the selector names: a config hash that starts with the
  * prefix, or a field with the value that `fieldMatch` read.
  */
-export function matchesConfig(run: Configured, selector: ConfigSelector): boolean {
+function matchesConfig(run: Configured, selector: ConfigSelector): boolean {
   if (selector.kind === 'hash') return run.configHash?.startsWith(selector.prefix) === true;
   const field = configValue(run.config, selector.path);
   return field !== undefined && matchesField(field, selector.match);

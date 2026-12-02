@@ -57,5 +57,158 @@
     "allowMissing": true,
     "gate": true,
     "exitCode": 0
+  },
+  {
+    "name": "a link before dot-dot selects the named history",
+    "base": "linked-parent",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "flags": [
+      "--by=",
+      "--base-config",
+      "cohort=baseline",
+      "--head-config",
+      "cohort=candidate",
+      "--gate-flips=all"
+    ],
+    "runIds": ["resolved-base", "actual-head"]
+  },
+  {
+    "name": "directory alias traversal selects the named histories",
+    "base": "linked-directory",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "flags": [
+      "--by=",
+      "--base-config",
+      "cohort=baseline",
+      "--head-config",
+      "cohort=candidate",
+      "--gate-flips=all"
+    ],
+    "runIds": ["resolved-base", "actual-head"]
+  },
+  {
+    "name": "a usable file reached through two aliases is read once",
+    "base": "shared-file",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "flags": [
+      "--by=",
+      "--base-config",
+      "cohort=baseline",
+      "--head-config",
+      "cohort=candidate",
+      "--gate-flips=all"
+    ],
+    "runIds": ["resolved-base", "actual-head"],
+    "lineWarnings": 1
+  },
+  {
+    "name": "each spelling reports its own unusable file evidence",
+    "base": "unusable-alias",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unusable",
+    "inputCount": 2
+  },
+  {
+    "name": "informational comparison tolerates an interrupted head sibling",
+    "base": "clean",
+    "head": "cost-mixed",
+    "allowMissing": false,
+    "gate": false,
+    "exitCode": 0
+  },
+  {
+    "name": "zero cost does not waive unreadable head evidence",
+    "base": "clean",
+    "head": "cost-mixed",
+    "allowMissing": false,
+    "gate": false,
+    "flags": ["--max-cost=0"],
+    "exitCode": 1,
+    "inputStatus": "unusable",
+    "preserveOut": true
+  },
+  {
+    "name": "regression gate checks the complete head file list",
+    "base": "clean",
+    "head": "cost-mixed",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unusable",
+    "preserveOut": true
+  },
+  {
+    "name": "regression and cost gates check head evidence once",
+    "base": "clean",
+    "head": "cost-mixed",
+    "allowMissing": false,
+    "gate": true,
+    "flags": ["--max-cost=0"],
+    "exitCode": 1,
+    "inputStatus": "unusable",
+    "preserveOut": true
+  },
+  {
+    "name": "a clean known-zero head meets a zero cap",
+    "base": "clean",
+    "head": "cost",
+    "allowMissing": false,
+    "gate": false,
+    "flags": ["--max-cost=0"],
+    "exitCode": 0
+  },
+  {
+    "name": "cost-only preparation does not check baseline siblings",
+    "base": "mixed",
+    "head": "cost",
+    "allowMissing": false,
+    "gate": false,
+    "flags": ["--max-cost=0"],
+    "exitCode": 0
+  },
+  {
+    "name": "a standalone cost cap permits a wholly unusable base with the waiver",
+    "base": "corrupt",
+    "head": "cost",
+    "allowMissing": true,
+    "gate": false,
+    "flags": ["--max-cost=0"],
+    "exitCode": 0,
+    "lineWarnings": 1,
+    "noComparison": true
+  },
+  {
+    "name": "both gates check a shared history's status once",
+    "base": "shared-mixed",
+    "allowMissing": false,
+    "gate": true,
+    "flags": [
+      "--max-cost=0",
+      "--base-config",
+      "cohort=baseline",
+      "--head-config",
+      "cohort=candidate",
+      "--by="
+    ],
+    "exitCode": 1,
+    "inputStatus": "unusable",
+    "preserveOut": true
+  },
+  {
+    "name": "ambiguous selector precedes bad file status",
+    "base": "shared-mixed",
+    "allowMissing": false,
+    "gate": true,
+    "flags": ["--max-cost=0", "--base-config", "sha256:a", "--by="],
+    "exitCode": 2,
+    "preserveOut": true
   }
 ]

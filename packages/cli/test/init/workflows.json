@@ -1,0 +1,98 @@
+{
+  "jest-ai-sdk": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-ai-sdk"
+  },
+  "jest-fake": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-ai-sdk"
+  },
+  "jest-fake-bun": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-fake-bun"
+  },
+  "jest-fake-cts-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-ai-sdk"
+  },
+  "jest-fake-pnpm": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-fake-pnpm"
+  },
+  "jest-fake-ts-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-ai-sdk"
+  },
+  "jest-fake-yarn": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-fake-yarn"
+  },
+  "jest-openai": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "jest-ai-sdk"
+  },
+  "node-test-ai-sdk": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-ai-sdk"
+  },
+  "node-test-fake": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-ai-sdk"
+  },
+  "node-test-fake-bun": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-fake-bun"
+  },
+  "node-test-fake-cts-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-ai-sdk"
+  },
+  "node-test-fake-pnpm": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-fake-pnpm"
+  },
+  "node-test-fake-ts-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-ai-sdk"
+  },
+  "node-test-fake-yarn": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-fake-yarn"
+  },
+  "node-test-openai": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "node-test-ai-sdk"
+  },
+  "vitest-ai-sdk": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-ai-sdk"
+  },
+  "vitest-fake": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-ai-sdk"
+  },
+  "vitest-fake-bun": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-fake-bun"
+  },
+  "vitest-fake-cjs-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-ai-sdk"
+  },
+  "vitest-fake-cts-project": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-ai-sdk"
+  },
+  "vitest-fake-pnpm": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-fake-pnpm"
+  },
+  "vitest-fake-yarn": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-fake-yarn"
+  },
+  "vitest-openai": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "vitest-ai-sdk"
+  }
+}

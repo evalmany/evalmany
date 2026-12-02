@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { rateDifference } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
+import { compareRuns, readHistory } from '../src/index.js';
 import { pairedChange } from '../src/model/stats.js';
+import type { PairedRateChange } from '../src/model/types.js';
+import type { HistoryRun } from '../src/read/types.js';
 
 type Counts = { passes: number; failures: number };
 const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
@@ -124,4 +128,62 @@ describe('paired case interval', () => {
         expect(detected / simulation.runs).toBeGreaterThan(simulation.minimumPower);
     }
   });
+});
+
+function hardCases(runs: readonly HistoryRun[], model: string): Map<string, Counts> {
+  const selected = runs.filter(
+    (run) => run.labels['model'] === model && run.time.startsWith('2026-11-02'),
+  );
+  expect(selected).toHaveLength(2);
+  const byId = new Map<string, Counts>();
+  for (const { cases } of selected)
+    for (const { caseId, passes, failures, tags } of cases) {
+      if (!tags.includes('hard')) continue;
+      const counts = byId.get(caseId) ?? { passes: 0, failures: 0 };
+      counts.passes += passes;
+      counts.failures += failures;
+      byId.set(caseId, counts);
+    }
+  return byId;
+}
+
+function expectPairedProse(prose: string, paired: PairedRateChange | undefined): void {
+  if (!paired?.change) throw new Error('the named histories must have a paired interval');
+  const points = (value: number) => `${value < 0 ? '−' : '+'}${(Math.abs(value) * 100).toFixed(1)}`;
+  expect(paired.headTrials).toBe(paired.baseTrials);
+  expect(prose).toContain(`${paired.cases} paired cases`);
+  expect(prose).toContain(`${paired.baseTrials} trials per model`);
+  expect(prose).toContain(`${points(paired.change.difference)} pp`);
+  expect(prose).toContain(`${points(paired.change.low)} to ${points(paired.change.high)} pp`);
+}
+
+it('describes paired intervals from the named compare-models histories', async () => {
+  const example = new URL('../../../examples/compare-models/', import.meta.url);
+  const readme = readFileSync(new URL('README.md', example), 'utf8');
+  const [classification = '', routing = ''] = readme.split('\n## Routing\n', 2);
+  const afterReport = (section: string) => section.split('<!-- report:end -->')[1] ?? '';
+  const history = await readHistory([fileURLToPath(new URL('history/compare-classify/', example))]);
+  const base = history.runs.find(({ runId }) => runId.startsWith('22dda106'));
+  const head = history.runs.find(({ runId }) => runId.startsWith('228174ab'));
+  if (!(base && head)) throw new Error('missing the named November 2 classification runs');
+  const prose = afterReport(classification);
+  for (const run of [base, head]) expect(prose).toContain(run.runId.slice(0, 8));
+  const compared = compareRuns([base], [head], { by: [] }).evals[0];
+  expectPairedProse(prose, compared?.rates.paired);
+  expect(compared?.flips.map(({ caseId }) => caseId)).toEqual(['invite-greyed']);
+
+  const recorded = await readHistory([fileURLToPath(new URL('history/routing/', example))]);
+  const glm = hardCases(recorded.runs, 'z-ai/glm-5.3-flash');
+  const router = hardCases(recorded.runs, 'typesafe/jev-router');
+  expect([...router.keys()].sort()).toEqual([...glm.keys()].sort());
+  expectPairedProse(
+    afterReport(routing),
+    pairedChange(
+      [...glm].map(([id, baseCounts]) => {
+        const headCounts = router.get(id);
+        if (!headCounts) throw new Error(`missing router observations for ${id}`);
+        return { base: baseCounts, head: headCounts };
+      }),
+    ),
+  );
 });

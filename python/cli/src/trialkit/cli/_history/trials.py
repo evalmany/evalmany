@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import cast
 
-from trialkit.cli._history.decode import TrialEvent, decode_event, invalid_fields
+from trialkit.cli._history.decode import DecodedEvent, TrialEvent, projected_files
 from trialkit.cli._history.read import valid_spans
 from trialkit.cli._history.types import (
     HistoryRun,
@@ -21,7 +21,7 @@ from trialkit.cli._history.types import (
     TrialRecordsByRun,
 )
 from trialkit.cli._model._counts import safe_count
-from trialkit.core import ReadEvent, ReadRun, read_runs
+from trialkit.core import ReadEvent, ReadRun
 from trialkit.core.adapter import LOG_ATTACHMENT, is_log_entry
 from trialkit.core.internal import MAX_LOG_BYTES, js_number, json_text
 
@@ -48,23 +48,23 @@ def read_trials(runs: Sequence[HistoryRun], on_warning: Callable[[str], None]) -
     run_ids = list(dict.fromkeys(run["runId"] for run in runs))
     files = list(dict.fromkeys(run["file"] for run in runs))
     trials: TrialRecordsByRun = {}
-    for found in read_runs(
-        files, attachments=[LOG_ATTACHMENT], run_ids=run_ids, check=invalid_fields
-    ):
+    for found, projected in projected_files(files, attachments=[LOG_ATTACHMENT], run_ids=run_ids):
         for run in found.runs:
             groups, warnings = _log_evidence(run)
             for warning in warnings:
                 on_warning(f"{found.file}: run {run.run_id}: {warning}")
-            trials[run.run_id] = _case_trials(run, groups)
+            trials[run.run_id] = _case_trials(run, groups, projected)
     return trials
 
 
-def _case_trials(run: ReadRun, groups: Sequence[_LogGroup]) -> dict[str, list[TrialRecord]]:
+def _case_trials(
+    run: ReadRun, groups: Sequence[_LogGroup], projected: dict[int, DecodedEvent]
+) -> dict[str, list[TrialRecord]]:
     """The completed trials and any started trials with logs but no completion."""
     cases: dict[str, list[TrialRecord]] = {}
     records: dict[_TrialKey, TrialRecord] = {}
     for event in run.events:
-        _add_completed_trial(event, cases, records)
+        _add_completed_trial(event, cases, records, projected)
     for group in groups:
         _add_trial_logs(group, cases, records)
     for case_records in cases.values():
@@ -73,12 +73,14 @@ def _case_trials(run: ReadRun, groups: Sequence[_LogGroup]) -> dict[str, list[Tr
 
 
 def _add_completed_trial(
-    event: ReadEvent, cases: dict[str, list[TrialRecord]], records: dict[_TrialKey, TrialRecord]
+    event: ReadEvent,
+    cases: dict[str, list[TrialRecord]],
+    records: dict[_TrialKey, TrialRecord],
+    projected: dict[int, DecodedEvent],
 ) -> None:
     if event["type"] != "TrialCompleted":
         return
-    decoded = decode_event(event)
-    # `read_runs` left out each event that `invalid_fields` refuses, so this one decodes.
+    decoded = projected[id(event)]
     assert isinstance(decoded, TrialEvent)
     record = cast(
         "TrialRecord",

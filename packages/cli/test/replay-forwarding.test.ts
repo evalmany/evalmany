@@ -66,13 +66,21 @@ it.each(rows.filter((row) => row.pm === 'npm' || row.pm === 'pnpm'))(
   },
 );
 
+const workflowByCase = JSON.parse(
+  readFileSync(new URL('init/workflows.json', import.meta.url), 'utf8'),
+) as Record<string, { representative: string } | null>;
+
 it.each(rows)('pins the generated $pm $runner golden command', (row) => {
   const id = `${row.runner}-fake${row.pm === 'npm' ? '' : `-${row.pm}`}`;
+  const entry = workflowByCase[id];
+  if (!entry) throw new Error(`missing workflow mapping for ${id}`);
   const text = readFileSync(
-    new URL(`init/${id}/expected/.github/workflows/trialkit.yml`, import.meta.url),
+    new URL(`init/workflows/${entry.representative}.yml`, import.meta.url),
     'utf8',
   );
   const model = parse(text) as { jobs: { compare: { steps: { name?: string; run: string }[] } } };
-  const step = model.jobs.compare.steps.find((entry) => entry.name === 'Replay the head evals');
+  const step = model.jobs.compare.steps.find(
+    (candidate) => candidate.name === 'Replay the head evals',
+  );
   expect(step?.run.split('\n')[1]?.trim().split(' || status=$?')[0]).toBe(row.command);
 });

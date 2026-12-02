@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,19 +32,30 @@ function tree(dir: string): Record<string, string> {
   }
   return result;
 }
-const cases = ['vitest', 'jest', 'node-test'].flatMap((runner) =>
-  ['fake', 'openai', 'ai-sdk'].map((model) => `${runner}-${model}`),
-);
-cases.push(
-  'vitest-fake-cjs-project',
-  'vitest-fake-cts-project',
-  'jest-fake-ts-project',
-  'jest-fake-cts-project',
-  'node-test-fake-ts-project',
-  'node-test-fake-cts-project',
-);
+const cases = readdirSync(ROOT, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/argv.json`, ROOT)))
+  .map((entry) => entry.name)
+  .sort();
+const workflowByCase = JSON.parse(readFileSync(new URL('workflows.json', ROOT), 'utf8')) as Record<
+  string,
+  { path: string; representative: string } | null
+>;
+const representatives = [
+  ...new Set(
+    Object.values(workflowByCase).flatMap((entry) => (entry ? [entry.representative] : [])),
+  ),
+].sort();
+const workflowPath = (name: string) => new URL(`workflows/${name}.yml`, ROOT);
 
 describe('init golden matrix', () => {
+  it('maps every case to its expected workflow and stores one file per representative', () => {
+    expect(cases).toEqual(Object.keys(workflowByCase).sort());
+    expect(representatives.length).toBeGreaterThan(0);
+    expect(readdirSync(new URL('workflows/', ROOT)).sort()).toEqual(
+      representatives.map((name) => `${name}.yml`),
+    );
+  });
+
   it('passes the golden regeneration check', () => {
     const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-check-')));
     folders.push(cwd);
@@ -70,7 +89,13 @@ describe('init golden matrix', () => {
     });
     expect({ result, stderr }).toEqual({ result: 0, stderr: '' });
     expect(stdout).toBe(readFileSync(new URL('stdout.txt', fixture), 'utf8'));
-    expect(tree(scratch)).toEqual(tree(fileURLToPath(new URL('expected/', fixture))));
+    const expected = tree(fileURLToPath(new URL('expected/', fixture)));
+    const workflow = workflowByCase[name];
+    if (workflow === undefined) throw new Error(`missing workflow mapping for ${name}`);
+    if (workflow !== null) {
+      expected[workflow.path] = readFileSync(workflowPath(workflow.representative), 'utf8');
+    }
+    expect(tree(scratch)).toEqual(expected);
     stdout = '';
     const second = await main(['init', '--dir', scratch, ...args], {
       stdout: (text) => {
@@ -83,11 +108,11 @@ describe('init golden matrix', () => {
     });
     expect(second).toBe(0);
     expect(stdout.match(/^unchanged/gm)).toHaveLength(4);
+    expect(tree(scratch)).toEqual(expected);
   });
 
-  it.each(cases)('%s workflow follows the pinned-action and permission rules', (name) => {
-    const path = new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT);
-    const content = readFileSync(path, 'utf8');
+  it.each(representatives)('%s workflow follows the pinned-action and permission rules', (name) => {
+    const content = readFileSync(workflowPath(name), 'utf8');
     const workflow = parseYaml(content);
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(workflow.on).toEqual({
@@ -112,9 +137,8 @@ describe('init golden matrix', () => {
     expect(content).not.toMatch(/pull_request_target|API_KEY|secrets\./);
   });
 
-  it.each(cases)('%s accepts dataset changes only with the PR label', (name) => {
-    const path = new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT);
-    const workflow = parseYaml(readFileSync(path, 'utf8'));
+  it.each(representatives)('%s accepts dataset changes only with the PR label', (name) => {
+    const workflow = parseYaml(readFileSync(workflowPath(name), 'utf8'));
     const compare = workflow.jobs.compare.steps.find(
       (step: { name?: string }) => step.name === 'Compare with the base',
     );
@@ -122,28 +146,23 @@ describe('init golden matrix', () => {
       `\${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}`,
     );
     expect(compare.run).toContain(
-      'dataset_change=()\n' +
+      'options=(--fail-on-regression)\n' +
         'if [ "$ALLOW_DATASET_CHANGE" = true ]; then\n' +
-        '  dataset_change+=(--allow-dataset-change)\n' +
+        '  options+=(--allow-dataset-change)\n' +
         'fi\n',
     );
     expect(compare.run.match(/--allow-dataset-change/g)).toHaveLength(1);
     const commands = compare.run
       .split('\n')
-      .filter((line: string) => line.includes(' --fail-on-regression '));
-    expect(commands).toHaveLength(2);
-    for (const command of commands) {
-      expect(command).toContain(`--fail-on-regression "\${dataset_change[@]}"`);
-    }
+      .filter((line: string) => line.includes(' _compare-workflow '));
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toContain(`"\${options[@]}"`);
     expect(compare.run).not.toContain('${{');
   });
 
-  // One call for every workflow. scripts/actionlint.mjs fails in CI when actionlint is not
-  // installed, and prints a notice where it skips the lint, on a developer's machine.
+  // scripts/actionlint.mjs fails in CI when actionlint is not installed and reports local skips.
   it('every workflow passes actionlint', () => {
-    const files = cases.map((name) =>
-      fileURLToPath(new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT)),
-    );
+    const files = representatives.map((name) => fileURLToPath(workflowPath(name)));
     const script = fileURLToPath(new URL('../../../scripts/actionlint.mjs', import.meta.url));
     // The script probes actionlint and then lints. Each call has 120 s; 60 s remains.
     const lint = spawnSync(process.execPath, [script, ...files], {

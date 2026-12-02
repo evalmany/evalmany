@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, symlinkSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +42,23 @@ export async function withTempDir<T>(prefix: string, use: (dir: string) => Promi
     return await use(dir);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Skip when a local host refuses symlinks. CI must exercise the link cases. */
+export function symlinkForTest(
+  target: string,
+  link: string,
+  type: 'file' | 'dir',
+  skip: (note: string) => void,
+): void {
+  try {
+    symlinkSync(target, link, type);
+  } catch (error) {
+    const unavailable = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'];
+    if (!unavailable.includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    if (!['', '0', 'false'].includes((process.env['CI'] ?? '').toLowerCase())) throw error;
+    skip(`this host cannot make a symbolic link: ${String(error)}`);
   }
 }
 

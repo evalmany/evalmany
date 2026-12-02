@@ -1,1 +1,109 @@
-["same-path", "second-spelling", "hard-link", "directory-input"]
+{
+  "aliases": [
+    "same-path",
+    "second-spelling",
+    "hard-link",
+    "live-symlink",
+    "directory-input",
+    "dangling-entry",
+    "dangling-target",
+    "dangling-chain",
+    "dangling-parent"
+  ],
+  "windowsDangling": [
+    { "target": "missing..", "out": "missing../child/report.json" },
+    { "target": "missing..", "out": "missing/child/report.json" },
+    { "target": "missing\\...", "out": "missing/report.json" },
+    { "target": "missing\\ ", "out": "missing/grandchild/report.json" }
+  ],
+  "waived": [
+    { "name": "exact file", "base": "base.jsonl", "out": "base.jsonl", "exit": 2 },
+    { "name": "exact parent", "base": "base.jsonl", "out": "base.jsonl/report.json", "exit": 2 },
+    { "name": "case-only file", "base": "base.jsonl", "out": "BASE.jsonl", "exit": 0 },
+    {
+      "name": "case-only parent",
+      "base": "base.jsonl",
+      "out": "BASE.jsonl/report.json",
+      "exit": 0
+    },
+    {
+      "name": "trailing dot in output",
+      "base": "base.jsonl",
+      "out": "base.jsonl.",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "trailing dot in base",
+      "base": "base.jsonl.",
+      "out": "base.jsonl",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "identical dotted paths",
+      "base": "base.jsonl.",
+      "out": "base.jsonl.",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "trailing space in output",
+      "base": "base.jsonl",
+      "out": "base.jsonl ",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "trailing dot in output parent",
+      "base": "base.jsonl",
+      "out": "base.jsonl./report.json",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "trailing space in mkdir path",
+      "base": "base.jsonl",
+      "out": "base.jsonl /report.json",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "multi-dot ancestor of recursive mkdir",
+      "base": "base.jsonl",
+      "out": "base.jsonl../child/report.json",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "dotted base and ancestor of recursive mkdir",
+      "base": "base.jsonl..",
+      "out": "base.jsonl../child/report.json",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "trailing-space ancestor of recursive mkdir",
+      "base": "base.jsonl",
+      "out": "base.jsonl /child/report.json",
+      "exit": 2,
+      "windows": true
+    },
+    {
+      "name": "verbatim output is refused",
+      "base": "base.jsonl.",
+      "out": "report.json",
+      "exit": 2,
+      "windows": true,
+      "verbatim": "out"
+    },
+    {
+      "name": "verbatim missing base is refused for file output",
+      "base": "base.jsonl.",
+      "out": "report.json",
+      "exit": 2,
+      "windows": true,
+      "verbatim": "base"
+    }
+  ]
+}

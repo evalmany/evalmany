@@ -37,8 +37,8 @@ class SummaryOptions:
 
 
 @dataclass(frozen=True, slots=True)
-class CompareOptions:
-    """The options of a comparison. `None` is the default of each."""
+class ComparisonSettings:
+    """Pairing and gate options shared by the command and the model."""
 
     # The names whose values pair the runs. Default: `model`.
     by: list[str] | None = None
@@ -52,9 +52,6 @@ class CompareOptions:
     allow_dataset_change: bool = False
     k: list[int] | None = None
     allow_removed: list[str] | None = None
-    # Select configs from complete histories. Default: all.
-    base_config: list[str] | None = None
-    head_config: list[str] | None = None
 
     def __post_init__(self) -> None:
         value = self.min_coverage
@@ -73,6 +70,14 @@ class CompareOptions:
                 "compare_runs: allow_dataset_change must be a boolean, "
                 f"got {describe_value(self.allow_dataset_change)}"
             )
+
+
+@dataclass(frozen=True, slots=True)
+class CompareOptions(ComparisonSettings):
+    """Select configs from the complete histories; by default, use all runs."""
+
+    base_config: list[str] | None = None
+    head_config: list[str] | None = None
 
 
 class GateRule(TypedDict):

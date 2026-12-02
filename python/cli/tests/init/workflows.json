@@ -1,0 +1,49 @@
+{
+  "pip-anthropic": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "pip-fake": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "pip-fake-new-manifest": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "pip-openai": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "uv-anthropic": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "uv-fake": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "uv-fake-ci-none": null,
+  "uv-fake-conflict": null,
+  "uv-fake-crlf": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "uv-fake-locked": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "uv-fake-locked"
+  },
+  "uv-fake-member": {
+    "path": ".github/workflows/trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",
+    "representative": "uv-fake-member"
+  },
+  "uv-fake-nested": {
+    "path": ".github/workflows/trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",
+    "representative": "uv-fake-nested"
+  },
+  "uv-openai": {
+    "path": ".github/workflows/trialkit.yml",
+    "representative": "pip-anthropic"
+  },
+  "uv-openai-live": null
+}

@@ -146,20 +146,38 @@ def _config_selector(flag: str, text: str) -> ConfigSelector:
         raise TypeError(f"{label}: the value is JSON that no config can hold ({error})") from error
 
 
+@dataclass(frozen=True, slots=True)
+class RunSelection:
+    all_runs: Sequence[HistoryRun]
+    of_eval: Sequence[HistoryRun]
+    selected: Sequence[HistoryRun]
+    selectors: Sequence[ConfigSelector]
+
+
+class ConfigAmbiguityError(TypeError):
+    """A short hash still names more than one config after selection."""
+
+
 def select_configs(
-    runs: Sequence[HistoryRun], selectors: Sequence[ConfigSelector]
-) -> Sequence[HistoryRun]:
-    """Select configs within the complete history supplied to a comparison."""
-    if not selectors:
-        return runs
-    selected = [run for run in runs if all(matches_config(run, selector) for selector in selectors)]
-    ambiguity = config_ambiguity(selected, selectors)
+    runs: Sequence[HistoryRun],
+    selectors: Sequence[ConfigSelector],
+    eval_name: str | None = None,
+    path: str | None = None,
+) -> RunSelection:
+    """Select each side once, retaining its pre-config run membership."""
+    of_eval = runs if eval_name is None else [run for run in runs if run["evalName"] == eval_name]
+    selected = (
+        [run for run in of_eval if all(matches_config(run, selector) for selector in selectors)]
+        if selectors
+        else of_eval
+    )
+    ambiguity = _config_ambiguity(selected, selectors, path)
     if ambiguity is not None:
-        raise TypeError(ambiguity)
-    return selected
+        raise ConfigAmbiguityError(ambiguity)
+    return RunSelection(runs, of_eval, selected, selectors)
 
 
-def config_ambiguity(
+def _config_ambiguity(
     selected: Sequence[HistoryRun], selectors: Sequence[ConfigSelector], path: str | None = None
 ) -> str | None:
     """Explain a hash prefix that still names distinct configs after all selectors matched."""

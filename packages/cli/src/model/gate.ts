@@ -166,23 +166,6 @@ export function inputDiffers(base: CaseRecord, head: CaseRecord): boolean {
   );
 }
 
-/** Gated base verdicts absent in head or replaced by skip, xfail or xpass for the same input. */
-export function removedCases(base: HistoryRun, head: HistoryRun, { flips }: GateRule): string[] {
-  const present = new Map(head.cases.map((record) => [record.caseId, record]));
-  return base.cases
-    .filter((record) => {
-      if (record.outcome !== 'pass' && record.outcome !== 'fail') return false;
-      const after = present.get(record.caseId);
-      if (after && inputDiffers(record, after)) return false;
-      if (!covers(flips, record, after ?? record)) return false;
-      return (
-        !after || after.outcome === 'skip' || after.outcome === 'xfail' || after.outcome === 'xpass'
-      );
-    })
-    .map(({ caseId }) => caseId)
-    .sort(compareNames);
-}
-
 /** Set checks with a base verdict which are absent or no longer have a head verdict. */
 export function lostChecks(base: HistoryRun, head: HistoryRun): string[] {
   const present = new Map(head.checks.map((check) => [check.name, check]));

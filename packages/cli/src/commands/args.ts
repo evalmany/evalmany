@@ -24,7 +24,7 @@ export interface CompareArgs {
   command: 'compare';
   base: string;
   head: string;
-  options: CompareOptions;
+  options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>;
   /** The runs that `--base-config` and `--head-config` keep on each side. */
   baseConfig: ConfigSelector[];
   headConfig: ConfigSelector[];
@@ -259,8 +259,6 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
       ...gateOptions(values),
       ...(values.k !== undefined && { k: parseK(values.k) }),
       ...(allowRemoved !== undefined && { allowRemoved }),
-      ...(values['base-config'] !== undefined && { baseConfig: values['base-config'] }),
-      ...(values['head-config'] !== undefined && { headConfig: values['head-config'] }),
     },
     baseConfig,
     headConfig,

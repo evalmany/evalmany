@@ -64,5 +64,64 @@
     { "tag": "old", "cases": 0, "base": null, "head": null, "change": null },
     { "tag": "shared", "cases": 2, "baseTrials": 6, "headTrials": 6, "base": 0.5, "head": 0.5 },
     { "tag": "uncounted", "cases": 0, "base": null, "head": null, "change": null }
-  ]
+  ],
+  "completeness": {
+    "trials": 3,
+    "pairs": [
+      {
+        "caseId": "stable-case",
+        "baseTags": ["stable"],
+        "headTags": ["stable"],
+        "baseTrials": 3,
+        "headTrials": 3
+      },
+      {
+        "caseId": "short-base",
+        "baseTags": ["local-base", "one-sided"],
+        "headTags": ["local-base"],
+        "baseTrials": 1,
+        "headTrials": 3
+      },
+      {
+        "caseId": "short-head",
+        "baseTags": ["local-head"],
+        "headTags": ["local-head"],
+        "baseTrials": 3,
+        "headTrials": 2
+      },
+      {
+        "caseId": "untagged-short",
+        "baseTags": [],
+        "headTags": [],
+        "baseTrials": 2,
+        "headTrials": 3
+      }
+    ],
+    "expected": [
+      {
+        "tag": "local-base",
+        "cases": 1,
+        "baseTrials": 1,
+        "headTrials": 3,
+        "change": null,
+        "reason": "incomplete fixed-trial sample: base case \"short-base\": 1 of 3 counted trials"
+      },
+      {
+        "tag": "local-head",
+        "cases": 1,
+        "baseTrials": 3,
+        "headTrials": 2,
+        "change": null,
+        "reason": "incomplete fixed-trial sample: head case \"short-head\": 2 of 3 counted trials"
+      },
+      { "tag": "one-sided", "cases": 0, "baseTrials": 0, "headTrials": 0, "change": null },
+      {
+        "tag": "stable",
+        "cases": 1,
+        "baseTrials": 3,
+        "headTrials": 3,
+        "change": { "difference": 0, "low": -1, "high": 1 }
+      }
+    ]
+  }
 }

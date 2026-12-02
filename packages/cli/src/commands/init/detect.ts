@@ -12,13 +12,31 @@ export interface Project {
   packageText: string | undefined;
 }
 
+const utf8 = new TextDecoder('utf8', { fatal: true, ignoreBOM: true });
+
+export function decodeInitText(path: string, bytes: Uint8Array): string {
+  try {
+    return utf8.decode(bytes);
+  } catch (cause) {
+    throw new Error(`${path}: not UTF-8 text`, { cause });
+  }
+}
+
+export function readInitText(path: string): string | undefined {
+  try {
+    return decodeInitText(path, readFileSync(path));
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw cause;
+  }
+}
+
 export function project(path: string): Project {
   const dir = resolve(path);
   let root = dir;
   while (!existsSync(join(root, '.git')) && dirname(root) !== root) root = dirname(root);
   if (!existsSync(join(root, '.git'))) root = dir;
-  const file = join(dir, 'package.json');
-  const packageText = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  const packageText = readInitText(join(dir, 'package.json'));
   const parsed: unknown = packageText === undefined ? {} : JSON.parse(packageText);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     throw new Error('package.json must contain an object');

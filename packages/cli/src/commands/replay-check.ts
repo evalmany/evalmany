@@ -115,9 +115,9 @@ async function completeReplay(
     : jsonReport(text, runner, history.runs);
 }
 
-/** Internal workflow command. The comparison is retained before any runner-failure notice. */
+/** Internal workflow command. Write replay failure notices to the caller's notes file. */
 export async function checkReplay(args: readonly string[], io: Io): Promise<number> {
-  const [runner, exit, report, results, side, output] = args;
+  const [runner, exit, report, results, side, notes] = args;
   if (runner === 'pytest')
     throw new UsageError(
       'pytest replay uses the Python CLI: run uvx trialkit _check-replay pytest',
@@ -129,10 +129,10 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
     !['head', 'base'].includes(side ?? '') ||
     !report ||
     !results ||
-    !output
+    !notes
   )
     throw new UsageError(
-      '_check-replay requires runner, exit code, report, results, head|base and comparison path',
+      '_check-replay requires runner, exit code, report, results, head|base and notes path',
     );
   let accepted = false;
   let actualRunner = runner;
@@ -152,7 +152,7 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
   }
   if (accepted) return 0;
   const notice = `Runner failure: the ${side} replay did not finish and record every eval (runner ${actualRunner}, exit ${JSON.stringify(exit)}, report ${JSON.stringify(actualReport)}).${detail} Fix the replay errors and run it again.`;
-  await appendFile(output, `\n> ${notice}\n`);
+  await appendFile(notes, `\n> ${notice}\n`);
   io.stderr(`trialkit: ${notice}\n`);
   return 1;
 }

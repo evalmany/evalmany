@@ -8,6 +8,8 @@ Each case folder has `input/` (the project before), `argv.json` (the arguments a
 `stdout.txt`, `stderr.txt`, `exit-code.txt` and `expected/` (the project after). A Python file is
 stored with the extra suffix `.txt`: pytest, mypy and ruff must not read the example evals as part
 of this repository. `init/.gitattributes` keeps Git from changing a line ending in a golden.
+`workflows.json` gives each case its workflow destination and representative, or null.
+`workflows/<representative>.yml` holds the bytes once, under the first case with those bytes.
 """
 
 from __future__ import annotations
@@ -184,10 +186,13 @@ def plan_rows(stdout: str) -> list[tuple[str, str]]:
 def generated() -> dict[str, str]:
     """Every golden file that the CLI makes today, by its path below `init/`."""
     files = {".gitattributes": ATTRIBUTES}
+    workflows: dict[str, dict[str, str] | None] = {}
+    representatives: dict[str, str] = {}
     pinned = _version.ACTION_COMMIT
     _version.ACTION_COMMIT = SHA
     try:
-        for case in CASES:
+        for case in sorted(CASES, key=lambda case: case.name):
+            workflows[case.name] = None
             with tempfile.TemporaryDirectory(prefix="trialkit-init-golden-") as folder:
                 scratch = Path(os.path.realpath(folder))
                 write_tree(scratch, case.files)
@@ -200,9 +205,16 @@ def generated() -> dict[str, str]:
                 for path, text in case.files.items():
                     files[f"{prefix}input/{stored(path)}"] = text
                 for path, text in tree(scratch).items():
-                    files[f"{prefix}expected/{stored(path)}"] = text
+                    if path.startswith(".github/workflows/") and path.endswith(".yml"):
+                        representative = representatives.setdefault(text, case.name)
+                        if representative == case.name:
+                            files[f"workflows/{representative}.yml"] = text
+                        workflows[case.name] = {"path": path, "representative": representative}
+                    else:
+                        files[f"{prefix}expected/{stored(path)}"] = text
     finally:
         _version.ACTION_COMMIT = pinned
+    files["workflows.json"] = json.dumps(workflows, indent=2) + "\n"
     return files
 
 
@@ -212,9 +224,15 @@ def main(argv: Sequence[str]) -> int:
         return 2
     check = bool(argv)
     expected = generated()
-    actual = tree(GOLDEN)
+    actual = {
+        path.relative_to(GOLDEN).as_posix(): path.read_bytes()
+        for path in GOLDEN.rglob("*")
+        if path.is_file()
+    }
     stale = sorted(
-        path for path in expected.keys() | actual.keys() if expected.get(path) != actual.get(path)
+        path
+        for path in expected.keys() | actual.keys()
+        if path not in expected or expected[path].encode("utf-8") != actual.get(path)
     )
     for path in stale:
         sys.stdout.write(f"{path}\n")
@@ -245,8 +263,15 @@ def read_golden(name: str, path: str) -> str:
     return (GOLDEN / name / path).read_bytes().decode("utf-8")
 
 
+def workflow_map() -> dict[str, dict[str, str] | None]:
+    workflows: dict[str, dict[str, str] | None] = json.loads(
+        (GOLDEN / "workflows.json").read_bytes()
+    )
+    return workflows
+
+
 def golden_workflows() -> list[Path]:
-    return sorted(GOLDEN.glob("*/expected/.github/workflows/*.yml"))
+    return sorted((GOLDEN / "workflows").glob("*.yml"))
 
 
 @pytest.fixture(autouse=True)
@@ -269,7 +294,9 @@ def test_the_goldens_are_current(tmp_path: Path) -> None:
 
 
 def test_every_case_has_a_folder_and_every_folder_a_case() -> None:
-    folders = sorted(path.name for path in GOLDEN.iterdir() if path.is_dir())
+    folders = sorted(
+        path.name for path in GOLDEN.iterdir() if path.is_dir() and path.name != "workflows"
+    )
 
     assert folders == sorted(case.name for case in CASES)
 
@@ -288,7 +315,12 @@ def test_a_case_writes_the_expected_files_and_output_and_a_second_run_changes_no
     assert stdout == read_golden(case.name, "stdout.txt")
     assert stderr == read_golden(case.name, "stderr.txt")
     assert f"{code}\n" == read_golden(case.name, "exit-code.txt")
-    assert tree(tmp_path) == tree(folder / "expected", golden=True)
+    expected = tree(folder / "expected", golden=True)
+    workflow = workflow_map()[case.name]
+    if workflow is not None:
+        path = GOLDEN / "workflows" / f"{workflow['representative']}.yml"
+        expected[workflow["path"]] = path.read_bytes().decode("utf-8")
+    assert tree(tmp_path) == expected
     if code != 0:
         return
     before = tree(tmp_path)
@@ -301,12 +333,15 @@ def test_a_case_writes_the_expected_files_and_output_and_a_second_run_changes_no
 
 
 def test_the_golden_workflows_are_the_cases_that_write_one() -> None:
-    names = sorted(path.parts[-5] for path in golden_workflows())
+    workflows = workflow_map()
+    assert set(workflows) == {case.name for case in CASES}
+    assert {name for name, entry in workflows.items() if entry is None} == NO_WORKFLOW
+    representatives = {entry["representative"] for entry in workflows.values() if entry is not None}
+    assert representatives
+    assert {path.stem for path in golden_workflows()} == representatives
 
-    assert names == sorted(case.name for case in CASES if case.name not in NO_WORKFLOW)
 
-
-@pytest.mark.parametrize("path", golden_workflows(), ids=lambda path: path.parts[-5])
+@pytest.mark.parametrize("path", golden_workflows(), ids=lambda path: path.stem)
 def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
     text = path.read_bytes().decode("utf-8")
     workflow: Any = YAML(typ="safe").load(text)
@@ -328,7 +363,7 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
     assert re.search(r"API_KEY|pull_request_target|secrets\.", text) is None
 
 
-@pytest.mark.parametrize("path", golden_workflows(), ids=lambda path: path.parts[-5])
+@pytest.mark.parametrize("path", golden_workflows(), ids=lambda path: path.stem)
 def test_a_golden_workflow_accepts_dataset_changes_only_with_the_pr_label(path: Path) -> None:
     workflow: Any = YAML(typ="safe").load(path.read_bytes().decode("utf-8"))
     compare = next(
@@ -341,15 +376,15 @@ def test_a_golden_workflow_accepts_dataset_changes_only_with_the_pr_label(path: 
     )
     script = compare["run"]
     assert (
-        "dataset_change=()\n"
+        "options=(--fail-on-regression)\n"
         'if [ "$ALLOW_DATASET_CHANGE" = true ]; then\n'
-        "  dataset_change+=(--allow-dataset-change)\n"
+        "  options+=(--allow-dataset-change)\n"
         "fi\n"
     ) in script
     assert script.count("--allow-dataset-change") == 1
-    commands = [line for line in script.splitlines() if " --fail-on-regression " in line]
-    assert len(commands) == 2
-    assert all('--fail-on-regression "${dataset_change[@]}"' in line for line in commands)
+    commands = [line for line in script.splitlines() if " _compare-workflow " in line]
+    assert len(commands) == 1
+    assert '"${options[@]}"' in commands[0]
     assert "${{" not in script
 
 

@@ -632,22 +632,32 @@ Keep one JSONL file per run in a branch, bucket or CI artifact. Label runs with 
 
 Reports show trends, case consistency, score histograms and flips. They warn when a dataset, policy, scorer version or judge changes. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
 
+Use a separate output path. An output file or a new output folder must not alias an input. For missing inputs, including dangling link targets and an explicitly allowed missing base, the CLI checks exact resolved absolute paths after platform normalization, without folding case. See the [output path rules](../spec/cli.md#output-paths).
+On Windows, a trailing separator after normalization does not distinguish a missing name.
+On Windows, use ordinary paths for file output and missing inputs when writing a file, not verbatim `\\?\` paths.
+
 Read [An example report](#an-example-report) for a complete generated report and its interpretation.
 
 Read the comparison's coverage line before its rates. The summary separates quality regression, errors, coverage and cost. An outage or replay miss is an error, not a quality regression. The [regression rule](../packages/cli/README.md#the-regression-rule) owns the exact conditions, exceptions and statistical limits.
+
+A short fixed-trial case keeps its verdict and counts but prevents a paired interval for the
+whole comparison series and for tags shared by that pair. If a policy stops trials based on
+their outcomes, the interval is unavailable without a fixed-trial coverage failure.
 
 To require a case to keep passing, tag it with `it(name, { tags: ['regression'] }, body)` or Python's `@eval_case(tags=["regression"])`. See the [offline history example](../examples/history).
 
 ## Gate a pull request
 
-`npx trialkit init` writes a GitHub workflow ([what it writes](../packages/cli/README.md#init)). If you edit the project manifest during the prompts, init stops before writing; rerun it with the saved edit.
+`npx trialkit init` writes a GitHub workflow ([what it writes](../packages/cli/README.md#init)). Init preserves a saved manifest edit and refuses to replace a file that appears after planning. New files require hard-link support; if a write fails, review the reported paths before rerunning.
 
 Make the same workflow choices in another CI system:
 
 - **Base.** Replay the base commit's evals from its own recordings in the same job. No API key or stored history is needed. Or name saved base runs from a branch or artifact. Baseline preparation must succeed. A recorded baseline stop fails coverage even when every observed verdict compares. A dangling baseline link is unreadable input, not a missing base.
 - **Head.** Save each runner's exit code (for example, `exit_code=0; run_evals || exit_code=$?` in a shell) and native report, then run `compare` even when evals fail. An unexplained exit 1, a reported runner lifecycle error, or a dropped or malformed history record must fail replay preparation.
-- **Replay check.** After `compare` writes `comparison.md`, run `trialkit _check-replay "$runner" "$exit_code" "$report" "$results" "$side" comparison.md` for each replay (`head` or `base`) and fail the gate if the check fails. Use the Python CLI for pytest.
-- **Gate.** Make the `compare --fail-on-regression` step required, not the eval step. Use the [regression rule](../packages/cli/README.md#the-regression-rule) to choose tags and options.
+- **Replay check.** Write the comparison to a private file. The generated workflow uses `_compare-workflow` with the same arguments as `compare`; it prints `complete=<file>` only after writing that file. Run `trialkit _check-replay "$runner" "$exit_code" "$report" "$results" "$side" replay-notes.md` for each replay (`head` or `base`). Use the Python CLI for pytest. Publish only after the checks finish and omit an incomplete comparison. A replay failure must come before any diagnostic comparison.
+  If the comparison command exits 0 without confirming the write, fail the step and upload nothing, even if replay failed.
+- **Gate.** Make the comparison step required, not the eval step. `--fail-on-regression` checks all base and head history files; a standalone `--max-cost` cap checks all head files. An unreadable required file blocks the verdict. Use the [regression rule](../packages/cli/README.md#the-regression-rule) to choose tags and options.
+  A standalone cost cap can pass without a quality comparison when `--allow-missing-base` accepts a base with no usable runs.
 
 ### Dataset changes
 
@@ -704,6 +714,8 @@ No flips since the previous completed run of each series.
 ## What a reviewer sees on a pull request
 
 The pull-request comment uses the Markdown from `trialkit compare --format markdown`. The [complete comments and reproduction commands](../examples/history/outcomes/README.md) use one baseline and three heads from a fake provider and a cassette. No command makes a paid call.
+
+In a workflow written by `trialkit init`, a replay failure comes first in the artifact and comment. Any comparison below it is diagnostic; the workflow did not pass. If there is no new artifact, the comment says `Not compared` instead of reusing an earlier verdict.
 
 | Outcome                         | `Gate failed:` categories           | Key evidence                                       | What to do next                                                            |
 | ------------------------------- | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |

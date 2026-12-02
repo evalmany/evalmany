@@ -1,14 +1,23 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runEval, type TrialPolicy } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
 import { expect, it } from 'vitest';
 import { compareRuns, readHistory, renderComparison } from '../src/index.js';
-import { cli } from './helpers.js';
+import { cli, withTempDir } from './helpers.js';
+import { exact } from './history.js';
+
+type Step = 'pass' | 'fail' | 'skip';
+type Sample = { trials: number; earlyStop: boolean; steps: Step[]; observed: number };
 
 const root = new URL('../../../spec/fixtures/', import.meta.url);
 const fixture: {
   trials: number;
   rows: { steps: string[]; complete: boolean; observed: number; history: string }[];
   comparison: { cases: number; referenceHistory: string };
+  comparePolicies: { name: string; base: Sample; head: Sample; apart: boolean }[];
+  flip: { trials: number; short: string; complete: string; shortHead: Step[] };
 } = JSON.parse(readFileSync(new URL('trial-rate-completeness.json', root), 'utf8'));
 const rows = fixture.rows.flatMap((row) =>
   (['base', 'head'] as const).flatMap((side) =>
@@ -82,3 +91,91 @@ it.each(['base', 'head'] as const)(
     expect(result.evals[0]?.failure?.partialTrials).toBeUndefined();
   },
 );
+
+async function record(
+  path: string,
+  policy: TrialPolicy,
+  script: Record<string, readonly Step[]>,
+): Promise<void> {
+  const result = await runEval(
+    {
+      ...policy,
+      name: 'sampling',
+      dataset: {
+        id: 'sampling',
+        cases: Object.keys(script).map((id) => ({
+          id,
+          input: id,
+          expected: 'right',
+          tags: id === fixture.flip.short ? ['regression'] : [],
+        })),
+      },
+      scorers: [exact],
+      task(_input, ctx) {
+        const step = script[ctx.caseId]?.[ctx.trial - 1];
+        if (step === 'skip') return ctx.skip('no observation');
+        if (!step) throw new Error('unexpected trial');
+        return step === 'pass' ? 'right' : 'wrong';
+      },
+    },
+    { reporters: [jsonlFile({ path })] },
+  );
+  expect(result.reporterErrors).toEqual([]);
+}
+
+it.each(fixture.comparePolicies)('$name', async ({ base, head, apart }) => {
+  await withTempDir('trialkit-policy-evidence-', async (dir) => {
+    const before = join(dir, 'base.jsonl');
+    const after = join(dir, 'head.jsonl');
+    for (const [path, { trials, earlyStop, steps }] of [
+      [before, base],
+      [after, head],
+    ] as const) {
+      await record(path, { trials, earlyStop, verdict: { atLeast: 1 } }, { sample: steps });
+    }
+    const output = await cli('compare', before, after, '--fail-on-regression', '--format=json');
+    expect(output.code, output.stderr).toBe(0);
+    const result = JSON.parse(output.stdout);
+    const series = result.evals[0];
+    expect(series.coverage).toMatchObject({ compared: 1, baseline: 1, ratio: 1 });
+    expect(series.failure).toBeNull();
+    const rates = series.rates.paired;
+    expect(rates).toMatchObject({ baseTrials: base.observed, headTrials: head.observed });
+    expect(rates.change === null).toBe(apart);
+    if (apart) expect(rates.reason).toContain('stopping depends on the outcomes');
+  });
+});
+
+it('reports a tagged short flip without Fisher evidence and keeps a complete flip', async () => {
+  await withTempDir('trialkit-short-flip-', async (dir) => {
+    const { trials, short, complete, shortHead } = fixture.flip;
+    const before = join(dir, 'base.jsonl');
+    const after = join(dir, 'head.jsonl');
+    const policy = { trials, earlyStop: false, verdict: 'all' } as const;
+    const passing = Array<Step>(trials).fill('pass');
+    await record(before, policy, { [short]: passing, [complete]: passing });
+    await record(after, policy, {
+      [short]: shortHead,
+      [complete]: Array<Step>(trials).fill('fail'),
+    });
+    const base = (await readHistory([before])).runs;
+    const head = (await readHistory([after])).runs;
+    const result = compareRuns(base, head, { gateRate: false, gateFlips: 'none' });
+    const flips = result.evals[0]?.flips;
+    const shortFlip = flips?.find((item) => item.caseId === short);
+    expect(shortFlip?.head).toMatchObject({ outcome: 'fail', failures: 1 });
+    expect(shortFlip?.pValue).toBeUndefined();
+    expect(flips?.find((item) => item.caseId === complete)?.pValue).toBeLessThan(0.05);
+    expect(renderComparison(result)).toContain(`not gated): ${complete}`);
+    const output = await cli(
+      'compare',
+      before,
+      after,
+      '--fail-on-regression',
+      '--no-gate-rate',
+      '--format=json',
+    );
+    expect(output.code).toBe(1);
+    expect(JSON.parse(output.stdout).failureCategories).toEqual(['quality-regression']);
+  });
+});

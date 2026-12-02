@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import type * as Fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,14 +19,50 @@ import { ACTION_REPOSITORY, BRAND } from '../src/commands/init/branding.js';
 import { FLOORS } from '../src/commands/init/detect.js';
 import { ignoresResults, updateGitignore } from '../src/commands/init/gitignore.js';
 import { packageScripts } from '../src/commands/init/package-json.js';
-import { writePlan } from '../src/commands/init/plan.js';
+import { type FilePlan, writePlan } from '../src/commands/init/plan.js';
 import type { Io } from '../src/commands/output.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const APP_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('apps/demo').digest('hex')}.yml`;
 const PACKAGE_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('packages/demo').digest('hex')}.yml`;
 const folders: string[] = [];
+const writeSeam = vi.hoisted(() => ({
+  before: {} as {
+    lstat?: (path: string) => void;
+    open?: (path: string) => void;
+    link?: (path: string) => void;
+    rename?: (path: string) => void;
+    unlink?: (path: string) => void;
+  },
+}));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof Fs>();
+  return {
+    ...fs,
+    lstat: (...args: Parameters<typeof fs.lstat>) => {
+      writeSeam.before.lstat?.(String(args[0]));
+      return fs.lstat(...args);
+    },
+    open: (...args: Parameters<typeof fs.open>) => {
+      if (args[1] === 'wx') writeSeam.before.open?.(String(args[0]));
+      return fs.open(...args);
+    },
+    link: (...args: Parameters<typeof fs.link>) => {
+      writeSeam.before.link?.(String(args[1]));
+      return fs.link(...args);
+    },
+    rename: (...args: Parameters<typeof fs.rename>) => {
+      writeSeam.before.rename?.(String(args[1]));
+      return fs.rename(...args);
+    },
+    unlink: (...args: Parameters<typeof fs.unlink>) => {
+      writeSeam.before.unlink?.(String(args[0]));
+      return fs.unlink(...args);
+    },
+  };
+});
 afterEach(() => {
+  writeSeam.before = {};
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function scratch(): string {
@@ -712,6 +749,114 @@ describe('preserving edits', () => {
     expect(existsSync(output)).toBe(false);
     expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
   });
+
+  it.each([
+    ['create', undefined, Buffer.from('concurrent entry')],
+    ['update', '\uFFFD', Buffer.of(0xff)],
+    ['remove', 'old', Buffer.from('edited before unlink')],
+  ] as const)('does not clobber a late change to a %s target', async (action, before, edited) => {
+    const root = scratch();
+    const target = join(root, 'target');
+    const last = join(root, 'last');
+    if (before !== undefined) writeFileSync(target, before);
+    writeSeam.before.lstat = (path) => {
+      if (path === last) writeFileSync(target, edited);
+    };
+    await expect(
+      writePlan([
+        { path: target, display: 'target', action, before, after: 'new' },
+        { path: last, display: 'last', action: 'create', before: undefined, after: 'last' },
+      ]),
+    ).rejects.toThrow(/target.*(changed since planning|not UTF-8)/);
+    expect(readFileSync(target)).toEqual(edited);
+    expect(readdirSync(root)).toEqual(['target']);
+  });
+
+  it.each(['package.json', '.gitignore'])(
+    'rejects ill-formed UTF-8 in %s at planning',
+    async (name) => {
+      const root = scratch();
+      const bytes = Buffer.concat([
+        Buffer.from('{"description":"'),
+        Buffer.of(0xff),
+        Buffer.from('"}'),
+      ]);
+      writeFileSync(join(root, name), bytes);
+      const result = await run(root, ['--yes', '--force']);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`${name}: not UTF-8`);
+      expect(readFileSync(join(root, name))).toEqual(bytes);
+      expect(readdirSync(root)).toEqual([name]);
+    },
+  );
+
+  it('does not delete a draft that refused exclusive open', async () => {
+    const root = scratch();
+    const target = join(root, 'target');
+    let occupied = '';
+    writeSeam.before.open = (path) => {
+      occupied = path;
+      writeFileSync(path, 'not owned by init');
+    };
+    const row: FilePlan = {
+      path: target,
+      display: 'target',
+      action: 'create',
+      before: undefined,
+      after: 'new',
+    };
+    await expect(writePlan([row])).rejects.toThrow('EEXIST');
+    expect(readFileSync(occupied, 'utf8')).toBe('not owned by init');
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it('does not fall back to replacing writes or install when hard links are unsupported', async () => {
+    const root = scratch();
+    writeSeam.before.link = () => {
+      throw new Error('hard links unavailable');
+    };
+    const install = vi.fn(async () => {});
+    const result = await run(root, ['--yes', '--force', '--install'], { install });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('hard links unavailable');
+    expect(install).not.toHaveBeenCalled();
+    expect(files(root)).toEqual({});
+  });
+
+  it.each([false, true])(
+    'reports an owned draft left after publication (rename fails=%s)',
+    async (fail) => {
+      const root = scratch();
+      const existing = join(root, 'existing');
+      const target = join(root, 'target');
+      writeFileSync(existing, 'old');
+      const cleanup = new Error('injected unlink failure');
+      const primary = new Error('injected rename failure');
+      let left = '';
+      writeSeam.before.unlink = (path) => {
+        if (dirname(path) === root && path.includes('.target.')) {
+          left = path;
+          throw cleanup;
+        }
+      };
+      if (fail) {
+        writeSeam.before.rename = (path) => {
+          if (path === existing) throw primary;
+        };
+      }
+      const pending = writePlan([
+        { path: target, display: 'target', action: 'create', before: undefined, after: 'new' },
+        { path: existing, display: 'existing', action: 'update', before: 'old', after: 'updated' },
+      ]);
+      await expect(pending).rejects.toMatchObject({ cause: fail ? primary : cleanup });
+      await expect(pending).rejects.toThrow(
+        `already written: target${fail ? '' : ', existing'}; could not remove temporary files: ${left}`,
+      );
+      expect(readFileSync(target, 'utf8')).toBe('new');
+      expect(readFileSync(left, 'utf8')).toBe('new');
+      expect(readFileSync(existing, 'utf8')).toBe(fail ? 'old' : 'updated');
+    },
+  );
 });
 
 describe('generated workflows', () => {

@@ -194,15 +194,13 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
         )
 
     compare = (
-        f'uvx {BRAND}@{VERSION} compare "$BASE_RESULTS" eval-results --fail-on-regression'
-        ' "${dataset_change[@]}"'
+        f'uvx {BRAND}@{VERSION} _compare-workflow "$BASE_RESULTS" eval-results'
+        ' "${options[@]}" --format markdown --out "$body"'
     )
-    output = '--format markdown --out "$out" || status=$?'
     check = f"uvx {BRAND}@{VERSION} _check-replay pytest"
     write_summary = f'uvx {BRAND}@{VERSION} _write-summary "$out" "$GITHUB_STEP_SUMMARY"'
     not_compared = (
-        f"printf '## {BRAND} compare\\n\\nNot compared: %s.\\n' \"$reason\""
-        ' | tee "$out" >> "$GITHUB_STEP_SUMMARY"'
+        f'printf \'## {BRAND} compare\\n\\nNot compared: %s.\\n\' "$reason" > "$body" || exit 1'
     )
     content = f"""name: {identity}
 # Project: {_quote(directory)}
@@ -218,6 +216,8 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      comparison_artifact: {_expression("steps.upload_comparison.outputs.artifact-id")}
     steps:
       - uses: {_CHECKOUT}
         with:
@@ -262,6 +262,7 @@ jobs:
         run: |
           {evals("base")}
       - name: Compare with the base
+        id: verdict
         if: {_expression("!cancelled()")}
         working-directory: {_quote(directory)}
         env:
@@ -272,37 +273,69 @@ jobs:
           BASE_RESULTS: {_quote(base_results)}
           ALLOW_DATASET_CHANGE: {_expression(_DATASET_CHANGE)}
         run: |
-          out="$RUNNER_TEMP/comparison.md"
+          folder=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX") || exit 1
+          out="$folder/comparison.md"
+          draft="$folder/draft.md"
+          body="$folder/body.md"
+          notes="$folder/notes.md"
+          trap 'rm -f -- "$draft" "$body" "$notes"' EXIT
+          publish() {{
+            mv -fT -- "$1" "$out" || return 1
+            printf 'comparison=%s\\n' "$out" >> "$GITHUB_OUTPUT" || return 1
+            {write_summary}
+          }}
           reason=''
           if [ ! -d eval-results ]; then reason='the head evals did not run'
           elif [ "$BASE" != success ]; then reason='the base did not install'; fi
           if [ -n "$reason" ]; then
             {not_compared}
+            publish "$body" || exit 1
             exit 1
           fi
           status=0
-          dataset_change=()
+          options=(--fail-on-regression)
           if [ "$ALLOW_DATASET_CHANGE" = true ]; then
-            dataset_change+=(--allow-dataset-change)
+            options+=(--allow-dataset-change)
           fi
           if [ "$FIRST" = true ]; then
-            {compare} --allow-missing-base {output}
-          else
-            {compare} {output}
+            options+=(--allow-missing-base)
           fi
-          {check} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.xml" eval-results head "$out" || status=1
+          completed=$({compare}) || status=$?
+          ready=''
+          if [ -f "$body" ] && grep -Fxq -- "complete=$body" <<< "$completed"; then
+            ready="$body"
+          fi
+          replay_failed=false
+          {check} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.xml" \\
+            eval-results head "$notes" || replay_failed=true
           if [ "$FIRST" != true ]; then
             {check} "$BASE_EXIT" "$RUNNER_TEMP/base-replay.xml" \\
-              "$BASE_RESULTS" base "$out" || status=1
+              "$BASE_RESULTS" base "$notes" || replay_failed=true
           fi
-          if [ -f "$out" ]; then {write_summary}; fi
+          if [ "$status" -eq 0 ] && [ -z "$ready" ]; then
+            printf '%s\\n' 'trialkit: compare exited 0 without a completion receipt' >&2
+            exit 1
+          fi
+          if [ "$replay_failed" = true ]; then
+            {{
+              printf '%s\\n' '**Replay failed — comparison is diagnostic.**' &&
+              {{ [ ! -f "$notes" ] || cat -- "$notes"; }} &&
+              {{ [ -z "$ready" ] || {{ printf '\\n' && cat -- "$ready"; }}; }}
+            }} > "$draft" || exit 1
+            publish "$draft" || exit 1
+            exit 1
+          fi
+          if [ -n "$ready" ]; then
+            publish "$ready" || exit 1
+          fi
           exit "$status"
       - uses: {_UPLOAD}
-        if: {_expression("!cancelled()")}
+        id: upload_comparison
+        if: {_expression("!cancelled() && steps.verdict.outputs.comparison != ''")}
         with:
           name: {identity}-comparison
-          path: {_expression("runner.temp")}/comparison.md
-          if-no-files-found: ignore
+          path: {_expression("steps.verdict.outputs.comparison")}
+          if-no-files-found: error
   comment:
     needs: compare
     if: {_expression(_SAME_REPOSITORY)}
@@ -312,9 +345,10 @@ jobs:
       pull-requests: write
     steps:
       - uses: {_DOWNLOAD}
+        if: {_expression("needs.compare.outputs.comparison_artifact != ''")}
         continue-on-error: true
         with:
-          name: {identity}-comparison
+          artifact-ids: {_expression("needs.compare.outputs.comparison_artifact")}
           path: {_expression("runner.temp")}/comparison
       - uses: {ACTION_REPOSITORY}@{sha} # v{VERSION}
         continue-on-error: true

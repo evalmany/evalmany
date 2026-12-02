@@ -1,4 +1,6 @@
 // Generates the init matrix from the built CLI. Run with --check to list stale files.
+// Store each workflow once under workflows/<first case with those bytes>.yml.
+// workflows.json gives each case its project destination and representative, or null.
 import {
   existsSync,
   mkdirSync,
@@ -25,7 +27,7 @@ function tree(dir) {
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
-    result.set(relative(dir, path).split(sep).join('/'), readFileSync(path, 'utf8'));
+    result.set(relative(dir, path).split(sep).join('/'), readFileSync(path));
   }
   return result;
 }
@@ -56,7 +58,14 @@ for (const extension of ['ts', 'cts']) {
     extension,
   });
 }
+const workflows = {};
+const representatives = new Map();
+cases.sort((a, b) => {
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+});
 for (const { id, runner, model, extension, pm = 'npm' } of cases) {
+  workflows[id] = null;
   const argv = ['--yes', '--pm', pm, '--runner', runner, '--model', model];
   const input = extension
     ? '{\n  "name": "init-example",\n  "private": true,\n  "type": "commonjs"\n}\n'
@@ -83,15 +92,32 @@ for (const { id, runner, model, extension, pm = 'npm' } of cases) {
     expected.set(`${id}/input/package.json`, input);
     expected.set(`${id}/argv.json`, `[${argv.map((item) => JSON.stringify(item)).join(', ')}]\n`);
     expected.set(`${id}/stdout.txt`, stdout);
-    for (const [path, text] of tree(scratch)) expected.set(`${id}/expected/${path}`, text);
+    for (const [path, bytes] of tree(scratch)) {
+      if (!(path.startsWith('.github/workflows/') && path.endsWith('.yml'))) {
+        expected.set(`${id}/expected/${path}`, bytes);
+        continue;
+      }
+      const key = bytes.toString('base64');
+      const representative = representatives.get(key) ?? id;
+      if (representative === id) {
+        representatives.set(key, id);
+        expected.set(`workflows/${id}.yml`, bytes);
+      }
+      workflows[id] = { path, representative };
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
+expected.set('workflows.json', `${JSON.stringify(workflows, null, 2)}\n`);
 
 const actual = existsSync(golden) ? tree(golden) : new Map();
 const stale = [...new Set([...expected.keys(), ...actual.keys()])]
-  .filter((path) => expected.get(path) !== actual.get(path))
+  .filter((path) => {
+    const content = expected.get(path);
+    if (content === undefined) return true;
+    return !actual.get(path)?.equals(typeof content === 'string' ? Buffer.from(content) : content);
+  })
   .sort();
 for (const path of stale) {
   console.log(path);

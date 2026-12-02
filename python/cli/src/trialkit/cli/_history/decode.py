@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from trialkit.cli._history.types import CASE_OUTCOMES, RecordedError, RunPolicy
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, safe_count
 from trialkit.cli._time import parse_time
+from trialkit.core import FileRuns, ReadEvent, read_runs
 from trialkit.core.internal import json_text
 from trialkit.core.util import canonical_json, is_plain_object
 
@@ -134,13 +135,31 @@ def decode_event(event: Mapping[str, object]) -> DecodedEvent | None:
         raise InvalidEvent(f"{kind}: {error}") from None
 
 
-def invalid_fields(event: Mapping[str, object]) -> str | None:
-    """Why the reports cannot use the event, or `None`: the fields that they read must be valid."""
-    try:
-        decode_event(event)
-    except InvalidEvent as error:
-        return str(error)
-    return None
+def projected_files(
+    paths: list[str],
+    *,
+    attachments: list[str] | None = None,
+    run_ids: list[str] | None = None,
+) -> Iterator[tuple[FileRuns, dict[int, DecodedEvent]]]:
+    """The reader decides what survives; consume projections only for the events it yields."""
+    projected: dict[int, DecodedEvent] = {}
+
+    def check(event: ReadEvent) -> str | None:
+        try:
+            decoded = decode_event(event)
+        except InvalidEvent as error:
+            return str(error)
+        identity = id(event)
+        if decoded is None:
+            # A lifecycle rejection can free an earlier event before this line reuses its id.
+            projected.pop(identity, None)
+        else:
+            projected[identity] = decoded
+        return None
+
+    for file in read_runs(paths, attachments=attachments, run_ids=run_ids, check=check):
+        yield file, projected
+        projected.clear()
 
 
 def _run_started(event: Mapping[str, object]) -> StartedEvent:
