@@ -10,12 +10,13 @@ from typing import Any
 import pytest
 
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
-from trialkit.scorers import bleu, membership, rouge
+from trialkit.scorers import _lexical, bleu, membership, rouge
 from trialkit.scorers._lexical import bleu_tokens, normalize_membership, rouge_tokens
 
 from .support import read_fixture, score
 
 FIXTURE = read_fixture("lexical.json")
+VERSIONS = read_fixture("scorers.json")["versions"]
 FACTORIES = [rouge, bleu, membership]
 Factory = Callable[..., Scorer[Any, Any, Any]]
 
@@ -37,7 +38,7 @@ def test_shared_scores(kind: str) -> None:
         else:
             judge = membership()
         result = score(judge, row["output"], row["expected"])
-        assert judge.version == "3"
+        assert judge.version == VERSIONS[kind]
         assert result.value == pytest.approx(row["value"], abs=1e-14), row["why"]
         assert result.passed is row["pass"], row["why"]
         assert result.reason is not None
@@ -59,10 +60,15 @@ def test_shared_scores(kind: str) -> None:
             assert run.cases[0].trials[0].scores[0].value == row["value"]
 
 
-def test_checks_all_normalized_membership_references_before_output() -> None:
+def test_checks_all_raw_membership_references_before_normalization_and_output() -> None:
     row = FIXTURE["membershipReferenceLimit"]
     oversized = row["text"] * row["count"] + row["suffix"]
-    for references in (["cat", oversized], [oversized, "cat"]):
+    raw = FIXTURE["membershipRawPrecedence"]
+    for references, error in (
+        (["cat", oversized], "1000 tokens"),
+        ([oversized, "cat"], "1000 tokens"),
+        ([oversized, raw["text"] * raw["count"]], "10000 code points"),
+    ):
         calls = 0
 
         def output(_: Any) -> str:
@@ -82,9 +88,9 @@ def test_checks_all_normalized_membership_references_before_output() -> None:
         )
         case = run.cases[0]
         assert (case.outcome, case.errors, case.failures) == ("error", 1, 0)
-        assert "1000 tokens" in (case.reason or "")
+        assert error in (case.reason or "")
         assert calls == 0
-        with pytest.raises(ValueError, match="1000 tokens"):
+        with pytest.raises(ValueError, match=error):
             membership(expected=references)
 
 
@@ -250,6 +256,100 @@ def test_weights_and_reference_snapshots() -> None:
         assert score(bleu(weights=[0] * (order - 1) + [1]), "a b c d", "a b c d").value == 1
     assert score(bleu(weights=None), "cat", "cat") == score(bleu(), "cat", "cat")
     assert score(membership(expected=("cat", "dog")), "dog").passed is True
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_bleu_tokenizes_references_once_per_selection(
+    *, fixed: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def count(text: str) -> list[str]:
+        calls.append(text)
+        return bleu_tokens(text)
+
+    monkeypatch.setattr(_lexical, "bleu_tokens", count)
+    references = ["cat", "dog"]
+    scorer = bleu(weights=[1], expected=references if fixed else lambda selected: selected)
+    assert calls == (references if fixed else [])
+    for _ in range(2):
+        result = score(scorer, "cat hat", references)
+        assert (result.value, result.passed) == (0.5, True)
+    assert calls == (
+        [*references, "cat hat", "cat hat"]
+        if fixed
+        else [*references, "cat hat", *references, "cat hat"]
+    )
+
+
+@pytest.mark.parametrize("factory", [bleu, membership])
+def test_checks_all_reference_types_before_raw_limits(factory: Factory) -> None:
+    with pytest.raises(TypeError, match="expected must be a string or an array"):
+        factory(expected=["x" * 10001, 1])
+
+
+@pytest.mark.parametrize("factory", [bleu, membership])
+@pytest.mark.parametrize("fixed", [True, False])
+def test_reference_verdict_and_reason_use_one_owned_snapshot(
+    factory: Factory, *, fixed: bool
+) -> None:
+    class ChangingReferences(list[str]):
+        reads = 0
+
+        def __iter__(self) -> Iterator[str]:
+            self.reads += 1
+            return iter(["reference" if self.reads == 1 else "different"])
+
+    references = ChangingReferences(["reference"])
+    options = {"weights": [1]} if factory is bleu else {}
+    scorer = factory(expected=references if fixed else lambda _: references, **options)
+    result = score(scorer, "reference", "pick this case")
+    assert result.passed
+    assert result.value == 1
+    assert '["reference"]' in (result.reason or "")
+    assert references.reads == 1
+
+
+@pytest.mark.parametrize("factory", [bleu, membership])
+@pytest.mark.parametrize("row", FIXTURE["referenceSnapshots"], ids=lambda row: row["why"])
+def test_reference_snapshot_is_bounded(factory: Factory, row: dict[str, Any]) -> None:
+    declared_count: int | float = row.get("declaredCount", 1)
+
+    class References(list[str]):
+        reads = 0
+
+        def __len__(self) -> int:
+            # The fixture can supply a value Python's len() rejects before the scorer iterates.
+            return declared_count  # type: ignore[return-value]
+
+        def __iter__(self) -> Iterator[str]:
+            for index in range(row["count"]):
+                self.reads += 1
+                if index == row.get("oversizedAt"):
+                    yield "x" * 10_001
+                else:
+                    yield "match" if index == row["matchAt"] else "other"
+
+    references = References(["seed"])
+    options = {"weights": [1]} if factory is bleu else {}
+    if not isinstance(declared_count, int) or declared_count < 0:
+        error = ValueError if isinstance(declared_count, int) else TypeError
+        with pytest.raises(error):
+            factory(expected=references, **options)
+        assert references.reads == 0
+        return
+    if row["rejectedCount"] is None:
+        result = score(factory(expected=references, **options), "match")
+        assert result.passed
+        assert result.value == 1
+    else:
+        with pytest.raises(TypeError) as caught:
+            factory(expected=references, **options)
+        assert str(caught.value) == (
+            f"{factory.__name__}: expected must be a string or an array of 1 to 100 strings, "
+            f"got {row['rejectedCount']} entries"
+        )
+    assert references.reads == (0 if declared_count > 100 else min(row["count"], 101))
 
 
 def test_long_y_without_recursion_and_ngram_boundaries() -> None:

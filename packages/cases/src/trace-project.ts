@@ -89,8 +89,9 @@ export async function casesFromTraces(
     existing = [],
     limit = 50,
   } = options;
-  const previous = existing.length === 0 ? [] : casesFromRows(existing, { source: 'existing' });
-  const taken = new Set(previous.map((row) => canonicalJson(row.input)));
+  const inputs = new Set<string>();
+  const ids = new Set<string>();
+  reserveExisting(existing, inputs, ids);
   const result: TraceCasesResult = {
     cases: [],
     evidence: [],
@@ -119,18 +120,36 @@ export async function casesFromTraces(
     const redacted = redact === null ? content : await redact(content);
     const checked = checkContent(redacted);
     const canonical = canonicalJson(checked.input);
-    if (taken.has(canonical)) {
+    if (inputs.has(canonical)) {
       result.discarded++;
       continue;
     }
-    taken.add(canonical);
+    const id = `trace-${await sha256Hex(canonical)}`;
+    if (ids.has(id)) {
+      result.discarded++;
+      continue;
+    }
+    inputs.add(canonical);
+    ids.add(id);
     if (result.cases.length >= limit) {
       result.stoppedBy = 'limit';
       continue;
     }
-    await appendCase(result, checked, canonical);
+    appendCase(result, checked, id);
   }
   return result;
+}
+
+function reserveExisting(
+  rows: readonly EvalCase<unknown, unknown>[],
+  inputs: Set<string>,
+  ids: Set<string>,
+): void {
+  if (rows.length === 0) return;
+  for (const row of casesFromRows(rows, { source: 'existing' })) {
+    inputs.add(canonicalJson(row.input));
+    ids.add(row.id);
+  }
 }
 
 function contentOf(trace: Trace, selected: Picked, output: Picked | undefined): TraceContent {
@@ -148,12 +167,7 @@ function contentOf(trace: Trace, selected: Picked, output: Picked | undefined): 
   };
 }
 
-async function appendCase(
-  result: TraceCasesResult,
-  checked: TraceContent,
-  canonical: string,
-): Promise<void> {
-  const id = `trace-${await sha256Hex(canonical)}`;
+function appendCase(result: TraceCasesResult, checked: TraceContent, id: string): void {
   const metadata = {
     'trace.id': checked.traceId,
     'trace.spanId': checked.spanId,

@@ -5,6 +5,8 @@ from __future__ import annotations
 import gc
 import inspect
 import json
+import os
+import stat
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -15,16 +17,20 @@ import pytest
 from trialkit.cases import (
     MISSING,
     TraceContent,
+    TraceProblem,
     cases_from_traces,
     read_traces,
     write_cases,
     write_trace_evidence,
 )
+from trialkit.core import EvalCase, cases_from_rows
+from trialkit.core.internal import case_row
 from trialkit.core.util import canonical_json, sha256_hex
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "traces"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))
 SCORE_BELOW: list[dict[str, Any]] = json.loads((FOLDER / "score-below.json").read_text("utf-8"))
+CONFLICTS = json.loads((FOLDER / "projection-conflicts.json").read_text("utf-8"))
 
 
 @pytest.mark.parametrize("file", list(EXPECTED))
@@ -78,6 +84,8 @@ def test_shared_problems(file: str) -> None:
         assert [trace.trace_id for trace in found.traces] == row["traceIds"]
     if "rootAttributes" in row:
         assert [trace.spans[0]["attributes"] for trace in found.traces] == row["rootAttributes"]
+    if "recordOrders" in row:
+        assert [list(trace.record_order) for trace in found.traces] == row["recordOrders"]
     assert [
         {
             key: value
@@ -95,6 +103,26 @@ def test_shared_problems(file: str) -> None:
     ]
 
 
+def test_bad_record_source_differs_from_trace_finalization_source() -> None:
+    directory = FOLDER / "provenance"
+    expected = json.loads((directory / "expected.json").read_text("utf-8"))
+    found = read_traces([directory / file for file in expected["files"]])
+    assert found.problems == [
+        TraceProblem(
+            str(directory / row["file"]),
+            row["reason"],
+            line=row.get("line"),
+            trace_id=row.get("traceId"),
+        )
+        for row in expected["problems"]
+    ]
+    (trace,) = found.traces
+    assert trace.file == expected["trace"]["file"]
+    assert trace.trace_id == expected["trace"]["traceId"]
+    assert list(trace.record_order) == expected["trace"]["recordOrder"]
+    assert [span["spanId"] for span in trace.spans] == expected["trace"]["spanOrder"]
+
+
 def test_a_folder_without_a_jsonl_file_is_a_problem_and_the_other_paths_are_still_read(
     tmp_path: Path,
 ) -> None:
@@ -107,6 +135,63 @@ def test_a_folder_without_a_jsonl_file_is_a_problem_and_the_other_paths_are_stil
     assert [(problem.file, problem.reason, problem.line) for problem in found.problems] == [
         (str(empty), f"no .jsonl file in {empty}", None)
     ]
+
+
+def test_nested_exports_use_utf16_order_and_deduplicate_before_reading(tmp_path: Path) -> None:
+    root = tmp_path / "folder"
+    child = root / "child"
+    child.mkdir(parents=True)
+    astral = child / "😀.jsonl"
+    astral.write_bytes((FOLDER / "phoenix.jsonl").read_bytes())
+    (child / "\uff01.jsonl").write_bytes((FOLDER / "langfuse.jsonl").read_bytes())
+    (child / "ignored.json").write_text("invalid JSON", "utf-8")
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "ignored.jsonl").write_text("invalid JSON", "utf-8")
+    try:
+        (root / "directory-link.jsonl").symlink_to(other, target_is_directory=True)
+    except OSError as error:
+        # Windows can deny symlink privileges. Exercise the rest regardless.
+        if getattr(error, "winerror", None) != 1314:
+            raise
+
+    found = read_traces([f"{child}/./😀.jsonl", child, root, astral])
+
+    assert found.problems == []
+    assert [trace.trace_id for trace in found.traces] == [
+        EXPECTED["phoenix.jsonl"]["traceId"],
+        EXPECTED["langfuse.jsonl"]["traceId"],
+    ]
+    with pytest.raises(FileNotFoundError):
+        read_traces([root / "missing"])
+
+
+def test_pipe_modes_are_excluded_and_a_broken_link_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "regular.jsonl").write_bytes((FOLDER / "phoenix.jsonl").read_bytes())
+    pipe_names = {"pipe.jsonl", "pipe-link.jsonl"}
+    real_stat = os.stat
+
+    def entry_stat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if os.path.basename(os.fspath(path)) in pipe_names:
+            return os.stat_result((stat.S_IFIFO, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        return real_stat(path, *args, **kwargs)
+
+    # Substitute file types even on a platform that cannot create a native pipe.
+    monkeypatch.setattr(
+        os,
+        "walk",
+        lambda *_args, **_kwargs: [
+            (str(tmp_path), [], ["regular.jsonl", "broken.jsonl", *sorted(pipe_names)])
+        ],
+    )
+    monkeypatch.setattr(os, "stat", entry_stat)
+
+    found = read_traces([tmp_path])
+    assert [trace.trace_id for trace in found.traces] == [EXPECTED["phoenix.jsonl"]["traceId"]]
+    assert [problem.file for problem in found.problems] == [str(tmp_path / "broken.jsonl")]
+    assert found.problems[0].reason.startswith("cannot read the file (")
 
 
 def test_a_json_file_is_one_document_and_the_same_lines_in_a_jsonl_file_are_lines(
@@ -470,10 +555,32 @@ def test_limit_duplicates_and_missing_input() -> None:
     assert len(repeated.cases) == 1
     assert repeated.discarded == 2
     assert repeated.stopped_by is None
-    assert cases_from_traces(traces, redact=None, existing=limited.cases).discarded == 1
     missing = cases_from_traces(traces, redact=None, input="does.not.exist")
     assert len(missing.skipped) == 3
     assert missing.cases == []
+
+
+@pytest.mark.parametrize("row", CONFLICTS["scenarios"], ids=lambda row: row["why"])
+def test_projection_reserves_input_and_id_keys(row: dict[str, Any]) -> None:
+    traces = read_traces([FOLDER / name for name in CONFLICTS["sources"]]).traces
+    if "repeat" in row:
+        traces.append(next(trace for trace in traces if trace.file == row["repeat"]))
+    existing = [
+        EvalCase[Any, Any](item.get("id", EXPECTED[item["source"]]["id"]), item["input"])
+        for item in row["existing"]
+    ]
+    result = cases_from_traces(traces, redact=None, existing=existing, limit=row["limit"])
+    ids = [EXPECTED[source]["id"] for source in row["accepted"]]
+    assert [case.id for case in result.cases] == ids
+    assert [(item["id"], item["traceId"]) for item in result.evidence] == [
+        (EXPECTED[source]["id"], EXPECTED[source]["traceId"]) for source in row["accepted"]
+    ]
+    assert (result.matched, result.discarded, result.skipped) == (len(traces), row["discarded"], [])
+    assert result.stopped_by == ("limit" if row["stopped"] else None)
+    combined = cases_from_rows(
+        [case_row(case) for case in [*existing, *result.cases]], source="combined"
+    )
+    assert [case.id for case in combined] == [*(case.id for case in existing), *ids]
 
 
 def test_options_redaction_and_exclusive_evidence(tmp_path: Path) -> None:

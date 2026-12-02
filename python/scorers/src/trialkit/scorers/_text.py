@@ -3,70 +3,140 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, Literal
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    EvalCase,
+    Scorer,
+    ScoreValue,
+    TrialContext,
+    is_infrastructure_error,
+    scorer,
+)
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import js_number
-from trialkit.core.util import describe_value, is_plain_object, to_fixed, trim_text
+from trialkit.core.internal import js_number, utf16_order
+from trialkit.core.util import describe_value, error_message, to_fixed, trim_text
 
 from ._common import UNSET, expected_from, finite, pick, string, unit
+from ._lowercase import lowercase
+
+_Members = list[str] | range
 
 
-def _same(a: Any, b: Any, *, trim: bool, ignore_case: bool, name: str) -> bool:
-    # The stack pops the last item first, so children go on it in reverse: the first member in the
-    # order of the text is read first, and a difference there ends the comparison.
-    pending = [(a, b, 0)]
-    while pending:
-        left, right, depth = pending.pop()
-        if isinstance(left, str) and isinstance(right, str):
-            left = trim_text(left) if trim else left
-            right = trim_text(right) if trim else right
-            if (left.lower() if ignore_case else left) != (right.lower() if ignore_case else right):
-                return False
-        elif isinstance(left, list | tuple) and isinstance(right, list | tuple):
-            _depth(name, depth)
-            if len(left) != len(right):
-                return False
-            pairs = zip(reversed(left), reversed(right), strict=True)
-            pending.extend((x, y, depth + 1) for x, y in pairs)
-        elif is_plain_object(left) and is_plain_object(right):
-            _depth(name, depth)
-            if left.keys() != right.keys():
-                return False
-            pending.extend((left[key], right[key], depth + 1) for key in reversed(list(left)))
-        elif not _same_atom(left, right, name):
-            return False
-    return True
+@dataclass(slots=True)
+class _Cursor:
+    want: Any
+    actual: Any
+    members: _Members
+    next: int = 0
 
 
-def _depth(name: str, depth: int) -> None:
-    if depth >= 500:
-        raise ValueError(f"{name}: exact compares at most 500 levels")
-
-
-def _same_atom(a: Any, b: Any, name: str) -> bool:
-    if not isinstance(b, bool) and isinstance(b, int | float):
+def _node(name: str, side: str, value: Any) -> tuple[Any, _Members | None]:
+    """Check the reached node and return its shape without reading its members."""
+    if value is None or isinstance(value, str | bool):
+        return value, None
+    if isinstance(value, int | float):
         try:
-            b = finite(name, "expected", b)
+            return finite(name, side, value), None
         except TypeError as error:
-            raise misuse(TypeError(f"{error}; use a finite JSON number")) from error
-    if not isinstance(a, bool) and isinstance(a, int | float):
-        a = finite(name, "output", a)
-    for value in (a, b):
-        if not (
-            value is None
-            or isinstance(value, str | int | float | bool | list | tuple)
-            or is_plain_object(value)
-        ):
-            raise TypeError(f"{name}: exact compares plain JSON values, got {type(value).__name__}")
-    if isinstance(a, bool) != isinstance(b, bool):
-        return False
-    # Containers of different kinds cannot match. Do not invoke recursive list/dict equality.
-    if isinstance(a, list | tuple | dict) or isinstance(b, list | tuple | dict):
-        return False
-    return bool(a == b)
+            if side == "output":
+                raise
+            raise TypeError(f"{error}; use a finite JSON number") from error
+    if isinstance(value, list | tuple):
+        return value, range(len(value))
+    if isinstance(value, Mapping):
+        keys = list(value)
+        if all(isinstance(key, str) for key in keys):
+            return value, keys
+    raise TypeError(f"{name}: exact compares plain JSON values, got {type(value).__name__}")
+
+
+def _describe_node(value: Any, members: _Members | None) -> str:
+    if members is None:
+        return describe_value(value)
+    if isinstance(members, range):
+        return f"array (items: {len(members)})"
+    return f"object (keys: {len(members)})"
+
+
+def _shape_difference(
+    want: Any,
+    wanted: _Members | None,
+    actual: Any,
+    received: _Members | None,
+) -> str | None:
+    keys_differ = False
+    if (
+        wanted is not None
+        and received is not None
+        and type(wanted) is type(received)
+        and len(wanted) == len(received)
+    ):
+        if isinstance(wanted, range):
+            return None
+        if set(wanted) == set(received):
+            wanted.sort(key=utf16_order)
+            return None
+        keys_differ = True
+    reason = f"expected {_describe_node(want, wanted)}, got {_describe_node(actual, received)}"
+    return f"{reason}; keys differ" if keys_differ else reason
+
+
+def _exact_result(
+    stack: list[_Cursor], reason: str, *, passed: bool, show_path: bool = False
+) -> ScoreValue:
+    if stack or show_path:
+        path = [cursor.members[cursor.next - 1] for cursor in stack]
+        reason = f"at {describe_value(path)}: {reason}"
+    return ScoreValue(int(passed), passed, reason)
+
+
+def _compare_json(
+    name: str,
+    root: Any,
+    raw: Any,
+    output: Callable[[Any], Any] | None,
+    fold: Callable[[str], str],
+) -> ScoreValue:
+    stack: list[_Cursor] = []
+    cursor = None
+    key: int | str = 0
+    while True:
+        try:
+            want, wanted = _node(name, "expected", root if cursor is None else cursor.want[key])
+        except Exception as error:
+            if is_infrastructure_error(error):
+                raise
+            raise misuse(TypeError(error_message(error))) from error
+        if wanted is not None and len(stack) >= 500:
+            raise misuse(ValueError(f"{name}: exact compares at most 500 levels"))
+        actual, received = _node(
+            name, "output", pick(raw, output) if cursor is None else cursor.actual[key]
+        )
+        if wanted is None and received is None:
+            if isinstance(want, str) and isinstance(actual, str):
+                passed = fold(want) == fold(actual)
+            else:
+                passed = isinstance(want, bool) == isinstance(actual, bool) and want == actual
+            if not passed or not stack:
+                reason = f"expected {describe_value(want)}, got {describe_value(actual)}"
+                return _exact_result(stack, reason, passed=passed)
+        else:
+            difference = _shape_difference(want, wanted, actual, received)
+            if difference is not None:
+                return _exact_result(stack, difference, passed=False, show_path=True)
+            assert wanted is not None
+            stack.append(_Cursor(want, actual, wanted))
+
+        while stack and stack[-1].next == len(stack[-1].members):
+            stack.pop()
+        if not stack:
+            return ScoreValue(1, passed=True, reason="expected and output match")
+        cursor = stack[-1]
+        key = cursor.members[cursor.next]
+        cursor.next += 1
 
 
 def exact(
@@ -91,12 +161,13 @@ def exact(
             )
     wanted = expected_from(name, expected, lambda value: value)
 
-    @scorer(name=name, version="5")
+    def fold(text: str) -> str:
+        text = trim_text(text) if trim else text
+        return lowercase(text) if ignore_case else text
+
+    @scorer(name=name, version="6")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        actual, want = pick(raw, output), wanted(case)
-        passed = _same(actual, want, trim=trim, ignore_case=ignore_case, name=name)
-        reason = f"expected {describe_value(want)}, got {describe_value(actual)}"
-        return ScoreValue(int(passed), passed, reason)
+        return _compare_json(name, wanted(case), raw, output, fold)
 
     return compare
 
@@ -137,12 +208,12 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="5")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         needles = wanted(case)
         text = string(name, "output", pick(raw, output))
-        haystack = text.lower() if ignore_case else text
-        found = [word for word in needles if (word.lower() if ignore_case else word) in haystack]
+        haystack = lowercase(text) if ignore_case else text
+        found = [word for word in needles if (lowercase(word) if ignore_case else word) in haystack]
         passed = len(found) == len(needles) if mode == "all" else bool(found)
         value = len(found) / len(needles) if mode == "all" else int(passed)
         quantifier = "all of" if mode == "all" else "any of"
@@ -244,7 +315,7 @@ def edit_distance(
 
     def check(value: Any) -> tuple[str, str]:
         text = string(name, "expected", value)
-        folded = text.lower() if ignore_case else text
+        folded = lowercase(text) if ignore_case else text
         if len(folded) > 10_000:
             raise ValueError(
                 f"{name}: expected must have at most 10000 code points after lowercasing, "
@@ -254,11 +325,11 @@ def edit_distance(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="5")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want, b = wanted(case)
         actual = string(name, "output", pick(raw, output))
-        a = actual.lower() if ignore_case else actual
+        a = lowercase(actual) if ignore_case else actual
         longest = max(len(a), len(b))
         if longest > 10_000:
             raise ValueError(

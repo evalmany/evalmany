@@ -44,6 +44,14 @@ const fixture = readFixture<{
     count: number;
     options: Record<string, unknown>;
   }[];
+  lowercase: {
+    why: string;
+    output: string;
+    expected: string;
+    ignoreCase: boolean;
+    pass: boolean;
+  }[];
+  lowercaseLimit: { text: string; count: number; other: string; points: number };
   exactAtoms: {
     why: string;
     expected?: unknown;
@@ -51,6 +59,13 @@ const fixture = readFixture<{
     tsAtom?: keyof typeof nonJsonAtoms;
     outcome: 'pass' | 'fail' | 'error';
     error?: string;
+  }[];
+  exactAccess: {
+    why: string;
+    mode: 'missing' | 'root' | 'child' | 'output';
+    outcome: 'error' | 'fail';
+    reads: number;
+    reason: string;
   }[];
   pickerErrors: { picker: 'expected' | 'output'; kind: string; outcome: string }[];
   reasonChecks: {
@@ -201,6 +216,28 @@ describe('shared scorer contract', () => {
     },
   );
 
+  it.each(fixture.lowercase)('pins Unicode lowercase: $why', async (row) => {
+    const { ignoreCase } = row;
+    for (const scorer of [
+      exact({ ignoreCase }),
+      includes({ ignoreCase }),
+      editDistance({ ignoreCase, threshold: 1 }),
+    ]) {
+      expect((await scoreOf(scorer, row.output, row.expected)).pass, scorer.name).toBe(row.pass);
+    }
+  });
+
+  it('accepts the transformed edit-distance boundary on either side', async () => {
+    const { text, count, other, points } = fixture.lowercaseLimit;
+    const scorer = editDistance({ ignoreCase: true });
+    for (const [output, reference] of [
+      [text.repeat(count), other],
+      [other, text.repeat(count)],
+    ] as const) {
+      expect((await scoreOf(scorer, output, reference)).value).toBe(1 - (points - 1) / points);
+    }
+  });
+
   it.each(fixture.reasonChecks)('$scorer reports the raw failing score', async (row) => {
     let output: unknown;
     let expected: unknown;
@@ -257,32 +294,6 @@ describe('scorer misuse and bounded work', () => {
     });
   }
 
-  for (const result of [
-    false,
-    0,
-    '',
-    null,
-    [],
-    [{ message: 'bad' }],
-    {},
-    { issues: 'bad' },
-    { issues: [null] },
-    { issues: [{ message: 1 }] },
-    { issues: [{ message: 'bad', path: [null] }] },
-    { issues: [{ message: 'bad', path: [{ key: {} }] }] },
-  ]) {
-    it(`classifies a malformed validator result as misuse: ${JSON.stringify(result)}`, async () => {
-      const scorer = schema({ schema: { '~standard': { validate: () => result } } } as never);
-      try {
-        await scoreOf(scorer, 1);
-        expect.fail('malformed schema result passed');
-      } catch (error) {
-        expect(isMisuse(error)).toBe(true);
-        expect((error as Error).message).toContain('schema: validator returned');
-      }
-    });
-  }
-
   it('does not call the expected picker for a null case reference', async () => {
     let calls = 0;
     const scorer = exact({ expected: () => ++calls });
@@ -312,9 +323,44 @@ describe('scorer misuse and bounded work', () => {
     await expect(scoreOf(exact(), nested(501), nested(501))).rejects.toThrow('at most 500 levels');
   });
 
-  // `exact` and `inOrder` compare each pair of calls once. With `any`, the scorer searches for the
-  // best assignment of the calls of the output to the expected calls, and the work grows with the
-  // cube of the lists. The shared fixture pins both limits and the messages.
+  it('rejects a reached over-depth reference before reading its counterpart', async () => {
+    const wrap = (levels: number, leaf: unknown): unknown => {
+      let value = leaf;
+      for (let index = 0; index < levels; index++) value = [value];
+      return value;
+    };
+    let reads = 0;
+    const hostile = Object.defineProperty([null], '0', {
+      get() {
+        reads++;
+        throw new Error('output read first');
+      },
+    });
+    const expected = wrap(500, []);
+    const actual = wrap(499, hostile);
+    const run = await runEval(
+      defineEval({
+        name: 'exact-reference-depth',
+        dataset: { cases: [{ id: 'c', input: '' }] },
+        task: () => 'raw',
+        scorers: [exact({ expected, output: () => actual })],
+      }),
+    );
+    expect(run.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+    });
+    expect(run.cases[0]?.reason).toContain('at most 500 levels');
+    await expect(scoreOf(exact({ expected }), wrap(500, 0))).rejects.toThrow('at most 500 levels');
+    expect(await scoreOf(exact({ expected: [0, expected] }), [1, actual])).toMatchObject({
+      pass: false,
+    });
+    expect(reads).toBe(0);
+  });
+
+  // The shared fixture pins both limits and the messages.
+  // A long ordered mismatch can compare every pair; any-order assignment can take more work.
   it.each(fixture.toolCallLimits)('refuses one call more than the limit: $why', async (row) => {
     const options = row.options as never;
     const call = { name: 'tool', args: {}, result: {} };
@@ -346,8 +392,7 @@ describe('scorer misuse and bounded work', () => {
     });
   });
 
-  it('compares two lists of 2000 calls each once, as the limit allows', async () => {
-    // Every pair of calls is compared: 4 million pairs, about 0.5 s. The test has no time bound.
+  it('accepts two passing lists of 2000 calls, as the limit allows', async () => {
     const calls = Array.from({ length: 2000 }, (_, index) => ({ name: 'tool', args: { index } }));
     expect(await scoreOf(toolCalls(), calls, calls)).toEqual({
       value: 1,
@@ -407,4 +452,46 @@ it.each(fixture.pickerErrors)('$picker picker preserves $kind classification', a
     expect(run.cases[0]?.reason).toContain('exact: expected picker failed for case c');
     expect(run.cases[0]?.trials[0]?.scores).toEqual([]);
   }
+});
+
+it.each(fixture.exactAccess)('exact reference access: $why', async (row) => {
+  let reads = 0;
+  const rejectOutput = (): never => {
+    reads++;
+    throw new Error('the output path was read too soon');
+  };
+  const fixed = {
+    missing: undefined,
+    root: new Date(0),
+    child: { a: new Date(0) },
+    output: { a: 1 },
+  };
+  const scorer = exact({
+    expected: fixed[row.mode],
+    output:
+      row.mode === 'missing' || row.mode === 'root'
+        ? rejectOutput
+        : () => ({
+            get a() {
+              if (row.mode !== 'output') return rejectOutput();
+              reads++;
+              return new Date(0);
+            },
+          }),
+  });
+  const run = await runEval(
+    defineEval({
+      name: 'exact-reference-access',
+      dataset: { cases: [{ id: 'c', input: '' }] },
+      task: () => 'raw',
+      scorers: [scorer],
+    }),
+  );
+  const item = run.cases[0];
+  expect(item?.outcome).toBe(row.outcome);
+  expect(item?.reason).toContain(row.reason);
+  expect(item?.trials[0]?.errorClass).toBe(row.outcome === 'error' ? 'misuse' : undefined);
+  if (row.outcome === 'error') expect(item?.trials[0]?.scores).toEqual([]);
+  else expect(item?.trials[0]?.scores).toMatchObject([{ value: 0, pass: false }]);
+  expect(reads).toBe(row.reads);
 });

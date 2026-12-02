@@ -1,7 +1,14 @@
-import type { Scorer } from '@trialkit/core';
+import { isInfrastructureError, type Scorer, type ScoreValue } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+import {
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  misuseError,
+  trimText,
+} from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
+import { lowercase } from './lowercase.js';
 
 export interface ExactOptions<O, E, X> {
   /** Name of the scorer. Default: `exact`. */
@@ -31,8 +38,8 @@ const OPTIONS = optionNames<ExactOptions<unknown, unknown, unknown>>({
 /**
  * Passes when the picked output deep-equals the expected value. Both must be plain JSON values:
  * strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to
- * every string value at any depth; object keys compare as written. An invalid expected atom is
- * misuse when comparison reaches it. A non-JSON object still throws a TypeError.
+ * every string value at any depth; object keys compare as written. The reference root and each
+ * reached member are checked before the corresponding output. An invalid reference is misuse.
  */
 export function exact<O = unknown, E = unknown, X = unknown>(
   options: ExactOptions<O, E, X> = {},
@@ -51,121 +58,178 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   }
   const fold = (text: string): string => {
     const trimmed = trim ? trimText(text) : text;
-    return ignoreCase ? trimmed.toLowerCase() : trimmed;
+    return ignoreCase ? lowercase(trimmed) : trimmed;
   };
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '5',
+    version: '6',
     score({ evalCase, output: raw }) {
-      const actual = pickOutput(raw, output);
-      const want = wanted(evalCase);
-      const pass = sameJson(actual, want, fold, name);
-      return {
-        value: pass ? 1 : 0,
-        pass,
-        reason: `expected ${describeValue(want)}, got ${describeValue(actual)}`,
-      };
+      return compareJson(wanted(evalCase), raw, output, fold, name);
     },
   };
 }
 
-interface JsonPair {
-  a: unknown;
-  b: unknown;
-  depth: number;
+type Members = string[] | number;
+type Member = string | number;
+type Container = Record<Member, unknown>;
+
+interface Cursor {
+  want: Container;
+  actual: Container;
+  members: Members;
+  next: number;
 }
 
-function sameJson(a: unknown, b: unknown, fold: (text: string) => string, name: string): boolean {
-  const pending = [{ a, b, depth: 0 }];
-  while (pending.length > 0) {
-    const pair = pending.pop();
-    if (pair !== undefined && !samePair(pair, pending, fold, name)) return false;
+function count(members: Members): number {
+  return typeof members === 'number' ? members : members.length;
+}
+
+function nextCursor(stack: Cursor[]): Cursor | undefined {
+  for (;;) {
+    const cursor = stack.at(-1);
+    if (cursor === undefined || cursor.next < count(cursor.members)) return cursor;
+    stack.pop();
   }
-  return true;
 }
 
-function samePair(
-  { a, b, depth }: JsonPair,
-  pending: JsonPair[],
+function nextKey(cursor: Cursor): Member {
+  const index = cursor.next++;
+  return typeof cursor.members === 'number' ? index : (cursor.members[index] as string);
+}
+
+function compareJson<O>(
+  root: unknown,
+  raw: O,
+  output: ((value: O) => unknown) | undefined,
   fold: (text: string) => string,
   name: string,
-): boolean {
-  switch (typeof b) {
+): ScoreValue {
+  const stack: Cursor[] = [];
+  let cursor: Cursor | undefined;
+  let key: Member = 0;
+  for (;;) {
+    let want: unknown;
+    let wanted: Members | undefined;
+    try {
+      want = cursor === undefined ? root : cursor.want[key];
+      wanted = membersOf(want, name, 'expected');
+    } catch (error) {
+      if (isInfrastructureError(error)) throw error;
+      throw misuseError(errorMessage(error), { cause: error });
+    }
+    checkReferenceDepth(wanted, stack.length, name);
+    const actual = cursor === undefined ? pickOutput(raw, output) : cursor.actual[key];
+    const comparison = compareNode(want, wanted, actual, stack, fold, name);
+    if (comparison !== undefined) return comparison;
+
+    cursor = nextCursor(stack);
+    if (cursor === undefined) return { value: 1, pass: true, reason: 'expected and output match' };
+    key = nextKey(cursor);
+  }
+}
+
+function checkReferenceDepth(members: Members | undefined, depth: number, name: string): void {
+  if (members !== undefined && depth >= 500) {
+    throw misuseError(`${name}: exact compares at most 500 levels`);
+  }
+}
+
+function compareNode(
+  want: unknown,
+  wanted: Members | undefined,
+  actual: unknown,
+  stack: Cursor[],
+  fold: (text: string) => string,
+  name: string,
+): ScoreValue | undefined {
+  const received = membersOf(actual, name, 'output');
+  if (wanted === undefined && received === undefined) {
+    const pass =
+      typeof want === 'string' && typeof actual === 'string'
+        ? fold(want) === fold(actual)
+        : want === actual;
+    return !pass || stack.length === 0
+      ? result(pass, stack, `expected ${describeValue(want)}, got ${describeValue(actual)}`)
+      : undefined;
+  }
+  const difference = shapeDifference(want, wanted, actual, received);
+  if (difference !== undefined) return result(false, stack, difference, true);
+  if (wanted !== undefined) {
+    stack.push({ want: want as Container, actual: actual as Container, members: wanted, next: 0 });
+  }
+  return undefined;
+}
+
+/** Container shape reads lengths and keys, never their values. */
+function membersOf(value: unknown, name: string, side: 'expected' | 'output'): Members | undefined {
+  if (value === null) return undefined;
+  switch (typeof value) {
+    case 'object':
+      if (Array.isArray(value)) return value.length;
+      if (isPlainObject(value)) return Object.keys(value);
+      throw new TypeError(
+        `${name}: exact compares plain JSON values, got ${Object.prototype.toString.call(value)}`,
+      );
     case 'number':
-      if (!Number.isFinite(b)) {
-        throw misuseError(
-          `${name}: expected must be a finite number, got ${describeValue(b)}; use a finite JSON number`,
+      if (!Number.isFinite(value)) {
+        throw new TypeError(
+          `${name}: ${side} must be a finite number, got ${describeValue(value)}; use a finite JSON number`,
         );
       }
-      break;
-    case 'bigint':
-    case 'undefined':
-    case 'symbol':
-    case 'function':
-      throw misuseError(
-        `${name}: expected must be a plain JSON value, got ${describeValue(b)}; use a JSON value`,
-      );
+      return undefined;
     case 'boolean':
-    case 'object':
     case 'string':
-      break;
+      return undefined;
+    default:
+      if (side === 'output') return undefined;
+      throw new TypeError(
+        `${name}: expected must be a plain JSON value, got ${describeValue(value)}; use a JSON value`,
+      );
   }
-  if (typeof a === 'number' && !Number.isFinite(a)) {
-    throw new TypeError(
-      `${name}: output must be a finite number, got ${describeValue(a)}; use a finite JSON number`,
-    );
-  }
-  if (typeof a === 'string' && typeof b === 'string') return fold(a) === fold(b);
-  if (Array.isArray(a) && Array.isArray(b)) {
-    assertDepth(name, depth);
-    return enqueueArray(a, b, depth + 1, pending);
-  }
-  if (isPlainObject(a) && isPlainObject(b)) {
-    assertDepth(name, depth);
-    return enqueueObject(a, b, depth + 1, pending);
-  }
-  assertJson(a, name);
-  assertJson(b, name);
-  return a === b;
 }
 
-function enqueueArray(a: unknown[], b: unknown[], depth: number, pending: JsonPair[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = a.length - 1; index >= 0; index--) {
-    pending.push({ a: a[index], b: b[index], depth });
+function shapeDifference(
+  want: unknown,
+  wanted: Members | undefined,
+  actual: unknown,
+  received: Members | undefined,
+): string | undefined {
+  let keysDiffer = false;
+  if (wanted !== undefined && received !== undefined && typeof wanted === typeof received) {
+    if (count(wanted) === count(received)) {
+      if (typeof wanted === 'number') return undefined;
+      const keys = new Set(received as string[]);
+      if (wanted.every((key) => keys.has(key))) {
+        wanted.sort();
+        return undefined;
+      }
+      keysDiffer = true;
+    }
   }
-  return true;
+  return `expected ${describeNode(want, wanted)}, got ${describeNode(actual, received)}${keysDiffer ? '; keys differ' : ''}`;
 }
 
-function enqueueObject(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-  depth: number,
-  pending: JsonPair[],
-): boolean {
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  for (const key of keys.toReversed()) {
-    if (!Object.hasOwn(b, key)) return false;
-    pending.push({ a: a[key], b: b[key], depth });
-  }
-  return true;
+function describeNode(value: unknown, members: Members | undefined): string {
+  if (members === undefined) return describeValue(value);
+  return typeof members === 'number'
+    ? `array (items: ${members})`
+    : `object (keys: ${members.length})`;
 }
 
-function assertDepth(name: string, depth: number): void {
-  if (depth >= 500) throw new RangeError(`${name}: exact compares at most 500 levels`);
-}
-
-function assertJson(value: unknown, name: string): void {
-  if (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !isPlainObject(value)
-  ) {
-    throw new TypeError(
-      `${name}: exact compares plain JSON values, got ${Object.prototype.toString.call(value)}`,
-    );
-  }
+function result(
+  pass: boolean,
+  stack: readonly Cursor[],
+  reason: string,
+  showPath = false,
+): ScoreValue {
+  if (!showPath && stack.length === 0) return { value: Number(pass), pass, reason };
+  const path = stack.map(({ members, next }) =>
+    typeof members === 'number' ? next - 1 : (members[next - 1] as string),
+  );
+  return {
+    value: Number(pass),
+    pass,
+    reason: `at ${describeValue(path)}: ${reason}`,
+  };
 }

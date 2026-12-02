@@ -1,0 +1,49 @@
+{
+  "sources": ["otel.jsonl", "phoenix.jsonl", "langfuse.jsonl"],
+  "scenarios": [
+    {
+      "why": "an unchanged case conflicts on both ID and input and is counted once",
+      "existing": [{ "source": "phoenix.jsonl", "input": "hello" }],
+      "limit": 2,
+      "accepted": ["langfuse.jsonl", "otel.jsonl"],
+      "discarded": 1,
+      "stopped": false
+    },
+    {
+      "why": "a reviewer edits the input but keeps the generated ID",
+      "existing": [{ "source": "langfuse.jsonl", "input": { "ticket": "reviewed" } }],
+      "limit": 2,
+      "accepted": ["phoenix.jsonl", "otel.jsonl"],
+      "discarded": 1,
+      "stopped": false
+    },
+    {
+      "why": "a reviewer keeps the canonical input but chooses another ID",
+      "existing": [{ "source": "phoenix.jsonl", "input": "hello", "id": "reviewer-chose-this" }],
+      "limit": 2,
+      "accepted": ["langfuse.jsonl", "otel.jsonl"],
+      "discarded": 1,
+      "stopped": false
+    },
+    {
+      "why": "after the cap only conflicts remain; nothing fresh was excluded",
+      "existing": [
+        { "source": "phoenix.jsonl", "input": "edited" },
+        { "source": "otel.jsonl", "input": { "ticket": "help" }, "id": "reviewer-chose-this" }
+      ],
+      "limit": 1,
+      "accepted": ["langfuse.jsonl"],
+      "discarded": 2,
+      "stopped": false
+    },
+    {
+      "why": "fresh input excluded at the cap is reserved for later duplicate accounting",
+      "existing": [],
+      "repeat": "phoenix.jsonl",
+      "limit": 1,
+      "accepted": ["langfuse.jsonl"],
+      "discarded": 1,
+      "stopped": true
+    }
+  ]
+}

@@ -6,13 +6,18 @@ import json
 import math
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple, NoReturn, cast
 
 from trialkit.core import Span
-from trialkit.core.internal import check_paths, nests_too_deep, utf16_order, valid_json_syntax
+from trialkit.core.internal import (
+    check_paths,
+    discover_jsonl_files,
+    nests_too_deep,
+    valid_json_syntax,
+)
 from trialkit.core.otel import spans_of
 from trialkit.core.util import describe_value, error_message
 
@@ -71,7 +76,7 @@ class _Span:
 class _Group:
     file: str
     spans: list[_Span] = field(default_factory=list)
-    error: str | None = None
+    problem: TraceProblem | None = None
 
 
 class _Context(NamedTuple):
@@ -103,7 +108,11 @@ def read_traces(paths: Sequence[str | os.PathLike[str]]) -> ReadTracesResult:
     groups: dict[str, _Group] = {}
     problems: list[TraceProblem] = []
     consumed = 0
-    for file in _find_files(paths, problems):
+
+    def report_empty(folder: str) -> None:
+        problems.append(TraceProblem(folder, f"no .jsonl file in {folder}"))
+
+    for file in discover_jsonl_files(paths, on_empty_directory=report_empty):
         try:
             with open(file, "rb") as stream:
                 data = stream.read(_MAX_BYTES - consumed + 1)
@@ -124,36 +133,14 @@ def read_traces(paths: Sequence[str | os.PathLike[str]]) -> ReadTracesResult:
                     _read_line(content, file, line, groups, problems)
     traces: list[Trace] = []
     for trace_id, group in groups.items():
+        if group.problem is not None:
+            problems.append(group.problem)
+            continue
         try:
-            if group.error is not None:
-                raise ValueError(group.error)
             traces.append(_finish_trace(trace_id, group))
         except (TypeError, ValueError, OverflowError) as error:
             problems.append(TraceProblem(group.file, error_message(error), trace_id=trace_id))
     return ReadTracesResult(traces, problems)
-
-
-def _find_files(paths: Sequence[str | os.PathLike[str]], problems: list[TraceProblem]) -> list[str]:
-    found: list[str] = []
-    for path in paths:
-        text = os.fspath(path)
-        if os.path.isfile(text):
-            found.append(text)
-            continue
-        os.stat(text)
-        before = len(found)
-        for directory, _, names in os.walk(text, onerror=_raise):
-            found.extend(os.path.join(directory, name) for name in names if name.endswith(".jsonl"))
-        if len(found) == before:
-            problems.append(TraceProblem(text, f"no .jsonl file in {text}"))
-    unique: dict[str, str] = {}
-    for file in sorted(found, key=utf16_order):
-        unique.setdefault(os.path.realpath(file), file)
-    return list(unique.values())
-
-
-def _raise(error: OSError) -> NoReturn:
-    raise error
 
 
 def _invalid_constant(_: str) -> NoReturn:
@@ -195,46 +182,53 @@ def _read_line(
     except (ValueError, RecursionError):
         problems.append(TraceProblem(file, "invalid JSON", line=line))
         return
+    leaf_problems: list[TraceProblem] = []
     for span, resource in _records(value, file, line, problems):
-        _add_record(span, resource, (file, line), groups, problems)
+        problem = _add_record(span, resource, file, line, groups)
+        if problem is not None:
+            leaf_problems.append(problem)
+    # Report structural problems before ungrouped leaf problems in the same document.
+    problems.extend(leaf_problems)
 
 
-def _records(
-    value: Any, file: str, line: int, problems: list[TraceProblem]
-) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+_Record = tuple[dict[str, Any], dict[str, Any]]
+_RECORD_LABELS = {
+    "document": "trace document",
+    "resource": "resource span",
+    "scope": "scope span",
+    "span": "span",
+}
+
+
+def _records(value: Any, file: str, line: int, problems: list[TraceProblem]) -> Iterator[_Record]:
     """Walk entries independently, in source order, without recursive document calls."""
-    records: list[tuple[dict[str, Any], dict[str, Any]]] = []
     pending: list[tuple[str, Any, dict[str, Any]]] = [("document", value, {})]
     while pending:
         kind, value, attributes = pending.pop()
         try:
-            children = _record_children(kind, value, attributes, records)
-            if children is not None:
-                values, next_kind, resource = children
-                pending.extend((next_kind, child, resource) for child in reversed(values))
+            child = _record_children(kind, value, attributes)
         except (TypeError, ValueError, RecursionError) as error:
             problems.append(TraceProblem(file, error_message(error), line=line))
-    return records
+            continue
+        if child is None:
+            continue
+        if len(child) == 2:
+            yield child
+        else:
+            values, next_kind, resource = child
+            pending.extend((next_kind, value, resource) for value in reversed(values))
 
 
 def _record_children(
     kind: str,
     value: Any,
     attributes: dict[str, Any],
-    records: list[tuple[dict[str, Any], dict[str, Any]]],
-) -> tuple[list[Any], str, dict[str, Any]] | None:
+) -> tuple[list[Any], str, dict[str, Any]] | _Record | None:
     if kind == "document" and isinstance(value, list):
         return value, "document", attributes
-    labels = {
-        "document": "trace document",
-        "resource": "resource span",
-        "scope": "scope span",
-        "span": "span",
-    }
-    document = _object(value, labels[kind])
+    document = _object(value, _RECORD_LABELS[kind])
     if kind == "span":
-        records.append((document, attributes))
-        return None
+        return document, attributes
     if kind == "resource":
         resource = document.get("resource")
         attributes = _attributes(
@@ -245,24 +239,23 @@ def _record_children(
             scopes = _field(
                 document, "instrumentationLibrarySpans", "instrumentation_library_spans"
             )
-        return _list([] if scopes is None else scopes, "scope spans"), "scope", attributes
+        return _optional_list(scopes, "scope spans"), "scope", attributes
     if kind == "scope":
         return _optional_list(document.get("spans"), "spans"), "span", attributes
-    return _document_children(document, attributes, records)
+    return _document_children(document, attributes)
 
 
 def _document_children(
-    document: dict[str, Any],
-    attributes: dict[str, Any],
-    records: list[tuple[dict[str, Any], dict[str, Any]]],
-) -> tuple[list[Any], str, dict[str, Any]] | None:
+    document: dict[str, Any], attributes: dict[str, Any]
+) -> tuple[list[Any], str, dict[str, Any]] | _Record | None:
     resources = _field(document, "resourceSpans", "resource_spans")
     if resources is not None:
         return _list(resources, "resourceSpans"), "resource", attributes
     if isinstance(document.get("data"), list):
         return document["data"], "document", attributes
     if _field(document, "traceId", "trace_id") is not None:
-        records.append((document, attributes))
+        return document, attributes
+    if "resourceSpans" in document or "resource_spans" in document:
         return None
     raise TypeError("not an OTLP trace document or observation")
 
@@ -270,16 +263,14 @@ def _document_children(
 def _add_record(
     raw: dict[str, Any],
     resource: dict[str, Any],
-    source: tuple[str, int],
+    file: str,
+    line: int,
     groups: dict[str, _Group],
-    problems: list[TraceProblem],
-) -> None:
-    file, line = source
+) -> TraceProblem | None:
     try:
         trace_id = _identifier(_field(raw, "traceId", "trace_id"), 32, "traceId")
     except (TypeError, ValueError) as error:
-        problems.append(TraceProblem(file, error_message(error), line=line))
-        return
+        return TraceProblem(file, error_message(error), line=line)
     _prepare_span(raw)
     group = groups.get(trace_id)
     if group is None:
@@ -288,8 +279,9 @@ def _add_record(
     try:
         group.spans.append(_parse_span(raw, resource, trace_id))
     except (TypeError, ValueError, OverflowError, RecursionError) as error:
-        if group.error is None:
-            group.error = error_message(error)
+        if group.problem is None:
+            group.problem = TraceProblem(file, error_message(error), line=line, trace_id=trace_id)
+    return None
 
 
 def _prepare_span(raw: dict[str, Any]) -> None:
@@ -350,6 +342,8 @@ def _parse_span(raw: dict[str, Any], resource: dict[str, Any], trace_id: str) ->
         if langfuse
         else _nano_time(_field(raw, "endTimeUnixNano", "end_time_unix_nano"))
     )
+    if end < start:
+        raise TypeError(f"span end timestamp {end} must not precede start timestamp {start}")
     attributes = _attributes(raw.get("attributes"))
     if langfuse:
         for name in ("input", "output"):
@@ -361,11 +355,14 @@ def _parse_span(raw: dict[str, Any], resource: dict[str, Any], trace_id: str) ->
     status = (
         (2 if raw.get("level") == "ERROR" else 0) if langfuse else _status_code(raw.get("status"))
     )
+    span_name = raw.get("name")
+    if not isinstance(span_name, str) or not span_name:
+        raise TypeError(f"span name must be a non-empty string, got {describe_value(span_name)}")
     return _Span(
         trace_id,
         span_id,
         parent_id,
-        cast(str, raw.get("name")),
+        span_name,
         start,
         end,
         status,
@@ -464,9 +461,7 @@ def _parse_text(value: Any) -> Any:
 
 def _event_scores(events: Any) -> dict[str, float]:
     scores: dict[str, float] = {}
-    if events is None:
-        return scores
-    for event in _list(events, "events"):
+    for event in _optional_list(events, "events"):
         item = _object(event, "event")
         if item.get("name") != "gen_ai.evaluation.result":
             continue
@@ -486,9 +481,7 @@ def _event_scores(events: Any) -> dict[str, float]:
 
 def _attributes(value: Any) -> dict[str, Any]:
     result: dict[str, Any] = {}
-    if value is None:
-        return result
-    for entry in _list(value, "attributes"):
+    for entry in _optional_list(value, "attributes"):
         pair = _object(entry, "attribute")
         key = pair.get("key")
         if not isinstance(key, str) or key in result:

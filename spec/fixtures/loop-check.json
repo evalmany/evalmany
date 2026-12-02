@@ -1,5 +1,5 @@
 {
-  "version": "2",
+  "version": "3",
   "cases": [
     {
       "name": "numeric output part type",
@@ -150,6 +150,41 @@
             "gen_ai.output.messages": [
               { "role": "assistant", "parts": [{ "type": "text", "content": " hello " }] }
             ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat normalized-identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": false,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "Unicode 17 lowercase detects ram's horn stagnation",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "content": "Ɤ" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "content": "ɤ" }]
           },
           "status": "ok"
         }

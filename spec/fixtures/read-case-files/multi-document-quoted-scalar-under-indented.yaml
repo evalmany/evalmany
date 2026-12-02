@@ -1,0 +1,6 @@
+cases:
+  - id: a
+    input: "first
+second"
+---
+cases: [{id: b, input: second}]

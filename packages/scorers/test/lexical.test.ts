@@ -1,8 +1,11 @@
 import { defineEval, runEval } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bleu, membership, type RougeVariant, rouge } from '../src/index.js';
-import { bleuTokens, normalizeMembership, rougeTokens } from '../src/lexical.js';
+import { normalizeMembership, rougeTokens } from '../src/lexical.js';
+import { bleuTokens } from '../src/lexical-tokens.js';
 import { readFixture, scoreOf } from './helpers.js';
+
+vi.mock('../src/lexical-tokens.js', { spy: true });
 
 interface Row {
   why: string;
@@ -29,8 +32,18 @@ const fixture = readFixture<{
   bleu: Row[];
   membership: Row[];
   membershipReferenceLimit: { text: string; count: number; suffix: string };
+  membershipRawPrecedence: { text: string; count: number };
+  referenceSnapshots: {
+    why: string;
+    count: number;
+    matchAt: number;
+    oversizedAt?: number;
+    declaredCount?: number;
+    rejectedCount: string | null;
+  }[];
   referenceLimits: { why: string; text: string; count: number; error: string }[];
 }>('lexical.json');
+const { versions } = readFixture<{ versions: Record<string, string> }>('scorers.json');
 
 function lexicalScorer(kind: 'rouge' | 'bleu' | 'membership', row: Row) {
   if (kind === 'rouge') return rouge({ variant: row.variant, stem: row.stem });
@@ -48,7 +61,7 @@ describe('shared lexical contract', () => {
     it.each(fixture[kind])(`${kind}: $why`, async (row) => {
       const scorer = lexicalScorer(kind, row);
       const result = await scoreOf(scorer, row.output, row.expected);
-      expect(scorer.version).toBe('3');
+      expect(scorer.version).toBe(versions[kind]);
       expect(result.value).toBeCloseTo(row.value, 14);
       expect(result.pass).toBe(row.pass);
       expect(result.reason).toContain('expected');
@@ -69,13 +82,56 @@ describe('shared lexical contract', () => {
     });
   }
 
-  it('checks every normalized membership reference before the output picker', async () => {
+  for (const factory of [bleu, membership]) {
+    it.each(fixture.referenceSnapshots)(`${factory.name}: $why`, async (row) => {
+      const output = 'match';
+      const declaredCount = row.declaredCount ?? 1;
+      const references = new Proxy(['seed'], {
+        get(target, key, receiver) {
+          return key === 'length' ? declaredCount : Reflect.get(target, key, receiver);
+        },
+      });
+      const values = new Map([[row.matchAt, output]]);
+      if (row.oversizedAt !== undefined) values.set(row.oversizedAt, 'x'.repeat(10_001));
+      let reads = 0;
+      Object.defineProperty(references, Symbol.iterator, {
+        value: function* () {
+          for (let index = 0; index < row.count; index++) {
+            reads++;
+            yield values.get(index) ?? 'other';
+          }
+        },
+      });
+      const create = () =>
+        factory === bleu
+          ? bleu({ expected: references, weights: [1] })
+          : membership({ expected: references });
+      if (row.rejectedCount === null) {
+        const result = await scoreOf(create(), output);
+        expect(result).toMatchObject({ pass: true, value: 1 });
+      } else {
+        expect(create).toThrow(
+          expect.objectContaining({
+            name: 'TypeError',
+            message: `${factory.name}: expected must be a string or an array of 1 to 100 strings, got ${row.rejectedCount} entries`,
+          }),
+        );
+      }
+      const validCount =
+        Number.isInteger(declaredCount) && declaredCount >= 1 && declaredCount <= 100;
+      expect(reads).toBe(validCount ? Math.min(row.count, 101) : 0);
+    });
+  }
+
+  it('checks all raw membership references before normalization, all before output', async () => {
     const row = fixture.membershipReferenceLimit;
     const oversized = row.text.repeat(row.count) + row.suffix;
-    for (const references of [
-      ['cat', oversized],
-      [oversized, 'cat'],
-    ]) {
+    const raw = fixture.membershipRawPrecedence;
+    for (const [references, error] of [
+      [['cat', oversized], '1000 tokens'],
+      [[oversized, 'cat'], '1000 tokens'],
+      [[oversized, raw.text.repeat(raw.count)], '10000 code points'],
+    ] as const) {
       let calls = 0;
       const scorer = membership({
         output: () => {
@@ -92,9 +148,9 @@ describe('shared lexical contract', () => {
         }),
       );
       expect(run.cases[0]).toMatchObject({ outcome: 'error', errors: 1, failures: 0 });
-      expect(run.cases[0]?.reason).toContain('1000 tokens');
+      expect(run.cases[0]?.reason).toContain(error);
       expect(calls).toBe(0);
-      expect(() => membership({ expected: references })).toThrow('1000 tokens');
+      expect(() => membership({ expected: references })).toThrow(error);
     }
   });
 
@@ -260,6 +316,34 @@ it('validates and snapshots BLEU weights and reference arrays', async () => {
   expect((await scoreOf(bleu({ weights: [0, 0, 1] }), 'a b c', 'a b c')).value).toBe(1);
   expect((await scoreOf(bleu({ weights: [0, 0, 0, 1] }), 'a b c d', 'a b c d')).value).toBe(1);
 });
+
+it.each([true, false])('tokenizes references once per selection (fixed: %s)', async (fixed) => {
+  const tokenization = vi.mocked(bleuTokens);
+  tokenization.mockClear();
+  const references = ['cat', 'dog'];
+  const scorer = bleu({
+    weights: [1],
+    expected: fixed ? references : (selected: string[]) => selected,
+  });
+  expect(tokenization.mock.calls.flat()).toEqual(fixed ? references : []);
+  for (let trial = 0; trial < 2; trial++) {
+    expect(await scoreOf(scorer, 'cat hat', references)).toMatchObject({ value: 0.5, pass: true });
+  }
+  expect(tokenization.mock.calls.flat()).toEqual(
+    fixed
+      ? [...references, 'cat hat', 'cat hat']
+      : [...references, 'cat hat', ...references, 'cat hat'],
+  );
+});
+
+it.each([bleu, membership])(
+  'keeps the first raw limit error before a later invalid type',
+  (factory) => {
+    expect(() => factory({ expected: ['x'.repeat(10001), 1] as never })).toThrow(
+      '10000 code points',
+    );
+  },
+);
 
 it('stems a long y sequence without recursion and keeps n-gram boundaries collision-free', async () => {
   const text = 'y'.repeat(10000);

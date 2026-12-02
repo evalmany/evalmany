@@ -10,6 +10,8 @@ from trialkit.core import EvalCase, Scorer, ScoreValue, Span, TrialContext, mode
 from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value, is_plain_object, trim_text
 
+from ._lowercase import lowercase
+
 # ECMAScript whitespace, the set trim_text removes. U+0085 and U+001C-U+001F are not included.
 _OUTPUT_SPACE = frozenset(
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
@@ -35,7 +37,7 @@ def _integer(name: str, option: str, value: int | float | None, minimum: int) ->
 
 
 def _normalized(text: str) -> str:
-    trimmed = trim_text(text).lower()
+    trimmed = lowercase(trim_text(text))
     parts: list[str] = []
     current: list[str] = []
     for character in trimmed:
@@ -303,7 +305,7 @@ def loop_check(
     if stagnant_limit is None and recursion_limit is None:
         raise TypeError(f"{name}: set at least one check")
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     def evaluate(_case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         if not spans:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Sequence
+from itertools import islice
 from typing import Any
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
@@ -362,22 +363,30 @@ def _reference(name: str, value: Any, *, stem: bool) -> tuple[str, list[str]]:
     return text, rouge_tokens(text, stem=stem)
 
 
-def _strings(name: str, value: Any) -> list[str]:
-    items = [value] if isinstance(value, str) else value
-    if (
-        isinstance(items, str)
-        or not isinstance(items, list | tuple)
-        or not items
-        or len(items) > 100
-        or not all(isinstance(item, str) for item in items)
-    ):
-        raise TypeError(
-            f"{name}: expected must be a string or an array of 1 to 100 strings, "
-            f"got {describe_value(value)}"
-        )
-    for item in items:
-        bleu_tokens(item)
-    return list(items)
+_REFERENCE_SHAPE = "expected must be a string or an array of 1 to 100 strings"
+
+
+def _strings(name: str, value: Any, tokenized: list[list[str]] | None = None) -> list[str]:
+    if isinstance(value, str):
+        references = [value]
+    elif isinstance(value, list | tuple):
+        count = len(value)
+        if not 1 <= count <= 100:
+            raise TypeError(f"{name}: {_REFERENCE_SHAPE}, got {count} entries")
+        references = list(islice(value, 101))
+        if not references:
+            raise TypeError(f"{name}: {_REFERENCE_SHAPE}, got 0 entries")
+        if len(references) > 100:
+            raise TypeError(f"{name}: {_REFERENCE_SHAPE}, got more than 100 entries")
+    else:
+        raise TypeError(f"{name}: {_REFERENCE_SHAPE}, got {describe_value(value)}")
+    if not all(isinstance(item, str) for item in references):
+        raise TypeError(f"{name}: {_REFERENCE_SHAPE}, got {describe_value(references)}")
+    for item in references:
+        tokens = bleu_tokens(item)
+        if tokenized is not None:
+            tokenized.append(tokens)
+    return references
 
 
 def _f_measure(precision: float, recall: float) -> float:
@@ -593,15 +602,19 @@ def bleu(
     _validate_options(name, output)
     chosen = _weights(name, weights)
     unit(name, "threshold", threshold)
-    wanted = expected_from(name, expected, lambda value: _strings(name, value))
 
-    @scorer(name=name, version="3")
+    def check(value: Any) -> tuple[list[str], list[list[str]]]:
+        tokenized: list[list[str]] = []
+        return _strings(name, value, tokenized), tokenized
+
+    wanted = expected_from(name, expected, check)
+
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
-        references = wanted(case)
+        references, tokenized = wanted(case)
         actual = string(name, "output", pick(raw, output))
         hypothesis = bleu_tokens(actual)
-        tokenized = [bleu_tokens(reference) for reference in references]
         value = sentence_bleu(hypothesis, tokenized, chosen)
         passed = value >= threshold
         displayed = to_fixed(value, 3) if passed else js_number(value)
@@ -629,7 +642,7 @@ def membership(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         references, alternatives = wanted(case)

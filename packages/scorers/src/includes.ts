@@ -2,6 +2,7 @@ import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { expectedFrom, pickOutput, requireString } from './common.js';
+import { lowercase } from './lowercase.js';
 
 /** One string, or an array of strings. */
 type Needles = string | readonly string[];
@@ -52,13 +53,13 @@ export function includes<O = unknown, E = unknown>(
   const needles = expectedFrom(name, expected, (value) => toNeedles(name, value));
   return {
     name,
-    version: '4',
+    version: '5',
     score({ evalCase, output: raw }) {
       const want = needles(evalCase);
       const text = requireString(name, 'output', pickOutput(raw, output));
-      const haystack = ignoreCase ? text.toLowerCase() : text;
+      const haystack = ignoreCase ? lowercase(text) : text;
       const found = want.filter((needle) =>
-        haystack.includes(ignoreCase ? needle.toLowerCase() : needle),
+        haystack.includes(ignoreCase ? lowercase(needle) : needle),
       );
       const pass = mode === 'all' ? found.length === want.length : found.length > 0;
       const value = mode === 'all' ? found.length / want.length : Number(pass);

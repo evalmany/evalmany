@@ -5,9 +5,12 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import fc from 'fast-check';
 import { readTomlCases } from '../../packages/cases/dist/esm/toml.js';
+import { writeCases } from '../../packages/cases/dist/esm/write.js';
 import { readYamlCases } from '../../packages/cases/dist/esm/yaml.js';
 import { datasetHash, hashedCases } from '../../packages/core/dist/esm/hash.js';
-import { expectSame } from './check.mjs';
+import { canonicalJson } from '../../packages/core/dist/esm/json.js';
+import { readCases } from '../../packages/core/dist/esm/node/index.js';
+import { expectSame, okOf } from './check.mjs';
 
 const corpus = resolve('spec/fixtures/read-case-files');
 const names = Object.keys(JSON.parse(readFileSync(join(corpus, 'expected.json'), 'utf8')).files);
@@ -177,6 +180,32 @@ export function caseFileProperties(oracle, { directory }) {
           await compare(path);
         } finally {
           rmSync(path);
+        }
+      },
+    },
+    {
+      name: 'case-files: read both TypeScript draft formats against their materialized values',
+      runs: 1,
+      seed: 95,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        const expected = [{ id: 'materialized', input: null, expected: { answer: [1, true] } }];
+        for (const [format, read, op] of [
+          ['yaml', readYamlCases, 'caseFile'],
+          ['jsonl', readCases, 'cases'],
+        ]) {
+          const path = join(directory, `materialized.${format}`);
+          await writeCases(path, [
+            {
+              id: 'materialized',
+              input: { toJSON: () => null },
+              expected: { toJSON: () => ({ answer: [1, true] }) },
+            },
+          ]);
+          const wanted = canonicalJson(expected);
+          const actual = okOf(await oracle.ask({ op, path })).cases;
+          expectSame(canonicalJson(read(path)), wanted, `${format}: TypeScript draft reader`);
+          expectSame(canonicalJson(actual), wanted, `${format}: Python draft reader`);
         }
       },
     },

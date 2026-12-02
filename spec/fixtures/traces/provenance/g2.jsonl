@@ -1,0 +1,8 @@
+{"traceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","spanId":"dddddddddddddddd","parentSpanId":"aaaaaaaaaaaaaaaa","name":"first malformed child","startTimeUnixNano":"bad time","endTimeUnixNano":"3"}
+{"traceId":"bad"}
+{"traceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","spanId":"bad","parentSpanId":"aaaaaaaaaaaaaaaa","name":"later malformed child","startTimeUnixNano":"2","endTimeUnixNano":"3"}
+{"traceId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","spanId":"bbbbbbbbbbbbbbbb","name":"root of surviving trace","startTimeUnixNano":"1","endTimeUnixNano":"3"}
+{"traceId":"cccccccccccccccccccccccccccccccc","spanId":"dddddddddddddddd","parentSpanId":"cccccccccccccccc","name":null,"startTimeUnixNano":"2","endTimeUnixNano":"3"}
+{"traceId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","spanId":"ffffffffffffffff","name":"second root","startTimeUnixNano":"1","endTimeUnixNano":"3"}
+{"traceId":"ffffffffffffffffffffffffffffffff","spanId":"bbbbbbbbbbbbbbbb","parentSpanId":"aaaaaaaaaaaaaaaa","name":"child with reversed time","startTimeUnixNano":"7","endTimeUnixNano":"3"}
+{"traceId":"ffffffffffffffffffffffffffffffff","spanId":"cccccccccccccccc","parentSpanId":"aaaaaaaaaaaaaaaa","name":null,"startTimeUnixNano":"2","endTimeUnixNano":"3"}

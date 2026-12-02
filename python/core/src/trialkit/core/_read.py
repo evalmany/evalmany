@@ -9,11 +9,11 @@ files of `jsonl_file` uses this one.
 from __future__ import annotations
 
 import os
-import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, NoReturn, cast
+from typing import Any, Literal, cast
 
+from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._events import (
     SCHEMA_VERSION,
     AttachmentAdded,
@@ -26,7 +26,7 @@ from trialkit.core._events import (
     TrialStarted,
 )
 from trialkit.core._jsonl import INVALID_JSON, Unreadable, content_lines, parse_json_line
-from trialkit.core._jsontext import describe_value, utf16_order
+from trialkit.core._jsontext import describe_value
 from trialkit.core._util import (
     check_paths,
     is_plain_object,
@@ -196,7 +196,7 @@ def _read(
     check: Callable[[ReadEvent], str | None] | None,
 ) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
-    for file in _find_files(paths):
+    for file in discover_jsonl_files(paths):
         found = _read_file_runs(file, names, run_ids, check)
         runs, problems = found.runs, found.problems
         fresh: list[ReadRun] = []
@@ -208,44 +208,6 @@ def _read(
             else:
                 problems.append(ReadProblem(f"run {run.run_id} is also in {first}"))
         yield FileRuns(file, fresh, problems, found.status)
-
-
-def _find_files(paths: Sequence[str | os.PathLike[str]]) -> list[str]:
-    """Each path that is a file, and the `.jsonl` files under each directory, each file once.
-
-    The paths are in the order of UTF-16 code units, as TypeScript sorts them. A path with the real
-    path (after the symbolic links) of an earlier path is a repeat, and the earlier path stays.
-    """
-    found: list[str] = []
-    for path in paths:
-        text = os.fspath(path)
-        if os.path.isfile(text):
-            found.append(text)
-        else:
-            # `os.stat` raises for a path that does not exist, as `os.walk` would not. The walk
-            # lists a symbolic link to a file as a file (also one that points nowhere), and it does
-            # not follow a link to a directory.
-            os.stat(text)
-            for directory, _, names in os.walk(text, onerror=_raise):
-                for name in names:
-                    if not name.endswith(".jsonl"):
-                        continue
-                    file = os.path.join(directory, name)
-                    try:
-                        if not stat.S_ISREG(os.stat(file).st_mode):
-                            continue
-                    except OSError:
-                        # Keep an uninspectable target: the reader reports the file problem.
-                        pass
-                    found.append(file)
-    files: dict[str, str] = {}
-    for file in sorted(found, key=utf16_order):
-        files.setdefault(os.path.realpath(file), file)
-    return list(files.values())
-
-
-def _raise(error: OSError) -> NoReturn:
-    raise error
 
 
 def _read_file_runs(

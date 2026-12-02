@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,6 +12,7 @@ import pytest
 
 from trialkit.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
 from trialkit.core import EvalCase
+from trialkit.core.util import canonical_json
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-case-files"
 FILES: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))[
@@ -20,9 +20,6 @@ FILES: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_te
 ]
 UNREADABLE = json.loads((FOLDER / "errors.json").read_text("utf-8"))
 READERS = {"yaml": read_yaml_cases, "mapping": read_yaml_mapping, "toml": read_toml_cases}
-# The case reader refuses a file for its YAML or for its cases. The mapping reader has the same YAML
-# rules and no case rules: it refuses the first kind with the same message, and reads the second.
-CASE_RULE = re.compile(r"\bcases\b|dataset|unknown key")
 
 
 def test_corpus_lists_every_file() -> None:
@@ -65,29 +62,25 @@ def test_shared_corpus(name: str) -> None:
         assert reader(file) == [EvalCase(**row) for row in fixture["cases"]]
 
 
-def _mapping_reason(name: str, error: dict[str, Any] | None) -> str | None:
-    """The reason `read_yaml_mapping` must give for a file of the corpus, or None to read it."""
-    if name == "not-a-mapping.yaml":
-        return "the document must be a mapping"
-    if error is None or CASE_RULE.search(error["reason"]):
-        return None
-    return str(error["reason"])
-
-
 @pytest.mark.parametrize("name", [name for name in FILES if name.endswith(".yaml")])
 def test_mapping_reader_has_the_yaml_rules_of_the_corpus(name: str) -> None:
     fixture = FILES[name]
     file = FOLDER / name
-    error = fixture.get("error")
-    reason = _mapping_reason(name, error)
-    if error is not None and reason is not None:
+    expected = fixture.get("mapping")
+    if expected is None:
+        expected = (
+            {"error": fixture["error"]}
+            if "error" in fixture
+            else {"value": {"cases": fixture["cases"]}}
+        )
+    if "error" in expected:
+        error = expected["error"]
+        reason = error["reason"].replace("{file}", str(file))
         with pytest.raises(TypeError) as caught:
             read_yaml_mapping(file)
         assert str(caught.value) == f"{_place(file, error)}: {reason}"
-        return
-    mapping = read_yaml_mapping(file)
-    if "cases" in fixture:
-        assert [row["id"] for row in mapping["cases"]] == [row["id"] for row in fixture["cases"]]
+    else:
+        assert canonical_json(read_yaml_mapping(file)) == canonical_json(expected["value"])
 
 
 def test_leading_blank_blocks_use_linear_event_work(

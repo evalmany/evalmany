@@ -10,6 +10,7 @@
       "@trialkit/cases/toml": ["../cases/src/toml.ts"],
       "@trialkit/core": ["../core/src/index.ts"],
       "@trialkit/core/internal": ["../core/src/internal.ts"],
+      "@trialkit/core/internal/node": ["../core/src/node/internal.ts"],
       "@trialkit/core/node": ["../core/src/node/index.ts"],
       "@trialkit/core/otel": ["../core/src/otel.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"]

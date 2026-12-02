@@ -85,6 +85,16 @@ describe('the package rules', () => {
     expect(problemsOf(pkg, dir)).toEqual([]);
   });
 
+  it('requires the combined SPDX expression for scorers only', () => {
+    const { pkg, dir } = validPackage();
+    const scorers = { ...pkg, name: '@trialkit/scorers' };
+    expect(problemsOf({ ...scorers, license: 'MIT AND Unicode-3.0' }, dir)).toEqual([]);
+    expect(problemsOf(scorers, dir)).toEqual(['license is "MIT", expected "MIT AND Unicode-3.0"']);
+    expect(problemsOf({ ...pkg, license: 'MIT AND Unicode-3.0' }, dir)).toContain(
+      'license is "MIT AND Unicode-3.0", expected "MIT"',
+    );
+  });
+
   it.each([
     ['a dependency', { dependencies: { 'left-pad': '^1.0.0' } }, 'dependency left-pad'],
     [
@@ -272,7 +282,8 @@ describe('the package rules', () => {
       ].join('\n'),
     });
 
-    expect(problemsOf({ ...pkg, name: '@trialkit/scorers' }, dir)).toEqual([]);
+    const scorers = { ...pkg, name: '@trialkit/scorers', license: 'MIT AND Unicode-3.0' };
+    expect(problemsOf(scorers, dir)).toEqual([]);
   });
 
   it('find a Studio package that has another peer, and no bin, draft export or static folder', () => {
@@ -425,6 +436,15 @@ describe('the files of a tarball', () => {
     expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.d.ts');
     expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.js');
     expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.d.ts');
+  });
+
+  it('requires the Unicode license in the scorer tarball', () => {
+    const root = scratch('verify-packed-');
+    writeFiles(root, { 'package/package.json': '{}' });
+    execFileSync('tar', ['-czf', 'scorers.tgz', 'package'], { cwd: root, timeout: 120_000 });
+    expect(packedFilesProblems({ name: '@trialkit/scorers' }, join(root, 'scorers.tgz'))).toEqual([
+      'packed @trialkit/scorers is missing UNICODE-LICENSE',
+    ]);
   });
 
   it('reports a tarball that it cannot list', () => {

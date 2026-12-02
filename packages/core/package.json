@@ -34,6 +34,9 @@
       "internal": [
         "./dist/cjs/internal.d.ts"
       ],
+      "internal/node": [
+        "./dist/cjs/node/internal.d.ts"
+      ],
       "testing": [
         "./dist/cjs/testing.d.ts"
       ],
@@ -87,6 +90,16 @@
       "require": {
         "types": "./dist/cjs/internal.d.ts",
         "default": "./dist/cjs/internal.js"
+      }
+    },
+    "./internal/node": {
+      "import": {
+        "types": "./dist/esm/node/internal.d.ts",
+        "default": "./dist/esm/node/internal.js"
+      },
+      "require": {
+        "types": "./dist/cjs/node/internal.d.ts",
+        "default": "./dist/cjs/node/internal.js"
       }
     },
     "./testing": {

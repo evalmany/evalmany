@@ -2,20 +2,7 @@ import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
-
-/** Limits bound tokenization, reference work and the quadratic ROUGE-L path. */
-const MAX_TOKENS = 1_000;
-
-function checkText(text: string): void {
-  let length = 0;
-  for (const _character of text) {
-    if (++length > 10_000) throw new RangeError('lexical: text exceeds 10000 code points');
-  }
-}
-
-function checkCount(length: number): void {
-  if (length > MAX_TOKENS) throw new RangeError(`lexical: text exceeds ${MAX_TOKENS} tokens`);
-}
+import { bleuTokens, checkCount, checkText, whitespaceTokens } from './lexical-tokens.js';
 
 function validateOptions(name: string, output: unknown): void {
   if (typeof name !== 'string' || name.trim().length === 0) {
@@ -47,10 +34,6 @@ const IRREGULAR: Readonly<Record<string, string>> = {
   exceed: 'exceed',
   succeed: 'succeed',
 };
-
-const ECMA_WHITESPACE = new Set(
-  '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff',
-);
 
 const ASCII_PUNCTUATION = new Set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');
 
@@ -312,29 +295,6 @@ export function rougeTokens(text: string, stem: boolean): string[] {
   return tokens;
 }
 
-/** BLEU tokens: runs between ECMAScript whitespace. Case and punctuation stay. */
-export function bleuTokens(text: string): string[] {
-  checkText(text);
-  return whitespaceTokens(text);
-}
-
-function whitespaceTokens(text: string): string[] {
-  const tokens: string[] = [];
-  let current = '';
-  const flush = (): void => {
-    if (current.length === 0) return;
-    tokens.push(current);
-    checkCount(tokens.length);
-    current = '';
-  };
-  for (const character of text) {
-    if (ECMA_WHITESPACE.has(character)) flush();
-    else current += character;
-  }
-  flush();
-  return tokens;
-}
-
 /**
  * Fixed membership normalization: fold ASCII case, drop ASCII punctuation and articles,
  * then collapse ECMAScript whitespace. Non-ASCII code points stay unchanged.
@@ -360,18 +320,30 @@ function referenceText(
   return { text, tokens: rougeTokens(text, stem) };
 }
 
-function stringsOf(name: string, value: unknown): string[] {
+const REFERENCE_SHAPE = 'expected must be a string or an array of 1 to 100 strings';
+
+function stringsOf(name: string, value: unknown, tokenized?: string[][]): string[] {
   const list: unknown = typeof value === 'string' ? [value] : value;
-  if (!Array.isArray(list) || list.length === 0 || list.length > 100) {
-    throw new TypeError(
-      `${name}: expected must be a string or an array of 1 to 100 strings, got ${describeValue(value)}`,
-    );
+  if (!Array.isArray(list)) {
+    throw new TypeError(`${name}: ${REFERENCE_SHAPE}, got ${describeValue(value)}`);
+  }
+  const count: unknown = list.length;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 100) {
+    const received = typeof count === 'number' ? `${count} entries` : 'a non-numeric count';
+    throw new TypeError(`${name}: ${REFERENCE_SHAPE}, got ${received}`);
   }
   const references: string[] = [];
   for (const item of list) {
+    if (references.length === 100) {
+      throw new TypeError(`${name}: ${REFERENCE_SHAPE}, got more than 100 entries`);
+    }
     const text = requireString(name, 'expected reference', item);
-    bleuTokens(text);
+    const tokens = bleuTokens(text);
+    tokenized?.push(tokens);
     references.push(text);
+  }
+  if (references.length === 0) {
+    throw new TypeError(`${name}: ${REFERENCE_SHAPE}, got 0 entries`);
   }
   return references;
 }
@@ -685,15 +657,17 @@ export function bleu<O = unknown, E = unknown>(
   validateOptions(name, output);
   const weights = copyWeights(name, options.weights);
   assertUnit(name, 'threshold', threshold);
-  const wanted = expectedFrom(name, expected, (value) => stringsOf(name, value));
+  const wanted = expectedFrom(name, expected, (value) => {
+    const tokenized: string[][] = [];
+    return { references: stringsOf(name, value, tokenized), tokenized };
+  });
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
-      const references = wanted(evalCase);
+      const { references, tokenized } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
       const hypothesis = bleuTokens(actual);
-      const tokenized = references.map((reference) => bleuTokens(reference));
       const value = sentenceBleu(hypothesis, tokenized, weights);
       const pass = value >= threshold;
       return {
@@ -746,7 +720,7 @@ export function membership<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw }) {
       const { references, normalized: alternatives } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));

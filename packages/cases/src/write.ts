@@ -1,7 +1,7 @@
 import { extname } from 'node:path';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
 import { caseRowTooDeep } from '@trialkit/core/internal';
-import { canonicalJson, describeValue } from '@trialkit/core/util';
+import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
 import type * as YAML from 'yaml';
 import { createWith } from './create.js';
 import { CASE_FILE_TOO_DEEP, optionalParser } from './shared.js';
@@ -11,6 +11,7 @@ type Format = 'jsonl' | 'yaml';
 
 const WHO = 'writeCases';
 const FORMATS: Record<string, Format> = { '.jsonl': 'jsonl', '.yaml': 'yaml', '.yml': 'yaml' };
+const ROW_FIELDS = ['id', 'input', 'expected', 'tags', 'metadata', 'skip', 'xfail'] as const;
 // A plain scalar that a reader could take for another type, which the YAML library does not
 // quote: a number, a date or a timestamp (which our readers refuse), and the words that YAML 1.1
 // reads as booleans.
@@ -21,23 +22,20 @@ const AMBIGUOUS = /^(?:[-+]?[.\d].*|y|n|yes|no|on|off|true|false|null|~|<<|=)$/i
  * and `.yml` write a YAML 1.2 document with one `cases` array (the YAML parser `yaml` is an
  * optional peer), and `.jsonl` writes one canonical JSON row on each line, ended by `\n`.
  *
- * The rows go through `casesFromRows`, the rule of the case readers, and a YAML draft must also fit
+ * The rows and the values to be emitted go through `casesFromRows`. A YAML draft must also fit
  * in a case file (at most 64 levels). The whole text is made before the file is: a row that is not
  * valid, or a parser that is missing, leaves no file. The file is created exclusively, so an
  * existing file is never overwritten or extended; the call throws. When the write fails, the file
  * that this call created is deleted, and no other. A draft that is gone already is no failure.
  * When the delete fails for another reason, the call throws an `Error` that names the draft that
- * stays, with the write error as its cause. The directory must exist. A row has only the fields
- * that have a value: `null` fields, empty `tags` and empty `metadata` are left out.
+ * stays, with the write error as its cause. The directory must exist. The writer keeps null
+ * input and leaves out null optional fields, empty `tags` and empty `metadata`.
  */
 export async function writeCases(
   path: string,
   rows: readonly EvalCase<unknown, unknown>[],
 ): Promise<void> {
-  const format = formatOf(path);
-  const cases = checkedRows(rows, format);
-  const text = format === 'jsonl' ? jsonLines(cases) : yamlDocument(cases);
-  await createWith(path, text, WHO);
+  await createWith(path, draftText(rows, formatOf(path)), WHO);
 }
 
 function formatOf(path: string): Format {
@@ -54,20 +52,32 @@ function formatOf(path: string): Format {
   return format;
 }
 
-/** The rows as the readers read them, with only the fields that have a value. */
-function checkedRows(
-  rows: readonly EvalCase<unknown, unknown>[],
-  format: Format,
-): Record<string, unknown>[] {
-  const cases = casesFromRows(rows, { source: `${WHO} rows` }).map(plainRow);
-  if (format === 'yaml') {
-    for (const [index, row] of cases.entries()) {
-      if (caseRowTooDeep(row)) {
-        throw new TypeError(`${WHO} rows: row ${index + 1}: ${CASE_FILE_TOO_DEEP}`);
-      }
+/** Validate the whole wire list before emitting either format. */
+function draftText(rows: readonly EvalCase<unknown, unknown>[], format: Format): string {
+  const source = `${WHO} rows`;
+  const lines: string[] = [];
+  const wire: Record<string, unknown>[] = [];
+  for (const [index, row] of casesFromRows(rows, { source }).entries()) {
+    try {
+      const text = canonicalJson(plainRow(row));
+      wire.push(JSON.parse(text) as Record<string, unknown>);
+      if (format === 'jsonl') lines.push(text);
+    } catch (error) {
+      throw new TypeError(`${source}: row ${index + 1}: ${errorMessage(error)}`, { cause: error });
     }
   }
-  return cases;
+  casesFromRows(wire, { source });
+  if (format === 'jsonl') return `${lines.join('\n')}\n`;
+  return yamlDocument(
+    wire.map((row, index) => {
+      if (caseRowTooDeep(row)) {
+        throw new TypeError(`${source}: row ${index + 1}: ${CASE_FILE_TOO_DEEP}`);
+      }
+      const ordered: Record<string, unknown> = {};
+      for (const field of ROW_FIELDS) if (Object.hasOwn(row, field)) ordered[field] = row[field];
+      return ordered;
+    }),
+  );
 }
 
 function plainRow(evalCase: EvalCase<unknown, unknown>): Record<string, unknown> {
@@ -81,10 +91,6 @@ function plainRow(evalCase: EvalCase<unknown, unknown>): Record<string, unknown>
     ...(skip !== undefined && { skip }),
     ...(xfail !== undefined && { xfail }),
   };
-}
-
-function jsonLines(cases: readonly Record<string, unknown>[]): string {
-  return cases.map((row) => `${canonicalJson(row)}\n`).join('');
 }
 
 /**

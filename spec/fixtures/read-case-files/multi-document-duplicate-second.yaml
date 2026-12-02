@@ -1,0 +1,5 @@
+cases: [{id: a, input: first}]
+# The contents of the second document do not win.
+---
+cases: [{id: b, input: second}]
+cases: [{id: b, input: duplicate}]

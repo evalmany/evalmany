@@ -67,6 +67,7 @@ const RUNTIME_NEUTRAL = neutralPattern
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
+  '@trialkit/scorers': ['UNICODE-LICENSE'],
   '@trialkit/studio': [
     'dist/esm/child/child.js',
     'dist/esm/draft.js',
@@ -376,7 +377,7 @@ function report(title, ok, problems, lines = []) {
 
 /**
  * The fields that the page of the package on npm shows, and that provenance, trusted publishing
- * and license scanners read. The license is the one of the repository's LICENSE file.
+ * and license scanners read. The scorer package also distributes the Unicode casing data.
  */
 function metadataProblems(pkg, dir) {
   const directory = `packages/${basename(dir)}`;
@@ -384,7 +385,7 @@ function metadataProblems(pkg, dir) {
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
     homepage: `${REPOSITORY}/tree/main/${directory}#readme`,
     bugs: { url: `${REPOSITORY}/issues` },
-    license: 'MIT',
+    license: pkg.name === '@trialkit/scorers' ? 'MIT AND Unicode-3.0' : 'MIT',
   };
   const problems = Object.entries(wanted)
     .filter(([key, value]) => !isDeepStrictEqual(pkg[key], value))

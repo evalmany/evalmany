@@ -12,6 +12,20 @@
       { "line": 1, "reason": "scope spans must be an array" }
     ]
   },
+  "mixed-problem-order.json": {
+    "traces": 2,
+    "traceIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "cccccccccccccccccccccccccccccccc"],
+    "recordOrders": [["bbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaa"], ["cccccccccccccccc"]],
+    "problems": [
+      { "line": 1, "reason": "scope spans must be an array" },
+      { "line": 1, "reason": "traceId must be a nonzero 32-digit hexadecimal id, got \"bad\"" },
+      {
+        "line": 1,
+        "traceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "reason": "timestamp must be non-negative integer nanoseconds, got \"bad time\""
+      }
+    ]
+  },
   "null-repeated.jsonl": {
     "traces": 2,
     "traceIds": ["11111111111111111111111111111111", "22222222222222222222222222222222"],
@@ -28,9 +42,35 @@
     ],
     "problems": [
       { "line": 6, "reason": "spans must be an array" },
-      { "traceId": "33333333333333333333333333333333", "reason": "array values must be an array" },
-      { "traceId": "44444444444444444444444444444444", "reason": "kvlist values must be an array" },
-      { "traceId": "55555555555555555555555555555555", "reason": "AnyValue must be an object" }
+      {
+        "line": 3,
+        "traceId": "33333333333333333333333333333333",
+        "reason": "array values must be an array"
+      },
+      {
+        "line": 4,
+        "traceId": "44444444444444444444444444444444",
+        "reason": "kvlist values must be an array"
+      },
+      {
+        "line": 5,
+        "traceId": "55555555555555555555555555555555",
+        "reason": "AnyValue must be an object"
+      }
+    ]
+  },
+  "null-envelope.jsonl": {
+    "traces": 3,
+    "traceIds": [
+      "11111111111111111111111111111111",
+      "22222222222222222222222222222222",
+      "33333333333333333333333333333333"
+    ],
+    "rootAttributes": [{ "numbers": [1] }, { "input.value": { "observation": true } }, {}],
+    "problems": [
+      { "line": 7, "reason": "resourceSpans must be an array" },
+      { "line": 8, "reason": "not an OTLP trace document or observation" },
+      { "line": 9, "reason": "not an OTLP trace document or observation" }
     ]
   },
   "start-year-10000.jsonl": {

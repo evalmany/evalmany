@@ -31,6 +31,7 @@ const fixture = readFixture<{
   version: string;
   cases: ResultCase[];
   invalidOptions: { resultsMatch: unknown; error: string }[];
+  invalidCalls: { name: string; calls: ToolCallSpec[]; reason: string }[];
   resultReadErrors: {
     side: 'expected' | 'output';
     kind: 'type' | 'runtime';
@@ -142,6 +143,31 @@ describe('toolCalls shared result contract', () => {
     expect(result.cases[0]?.outcome).toBe('error');
     expect(result.cases[0]?.reason).toContain(row.error);
   });
+});
+
+it.each(fixture.invalidCalls)('classifies calls by selection: $name', async ({ calls, reason }) => {
+  expect(() => toolCalls({ expected: calls })).toThrow(reason);
+  for (const side of ['expected', 'output'] as const) {
+    const run = await runEval(
+      defineEval({
+        name: 'invalid-dense-tool-call',
+        dataset: { cases: [{ id: 'c', input: '', expected: [lookup] }] },
+        task: () => 'raw',
+        scorers: [
+          toolCalls({
+            expected: () => (side === 'expected' ? calls : [lookup]),
+            output: () => (side === 'output' ? calls : [lookup]),
+          }),
+        ],
+      }),
+    );
+    const item = run.cases[0];
+    expect(item?.outcome).toBe(side === 'expected' ? 'error' : 'fail');
+    expect(item?.reason).toContain(reason);
+    if (side === 'expected') {
+      expect(item?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
+    }
+  }
 });
 
 describe('toolCalls result options', () => {

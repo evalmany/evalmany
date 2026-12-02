@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import builtins
-import functools
 import json
 import os
 import re
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -281,14 +279,6 @@ def test_keeps_an_interrupt_and_notes_the_draft_that_it_could_not_delete(
     assert path.exists()
 
 
-def _raised(action: Callable[[], object]) -> TypeError | None:
-    try:
-        action()
-    except TypeError as error:
-        return error
-    return None
-
-
 def _rows_of_yaml() -> list[EvalCase[Any, Any]]:
     return [
         EvalCase(
@@ -313,19 +303,22 @@ def test_writes_yaml_that_read_yaml_cases_reads_back(tmp_path: Path, name: str) 
     assert path.read_text("utf-8").startswith("cases:\n  - id: ticket-1\n")
 
 
-def test_writes_the_rows_of_the_shared_fixtures_as_yaml(tmp_path: Path) -> None:
-    for number, row in enumerate(FIXTURE["files"]):
-        rows = _rows(row["rows"])
-        yaml_path = tmp_path / f"{number}.yaml"
-        error = _raised(functools.partial(write_cases, yaml_path, rows))
-        if error is not None:
-            # Only the row that is deeper than a case file may be.
-            assert "nested deeper than 64 levels" in str(error), row["why"]
-            continue
-        jsonl_path = tmp_path / f"{number}.jsonl"
-        write_cases(jsonl_path, rows)
-        expected = [case_row(case) for case in read_cases(jsonl_path)]
-        assert [case_row(case) for case in read_yaml_cases(yaml_path)] == expected, row["why"]
+@pytest.mark.parametrize("row", FIXTURE["files"], ids=lambda row: row["why"])
+def test_writes_the_rows_of_the_shared_fixtures_as_yaml(
+    tmp_path: Path, row: dict[str, Any]
+) -> None:
+    path = tmp_path / "draft.yaml"
+    rows = _rows(row["rows"])
+    if "yamlError" in row:
+        with pytest.raises(TypeError) as caught:
+            write_cases(path, rows)
+        assert str(caught.value) == row["yamlError"].replace("{fn}", "write_cases")
+        assert not path.exists()
+    else:
+        write_cases(path, rows)
+        assert [canonical_json(case_row(case)) for case in read_yaml_cases(path)] == [
+            canonical_json(json.loads(line)) for line in row["jsonl"].split("\n")[:-1]
+        ]
 
 
 def test_writes_text_with_several_lines_as_a_block_and_keeps_long_lines_whole(

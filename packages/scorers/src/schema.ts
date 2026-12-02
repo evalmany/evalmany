@@ -1,6 +1,6 @@
-import type { Scorer } from '@trialkit/core';
+import { isInfrastructureError, type Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import { misuseError } from '@trialkit/core/util';
 import { pickOutput } from './common.js';
 
 /**
@@ -53,70 +53,106 @@ export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, 
   }
   return {
     name,
-    version: '2',
+    version: '3',
     async score({ output: raw }) {
       const result = await validator.validate(pickOutput(raw, output));
-      const issues = validatorIssues(name, result);
-      if (issues === undefined) {
+      const summary = validatorSummary(name, result);
+      if (summary === undefined) {
         return { value: 1, pass: true, reason: 'expected output to match the schema; it does' };
       }
       return {
         value: 0,
         pass: false,
-        reason: `expected output to match the schema; ${describeIssues(issues)}`,
+        reason: `expected output to match the schema; ${summary}`,
       };
     },
   };
 }
 
-/**
- * The issues of a failed validation, or `undefined` for a success. Standard Schema describes a
- * result by its shape, not by its prototype: ArkType returns an array that is its own `issues`.
- * So the scorer reads properties and getters, and it does not ask for a plain object. A result
- * needs an `issues` property or a `value` property. When `issues` is not null, it is an array of
- * objects that have a string `message`. Any other result is misuse: the validator is wrong.
- */
-function validatorIssues(name: string, result: unknown): readonly StandardIssue[] | undefined {
-  if (typeof result === 'object' && result !== null) {
-    if ('issues' in result) {
-      const { issues } = result;
-      if (issues == null) return undefined;
-      // A copy: a subclass of `Array` gives its own constructor to `map` and `slice`.
-      if (Array.isArray(issues) && issues.every(isIssue)) return Array.from(issues);
-    } else if ('value' in result) {
-      return undefined;
-    }
+const INVALID = Symbol('invalid schema result');
+const REQUIRED = {
+  result: 'an object with issues or a value',
+  issues: 'an array or null',
+  issue: 'an object with a string message',
+  path: 'an array or null',
+  segment: 'a property key or an object with a key',
+};
+
+interface Location {
+  field: keyof typeof REQUIRED;
+  issue: number;
+  segment: number;
+}
+
+/** Check all slots and retain only the reasons that will be displayed. */
+function validatorSummary(name: string, result: unknown): string | undefined {
+  const location: Location = { field: 'result', issue: 0, segment: 0 };
+  try {
+    return summarizeResult(result, location);
+  } catch (error) {
+    if (isInfrastructureError(error)) throw error;
+    const { field, issue, segment } = location;
+    const where =
+      field === 'result' || field === 'issues'
+        ? field
+        : `issues[${issue}]${field === 'issue' ? '' : '.path'}${field === 'segment' ? `[${segment}]` : ''}`;
+    const message = `${name}: validator returned invalid ${where}; expected ${REQUIRED[field]}`;
+    throw misuseError(message, error === INVALID ? undefined : { cause: error });
   }
-  throw misuseError(
-    `${name}: validator returned ${describeValue(result)}; expected an object with issues or a value`,
-  );
 }
 
-function isIssue(issue: unknown): issue is StandardIssue {
-  if (typeof issue !== 'object' || issue === null || !('message' in issue)) return false;
-  if (typeof issue.message !== 'string') return false;
-  if (!('path' in issue) || issue.path == null) return true;
-  return Array.isArray(issue.path) && issue.path.every(isPathSegment);
+function summarizeResult(result: unknown, location: Location): string | undefined {
+  if (typeof result !== 'object' || result === null) throw INVALID;
+  if (!('issues' in result)) {
+    if ('value' in result) return undefined;
+    throw INVALID;
+  }
+  location.field = 'issues';
+  const { issues } = result;
+  if (issues == null) return undefined;
+  if (!Array.isArray(issues)) throw INVALID;
+  const count = issues.length;
+  const shown: string[] = [];
+  for (let index = 0; index < count; index++) {
+    const reason = issueReason(issues, index, location);
+    if (reason !== undefined) shown.push(reason);
+  }
+  const more = count - MAX_ISSUES;
+  return `${count} ${count === 1 ? 'issue' : 'issues'}: ${shown.join('; ')}${more > 0 ? `; and ${more} more` : ''}`;
 }
 
-function isPathSegment(segment: unknown): boolean {
-  const key =
-    typeof segment === 'object' && segment !== null && 'key' in segment ? segment.key : segment;
-  return typeof key === 'string' || typeof key === 'number' || typeof key === 'symbol';
+function issueReason(issues: unknown[], index: number, location: Location): string | undefined {
+  location.field = 'issue';
+  location.issue = index;
+  if (!Object.hasOwn(issues, index)) throw INVALID;
+  const issue = issues[index];
+  if (typeof issue !== 'object' || issue === null) throw INVALID;
+  const message: unknown = Reflect.get(issue, 'message');
+  if (typeof message !== 'string') throw INVALID;
+  const show = index < MAX_ISSUES;
+  location.field = 'path';
+  const path = issuePath(Reflect.get(issue, 'path'), location, show);
+  if (!show) return undefined;
+  return path === undefined ? message : `${path}: ${message}`;
 }
 
-function describeIssues(issues: readonly StandardIssue[]): string {
-  const shown = issues.slice(0, MAX_ISSUES).map(describeIssue).join('; ');
-  const count = issues.length === 1 ? '1 issue' : `${issues.length} issues`;
-  const more = issues.length - MAX_ISSUES;
-  return `${count}: ${shown}${more > 0 ? `; and ${more} more` : ''}`;
-}
-
-function describeIssue(issue: StandardIssue): string {
-  // `Array.from`, not `map`: the path may be an array subclass, and `map` would build the result
-  // with its constructor (ArkType's path fills itself from the constructor arguments).
-  const path = Array.from(issue.path ?? [], (segment) =>
-    String(typeof segment === 'object' ? segment.key : segment),
-  );
-  return path.length > 0 ? `${path.join('.')}: ${issue.message}` : issue.message;
+function issuePath(path: unknown, location: Location, show: boolean): string | undefined {
+  if (path == null) return undefined;
+  if (!Array.isArray(path)) throw INVALID;
+  const length = path.length;
+  if (length === 0) return undefined;
+  const keys: string[] | undefined = show ? [] : undefined;
+  location.field = 'segment';
+  for (let index = 0; index < length; index++) {
+    location.segment = index;
+    if (!Object.hasOwn(path, index)) throw INVALID;
+    const segment: unknown = path[index];
+    const key =
+      typeof segment === 'object' && segment !== null && 'key' in segment ? segment.key : segment;
+    if (typeof key !== 'string' && typeof key !== 'number' && typeof key !== 'symbol') {
+      throw INVALID;
+    }
+    keys?.push(String(key));
+  }
+  return keys?.join('.');
 }

@@ -1,6 +1,7 @@
 import { modelCallsOf, type Span } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+import { lowercase } from './lowercase.js';
 
 export interface LoopCheckOptions {
   /** Name of the scorer. Default: `loop-check`. */
@@ -110,7 +111,7 @@ export function loopCheck(options: LoopCheckOptions = {}): {
   }
   return {
     name,
-    version: '2',
+    version: '3',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);
@@ -365,8 +366,7 @@ function listed(ids: readonly string[]): string {
 }
 
 function normalized(text: string): string {
-  return trimText(text)
-    .toLowerCase()
+  return lowercase(trimText(text))
     .split(OUTPUT_SPACE)
     .filter((part) => part !== '')
     .join(' ');

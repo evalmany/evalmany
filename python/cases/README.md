@@ -65,7 +65,7 @@ from trialkit.cases import read_yaml_mapping
 settings = read_yaml_mapping("evals/settings.yaml")
 ```
 
-`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
+`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). The mapping may contain `cases`. This reader does not require or validate that key. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
 
 Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
 
@@ -81,8 +81,8 @@ write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.j
 
 `write_cases(path, rows)` makes a new file for a person to review. `rows` are `EvalCase` values or case rows. The extension chooses the format: `.yaml` and `.yml` write one `cases` array (this needs `ruamel.yaml`; a missing parser raises `ImportError`), and `.jsonl` writes the canonical JSON of each row on its own line. Read the file back with `read_yaml_cases` or `read_cases`, review and edit it, then copy the approved rows into your dataset.
 
-- The rows pass `cases_from_rows`, so a problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `None` fields and empty `tags` and `metadata` are left out.
-- The whole text is made before the file is, and the file is created exclusively. An existing file raises `FileExistsError` and is never overwritten; an invalid row or a missing parser leaves no file. The directory must exist.
+- The writer validates the rows before creating a draft. A problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must fit in 64 levels. The writer keeps `input: null` and omits `None` optional fields, empty `tags` and empty `metadata`.
+- The directory must exist. The writer creates a new file and never changes an existing one. An existing file raises `FileExistsError`; an invalid row or a missing parser leaves no file.
 - A failed write deletes the file that it created, and no other. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note).
 - A YAML draft has no aliases and no folded lines. Text that a reader could take for another type (a date, a number, `yes`), text with control characters, and multi-line text that starts with a space or a line break are double-quoted; other multi-line text is a literal block. A whole number that a double holds exactly (`2**60`) stays an integer, and one that no double holds (`2**63 - 1`) is written as the float it rounds to. The [draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md) has the rules.
 
@@ -100,15 +100,17 @@ if draft.cases:
 
 Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
 
-Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A span with a known trace ID still invalidates that trace when it is malformed; surviving traces keep source order.
+Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A malformed span with a known trace ID invalidates that trace. An invalid name or reversed time interval points to the first bad record's file and line in JSON Lines, or line 1 in a whole `.json` document. A trace with two roots is reported at its first source file without a line. Surviving traces keep source order.
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
-Projection checks the destination envelopes before hashing or dropping duplicates: input may have at most 498 container levels and output 499. Span values must be canonical JSON too, so lone-surrogate strings are refused as `redact.spans` misuse before either file is written.
+For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.
 
 JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
 
-A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `trace_id` when the problem has one. A path that does not exist raises `FileNotFoundError`. A trace that starts in the year 10000 or later is a problem.
+Folder discovery ignores pipes and links to them. A folder with a candidate it shares with another path is not empty; duplicate paths to one file are read once.
+
+A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values with `file`, `reason`, and, when known, `line` and `trace_id`. A malformed span can have both. A path that does not exist raises `FileNotFoundError`. A trace that starts in the year 10000 or later is a problem.
 
 Each `Trace` has `trace_id`, `root_span_id`, `start`, `start_unix_nano`, `file`, `resource`, `scores`, `spans` and `record_order`. Core spans are parent-first; `record_order` gives their IDs in source order. The file is a base name, and the start is UTC.
 
@@ -121,9 +123,8 @@ Async functions and async callable objects are rejected before selection, even f
 For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.
 
 - `where` defaults to all traces. `error`, `attributes` and `score_below` clauses all must match. `score_below` requires a present, finite score strictly below its threshold, including for hand-built traces. Scores come from `gen_ai.evaluation.result` events, not the separate Langfuse scores export.
-- `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each accepts an attribute name or a function of the trace. Missing input appears in `skipped`; `None` is a value.
-- A picker function returns `MISSING` (from `trialkit.cases`) for a missing value: the trace is skipped when it is the input, and has no output when it is the output. `None` is JSON null, a value, so a picker such as `lambda trace: trace.resource.get("key")` makes cases with a null input. `redact` is a plain function; an `async def` redactor fails.
-- `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped` and `stopped_by` (`"limit"` only if the limit excluded a new case).
+- By default, use the first `input.value` and `output.value` in record order. Either picker also accepts an attribute name or a function. `None` is JSON null; a function returns `MISSING` (from `trialkit.cases`) for absence. Missing input skips the trace and records its original ID in `skipped`; missing output omits the evidence field.
+- `existing` defaults to no cases. A duplicate generated ID or canonical input is discarded once, with no evidence, so the new cases can be appended to `existing`. `limit` defaults to 50 cases, newest first. The result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stopped_by` (`"limit"` only if the limit excluded a new case).
 
 Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `write_trace_evidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
 

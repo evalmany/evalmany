@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    EvalCase,
+    Scorer,
+    ScoreValue,
+    TrialContext,
+    is_infrastructure_error,
+    scorer,
+)
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import call_in_thread
-from trialkit.core.util import describe_value
+from trialkit.core.internal import call_in_thread, js_number
 
 from ._common import pick
 
@@ -30,7 +37,7 @@ def schema(
         raise TypeError(f"{name}: schema must be a validator callable")
     validator = schema
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="3")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))
@@ -39,19 +46,34 @@ def schema(
             result = await call_in_thread(lambda: validator(pick(raw, output)))
         if inspect.isawaitable(result):
             result = await result
-        issues = _issues(name, result)
-        if issues is None:
+        summary = _summary(name, result)
+        if summary is None:
             return ScoreValue(1, passed=True, reason="expected output to match the schema; it does")
-        count = "1 issue" if len(issues) == 1 else f"{len(issues)} issues"
-        more = f"; and {len(issues) - 5} more" if len(issues) > 5 else ""
-        shown = "; ".join(_describe(issue) for issue in issues[:5])
-        reason = f"expected output to match the schema; {count}: {shown}{more}"
-        return ScoreValue(0, passed=False, reason=reason)
+        return ScoreValue(0, passed=False, reason=f"expected output to match the schema; {summary}")
 
     return compare
 
 
 _MISSING = object()
+_MAX_ISSUES = 5
+_REQUIRED = {
+    "result": "an object with issues or a value",
+    "issues": "an array or null",
+    "issue": "an object with a string message",
+    "path": "an array or null",
+    "segment": "a property key or an object with a key",
+}
+
+
+class _InvalidResult(Exception):
+    """A shape check failed, rather than a read of the validator's result."""
+
+
+@dataclass(slots=True)
+class _Location:
+    field: str = "result"
+    issue: int = 0
+    segment: int = 0
 
 
 def _read(source: Any, name: str, default: Any = None) -> Any:
@@ -65,38 +87,67 @@ def _read(source: Any, name: str, default: Any = None) -> Any:
     return getattr(source, name, default)
 
 
-def _issues(name: str, result: Any) -> list[Any] | None:
-    """The issues of a failed validation, or `None` for a success.
+def _summary(name: str, result: Any) -> str | None:
+    """Check all slots and retain only the reasons that will be displayed."""
+    location = _Location()
+    try:
+        issues = _read(result, "issues", _MISSING)
+        if issues is None:
+            return None
+        if issues is _MISSING:
+            if _read(result, "value", _MISSING) is not _MISSING:
+                return None
+            raise _InvalidResult
+        location.field = "issues"
+        if not isinstance(issues, list | tuple):
+            raise _InvalidResult
+        count = len(issues)
+        shown: list[str] = []
+        for item in range(count):
+            location.field = "issue"
+            location.issue = item
+            reason = _issue_reason(issues[item], location, show=item < _MAX_ISSUES)
+            if reason is not None:
+                shown.append(reason)
+        more = f"; and {count - _MAX_ISSUES} more" if count > _MAX_ISSUES else ""
+        noun = "issue" if count == 1 else "issues"
+        return f"{count} {noun}: {'; '.join(shown)}{more}"
+    except Exception as error:
+        if is_infrastructure_error(error):
+            raise
+        field = location.field
+        where = field
+        if field in {"issue", "path", "segment"}:
+            where = f"issues[{location.issue}]"
+            if field != "issue":
+                where += ".path"
+            if field == "segment":
+                where += f"[{location.segment}]"
+        reason = f"{name}: validator returned invalid {where}; expected {_REQUIRED[field]}"
+        raise misuse(TypeError(reason)) from (None if isinstance(error, _InvalidResult) else error)
 
-    A result needs an `issues` or a `value`. When `issues` is not `None`, it is a list of objects
-    that have a string `message`. Any other result is misuse: a validator that is wrong.
-    """
-    issues = _read(result, "issues", _MISSING)
-    if issues is None or (issues is _MISSING and _read(result, "value", _MISSING) is not _MISSING):
-        return None
-    if isinstance(issues, list | tuple) and all(_is_issue(issue) for issue in issues):
-        return list(issues)
-    raise misuse(
-        TypeError(
-            f"{name}: validator returned {describe_value(result)}; "
-            "expected an object with issues or a value"
-        )
-    )
 
-
-def _is_issue(issue: Any) -> bool:
-    if not isinstance(_read(issue, "message"), str):
-        return False
-    path = _read(issue, "path")
-    return path is None or (isinstance(path, list | tuple) and all(map(_is_segment, path)))
-
-
-def _is_segment(part: Any) -> bool:
-    key = _read(part, "key", part)
-    return isinstance(key, str | int | float) and not isinstance(key, bool)
-
-
-def _describe(issue: Any) -> str:
-    path = ".".join(str(_read(part, "key", part)) for part in _read(issue, "path") or ())
+def _issue_reason(issue: Any, location: _Location, *, show: bool) -> str | None:
     message = _read(issue, "message")
-    return f"{path}: {message}" if path else message
+    if not isinstance(message, str):
+        raise _InvalidResult
+    location.field = "path"
+    path = _read(issue, "path")
+    if path is None:
+        return message if show else None
+    if not isinstance(path, list | tuple):
+        raise _InvalidResult
+    length = len(path)
+    keys: list[str] | None = [] if show else None
+    location.field = "segment"
+    for segment in range(length):
+        location.segment = segment
+        part = path[segment]
+        key = _read(part, "key", part)
+        if not isinstance(key, str | int | float) or isinstance(key, bool):
+            raise _InvalidResult
+        if keys is not None:
+            keys.append(key if isinstance(key, str) else js_number(key))
+    if keys is None:
+        return None
+    return f"{'.'.join(keys)}: {message}" if length else message

@@ -1,3 +1,4 @@
+import { describeValue } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import { exact } from '../src/index.js';
 import { readFixture, scoreOf } from './helpers.js';
@@ -218,7 +219,33 @@ describe('exact', () => {
     expect(result.reason).toContain('2n');
   });
 
+  it('reads the reached members once and never reads later getters for the reason', async () => {
+    const reads: string[] = [];
+    const value = (side: string, a: number) => ({
+      get b() {
+        throw new Error(`${side}.b should not be read`);
+      },
+      get a() {
+        reads.push(`${side}.a`);
+        return a;
+      },
+    });
+    expect(await scoreOf(exact({ expected: value('reference', 2) }), value('output', 1))).toEqual({
+      value: 0,
+      pass: false,
+      reason: 'at ["a"]: expected 2, got 1',
+    });
+    expect(reads).toEqual(['reference.a', 'output.a']);
+  });
+
+  it('bounds the path before formatting a reason for a long key', async () => {
+    const key = 'a."'.repeat(400);
+    const result = await scoreOf(exact(), { [key]: 1 }, { [key]: 2 });
+    expect(result.reason).toBe(`at ${describeValue([key])}: expected 2, got 1`);
+    expect(result.reason?.length).toBeLessThan(240);
+  });
+
   it('has the name and version', () => {
-    expect(exact()).toMatchObject({ name: 'exact', version: '5' });
+    expect(exact()).toMatchObject({ name: 'exact', version: '6' });
   });
 });

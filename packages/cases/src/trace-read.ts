@@ -1,8 +1,8 @@
-import { createReadStream, type Dirent } from 'node:fs';
-import { readdir, realpath, stat } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { createReadStream } from 'node:fs';
+import { basename } from 'node:path';
 import type { Span } from '@trialkit/core';
 import { nestsTooDeep, validateSpans } from '@trialkit/core/internal';
+import { discoverJsonlFiles } from '@trialkit/core/internal/node';
 import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { validJsonSyntax } from './json-syntax.js';
@@ -56,7 +56,7 @@ interface SourceSpan {
 interface Group {
   file: string;
   spans: SourceSpan[];
-  error?: string;
+  problem?: TraceProblem;
 }
 
 /** Reads files and folders of OTLP/JSON, Phoenix pages, or Langfuse observations. */
@@ -69,13 +69,19 @@ export async function readTraces(paths: readonly string[]): Promise<ReadTracesRe
   const groups = new Map<string, Group>();
   const problems: TraceProblem[] = [];
   const count = { bytes: 0 };
-  for (const file of await findFiles(paths, problems)) {
+  const files = await discoverJsonlFiles(paths, (file) => {
+    problems.push({ file, reason: `no .jsonl file in ${file}` });
+  });
+  for (const file of files) {
     await collectFile(file, count, groups, problems);
   }
   const traces: Trace[] = [];
   for (const [traceId, group] of groups) {
+    if (group.problem !== undefined) {
+      problems.push(group.problem);
+      continue;
+    }
     try {
-      if (group.error !== undefined) throw new TypeError(group.error);
       traces.push(finishTrace(traceId, group));
     } catch (error) {
       problems.push({ file: group.file, traceId, reason: errorMessage(error) });
@@ -120,40 +126,6 @@ async function readText(file: string, count: { bytes: number }): Promise<string>
   return text + decoder.decode();
 }
 
-async function findFiles(paths: readonly string[], problems: TraceProblem[]): Promise<string[]> {
-  const found: string[] = [];
-  for (const path of paths) {
-    if ((await stat(path)).isFile()) {
-      found.push(path);
-      continue;
-    }
-    const before = found.length;
-    await filesUnder(path, found);
-    if (found.length === before) problems.push({ file: path, reason: `no .jsonl file in ${path}` });
-  }
-  const unique = new Map<string, string>();
-  for (const file of found.sort()) {
-    const target = await realpath(file).catch(() => resolve(file));
-    if (!unique.has(target)) unique.set(target, file);
-  }
-  return [...unique.values()];
-}
-
-async function filesUnder(directory: string, files: string[]): Promise<void> {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) await filesUnder(path, files);
-    else if (entry.name.endsWith('.jsonl') && (await fileEntry(entry, path))) files.push(path);
-  }
-}
-
-async function fileEntry(entry: Dirent, path: string): Promise<boolean> {
-  if (entry.isFile()) return true;
-  if (!entry.isSymbolicLink()) return false;
-  const target = await stat(path).catch(() => undefined);
-  return target === undefined || target.isFile();
-}
-
 function readLine(
   text: string,
   file: string,
@@ -194,10 +166,19 @@ function readLine(
   const report = (error: unknown): void => {
     problems.push({ file, line, reason: errorMessage(error) });
   };
-  for (const item of records(value, report)) {
-    const exact = timestamps.get(item.span);
-    if (exact !== undefined) Object.assign(item.span, exact);
-    addRecord(item.span, item.resource, file, groups, problems, line);
+  let leafProblems: TraceProblem[] | undefined;
+  for (const { span, resource } of records(value, report)) {
+    const exact = timestamps.get(span);
+    if (exact !== undefined) Object.assign(span, exact);
+    const problem = addRecord(span, resource, file, line, groups);
+    if (problem !== undefined) {
+      leafProblems ??= [];
+      leafProblems.push(problem);
+    }
+  }
+  // Report structural problems before ungrouped leaf problems in the same document.
+  if (leafProblems !== undefined) {
+    for (const problem of leafProblems) problems.push(problem);
   }
 }
 
@@ -232,45 +213,44 @@ const RECORD_LABELS = {
   span: 'span',
 } as const;
 
-function records(value: unknown, report: (error: unknown) => void): RecordSpan[] {
+function* records(value: unknown, report: (error: unknown) => void): Iterable<RecordSpan> {
   const pending: RecordEntry[] = [{ value, kind: 'document', resource: {} }];
-  const found: RecordSpan[] = [];
   for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
+    let child: RecordChildren | RecordSpan | undefined;
     try {
-      const children = recordChildren(entry, found);
-      if (children === undefined) continue;
-      for (let index = children.values.length - 1; index >= 0; index--) {
-        pending.push({
-          value: children.values[index],
-          kind: children.kind,
-          resource: children.resource,
-        });
-      }
+      child = recordChildren(entry);
     } catch (error) {
       report(error);
+      continue;
+    }
+    if (child === undefined) continue;
+    if ('span' in child) {
+      yield child;
+      continue;
+    }
+    for (let index = child.values.length - 1; index >= 0; index--) {
+      pending.push({ value: child.values[index], kind: child.kind, resource: child.resource });
     }
   }
-  return found;
 }
 
-function recordChildren(entry: RecordEntry, found: RecordSpan[]): RecordChildren | undefined {
-  const { value, kind, resource } = entry;
+function recordChildren({
+  value,
+  kind,
+  resource,
+}: RecordEntry): RecordChildren | RecordSpan | undefined {
   if (kind === 'document' && Array.isArray(value)) {
     return { values: value, kind: 'document', resource };
   }
   const item = object(value, RECORD_LABELS[kind]);
-  if (kind === 'span') {
-    found.push({ span: item, resource });
-    return undefined;
-  }
+  if (kind === 'span') return { span: item, resource };
   if (kind === 'resource') {
     const raw = item['resource'] == null ? {} : object(item['resource'], 'resource');
     const checkedResource = attributesOf(raw['attributes']);
     return {
-      values: list(
+      values: optionalList(
         field(item, 'scopeSpans', 'scope_spans') ??
-          field(item, 'instrumentationLibrarySpans', 'instrumentation_library_spans') ??
-          [],
+          field(item, 'instrumentationLibrarySpans', 'instrumentation_library_spans'),
         'scope spans',
       ),
       kind: 'scope',
@@ -278,27 +258,18 @@ function recordChildren(entry: RecordEntry, found: RecordSpan[]): RecordChildren
     };
   }
   if (kind === 'scope') {
-    return { values: list(item['spans'] ?? [], 'spans'), kind: 'span', resource };
+    return { values: optionalList(item['spans'], 'spans'), kind: 'span', resource };
   }
-  return documentChildren(item, resource, found);
-}
 
-function documentChildren(
-  item: ObjectValue,
-  resource: ObjectValue,
-  found: RecordSpan[],
-): RecordChildren | undefined {
   const resources = field(item, 'resourceSpans', 'resource_spans');
-  if (resources !== undefined) {
+  if (resources != null) {
     return { values: list(resources, 'resourceSpans'), kind: 'resource', resource };
   }
   if (Array.isArray(item['data'])) {
     return { values: item['data'], kind: 'document', resource };
   }
-  if (field(item, 'traceId', 'trace_id') !== undefined) {
-    found.push({ span: item, resource });
-    return undefined;
-  }
+  if (field(item, 'traceId', 'trace_id') != null) return { span: item, resource };
+  if (Object.hasOwn(item, 'resourceSpans') || Object.hasOwn(item, 'resource_spans')) return;
   throw new TypeError('not an OTLP trace document or observation');
 }
 
@@ -306,16 +277,14 @@ function addRecord(
   raw: ObjectValue,
   resource: ObjectValue,
   file: string,
-  groups: Map<string, Group>,
-  problems: TraceProblem[],
   line: number,
-): void {
+  groups: Map<string, Group>,
+): TraceProblem | undefined {
   let traceId: string;
   try {
     traceId = identifier(field(raw, 'traceId', 'trace_id'), 32, 'traceId');
   } catch (error) {
-    problems.push({ file, line, reason: errorMessage(error) });
-    return;
+    return { file, line, reason: errorMessage(error) };
   }
   let group = groups.get(traceId);
   if (group === undefined) {
@@ -325,8 +294,9 @@ function addRecord(
   try {
     group.spans.push(parseSpan(raw, resource, traceId));
   } catch (error) {
-    group.error ??= errorMessage(error);
+    group.problem ??= { file, line, traceId, reason: errorMessage(error) };
   }
+  return undefined;
 }
 
 function parseSpan(raw: ObjectValue, resource: ObjectValue, traceId: string): SourceSpan {
@@ -345,15 +315,22 @@ function parseSpan(raw: ObjectValue, resource: ObjectValue, traceId: string): So
   const end = langfuse
     ? isoTime(raw['endTime'])
     : nanoTime(field(raw, 'endTimeUnixNano', 'end_time_unix_nano'));
+  if (end < start) {
+    throw new TypeError(`span end timestamp ${end} must not precede start timestamp ${start}`);
+  }
   const attributes = spanAttributes(raw, langfuse);
   let status = 0;
   if (langfuse) status = raw['level'] === 'ERROR' ? 2 : 0;
   else status = statusCode(raw['status']);
+  const name = raw['name'];
+  if (typeof name !== 'string' || name === '') {
+    throw new TypeError(`span name must be a non-empty string, got ${describeValue(name)}`);
+  }
   return {
     traceId,
     spanId,
     ...(parentId === undefined ? {} : { parentId }),
-    name: raw['name'] as string,
+    name,
     start,
     end,
     status,
@@ -459,8 +436,7 @@ function parseText(value: unknown): unknown {
 
 function eventScores(events: unknown): Record<string, number> {
   const scores: Record<string, number> = Object.create(null) as Record<string, number>;
-  if (events == null) return scores;
-  for (const event of list(events, 'events')) {
+  for (const event of optionalList(events, 'events')) {
     const item = object(event, 'event');
     if (item['name'] !== 'gen_ai.evaluation.result') continue;
     const attrs = attributesOf(item['attributes']);
@@ -474,8 +450,7 @@ function eventScores(events: unknown): Record<string, number> {
 
 function attributesOf(value: unknown): ObjectValue {
   const result: ObjectValue = Object.create(null) as ObjectValue;
-  if (value == null) return result;
-  for (const entry of list(value, 'attributes')) {
+  for (const entry of optionalList(value, 'attributes')) {
     const pair = object(entry, 'attribute');
     const key = pair['key'];
     if (typeof key !== 'string' || Object.hasOwn(result, key))
@@ -510,7 +485,7 @@ function anyValue(value: unknown, depth: number): unknown {
       return anyNumber(member);
     case 'arrayValue':
     case 'array_value':
-      return list(object(member, 'array value')['values'] ?? [], 'array values').map((entry) =>
+      return optionalList(object(member, 'array value')['values'], 'array values').map((entry) =>
         anyValue(entry, depth + 1),
       );
     case 'kvlistValue':
@@ -530,7 +505,7 @@ function anyNumber(member: unknown): number {
 }
 
 function anyObject(member: unknown, depth: number): ObjectValue {
-  const entries = list(object(member, 'kvlist value')['values'] ?? [], 'kvlist values');
+  const entries = optionalList(object(member, 'kvlist value')['values'], 'kvlist values');
   const result: ObjectValue = Object.create(null) as ObjectValue;
   for (const entry of entries) {
     const pair = object(entry, 'kvlist entry');
@@ -552,6 +527,10 @@ function object(value: unknown, name: string): ObjectValue {
 function list(value: unknown, name: string): unknown[] {
   if (!Array.isArray(value)) throw new TypeError(`${name} must be an array`);
   return value;
+}
+
+function optionalList(value: unknown, name: string): unknown[] {
+  return value == null ? [] : list(value, name);
 }
 
 function finishTrace(traceId: string, group: Group): Trace {

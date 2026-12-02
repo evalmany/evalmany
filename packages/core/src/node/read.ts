@@ -1,6 +1,4 @@
-import { createReadStream, type Dirent } from 'node:fs';
-import { readdir, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { createReadStream } from 'node:fs';
 import {
   type AttachmentAdded,
   type RunStarted,
@@ -10,6 +8,7 @@ import {
 import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
 import { optionNames, plainResult, rejectUnknownKeys, requirePlainFunction } from '../validate.js';
+import { discoverJsonlFiles } from './discover.js';
 
 /** An event in `ReadRun.events`: every event except `AttachmentAdded`, which can be large. */
 export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
@@ -166,7 +165,7 @@ async function* read(
   runIds: ReadonlySet<string> | undefined,
 ): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
-  for (const file of await findFiles(paths)) {
+  for (const file of await discoverJsonlFiles(paths)) {
     const { runs, problems, status } = await readFileRuns(file, options, runIds);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
@@ -179,54 +178,6 @@ async function* read(
       }
     }
     yield { file, runs: fresh, problems, ...(status !== undefined && { status }) };
-  }
-}
-
-/**
- * Each path that is a file, and the `.jsonl` files under each directory. Sorted by UTF-16 code
- * units, without repeats: a path whose real path an earlier path has is left out.
- */
-async function findFiles(paths: readonly string[]): Promise<string[]> {
-  const found: string[] = [];
-  for (const path of paths) {
-    if ((await stat(path)).isFile()) found.push(path);
-    else await jsonlFilesUnder(path, found);
-  }
-  const files = new Map<string, string>();
-  for (const file of found.sort()) {
-    const real = await realPath(file);
-    if (!files.has(real)) files.set(real, file);
-  }
-  return [...files.values()];
-}
-
-/**
- * The files under the directory whose names end in `.jsonl`, at any depth: a file, and a symlink to
- * a file. A directory that is a symlink is not entered, so that a link to a parent cannot loop. A
- * symlink that leads nowhere counts as a file, and the reader says that it cannot read it.
- */
-async function jsonlFilesUnder(directory: string, files: string[]): Promise<void> {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) await jsonlFilesUnder(path, files);
-    else if (entry.name.endsWith('.jsonl') && (await isFile(entry, path))) files.push(path);
-  }
-}
-
-/** True for a file, and for a symlink to a file or to nothing: not for a symlink to a directory. */
-async function isFile(entry: Dirent, path: string): Promise<boolean> {
-  if (entry.isFile()) return true;
-  if (!entry.isSymbolicLink()) return false;
-  const target = await stat(path).catch(() => undefined);
-  return target === undefined || target.isFile();
-}
-
-/** The path with its symlinks resolved. A path that cannot be resolved stands for itself. */
-async function realPath(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    return resolve(path);
   }
 }
 

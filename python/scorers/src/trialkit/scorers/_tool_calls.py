@@ -20,12 +20,8 @@ from trialkit.core.util import canonical_json, describe_value
 from ._common import UNSET, expected_from, pick, recorded_calls
 
 _SPAN_ERROR = object()
-# The most calls in each list. With `any`, the scorer searches for the best assignment of the calls
-# of the output to the expected calls: one call may match several, and the work grows with the
-# cube of the lists. The other orders compare every pair of calls, and the trial waits until the
-# matching ends: about 0.5 s in TypeScript and 2 s in Python for two lists of 2000 calls. In Python
-# the plain scorer runs in a worker thread, so the event loop keeps running; in TypeScript the
-# matching blocks the event loop.
+# Ordered successes scan the lists once. Mismatches use a longest common subsequence
+# for credit. `any` searches for a maximum assignment and has a lower limit.
 _MAX_CALLS = 2_000
 _MAX_ANY_CALLS = 256
 
@@ -72,10 +68,12 @@ def _args(where: str, raw: Any) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise TypeError(f"{where}: args must be an object, got {describe_value(raw)}")
     try:
-        parsed: dict[str, Any] = json.loads(canonical_json(raw))
-        return parsed
+        parsed = json.loads(canonical_json(raw))
     except (TypeError, ValueError) as error:
         raise TypeError(f"{where}: args are not JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise TypeError(f"{where}: args must be an object after JSON conversion")
+    return parsed
 
 
 def _result(where: str, call: Mapping[Any, Any], *, required: bool) -> Any:
@@ -166,15 +164,15 @@ def _missing_result(
 
 def _lcs(wanted: list[dict[str, Any]], actual: list[dict[str, Any]], modes: tuple[str, str]) -> int:
     previous = [0] * (len(actual) + 1)
+    row = [0] * len(previous)
     for want in wanted:
-        row = [0]
         for index, got in enumerate(actual):
-            row.append(
+            row[index + 1] = (
                 previous[index] + 1
                 if _same(want, got, modes)
                 else max(previous[index + 1], row[index])
             )
-        previous = row
+        previous, row = row, previous
     return previous[-1]
 
 
@@ -209,24 +207,19 @@ def _assignment(
     return {owner for owner in owners if owner >= 0}
 
 
-def _mismatch(
+def _any_mismatch(
     wanted: list[dict[str, Any]],
     actual: list[dict[str, Any]],
-    order: str,
     modes: tuple[str, str],
     found: set[int],
 ) -> str | None:
-    if order == "any":
-        for index, want in enumerate(wanted):
-            if index not in found:
-                return (
-                    f"expected call {index + 1}, {_show(want, modes)}, not found"
-                    f"{_missing_result(want, actual, modes)}"
-                )
-        return None
-    if order == "in_order":
-        return _ordered_mismatch(wanted, actual, modes)
-    return _exact_mismatch(wanted, actual, modes)
+    for index, want in enumerate(wanted):
+        if index not in found:
+            return (
+                f"expected call {index + 1}, {_show(want, modes)}, not found"
+                f"{_missing_result(want, actual, modes)}"
+            )
+    return None
 
 
 def _ordered_mismatch(
@@ -234,8 +227,10 @@ def _ordered_mismatch(
 ) -> str | None:
     start = 0
     for index, want in enumerate(wanted):
-        at = next((i for i in range(start, len(actual)) if _same(want, actual[i], modes)), -1)
-        if at < 0:
+        at = start
+        while at < len(actual) and not _same(want, actual[at], modes):
+            at += 1
+        if at == len(actual):
             after = f" after call {start}" if start else ""
             return (
                 f"expected call {index + 1}, {_show(want, modes)}, not found{after}"
@@ -305,8 +300,9 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
         return calls
 
     wanted = expected_from(name, expected, check)
+    ordered_mismatch = _exact_mismatch if order == "exact" else _ordered_mismatch
 
-    @scorer(name=name, version="7")
+    @scorer(name=name, version="8")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans
@@ -315,10 +311,14 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
         else:
             values = pick(raw, output)
         actual = _calls(name, "output", values, modes, limit)
-        found = _assignment(want, actual, modes) if order == "any" else set()
-        hits = len(found) if order == "any" else _lcs(want, actual, modes)
+        if order == "any":
+            found = _assignment(want, actual, modes)
+            mismatch = _any_mismatch(want, actual, modes, found)
+            hits = len(found)
+        else:
+            mismatch = ordered_mismatch(want, actual, modes)
+            hits = len(want) if mismatch is None else _lcs(want, actual, modes)
         total = max(len(want), len(actual)) if order == "exact" else len(want)
-        mismatch = _mismatch(want, actual, order, modes, found)
         tally = f"matched {hits} of {total} calls"
         return ScoreValue(
             hits / total if total else 1,

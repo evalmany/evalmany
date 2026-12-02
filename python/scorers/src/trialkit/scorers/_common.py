@@ -81,7 +81,7 @@ def expected_from(
                 raise
             # Keep the TypeError/ValueError distinction without branding the original exception.
             error_type = ValueError if isinstance(error, ValueError) else TypeError
-            raise misuse(error_type(error_message(error))) from None
+            raise misuse(error_type(error_message(error))) from error
 
     return wanted
 

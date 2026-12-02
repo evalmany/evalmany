@@ -1,0 +1,5 @@
+{"traceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","spanId":"aaaaaaaaaaaaaaaa","name":"root of bad trace","startTimeUnixNano":"1","endTimeUnixNano":"3"}
+{"traceId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","spanId":"cccccccccccccccc","parentSpanId":"bbbbbbbbbbbbbbbb","name":"child of surviving trace","startTimeUnixNano":"2","endTimeUnixNano":"3"}
+{"traceId":"cccccccccccccccccccccccccccccccc","spanId":"cccccccccccccccc","name":"root of trace with invalid span name","startTimeUnixNano":"1","endTimeUnixNano":"3"}
+{"traceId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","spanId":"eeeeeeeeeeeeeeee","name":"first root","startTimeUnixNano":"1","endTimeUnixNano":"3"}
+{"traceId":"ffffffffffffffffffffffffffffffff","spanId":"aaaaaaaaaaaaaaaa","name":"root of trace with reversed time","startTimeUnixNano":"1","endTimeUnixNano":"9"}

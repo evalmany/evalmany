@@ -18,9 +18,12 @@ const folder = fileURLToPath(new URL('../../../spec/fixtures/read-case-files/', 
 const packageFolder = fileURLToPath(new URL('../', import.meta.url));
 const requireFromTest = createRequire(import.meta.url);
 
+type FixtureError = { line?: number; row?: number; reason: string };
+
 interface Fixture {
   cases?: EvalCase<unknown, unknown>[];
-  error?: { line?: number; row?: number; reason: string };
+  error?: FixtureError;
+  mapping?: { value: Record<string, unknown> } | { error: FixtureError };
 }
 
 const fixtures = JSON.parse(readFileSync(join(folder, 'expected.json'), 'utf8')) as {
@@ -75,37 +78,23 @@ function checkFixture(
   }
 }
 
-/**
- * The case reader refuses a file for its YAML or for its cases. The mapping reader has the same
- * YAML rules and no case rules: it refuses the first kind with the same message, and reads the
- * second kind as a mapping.
- */
-const CASE_RULE = /\bcases\b|dataset|unknown key/;
-
-/** The reason that the mapping reader must give for a file of the corpus, or `undefined` to read it. */
-function mappingReason(name: string, error: Fixture['error']): string | undefined {
-  if (name === 'not-a-mapping.yaml') return 'the document must be a mapping';
-  return error === undefined || CASE_RULE.test(error.reason) ? undefined : error.reason;
-}
-
+/** The full raw mapping differs from the case reader only where the fixture says so. */
 function checkMappingFixture(
   name: string,
-  { cases, error }: Fixture,
+  { cases, error, mapping }: Fixture,
   reader: (path: string) => Record<string, unknown>,
 ): void {
   const file = join(folder, name);
-  const reason = mappingReason(name, error);
-  if (error !== undefined && reason !== undefined) {
+  const expected = mapping ?? (error === undefined ? { value: { cases } } : { error });
+  if ('error' in expected) {
     const thrown = errorFrom(() => inDirectory(packageFolder, () => reader(file)));
     expect(thrown).toBeInstanceOf(TypeError);
-    expect((thrown as Error).message).toBe(`${place(file, error)}: ${reason}`);
+    expect((thrown as Error).message).toBe(
+      `${place(file, expected.error)}: ${expected.error.reason.replaceAll('{file}', file)}`,
+    );
     return;
   }
-  const mapping = inDirectory(packageFolder, () => reader(file));
-  if (cases !== undefined) {
-    const rows = mapping['cases'] as { id: string }[];
-    expect(rows.map(({ id }) => id)).toEqual(cases.map(({ id }) => id));
-  }
+  expect(inDirectory(packageFolder, () => reader(file))).toEqual(expected.value);
 }
 
 // Fresh parser imports and filesystem reads have a hang guard, not a speed requirement.

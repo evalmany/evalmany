@@ -1,0 +1,39 @@
+{
+  "files": ["g1.jsonl", "g2.jsonl"],
+  "problems": [
+    {
+      "file": "g2.jsonl",
+      "line": 2,
+      "reason": "traceId must be a nonzero 32-digit hexadecimal id, got \"bad\""
+    },
+    {
+      "file": "g2.jsonl",
+      "line": 1,
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reason": "timestamp must be non-negative integer nanoseconds, got \"bad time\""
+    },
+    {
+      "file": "g2.jsonl",
+      "line": 5,
+      "traceId": "cccccccccccccccccccccccccccccccc",
+      "reason": "span name must be a non-empty string, got null"
+    },
+    {
+      "file": "g1.jsonl",
+      "traceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "reason": "trace must have exactly one root, got 2"
+    },
+    {
+      "file": "g2.jsonl",
+      "line": 7,
+      "traceId": "ffffffffffffffffffffffffffffffff",
+      "reason": "span end timestamp 3 must not precede start timestamp 7"
+    }
+  ],
+  "trace": {
+    "file": "g1.jsonl",
+    "traceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "recordOrder": ["cccccccccccccccc", "bbbbbbbbbbbbbbbb"],
+    "spanOrder": ["bbbbbbbbbbbbbbbb", "cccccccccccccccc"]
+  }
+}

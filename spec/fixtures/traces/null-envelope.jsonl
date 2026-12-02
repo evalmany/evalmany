@@ -1,0 +1,9 @@
+{"resourceSpans":null,"data":[{"trace_id":"11111111111111111111111111111111","span_id":"1111111111111111","name":"page","start_time_unix_nano":"1","end_time_unix_nano":"2","attributes":[{"key":"numbers","value":{"array_value":{"values":[{"int_value":"1"}]}}}],"events":null}]}
+{"resource_spans":null,"traceId":"22222222222222222222222222222222","id":"2222222222222222","name":"observation","startTime":"2023-01-01T00:00:00Z","endTime":"2023-01-01T00:00:01Z","input":"{\"observation\":true}","attributes":null}
+{"resourceSpans":null}
+{"resource_spans":null}
+{"resourceSpans":[]}
+{"resourceSpans":null,"resource_spans":[{"scope_spans":null,"instrumentation_library_spans":[{"spans":[{"traceId":"33333333333333333333333333333333","spanId":"3333333333333333","name":"legacy scope","startTimeUnixNano":"1","endTimeUnixNano":"2","attributes":null}]}]},{"scope_spans":null}]}
+{"resourceSpans":false,"resource_spans":[],"data":[]}
+{"data":null}
+{"unrecognized":true}

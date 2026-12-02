@@ -1,14 +1,18 @@
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import type * as FsPromises from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import type { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { casesFromRows } from '@trialkit/core';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   casesFromTraces,
   readTraces,
   type TraceContent,
+  type TraceProblem,
   writeTraceEvidence,
 } from '../src/traces.js';
 import { writeCases } from '../src/write.js';
@@ -16,6 +20,23 @@ import { writeCases } from '../src/write.js';
 vi.mock('../src/parser.cjs', async () => {
   const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
   return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+
+const simulated = vi.hoisted(() => ({
+  entries: new Map<string, Dirent[]>(),
+  pipes: new Set<string>(),
+}));
+
+// Exercise file modes even on a platform that cannot create a native pipe.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>();
+  return {
+    ...fs,
+    readdir: (path: string, options: { withFileTypes: true }) =>
+      simulated.entries.get(path) ?? fs.readdir(path, options),
+    stat: async (path: string) =>
+      simulated.pipes.has(path) ? { isFile: () => false } : fs.stat(path),
+  };
 });
 
 const folder = fileURLToPath(new URL('../../../spec/fixtures/traces/', import.meta.url));
@@ -36,11 +57,24 @@ const expected = JSON.parse(await readFile(join(folder, 'expected.json'), 'utf8'
     scores?: Record<string, number>;
   }
 >;
+const conflicts = JSON.parse(await readFile(join(folder, 'projection-conflicts.json'), 'utf8')) as {
+  sources: string[];
+  scenarios: {
+    why: string;
+    existing: { source: string; id?: string; input: unknown }[];
+    repeat?: string;
+    limit: number;
+    accepted: string[];
+    discarded: number;
+    stopped: boolean;
+  }[];
+};
 const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8')) as Record<
   string,
   {
     traces: number;
     traceIds?: string[];
+    recordOrders?: string[][];
     rootAttributes?: Record<string, unknown>[];
     problems: { line?: number; traceId?: string; reason: string }[];
   }
@@ -115,6 +149,9 @@ describe('trace fixtures', () => {
       if (row.rootAttributes !== undefined) {
         expect(found.traces.map((trace) => trace.spans[0]?.attributes)).toEqual(row.rootAttributes);
       }
+      if (row.recordOrders !== undefined) {
+        expect(found.traces.map((trace) => trace.recordOrder)).toEqual(row.recordOrders);
+      }
       expect(found.problems.map(({ file: _file, ...rest }) => rest)).toEqual(
         row.problems.map((problem) => ({
           ...problem,
@@ -124,6 +161,26 @@ describe('trace fixtures', () => {
     },
   );
 
+  it('distinguishes a bad record source from a trace finalization problem', async () => {
+    const directory = join(folder, 'provenance');
+    const provenance = JSON.parse(await readFile(join(directory, 'expected.json'), 'utf8')) as {
+      files: string[];
+      problems: TraceProblem[];
+      trace: { file: string; traceId: string; recordOrder: string[]; spanOrder: string[] };
+    };
+    const found = await readTraces(provenance.files.map((file) => join(directory, file)));
+    expect(found.problems).toEqual(
+      provenance.problems.map((problem) => ({
+        ...problem,
+        file: join(directory, problem.file),
+      })),
+    );
+    expect(found.traces).toHaveLength(1);
+    const { spanOrder, ...trace } = provenance.trace;
+    expect(found.traces[0]).toMatchObject(trace);
+    expect(found.traces[0]?.spans.map((span) => span.spanId)).toEqual(spanOrder);
+  });
+
   it('reports a folder without a .jsonl file as a problem, and still reads the other paths', async () => {
     const empty = join(await scratch(), 'empty');
     await mkdir(empty);
@@ -132,6 +189,64 @@ describe('trace fixtures', () => {
 
     expect(found.traces).toHaveLength(1);
     expect(found.problems).toEqual([{ file: empty, reason: `no .jsonl file in ${empty}` }]);
+  });
+
+  it('reads regular nested exports in UTF-16 order, with no false empty-folder problem', async () => {
+    const outer = await scratch();
+    const root = join(outer, 'folder');
+    const child = join(root, 'child');
+    const other = join(outer, 'other');
+    await mkdir(child, { recursive: true });
+    await mkdir(other);
+    const astral = join(child, '😀.jsonl');
+    await writeFile(astral, await readFile(join(folder, 'phoenix.jsonl')));
+    await writeFile(join(child, '！.jsonl'), await readFile(join(folder, 'langfuse.jsonl')));
+    await writeFile(join(child, 'ignored.json'), 'invalid JSON');
+    await writeFile(join(other, 'ignored.jsonl'), 'invalid JSON');
+    await symlink(other, join(root, 'directory-link.jsonl'), 'junction');
+
+    const found = await readTraces([`${child}/./😀.jsonl`, child, root, astral]);
+
+    expect(found.problems).toEqual([]);
+    expect(found.traces.map((trace) => trace.traceId)).toEqual([
+      expected['phoenix.jsonl']?.traceId,
+      expected['langfuse.jsonl']?.traceId,
+    ]);
+    await expect(readTraces([join(root, 'missing')])).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('does not open pipes or their links, but reports a broken link', async () => {
+    const directory = await scratch();
+    const entry = (name: string, kind: 'file' | 'link' | 'pipe') =>
+      ({
+        name,
+        isDirectory: () => false,
+        isFile: () => kind === 'file',
+        isSymbolicLink: () => kind === 'link',
+      }) as Dirent;
+    await writeFile(
+      join(directory, 'regular.jsonl'),
+      await readFile(join(folder, 'phoenix.jsonl')),
+    );
+    const broken = join(directory, 'broken.jsonl');
+    simulated.pipes.add(join(directory, 'pipe-link.jsonl'));
+    simulated.entries.set(directory, [
+      entry('pipe.jsonl', 'pipe'),
+      entry('pipe-link.jsonl', 'link'),
+      entry('regular.jsonl', 'file'),
+      entry('broken.jsonl', 'link'),
+    ]);
+    try {
+      const found = await readTraces([directory]);
+      expect(found.traces.map((trace) => trace.traceId)).toEqual([
+        expected['phoenix.jsonl']?.traceId,
+      ]);
+      expect(found.problems.map(({ file }) => file)).toEqual([broken]);
+      expect(found.problems[0]?.reason).toMatch(/^cannot read the file \(/);
+    } finally {
+      simulated.entries.clear();
+      simulated.pipes.clear();
+    }
   });
 
   // The extension decides the format: a `.json` file is one document, and the same lines in a
@@ -520,11 +635,34 @@ describe('trace fixtures', () => {
     expect(repeated.cases).toHaveLength(1);
     expect(repeated.discarded).toBe(2);
     expect(repeated.stoppedBy).toBeUndefined();
-    const existing = await casesFromTraces(traces, { redact: null, existing: limited.cases });
-    expect(existing.discarded).toBe(1);
     const missing = await casesFromTraces(traces, { redact: null, input: 'does.not.exist' });
     expect(missing.skipped).toHaveLength(3);
     expect(missing.cases).toEqual([]);
+  });
+
+  it.each(conflicts.scenarios)('reserves both keys: $why', async (row) => {
+    const { traces } = await readTraces(conflicts.sources.map((name) => join(folder, name)));
+    if (row.repeat !== undefined) {
+      const repeat = traces.find((trace) => trace.file === row.repeat);
+      if (repeat === undefined) throw new Error(`missing trace ${row.repeat}`);
+      traces.push(repeat);
+    }
+    const existing = row.existing.map(({ source, id, input }) => {
+      const caseId = id ?? expected[source]?.id;
+      if (caseId === undefined) throw new Error(`missing fixture case ID for ${source}`);
+      return { id: caseId, input };
+    });
+    const result = await casesFromTraces(traces, { redact: null, existing, limit: row.limit });
+    const ids = row.accepted.map((source) => expected[source]?.id);
+    expect(result.cases.map(({ id }) => id)).toEqual(ids);
+    expect(result.evidence.map(({ id, traceId }) => [id, traceId])).toEqual(
+      row.accepted.map((source) => [expected[source]?.id, expected[source]?.traceId]),
+    );
+    expect(result).toMatchObject({ matched: traces.length, discarded: row.discarded, skipped: [] });
+    expect(result.stoppedBy).toBe(row.stopped ? 'limit' : undefined);
+    expect(
+      casesFromRows([...existing, ...result.cases], { source: 'combined' }).map(({ id }) => id),
+    ).toEqual([...existing.map(({ id }) => id), ...ids]);
   });
 
   it('validates redaction and options before producing a result', async () => {

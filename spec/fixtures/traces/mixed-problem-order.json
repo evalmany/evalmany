@@ -1,0 +1,45 @@
+[
+  { "traceId": "bad" },
+  {
+    "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "spanId": "bbbbbbbbbbbbbbbb",
+    "parentSpanId": "aaaaaaaaaaaaaaaa",
+    "name": "valid child",
+    "startTimeUnixNano": "2",
+    "endTimeUnixNano": "3"
+  },
+  { "resourceSpans": [{ "scopeSpans": false }] },
+  {
+    "traceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "spanId": "cccccccccccccccc",
+    "name": "bad timestamp",
+    "startTimeUnixNano": "bad time",
+    "endTimeUnixNano": "3"
+  },
+  {
+    "resourceSpans": [
+      {
+        "scopeSpans": [
+          {
+            "spans": [
+              {
+                "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "spanId": "aaaaaaaaaaaaaaaa",
+                "name": "valid root",
+                "startTimeUnixNano": "1",
+                "endTimeUnixNano": "3"
+              },
+              {
+                "traceId": "cccccccccccccccccccccccccccccccc",
+                "spanId": "cccccccccccccccc",
+                "name": "valid sibling trace",
+                "startTimeUnixNano": "1",
+                "endTimeUnixNano": "3"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

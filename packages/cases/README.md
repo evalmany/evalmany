@@ -77,8 +77,8 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 
 `writeCases(path, rows)` makes a file for a person to review, for example the rows of [`generateCases`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases). The extension chooses the format: `.yaml` and `.yml` write one `cases` array (the optional `yaml` peer is required), and `.jsonl` writes the canonical JSON of each row on its own line, ended by LF.
 
-- The rows pass `casesFromRows`, so a problem names `writeCases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `null` fields, empty `tags` and empty `metadata` are left out.
-- Build the complete text before creating the file. Create it exclusively; never overwrite or append to an existing file. The directory must exist. If writing fails, delete only the file created by this call. If it is already absent, rethrow the write error. If deletion fails, report the remaining path in an `Error` and keep the write error as its `cause`.
+- The writer validates the rows and the values it will emit before creating a draft. A problem names `writeCases rows: row <n>`. A YAML draft must fit in 64 levels. It retains `input: null` and omits null optional fields, empty `tags` and empty `metadata` before calling JSON hooks. An `expected` hook can still produce `expected: null` in the draft.
+- The directory must exist. The writer creates a new file and never changes an existing one. For cleanup on failure, see the [draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md).
 - YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters.
 - Numbers follow ECMAScript doubles. A whole number that is no safe integer (2^53 or more) is written in exponent notation, for example `1.152921504606847e+18` for 2^60, because the readers refuse an integer that is not exactly a double. The Python writer keeps an integer that a double holds exactly, so the text of a number can differ between the two drafts. Both readers recover the same numeric value.
 - `readYamlCases` and `readCases` read the file back. Review and edit it, then copy the approved rows into your dataset.
@@ -99,15 +99,17 @@ if (draft.cases.length > 0) {
 
 Review `found.problems` before using the draft. `readTraces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. Trace spans use core's `spansOf` converter.
 
-Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A span with a known trace ID still invalidates that trace when it is malformed; surviving traces keep source order.
+Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A malformed span with a known trace ID invalidates that trace. An invalid name or reversed time interval points to the first bad record's file and line in JSON Lines, or line 1 in a whole `.json` document. A trace with two roots is reported at its first source file without a line. Surviving traces keep source order.
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
 
-Projection checks the destination envelopes before hashing or dropping duplicates: input may have at most 498 container levels and output 499. Span values must be canonical JSON too, so lone-surrogate strings are refused as `redact.spans` misuse before either file is written.
+For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.
 
 JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
 
-A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `traceId` when the problem has one. A path that does not exist throws the file system error (`ENOENT`). A trace that starts in the year 10000 or later is a problem.
+Folder discovery ignores pipes and links to them. A folder with a candidate it shares with another path is not empty; duplicate paths to one file are read once.
+
+A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values with `file`, `reason`, and, when known, `line` and `traceId`. A malformed span can have both. A path that does not exist throws the file system error (`ENOENT`). A trace that starts in the year 10000 or later is a problem.
 
 Each `Trace` has `traceId`, `rootSpanId`, `start`, `startUnixNano`, `file`, `resource`, `scores`, `spans` and `recordOrder`. Core spans are parent-first; `recordOrder` gives their IDs in source order. The file is a base name, and the start is UTC.
 
@@ -120,9 +122,8 @@ TypeScript redactors may return a promise. The synchronous Python API instead re
 For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; redact the other fields too.
 
 - `where` defaults to all traces. Its `error`, `attributes` and `scoreBelow` clauses all must match. `scoreBelow` requires a present, finite score strictly below its threshold, including for hand-built traces. Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
-- `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each can be an attribute name or a `(trace) => value` picker. Missing input is listed in `skipped`; `null` is a value.
-- A picker function returns `undefined` for a missing value: the trace is skipped when it is the input, and has no output when it is the output. `null` is a value.
-- `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
+- By default, use the first `input.value` and `output.value` in record order. Either picker also accepts an attribute name or a function. `null` is a value; a function returns `undefined` for absence. Missing input skips the trace and records its original ID in `skipped`; missing output omits the evidence field.
+- `existing` defaults to no cases. A duplicate generated ID or canonical input is discarded once, with no evidence, so the new cases can be appended to `existing`. `limit` defaults to 50 cases, newest first. The result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
 
 Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `writeTraceEvidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. The [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) defines formats and limits.
 

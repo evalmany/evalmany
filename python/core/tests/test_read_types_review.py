@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,7 @@ import pytest
 from python.core.tests.support import SPEC
 from trialkit.core import _read as reader
 from trialkit.core import read_runs
+from trialkit.core.internal import discover_jsonl_files
 
 
 def test_directory_skips_pipes_and_pipe_symlinks(
@@ -66,4 +69,27 @@ def test_native_fifo_discovery(tmp_path: Path) -> None:
     pipe = tmp_path / "pipe.jsonl"
     make_fifo(pipe)
     (tmp_path / "pipe-link.jsonl").symlink_to(pipe)
-    assert reader._find_files([tmp_path]) == [str(normal)]
+    assert discover_jsonl_files([tmp_path]) == [str(normal)]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows-specific")
+def test_discovery_does_not_enter_directory_junctions(tmp_path: Path) -> None:
+    root = tmp_path / "tree"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "external.jsonl").write_text("{}", encoding="utf-8")
+    junction = root / "junction"
+    subprocess.run(
+        ["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(outside)],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    assert junction.is_dir()
+    assert not junction.is_symlink()
+    nested = root / "nested"
+    nested.mkdir()
+    regular = nested / "regular.jsonl"
+    regular.write_text("{}", encoding="utf-8")
+    assert discover_jsonl_files([root]) == [str(regular)]

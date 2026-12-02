@@ -32,8 +32,8 @@ def write_cases(path: str | os.PathLike[str], rows: Sequence[Any]) -> None:
     write fails, the file that this call created is deleted, and no other. A draft that is gone
     already is no failure. When the delete fails for another reason, the call raises an `OSError`
     that names the draft that stays, with the write error as its cause (an interrupt or an exit
-    goes on as it is, with that report as a note). The directory must exist. A row has only the
-    fields that have a value: `None` fields, empty `tags` and empty `metadata` are left out.
+    goes on as it is, with that report as a note). The directory must exist. The writer keeps null
+    input and leaves out `None` optional fields, empty `tags` and empty `metadata`.
     """
     file = _checked_path(path)
     fmt = _format_of(file)

@@ -349,6 +349,8 @@ Import these from `trialkit.core.util`, not from the package root. They are the 
 
 `trialkit.core.internal` holds the helpers that the trialkit packages share: `MAX_CASE_FILE_DEPTH`, `MAX_LOG_BYTES`, `case_row_too_deep`, `case_row`, `js_number`, `json_text`, `javascript_items`, `whole_number`, `utf16_order`, `check_paths`, `validate_spans`, `call_in_thread`, `retrieve_exception`, `nests_too_deep` (scans JSON text for excess depth) and `valid_json_syntax` (checks an entire JSON string without recursion). It is for those packages and has no compatibility promise: a release may change it, and the packages need the same release of core. Its TypeScript counterpart is [`@trialkit/core/internal`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities).
 
+The history and trace readers share `discover_jsonl_files(paths, *, on_empty_directory=None)` through this module. The optional callback receives an empty directory before real-path deduplication. The TypeScript equivalent is `@trialkit/core/internal/node`.
+
 ## Runner adapters
 
 `trialkit.core.adapter` is runner-independent. [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) uses it, and the shared behavior matches the [TypeScript runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). `start_run(definition, ...)` starts a run for an adapter; its `Run` exposes `id`, `run_case` and `finish`.

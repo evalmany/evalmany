@@ -8,6 +8,7 @@ your own code: `trialkit.core.util` has the helpers that are for custom scorers.
 separates these helpers in `@trialkit/core/internal`.
 """
 
+from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import read_json_int
 from trialkit.core._jsontext import (
@@ -39,6 +40,7 @@ __all__ = [
     "case_row",
     "case_row_too_deep",
     "check_paths",
+    "discover_jsonl_files",
     "javascript_items",
     "js_number",
     "json_problem",

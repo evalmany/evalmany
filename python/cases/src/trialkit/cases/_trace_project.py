@@ -105,7 +105,8 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
         if existing
         else []
     )
-    taken = {canonical_json(row.input) for row in previous}
+    inputs = {canonical_json(row.input) for row in previous}
+    ids = {row.id for row in previous}
     result = TraceCasesResult()
     for trace in sorted(traces, key=lambda item: int(item.start_unix_nano), reverse=True):
         if not _matches(trace, where or {}):
@@ -133,19 +134,23 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
             content["output"] = output_value
         checked = _check_content(content if redact is None else redact(content))
         canonical = canonical_json(checked["input"])
-        if canonical in taken:
+        if canonical in inputs:
             result.discarded += 1
             continue
-        taken.add(canonical)
+        case_id = "trace-" + sha256_hex(canonical)
+        if case_id in ids:
+            result.discarded += 1
+            continue
+        inputs.add(canonical)
+        ids.add(case_id)
         if len(result.cases) >= limit:
             result.stopped_by = "limit"
             continue
-        _append(result, checked, canonical)
+        _append(result, checked, case_id)
     return result
 
 
-def _append(result: TraceCasesResult, content: TraceContent, canonical: str) -> None:
-    case_id = "trace-" + sha256_hex(canonical)
+def _append(result: TraceCasesResult, content: TraceContent, case_id: str) -> None:
     metadata = {
         "trace.id": content["traceId"],
         "trace.spanId": content["spanId"],

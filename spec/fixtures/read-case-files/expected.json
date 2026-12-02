@@ -18,12 +18,22 @@
     "duplicate-key-after-alias.yaml": {
       "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
     },
+    "multi-document-duplicate-first.yaml": {
+      "error": { "line": 4, "reason": "YAML file must contain one document" }
+    },
+    "multi-document-duplicate-second.yaml": {
+      "error": { "line": 3, "reason": "YAML file must contain one document" }
+    },
+    "multi-document-quoted-scalar-under-indented.yaml": {
+      "error": { "line": 3, "reason": "invalid YAML document" }
+    },
     "huge-integer.yaml": { "error": { "line": 3, "reason": "integer is not exactly a double" } },
     "toml-huge-integer.toml": {
       "error": { "line": 1, "reason": "integer is not exactly a double" }
     },
     "unknown-key-later.yaml": {
-      "error": { "line": 4, "reason": "the document has unknown key \"title\"" }
+      "error": { "line": 4, "reason": "the document has unknown key \"title\"" },
+      "mapping": { "value": { "cases": [{ "id": "c", "input": "ok" }], "title": "extra" } }
     },
     "unknown-key-duplicate.yaml": {
       "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
@@ -189,7 +199,8 @@
       "error": { "line": 3, "reason": "YAML binary values are not supported" }
     },
     "cases-not-array.yaml": {
-      "error": { "reason": "cases must be an array" }
+      "error": { "reason": "cases must be an array" },
+      "mapping": { "value": { "cases": "wrong" } }
     },
     "crlf.yaml": {
       "cases": [
@@ -204,13 +215,19 @@
       "error": {
         "line": 4,
         "reason": "dataset \"{file}\" has two cases with id \"same\""
+      },
+      "mapping": {
+        "value": {
+          "cases": [{ "id": "same", "input": "first" }, { "id": "same", "input": "second" }]
+        }
       }
     },
     "duplicate-key.yaml": {
       "error": { "line": 4, "reason": "YAML mapping keys must be unique" }
     },
     "empty.yaml": {
-      "error": { "reason": "no cases" }
+      "error": { "reason": "no cases" },
+      "mapping": { "value": { "cases": [] } }
     },
     "inexact-integer.yaml": {
       "error": { "line": 3, "reason": "integer is not exactly a double" }
@@ -219,13 +236,15 @@
       "error": { "line": 3, "reason": "invalid YAML document" }
     },
     "missing-input.yaml": {
-      "error": { "line": 2, "reason": "dataset.cases[0].input is required" }
+      "error": { "line": 2, "reason": "dataset.cases[0].input is required" },
+      "mapping": { "value": { "cases": [{ "id": "missing-input" }] } }
     },
     "missing-cases.yaml": {
       "error": {
         "line": 1,
         "reason": "the document must be a mapping with a cases array"
-      }
+      },
+      "mapping": { "value": { "title": "no-cases" } }
     },
     "multi-document.yaml": {
       "error": { "line": 5, "reason": "YAML file must contain one document" }
@@ -243,7 +262,8 @@
       "error": {
         "line": 1,
         "reason": "the document must be a mapping with a cases array"
-      }
+      },
+      "mapping": { "error": { "line": 1, "reason": "the document must be a mapping" } }
     },
     "positive-infinity.yaml": {
       "error": { "line": 3, "reason": "YAML non-finite numbers are not supported" }
@@ -309,7 +329,10 @@
       "error": { "line": 1, "reason": "the document has unknown key \"title\"" }
     },
     "unknown-top-level.yaml": {
-      "error": { "line": 1, "reason": "the document has unknown key \"title\"" }
+      "error": { "line": 1, "reason": "the document has unknown key \"title\"" },
+      "mapping": {
+        "value": { "title": "not-a-case-file", "cases": [{ "id": "present", "input": "value" }] }
+      }
     },
     "valid.toml": {
       "cases": [
@@ -357,7 +380,33 @@
           "input": null,
           "expected": false
         }
-      ]
+      ],
+      "mapping": {
+        "value": {
+          "cases": [
+            {
+              "id": "yaml-core",
+              "input": {
+                "no": "no",
+                "on": "on",
+                "decimal": 10,
+                "exact_large_integer": 9007199254740994,
+                "binary_looking": "0b10",
+                "separators": "1_000",
+                "equals": "=",
+                "merge": "<<",
+                "exponent": 10,
+                "unicode": "café 😀",
+                "quoted_date": "2026-11-07"
+              },
+              "expected": "This is a long expected answer.\nIt keeps line breaks, emoji 😀, and non-ASCII text.\nA user can keep several paragraphs here without JSON escapes.\n\nThe final paragraph stays part of the value.",
+              "tags": ["yaml", "unicode"],
+              "metadata": { "source": "corpus", "reviewed": true, "priority": 2 }
+            },
+            { "id": "null-marks", "input": null, "expected": false, "skip": null, "xfail": null }
+          ]
+        }
+      }
     },
     "depth-2000.yaml": {
       "error": { "line": 3, "reason": "nested deeper than 64 levels" }

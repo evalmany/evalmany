@@ -18,7 +18,7 @@ def make(name: str, **options: Any) -> Any:
 @pytest.mark.parametrize(
     "case",
     [
-        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "5"),
+        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "6"),
         (
             "exact",
             {"ignore_case": True, "trim": True},
@@ -26,11 +26,11 @@ def make(name: str, **options: Any) -> Any:
             {"a": ["hi"]},
             1,
             True,
-            "5",
+            "6",
         ),
-        ("exact", {}, True, 1, 0, False, "5"),
-        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "4"),
-        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "4"),
+        ("exact", {}, True, 1, 0, False, "6"),
+        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "5"),
+        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "5"),
         ("regex", {"pattern": re.compile(r"^\d{3}$")}, "123", None, 1, True, "2"),
         ("numeric", {"tolerance": 0.5}, 10.5, 10, 1, True, "4"),
         ("numeric", {"scale": 10}, 7, 10, 0.7, False, "4"),
@@ -44,8 +44,8 @@ def make(name: str, **options: Any) -> Any:
             False,
             "4",
         ),
-        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "4"),
-        ("edit_distance", {}, "", "", 1, True, "4"),
+        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "5"),
+        ("edit_distance", {}, "", "", 1, True, "5"),
         (
             "tool_calls",
             {},
@@ -53,7 +53,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "a"}, {"name": "b"}, {"name": "c"}],
             2 / 3,
             False,
-            "7",
+            "8",
         ),
         (
             "tool_calls",
@@ -62,7 +62,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,
             True,
-            "7",
+            "8",
         ),
     ],
 )

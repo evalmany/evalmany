@@ -454,6 +454,8 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The roo
 
 `@trialkit/core/internal` holds helpers that trialkit packages share. It has no compatibility promise and is only for packages using the same release of core.
 
+`@trialkit/core/internal/node` is the same-release Node-only entry. `discoverJsonlFiles(paths, onEmptyDirectory?)` shares history and trace discovery. When supplied, the callback sees each empty directory before real paths are deduplicated; by default there is no callback.
+
 ### Unit tests of a scorer
 
 `trialContext(options?)` from the runtime-neutral `@trialkit/core/testing` subpath makes a trial context for a direct call of a scorer or a task, outside a run. Each call checks its arguments as in a trial, and `skip` throws.

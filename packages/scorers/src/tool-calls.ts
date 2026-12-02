@@ -6,12 +6,8 @@ import { expectedFrom, pickOutput, recordedCalls } from './common.js';
 const SPAN_ERROR = Symbol('tool span error');
 
 /**
- * The most calls in each list. With `any`, the scorer searches for the best assignment of the calls
- * of the output to the expected calls: one call may match several, and the work grows with the
- * cube of the lists. The other orders compare every pair of calls, and the trial waits until the
- * matching ends: about 0.5 s in TypeScript and 2 s in Python for two lists of 2000 calls. In
- * TypeScript the matching blocks the event loop, because it is plain synchronous code; in Python
- * the plain scorer runs in a worker thread, so the event loop keeps running.
+ * Ordered successes scan the lists once. Mismatches use a longest common subsequence
+ * for credit. `any` searches for a maximum assignment and has a lower limit.
  */
 const MAX_CALLS = 2_000;
 const MAX_ANY_CALLS = 256;
@@ -107,19 +103,22 @@ interface Comparison {
 
 type Compare = (wanted: Call[], actual: Call[], matcher: Matcher) => Comparison;
 
-const COMPARE: Record<ToolCallOrder, Compare> = {
+// Package-internal comparisons; not re-exported from the scorer package entry point.
+export const COMPARE: Record<ToolCallOrder, Compare> = {
   exact(wanted, actual, matcher) {
+    const mismatch = firstPositionMismatch(wanted, actual, matcher);
     return {
-      hits: longestCommon(wanted, actual, matcher),
+      hits: mismatch === undefined ? wanted.length : longestCommon(wanted, actual, matcher),
       total: Math.max(wanted.length, actual.length),
-      mismatch: firstPositionMismatch(wanted, actual, matcher),
+      mismatch,
     };
   },
   inOrder(wanted, actual, matcher) {
+    const mismatch = firstMissingInOrder(wanted, actual, matcher);
     return {
-      hits: longestCommon(wanted, actual, matcher),
+      hits: mismatch === undefined ? wanted.length : longestCommon(wanted, actual, matcher),
       total: wanted.length,
-      mismatch: firstMissingInOrder(wanted, actual, matcher),
+      mismatch,
     };
   },
   any(wanted, actual, matcher) {
@@ -138,13 +137,12 @@ const COMPARE: Record<ToolCallOrder, Compare> = {
 };
 
 /**
- * Passes when the calls of the output match the expected calls. The output is the list of calls
- * that an agent made. The value is the share of calls that match: with `exact`, the longest run of
- * calls that both lists have in the same order, over the longer list, so that a skipped or an extra
- * call costs one call and not the rest; with `inOrder` and `any`, the expected calls that were
- * found, over the expected calls. The reason names the first difference. Arguments must be JSON
- * objects. Compared results must be JSON; missing or failed recorded results never match. Each list
- * may have at most 2000 calls, and at most 256 with the order `any`.
+ * Passes when the calls match in the chosen order. On an ordered mismatch, credit is the
+ * longest common subsequence divided by the longer list (`exact`) or the expected list
+ * (`inOrder`). `any` uses the maximum assignment divided by the expected list. The reason
+ * names the first difference. Arguments must be JSON objects. Compared results must be JSON;
+ * missing or failed recorded results never match. The limit is 2000 calls per list, or 256
+ * for `any`.
  */
 export function toolCalls<O = unknown, E = unknown>(
   options: ToolCallsOptions<O, E> = {},
@@ -188,7 +186,7 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '7',
+    version: '8',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
@@ -220,11 +218,12 @@ function matcherFor(modes: CallModes): Matcher {
     show,
     missingResult(want, actual, from = 0) {
       if (results === 'ignore') return '';
-      const got = actual.find(
-        (call, index) =>
-          index >= from && sameArgs(want, call) && (call.error || call.result === undefined),
-      );
-      return got ? `; got ${show(got)}` : '';
+      for (let at = from; at < actual.length; at++) {
+        const got = actual[at] as Call;
+        if (sameArgs(want, got) && (got.error || got.result === undefined))
+          return `; got ${show(got)}`;
+      }
+      return '';
     },
   };
 }
@@ -263,14 +262,21 @@ function toCalls(
       `${name}: ${label} must be an array of tool calls, got ${describeValue(value)}`,
     );
   }
-  if (value.length > limit.max) {
+  const count = value.length;
+  if (count > limit.max) {
     throw new RangeError(
-      `${name}: ${label} must have at most ${limit.max} calls${limit.note}, got ${value.length}`,
+      `${name}: ${label} must have at most ${limit.max} calls${limit.note}, got ${count}`,
     );
   }
-  return value.map((call, index) =>
-    toCall(`${name}: ${label} call ${index + 1}`, call, modes, label === 'expected'),
-  );
+  const calls: Call[] = [];
+  for (let index = 0; index < count; index++) {
+    const where = `${name}: ${label} call ${index + 1}`;
+    if (!Object.hasOwn(value, index)) {
+      throw new TypeError(`${where} is missing; supply an object with a name`);
+    }
+    calls.push(toCall(where, value[index], modes, label === 'expected'));
+  }
+  return calls;
 }
 
 function toCall(where: string, call: unknown, modes: CallModes, required: boolean): Call {
@@ -299,11 +305,16 @@ function toArgs(where: string, args: unknown): Record<string, unknown> {
   if (!isPlainObject(args)) {
     throw new TypeError(`${where}: args must be an object, got ${describeValue(args)}`);
   }
+  let parsed: unknown;
   try {
-    return JSON.parse(canonicalJson(args)) as Record<string, unknown>;
+    parsed = JSON.parse(canonicalJson(args));
   } catch (error) {
     throw new TypeError(`${where}: args are not JSON: ${errorMessage(error)}`);
   }
+  if (!isPlainObject(parsed)) {
+    throw new TypeError(`${where}: args must produce a JSON object, got ${describeValue(parsed)}`);
+  }
+  return parsed;
 }
 
 function toResult(where: string, call: object, required: boolean): unknown {
@@ -358,17 +369,17 @@ function enqueueObjectMatch(
 
 /** The length of the longest list of calls that both lists have in the same order. */
 function longestCommon(wanted: Call[], actual: Call[], { same }: Matcher): number {
-  let previous: number[] = new Array<number>(actual.length + 1).fill(0);
+  let previous = new Uint16Array(actual.length + 1);
+  let row = new Uint16Array(actual.length + 1);
   for (const want of wanted) {
-    const row = [0];
     for (const [index, got] of actual.entries()) {
-      row.push(
-        same(want, got)
-          ? (previous[index] ?? 0) + 1
-          : Math.max(previous[index + 1] ?? 0, row[index] ?? 0),
-      );
+      row[index + 1] = same(want, got)
+        ? (previous[index] as number) + 1
+        : Math.max(previous[index + 1] as number, row[index] as number);
     }
+    const next = previous;
     previous = row;
+    row = next;
   }
   return previous[actual.length] ?? 0;
 }
@@ -444,8 +455,9 @@ function firstMissingInOrder(
 ): string | undefined {
   let from = 0;
   for (const [index, want] of wanted.entries()) {
-    const at = actual.findIndex((got, position) => position >= from && same(want, got));
-    if (at < 0) {
+    let at = from;
+    while (at < actual.length && !same(want, actual[at] as Call)) at++;
+    if (at === actual.length) {
       const after = from > 0 ? ` after call ${from}` : '';
       return `expected call ${index + 1}, ${show(want)}, not found${after}${missingResult(want, actual, from)}`;
     }

@@ -37,12 +37,22 @@ from trialkit.core import (
 SPEC = Path(__file__).resolve().parents[3] / "spec"
 
 
-def assert_wheel_license(archive: zipfile.ZipFile, metadata: Message) -> None:
-    """A wheel names the MIT license and holds the `LICENSE` file of the repository."""
-    assert metadata["License-Expression"] == "MIT"
-    assert metadata.get_all("License-File") == ["LICENSE"]
-    (name,) = [item for item in archive.namelist() if item.endswith(".dist-info/licenses/LICENSE")]
-    assert archive.read(name) == (SPEC.parent / "LICENSE").read_bytes()
+def assert_wheel_license(
+    archive: zipfile.ZipFile,
+    metadata: Message,
+    *,
+    expression: str = "MIT",
+    notices: tuple[Path, ...] = (),
+) -> None:
+    """Check the project's MIT license and any explicitly expected third-party notices."""
+    assert metadata["License-Expression"] == expression
+    expected = (SPEC.parent / "LICENSE", *notices)
+    assert metadata.get_all("License-File") == [path.name for path in expected]
+    for path in expected:
+        (name,) = [
+            item for item in archive.namelist() if item.endswith(f".dist-info/licenses/{path.name}")
+        ]
+        assert archive.read(name) == path.read_bytes()
 
 
 _NUMBERS = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}

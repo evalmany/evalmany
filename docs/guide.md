@@ -282,6 +282,14 @@ Use a deterministic scorer when code can decide the rule.
 | Agent calls                 | `toolCalls`, `toolPolicy` or `loopCheck`          |
 | JSON shape                  | `schema` with the app's Standard Schema validator |
 
+`exact` treats an invalid reached reference as a dataset error. It checks the reference before reading the corresponding output and reports the first difference without showing the rest of the container.
+
+`schema` checks the whole issue list but reports only the first five reasons. A malformed validator result is an error, not a bad model answer.
+
+`toolCalls` requires each selected slot to hold a call. When comparing arguments, it requires a JSON object, not a JSON-encoded string.
+
+Case-insensitive `exact`, `includes`, `editDistance` / `edit_distance`, and stagnation in `loopCheck` / `loop_check` use the same Unicode lowercase rules. Case-insensitive `regex` uses each runtime's rules.
+
 ```ts
 import type { Scorer } from '@trialkit/core';
 
@@ -306,13 +314,13 @@ Passing set-match, edit-distance, ROUGE and BLEU reasons retain three decimals. 
 
 Numeric comparisons use doubles in both languages, including Python integers and numeric tolerance options. Values that round to the same double compare as equal.
 
-Membership checks every alternative after normalization before it reads output. An invalid alternative is a dataset error even when an earlier reference matches.
+BLEU and membership use a snapshot of at most 100 reference strings. Membership checks every alternative after normalization before it reads output. An invalid alternative is a dataset error even when an earlier reference matches.
 
 ROUGE and BLEU also validate the reference before the output picker. Edit-distance validates its reference limit after case folding at that stage.
 
 `includes` owns its fixed expected list, so later configuration-list changes cannot alter the check.
 
-In Python, a schema scorer's plain output picker and validator run off the event loop, so blocking selection does not block other trials. Async validators remain on the event loop.
+In Python, a schema scorer's plain output picker and validator run off the event loop, so blocking selection does not block other trials. Async validators remain on the event loop. Result fields use Python attribute lookup: `AttributeError` means absent, while other read exceptions are errors.
 
 Loop checks treat a missing or non-string message-part type as invalid evidence, not as a model call without text. A valid tool-call part can still end a text run.
 
@@ -756,6 +764,8 @@ See the [core reference](../packages/core/README.md#cases-from-rows) and the [Py
 
 Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
 
+The writer checks the draft rows before it creates the new file. Use YAML for drafts within its 64-level limit or JSON Lines for deeper data.
+
 - Pass the dataset that the draft will join as `existing`, so that the model does not repeat it. Keep the generation metadata of each row after the review: it records the origin.
 - There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
 
@@ -767,11 +777,15 @@ Use `trialkit cases from-traces --error` to select traces that have an error spa
 
 The library's score filter also excludes missing or non-finite scores in hand-built traces. If a redactor returns invalid data, validation errors name the field and received type without copying its value.
 
-A bad observation or resource in an export page produces a problem without removing valid sibling traces. Inspect the problems before using those surviving cases.
+Folders contribute regular JSON Lines files and links to them. Pass a `.json` export as an explicit file.
+
+A bad observation or resource in an export page produces a problem without removing valid sibling traces. A malformed span name or reversed time interval gives the record's line number in JSON Lines; a whole `.json` document uses line 1, not the physical line of a nested span. A trace with two roots points to its first source file without a line. Inspect the problems before using the surviving cases.
 
 In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists are treated as empty. Other non-array values are reported as problems.
 
 Projection validates the complete draft and evidence envelopes before hashing or deduplication. It refuses over-deep values and span strings that canonical evidence cannot write, with a redactor-field misuse error.
+
+Pass the destination cases as `existing` to skip both duplicate inputs and duplicate generated IDs. A discarded candidate does not produce evidence.
 
 Python's synchronous projection rejects async redactors even when no trace matches, and closes an accidentally returned coroutine before reporting misuse. TypeScript redactors may return a promise.
 

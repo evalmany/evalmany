@@ -1,0 +1,5 @@
+cases: [{id: a, input: first}]
+cases: [{id: a, input: duplicate}]
+# A second marker must beat key uniqueness.
+---
+cases: [{id: b, input: second}]

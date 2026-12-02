@@ -30,6 +30,7 @@ interface FileRow {
   path: string;
   rows: unknown;
   jsonl: string;
+  yamlError?: string;
 }
 
 interface ErrorRow {
@@ -136,6 +137,97 @@ describe('the shared fixtures', { timeout: 300_000 }, () => {
     );
     // A refused call leaves no file.
     if (target !== '') expect(existsSync(target)).toBe(false);
+  });
+});
+
+describe.each(['jsonl', 'yaml'] as const)('the materialized %s draft', (format) => {
+  const read = format === 'yaml' ? readYamlCases : readCases;
+  const target = () => join(newFolder(), `draft.${format}`);
+
+  it('refuses a wire row without input before creating the file', async () => {
+    const path = target();
+    const thrown = await failure(
+      writeCases(path, [
+        { id: 'a', input: null },
+        { id: 'b', input: undefined },
+      ]),
+    );
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect(thrown.message).toBe('writeCases rows: row 2: dataset.cases[1].input is required');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('reports the original row when materialization throws', async () => {
+    const path = target();
+    const toJSON = vi
+      .fn()
+      .mockReturnValueOnce('ok')
+      .mockImplementation(() => {
+        throw new Error('cannot convert the second row');
+      });
+    const thrown = await failure(
+      writeCases(path, [
+        { id: 'a', input: null },
+        { id: 'b', input: { toJSON } },
+      ]),
+    );
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect(thrown.message).toBe('writeCases rows: row 2: cannot convert the second row');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it.each([{ bad: [] }, { source: 'changed' }])(
+    'writes only owned metadata, without calling a non-enumerable hook (%j)',
+    async (returned) => {
+      const path = target();
+      const hook = vi.fn(() => returned);
+      // casesFromRows snapshots own enumerable metadata before the writer materializes the row.
+      // The metadata hook is outside that snapshot, even when its result would be valid.
+      const metadata = Object.defineProperty({ source: 'review' }, 'toJSON', { value: hook });
+      await writeCases(path, [
+        { id: 'a', input: 'first' },
+        { id: 'b', input: { toJSON: () => null }, metadata },
+      ]);
+      expect(read(path)).toEqual([
+        { id: 'a', input: 'first' },
+        { id: 'b', input: null, metadata: { source: 'review' } },
+      ]);
+      expect(hook).not.toHaveBeenCalled();
+    },
+  );
+
+  it('omits a null expected before conversion, not after a JSON hook', async () => {
+    const path = target();
+    await writeCases(path, [
+      { id: 'absent', input: null, expected: null },
+      { id: 'converted', input: null, expected: { toJSON: () => null } },
+    ]);
+    const text = readFileSync(path, 'utf8');
+    expect(text).toBe(
+      format === 'yaml'
+        ? 'cases:\n  - id: absent\n    input: null\n  - id: converted\n    input: null\n    expected: null\n'
+        : '{"id":"absent","input":null}\n{"expected":null,"id":"converted","input":null}\n',
+    );
+    expect(read(path)).toEqual([
+      { id: 'absent', input: null },
+      { id: 'converted', input: null },
+    ]);
+  });
+
+  it.each(['input', 'expected'] as const)('checks the materialized depth of %s', async (field) => {
+    for (const depth of [61, 62]) {
+      const path = target();
+      const snapshot = nested(depth);
+      const row = { id: 'a', input: null, [field]: { toJSON: () => snapshot } };
+      if (format === 'yaml' && depth === 62) {
+        const thrown = await failure(writeCases(path, [row]));
+        expect(thrown.message).toBe('writeCases rows: row 1: nested deeper than 64 levels');
+        expect(existsSync(path)).toBe(false);
+      } else {
+        await writeCases(path, [row]);
+        expect(read(path)).toEqual([{ id: 'a', input: null, [field]: snapshot }]);
+      }
+    }
   });
 });
 
@@ -347,28 +439,26 @@ describe('YAML', { timeout: 300_000 }, () => {
     expect(readYamlCases(path)).toEqual(rows());
   });
 
-  it('writes the rows of the shared fixtures, and reads them back', async () => {
-    for (const { why, rows: fixtureRows } of fixture.files) {
+  it.each(fixture.files)(
+    'checks the YAML draft: $why',
+    async ({ rows: draft, jsonl, yamlError }) => {
       const path = join(newFolder(), 'draft.yaml');
-      const input = rowsOf(fixtureRows);
-      const written = await writeCases(path, input).then(
-        () => 'written',
-        (error: Error) => error.message,
-      );
-      if (written !== 'written') {
-        // Only the row that is deeper than a case file may be.
-        expect(written, why).toContain('nested deeper than 64 levels');
-        continue;
+      if (yamlError !== undefined) {
+        const error = await failure(writeCases(path, rowsOf(draft)));
+        expect(error).toBeInstanceOf(TypeError);
+        expect(error.message).toBe(yamlError.replace('{fn}', 'writeCases'));
+        expect(existsSync(path)).toBe(false);
+      } else {
+        await writeCases(path, rowsOf(draft));
+        expect(plain(readYamlCases(path))).toEqual(
+          jsonl
+            .trimEnd()
+            .split('\n')
+            .map((line) => JSON.parse(line)),
+        );
       }
-      expect(plain(readYamlCases(path)), why).toEqual(plain(await casesOf(input)));
-    }
-  });
-
-  async function casesOf(input: EvalCase<unknown, unknown>[]) {
-    const path = join(newFolder(), 'copy.jsonl');
-    await writeCases(path, input);
-    return readCases(path);
-  }
+    },
+  );
 
   it('writes text with several lines as a block, and keeps long lines whole', async () => {
     const path = join(newFolder(), 'draft.yaml');

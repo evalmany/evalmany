@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, Literal, Self
 
 import pytest
@@ -14,7 +14,9 @@ from python.scorers.tests.support import context, read_fixture, score_case
 from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, Scorer, run_eval
 from trialkit.core._errors import is_misuse
 from trialkit.core.internal import js_number
+from trialkit.core.util import describe_value
 from trialkit.scorers import (
+    _tool_calls,
     bleu,
     edit_distance,
     exact,
@@ -45,7 +47,9 @@ FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {
 @pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["why"])
 def test_shared_scorer_contract(row: dict[str, Any]) -> None:
     options = {
-        {"ignoreCase": "ignore_case"}.get(key, key): value
+        {"ignoreCase": "ignore_case"}.get(key, key): (
+            "in_order" if key == "order" and value == "inOrder" else value
+        )
         for key, value in row.get("options", {}).items()
     }
     scorer = FACTORIES[row["scorer"]](**options)
@@ -125,6 +129,27 @@ def test_edit_reference_length_precedes_output(row: dict[str, Any]) -> None:
         edit_distance(expected=expected, **options)
 
 
+@pytest.mark.parametrize("row", FIXTURE["lowercase"], ids=lambda row: row["why"])
+def test_unicode_lowercase(row: dict[str, Any]) -> None:
+    ignore_case = row["ignoreCase"]
+    for judge in (
+        exact(ignore_case=ignore_case),
+        includes(ignore_case=ignore_case),
+        edit_distance(ignore_case=ignore_case, threshold=1),
+    ):
+        score = score_case(judge, EvalCase("c", "", row["expected"]), row["output"])
+        assert score.passed == row["pass"], judge.name
+
+
+def test_transformed_edit_distance_boundary_on_either_side() -> None:
+    row = FIXTURE["lowercaseLimit"]
+    text, other, points = row["text"] * row["count"], row["other"], row["points"]
+    judge = edit_distance(ignore_case=True)
+    for output, reference in ((text, other), (other, text)):
+        score = score_case(judge, EvalCase("c", "", reference), output)
+        assert score.value == 1 - (points - 1) / points
+
+
 @pytest.mark.parametrize("row", FIXTURE["fixedExpected"], ids=lambda row: row["scorer"])
 def test_shared_scorer_fixed_expected_without_case_reference(row: dict[str, Any]) -> None:
     result = asyncio.run(
@@ -193,6 +218,164 @@ def test_shared_scorer_empty_expected_picker(name: str, row: dict[str, Any]) -> 
     assert str(caught.value) == f"{scorer.name}: expected picker returned no value for case c"
 
 
+def _schema_run(validate: Callable[[Any], Any]) -> Any:
+    return asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="schema-issue-reads",
+                dataset=Dataset(cases=[EvalCase("c", "")]),
+                task=lambda _: "raw",
+                scorers=[schema(schema=validate)],
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize("row", FIXTURE["schemaIssues"], ids=lambda row: row["why"])
+def test_shared_schema_issue_shapes(row: dict[str, Any]) -> None:
+    run = _schema_run(lambda _: {"issues": row["issues"]})
+    case = run.cases[0]
+    assert case.outcome == row["outcome"]
+    trial = case.trials[0]
+    if row["outcome"] == "error":
+        assert row["reason"] in (case.reason or "")
+        assert (trial.error_class, trial.scores) == ("misuse", ())
+    else:
+        [score] = trial.scores
+        assert score.reason == row["reason"]
+
+
+def test_schema_reads_class_message_path_and_key_once() -> None:
+    reads: list[str] = []
+
+    def once(key: str) -> None:
+        assert key not in reads, f"{key} was read twice"
+        reads.append(key)
+
+    class Segment:
+        @property
+        def key(self) -> str:
+            once("key")
+            return ""
+
+    class Issue:
+        @property
+        def message(self) -> str:
+            once("message")
+            return "bad"
+
+        @property
+        def path(self) -> list[Segment]:
+            once("path")
+            return [Segment()]
+
+    run = _schema_run(lambda _: {"issues": [Issue()]})
+    [score] = run.cases[0].trials[0].scores
+    assert not score.passed
+    assert score.reason == "expected output to match the schema; 1 issue: : bad"
+    assert reads == ["message", "path", "key"]
+
+
+def test_schema_keeps_returned_member_errors_separate_from_validator_errors() -> None:
+    original = RuntimeError("member inaccessible")
+
+    class Issue:
+        @property
+        def message(self) -> str:
+            raise original
+
+    def returning(_: Any) -> Any:
+        return {"issues": [Issue()]}
+
+    def throwing(_: Any) -> Any:
+        raise original
+
+    read = _schema_run(returning).cases[0].trials[0]
+    assert (read.outcome, read.error_class, read.scores) == ("error", "misuse", ())
+    with pytest.raises(TypeError) as caught:
+        score_case(schema(schema=returning), EvalCase("c", "q"), 1)
+    assert caught.value.__cause__ is original
+    assert _schema_run(throwing).cases[0].outcome == "fail"
+
+    class Offline:
+        @property
+        def message(self) -> str:
+            raise InfrastructureError("member store is down")
+
+    trial = _schema_run(lambda _: {"issues": [Offline()]}).cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", "infrastructure", ())
+
+
+def test_schema_getter_attribute_error_means_absence() -> None:
+    reads = 0
+
+    class Result:
+        value = 1
+
+        @property
+        def issues(self) -> None:
+            nonlocal reads
+            reads += 1
+            raise AttributeError("no issues attribute")
+
+    trial = _schema_run(lambda _: Result()).cases[0].trials[0]
+    assert trial.outcome == "pass"
+    assert reads == 1
+
+
+def test_schema_treats_unset_optional_slots_as_absent() -> None:
+    class Issue:
+        __slots__ = ("message", "path")
+        message: str
+        path: list[str]
+
+    class Result:
+        __slots__ = ("issues", "value")
+        issues: list[Issue]
+        value: int
+
+    result = Result()
+    result.value = 1
+    trial = _schema_run(lambda _: result).cases[0].trials[0]
+    assert trial.outcome == "pass"
+
+    issue = Issue()
+    issue.message = "bad"
+    result.issues = [issue]
+    trial = _schema_run(lambda _: result).cases[0].trials[0]
+    assert trial.outcome == "fail"
+    assert trial.scores[0].reason == "expected output to match the schema; 1 issue: bad"
+
+
+@pytest.mark.parametrize("member", ["slot", "property"])
+def test_schema_reads_issues_from_getattr(member: str) -> None:
+    calls: list[str] = []
+
+    class Fallback:
+        __slots__ = ()
+        value = 1
+
+        def __getattr__(self, name: str) -> list[dict[str, str]]:
+            calls.append(name)
+            if name == "issues":
+                return [{"message": "bad"}]
+            raise AttributeError(name)
+
+    class Slot(Fallback):
+        __slots__ = ("issues",)
+
+    class Property(Fallback):
+        @property
+        def issues(self) -> None:
+            raise AttributeError("use fallback")
+
+    result = Slot() if member == "slot" else Property()
+    trial = _schema_run(lambda _: result).cases[0].trials[0]
+    assert trial.outcome == "fail"
+    assert trial.scores[0].reason == "expected output to match the schema; 1 issue: bad"
+    assert calls == ["issues"]
+
+
 @pytest.mark.parametrize(
     "result",
     [
@@ -211,11 +394,10 @@ def test_shared_scorer_empty_expected_picker(name: str, row: dict[str, Any]) -> 
     ],
 )
 def test_schema_refuses_malformed_validator_results_as_misuse(result: Any) -> None:
-    scorer = schema(schema=lambda _: result)
-    with pytest.raises(TypeError) as caught:
-        score_case(scorer, EvalCase("c", "q"), 1, context())
-    assert is_misuse(caught.value)
-    assert "schema: validator returned" in str(caught.value)
+    case = _schema_run(lambda _: result).cases[0]
+    trial = case.trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", "misuse", ())
+    assert "schema: validator returned invalid" in (case.reason or "")
 
 
 @pytest.mark.parametrize("result", [{"value": 1}, {"issues": None}])
@@ -323,11 +505,111 @@ def test_exact_reports_the_first_member_that_is_not_json() -> None:
         assert not score_case(exact(), EvalCase("c", "q", expected), output, context()).passed
 
 
+class _LazyExactMap(Mapping[str, Any]):
+    def __init__(self, keys: list[str], read: Callable[[str], Any]) -> None:
+        self._keys = keys
+        self._read = read
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._keys)
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+    def __getitem__(self, key: str) -> Any:
+        return self._read(key)
+
+
+def test_exact_reads_only_reached_members_of_real_mappings() -> None:
+    reads = []
+
+    def value(side: str, a: int) -> Mapping[str, Any]:
+        def read(key: str) -> int:
+            reads.append(f"{side}.{key}")
+            assert key == "a", f"{side}.b should not be read"
+            return a
+
+        return _LazyExactMap(["b", "a"], read)
+
+    result = score_case(
+        exact(expected=value("reference", 2)), EvalCase("c", ""), value("output", 1)
+    )
+    assert (result.value, result.passed, result.reason) == (0, False, 'at ["a"]: expected 2, got 1')
+    assert reads == ["reference.a", "output.a"]
+
+
+def test_exact_bounds_the_path_before_formatting_a_reason() -> None:
+    key = 'a." ' * 400
+    result = score_case(exact(), EvalCase("c", "", {key: 2}), {key: 1})
+    assert result.reason == f"at {describe_value([key])}: expected 2, got 1"
+    assert len(result.reason) < 240
+
+
+@pytest.mark.parametrize("row", FIXTURE["exactAccess"], ids=lambda row: row["why"])
+def test_exact_reference_access_precedes_output(row: dict[str, Any]) -> None:
+    reads = 0
+
+    def reject_output(_: Any) -> Any:
+        nonlocal reads
+        reads += 1
+        raise RuntimeError("the output path was read too soon")
+
+    def read(key: str) -> Any:
+        nonlocal reads
+        assert key == "a"
+        if row["mode"] != "output":
+            return reject_output(None)
+        reads += 1
+        return set()
+
+    mode = row["mode"]
+    options: dict[str, Any] = {}
+    if mode != "missing":
+        options["expected"] = {"root": set(), "child": {"a": set()}, "output": {"a": 1}}[mode]
+    if mode in {"missing", "root"}:
+        options["output"] = reject_output
+    else:
+        options["output"] = lambda _: _LazyExactMap(["a"], read)
+    run = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="exact-reference-access",
+                dataset=Dataset(cases=[EvalCase("c", "")]),
+                task=lambda _: "raw",
+                scorers=[exact(**options)],
+            )
+        )
+    )
+    item = run.cases[0]
+    assert item.outcome == row["outcome"]
+    assert row["reason"] in (item.reason or "")
+    assert item.trials[0].error_class == ("misuse" if row["outcome"] == "error" else None)
+    if row["outcome"] == "error":
+        assert item.trials[0].scores == ()
+    else:
+        [score] = item.trials[0].scores
+        assert (score.value, score.passed) == (0, False)
+    assert reads == row["reads"]
+
+
+def test_reference_validation_misuse_keeps_the_original_exception() -> None:
+    original = RuntimeError("cannot read the needles")
+
+    class BrokenNeedles(list[str]):
+        def __iter__(self) -> Iterator[str]:
+            raise original
+
+    with pytest.raises(TypeError) as caught:
+        score_case(includes(expected=lambda _: BrokenNeedles(["a"])), EvalCase("c", "", "a"), "a")
+    assert is_misuse(caught.value)
+    assert caught.value.__cause__ is original
+    assert not is_misuse(original)
+
+
 @pytest.mark.parametrize("row", FIXTURE["toolCallLimits"], ids=lambda row: row["why"])
 def test_tool_calls_refuse_one_call_more_than_the_limit(row: dict[str, Any]) -> None:
-    # `exact` and `in_order` compare each pair of calls once. With `any`, the scorer searches for
-    # the best assignment of the calls of the output to the expected calls, and the work grows with
-    # the cube of the lists. The shared fixture pins both limits and the messages.
+    # The shared fixture pins both limits and the messages.
+    # A long ordered mismatch can compare every pair; any-order assignment can take more work.
     options: dict[str, Any] = {
         {"argsMatch": "args_match", "resultsMatch": "results_match"}.get(key, key): (
             "in_order" if value == "inOrder" else value
@@ -364,11 +646,36 @@ def test_tool_calls_scores_300_calls_with_the_cheap_orders(
     assert (result.value, result.passed, result.reason) == (1, True, "matched 300 of 300 calls")
 
 
-def test_tool_calls_compares_two_lists_of_2000_calls_once() -> None:
-    # Every pair of calls is compared: 4 million pairs, about 2 s. The test has no time bound.
+def test_tool_calls_accepts_two_passing_lists_of_2000_calls() -> None:
     calls = [{"name": "tool", "args": {"index": index}} for index in range(2000)]
     result = score_case(tool_calls(), EvalCase("c", "q", calls), calls, context())
     assert (result.value, result.passed, result.reason) == (1, True, "matched 2000 of 2000 calls")
+
+
+@pytest.mark.parametrize("size", [8, 32])
+@pytest.mark.parametrize("order", ["exact", "in_order"])
+def test_passing_tool_calls_compare_linearly(
+    size: int, order: Literal["exact", "in_order"], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    same = _tool_calls._same
+    comparisons = 0
+
+    def count(want: dict[str, Any], got: dict[str, Any], modes: tuple[str, str]) -> bool:
+        nonlocal comparisons
+        comparisons += 1
+        return same(want, got, modes)
+
+    monkeypatch.setattr(_tool_calls, "_same", count)
+    wanted = [{"name": str(index)} for index in range(size)]
+    actual = (
+        wanted
+        if order == "exact"
+        else [call for item in wanted for call in ({"name": "extra"}, item)]
+    )
+    result = score_case(tool_calls(order=order), EvalCase("c", "q", wanted), actual, context())
+    assert (result.value, result.passed) == (1, True)
+    assert result.reason == f"matched {size} of {size} calls"
+    assert comparisons == len(actual)
 
 
 def test_tool_calls_scores_a_recorded_trajectory_of_300_calls() -> None:

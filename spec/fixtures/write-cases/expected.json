@@ -136,6 +136,7 @@
     },
     {
       "why": "a row nested deeper than a case file may be still fits in JSON Lines",
+      "yamlError": "{fn} rows: row 1: nested deeper than 64 levels",
       "path": "draft.jsonl",
       "rows": [
         {

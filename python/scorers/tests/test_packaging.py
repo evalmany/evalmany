@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[3]
                 "_common.py",
                 "_lexical.py",
                 "_loop_check.py",
+                "_lowercase.py",
+                "_lowercase_data.py",
                 "_numeric_set.py",
                 "_schema.py",
                 "_text.py",
@@ -71,4 +73,9 @@ def test_wheel_contents_and_requirements(
         assert requirements[0].name == "trialkit-core"
         assert {str(specifier) for specifier in requirements[0].specifier} == {">=0.1.0", "<0.2"}
         assert metadata["Requires-Python"] == ">=3.11"
-        assert_wheel_license(archive, metadata)
+        assert_wheel_license(
+            archive,
+            metadata,
+            expression="MIT AND Unicode-3.0",
+            notices=(ROOT / "python/scorers/UNICODE-LICENSE",),
+        )

@@ -1,6 +1,7 @@
 import { defineEval, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { type ToolCallSpec, toolCalls } from '../src/index.js';
+import { COMPARE } from '../src/tool-calls.js';
 import { scoreOf } from './helpers.js';
 
 // A support agent that refunds an order: it looks the customer up, finds the order, then refunds.
@@ -8,6 +9,36 @@ const lookup: ToolCallSpec = { name: 'lookup_customer', args: { email: 'ada@exam
 const find: ToolCallSpec = { name: 'find_order', args: { customer: 'c-1', status: 'paid' } };
 const refund: ToolCallSpec = { name: 'refund', args: { order: 'o-9', amount: 12.5 } };
 const trace = [lookup, find, refund];
+
+it.each([8, 32])('reads and compares each needed call once for passing lists of %i', (size) => {
+  const call = (name: string) => ({ name, args: {}, result: undefined, error: false });
+  const wanted = Array.from({ length: size }, (_, index) => call(String(index)));
+  const noise = call('extra');
+  for (const order of ['exact', 'inOrder'] as const) {
+    const list = order === 'exact' ? wanted : wanted.flatMap((item) => [noise, item]);
+    let comparisons = 0;
+    let reads = 0;
+    const actual = new Proxy(list, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const result = COMPARE[order](wanted, actual, {
+      same(want, got) {
+        comparisons++;
+        return want.name === got.name;
+      },
+      show: (item) => item.name,
+      missingResult: () => '',
+    });
+    expect(result).toEqual({ hits: size, total: size, mismatch: undefined });
+    expect.soft({ comparisons, reads }, order).toEqual({
+      comparisons: list.length,
+      reads: list.length,
+    });
+  }
+});
 
 describe('toolCalls with the order exact', () => {
   it('treats an explicit undefined option as the default', async () => {
@@ -20,7 +51,7 @@ describe('toolCalls with the order exact', () => {
       expected: undefined,
     });
     const scorer = toolCalls(options);
-    expect(scorer).toMatchObject({ name: 'tool-calls', version: '7' });
+    expect(scorer).toMatchObject({ name: 'tool-calls', version: '8' });
     expect(await scoreOf(scorer, trace, trace)).toMatchObject({ pass: true, value: 1 });
   });
 
@@ -357,7 +388,7 @@ describe('toolCalls options', () => {
   });
 
   it('has the name and version, and takes another name', () => {
-    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '7' });
+    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '8' });
     expect(toolCalls({ name: 'refund-flow' }).name).toBe('refund-flow');
   });
 
@@ -450,6 +481,42 @@ describe('toolCalls refuses what it cannot compare', () => {
       /^tool-calls: expected call 1 \(f\): args are not JSON: /,
     );
   });
+});
+
+it.each([
+  { name: 'a sparse list', bad: new Array<ToolCallSpec>(1), reason: 'call 1 is missing' },
+  ...[7, null, [7]].map((converted) => ({
+    name: `an args hook returning ${JSON.stringify(converted)}`,
+    bad: [{ name: lookup.name, args: { toJSON: () => converted } }],
+    reason: 'args must produce a JSON object',
+  })),
+])('validates $name as fixed, picked and output calls', async ({ bad, reason }) => {
+  expect(() => toolCalls({ expected: bad })).toThrow(reason);
+  const run = async (side: 'expected' | 'output') =>
+    runEval(
+      defineEval({
+        name: 'malformed-call-snapshot',
+        dataset: { cases: [{ id: 'c', input: '', expected: [lookup] }] },
+        task: () => 'raw',
+        scorers: [
+          toolCalls({
+            expected: () => (side === 'expected' ? bad : [lookup]),
+            output: () => (side === 'output' ? bad : [lookup]),
+          }),
+        ],
+      }),
+    );
+  const wanted = (await run('expected')).cases[0]?.trials[0];
+  const actual = (await run('output')).cases[0]?.trials[0];
+  expect(wanted).toMatchObject({ outcome: 'error', errorClass: 'misuse', scores: [] });
+  expect(wanted?.error?.message).toContain(reason);
+  expect(actual?.outcome).toBe('fail');
+  expect(actual?.scores[0]?.reason).toContain(reason);
+});
+
+it('compares a JSON object returned by an args hook', async () => {
+  const row = [{ name: lookup.name, args: { toJSON: () => lookup.args } }];
+  expect((await scoreOf(toolCalls({ expected: row }), [lookup])).pass).toBe(true);
 });
 
 describe('toolCalls under runEval', () => {

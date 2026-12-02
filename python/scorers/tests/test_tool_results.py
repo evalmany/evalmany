@@ -104,6 +104,47 @@ def test_shared_mixed_fault_outcomes(row: dict[str, Any]) -> None:
     assert row["error"] in (result.cases[0].reason or "")
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        *FIXTURE["invalidCalls"],
+        {
+            "name": "mapping converts to a JSON string",
+            # The input is a Mapping, but canonical JSON treats str subclasses as strings.
+            "calls": [{"name": "lookup", "args": type("_TextArgs", (str, Mapping), {})("bad")}],
+            "reason": "args must be an object after JSON conversion",
+        },
+    ],
+    ids=lambda row: row["name"],
+)
+@pytest.mark.parametrize("side", ["fixed", "expected", "output"])
+def test_invalid_dense_calls_are_classified_by_selection(row: dict[str, Any], side: str) -> None:
+    if side == "fixed":
+        with pytest.raises(TypeError, match=row["reason"]):
+            tool_calls(expected=row["calls"])
+        return
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid-dense-tool-call",
+                dataset=Dataset(cases=[EvalCase("c", "", [LOOKUP])]),
+                task=lambda _: "raw",
+                scorers=[
+                    tool_calls(
+                        expected=lambda _: row["calls"] if side == "expected" else [LOOKUP],
+                        output=lambda _: row["calls"] if side == "output" else [LOOKUP],
+                    )
+                ],
+            )
+        )
+    )
+    item = result.cases[0]
+    assert item.outcome == ("error" if side == "expected" else "fail")
+    assert row["reason"] in (item.reason or "")
+    if side == "expected":
+        assert (item.trials[0].error_class, item.trials[0].scores) == ("misuse", ())
+
+
 @pytest.mark.parametrize("row", FIXTURE["invalidOptions"])
 def test_invalid_results_fail_at_creation(row: dict[str, Any]) -> None:
     with pytest.raises(TypeError, match=row["error"].replace("resultsMatch", "results_match")):

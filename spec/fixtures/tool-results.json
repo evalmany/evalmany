@@ -1,5 +1,5 @@
 {
-  "version": "7",
+  "version": "8",
   "cases": [
     {
       "name": "default ignores results",
@@ -432,6 +432,23 @@
       "pass": false,
       "value": 0,
       "reasonIncludes": ["got no call"]
+    }
+  ],
+  "invalidCalls": [
+    {
+      "name": "a dense null slot is not a call",
+      "calls": [null],
+      "reason": "call 1 must be an object with a name"
+    },
+    {
+      "name": "compared arguments cannot be an array",
+      "calls": [{ "name": "lookup", "args": [1] }],
+      "reason": "args must be an object"
+    },
+    {
+      "name": "compared arguments cannot be a scalar",
+      "calls": [{ "name": "lookup", "args": 1 }],
+      "reason": "args must be an object"
     }
   ],
   "resultReadErrors": [

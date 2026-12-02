@@ -2,6 +2,7 @@ import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
+import { lowercase } from './lowercase.js';
 
 /**
  * The longest string, in code points. The work grows with the product of the two lengths and blocks
@@ -55,7 +56,7 @@ export function editDistance<O = unknown, E = unknown>(
   assertUnit(name, 'threshold', threshold);
   const wanted = expectedFrom(name, expected, (value) => {
     const text = requireString(name, 'expected', value);
-    const points = Array.from(ignoreCase ? text.toLowerCase() : text);
+    const points = Array.from(ignoreCase ? lowercase(text) : text);
     if (points.length > MAX_LENGTH) {
       throw new RangeError(
         `${name}: expected must have at most ${MAX_LENGTH} code points after lowercasing, got ${points.length}; shorten expected`,
@@ -65,11 +66,11 @@ export function editDistance<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '4',
+    version: '5',
     score({ evalCase, output: raw }) {
       const want = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
-      const a = Array.from(ignoreCase ? actual.toLowerCase() : actual);
+      const a = Array.from(ignoreCase ? lowercase(actual) : actual);
       const b = want.points;
       const longest = Math.max(a.length, b.length);
       if (longest > MAX_LENGTH) {

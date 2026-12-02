@@ -1,5 +1,50 @@
 {
   "membershipReferenceLimit": { "text": "éa", "count": 1000, "suffix": "é" },
+  "membershipRawPrecedence": { "text": "x", "count": 10001 },
+  "referenceSnapshots": [
+    { "why": "empty snapshot", "count": 0, "matchAt": 0, "rejectedCount": "0" },
+    { "why": "match at limit", "count": 100, "matchAt": 99, "rejectedCount": null },
+    {
+      "why": "only match beyond limit",
+      "count": 101,
+      "matchAt": 100,
+      "rejectedCount": "more than 100"
+    },
+    {
+      "why": "does not consume after sentinel",
+      "count": 102,
+      "matchAt": 100,
+      "rejectedCount": "more than 100"
+    },
+    {
+      "why": "does not validate an oversized sentinel",
+      "count": 101,
+      "matchAt": -1,
+      "oversizedAt": 100,
+      "rejectedCount": "more than 100"
+    },
+    {
+      "why": "rejects an oversized declared count without reading values",
+      "count": 140,
+      "declaredCount": 140,
+      "matchAt": -1,
+      "rejectedCount": "140"
+    },
+    {
+      "why": "rejects a negative declared count without reading values",
+      "count": 1,
+      "declaredCount": -1,
+      "matchAt": 0,
+      "rejectedCount": "-1"
+    },
+    {
+      "why": "rejects a fractional declared count without reading values",
+      "count": 1,
+      "declaredCount": 1.5,
+      "matchAt": 0,
+      "rejectedCount": "1.5"
+    }
+  ],
   "referenceLimits": [
     {
       "why": "missing reference precedes the code-point limit",

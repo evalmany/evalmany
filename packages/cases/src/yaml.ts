@@ -138,31 +138,30 @@ function yamlSingleDocument(
   documents: YAML.Document.Parsed[] | YAML.EmptyStream,
   context: YamlContext,
 ): YAML.Document.Parsed {
-  const { path, lineCounter, mustBe } = context;
-  for (const document of documents) assertYamlDocument(document, context);
-  if (documents.length > 1) {
-    throw problem(path, nodeLine(documents[1], lineCounter), 'YAML file must contain one document');
-  }
-  const document = documents[0];
+  const { path, lineCounter, mustBe, yaml, text } = context;
+  const [document, second] = documents;
   if (document === undefined) {
     throw problem(path, 1, `the document must be ${mustBe}`);
   }
-  return document;
-}
-
-function assertYamlDocument(
-  document: YAML.Document.Parsed,
-  { path, yaml, text }: YamlContext,
-): void {
-  const parseError = document.errors[0];
+  const parseError =
+    second === undefined
+      ? document.errors[0]
+      : document.errors.find(
+          ({ code, pos }) => code !== 'DUPLICATE_KEY' && pos[0] < second.range[0],
+        );
   if (parseError !== undefined) {
-    if (invalidCodePoint(yaml, text)) throw problem(path, 1, 'invalid YAML document');
+    const firstText = second === undefined ? text : text.slice(0, second.range[0]);
+    if (invalidCodePoint(yaml, firstText)) throw problem(path, 1, 'invalid YAML document');
     throw problem(path, parserLine(parseError, text), yamlParseErrorReason(parseError));
+  }
+  if (second !== undefined) {
+    throw problem(path, nodeLine(second, lineCounter), 'YAML file must contain one document');
   }
   const warning = document.warnings[0];
   if (warning !== undefined) {
     throw problem(path, parserLine(warning), yamlWarningReason(warning.code));
   }
+  return document;
 }
 
 function yamlParseErrorReason({ code, message }: { code: string; message: string }): string {

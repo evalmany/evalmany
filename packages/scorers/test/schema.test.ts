@@ -1,6 +1,7 @@
+import { defineEval, infrastructureError, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { type StandardSchemaV1, schema } from '../src/index.js';
-import { scoreOf } from './helpers.js';
+import { readFixture, scoreOf } from './helpers.js';
 
 /** A Standard Schema that requires a number at `age` and a string at `name`. */
 const person: StandardSchemaV1 = {
@@ -223,7 +224,7 @@ describe('schema with a result that is a class instance', () => {
 
 /**
  * A failure whose class has a strict constructor: it refuses a number, and `slice` and `map` give
- * it one to make their result. The scorer copies the issues into a plain array before it uses them.
+ * it one to make their result. The scorer reads its slots without copying that container.
  */
 class StrictFailure extends Array<ArkLikeError> {
   constructor(...errors: ArkLikeError[]) {
@@ -252,4 +253,136 @@ describe('schema with an issues container that has a strict constructor', () => 
         'expected output to match the schema; 2 issues: name: must be a string; age: must be a number',
     });
   });
+});
+
+const fixture = readFixture<{
+  schemaIssues: { why: string; issues: unknown; outcome: 'fail' | 'error'; reason: string }[];
+}>('scorers.json');
+
+async function issueRun(validate: (value: unknown) => unknown) {
+  return runEval(
+    defineEval({
+      name: 'schema-issue-reads',
+      dataset: { cases: [{ id: 'c', input: '' }] },
+      task: () => 'raw',
+      scorers: [schema({ schema: { '~standard': { validate } } } as never)],
+    }),
+  );
+}
+
+for (const result of [
+  false,
+  0,
+  '',
+  null,
+  [],
+  [{ message: 'bad' }],
+  {},
+  { issues: 'bad' },
+  { issues: [{ message: 1 }] },
+  { issues: [{ message: 'bad', path: [{ key: {} }] }] },
+]) {
+  it(`rejects a malformed validator result as misuse: ${JSON.stringify(result)}`, async () => {
+    const run = await issueRun(() => result);
+    expect(run.cases[0]?.reason).toContain('schema: validator returned invalid');
+    expect(run.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+    });
+  });
+}
+
+it.each(fixture.schemaIssues)('checks every schema issue: $why', async (row) => {
+  const run = await issueRun(() => ({ issues: row.issues }));
+  const item = run.cases[0];
+  expect(item?.outcome).toBe(row.outcome);
+  if (row.outcome === 'error') {
+    expect(item?.reason).toContain(row.reason);
+    expect(item?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
+  } else {
+    expect(item?.trials[0]?.scores).toMatchObject([{ reason: row.reason }]);
+  }
+});
+
+it.each([{ issues: new Array(1) }, { issues: [{ message: 'bad', path: new Array(1) }] }])(
+  'refuses sparse issue and path slots as misuse',
+  async (result) => {
+    const run = await issueRun(() => result);
+    expect(run.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+    });
+  },
+);
+
+it('reads class message, path, and key getters once each', async () => {
+  const reads = new Set<string>();
+  const once = (key: string) => {
+    if (reads.has(key)) throw new Error(`${key} was read twice`);
+    reads.add(key);
+  };
+  class Segment {
+    get key() {
+      once('key');
+      return '';
+    }
+  }
+  class Issue {
+    get message() {
+      once('message');
+      return 'bad';
+    }
+    get path() {
+      once('path');
+      return [new Segment()];
+    }
+  }
+  const run = await issueRun(() => ({ issues: [new Issue()] }));
+  expect(run.cases[0]?.trials[0]?.scores).toMatchObject([
+    { pass: false, reason: 'expected output to match the schema; 1 issue: : bad' },
+  ]);
+  expect([...reads]).toEqual(['message', 'path', 'key']);
+});
+
+it('classifies throws from returned members, not throws from the validator, as misuse', async () => {
+  const original = new Error('member inaccessible');
+  const result = {
+    issues: [
+      {
+        get message(): string {
+          throw original;
+        },
+      },
+    ],
+  };
+  const read = await issueRun(() => result);
+  expect(read.cases[0]?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
+  let caught: unknown;
+  try {
+    await scoreOf(schema({ schema: returning(result) }), {});
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toMatchObject({ cause: original });
+  const thrown = await issueRun(() => {
+    throw original;
+  });
+  expect(thrown.cases[0]?.outcome).toBe('fail');
+  for (const signal of [
+    infrastructureError('member store is down'),
+    new DOMException('member cancelled', 'AbortError'),
+  ]) {
+    const run = await issueRun(() => ({
+      issues: [
+        {
+          get message() {
+            throw signal;
+          },
+        },
+      ],
+    }));
+    expect(run.cases[0]?.trials[0]).toMatchObject({ errorClass: 'infrastructure', scores: [] });
+  }
 });

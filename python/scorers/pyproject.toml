@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Deterministic scorers for trialkit evals."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND Unicode-3.0"
+license-files = ["LICENSE", "UNICODE-LICENSE"]
 dependencies = ["trialkit-core>=0.1.0,<0.2"]
 keywords = ["eval", "evals", "llm", "testing", "trialkit"]
 classifiers = [
