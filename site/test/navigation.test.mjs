@@ -20,11 +20,22 @@ test('the expanded Start path leads from install to the first report', () => {
 test('Dataset changes links directly to its CI gate procedure', () => {
   assert.deepEqual(
     sidebar[1].items.find(({ label }) => label === 'Dataset changes'),
-    {
-      link: `${BASE}/guide/gate-a-pull-request/#dataset-changes`,
-      label: 'Dataset changes',
-    },
+    { link: '/guide/gate-a-pull-request/#dataset-changes', label: 'Dataset changes' },
   );
+});
+
+test('sidebar links start at the site root, because Starlight adds the base', () => {
+  const links = [];
+  const stack = [...sidebar];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (item.link !== undefined) links.push(item.link);
+    if (Array.isArray(item.items)) stack.push(...item.items);
+  }
+  assert.ok(links.length > 0);
+  for (const link of links) {
+    assert.ok(link.startsWith('/') && !link.startsWith(`${BASE}/`), link);
+  }
 });
 
 test('top-level groups and the guide lifecycle start expanded; long package lists stay collapsed', () => {

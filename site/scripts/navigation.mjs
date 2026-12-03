@@ -1,5 +1,3 @@
-import { siteUrl } from './repo.mjs';
-
 export const sidebar = [
   {
     label: 'Start',
@@ -20,7 +18,8 @@ export const sidebar = [
       { slug: 'guide/calibrate-before-you-trust-a-judge', label: 'Judge calibration' },
       { slug: 'guide/optional-metric-recipes', label: 'Metric recipes' },
       { slug: 'guide/record-and-replay-model-replies', label: 'Record and replay' },
-      { link: siteUrl('guide/gate-a-pull-request', 'dataset-changes'), label: 'Dataset changes' },
+      // Starlight adds the base to a sidebar link, so the link starts at the site root.
+      { link: '/guide/gate-a-pull-request/#dataset-changes', label: 'Dataset changes' },
       { slug: 'guide/agent-sessions', label: 'Agents and MCP' },
       { slug: 'guide/gate-a-config-change', label: 'Configuration comparisons' },
       { slug: 'guide/draft-cases-from-production-traces', label: 'Cases from traces' },
