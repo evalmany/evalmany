@@ -2,6 +2,7 @@ import { defineEval, runEval } from '@trialkit/core';
 import { expect, it } from 'vitest';
 import {
   abruptCutoff,
+  agentResponsiveness,
   audioDropout,
   audioGlitch,
   audioIntegrity,
@@ -11,6 +12,7 @@ import {
   type Pcm16,
   type VoiceEvidence,
   type VoiceTurn,
+  voiceReliability,
 } from '../src/audio.js';
 import { readVoiceEvidence } from '../src/voice-evidence.js';
 import { energyWindows } from '../src/voice-signal.js';
@@ -254,4 +256,157 @@ it('separates malformed evidence from no delivery and unmeasured replies', async
   expect(result.cases[1]?.trials[0]?.attachments).toEqual([
     { name: 'run', value: { input: 'silent', output: { id: 'silent' } } },
   ]);
+});
+
+const exchangeScorers = [agentResponsiveness, voiceReliability] as const;
+const responsiveComponents = {
+  'missing-answer': 0,
+  'silent-reply': 0,
+  'unexpected-call-end': 0,
+  reprompt: 0,
+};
+const integrityComponents = { 'abrupt-cutoff': 0, loop: 0, dropout: 0, clipping: 0 };
+const exchanges = readFixture<{
+  clips: Record<string, Clip>;
+  eventCap: { exchanges: number; maxEvents: number; gapMs: number };
+  cases: {
+    name: string;
+    input: {
+      turns: FixtureTurn[];
+      callEndMs?: number;
+      callEndReason?: VoiceEvidence['callEndReason'];
+    };
+    eligible: number;
+    passed: number;
+    reliabilityPassed?: number;
+    componentEligible: Record<string, number>;
+    integrityEligible?: Record<string, number>;
+    events: unknown[];
+    reliabilityEvents?: unknown[];
+  }[];
+}>('voice-exchanges.json');
+
+it.each(exchanges.cases)('scores exchanges: $name', async (row) => {
+  const clips = { ...defects.clips, ...exchanges.clips };
+  const evidence = { ...row.input, turns: timelineTurns(row.input.turns, clips) };
+  for (const factory of exchangeScorers) {
+    const check = factory();
+    const reliable = factory === voiceReliability;
+    const { eligible } = row;
+    const passed = (reliable ? row.reliabilityPassed : undefined) ?? row.passed;
+    const events = (reliable ? row.reliabilityEvents : undefined) ?? row.events;
+    const name = reliable ? 'voice-reliability' : 'agent-responsiveness';
+    expect(check.name).toBe(name);
+    expect(check.version).toBe('1');
+    expect(await scoreOf(check, evidence)).toEqual({
+      value: eligible > 0 ? passed / eligible : 0,
+      pass: eligible > 0 && passed === eligible,
+      reason: `${passed}/${eligible} exchanges clear of ${name}`,
+      data: {
+        eligible,
+        passed,
+        componentEligible: {
+          ...responsiveComponents,
+          ...(reliable ? { ...integrityComponents, ...row.integrityEligible } : {}),
+          ...row.componentEligible,
+        },
+        eventCount: events.length,
+        events,
+      },
+    });
+  }
+});
+
+it('caps missing-answer events without dropping exchanges', async () => {
+  const { exchanges: count, maxEvents, gapMs } = exchanges.eventCap;
+  const turns: VoiceTurn[] = Array.from({ length: count + 1 }, (_, i) => ({
+    id: `c${i}`,
+    role: 'caller',
+    startMs: i * gapMs,
+    endMs: i * gapMs,
+  }));
+  for (const factory of exchangeScorers) {
+    expect(await scoreOf(factory(), { turns })).toMatchObject({
+      value: 0,
+      pass: false,
+      data: {
+        eligible: count,
+        passed: 0,
+        componentEligible: { 'missing-answer': count },
+        eventCount: count,
+        events: Array.from({ length: maxEvents }, (_, i) => ({
+          code: 'missing-answer',
+          id: `c${i}`,
+          startMs: i * gapMs,
+          endMs: (i + 1) * gapMs,
+        })),
+      },
+    });
+  }
+});
+
+it.each([1024, 1025])('bounds reprompt normalization at %i UTF-16 code units', async (length) => {
+  const transcript = '🎧'.repeat(512) + 'x'.repeat(length - 1024);
+  const evidence: VoiceEvidence = {
+    turns: [
+      { id: 'c1', role: 'caller', endMs: 1, transcript },
+      { id: 'c2', role: 'caller', startMs: 1, transcript },
+    ],
+  };
+  for (const factory of exchangeScorers) {
+    expect(await scoreOf(factory(), evidence)).toMatchObject({
+      value: 0,
+      pass: false,
+      data: { eventCount: length === 1024 ? 1 : 0 },
+    });
+  }
+});
+
+it.each(exchangeScorers)('caps exchange events and reports picker misuse', async (factory) => {
+  const turns: VoiceTurn[] = [];
+  for (let i = 0; i < 40; i++) {
+    turns.push(
+      { id: `c${i}`, role: 'caller', transcript: 'do not log this' },
+      { id: `a${i}`, role: 'assistant', audio: null },
+    );
+  }
+  const result = await runEval(
+    defineEval({
+      name: 'voice exchanges',
+      dataset: {
+        cases: [
+          { id: 'bad', input: true },
+          { id: 'silent', input: false },
+        ],
+      },
+      task: (bad) => ({ bad }),
+      scorers: [
+        factory({
+          name: 'delivery',
+          output: ({ bad }: { bad: boolean }) => ({
+            turns: bad ? [{ id: 'opening', role: 'assistant', audio: Uint8Array.of(1) }] : turns,
+          }),
+        }),
+      ],
+    }),
+  );
+  expect(result.cases.map(({ outcome }) => outcome)).toEqual(['error', 'fail']);
+  expect(result.cases[0]?.trials[0]?.errorClass).toBe('misuse');
+  const trial = result.cases[1]?.trials[0];
+  expect(trial?.attachments).toEqual([
+    { name: 'run', value: { input: false, output: { bad: false } } },
+  ]);
+  expect(trial?.scores[0]).toMatchObject({
+    name: 'delivery',
+    data: {
+      eligible: 40,
+      passed: 0,
+      eventCount: 40,
+      events: Array.from({ length: 32 }, (_, i) => ({
+        code: 'silent-reply',
+        id: `a${i}`,
+        exchangeId: `c${i}`,
+      })),
+    },
+  });
 });

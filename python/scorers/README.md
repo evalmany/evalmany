@@ -126,6 +126,12 @@ For a call timeline, use a `VoiceEvidence` dict with ordered `turns` (a built-in
 
 `audio_glitch` (`name="audio-glitch"`) combines held tone, dead stream, cut-off and clipping. `audio_integrity` (`name="audio-integrity"`) combines cut-off, loop, dropout, clipping and silent reply. The synchronous `output` picker defaults to the whole task output. Each scores the share of eligible replies with no flags, counts a flagged reply only once, and fails on zero eligible replies. `data` contains counts and up to 32 events, not samples or transcripts. The checks are uncalibrated.
 
+`agent_responsiveness` (`name="agent-responsiveness"`) flags missing answers, silent replies, unexpected call ends and exact caller repeats within five seconds. `voice_reliability` (`name="voice-reliability"`) adds Audio Integrity defects and counts each exchange once, even when several replies or checks flag it. Both have version `1`. The optional synchronous `output` picker defaults to the whole task output. Each caller turn owns the following replies until the next caller turn. The scorers are uncalibrated and fail if no exchange is eligible. See the [exchange rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability) for timestamps, transcript matching and what counts as evidence.
+
+Set both timestamps on `system` hold turns. The missing-answer check subtracts only the part of each hold that overlaps the wait, whether it starts before or after the caller. Set `call_end_ms` to the call-relative end if known; otherwise the final exchange uses the last timeline tick. A silent reply remains a defect after an audible retry.
+
+For a placed clip, only samples inside the exchange count as audible delivery. An unrecorded follow-up that starts after a measured answer cannot erase its wait.
+
 ## Whole-string and JSON checks
 
 - To ignore surrounding whitespace, use `exact(trim=True)`. Keys do not change.

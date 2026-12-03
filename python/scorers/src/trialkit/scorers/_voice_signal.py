@@ -17,13 +17,27 @@ def energy_window_size(sample_rate_hz: int) -> int:
     return max(1, sample_rate_hz // 50)
 
 
-def energy_windows(clip: Pcm16, *, start_frame: int = 0) -> Iterator[int]:
+def energy_windows(
+    clip: Pcm16,
+    *,
+    start_frame: int = 0,
+    end_frame: int | None = None,
+    first_window_frames: int | None = None,
+) -> Iterator[int]:
     """Classify windows as digital zero (0), quiet (1), or active (2)."""
     view = memoryview(clip.pcm)
     frame = _FRAME[clip.channels - 1]
     window_bytes = energy_window_size(clip.sample_rate_hz) * frame.size
-    for start in range(start_frame * frame.size, len(view), window_bytes):
-        data = view[start : start + window_bytes]
+    limit = len(view) if end_frame is None else end_frame * frame.size
+    start = start_frame * frame.size
+    boundary = start + (
+        window_bytes if first_window_frames is None else first_window_frames * frame.size
+    )
+    while start < limit:
+        end = min(boundary, limit)
+        data = view[start:end]
+        start = end
+        boundary += window_bytes
         left = 0
         right = 0
         if clip.channels == 1:
@@ -68,6 +82,22 @@ def inspect_activity(clip: Pcm16, *, seek_dropout: bool) -> tuple[int | None, Fr
                 zeros += 1
             active = 0
     return onset, None
+
+
+def active_onset_frame(clip: Pcm16, start: int, end: int) -> int | None:
+    """Scan a clip's original window grid without reading frames outside the range."""
+    width = energy_window_size(clip.sample_rate_hz)
+    first_width = width - start % width
+    following = start + first_width
+    frame = start
+    for energy in energy_windows(
+        clip, start_frame=start, end_frame=end, first_window_frames=first_width
+    ):
+        if energy == 2:
+            return frame
+        frame = following
+        following += width
+    return None
 
 
 def active_tail(clip: Pcm16) -> FrameRange | None:

@@ -1,4 +1,4 @@
-"""Validate evidence on a single call clock without retaining transcript text."""
+"""Validate evidence on a single call clock."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ _Role = Literal["caller", "assistant", "system"]
 _EndReason = Literal["completed", "caller-hangup", "assistant-hangup", "unexpected", "unknown"]
 MAX_SAFE_INTEGER = 2**53 - 1
 _ID = re.compile(r"[!-~]{1,64}")
+_ASCII_WHITESPACE = re.compile(r"[ \t\n\r\f\v]+")
+_ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 class VoiceTurn(TypedDict):
@@ -34,6 +36,7 @@ class VoiceEvidence(TypedDict):
     """Ordered turns from a single call."""
 
     turns: list[VoiceTurn] | tuple[VoiceTurn, ...]
+    call_end_ms: NotRequired[int]
     call_end_reason: NotRequired[_EndReason]
 
 
@@ -47,11 +50,13 @@ class _PlacedTurn:
     interrupted: bool
     audio: Pcm16 | None
     delivery_observed: bool
+    reprompt_key: str | None
 
 
 @dataclass(slots=True)
 class _Timeline:
     turns: list[_PlacedTurn]
+    call_end_ms: int | None
     call_end_reason: str
 
 
@@ -95,7 +100,20 @@ def _optional_time(entry: dict[str, object], name: str) -> int | None:
     return time_of(name, dict.get(entry, name)) if dict.__contains__(entry, name) else None
 
 
-def _turn_of(raw: object, ids: set[str], budget: ByteBudget) -> _PlacedTurn:
+def _reprompt_key(text: str) -> str | None:
+    if str.__len__(text) > 1024:
+        return None
+    if not str.isascii(text):
+        encoded = str.encode(text, "utf-16-le", "surrogatepass")
+        if len(encoded) > 2048:
+            return None
+        text = encoded.decode("utf-16-le", "surrogatepass")
+    return _ASCII_WHITESPACE.sub(" ", text).strip(" ").translate(_ASCII_FOLD) or None
+
+
+def _turn_of(
+    raw: object, ids: set[str], budget: ByteBudget, *, check_reprompts: bool
+) -> _PlacedTurn:
     entry = record(raw, "turn")
     id_ = id_of(dict.get(entry, "id"), ids)
     role = dict.get(entry, "role")
@@ -110,9 +128,8 @@ def _turn_of(raw: object, ids: set[str], budget: ByteBudget) -> _PlacedTurn:
         raise misuse(
             ValueError(f"audio: interrupted must be a boolean, got {describe_value(interrupted)}")
         )
-    if dict.__contains__(entry, "transcript") and not isinstance(
-        dict.get(entry, "transcript"), str
-    ):
+    transcript = dict.get(entry, "transcript")
+    if dict.__contains__(entry, "transcript") and not isinstance(transcript, str):
         raise misuse(ValueError("audio: transcript must be a string when supplied"))
     start_ms = _optional_time(entry, "start_ms")
     end_ms = _optional_time(entry, "end_ms")
@@ -124,11 +141,17 @@ def _turn_of(raw: object, ids: set[str], budget: ByteBudget) -> _PlacedTurn:
         placed_clip_end(start_ms, audio) if audio is not None and start_ms is not None else None
     )
     observed = dict.__contains__(entry, "audio")
-    return _PlacedTurn(id_, role, start_ms, end_ms, clip_end_ms, interrupted, audio, observed)
+    key = (
+        _reprompt_key(transcript)
+        if check_reprompts and role == "caller" and isinstance(transcript, str)
+        else None
+    )
+    return _PlacedTurn(id_, role, start_ms, end_ms, clip_end_ms, interrupted, audio, observed, key)
 
 
-def read_voice_evidence(value: object) -> _Timeline:
+def read_voice_evidence(value: object, *, check_reprompts: bool = False) -> _Timeline:
     evidence = record(value, "VoiceEvidence")
+    end_ms = _optional_time(evidence, "call_end_ms")
     turns = dict.get(evidence, "turns")
     if type(turns) is not list and type(turns) is not tuple:
         raise misuse(
@@ -155,10 +178,56 @@ def read_voice_evidence(value: object) -> _Timeline:
     placed: list[_PlacedTurn] = []
     last_start = 0
     for raw in entries:
-        turn = _turn_of(raw, ids, budget)
+        turn = _turn_of(raw, ids, budget, check_reprompts=check_reprompts)
         if turn.start_ms is not None:
             if turn.start_ms < last_start:
                 raise misuse(ValueError("audio: turn starts must be in call order"))
             last_start = turn.start_ms
         placed.append(turn)
-    return _Timeline(placed, reason)
+    return _Timeline(placed, end_ms, reason)
+
+
+@dataclass(slots=True)
+class _Hold:
+    start: int
+    end: int
+    before: int
+
+
+class CallClock:
+    """Union of placed holds, with prefix durations for arbitrary clock intervals."""
+
+    def __init__(self, timeline: _Timeline) -> None:
+        self._holds: list[_Hold] = []
+        last_tick = 0
+        for turn in timeline.turns:
+            start, end = turn.start_ms, turn.end_ms
+            last_tick = max(last_tick, start or 0, end or 0, turn.clip_end_ms or 0)
+            if turn.role != "system" or start is None or end is None:
+                continue
+            if not self._holds:
+                self._holds.append(_Hold(start, end, 0))
+                continue
+            previous = self._holds[-1]
+            if start <= previous.end:
+                previous.end = max(previous.end, end)
+            else:
+                before = previous.before + (previous.end - previous.start)
+                self._holds.append(_Hold(start, end, before))
+        self.end_ms = timeline.call_end_ms if timeline.call_end_ms is not None else last_tick
+
+    def idle_ms(self, start: int, end: int) -> int:
+        return end - start - (self._held_through(end) - self._held_through(start))
+
+    def _held_through(self, at: int) -> int:
+        low, high = 0, len(self._holds)
+        while low < high:
+            mid = (low + high) // 2
+            if self._holds[mid].start <= at:
+                low = mid + 1
+            else:
+                high = mid
+        if low == 0:
+            return 0
+        hold = self._holds[low - 1]
+        return hold.before + (min(at, hold.end) - hold.start)

@@ -21,6 +21,9 @@ import type { Runner } from '../src/commands/init/options.js';
 import { workflow } from '../src/commands/init/workflow.js';
 import { readHistory } from '../src/index.js';
 
+// A hang guard, not a speed bound: a cold Jest start takes over 20 s under full-gate load on Windows.
+const CHILD_TIMEOUT_MS = 120_000;
+
 const root = new URL('../../../spec/fixtures/', import.meta.url);
 const rows = JSON.parse(readFileSync(new URL('init/base-replay-runners.json', root), 'utf8')) as {
   head: Runner;
@@ -128,7 +131,7 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
     cwd: resolve(dir, step['working-directory']),
     env,
     encoding: 'utf8',
-    timeout: 20000,
+    timeout: CHILD_TIMEOUT_MS,
   });
   expect(replay.status, replay.stderr).toBe(row.exit);
   const metadata = join(dir, 'base-replay-status.json');
@@ -213,7 +216,7 @@ it.each([false, true])(
     const replay = spawnSync('bash', ['--noprofile', '--norc', '-c', step.run], {
       cwd: dir,
       encoding: 'utf8',
-      timeout: 20000,
+      timeout: CHILD_TIMEOUT_MS,
       env: {
         ...process.env,
         RUNNER_TEMP: dir.replaceAll('\\', '/'),
@@ -289,7 +292,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
       cwd: stale,
       env: { ...process.env, TRIALKIT_TEST_RECORDING: 'old' },
       encoding: 'utf8',
-      timeout: 20_000,
+      timeout: CHILD_TIMEOUT_MS,
     });
     expect(seed.status, seed.stdout + seed.stderr).toBe(1);
     expect(seed.stdout).toContain('# fail 1');
@@ -312,7 +315,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
         cwd: resolve(dir, script['working-directory']),
         env: { ...process.env, ...script.env, ...env },
         encoding: 'utf8',
-        timeout: 20_000,
+        timeout: CHILD_TIMEOUT_MS,
       });
     }
     for (const side of ['head', 'base']) {
@@ -413,7 +416,7 @@ it.each(jsonReplays)(
     const result = spawnSync(process.execPath, args, {
       cwd: dir,
       encoding: 'utf8',
-      timeout: 20_000,
+      timeout: CHILD_TIMEOUT_MS,
     });
     const exit = Number(quality);
     expect(result.status, result.stdout + result.stderr).toBe(exit);

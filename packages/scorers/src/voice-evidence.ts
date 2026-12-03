@@ -15,6 +15,7 @@ export interface VoiceTurn {
 /** Ordered turns from a single call. */
 export interface VoiceEvidence {
   readonly turns: readonly VoiceTurn[];
+  readonly callEndMs?: number;
   readonly callEndReason?:
     | 'completed'
     | 'caller-hangup'
@@ -31,6 +32,7 @@ export interface PlacedTurn {
   clipEndMs: number | undefined;
   interrupted: boolean;
   audio: Pcm16 | null | undefined;
+  repromptKey: string | undefined;
 }
 
 export function idOf(id: unknown, seen: Set<string>): string {
@@ -63,7 +65,22 @@ export function placedClipEnd(startMs: number, { pcm, channels, sampleRateHz }: 
   return timeOf('clip end', startMs + Math.ceil((frames * 1000) / sampleRateHz));
 }
 
-function turnOf(raw: unknown, ids: Set<string>, budget: { remaining: number }): PlacedTurn {
+function repromptKey(text: string | undefined): string | undefined {
+  if (text === undefined || text.length > 1024) return;
+  return (
+    text
+      .replace(/[ \t\n\r\f\v]+/g, ' ')
+      .replace(/^ | $/g, '')
+      .replace(/[A-Z]/g, (letter) => letter.toLowerCase()) || undefined
+  );
+}
+
+function turnOf(
+  raw: unknown,
+  ids: Set<string>,
+  budget: { remaining: number },
+  checkReprompts: boolean,
+): PlacedTurn {
   const entry = recordOf(raw, 'turn');
   const { id, role, interrupted, transcript } = entry;
   const validId = idOf(id, ids);
@@ -86,14 +103,28 @@ function turnOf(raw: unknown, ids: Set<string>, budget: { remaining: number }): 
   const rawAudio = entry['audio'];
   const audio = rawAudio == null ? rawAudio : audioOf(rawAudio, budget);
   const clipEndMs = startMs !== undefined && audio ? placedClipEnd(startMs, audio) : undefined;
-  return { id: validId, role, startMs, endMs, clipEndMs, interrupted: interrupted === true, audio };
+  return {
+    id: validId,
+    role,
+    startMs,
+    endMs,
+    clipEndMs,
+    interrupted: interrupted === true,
+    audio,
+    repromptKey: checkReprompts && role === 'caller' ? repromptKey(transcript) : undefined,
+  };
 }
 
-export function readVoiceEvidence(value: unknown): {
+export function readVoiceEvidence(
+  value: unknown,
+  checkReprompts = false,
+): {
   turns: PlacedTurn[];
+  callEndMs: number | undefined;
   callEndReason: VoiceEvidence['callEndReason'];
 } {
-  const { turns, callEndReason } = recordOf(value, 'VoiceEvidence');
+  const { turns, callEndReason, callEndMs } = recordOf(value, 'VoiceEvidence');
+  const endMs = callEndMs === undefined ? undefined : timeOf('callEndMs', callEndMs);
   if (!Array.isArray(turns)) {
     throw misuseError('audio: turns must be an array of at most 1000 entries');
   }
@@ -119,12 +150,56 @@ export function readVoiceEvidence(value: unknown): {
   let lastStart = 0;
   for (let index = 0; index < count; index++) {
     if (!Object.hasOwn(turns, index)) throw misuseError('audio: turns cannot have missing entries');
-    const turn = turnOf(turns[index], ids, budget);
+    const turn = turnOf(turns[index], ids, budget, checkReprompts);
     if (turn.startMs !== undefined) {
       if (turn.startMs < lastStart) throw misuseError('audio: turn starts must be in call order');
       lastStart = turn.startMs;
     }
     placed.push(turn);
   }
-  return { turns: placed, callEndReason };
+  return { turns: placed, callEndMs: endMs, callEndReason };
+}
+
+interface Hold {
+  start: number;
+  end: number;
+  before: number;
+}
+
+/** Union of placed holds, with prefix durations for arbitrary clock intervals. */
+export class CallClock {
+  readonly endMs: number;
+  readonly #holds: Hold[] = [];
+
+  constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined) {
+    let lastTick = 0;
+    for (const { role, startMs, endMs, clipEndMs } of turns) {
+      lastTick = Math.max(lastTick, startMs ?? 0, endMs ?? 0, clipEndMs ?? 0);
+      if (role !== 'system' || startMs === undefined || endMs === undefined) continue;
+      const previous = this.#holds.at(-1);
+      if (previous === undefined) this.#holds.push({ start: startMs, end: endMs, before: 0 });
+      else if (startMs <= previous.end) previous.end = Math.max(previous.end, endMs);
+      else {
+        const before = previous.before + (previous.end - previous.start);
+        this.#holds.push({ start: startMs, end: endMs, before });
+      }
+    }
+    this.endMs = callEndMs ?? lastTick;
+  }
+
+  idleMs(start: number, end: number): number {
+    return end - start - (this.#heldThrough(end) - this.#heldThrough(start));
+  }
+
+  #heldThrough(at: number): number {
+    let low = 0;
+    let high = this.#holds.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if ((this.#holds[mid]?.start ?? Infinity) <= at) low = mid + 1;
+      else high = mid;
+    }
+    const hold = this.#holds[low - 1];
+    return hold === undefined ? 0 : hold.before + (Math.min(at, hold.end) - hold.start);
+  }
 }

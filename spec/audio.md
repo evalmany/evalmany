@@ -10,7 +10,7 @@ A `Pcm16` value has `pcm` (bytes), `sampleRateHz` / `sample_rate_hz` (integer fr
 
 A scorer accepts `Pcm16` or WAV bytes wherever it needs audio. WAV input, PCM input and the sum of input bytes per scorer evaluation are each limited to 8 MiB (including WAV headers and non-audio chunks). The scorer snapshots each supplied byte view before analysis and reuses immutable Python `bytes`. Keep the input bytes unchanged while the scorer reads them. Detached TypeScript buffers and released Python memoryviews are misuse.
 
-## Evidence and scores
+## Clip evidence and scores
 
 The scorer reads the task output unless you set the optional `output` picker. The selected value must contain 1 to 1,000 eligible observations in report order (a TypeScript array or a Python list or tuple of dicts). Observations have unique `id` values of 1 to 64 printable ASCII characters other than space. Use only channels that record the assistant, not mixed caller and assistant audio. Exclude inapplicable turns before scoring. An empty list or malformed audio evidence is a misuse error, not a quality failure. Exceptions thrown by the picker follow the normal trial error rules. Invalid factory options throw at creation. Python accepts integral floats for integer limits.
 
@@ -40,7 +40,7 @@ This is time to digital activity, not speech-to-speech or time to a network resp
 
 `startMs` / `start_ms` and `endMs` / `end_ms` are optional nonnegative safe integer milliseconds on one call-relative clock. Known starts are nondecreasing; ties and overlap are allowed. Start places the first frame when a clip is present. End is the timeline's turn boundary, not an assertion that the clip has that duration. End cannot precede start. The placed clip end (`start + ceil(frames * 1000 / sampleRateHz)`) must also be a safe integer.
 
-`audio` may be PCM16 or WAV bytes. Omit it if the recording is unavailable. An explicit `null` / `None` means the app observed that no audio was delivered for this turn. An optional `interrupted` is a boolean indicating an observed interruption. An optional `transcript` is a string. No audio rule reads its contents. Optional `callEndReason` / `call_end_reason` is `completed`, `caller-hangup`, `assistant-hangup`, `unexpected` or `unknown`; omission leaves the reason unknown. Malformed fields and clips are misuse, including clips on caller and system turns. The 8 MiB score budget covers every supplied clip.
+`audio` may be PCM16 or WAV bytes. Omit it if the recording is unavailable. An explicit `null` / `None` means the app observed that no audio was delivered for this turn. An optional `interrupted` is a boolean indicating an observed interruption. An optional `transcript` is a string used only for the exchange reprompt rule. Optional `callEndReason` / `call_end_reason` is `completed`, `caller-hangup`, `assistant-hangup`, `unexpected` or `unknown`; omission leaves the reason unknown. Malformed fields and clips are misuse, including clips on caller and system turns. The 8 MiB score budget covers every supplied clip.
 
 ### Energy activity
 
@@ -78,6 +78,25 @@ Clipping uses the same three-frame rail limit as `audioClipping` / `audio_clippi
 The denominator counts each assistant turn eligible for **any** listed detector once. The numerator counts those turns with **no** flags from any eligible detector. Multiple flags on one turn do not count as multiple failed replies or change the denominator. A well-formed timeline with no eligible replies scores `0` and does not pass. Read `componentEligible` to see where evidence was available. Counters cover all replies; `events` holds only the first 32. Scores contain no PCM, encoded audio or transcript data.
 
 `fixtures/voice-composites.json` pins component membership, overlapping flags, missing evidence and empty denominators. These checks have parity of the composite definition, not of detector thresholds or measured accuracy. They are uncalibrated on labeled calls.
+
+### Agent Responsiveness and Voice Reliability
+
+`agentResponsiveness` / `agent_responsiveness` (`agent-responsiveness`) and `voiceReliability` / `voice_reliability` (`voice-reliability`) take the same `VoiceEvidence`, `output` and `name` options as Audio Integrity. Both have version `1`. They take no tuning options and are uncalibrated on labeled calls.
+
+Each caller turn starts an exchange. Its timing window is from the caller's `endMs` / `end_ms` to the next caller's `startMs` / `start_ms`. For the last caller, use the optional `VoiceEvidence.callEndMs` / `call_end_ms`, a nonnegative safe integer on the call clock. If omitted, use the greatest known turn start, turn end or placed clip end. Assign each assistant turn to the most recent caller in input order. Assistant turns before the first caller do not belong to an exchange. Present caller turns that expect a response; the scorer does not infer intent.
+
+Agent Responsiveness checks:
+
+- **Missing answer (`missing-answer`):** measure from the caller's end to the first active energy window in the exchange, or to the exchange end if there is no active window. For a placed clip, use only samples whose frame start is at or after the caller's end and strictly before the exchange end. Keep the clip's energy-window grid and measure only the retained samples at each boundary. Place the first retained frame of an active window at `floor(frame × 1000 / sampleRateHz)` plus the clip start. Count the total elapsed time less the union of placed `system` turns that overlap it. A hold with either endpoint missing subtracts no time. Flag only when the remaining time exceeds 1,000 ms. Silence and canceled attempts do not stop the wait. A reply without a recording or with unplaced active audio makes the wait unmeasured only if it could precede the measured onset or exchange end.
+- **Silent answer (`silent-reply`):** flag a recorded reply with samples in the exchange but no active window, or explicit no delivery. If timing is unavailable, check the available clip. A placed clip entirely outside the exchange is unmeasured. An inactive clip is canceled if the next caller starts strictly before that clip's placed end. A caller starting at the clip end does not cancel it. A canceled inactive clip and an unavailable recording are unmeasured. A later audible or unrecorded reply does not erase a silent-reply flag.
+- **Unexpected call end (`unexpected-call-end`):** check the call-end reason on the final exchange only. `unexpected` flags, the other known reasons do not, and an unknown reason is unmeasured. No caller means no exchange to flag.
+- **Reprompt (`reprompt`):** compare the caller with the next caller in call order. Require both transcripts and a gap from this caller's turn end to the next caller's start in the inclusive range 0–5,000 ms. A transcript is usable if it has at most 1,024 UTF-16 code units and is nonempty after normalization. Trim and collapse ASCII whitespace (space, tab, LF, CR, FF and VT), fold ASCII `A`–`Z` to lowercase, and preserve punctuation and all other characters. Flag the earlier exchange when these texts match, even if it has a recorded reply. Different wording, different punctuation and assistant repetition do not match. This is a local exact-repeat heuristic, not a semantic or decision-client check.
+
+Voice Reliability adds the other Audio Integrity flags on the original clips of measured replies, not cropped copies. Both scorers count an exchange once if at least one reply supplies measured delivery evidence or an exchange-level defect is present. A short unanswered wait, a normal call end or dissimilar text alone does not qualify. An eligible exchange passes if it has no flags. The value is `passed / eligible`, not a mean of responsiveness and integrity rates. No eligible exchanges means `value: 0` and a failed score; otherwise all eligible exchanges must pass for the score to pass.
+
+`data` contains `eligible`, `passed`, `componentEligible` (counts of eligible exchanges measured by each code), `eventCount`, and at most 32 `events`. Order events by exchange, then reply and detector as in Audio Integrity, then missing answer, unexpected call end and reprompt. A reply event has the reply `id` and `exchangeId` (the caller's ID). Other events use the caller's ID as `id`. Missing answers report `startMs` and `endMs` around the measured wait, before subtracting holds. Unexpected call ends have no event timestamp. Reprompt events add `repeatedBy`, `startMs` (earlier caller's end), and `endMs` (next caller's start). Counters include omitted events. No PCM, encoded audio or transcript text appears in `data`.
+
+`fixtures/voice-exchanges.json` pins exchange assignment, eligibility and exact events for both scorers.
 
 ## Fixtures
 

@@ -7,13 +7,20 @@ export const energyWindowSize = (sampleRateHz: number): number =>
 export function* energyWindows(
   { pcm, channels, sampleRateHz }: Pcm16,
   startFrame = 0,
+  endFrame = pcm.byteLength / (channels * 2),
+  firstWindowFrames?: number,
 ): Generator<0 | 1 | 2> {
   const view = viewOf(pcm);
   const stride = channels * 2;
   const windowBytes = energyWindowSize(sampleRateHz) * stride;
-  for (let offset = startFrame * stride; offset < view.byteLength; ) {
-    const size = Math.min(windowBytes, view.byteLength - offset);
-    const end = offset + size;
+  const limit = endFrame * stride;
+  let offset = startFrame * stride;
+  let boundary =
+    offset + (firstWindowFrames === undefined ? windowBytes : firstWindowFrames * stride);
+  while (offset < limit) {
+    const end = Math.min(boundary, limit);
+    const size = end - offset;
+    boundary += windowBytes;
     let left = 0;
     let right = 0;
     for (; offset < end; offset += stride) {
@@ -37,6 +44,7 @@ export const frameCount = (clip: Pcm16): number => clip.pcm.byteLength / (clip.c
 export interface Activity {
   onset: number | undefined;
   dropout?: FrameRange;
+  frameRange?: FrameRange;
 }
 
 function nextZeroRun(energy: number, precedingActive: number, zeros: number): number {
@@ -67,6 +75,20 @@ export function inspectActivity(clip: Pcm16, seekDropout: boolean): Activity {
     index++;
   }
   return { onset };
+}
+
+/** Scan a clip's original window grid without reading frames outside the range. */
+export function activeOnsetFrame(clip: Pcm16, start: number, end: number): number | undefined {
+  const width = energyWindowSize(clip.sampleRateHz);
+  const firstWidth = width - (start % width);
+  let next = start + firstWidth;
+  let frame = start;
+  for (const energy of energyWindows(clip, start, end, firstWidth)) {
+    if (energy === 2) return frame;
+    frame = next;
+    next += width;
+  }
+  return undefined;
 }
 
 export function activeTail(clip: Pcm16): FrameRange | undefined {

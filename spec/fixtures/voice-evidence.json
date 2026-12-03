@@ -52,6 +52,16 @@
       "error": "reason"
     },
     {
+      "name": "negative call end time",
+      "input": { "turns": [], "callEndMs": -1 },
+      "error": "non-negative safe integer"
+    },
+    {
+      "name": "null call end time",
+      "input": { "turns": [], "callEndMs": null },
+      "error": "non-negative safe integer"
+    },
+    {
       "name": "bad interruption",
       "input": { "turns": [{ "id": "t", "role": "caller", "interrupted": 1 }] },
       "error": "interrupted"

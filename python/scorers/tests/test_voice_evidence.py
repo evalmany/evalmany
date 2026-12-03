@@ -15,12 +15,14 @@ from trialkit.scorers.audio import (
     VoiceEvidence,
     VoiceTurn,
     abrupt_cutoff,
+    agent_responsiveness,
     audio_dropout,
     audio_glitch,
     audio_integrity,
     audio_loop,
     dead_stream,
     held_tone,
+    voice_reliability,
 )
 
 from .support import read_fixture, score
@@ -39,8 +41,9 @@ def pcm_of(row: dict[str, Any]) -> Pcm16:
 
 def timeline_input(raw: dict[str, Any], clips: dict[str, Any]) -> dict[str, Any]:
     result = dict(raw)
-    if "callEndReason" in raw:
-        result["call_end_reason"] = result.pop("callEndReason")
+    for source, target in (("callEndReason", "call_end_reason"), ("callEndMs", "call_end_ms")):
+        if source in result:
+            result[target] = result.pop(source)
     if "turns" in raw:
         result["turns"] = []
         for original in raw["turns"]:
@@ -254,3 +257,133 @@ def test_composite_picker_separates_misuse_from_missing_or_undelivered() -> None
     ]
     assert trial.scores[0].name == "delivery"
     assert trial.scores[0].data["events"] == [{"id": "silent", "code": "silent-reply"}]
+
+
+EXCHANGES = read_fixture("voice-exchanges.json")
+EXCHANGE_SCORERS = (agent_responsiveness, voice_reliability)
+RESPONSIVE_COMPONENTS = dict.fromkeys(
+    ("missing-answer", "silent-reply", "unexpected-call-end", "reprompt"), 0
+)
+INTEGRITY_COMPONENTS = dict.fromkeys(("abrupt-cutoff", "loop", "dropout", "clipping"), 0)
+
+
+@pytest.mark.parametrize("row", EXCHANGES["cases"], ids=lambda row: row["name"])
+def test_exchange_composites(row: dict[str, Any]) -> None:
+    evidence = timeline_input(row["input"], {**DEFECTS["clips"], **EXCHANGES["clips"]})
+    for factory in EXCHANGE_SCORERS:
+        check: Scorer[object, object, object] = factory()
+        reliable = factory is voice_reliability
+        eligible = row["eligible"]
+        passed = row.get("reliabilityPassed", row["passed"]) if reliable else row["passed"]
+        events = row.get("reliabilityEvents", row["events"]) if reliable else row["events"]
+        components = {**RESPONSIVE_COMPONENTS, **row["componentEligible"]}
+        if reliable:
+            components.update(INTEGRITY_COMPONENTS)
+            components.update(row.get("integrityEligible", {}))
+        name = "voice-reliability" if reliable else "agent-responsiveness"
+        assert check.name == name
+        assert check.version == "1"
+        result = score(check, evidence)
+        assert result.value == (passed / eligible if eligible else 0)
+        assert result.passed is (eligible > 0 and passed == eligible)
+        assert result.reason == f"{passed}/{eligible} exchanges clear of {name}"
+        assert result.data == {
+            "eligible": eligible,
+            "passed": passed,
+            "componentEligible": components,
+            "events": events,
+            "eventCount": len(events),
+        }
+
+
+def test_exchange_cap_for_missing_answers() -> None:
+    cap = EXCHANGES["eventCap"]
+    count, max_events, gap_ms = cap["exchanges"], cap["maxEvents"], cap["gapMs"]
+    evidence = VoiceEvidence(
+        turns=[
+            VoiceTurn(id=f"c{i}", role="caller", start_ms=i * gap_ms, end_ms=i * gap_ms)
+            for i in range(count + 1)
+        ]
+    )
+    for factory in EXCHANGE_SCORERS:
+        check: Scorer[object, VoiceEvidence, object] = factory()
+        result = score(check, evidence)
+        assert result.value == 0
+        assert not result.passed
+        assert result.data is not None
+        assert result.data["eligible"] == result.data["eventCount"] == count
+        assert result.data["passed"] == 0
+        assert result.data["componentEligible"] == {
+            **RESPONSIVE_COMPONENTS,
+            **(INTEGRITY_COMPONENTS if factory is voice_reliability else {}),
+            "missing-answer": count,
+        }
+        assert result.data["events"] == [
+            {
+                "code": "missing-answer",
+                "id": f"c{i}",
+                "startMs": i * gap_ms,
+                "endMs": (i + 1) * gap_ms,
+            }
+            for i in range(max_events)
+        ]
+
+
+@pytest.mark.parametrize("length", [1024, 1025])
+def test_reprompt_bounds_utf16_transcript_length(length: int) -> None:
+    transcript = "🎧" * 512 + "x" * (length - 1024)
+    evidence = VoiceEvidence(
+        turns=[
+            VoiceTurn(id="c1", role="caller", end_ms=1, transcript=transcript),
+            VoiceTurn(id="c2", role="caller", start_ms=1, transcript=transcript),
+        ]
+    )
+    for factory in EXCHANGE_SCORERS:
+        check: Scorer[object, VoiceEvidence, object] = factory()
+        result = score(check, evidence)
+        assert result.value == 0
+        assert not result.passed
+        assert result.data is not None
+        assert result.data["eventCount"] == (1 if length == 1024 else 0)
+
+
+@pytest.mark.parametrize("factory", EXCHANGE_SCORERS)
+def test_exchange_picker_and_event_cap(factory: Any) -> None:
+    turns: list[VoiceTurn] = []
+    for i in range(40):
+        turns.extend(
+            (
+                VoiceTurn(id=f"c{i}", role="caller", transcript="do not log this"),
+                VoiceTurn(id=f"a{i}", role="assistant", audio=None),
+            )
+        )
+
+    def pick_voice(id_: str) -> VoiceEvidence:
+        if id_ == "bad":
+            return VoiceEvidence(turns=[VoiceTurn(id="opening", role="assistant", audio=b"?")])
+        return VoiceEvidence(turns=turns)
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="voice exchanges",
+                dataset=Dataset(cases=[EvalCase("bad", "bad"), EvalCase("silent", "silent")]),
+                task=lambda id_: id_,
+                scorers=[factory(name="delivery", output=pick_voice)],
+            )
+        )
+    )
+    assert [case.outcome for case in result.cases] == ["error", "fail"]
+    assert result.cases[0].trials[0].error_class == "misuse"
+    trial = result.cases[1].trials[0]
+    assert [(a.name, a.value) for a in trial.attachments] == [
+        ("run", {"input": "silent", "output": "silent"})
+    ]
+    check = trial.scores[0]
+    assert check.name == "delivery"
+    assert check.data is not None
+    assert check.data["eligible"] == check.data["eventCount"] == 40
+    assert check.data["passed"] == 0
+    assert check.data["events"] == [
+        {"code": "silent-reply", "id": f"a{i}", "exchangeId": f"c{i}"} for i in range(32)
+    ]

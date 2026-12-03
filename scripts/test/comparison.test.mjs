@@ -244,11 +244,16 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   assert.match(jevHybrid.trialkit.value, /Real-model calibration has not been run/);
 });
 
-test('voice reliability distinguishes clipping from the latency score with two event codes', () => {
-  const { voiceReliability } = data.checklists.DeepEval;
-  assert.equal(voiceReliability.status, 'gap');
-  assert.match(voiceReliability.trialkit.value, /clipping scorer and one response-latency scorer/);
-  assert.match(voiceReliability.trialkit.value, /late-response.*silent-reply/);
+test('scopes responsiveness and reliability parity to the local exchange definitions', () => {
+  const { agentResponsiveness, voiceReliability } = data.checklists.DeepEval;
+  for (const row of [agentResponsiveness, voiceReliability]) {
+    assert.equal(row.status, 'parity');
+    assert.match(row.trialkit.value, /uncalibrated/i);
+    assert.match(row.trialkit.value, /eligible exchanges/);
+  }
+  assert.match(agentResponsiveness.trialkit.value, /missing.*silent.*unexpected.*exact-repeat/);
+  assert.match(agentResponsiveness.trialkit.value, /no decision client/);
+  assert.match(voiceReliability.trialkit.value, /not a mean/);
 });
 
 // The cells of a Markdown table row.

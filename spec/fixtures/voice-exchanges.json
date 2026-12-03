@@ -1,0 +1,739 @@
+{
+  "clips": {
+    "speech": { "channels": 1, "sampleRateHz": 1000, "runs": [[20, [[1024]]]] },
+    "quiet": { "channels": 1, "sampleRateHz": 1000, "runs": [[20, [[200]]]] },
+    "rail": { "channels": 1, "sampleRateHz": 1000, "runs": [[20, [[32767]]]] },
+    "tail": { "channels": 1, "sampleRateHz": 1000, "runs": [[40, [[1024]]]] },
+    "delayed": { "channels": 1, "sampleRateHz": 1000, "runs": [[40, [[0]]], [20, [[1024]]]] },
+    "splitSpeech": {
+      "channels": 1,
+      "sampleRateHz": 1000,
+      "runs": [[20, [[1024]]], [1100, [[0]]], [20, [[1024]]]]
+    },
+    "activeAfterBoundary": {
+      "channels": 1,
+      "sampleRateHz": 1000,
+      "runs": [[10, [[0]]], [10, [[1024]]]]
+    },
+    "activeBeforeBoundary": {
+      "channels": 1,
+      "sampleRateHz": 1000,
+      "runs": [[10, [[1024]]], [10, [[0]]]]
+    }
+  },
+  "eventCap": { "exchanges": 40, "maxEvents": 32, "gapMs": 1001 },
+  "cases": [
+    {
+      "name": "counts exchanges once across disjoint and overlapping defects",
+      "input": {
+        "callEndReason": "completed",
+        "turns": [
+          { "id": "greeting", "role": "assistant", "audio": null },
+          { "id": "c1", "role": "caller", "startMs": 10, "endMs": 30 },
+          { "id": "a1", "role": "assistant", "startMs": 20, "clip": "rail" },
+          { "id": "hold", "role": "system", "audio": null },
+          { "id": "a2", "role": "assistant", "clip": "speech" },
+          { "id": "c2", "role": "caller", "startMs": 100, "endMs": 200 },
+          { "id": "a3", "role": "assistant", "startMs": 200, "endMs": 220, "audio": null },
+          { "id": "a4", "role": "assistant", "clip": "quiet" },
+          { "id": "c3", "role": "caller", "startMs": 300 },
+          { "id": "a5", "role": "assistant", "clip": "speech" }
+        ]
+      },
+      "eligible": 3,
+      "passed": 2,
+      "reliabilityPassed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 3, "unexpected-call-end": 1 },
+      "integrityEligible": { "abrupt-cutoff": 1, "loop": 3, "dropout": 3, "clipping": 3 },
+      "events": [
+        { "code": "silent-reply", "id": "a3", "exchangeId": "c2", "startMs": 200, "endMs": 220 },
+        {
+          "code": "silent-reply",
+          "id": "a4",
+          "exchangeId": "c2",
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ],
+      "reliabilityEvents": [
+        {
+          "code": "clipping",
+          "id": "a1",
+          "exchangeId": "c1",
+          "channel": 0,
+          "rail": 32767,
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        },
+        { "code": "silent-reply", "id": "a3", "exchangeId": "c2", "startMs": 200, "endMs": 220 },
+        {
+          "code": "silent-reply",
+          "id": "a4",
+          "exchangeId": "c2",
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "a wait of exactly 1000 ms does not flag but 1001 ms does",
+      "input": {
+        "callEndReason": "caller-hangup",
+        "turns": [
+          { "id": "split", "role": "caller", "endMs": 20 },
+          { "id": "wait", "role": "caller", "startMs": 1020, "endMs": 1020 },
+          { "id": "hangup", "role": "caller", "startMs": 2021, "endMs": 2025 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1 },
+      "events": [{ "code": "missing-answer", "id": "wait", "startMs": 1020, "endMs": 2021 }]
+    },
+    {
+      "name": "observes both missing answer and unexpected end on the final caller",
+      "input": {
+        "callEndReason": "unexpected",
+        "callEndMs": 2016,
+        "turns": [{ "id": "last", "role": "caller", "endMs": 15 }]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "unexpected-call-end": 1 },
+      "events": [
+        { "code": "missing-answer", "id": "last", "startMs": 15, "endMs": 2016 },
+        { "code": "unexpected-call-end", "id": "last" }
+      ]
+    },
+    {
+      "name": "links final cut-off and unexpected end despite trailing system audio",
+      "input": {
+        "callEndReason": "unexpected",
+        "turns": [
+          { "id": "c", "role": "caller" },
+          { "id": "a", "role": "assistant", "clip": "tail" },
+          { "id": "closing-music", "role": "system", "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "silent-reply": 1, "unexpected-call-end": 1 },
+      "integrityEligible": { "abrupt-cutoff": 1, "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [{ "code": "unexpected-call-end", "id": "c" }],
+      "reliabilityEvents": [
+        {
+          "code": "abrupt-cutoff",
+          "id": "a",
+          "exchangeId": "c",
+          "startFrame": 0,
+          "endFrame": 40,
+          "sampleRateHz": 1000
+        },
+        { "code": "unexpected-call-end", "id": "c" }
+      ]
+    },
+    {
+      "name": "flags an exact caller repeat at the inclusive upper boundary on the prior answer",
+      "input": {
+        "turns": [
+          {
+            "id": "c1",
+            "role": "caller",
+            "endMs": 20,
+            "transcript": "\u000b CHECK\r\n\t balans É? "
+          },
+          { "id": "a1", "role": "assistant", "clip": "speech" },
+          {
+            "id": "c2",
+            "role": "caller",
+            "startMs": 5020,
+            "endMs": 5030,
+            "transcript": "check balans É?"
+          },
+          { "id": "a2", "role": "assistant", "clip": "speech" },
+          { "id": "c3", "role": "caller", "startMs": 10031, "transcript": "check balans É?" }
+        ]
+      },
+      "eligible": 2,
+      "passed": 1,
+      "componentEligible": { "silent-reply": 2, "reprompt": 1 },
+      "integrityEligible": { "loop": 2, "dropout": 2, "clipping": 2 },
+      "events": [
+        { "code": "reprompt", "id": "c1", "repeatedBy": "c2", "startMs": 20, "endMs": 5020 }
+      ]
+    },
+    {
+      "name": "a repeat with no recording is eligible without inventing silence or a missing answer",
+      "input": {
+        "turns": [
+          { "id": "c1", "role": "caller", "endMs": 20, "transcript": "check this" },
+          { "id": "a1", "role": "assistant" },
+          { "id": "c2", "role": "caller", "startMs": 20, "transcript": "check this" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "reprompt": 1 },
+      "events": [{ "code": "reprompt", "id": "c1", "repeatedBy": "c2", "startMs": 20, "endMs": 20 }]
+    },
+    {
+      "name": "does not infer reprompts from overlap, punctuation changes, blank or repeated assistant text",
+      "input": {
+        "callEndReason": "assistant-hangup",
+        "turns": [
+          { "id": "c1", "role": "caller", "endMs": 20, "transcript": "Check?" },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "startMs": 10,
+            "transcript": "Repeat",
+            "clip": "speech"
+          },
+          { "id": "c2", "role": "caller", "startMs": 19, "endMs": 40, "transcript": "Check?" },
+          { "id": "a2", "role": "assistant", "transcript": "Repeat", "clip": "speech" },
+          { "id": "c3", "role": "caller", "startMs": 40, "endMs": 60, "transcript": "Check" },
+          { "id": "a3", "role": "assistant", "clip": "speech" },
+          { "id": "c4", "role": "caller", "startMs": 60, "endMs": 80, "transcript": " \t " },
+          { "id": "a4", "role": "assistant", "clip": "speech" }
+        ]
+      },
+      "eligible": 3,
+      "passed": 3,
+      "componentEligible": {
+        "silent-reply": 3,
+        "unexpected-call-end": 1,
+        "reprompt": 1
+      },
+      "integrityEligible": { "abrupt-cutoff": 1, "loop": 3, "dropout": 3, "clipping": 3 },
+      "events": []
+    },
+    {
+      "name": "a normal ending and unequal text cannot make unmeasured replies pass",
+      "input": {
+        "callEndReason": "completed",
+        "turns": [
+          { "id": "c1", "role": "caller", "endMs": 30, "transcript": "first" },
+          { "id": "a1", "role": "assistant" },
+          { "id": "c2", "role": "caller", "startMs": 30, "transcript": "second" },
+          { "id": "a2", "role": "assistant" }
+        ]
+      },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "an assistant-only call has no exchange, even on unexpected end",
+      "input": {
+        "callEndReason": "unexpected",
+        "turns": [{ "id": "opening", "role": "assistant", "clip": "rail" }]
+      },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "a normal call-end reason does not establish elapsed time",
+      "input": { "callEndReason": "completed", "turns": [{ "id": "last", "role": "caller" }] },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "an unexpected end after an unrecorded reply is not missing or silent",
+      "input": {
+        "callEndReason": "unexpected",
+        "callEndMs": 4000,
+        "turns": [{ "id": "c", "role": "caller", "endMs": 0 }, { "id": "a", "role": "assistant" }]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "unexpected-call-end": 1 },
+      "events": [{ "code": "unexpected-call-end", "id": "c" }]
+    },
+    {
+      "name": "reliability keeps loop and dropout flags on the same exchange",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller" },
+          { "id": "a", "role": "assistant", "clip": "loop" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "reliabilityPassed": 0,
+      "componentEligible": { "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [],
+      "reliabilityEvents": [
+        {
+          "code": "loop",
+          "id": "a",
+          "exchangeId": "c",
+          "startFrame": 20,
+          "endFrame": 620,
+          "sampleRateHz": 1000
+        },
+        {
+          "code": "dropout",
+          "id": "a",
+          "exchangeId": "c",
+          "startFrame": 120,
+          "endFrame": 220,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "counts missing answer and caller reprompt on one exchange",
+      "input": {
+        "turns": [
+          { "id": "c1", "role": "caller", "endMs": 40, "transcript": "check" },
+          { "id": "c2", "role": "caller", "startMs": 1041, "transcript": "Check" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "reprompt": 1 },
+      "events": [
+        { "code": "missing-answer", "id": "c1", "startMs": 40, "endMs": 1041 },
+        { "code": "reprompt", "id": "c1", "repeatedBy": "c2", "startMs": 40, "endMs": 1041 }
+      ]
+    },
+    {
+      "name": "a fully covered hold is not an opportunity to answer",
+      "input": {
+        "turns": [
+          { "id": "held", "role": "caller", "endMs": 500 },
+          { "id": "hold", "role": "system", "startMs": 500, "endMs": 4000 },
+          { "id": "next", "role": "caller", "startMs": 4000 },
+          { "id": "answer", "role": "assistant", "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "overlapping holds still leave 1001 ms available to answer",
+      "input": {
+        "turns": [
+          { "id": "held", "role": "caller", "endMs": 500 },
+          { "id": "hold1", "role": "system", "startMs": 200, "endMs": 1500 },
+          { "id": "hold2", "role": "system", "startMs": 1000, "endMs": 3000 },
+          { "id": "next", "role": "caller", "startMs": 4001 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1 },
+      "events": [{ "code": "missing-answer", "id": "held", "startMs": 500, "endMs": 4001 }]
+    },
+    {
+      "name": "late final hold does not erase five seconds of idle before it",
+      "input": {
+        "callEndReason": "completed",
+        "turns": [
+          { "id": "last", "role": "caller", "endMs": 0 },
+          { "id": "final-hold", "role": "system", "startMs": 5000, "endMs": 7000 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "unexpected-call-end": 1 },
+      "events": [{ "code": "missing-answer", "id": "last", "startMs": 0, "endMs": 7000 }]
+    },
+    {
+      "name": "timed closing music cannot hide a final missing answer",
+      "input": {
+        "callEndReason": "completed",
+        "turns": [
+          { "id": "last", "role": "caller", "endMs": 15 },
+          { "id": "closing-music", "role": "system", "startMs": 10015 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "unexpected-call-end": 1 },
+      "events": [{ "code": "missing-answer", "id": "last", "startMs": 15, "endMs": 10015 }]
+    },
+    {
+      "name": "an explicit delivery failure survives a later audible retry",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "undelivered", "role": "assistant", "startMs": 500, "endMs": 500, "audio": null },
+          { "id": "retry", "role": "assistant", "startMs": 600, "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "undelivered",
+          "exchangeId": "c",
+          "startMs": 500,
+          "endMs": 500
+        }
+      ]
+    },
+    {
+      "name": "caller barge-in censors a silent continuation without changing its exchange",
+      "input": {
+        "turns": [
+          { "id": "c1", "role": "caller", "endMs": 0 },
+          { "id": "answer", "role": "assistant", "startMs": 500, "clip": "speech" },
+          { "id": "continued", "role": "assistant", "startMs": 600, "clip": "quiet" },
+          { "id": "barge-in", "role": "caller", "startMs": 610 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "a canceled inactive clip does not hide a long unanswered wait",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "canceled", "role": "assistant", "startMs": 2870, "clip": "quiet" },
+          { "id": "barge-in", "role": "caller", "startMs": 2880 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1 },
+      "events": [{ "code": "missing-answer", "id": "c", "startMs": 0, "endMs": 2880 }]
+    },
+    {
+      "name": "a caller at the clip end does not cancel silence",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "quiet", "role": "assistant", "startMs": 500, "clip": "quiet" },
+          { "id": "next", "role": "caller", "startMs": 520 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "quiet",
+          "exchangeId": "c",
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "silent recorded playback stays a defect even after an audible retry",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller" },
+          { "id": "quiet", "role": "assistant", "clip": "quiet" },
+          { "id": "answer", "role": "assistant", "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "quiet",
+          "exchangeId": "c",
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "an uncanceled quiet recording without another answer is silent",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller" },
+          { "id": "quiet", "role": "assistant", "clip": "quiet" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "quiet",
+          "exchangeId": "c",
+          "startFrame": 0,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "an idle gap of the same duration as the hold is an answer opportunity",
+      "input": {
+        "turns": [
+          { "id": "idle", "role": "caller", "endMs": 500 },
+          { "id": "next", "role": "caller", "startMs": 4000 },
+          { "id": "answer", "role": "assistant", "clip": "speech" }
+        ]
+      },
+      "eligible": 2,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [{ "code": "missing-answer", "id": "idle", "startMs": 500, "endMs": 4000 }]
+    },
+    {
+      "name": "a hold can start before the caller and span the full answer window",
+      "input": {
+        "turns": [
+          { "id": "hold", "role": "system", "startMs": 50, "endMs": 5000 },
+          { "id": "held", "role": "caller", "startMs": 300, "endMs": 500 },
+          { "id": "next", "role": "caller", "startMs": 4000 }
+        ]
+      },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "the first active window stops idle time, not the clip start or call end",
+      "input": {
+        "callEndMs": 4000,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 970, "clip": "delayed" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [{ "code": "missing-answer", "id": "c", "startMs": 0, "endMs": 1010 }]
+    },
+    {
+      "name": "confirmed no delivery and an excessive idle wait both flag one exchange",
+      "input": {
+        "callEndMs": 1500,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "undelivered", "role": "assistant", "audio": null, "startMs": 10 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "events": [
+        { "code": "silent-reply", "id": "undelivered", "exchangeId": "c", "startMs": 10 },
+        { "code": "missing-answer", "id": "c", "startMs": 0, "endMs": 1500 }
+      ]
+    },
+    {
+      "name": "an active window spanning the caller endpoint starts the answer immediately",
+      "input": {
+        "callEndMs": 7000,
+        "turns": [
+          { "id": "c", "role": "caller", "startMs": 0, "endMs": 10 },
+          { "id": "a", "role": "assistant", "startMs": 0, "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "an active window that ended before the caller does not stop the wait",
+      "input": {
+        "callEndMs": 7000,
+        "turns": [
+          { "id": "c", "role": "caller", "startMs": 0, "endMs": 100 },
+          { "id": "a", "role": "assistant", "startMs": 0, "clip": "splitSpeech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [{ "code": "missing-answer", "id": "c", "startMs": 100, "endMs": 1120 }]
+    },
+    {
+      "name": "separate holds subtract only their overlap with the measured wait",
+      "input": {
+        "callEndMs": 2200,
+        "turns": [
+          { "id": "h1", "role": "system", "startMs": 0, "endMs": 500 },
+          { "id": "c", "role": "caller", "startMs": 50, "endMs": 100 },
+          { "id": "h2", "role": "system", "startMs": 1500, "endMs": 4000 },
+          { "id": "a", "role": "assistant", "startMs": 2000, "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "samples after caller barge-in cannot make a partially observed window audible",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 500, "clip": "activeAfterBoundary" },
+          { "id": "next", "role": "caller", "startMs": 510 }
+        ]
+      },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "an active sample immediately before the next caller still counts",
+      "input": {
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 509, "clip": "speech" },
+          { "id": "next", "role": "caller", "startMs": 510 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "activity starting at hangup cannot answer the final exchange",
+      "input": {
+        "callEndMs": 540,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 540, "clip": "speech" }
+        ]
+      },
+      "eligible": 0,
+      "passed": 0,
+      "componentEligible": {},
+      "events": []
+    },
+    {
+      "name": "only the silent samples recorded before hangup are assessed",
+      "input": {
+        "callEndMs": 540,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 500, "clip": "delayed" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "a",
+          "exchangeId": "c",
+          "startFrame": 0,
+          "endFrame": 40,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "an active sample immediately before hangup still counts",
+      "input": {
+        "callEndMs": 540,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 539, "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    },
+    {
+      "name": "activity before the caller endpoint cannot make its later samples audible",
+      "input": {
+        "callEndMs": 100,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 10 },
+          { "id": "a", "role": "assistant", "startMs": 0, "clip": "activeBeforeBoundary" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "a",
+          "exchangeId": "c",
+          "startFrame": 10,
+          "endFrame": 20,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "a later unrecorded reply cannot erase a measured late answer",
+      "input": {
+        "callEndMs": 4000,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "a", "role": "assistant", "startMs": 1500, "clip": "speech" },
+          { "id": "unrecorded", "role": "assistant", "startMs": 2500 }
+        ]
+      },
+      "eligible": 1,
+      "passed": 0,
+      "componentEligible": { "missing-answer": 1, "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": [{ "code": "missing-answer", "id": "c", "startMs": 0, "endMs": 1500 }]
+    },
+    {
+      "name": "an earlier unrecorded reply can make the observed onset unmeasurable",
+      "input": {
+        "callEndMs": 4000,
+        "turns": [
+          { "id": "c", "role": "caller", "endMs": 0 },
+          { "id": "unrecorded", "role": "assistant", "startMs": 1200 },
+          { "id": "a", "role": "assistant", "startMs": 1500, "clip": "speech" }
+        ]
+      },
+      "eligible": 1,
+      "passed": 1,
+      "componentEligible": { "silent-reply": 1 },
+      "integrityEligible": { "loop": 1, "dropout": 1, "clipping": 1 },
+      "events": []
+    }
+  ]
+}
