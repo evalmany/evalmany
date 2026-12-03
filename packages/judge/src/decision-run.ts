@@ -8,7 +8,7 @@ import type {
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { recordReplyUsage } from './model-reply.js';
-import { MeteredResponseError, modelCallFailed, replyUnreadable } from './reply.js';
+import { isMeteredResponseError, modelCallFailed, replyUnreadable } from './reply.js';
 
 export function decisionClientOf(value: unknown, option: string): DecisionClient {
   const client = value as DecisionClient | undefined;
@@ -172,7 +172,7 @@ export async function askDecisions(options: {
   try {
     reply = await client.decide(request, signal);
   } catch (error) {
-    if (error instanceof MeteredResponseError) recordReplyUsage(error, options, 'decision judge');
+    if (isMeteredResponseError(error)) recordReplyUsage(error, options, 'decision judge');
     throw modelCallFailed('judge', error);
   }
   recordReplyUsage(reply, options, 'decision judge');

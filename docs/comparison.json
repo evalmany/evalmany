@@ -2613,7 +2613,7 @@
       "images": {
         "feature": "Image metrics",
         "group": "Images and voice",
-        "status": "out of scope",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: five multimodal metrics judge images with a multimodal model: Image Coherence, Image Helpfulness, Image Reference, Text-to-Image and Image Editing. The test case must hold images",
           "source": "https://deepeval.com/docs/metrics-introduction",
@@ -2630,12 +2630,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No image input. The model port carries text only (the `content` of a message is text), so a judge cannot inspect pixels. Media support would need a media-aware port first",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
-          "verified": true
+          "value": "TypeScript and Python cover Image Coherence, Image Helpfulness, Image Reference, Text-to-Image and Image Editing with versioned recipes and an app-owned vision client. Contextual metrics average per-image grades; generation and editing combine separate semantic and perceptual grades. Provider and media support depends on the app. Recipes are uncalibrated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#image-metrics",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#image-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md"
+          ],
+          "retrieved": "2026-12-03",
+          "method": "Read the vision contract and exercise all five recipes against shared synthetic image and reply fixtures in both languages; no provider or live-model quality claim",
+          "verified": false
         }
       },
       "voice": {

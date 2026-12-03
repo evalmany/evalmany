@@ -1,14 +1,8 @@
-import type {
-  ModelClient,
-  ModelReply,
-  ModelRequest,
-  TokenUsage,
-  TrialContext,
-} from '@trialkit/core';
+import type { ModelReply, TokenUsage, TrialContext } from '@trialkit/core';
 import { projectUsage } from '@trialkit/core/internal';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import {
-  MeteredResponseError,
+  isMeteredResponseError,
   modelCallFailed,
   readTextEnvelope,
   readTextField,
@@ -16,9 +10,9 @@ import {
 } from './reply.js';
 
 /** Account a text call at its judge boundary, including usage carried by a rejected envelope. */
-export async function askTextModel(
-  model: ModelClient,
-  request: ModelRequest,
+export async function askTextModel<Request>(
+  model: { generate(request: Request, signal?: AbortSignal): Promise<ModelReply> },
+  request: Request,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
   subject: string,
   options?: {
@@ -31,7 +25,7 @@ export async function askTextModel(
   try {
     reply = await model.generate(request, ctx.signal);
   } catch (cause) {
-    if (cause instanceof MeteredResponseError) recordReplyUsage(cause, ctx, subject);
+    if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
     throw modelCallFailed(subject, cause);
   }
   if (options?.usageFirst) recordReplyUsage(reply, ctx, subject);

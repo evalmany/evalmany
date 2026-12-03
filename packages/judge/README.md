@@ -386,6 +386,36 @@ share one trial timeout and retain their own retry rules. The scorer version dis
 hybrid from either single-port judge. Real-model calibration is pending.
 See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
+### Image metrics
+
+Import `imageMetricJudge` and the recipes `imageCoherenceV1`, `imageHelpfulnessV1`, `imageReferenceV1`, `textToImageV1` and `imageEditingV1` from `@trialkit/judge/vision`. The `model` option takes an app-owned `VisionModelClient` and `evidence(case, output)` selects image evidence. Both options are required. `name` defaults to the recipe id; `threshold` defaults to 0.5 and accepts numbers from 0 through 1.
+
+```ts
+import {
+  imageCoherenceV1,
+  imageMetricJudge,
+  type ImagePart,
+  type VisionModelClient,
+} from '@trialkit/judge/vision';
+
+export function gradeIllustration(vision: VisionModelClient, getImage: (key: string) => ImagePart) {
+  return imageMetricJudge(imageCoherenceV1, {
+    model: vision,
+    evidence: (_, output: { caption: string; assetKey: string }) => ({
+      parts: [{ type: 'text', text: output.caption }, getImage(output.assetKey)],
+    }),
+  });
+}
+```
+
+- `ContextualImageEvidence` has ordered `parts: readonly VisionPart[]`. `VisionPart` is a `TextPart` (`{ type: 'text', text }`) or an `ImagePart` (`{ type: 'image', mediaType, bytes }`). Coherence, Helpfulness and Reference assess each image with the text immediately before and after it, and average the grades. They assess fit, added understanding and accurate references, respectively.
+- `TextToImageEvidence` has `{ request, image }`. `ImageEditingEvidence` has `{ request, original, edited }`; its semantic assessment sees the original before the result. A separate perceptual assessment sees only the result in either metric. The score is the geometric mean of the weakest grade in each stage. For an absent result, use `image: null`, `edited: null`, or no images in contextual `parts`. These outcomes fail without a model call.
+- `VisionModelClient` has `id` and async `generate(request: VisionRequest, signal?)`. Send `request.system` separately from the ordered `request.parts`. Use `request.jsonSchema` for providers that support structured output. Return a finished core `ModelReply` with `model` and optional `usage`. If the provider refuses or returns an unfinished reply with usage, throw `new MeteredResponseError(cause, usage)` from `@trialkit/judge/vision`. The judge counts that usage toward the token budget and preserves the cause. Without usage, throw the original error.
+
+For Claude Messages, choose a model that supports both images and structured output. Map each image part to `{ type: 'image', source: { type: 'base64', media_type, data } }`, with the base64-encoded bytes as `data`. Keep the text and image parts in one user message in their given order. Pass `{ type: 'json_schema', schema: request.jsonSchema.schema }` as `output_config.format`. The schema uses plain integers; trialkit validates the 0–10 bounds locally.
+
+An `ImagePart` takes `image/png` or `image/jpeg` bytes in a `Uint8Array`, not a path or URL. The judge checks structure, not provider limits. Treat the received request as read-only. Invalid evidence is misuse; provider and reply errors are infrastructure. The `ImageMetric` type names a versioned recipe. These recipes are **uncalibrated**. See the [image metric contract](https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md) for the evidence and score rules.
+
 ### Replace the prompt
 
 `prompt: { system, user }` replaces the system and user text of the metric. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the metric's: the evidence fields and their checks, the reply schema and its strict reading, the rubric and, for a label metric, the labels.

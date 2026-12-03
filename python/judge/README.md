@@ -341,6 +341,42 @@ share one trial timeout and retain their own retry rules. The scorer version dis
 hybrid from either single-port judge. Real-model calibration is pending.
 See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
+### Image metrics
+
+Import `image_metric_judge` and the recipes `image_coherence_v1`, `image_helpfulness_v1`, `image_reference_v1`, `text_to_image_v1` and `image_editing_v1` from `trialkit.judge.vision`. The `model` option takes an app-owned `VisionModelClient` and `evidence(case, output)` selects image evidence. Both options are required. `name` defaults to the recipe id; `threshold` defaults to 0.5 and accepts numbers from 0 through 1.
+
+```python
+from collections.abc import Callable
+from typing import Any
+
+from trialkit.core import EvalCase, Scorer
+from trialkit.judge.vision import (
+    ContextualImageEvidence,
+    ImagePart,
+    VisionModelClient,
+    image_coherence_v1,
+    image_metric_judge,
+)
+
+
+def grade_illustration(
+    vision: VisionModelClient,
+    get_image: Callable[[str], ImagePart],
+) -> Scorer[Any, str, Any]:
+    def select(case: EvalCase[Any, Any], asset_key: str) -> ContextualImageEvidence:
+        return {"parts": [{"type": "text", "text": "A map of the route."}, get_image(asset_key)]}
+
+    return image_metric_judge(image_coherence_v1, model=vision, evidence=select)
+```
+
+- `ContextualImageEvidence` has ordered `parts: Sequence[VisionPart]`. `VisionPart` is a `TextPart` (`{"type": "text", "text": ...}`) or an `ImagePart` (`{"type": "image", "media_type": ..., "bytes": ...}`). Coherence, Helpfulness and Reference assess each image with the text immediately before and after it, and average the grades. They assess fit, added understanding and accurate references, respectively.
+- `TextToImageEvidence` has `request` and `image`. `ImageEditingEvidence` has `request`, `original` and `edited`; its semantic assessment sees the original before the result. A separate perceptual assessment sees only the result in either metric. The score is the geometric mean of the weakest grade in each stage. For an absent result, use `None` for `image` or `edited`, or no images in contextual `parts`. These outcomes fail without a model call.
+- `VisionModelClient` has `id` and async `generate(request: VisionRequest)`. Send `request.system` separately from the ordered `request.parts`. Use `request.json_schema` for providers that support structured output. Return a finished core `ModelReply` with `model` and optional `usage`. If the provider refuses or returns an unfinished reply with usage, use `raise MeteredResponseError(str(cause), usage) from cause` with `MeteredResponseError` from `trialkit.judge.vision`. The judge counts that usage toward the token budget and preserves the cause. Without usage, raise the original error.
+
+For Claude Messages, choose a model that supports both images and structured output. Map each image part to `{"type": "image", "source": {"type": "base64", "media_type": ..., "data": ...}}`. Import `base64` and set `data` to the Base64 ASCII string `base64.b64encode(part["bytes"]).decode("ascii")`, not bytes. Keep the text and image parts in one user message in their given order. Pass `{"type": "json_schema", "schema": request.json_schema["schema"]}` as `output_config.format`. The schema uses plain integers; trialkit validates the 0–10 bounds locally.
+
+An `ImagePart` takes `image/png` or `image/jpeg` in a `bytes` object, not a path or URL. The judge checks structure, not provider limits. Treat the received request as read-only. Invalid evidence is misuse; provider and reply errors are infrastructure. `ImageMetric` is the type of a versioned recipe. These recipes are **uncalibrated**. See the [image metric contract](https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md) for the evidence and score rules.
+
 ### Replace the prompt
 
 `prompt={"system": ..., "user": ...}` replaces the system and user text of the metric. It is a mapping (a `dict` or any other `Mapping`), not a class. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the library's: the evidence fields and their checks, the reply schema and its strict reading, `error` against `fail`, the rule for the rubric and, for a metric with labels, the labels and their scores.

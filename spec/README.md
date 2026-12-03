@@ -17,6 +17,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [cases.md](cases.md)                     | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                                                |
 | [generated-cases.md](generated-cases.md) | `generateCases` and `writeCases`: options, errors, rows and files                                                     |
 | [model-clients.md](model-clients.md)     | Model request and reply mappings, errors and shared provider fixtures                                                 |
+| [image-metrics.md](image-metrics.md)     | Vision port, image evidence, grades, and versioned image recipes                                                      |
 | [replay.md](replay.md)                   | Shared HTTP cassettes, matching, credentials, recording modes, streaming and file safety                              |
 | [decisions.md](decisions.md)             | Decision client port, decision judge scoring and provider mappings                                                    |
 | [agent-spans.md](agent-spans.md)         | Span rules, tool-call projections and OpenTelemetry imports                                                           |

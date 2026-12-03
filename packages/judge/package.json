@@ -45,6 +45,9 @@
       "metrics": [
         "./dist/cjs/metrics.d.ts"
       ],
+      "vision": [
+        "./dist/cjs/vision.d.ts"
+      ],
       "generate": [
         "./dist/cjs/generate.d.ts"
       ],
@@ -72,6 +75,16 @@
       "require": {
         "types": "./dist/cjs/metrics.d.ts",
         "default": "./dist/cjs/metrics.js"
+      }
+    },
+    "./vision": {
+      "import": {
+        "types": "./dist/esm/vision.d.ts",
+        "default": "./dist/esm/vision.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vision.d.ts",
+        "default": "./dist/cjs/vision.js"
       }
     },
     "./anthropic": {

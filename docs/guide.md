@@ -335,6 +335,12 @@ is a quality failure for your app, use a deterministic check in a trial that doe
 the hybrid judge on that output. A hybrid evidence error leaves the trial without scores.
 Evaluate wider metric coverage only if the quality gain is worth the second call.
 
+### Judge images with your model
+
+Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model. Select ordered image and text parts for Image Coherence, Helpfulness or Reference. Use the original request and result for Text-to-Image; add the original image for Image Editing. Set a timeout that covers every assessment. Let the client report refusals, provider limits and failed or incomplete replies as errors; do not score them as wrong answers.
+
+Keep raw image bytes outside case inputs, task outputs and attachments. Use an asset key and load bytes in the app, then select them with the evidence picker. Model reasons can quote text from an image, and HTTP recordings can hold image bytes. Review both before sharing. These recipes are **uncalibrated**; review grades against human labels before using them as a gate.
+
 ### Compare two responses
 
 Use `pairwiseJudge` to ask which of two responses to one request is better: a new prompt against the current one, or a candidate against a reference answer.

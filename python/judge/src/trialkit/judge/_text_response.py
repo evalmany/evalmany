@@ -3,22 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Protocol, TypeVar
 
-from trialkit.core import (
-    InfrastructureError,
-    ModelClient,
-    ModelReply,
-    ModelRequest,
-    TrialContext,
-)
+from trialkit.core import InfrastructureError, ModelReply, TrialContext
 from trialkit.core.util import error_message
 
 from ._reply import MeteredResponseError, read_reply_field, read_text_envelope, record_reply_usage
 
+Request = TypeVar("Request", contravariant=True)
+
+
+class _TextReplyClient(Protocol[Request]):
+    async def generate(self, request: Request, /) -> ModelReply: ...
+
 
 async def ask_text_model(
-    model: ModelClient,
-    request: ModelRequest,
+    model: _TextReplyClient[Request],
+    request: Request,
     ctx: TrialContext,
     subject: str,
     *,

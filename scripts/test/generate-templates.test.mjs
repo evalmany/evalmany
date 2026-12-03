@@ -48,6 +48,7 @@ function copyOfRepository() {
     'generation-templates',
     'metric-decisions',
     'hybrid-recipes',
+    'vision-recipes',
   ]) {
     copyFile(`packages/judge/src/${name}.ts`);
   }

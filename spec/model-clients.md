@@ -2,6 +2,8 @@
 
 A model client sends text messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. The SDK owns text-client transport and retries in TypeScript. Python text clients and both languages' decision HTTP clients own the policy below.
 
+Image metrics use the separate app-owned [vision port](image-metrics.md). They reuse the same reply and usage rules.
+
 ## Requests
 
 The OpenAI client defaults to Chat Completions. `api: responses` selects Responses, requires `openai` 4.87.0 or later in TypeScript, and rejects `maxOutputTokensParam`. It always sends `store: false`. Chat sends the configured token-limit field, default `max_completion_tokens`.

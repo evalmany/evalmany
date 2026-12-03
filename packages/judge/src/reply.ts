@@ -1,6 +1,8 @@
 import { infrastructureError, type ModelReply, type TokenUsage } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
 
+const METERED_RESPONSE = Symbol.for('trialkit:metered-response-error');
+
 /** A rejected provider response can still report the usage it consumed. */
 export class MeteredResponseError extends Error {
   readonly usage: TokenUsage | undefined;
@@ -8,8 +10,19 @@ export class MeteredResponseError extends Error {
   constructor(cause: unknown, usage: TokenUsage | undefined) {
     const message = errorMessage(cause);
     super(message, { cause: infrastructureError(message, { cause }) });
+    Object.defineProperty(this, METERED_RESPONSE, { value: true });
     this.usage = usage;
     this.name = 'InfrastructureError';
+  }
+}
+
+/** Recognize rejections from either build without reading properties on an unbranded error. */
+export function isMeteredResponseError(value: unknown): value is { readonly usage?: unknown } {
+  if (typeof value !== 'object' || value === null) return false;
+  try {
+    return Object.getOwnPropertyDescriptor(value, METERED_RESPONSE)?.value === true;
+  } catch {
+    return false;
   }
 }
 

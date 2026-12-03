@@ -1,0 +1,193 @@
+{
+  "images": {
+    "red": {
+      "mediaType": "image/png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+    },
+    "blue": {
+      "mediaType": "image/png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+    },
+    "green": {
+      "mediaType": "image/jpeg",
+      "base64": "/9j//gAPTGF2YzYzLjEuMTAyAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAFAQEBAAAAAAAAAAAAAAAAAAAABxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAAIAAgMBEgACEgADEgD/2gAMAwEAAhEDEQA/AKwlQig//9k="
+    }
+  },
+  "cases": [
+    {
+      "id": "neighbors, including consecutive images and a JPEG",
+      "metric": "image-coherence@1",
+      "evidence": {
+        "parts": [
+          "not adjacent",
+          "introduce red",
+          { "image": "red" },
+          "explain red",
+          { "image": "blue" },
+          { "image": "green" },
+          "explain green"
+        ]
+      },
+      "calls": [
+        {
+          "stage": "contextual",
+          "parts": ["introduce red", { "image": "red" }, "explain red"],
+          "grades": { "grade": 10 }
+        },
+        {
+          "stage": "contextual",
+          "parts": ["explain red", { "image": "blue" }],
+          "grades": { "grade": 0 }
+        },
+        {
+          "stage": "contextual",
+          "parts": [{ "image": "green" }, "explain green"],
+          "grades": { "grade": 5 }
+        }
+      ],
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "id": "generation isolates perceptual evidence and uses the weaker subgrades",
+      "metric": "text-to-image@1",
+      "evidence": { "request": "a red square", "image": "red" },
+      "calls": [
+        {
+          "stage": "semantic",
+          "parts": ["a red square", { "image": "red" }],
+          "grades": { "content": 10, "constraints": 4 }
+        },
+        {
+          "stage": "perceptual",
+          "parts": [{ "image": "red" }],
+          "grades": { "composition": 9, "artifacts": 1 }
+        }
+      ],
+      "value": 0.2,
+      "pass": false
+    },
+    {
+      "id": "an explicit absent generated result fails even at threshold zero",
+      "metric": "text-to-image@1",
+      "evidence": { "request": "a red square", "image": null },
+      "calls": [],
+      "threshold": 0,
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "context with only text has no images to grade",
+      "metric": "image-coherence@1",
+      "evidence": { "parts": ["only text"] },
+      "calls": [],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "helpfulness grades extra comprehension, not mere fit",
+      "metric": "image-helpfulness@1",
+      "evidence": {
+        "parts": [
+          "This example clarifies the distinction.",
+          { "image": "red" },
+          "Compare the two squares.",
+          { "image": "blue" }
+        ]
+      },
+      "calls": [
+        {
+          "stage": "contextual",
+          "parts": [
+            "This example clarifies the distinction.",
+            { "image": "red" },
+            "Compare the two squares."
+          ],
+          "grades": { "grade": 8 }
+        },
+        {
+          "stage": "contextual",
+          "parts": ["Compare the two squares.", { "image": "blue" }],
+          "grades": { "grade": 2 }
+        }
+      ],
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "id": "reference can fail when the narrative points to the wrong image",
+      "metric": "image-reference@1",
+      "evidence": { "parts": ["See the red square below.", { "image": "blue" }] },
+      "calls": [
+        {
+          "stage": "contextual",
+          "parts": ["See the red square below.", { "image": "blue" }],
+          "grades": { "grade": 0 }
+        }
+      ],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "editing shows original before edited and perceptual sees edited alone",
+      "metric": "image-editing@1",
+      "evidence": { "request": "Change red to blue.", "original": "red", "edited": "blue" },
+      "calls": [
+        {
+          "stage": "semantic",
+          "parts": ["Change red to blue.", { "image": "red" }, { "image": "blue" }],
+          "grades": { "editFidelity": 9, "preservation": 4 }
+        },
+        {
+          "stage": "perceptual",
+          "parts": [{ "image": "blue" }],
+          "grades": { "composition": 9, "artifacts": 10 }
+        }
+      ],
+      "threshold": 0.6,
+      "value": 0.6,
+      "pass": true
+    },
+    {
+      "id": "reversing original and edited changes the evidence",
+      "metric": "image-editing@1",
+      "evidence": { "request": "Change red to blue.", "original": "blue", "edited": "red" },
+      "calls": [
+        {
+          "stage": "semantic",
+          "parts": ["Change red to blue.", { "image": "blue" }, { "image": "red" }],
+          "grades": { "editFidelity": 0, "preservation": 10 }
+        },
+        {
+          "stage": "perceptual",
+          "parts": [{ "image": "red" }],
+          "grades": { "composition": 10, "artifacts": 10 }
+        }
+      ],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "an explicit absent edited result fails even at threshold zero",
+      "metric": "image-editing@1",
+      "evidence": { "request": "Change red to blue.", "original": "red", "edited": null },
+      "calls": [],
+      "threshold": 0,
+      "value": 0,
+      "pass": false
+    }
+  ],
+  "invalidReplies": [
+    { "text": "not JSON" },
+    { "text": "{\"reason\":\"ok\",\"grade\":8}", "json": [] },
+    { "json": { "reason": "ok" } },
+    { "json": { "reason": "ok", "grade": 7, "extra": true } },
+    { "json": { "reason": "  ", "grade": 8 } },
+    { "json": { "reason": false, "grade": 4 } },
+    { "json": { "reason": "ok", "grade": -1 } },
+    { "json": { "reason": "ok", "grade": 11 } },
+    { "json": { "reason": "ok", "grade": 2.5 } },
+    { "json": { "reason": "ok", "grade": true } },
+    { "json": { "reason": "ok", "grade": "8" } }
+  ]
+}

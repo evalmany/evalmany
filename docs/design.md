@@ -232,7 +232,7 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 
 ## 9. Model port
 
-`ModelClient` separates text judges from any one provider. The task uses the app's own client, so the eval exercises the production call path. The port takes text rather than images or audio; media would need a different request contract. See the [port reference](../packages/core/README.md#model-port).
+`ModelClient` separates text judges from any one provider. The task uses the app's own client, so the eval exercises the production call path. See the [port reference](../packages/core/README.md#model-port). Image judges use the separate [vision port](../spec/image-metrics.md): the app supplies a vision client and ordered text and image parts. The text request and its adapters do not change. The app and provider own media transport and limits.
 
 `DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Built-in metrics have versioned decision question sets ([contract](../spec/decisions.md#built-in-metric-questions)). The [hybrid pilot](../spec/decisions.md#hybrid-metric-recipes) combines the ports for faithfulness and answer relevance only. It grades extracted verbatim items and checks the full answer in one decision batch. No fallback can substitute a different judge under the same identity. The hybrid score version and settings identify both stages separately from either single-port mode.
 
