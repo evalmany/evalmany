@@ -165,7 +165,7 @@ Most projects need a runner adapter with `@trialkit/core`, and `trialkit` for re
 ## Use something else when
 
 - You want hosted traces, dashboards and team review: LangSmith, Arize Phoenix or Braintrust. LangSmith and Phoenix also run evals in pytest, Vitest and Jest, and record them to their platforms.
-- You want prompt × model matrices from config files or red teaming (promptfoo, now part of OpenAI), or a large library of built-in RAG and agent metrics in pytest (DeepEval).
+- You want prompt × model matrices from config files or red teaming (promptfoo, now part of OpenAI), or DeepEval for its perceptual voice metrics, Synthesizer input evolution or hosted Confident AI platform.
 - You benchmark models, not features of your app: Inspect AI.
 
 <!-- comparison:start -->
