@@ -276,16 +276,18 @@ describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 
 
 Use a deterministic scorer when code can decide the rule.
 
-| Output                      | Scorer                                            |
-| --------------------------- | ------------------------------------------------- |
-| Class, id or field          | `exact`                                           |
-| Number with tolerance       | `numeric`                                         |
-| Date, id or code            | `regex` or `exact`                                |
-| Required phrase or citation | `includes`                                        |
-| List                        | `setMatch`                                        |
-| Near match of short text    | `editDistance`                                    |
-| Agent calls                 | `toolCalls`, `toolPolicy` or `loopCheck`          |
-| JSON shape                  | `schema` with the app's Standard Schema validator |
+| Output                                     | Scorer                                            |
+| ------------------------------------------ | ------------------------------------------------- |
+| Class, id or field                         | `exact`                                           |
+| Number with absolute or relative tolerance | `numeric`                                         |
+| Date, id or code                           | `regex` or `exact`                                |
+| Required phrase or citation                | `includes`                                        |
+| List with exact item membership            | `setMatch`                                        |
+| List with partial item matches             | `listMatch` (`list_match` in Python)              |
+| Near match of short text                   | `editDistance`                                    |
+| Agent calls                                | `toolCalls`, `toolPolicy` or `loopCheck`          |
+| JSON shape                                 | `schema` with the app's Standard Schema validator |
+| Partial match of JSON content              | `jsonSimilarity` (`json_similarity` in Python)    |
 
 With `exact`, use plain JSON references with valid Unicode. In Python, use built-in types rather than subclasses for those references.
 

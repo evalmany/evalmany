@@ -58,6 +58,25 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
+/** Classifies a plain container without invoking its getters or conversion hooks. */
+export function plainJsonContainerKind(value: unknown): 'array' | 'object' | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const kind = Array.isArray(value) ? 'array' : 'object';
+  const builtin = kind === 'array' ? Array : Object;
+  const prototype: object | null = Object.getPrototypeOf(value);
+  if (prototype === null || prototype === builtin.prototype) return kind;
+  // Accept the actual intrinsic from another realm without reading inherited properties.
+  const intrinsic: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
+  if (
+    typeof intrinsic === 'function' &&
+    Object.getOwnPropertyDescriptor(intrinsic, 'prototype')?.value === prototype &&
+    Function.prototype.toString.call(intrinsic) === Function.prototype.toString.call(builtin)
+  ) {
+    return kind;
+  }
+  return undefined;
+}
+
 /** Copies plain case input containers without traversing non-plain objects. */
 export function copyInput<I>(value: I): I {
   if (!copyableInput(value)) return value;

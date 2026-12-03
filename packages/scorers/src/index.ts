@@ -4,6 +4,7 @@ export type { Scorer } from '@trialkit/core';
 export { type EditDistanceOptions, editDistance } from './edit-distance.js';
 export { type ExactOptions, exact } from './exact.js';
 export { type IncludesOptions, includes } from './includes.js';
+export { type JsonSimilarityOptions, jsonSimilarity } from './json-similarity.js';
 export {
   type BleuOptions,
   bleu,
@@ -13,6 +14,7 @@ export {
   type RougeVariant,
   rouge,
 } from './lexical.js';
+export { type ListMatchOptions, listMatch } from './list-match.js';
 export {
   type LoopCheckData,
   type LoopCheckOptions,

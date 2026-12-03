@@ -2,7 +2,9 @@
 
 from trialkit.core import Scorer
 
+from ._json_similarity import json_similarity
 from ._lexical import bleu, membership, rouge
+from ._list_match import list_match
 from ._loop_check import loop_check
 from ._numeric_set import numeric, set_match
 from ._schema import schema
@@ -16,6 +18,8 @@ __all__ = [
     "edit_distance",
     "exact",
     "includes",
+    "json_similarity",
+    "list_match",
     "loop_check",
     "membership",
     "numeric",

@@ -1,8 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { numeric, setMatch } from '../src/index.js';
-import { scoreOf } from './helpers.js';
+import { type NumericOptions, numeric, setMatch } from '../src/index.js';
+import { readFixture, scoreOf } from './helpers.js';
 
 describe('numeric', () => {
+  const relativeCases =
+    readFixture<
+      (Pick<NumericOptions<unknown, unknown>, 'tolerance' | 'relativeTolerance' | 'scale'> & {
+        why: string;
+        output: number;
+        expected: number;
+        value: number;
+        pass: boolean;
+      })[]
+    >('numeric-relative.json');
+
+  it.each(relativeCases)('scores $why', async (row) => {
+    const scorer = numeric({
+      tolerance: row.tolerance,
+      relativeTolerance: row.relativeTolerance,
+      scale: row.scale,
+    });
+    const result = await scoreOf(scorer, row.output, row.expected);
+    expect(result.value).toBeCloseTo(row.value, 15);
+    expect(result.pass).toBe(row.pass);
+    expect(scorer.version).toBe('4');
+    if (row.relativeTolerance) expect(result.reason).toContain('relative tolerance');
+  });
+
+  it.each([-1, true, '0.2', NaN, Infinity])('rejects relativeTolerance %s', (value) => {
+    expect(() => numeric({ relativeTolerance: value as number })).toThrow(
+      /relativeTolerance.*got /,
+    );
+  });
+
   it('passes exact equality by default', async () => {
     const scorer = numeric();
     expect(await scoreOf(scorer, 4, 4)).toMatchObject({ value: 1, pass: true });
@@ -46,7 +76,7 @@ describe('numeric', () => {
     expect(() => numeric({ tolerance: Number.NaN })).toThrow(RangeError);
     expect(() => numeric({ tolerance: Number.POSITIVE_INFINITY })).toThrow(RangeError);
     expect(() => numeric({ scale: 0 })).toThrow(
-      new RangeError('numeric: scale must be a finite number above 0, got 0'),
+      new RangeError("numeric: scale must be 'relative' or a finite number above 0, got 0"),
     );
     expect(() => numeric({ scale: Number.POSITIVE_INFINITY })).toThrow(RangeError);
     expect(() => numeric({ scale: Number.NaN })).toThrow(RangeError);

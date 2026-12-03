@@ -2521,17 +2521,19 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`schema` passes when a value satisfies any Standard Schema v1 validator, such as Zod, Valibot or ArkType; your app brings the library. To check JSON text, give `output` a function that parses it. A parse error is a failed score, not an `error`, and JSON that breaks the schema is a failed score too. In Python, pass an object with a `~standard` validate function, which wraps your own validator, for example a Pydantic model",
+          "value": "`schema` checks a value against the app's validator, such as Zod, Valibot or ArkType in TypeScript or a wrapper around a Pydantic model in Python. To check JSON text, give `output` a function that parses it. Parse errors and schema mismatches fail the score. Separately, `jsonSimilarity` / `json_similarity` compares plain JSON against a reference for partial credit; it does not validate a schema",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#scorers-deterministic-first",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#whole-string-and-json-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#json-similarity",
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#json-similarity",
             "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#whole-string-and-json-checks"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "retrieved": "2026-12-03",
+          "method": "Read the cited scorer documentation and ran the shared JSON similarity fixture in TypeScript and Python",
           "verified": true
         }
       },

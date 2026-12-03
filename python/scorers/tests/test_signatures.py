@@ -7,11 +7,21 @@ from typing import Any
 
 import pytest
 
-from trialkit.scorers import edit_distance, exact, includes, numeric, set_match, tool_calls
+from trialkit.scorers import (
+    edit_distance,
+    exact,
+    includes,
+    json_similarity,
+    list_match,
+    numeric,
+    set_match,
+    tool_calls,
+)
 
 
 @pytest.mark.parametrize(
-    "factory", [edit_distance, exact, includes, numeric, set_match, tool_calls]
+    "factory",
+    [edit_distance, exact, includes, json_similarity, list_match, numeric, set_match, tool_calls],
 )
 def test_the_default_of_expected_has_a_fixed_text(factory: Any) -> None:
     signature = inspect.signature(factory)

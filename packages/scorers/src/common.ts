@@ -109,3 +109,28 @@ export function assertUnit(name: string, option: string, value: number): void {
 export function isArrayLength(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
 }
+
+/** Kahan summation of non-negative scores in their evaluation order. */
+export function sumSimilarities(values: readonly number[], start = 0): number {
+  let total = 0;
+  let error = 0;
+  for (let i = start; i < values.length; i++) {
+    const corrected = (values[i] ?? 0) - error;
+    const next = total + corrected;
+    error = next - total - corrected;
+    total = next;
+  }
+  return total;
+}
+
+/** Interior thresholds allow binary64 roundoff, not a change to the score value. */
+export function meetsSimilarityThreshold(value: number, threshold: number): boolean {
+  if (value >= threshold) return true;
+  return value > 0 && threshold < 1 && threshold - value <= threshold * 1e-15;
+}
+
+/** The heading shared by the aggregate similarity reasons. */
+export function similarityHeading(value: number, threshold: number, pass: boolean): string {
+  const rounded = pass && value < threshold ? ' (within rounding)' : '';
+  return `similarity ${value} (minimum ${threshold})${rounded}`;
+}

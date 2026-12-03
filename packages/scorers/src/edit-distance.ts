@@ -10,6 +10,7 @@ import { lowercase } from './lowercase.js';
  * a fraction of a second.
  */
 const MAX_LENGTH = 10_000;
+export const MAX_EDIT_WORK = 2_000_000;
 
 export interface EditDistanceOptions<O, E> {
   /** Name of the scorer. Default: `edit-distance`. */
@@ -79,7 +80,7 @@ export function editDistance<O = unknown, E = unknown>(
         );
       }
       const distance = levenshtein(a, b);
-      const value = longest === 0 ? 1 : 1 - distance / longest;
+      const value = editSimilarity(distance, longest);
       const pass = value >= threshold;
       return {
         value,
@@ -92,8 +93,28 @@ export function editDistance<O = unknown, E = unknown>(
   };
 }
 
+/** Validate and prepare bounded text for the aggregate similarity scorers. */
+export function editPoints(name: string, label: string, value: unknown): string[] {
+  const text = requireString(name, label, value);
+  if (text.length <= MAX_LENGTH * 2) {
+    const points = Array.from(text);
+    if (points.length <= MAX_LENGTH) {
+      if (!text.isWellFormed()) {
+        throw new TypeError(`${name}: ${label} must be valid Unicode`);
+      }
+      return points;
+    }
+  }
+  throw new RangeError(`${name}: ${label} must have at most ${MAX_LENGTH} code points`);
+}
+
+export function editSimilarity(distance: number, longest: number): number {
+  return longest === 0 ? 1 : 1 - distance / longest;
+}
+
 /** Levenshtein distance over code point arrays, with two rows of memory. */
-function levenshtein(a: readonly string[], b: readonly string[]): number {
+export function levenshtein(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return a.length + b.length;
   // The shorter sequence sets the row length, which bounds the memory.
   const [long, short] = a.length >= b.length ? [a, b] : [b, a];
   let prev = Array.from({ length: short.length + 1 }, (_, j) => j);

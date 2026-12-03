@@ -89,6 +89,28 @@ def test_numeric_bounds_and_partial_credit() -> None:
         score(numeric(), math.nan, 1)
 
 
+@pytest.mark.parametrize("row", read_fixture("numeric-relative.json"), ids=lambda row: row["why"])
+def test_numeric_relative(row: dict[str, Any]) -> None:
+    factory = numeric(
+        tolerance=row.get("tolerance", 0),
+        relative_tolerance=row.get("relativeTolerance", 0),
+        scale=row.get("scale"),
+    )
+    result = score(factory, row["output"], row["expected"])
+    assert result.value == pytest.approx(row["value"], abs=1e-15)
+    assert result.passed is row["pass"]
+    assert factory.version == "4"
+    if row.get("relativeTolerance"):
+        assert result.reason is not None
+        assert "relative tolerance" in result.reason
+
+
+@pytest.mark.parametrize("value", [-1, True, "0.2", math.nan, math.inf])
+def test_invalid_relative_tolerance(value: Any) -> None:
+    with pytest.raises(ValueError, match=r"relative_tolerance.*got "):
+        numeric(relative_tolerance=value)
+
+
 def test_explicit_match_mode_names() -> None:
     actual = [{"name": "find", "args": {"id": 1, "extra": True}, "result": 2}]
     expected = [{"name": "find", "args": {"id": 1}, "result": 2}]

@@ -33,6 +33,14 @@ describe('package', () => {
     expect(internal.nestsTooDeep).toBe(nestsTooDeep);
     expect(Object.hasOwn(core, 'nestsTooDeep')).toBe(false);
   });
+
+  it('shares the plain JSON container classifier only through the internal subpath', () => {
+    expect(typeof internal.plainJsonContainerKind).toBe('function');
+    expect(Object.hasOwn(core, 'plainJsonContainerKind')).toBe(false);
+    expect(internal.plainJsonContainerKind(Object.setPrototypeOf([], null))).toBe('array');
+    expect(internal.plainJsonContainerKind(Object.create(null))).toBe('object');
+    expect(internal.plainJsonContainerKind(Object.setPrototypeOf([], []))).toBeUndefined();
+  });
 });
 
 describe('infrastructure errors', () => {

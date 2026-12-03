@@ -1,4 +1,5 @@
 import type { Span } from '@trialkit/core';
+import { plainJsonContainerKind } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
 
 export const NO_SNAPSHOT = Symbol('no JSON snapshot');
@@ -29,25 +30,13 @@ function invalid(path: Path, key?: Key): never {
 }
 
 function kindOf(value: unknown, path: Path, key?: Key): 'array' | 'object' {
-  if (value === null || typeof value !== 'object') invalid(path, key);
+  let kind: 'array' | 'object' | undefined;
   try {
-    const kind = Array.isArray(value) ? 'array' : 'object';
-    const builtin = kind === 'array' ? Array : Object;
-    const prototype: object | null = Object.getPrototypeOf(value);
-    if (prototype === null || prototype === builtin.prototype) return kind;
-    // Accept the actual intrinsic from another realm without reading any inherited property.
-    const intrinsic: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
-    if (
-      typeof intrinsic === 'function' &&
-      Object.getOwnPropertyDescriptor(intrinsic, 'prototype')?.value === prototype &&
-      Function.prototype.toString.call(intrinsic) === Function.prototype.toString.call(builtin)
-    ) {
-      return kind;
-    }
+    kind = plainJsonContainerKind(value);
   } catch {
     // Reflection on a proxy can throw. Do not keep or inspect the thrown value.
   }
-  return invalid(path, key);
+  return kind ?? invalid(path, key);
 }
 
 export function requirePlainObject(value: unknown, path: string): asserts value is object {

@@ -1,0 +1,90 @@
+[
+  {
+    "why": "each container averages its own children",
+    "output": { "n": 6, "a": [true, "a😀"], "extra": 1 },
+    "expected": { "n": 8, "a": [true, "a😃", null] },
+    "value": 0.4523809523809524,
+    "paths": ["$/a/2", "$/extra", "$/a/1", "$/n"]
+  },
+  {
+    "why": "array positions are not reassigned",
+    "output": ["a", "b"],
+    "expected": ["b", "a"],
+    "value": 0,
+    "paths": ["$/0", "$/1"]
+  },
+  { "why": "matching empty objects", "output": {}, "expected": {}, "value": 1, "paths": [] },
+  { "why": "matching empty arrays", "output": [], "expected": [], "value": 1, "paths": [] },
+  { "why": "different container kinds", "output": {}, "expected": [], "value": 0, "paths": ["$"] },
+  {
+    "why": "empty array against one value",
+    "output": [],
+    "expected": [null],
+    "value": 0,
+    "paths": ["$/0"]
+  },
+  {
+    "why": "null and booleans are exact",
+    "output": [null, false, true, false],
+    "expected": [null, true, 1, 0],
+    "value": 0.25,
+    "paths": ["$/1", "$/2", "$/3"]
+  },
+  {
+    "why": "a missing object key differs from null",
+    "output": { "n": null },
+    "expected": {},
+    "value": 0,
+    "paths": ["$/n"]
+  },
+  {
+    "why": "finite numbers with signs and zeros",
+    "output": [-6, -5, 0, -0.0],
+    "expected": [-8, 2, 0, 1],
+    "value": 0.4642857142857143,
+    "paths": ["$/1", "$/3", "$/0"]
+  },
+  {
+    "why": "full-range doubles",
+    "output": 1.7e308,
+    "expected": 1.5e308,
+    "value": 0.9375,
+    "paths": ["$"]
+  },
+  {
+    "why": "threshold includes equality",
+    "output": "abcde",
+    "expected": "abcdx",
+    "value": 0.8,
+    "paths": ["$"]
+  },
+  {
+    "why": "rounded nested average at the threshold still passes",
+    "output": { "a": ["abcde", "abcde", "abcde", "abcde", "abcde", "abcde"] },
+    "expected": { "a": ["abcdx", "abcdx", "abcdx", "abcdx", "abcdx", "abcdx"] },
+    "value": 0.8,
+    "paths": ["$/a/0", "$/a/1", "$/a/2", "$/a/3", "$/a/4"]
+  },
+  {
+    "why": "one rounding step below an interior threshold",
+    "output": 0.6666666666666665,
+    "expected": 1,
+    "value": 0.7999999999999999,
+    "pass": true,
+    "paths": ["$"]
+  },
+  {
+    "why": "sorted and escaped pointer segments",
+    "output": { "😀": 0, "z/~": 0, "": 0, "__proto__": 0 },
+    "expected": {},
+    "value": 0,
+    "paths": ["$/__proto__", "$/z~1~0", "$/😀", "$/"]
+  },
+  {
+    "why": "only five lowest paths",
+    "output": [9, 0, 0, 0, 0, 0, 0],
+    "expected": [10, 1, 1, 1, 1, 1, 1],
+    "value": 0.13533834586466165,
+    "paths": ["$/1", "$/2", "$/3", "$/4", "$/5"]
+  }
+]

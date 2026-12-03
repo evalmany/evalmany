@@ -174,6 +174,21 @@ describe('SDK-free MCP evidence', () => {
     expect(reads).toBe(0);
   });
 
+  it('keeps the snapshot misuse message when prototype reflection throws', () => {
+    const call = fixture.calls[0] as McpCall;
+    const result = new Proxy(
+      {},
+      {
+        getPrototypeOf() {
+          throw infrastructureError('upstream trap failure');
+        },
+      },
+    );
+    expect(() => mcpEvidence([], [{ ...call, result }])).toThrow(
+      'mcp.calls[0].result must be plain JSON data',
+    );
+  });
+
   it('accepts plain objects and arrays parsed in another realm', () => {
     const input = runInNewContext('JSON.parse(source)', {
       source: JSON.stringify(fixture),

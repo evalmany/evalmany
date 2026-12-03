@@ -20,7 +20,35 @@ Reached reference strings and keys must have valid Unicode, and a reached TypeSc
 
 `editDistance` / `edit_distance` limits each string to 10,000 code points after optional lowercasing. It checks the transformed reference before selecting output.
 
-`numeric` compares the finite absolute difference to `tolerance`; `scale` changes its value, not its verdict. Comparison and reasons use the same double precision for inputs and options.
+`numeric` compares finite doubles. Let `d = |output - expected|`; pass when `d <= max(tolerance, relativeTolerance * max(|output|, |expected|))`. Both tolerances are finite, non-negative and default to zero (`relative_tolerance` in Python).
+
+Without `scale`, the value is binary. A positive finite `scale` gives `max(0, 1 - d / scale)`; `'relative'` gives `1 - d / (|output| + |expected|)`, with two zeros scoring 1 and opposite signs scoring 0. The relative calculations avoid overflow for finite inputs; scale never changes the verdict. `0.1 + 0.2` differs from `0.3` in binary floating point; set a tolerance if that noise should pass.
+
+### List matching
+
+`listMatch` / `list_match` sums an optimal one-to-one assignment of similarities, divided by the longer length or, with `allowExtra: true` (`allow_extra=True`), by the expected length. Two empty lists score 1; one empty list scores 0, and duplicates occupy separate positions. Pass at `threshold` or above (default 0.8).
+
+The optional synchronous `similarity(output, expected)` returns a finite number in [0, 1]. Calls are sequential in output-major order, one per pair; a stopped trial starts no further calls. An invalid result is misuse; an exception from the callback follows the trial error rule. Without a callback, compare strings by case-sensitive edit similarity over Unicode code points, with at most 10,000 per string and 2,000,000 total edit cells. Use dense arrays (Python built-in list or tuple), at most 200 items on each side. Invalid reference lists are misuse; invalid output lists and a combined edit-work limit violation fail the trial.
+
+A returned promise or awaitable is misuse; the scorer never observes it, and any rejection or cleanup belongs to the app.
+
+The bounded TypeScript pair loop does not yield to the event loop, so a queued abort takes effect after the loop returns.
+
+The Hungarian assignment takes cubic time in the longer length, with zero padding for unequal lengths. The optimizer uses exact integer units of binary64 to preserve distinctions even between almost equal totals. It visits rows and columns in ascending index order and retains the first choice on ties. Only positive pairs count as matched. `data.pairs` and the reason show the first five pairs in output order; the reason also lists up to five unmatched indices per side and the omitted counts. All indices are zero-based. Both languages run the same fixtures.
+
+### JSON similarity
+
+`jsonSimilarity` / `json_similarity` averages over the union of object keys or over positions up to the longer array length. Missing members and different types score 0, matching empty containers score 1, strings use case-sensitive code-point edit similarity, numbers use relative numeric similarity, and booleans and null use exact equality. Pass at `threshold` or above (default 0.8).
+
+Validate both complete inputs, even unmatched branches. TypeScript uses the [metric evidence prototype rule](metric-evidence.md#plain-data): containers have their realm's built-in prototype or `null`. Objects require own enumerable string-keyed data properties and no `toJSON` key. Arrays require a valid length, an own enumerable data slot at each index, and exactly `length + 1` reported own keys; their reported key names are not checked. Reflection exceptions propagate unchanged.
+
+Python accepts only exact built-in `dict` (string keys), `list`, `tuple`, `str`, `int`, `float`, `bool` or `None`. Both languages reject non-finite numbers and invalid Unicode. A fixed null `expected` is valid; a null or absent case reference or picker result is missing by the selection rule.
+
+Inputs have at most 64 container levels, 10,000 nodes and 100,000 UTF-16 code units of text and keys each. A string has at most 10,000 code points; a key has at most 10,000 UTF-16 code units. The score uses at most 2,000,000 edit cells across string pairs; an equal pair costs one cell. Non-JSON data and limit violations are misuse, on either side. Validation and scoring both use explicit stacks.
+
+The reason names up to five lowest-scoring leaf, missing-member or type-mismatch paths, using `$` followed by JSON Pointer segments, clipped after 80 code points before quoting. Ties use traversal order (keys sorted by UTF-16, indices ascending). Both languages run the same fixtures.
+
+### Schema results
 
 `schema` reads returned fields by shape. Explicit nullish `issues`, or `value` with `issues` absent, passes. Otherwise `issues` must be an array (Python list or tuple) of objects with string messages and optional paths. Check every issue and path slot, including those omitted from the reason. TypeScript requires own slots and rejects invalid reported array lengths before reading any slot of that array. In Python, a dict supplies only stored keys, without creating missing fields. Other mappings supply fields through key lookup; other objects use normal attribute lookup, including `__getattr__`. An `AttributeError` from attribute lookup means absent, just as with `getattr` and a default. Other read exceptions remain errors. Read each message, path and path key once.
 
@@ -30,9 +58,13 @@ Python reads each mapping key once. A plain, non-infrastructure `KeyError` means
 
 Pass and value are separate. Threshold checks include equality. Passing reasons for `setMatch` / `set_match`, edit-distance, ROUGE and BLEU show three decimals; failing reasons show the raw compared value so they cannot appear to meet a missed threshold.
 
+List matching and JSON similarity use compensated sums for their means. For a threshold strictly between 0 and 1, a positive value below the threshold by no more than `threshold * 1e-15` also passes. This absorbs binary64 rounding near equality without changing the recorded value. Thresholds 0 and 1 use exact comparison.
+
+For the aggregate edit budget, a pair of lengths `a` and `b` costs `max(1, a) * max(1, b)` cells, so an empty string does not bypass the limit.
+
 `exact` describes scalar values; matching containers say `expected and output match`. A container difference gives a bounded, escaped path of keys and indices and describes the reached values, kinds or counts. `schema` shows the first five issues. Join path keys with dots; a non-empty path supplies a prefix, so `[""]` gives `: bad`. Numeric keys use ECMAScript number text.
 
-Invalid references, ordinary errors while picking or validating a reference, and malformed validator results are misuse (`error`, no score). A malformed validator result names the location and required shape without exposing its value. Keep the original cause of an ordinary read error. Invalid output or an ordinary exception while selecting or validating output fails the trial. Infrastructure and cancellation retain their classification. An exception from the validator itself follows the normal trial error rule, not the returned-result rule.
+Invalid references, ordinary errors while picking or validating a reference, and malformed validator results are misuse (`error`, no score). A malformed validator result names the location and required shape without exposing its value. Keep the original cause of an ordinary read error. Invalid output or an ordinary exception while selecting or validating output fails the trial unless the scorer contract above classifies it as misuse. Infrastructure and cancellation retain their classification. An exception from the validator itself follows the normal trial error rule, not the returned-result rule.
 
 Version a scorer when its values, verdicts, error classes or recorded reasons change. An unpublished batch gets one increment per affected scorer; execution-only changes keep the version. `fixtures/scorers.json` pins reference scorer versions and the reasons, mixed faults and comparisons above.
 
@@ -114,6 +146,9 @@ The transcript keeps only these span attributes:
 - `scorer-booleans.json`: case and trim option type checks and opposite true/false controls.
 - `scorer-strings.json`: shared `exact(trim=True)` boundaries. Both languages trim ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C.
 - `scorers.json`: reference selection, exact atoms and read order, schema issue paths, doubles, lowercase, threshold reasons and tool-call limits.
+- `numeric-relative.json`: relative tolerance, scale-free values and finite-double overflow in both languages.
+- `list-match.json`: optimal assignment, deterministic ties, duplicates, empty lists and default edit similarity.
+- `json-similarity.json`: nested averages, atomic similarities and mismatch paths.
 - `loop-check.json` (version `3`): stagnant model outputs and span-name cycles for `loopCheck` / `loop_check`. See [Stagnant outputs and span-name cycles](#stagnant-outputs-and-span-name-cycles).
 - `tool-results.json` (version `9`): argument and result comparison, invalid evidence, read errors, dense lists and materialized object arguments.
 - `trajectory-policy.json` (version `3`): allowed and forbidden tools, conflicting policies, call-count limits, repeated identical calls, loops (blocks of 1 to 4 calls, the limit and one call past it, failed retries, model spans between calls, `null` and missing arguments, interleaved repeats that pass, check order, and invalid limits) and missing evidence for `toolPolicy` / `tool_policy`. A row with `generate` has no `spans`: its `count` tool spans are named `lookup`, with ids `call-<i>` and the arguments `{ "n": <i> }` (`i` from 0), except that with `period` the argument is `i % period`, and with `repeatLast` the last call takes the argument of the one before it. Rows at 1,000 spans (the span cap) pin the longest block that fits twice and the blocks that cannot fit.

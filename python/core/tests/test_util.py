@@ -108,6 +108,7 @@ class TestModule:
             "case_row",
             "case_row_too_deep",
             "check_paths",
+            "check_trial_dispatch",
             "discover_jsonl_files",
             "javascript_items",
             "js_number",

@@ -8,11 +8,13 @@ export interface NumericOptions<O, E> {
   name?: string | undefined;
   /** Largest allowed difference. Must be a finite number of zero or more. Default: 0. */
   tolerance?: number | undefined;
+  /** Fraction of the larger magnitude allowed as a difference. Finite and non-negative. Default: 0. */
+  relativeTolerance?: number | undefined;
   /**
-   * With a scale, the value is `max(0, 1 - d / scale)`, where d is the difference. Without one, the
-   * value is 1 when the score passes and 0 when it does not. Must be a finite number above zero.
+   * A positive number gives `max(0, 1 - d / scale)`. `'relative'` gives `1 - d / (|a| + |b|)`.
+   * Without a scale, the value is binary. Scale does not change the verdict.
    */
-  scale?: number | undefined;
+  scale?: number | 'relative' | undefined;
   /** Picks the number to score. Default: the output itself. */
   output?: ((output: O) => number | undefined) | undefined;
   /**
@@ -27,28 +29,37 @@ export interface NumericOptions<O, E> {
 const OPTIONS = optionNames<NumericOptions<unknown, unknown>>({
   name: true,
   tolerance: true,
+  relativeTolerance: true,
   scale: true,
   output: true,
   expected: true,
 });
 
-/** Passes when the output is within `tolerance` of the expected number. Non-finite numbers throw. */
+/** Compares finite numbers with absolute and relative tolerances. */
 export function numeric<O = unknown, E = unknown>(
   options: NumericOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('numeric', options, OPTIONS);
-  const { name = 'numeric', tolerance = 0, scale, output, expected } = options;
-  if (!(Number.isFinite(tolerance) && tolerance >= 0)) {
+  const {
+    name = 'numeric',
+    tolerance = 0,
+    relativeTolerance = 0,
+    scale,
+    output,
+    expected,
+  } = options;
+  nonNegative(name, 'tolerance', tolerance);
+  nonNegative(name, 'relativeTolerance', relativeTolerance);
+  if (scale !== undefined && scale !== 'relative' && !(Number.isFinite(scale) && scale > 0)) {
     throw new RangeError(
-      `${name}: tolerance must be a finite number of 0 or more, got ${describeValue(tolerance)}`,
-    );
-  }
-  if (scale !== undefined && !(Number.isFinite(scale) && scale > 0)) {
-    throw new RangeError(
-      `${name}: scale must be a finite number above 0, got ${describeValue(scale)}`,
+      `${name}: scale must be 'relative' or a finite number above 0, got ${describeValue(scale)}`,
     );
   }
   const wanted = expectedFrom(name, expected, (value) => finite(name, 'expected', value));
+  const limits =
+    relativeTolerance === 0
+      ? `tolerance ${tolerance}`
+      : `tolerance ${tolerance}, relative tolerance ${relativeTolerance}`;
   return {
     name,
     version: '4',
@@ -56,12 +67,14 @@ export function numeric<O = unknown, E = unknown>(
       const want = wanted(evalCase);
       const actual = finite(name, 'output', pickOutput(raw, output));
       const d = Math.abs(actual - want);
-      const pass = d <= tolerance;
-      const value = scale === undefined ? Number(pass) : Math.max(0, 1 - d / scale);
+      const pass = withinTolerance(actual, want, d, tolerance, relativeTolerance);
+      let value = Number(pass);
+      if (scale === 'relative') value = relativeSimilarity(actual, want, d);
+      else if (scale !== undefined) value = Math.max(0, 1 - d / scale);
       return {
         value,
         pass,
-        reason: `expected ${want} (tolerance ${tolerance}), got ${actual}; off by ${d}`,
+        reason: `expected ${want} (${limits}), got ${actual}; off by ${d}`,
       };
     },
   };
@@ -72,4 +85,35 @@ function finite(name: string, label: string, value: unknown): number {
     throw new TypeError(`${name}: ${label} must be a finite number, got ${describeValue(value)}`);
   }
   return value;
+}
+
+function nonNegative(name: string, option: string, value: number): void {
+  if (!(Number.isFinite(value) && value >= 0)) {
+    throw new RangeError(
+      `${name}: ${option} must be a finite number of 0 or more, got ${describeValue(value)}`,
+    );
+  }
+}
+
+function withinTolerance(
+  a: number,
+  b: number,
+  d: number,
+  absolute: number,
+  relative: number,
+): boolean {
+  if (d <= absolute) return true;
+  if (relative === 0) return false;
+  const largest = Math.max(Math.abs(a), Math.abs(b));
+  if (Number.isFinite(d)) return d <= relative * largest;
+  // A power-of-two rescale keeps both sides comparable when the difference overflows.
+  return Math.abs(a / 2 - b / 2) <= relative * (largest / 2);
+}
+
+/** Relative similarity of two finite doubles, with their already computed absolute difference. */
+export function relativeSimilarity(a: number, b: number, d: number): number {
+  if (d === 0) return 1;
+  const total = Math.abs(a) + Math.abs(b);
+  if (Number.isFinite(total)) return 1 - d / total;
+  return 1 - Math.abs(a / 2 - b / 2) / (Math.abs(a / 2) + Math.abs(b / 2));
 }

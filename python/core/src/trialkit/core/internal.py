@@ -8,6 +8,7 @@ your own code: `trialkit.core.util` has the helpers that are for custom scorers.
 separates these helpers in `@trialkit/core/internal`.
 """
 
+from trialkit.core._context import TrialContext
 from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import read_json_int
@@ -32,6 +33,12 @@ from trialkit.core._util import (
 )
 from trialkit.core.stats import _PassRateCounts as PassRateCounts
 
+
+def check_trial_dispatch(ctx: TrialContext) -> None:
+    """Raise cancellation before starting a callback in a stopped or expired trial."""
+    ctx._check_dispatch()
+
+
 __all__ = [
     "MAX_CASE_FILE_DEPTH",
     "MAX_LOG_BYTES",
@@ -40,6 +47,7 @@ __all__ = [
     "case_row",
     "case_row_too_deep",
     "check_paths",
+    "check_trial_dispatch",
     "discover_jsonl_files",
     "javascript_items",
     "js_number",

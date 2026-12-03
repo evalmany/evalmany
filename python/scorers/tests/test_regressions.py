@@ -29,7 +29,7 @@ from trialkit.scorers import (
     set_match,
     tool_calls,
 )
-from trialkit.scorers._text import _distance
+from trialkit.scorers._text import levenshtein
 
 FIXTURE = read_fixture("scorers.json")
 FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {
@@ -825,8 +825,8 @@ def test_bit_parallel_distance_matches_a_small_reference() -> None:
     strings = ["", "a", "ab", "ba", "😀a", "kitten", "sitting", "a" * 65, "ab" * 40]
     for left in strings:
         for right in strings:
-            assert _distance(left, right) == reference(left, right)
-    assert _distance("a" * 10000, "b" * 10000) == 10000
+            assert levenshtein(left, right) == reference(left, right)
+    assert levenshtein("a" * 10000, "b" * 10000) == 10000
 
 
 def test_distance_work_does_not_scale_as_a_python_quadratic_loop() -> None:
@@ -841,7 +841,7 @@ def test_distance_work_does_not_scale_as_a_python_quadratic_loop() -> None:
                     inspected += 1
                     yield character
 
-        assert _distance(Text("a" * size), Text("b" * size)) == size
+        assert levenshtein(Text("a" * size), Text("b" * size)) == size
         return inspected
 
     assert work(2048) <= work(512) * 8

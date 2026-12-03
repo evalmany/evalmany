@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
@@ -12,30 +13,23 @@ from trialkit.core.util import describe_value, to_fixed
 from ._common import UNSET, expected_from, finite, pick, unit
 
 
-def numeric(
+def numeric(  # noqa: PLR0913 -- public scorer options are keyword-only.
     *,
     name: str = "numeric",
     tolerance: float = 0,
-    scale: float | None = None,
+    relative_tolerance: float = 0,
+    scale: float | Literal["relative"] | None = None,
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
-    """Pass when the absolute difference is at most `tolerance` (default: 0).
+    """Compare finite doubles with absolute and relative tolerances.
 
-    Without `scale`, the score is binary. With positive `scale`, score
-    `max(0, 1 - difference / scale)`; tolerance still decides pass.
+    No scale gives a binary value. A positive scale gives `max(0, 1 - d / scale)`;
+    `"relative"` gives `1 - d / (|a| + |b|)`. Scale does not change the verdict.
     """
-    try:
-        tolerance = finite(name, "tolerance", tolerance)
-        valid_tolerance = tolerance >= 0
-    except (TypeError, OverflowError):
-        valid_tolerance = False
-    if not valid_tolerance:
-        raise ValueError(
-            f"{name}: tolerance must be a finite number of 0 or more, "
-            f"got {describe_value(tolerance)}"
-        )
-    if scale is not None:
+    tolerance = _non_negative(name, "tolerance", tolerance)
+    relative_tolerance = _non_negative(name, "relative_tolerance", relative_tolerance)
+    if scale is not None and scale != "relative":
         try:
             scale = finite(name, "scale", scale)
             valid_scale = scale > 0
@@ -43,24 +37,67 @@ def numeric(
             valid_scale = False
         if not valid_scale:
             raise ValueError(
-                f"{name}: scale must be a finite number above 0, got {describe_value(scale)}"
+                f"{name}: scale must be 'relative' or a finite number above 0, "
+                f"got {describe_value(scale)}"
             )
     wanted = expected_from(name, expected, lambda value: finite(name, "expected", value))
+    limits = f"tolerance {js_number(tolerance)}"
+    if relative_tolerance != 0:
+        limits += f", relative tolerance {js_number(relative_tolerance)}"
 
     @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         actual = finite(name, "output", pick(raw, output))
         difference = abs(actual - want)
-        passed = difference <= tolerance
-        value = int(passed) if scale is None else max(0, 1 - difference / scale)
+        passed = _within_tolerance(actual, want, difference, tolerance, relative_tolerance)
+        if scale == "relative":
+            value = relative_similarity(actual, want, difference)
+        elif scale is None:
+            value = int(passed)
+        else:
+            value = max(0, 1 - difference / scale)
         reason = (
-            f"expected {js_number(want)} (tolerance {js_number(tolerance)}), "
+            f"expected {js_number(want)} ({limits}), "
             f"got {js_number(actual)}; off by {js_number(difference)}"
         )
         return ScoreValue(value, passed, reason)
 
     return compare
+
+
+def _non_negative(name: str, option: str, value: float) -> float:
+    try:
+        number = finite(name, option, value)
+        if number >= 0:
+            return number
+    except (TypeError, OverflowError):
+        pass
+    raise ValueError(
+        f"{name}: {option} must be a finite number of 0 or more, got {describe_value(value)}"
+    )
+
+
+def _within_tolerance(a: float, b: float, d: float, absolute: float, relative: float) -> bool:
+    if d <= absolute:
+        return True
+    if relative == 0:
+        return False
+    largest = max(abs(a), abs(b))
+    if math.isfinite(d):
+        return d <= relative * largest
+    # A power-of-two rescale keeps both sides comparable when the difference overflows.
+    return abs(a / 2 - b / 2) <= relative * (largest / 2)
+
+
+def relative_similarity(a: float, b: float, d: float) -> float:
+    """Relative similarity of finite doubles, given their absolute difference."""
+    if d == 0:
+        return 1
+    total = abs(a) + abs(b)
+    if math.isfinite(total):
+        return 1 - d / total
+    return 1 - abs(a / 2 - b / 2) / (abs(a / 2) + abs(b / 2))
 
 
 def _to_set(name: str, label: str, value: Any) -> dict[str | int | float, None]:

@@ -130,7 +130,9 @@ describe('regex', () => {
   it('does not depend on a stale lastIndex from the caller', async () => {
     const pattern = /ab/y;
     pattern.lastIndex = 5;
-    expect((await scoreOf(regex({ pattern }), 'ab')).pass).toBe(true);
+    const scorer = regex({ pattern });
+    expect((await scoreOf(scorer, 'ab')).pass).toBe(true);
+    expect((await scoreOf(scorer, 'xab')).pass).toBe(false);
   });
 
   it('reads the string from the output picker', async () => {

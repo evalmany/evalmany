@@ -286,7 +286,27 @@ def regex(
     return compare
 
 
-def _distance(a: str, b: str) -> int:
+MAX_EDIT_WORK = 2_000_000
+
+
+def edit_text(name: str, label: str, value: Any) -> str:
+    """Validate bounded text for the aggregate similarity scorers."""
+    if type(value) is not str:
+        raise TypeError(f"{name}: {label} must be a string, got {describe_value(value)}")
+    if len(value) > 10_000:
+        raise ValueError(f"{name}: {label} must have at most 10000 code points")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise TypeError(f"{name}: {label} must be valid Unicode") from error
+    return value
+
+
+def edit_similarity(distance: int, longest: int) -> float:
+    return 1 - distance / longest if longest else 1
+
+
+def levenshtein(a: str, b: str) -> int:
     """Myers' bit-parallel Levenshtein algorithm over Python integer bit vectors."""
     if len(a) > len(b):
         a, b = b, a
@@ -359,8 +379,8 @@ def edit_distance(
                 f"{name}: a string can have at most 10000 code points, "
                 f"got {len(a)} (output) and {len(b)} (expected)"
             )
-        distance = _distance(a, b)
-        value = 1 - distance / longest if longest else 1
+        distance = levenshtein(a, b)
+        value = edit_similarity(distance, longest)
         passed = value >= threshold
         displayed = to_fixed(value, 3) if passed else js_number(value)
         reason = (

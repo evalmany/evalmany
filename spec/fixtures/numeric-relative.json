@@ -1,0 +1,106 @@
+[
+  {
+    "why": "absolute tolerance dominates",
+    "output": 9,
+    "expected": 8,
+    "tolerance": 1,
+    "relativeTolerance": 0.01,
+    "value": 1,
+    "pass": true
+  },
+  {
+    "why": "relative edge is inclusive",
+    "output": -8,
+    "expected": -6,
+    "relativeTolerance": 0.25,
+    "scale": "relative",
+    "value": 0.8571428571428572,
+    "pass": true
+  },
+  {
+    "why": "relative tolerance is symmetric",
+    "output": -6,
+    "expected": -8,
+    "relativeTolerance": 0.25,
+    "scale": "relative",
+    "value": 0.8571428571428572,
+    "pass": true
+  },
+  {
+    "why": "partial credit does not change failure",
+    "output": 6,
+    "expected": 8,
+    "relativeTolerance": 0.24,
+    "scale": "relative",
+    "value": 0.8571428571428572,
+    "pass": false
+  },
+  {
+    "why": "both zeros",
+    "output": -0.0,
+    "expected": 0,
+    "scale": "relative",
+    "value": 1,
+    "pass": true
+  },
+  {
+    "why": "one zero",
+    "output": 0,
+    "expected": 8,
+    "relativeTolerance": 0.99,
+    "scale": "relative",
+    "value": 0,
+    "pass": false
+  },
+  {
+    "why": "opposite signs",
+    "output": -4,
+    "expected": 8,
+    "relativeTolerance": 1.5,
+    "scale": "relative",
+    "value": 0,
+    "pass": true
+  },
+  {
+    "why": "overflowing sum",
+    "output": 1.7e308,
+    "expected": 1.5e308,
+    "relativeTolerance": 0.2,
+    "scale": "relative",
+    "value": 0.9375,
+    "pass": true
+  },
+  {
+    "why": "overflowing difference exceeds overflowing limit",
+    "output": 1.7e308,
+    "expected": -1.7e308,
+    "relativeTolerance": 1.5,
+    "scale": "relative",
+    "value": 0,
+    "pass": false
+  },
+  {
+    "why": "overflowing difference equals overflowing limit",
+    "output": 1.7e308,
+    "expected": -1.7e308,
+    "relativeTolerance": 2,
+    "scale": "relative",
+    "value": 0,
+    "pass": true
+  },
+  {
+    "why": "unchanged binary default",
+    "output": 0.30000000000000004,
+    "expected": 0.3,
+    "value": 0,
+    "pass": false
+  },
+  {
+    "why": "tolerated float noise",
+    "output": 0.30000000000000004,
+    "expected": 0.3,
+    "relativeTolerance": 1e-15,
+    "value": 1,
+    "pass": true
+  }
+]

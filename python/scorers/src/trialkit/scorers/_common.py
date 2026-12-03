@@ -111,3 +111,22 @@ def finite(name: str, label: str, value: Any) -> float:
 def unit(name: str, option: str, value: Any) -> None:
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 1:
         raise ValueError(f"{name}: {option} must be from 0 to 1, got {describe_value(value)}")
+
+
+def sum_similarities(values: list[float], start: int = 0) -> float:
+    """Kahan summation of non-negative scores in their evaluation order."""
+    total = 0.0
+    error = 0.0
+    for index in range(start, len(values)):
+        corrected = values[index] - error
+        next_total = total + corrected
+        error = next_total - total - corrected
+        total = next_total
+    return total
+
+
+def meets_similarity_threshold(value: float, threshold: float) -> bool:
+    """Interior thresholds allow binary64 roundoff, not a change to the score value."""
+    if value >= threshold:
+        return True
+    return value > 0 and threshold < 1 and threshold - value <= threshold * 1e-15
