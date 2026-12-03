@@ -63,7 +63,7 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 - `src/pages/index.astro` is the home page. It is a page of its own, not a page of the docs, and it uses the layout of Starlight.
 - `src/content/docs/blog/` is the blog (`starlight-blog`). It has no post now, and the plugin is not loaded, so the build has no `/blog/` page, header link or feed. A Markdown file in a subfolder counts as a post (`blog/2026/first.md`, `blog/second/index.md`). `blog/index.mdx` is the index, not a post. A post with `draft: true` does not turn the blog on. The first post without `draft: true` loads the plugin, the header link and the feed, and the build then checks the post's links.
   Restart `astro dev` after adding the first public post or removing the last one. Astro selects the blog plugin and its routes at startup. Production builds always read the current posts.
-- `src/styles/custom.css` has the accent colour, `src/components/SiteTitle.astro` the text wordmark, and `astro.config.mjs` the sidebar and the plugins. The site loads no font and no script of its own, and it has no analytics. The search is Pagefind, which the build makes (the dev server has no search).
+- `src/styles/custom.css` has the accent colour, `src/components/SiteTitle.astro` the text wordmark, and `astro.config.mjs` the sidebar and the plugins. The groups in `scripts/navigation.mjs` start expanded. The TypeScript and Python package lists and Design decisions stay collapsed: each is a long list. The site loads no font and no script of its own, and it has no analytics. The search is Pagefind, which the build makes (the dev server has no search).
 
 ## Publish the site
 

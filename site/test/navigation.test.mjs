@@ -26,3 +26,27 @@ test('Dataset changes links directly to its CI gate procedure', () => {
     },
   );
 });
+
+test('top-level groups and the guide lifecycle start expanded; long package lists stay collapsed', () => {
+  assert.deepEqual(
+    sidebar.map(({ label, collapsed }) => [label, collapsed]),
+    [
+      ['Start', false],
+      ['Guides', false],
+      ['Reference', false],
+      ['Examples', false],
+      ['Evidence', false],
+      ['Contributors', false],
+    ],
+  );
+  const guides = sidebar.find(({ label }) => label === 'Guides');
+  assert.notEqual(guides.items.find(({ label }) => label === 'Eval lifecycle').collapsed, true);
+  const reference = sidebar.find(({ label }) => label === 'Reference');
+  assert.equal(reference.items.find(({ label }) => label === 'TypeScript').collapsed, true);
+  assert.equal(reference.items.find(({ label }) => label === 'Python').collapsed, true);
+  const contributors = sidebar.find(({ label }) => label === 'Contributors');
+  assert.equal(
+    contributors.items.find(({ label }) => label === 'Design decisions').collapsed,
+    true,
+  );
+});

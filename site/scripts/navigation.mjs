@@ -13,7 +13,7 @@ export const sidebar = [
   },
   {
     label: 'Guides',
-    collapsed: true,
+    collapsed: false,
     items: [
       { slug: 'guide/scorers-deterministic-first', label: 'Scoring' },
       { slug: 'guide/judges-for-free-text-with-a-calibration', label: 'Judges' },
@@ -52,18 +52,26 @@ export const sidebar = [
   },
   {
     label: 'Reference',
-    collapsed: true,
+    collapsed: false,
     items: [
       { slug: 'requirements-and-install', label: 'Requirements and package install' },
       { slug: 'reference', label: 'Packages' },
-      { label: 'TypeScript', items: [{ autogenerate: { directory: 'reference/typescript' } }] },
-      { label: 'Python', items: [{ autogenerate: { directory: 'reference/python' } }] },
+      {
+        label: 'TypeScript',
+        collapsed: true,
+        items: [{ autogenerate: { directory: 'reference/typescript' } }],
+      },
+      {
+        label: 'Python',
+        collapsed: true,
+        items: [{ autogenerate: { directory: 'reference/python' } }],
+      },
     ],
   },
-  { label: 'Examples', collapsed: true, items: [{ autogenerate: { directory: 'examples' } }] },
+  { label: 'Examples', collapsed: false, items: [{ autogenerate: { directory: 'examples' } }] },
   {
     label: 'Evidence',
-    collapsed: true,
+    collapsed: false,
     items: [
       { slug: 'guide/what-a-reviewer-sees-on-a-pull-request', label: 'Read a PR outcome' },
       { slug: 'evidence/pr-outcomes', label: 'Full PR comments' },
@@ -73,10 +81,14 @@ export const sidebar = [
   },
   {
     label: 'Contributors',
-    collapsed: true,
+    collapsed: false,
     items: [
       { slug: 'contributing', label: 'Contributing' },
-      { label: 'Design decisions', items: [{ autogenerate: { directory: 'design' } }] },
+      {
+        label: 'Design decisions',
+        collapsed: true,
+        items: [{ autogenerate: { directory: 'design' } }],
+      },
       { slug: 'spec', label: 'Shared contracts' },
     ],
   },
