@@ -89,24 +89,41 @@ function tagged(count: number, meter?: { operations: number }): [HistoryRun[], H
   );
 }
 
-function bestCpu(count: number): number {
-  const input = tagged(count);
-  compareRuns(...input);
-  return Math.min(
-    ...[0, 1, 2].map(() => {
-      const start = process.cpuUsage();
-      let repetitions = 0;
-      let used = 0;
-      do {
-        const result = compareRuns(...input);
-        if (result.evals[0]?.tags.length !== count) throw new Error('missing tag rates');
-        repetitions++;
-        const cpu = process.cpuUsage(start);
-        used = cpu.user + cpu.system;
-      } while (used < 100_000 && repetitions < 1000);
-      return used / repetitions;
-    }),
-  );
+/** CPU microseconds for one comparison, measured until it used at least `budget` microseconds. */
+function cpuPerRun(input: [HistoryRun[], HistoryRun[]], count: number, budget: number): number {
+  const start = process.cpuUsage();
+  let repetitions = 0;
+  let used = 0;
+  do {
+    const result = compareRuns(...input);
+    if (result.evals[0]?.tags.length !== count) throw new Error('missing tag rates');
+    repetitions++;
+    const cpu = process.cpuUsage(start);
+    used = cpu.user + cpu.system;
+  } while (used < budget && repetitions < 10_000);
+  return used / repetitions;
+}
+
+/**
+ * The best CPU time per comparison at two sizes. Windows charges CPU time in 15.6 ms ticks, so
+ * each measurement runs for at least 250 ms. The sizes alternate inside each round, so a change in
+ * machine load affects both sizes, and the best of five rounds removes most of the noise.
+ */
+function bestCpu(sizes: readonly [number, number]): [number, number] {
+  const inputs = sizes.map((count) => tagged(count));
+  for (const input of inputs) compareRuns(...input);
+  const best: [number, number] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  for (let round = 0; round < 5; round++) {
+    for (const index of round % 2 === 0 ? [0, 1] : [1, 0]) {
+      const time = cpuPerRun(
+        inputs[index] as [HistoryRun[], HistoryRun[]],
+        sizes[index] ?? 0,
+        250_000,
+      );
+      best[index] = Math.min(best[index] ?? Number.POSITIVE_INFINITY, time);
+    }
+  }
+  return best;
 }
 
 describe('tag rates', () => {
@@ -196,12 +213,13 @@ describe('tag rates', () => {
   });
 
   it('scales CPU with tag occurrences', { timeout: 0 }, () => {
-    const small = bestCpu(600);
-    const large = bestCpu(2400);
+    // Eight times the tags. Measured on Windows, idle and with every core busy: 6 to 15 for this
+    // code (the tag sort adds n log n), 52 to 71 for a mutant that scans every pair for each tag.
+    const [small, large] = bestCpu([500, 4000]);
     console.log(
-      `tag rates CPU: 600=${(small / 1000).toFixed(2)} ms, 2400=${(large / 1000).toFixed(2)} ms`,
+      `tag rates CPU: 500=${(small / 1000).toFixed(2)} ms, 4000=${(large / 1000).toFixed(2)} ms`,
     );
-    // The membership counter above detects the quadratic mutant even when GC affects this ratio.
-    expect(large / small).toBeLessThan(12);
+    // The membership counter above also detects that mutant, without timing.
+    expect(large / small).toBeLessThan(28);
   });
 });
