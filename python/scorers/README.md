@@ -96,6 +96,30 @@ Set `max_stagnant`, `max_recursion`, or both. Each defaults to `None` and takes 
 - `max_recursion` fails when a span name occurs more than the limit on the chain from that span to the root. Siblings do not count. The reason names the span, the name and the chain.
 - Both findings are recorded in `data`, including a check that passed. When both fail, the stagnant reason is the score reason. There is no weighted score.
 
+## Local audio checks
+
+Import from `trialkit.scorers.audio`. These uncalibrated scorers read assistant recordings without model calls, speech detection or audio dependencies. Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parse_wav(data)` returns a `Pcm16` view of a WAV without copying samples.
+
+Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
+
+```python
+from collections.abc import Mapping
+
+from trialkit.scorers.audio import AudioReply, Scorer, audio_clipping
+
+
+def clipping_check(clips: Mapping[str, bytes]) -> Scorer[object, str, object]:
+    def output(clip_id: str) -> list[AudioReply]:
+        audio = clips.get(clip_id)
+        return [] if audio is None else [AudioReply(id=clip_id, audio=audio)]
+
+    return audio_clipping(output=output)
+```
+
+- `audio_clipping` defaults to `name="audio-clipping"` and `min_run_frames=3`. An `AudioReply` dict has `id` and `audio`. A reply fails if one channel has a run of at least `min_run_frames` equal samples at a digital rail.
+- `response_latency` defaults to `name="response-latency"` and `max_latency_ms=1000`. A `VoiceExchange` dict has `id`, `caller_speech_end_ms`, and a `TimedAudioReply` dict with `start_ms` and `audio` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
+- The optional synchronous `output` picker defaults to the whole task output. It selects a list or tuple of 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The module also exports `Scorer`.
+
 ## Whole-string and JSON checks
 
 - To ignore surrounding whitespace, use `exact(trim=True)`. Keys do not change.

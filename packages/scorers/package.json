@@ -23,6 +23,13 @@
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
   "types": "./dist/cjs/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "audio": [
+        "./dist/cjs/audio.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "import": {
@@ -32,6 +39,16 @@
       "require": {
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
+      }
+    },
+    "./audio": {
+      "import": {
+        "types": "./dist/esm/audio.d.ts",
+        "default": "./dist/esm/audio.js"
+      },
+      "require": {
+        "types": "./dist/cjs/audio.d.ts",
+        "default": "./dist/cjs/audio.js"
       }
     },
     "./package.json": "./package.json"

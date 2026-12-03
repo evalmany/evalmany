@@ -103,6 +103,29 @@ See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/s
 
 BLEU copies the indexed weights it validates. A custom array iterator does not change their number or order.
 
+## Local audio checks
+
+Import from `@trialkit/scorers/audio`. These uncalibrated scorers read assistant recordings without model calls, speech detection or audio dependencies. Pass WAV bytes or `Pcm16` (`pcm: Uint8Array`, `sampleRateHz`, `channels`). Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parseWav(bytes)` returns a `Pcm16` view of a WAV without copying samples.
+
+Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
+
+```ts
+import { audioClipping } from '@trialkit/scorers/audio';
+
+export function clippingCheck(clips: ReadonlyMap<string, Uint8Array>) {
+  return audioClipping({
+    output: (id: string) => {
+      const audio = clips.get(id);
+      return audio ? [{ id, audio }] : [];
+    },
+  });
+}
+```
+
+- `audioClipping` (`AudioClippingOptions`) defaults to `name: 'audio-clipping'` and `minRunFrames: 3`. `AudioReply` has `id` and `audio`. A reply fails if one channel has a run of at least `minRunFrames` equal samples at a digital rail.
+- `responseLatency` (`ResponseLatencyOptions`) defaults to `name: 'response-latency'` and `maxLatencyMs: 1000`. `VoiceExchange` has `id`, `callerSpeechEndMs`, and `reply: { startMs, audio }` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
+- The optional synchronous `output` picker defaults to the whole task output. It selects 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The subpath also exports `Scorer`.
+
 ## Whole-string and JSON checks
 
 - To ignore surrounding whitespace, use `exact({ trim: true })`. Keys do not change.

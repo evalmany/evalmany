@@ -244,6 +244,13 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   assert.match(jevHybrid.trialkit.value, /Real-model calibration has not been run/);
 });
 
+test('voice reliability distinguishes clipping from the latency score with two event codes', () => {
+  const { voiceReliability } = data.checklists.DeepEval;
+  assert.equal(voiceReliability.status, 'gap');
+  assert.match(voiceReliability.trialkit.value, /clipping scorer and one response-latency scorer/);
+  assert.match(voiceReliability.trialkit.value, /late-response.*silent-reply/);
+});
+
 // The cells of a Markdown table row.
 const cells = (line) =>
   line

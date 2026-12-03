@@ -280,6 +280,16 @@ const maxWords: Scorer<string, { summary: string }> = {
 
 The [scorers reference](../packages/scorers/README.md) lists every scorer, option and default. For a whole-string pattern, an exact match without surrounding whitespace, or a JSON check, see the recipes for [TypeScript](../packages/scorers/README.md#whole-string-and-json-checks) and [Python](../python/scorers/README.md#whole-string-and-json-checks).
 
+### Check recorded voice locally
+
+Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) to detect clipping, a late response or a digitally silent reply. These checks are uncalibrated. They do not judge naturalness or intelligibility.
+
+1. Keep caller and assistant channels separate. Store the assistant's PCM16 or WAV outside the run. The task returns a non-sensitive clip ID; the scorer's `output` picker resolves that ID. The runner automatically records task input and output in a `run` attachment, so do not put samples in either value or attach them yourself. See the package examples above.
+2. For latency, pair each eligible reply with the caller's speech endpoint and give both timestamps on one call-relative clock. The scorer finds the first nonzero frame, not the first speech; noise can end the measured wait.
+3. Read the event intervals to locate defects. The score data records counts and event locations, not samples. To compare like recordings, keep the same recording and placement rules; store them and the limits in run `config` if you group series with `--by config`.
+
+Missing recordings and unaligned timestamps are not evidence of dead air. A malformed observation ends the trial in `error`. See the [audio contract](../spec/audio.md) for eligible evidence and limits.
+
 ## Judges for free text, with a calibration
 
 Use a judge only when deterministic checks cannot decide whether output meets a free-text rule.

@@ -2,6 +2,8 @@
 
 Shared scorer values, verdicts and reasons for both languages, and the scorers that read agent spans.
 
+See the [local audio contract](audio.md) for PCM16, clipping and response latency.
+
 ## Selection
 
 Where supported, `output` selects from the task output and defaults to the whole output. `expected` defaults to the case reference. A fixed value replaces the case reference; fixed JSON null is valid for `exact`. An expected picker receives the case reference, not the case.

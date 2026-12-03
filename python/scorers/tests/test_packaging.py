@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 _MODULES = {
     "__init__.py",
+    "_audio_pcm.py",
     "_common.py",
     "_lexical.py",
     "_loop_check.py",
@@ -21,6 +22,7 @@ _MODULES = {
     "_text.py",
     "_tool_calls.py",
     "_tool_policy.py",
+    "audio.py",
     "py.typed",
 }
 

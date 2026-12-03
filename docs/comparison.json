@@ -2641,34 +2641,195 @@
           "verified": false
         }
       },
-      "voice": {
-        "feature": "Acoustic voice metrics",
+      "voiceNaturalness": {
+        "feature": "Voice Naturalness",
         "group": "Images and voice",
-        "status": "out of scope",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
         "tool": {
-          "value": "Python: eight metrics score assistant audio and turn timing with signal rules, not an LLM (Audio Glitch uses an LLM only to write its reason): Voice Naturalness, Speech Intelligibility, Voice Consistency, Turn-Taking Naturalness, Agent Responsiveness, Audio Integrity, Audio Glitch and Voice Reliability. The turns must carry audio or audio timing. The published TypeScript 0.9.25 exports none of them",
-          "source": "https://deepeval.com/docs/metrics-introduction",
+          "value": "Python 4.3.3 averages signal quality across assistant replies, with speaking-rate evidence where available; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-voice-naturalness",
           "also": [
-            "https://deepeval.com/docs/metrics-voice-naturalness",
-            "https://deepeval.com/docs/metrics-speech-intelligibility",
-            "https://deepeval.com/docs/metrics-voice-consistency",
-            "https://deepeval.com/docs/metrics-turn-taking-naturalness",
-            "https://deepeval.com/docs/metrics-agent-responsiveness",
-            "https://deepeval.com/docs/metrics-audio-integrity",
-            "https://deepeval.com/docs/metrics-audio-glitch",
-            "https://deepeval.com/docs/metrics-voice-reliability",
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
             "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
           "verified": true
         },
         "trialkit": {
-          "value": "No audio input or waveform decoding. The model port carries text only, so these checks fall outside the packages. Transcription accuracy on text that you supply is a separate row",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
+          "value": "The uncalibrated clipping check detects PCM16 rail runs. No naturalness composite; needs dropout, repetition, noise, pause, rate and pitch evidence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#clipping",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "speechIntelligibility": {
+        "feature": "Speech Intelligibility",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 averages intelligibility across assistant replies using acoustic rules such as noise, loudness, clipping and dropout; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-speech-intelligibility",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "The uncalibrated clipping check detects PCM16 rail runs. No intelligibility composite; needs noise, loudness and dropout evidence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#clipping",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "voiceConsistency": {
+        "feature": "Voice Consistency",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 scores spread in loudness, zero crossings and pitch across eligible assistant replies; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-voice-consistency",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No voice consistency check. Needs per-reply level and pitch features and evidence across replies",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "retrieved": "2026-12-03",
+          "method": "Read the local audio scorer contract; scope comparison",
+          "verified": true
+        }
+      },
+      "turnTakingNaturalness": {
+        "feature": "Turn-Taking Naturalness",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 scores transition gaps, overlaps and consistency of waits on a two-speaker clock; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-turn-taking-naturalness",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "The uncalibrated response latency check measures the wait from a supplied caller endpoint to the first nonzero frame. No turn-taking composite; needs speech intervals, delay consistency and interruption direction",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency-and-digital-silence",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "agentResponsiveness": {
+        "feature": "Agent Responsiveness",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 assesses missing or silent replies, unexpected endings and reprompts using exchange evidence; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-agent-responsiveness",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "The uncalibrated response latency check detects a recorded reply that is entirely digital silence. No responsiveness composite; needs missing-reply, unexpected-end and reprompt evidence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency-and-digital-silence",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "audioIntegrity": {
+        "feature": "Audio Integrity",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 detects defects in delivered reply audio such as cutoff, loop, dropout, clipping and silent reply; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-audio-integrity",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Uncalibrated local checks detect PCM16 rail runs and wholly zero replies. No integrity composite; needs cutoff, loop, dropout and delivery evidence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "audioGlitch": {
+        "feature": "Audio Glitch",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 scores the share of replies without glitches such as held tone, dead stream, cutoff or clipping. An optional LLM writes the reason, not the score. TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-audio-glitch",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Uncalibrated local checks detect PCM16 rail runs and wholly zero replies, not partial dead streams. No glitch composite; needs held-tone, dead-stream interval and cutoff checks",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "verified": true
+        }
+      },
+      "voiceReliability": {
+        "feature": "Voice Reliability",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "tool": {
+          "value": "Python 4.3.3 summarizes responsiveness and audio integrity for a call; TypeScript 0.9.25 has no equivalent",
+          "source": "https://deepeval.com/docs/metrics-voice-reliability",
+          "also": [
+            "https://pypi.org/pypi/deepeval/4.3.3/json",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-12-02",
+          "method": "Read the Python wheel, live docs and TypeScript declarations; not a live scoring run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "An uncalibrated clipping scorer and one response-latency scorer run locally. The latter distinguishes late-response and silent-reply events. No reliability composite; needs the remaining responsiveness and integrity checks and one verdict per eligible exchange",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "retrieved": "2026-12-03",
+          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
           "verified": true
         }
       },
@@ -2685,7 +2846,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`transcriptFidelityV1` (`transcript_fidelity_v1`) is a metric for `metricJudge`. It takes the reference transcript as `reference` and the heard transcript as `answer`. Fillers, punctuation, casing and contractions can pass. A changed name, number or negation, or a dropped clause, fails, and so does an added clause that changes who, what, when, how many or whether. The score is one verdict for the two supplied texts, not a share of exchanges. trialkit reads no audio and does not re-transcribe",
+          "value": "`transcriptFidelityV1` (`transcript_fidelity_v1`) is a metric for `metricJudge`. It takes the reference transcript as `reference` and the heard transcript as `answer`. Fillers, punctuation, casing and contractions can pass. A changed name, number or negation, or a dropped clause, fails, and so does an added clause that changes who, what, when, how many or whether. The score is one verdict for the two supplied texts, not a share of exchanges. This metric reads no audio and does not re-transcribe",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/transcript-fidelity.v1.json",

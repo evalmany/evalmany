@@ -1,0 +1,146 @@
+{
+  "wav": [
+    {
+      "name": "mono PCM16",
+      "hex": "524946462c00000057415645666d74201000000001000100e8030000d0070000020010006461746108000000ff7fff7fff7f0080",
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "pcmHex": "ff7fff7fff7f0080"
+    },
+    {
+      "name": "stereo with padded unknown chunk",
+      "hex": "5249464636000000574156454a554e4b010000004200666d74201000000001000200401f0000007d00000400100064617461080000000100feff0300fcff",
+      "sampleRateHz": 8000,
+      "channels": 2,
+      "pcmHex": "0100feff0300fcff"
+    },
+    {
+      "name": "RIFF length does not match the view",
+      "hex": "524946462500000057415645666d74201000000001000100e8030000d00700000200100064617461020000000000",
+      "error": "RIFF size"
+    },
+    {
+      "name": "mismatched byte rate",
+      "hex": "524946462600000057415645666d74201000000001000100e8030000d10700000200100064617461020000000000",
+      "error": "byte rate"
+    },
+    {
+      "name": "floating point format is unsupported",
+      "hex": "524946462600000057415645666d74201000000003000100e8030000d00700000200100064617461020000000000",
+      "error": "16-bit PCM"
+    },
+    {
+      "name": "partial mono frame",
+      "hex": "524946462600000057415645666d74201000000001000100e8030000d00700000200100064617461010000000000",
+      "error": "complete frames"
+    },
+    {
+      "name": "unknown chunk is missing word padding",
+      "hex": "524946462500000057415645666d74201000000001000100e8030000d0070000020010004a554e4b0100000042",
+      "error": "chunk payload or padding"
+    },
+    {
+      "name": "data before format",
+      "hex": "52494646260000005741564564617461020000000000666d74201000000001000100e8030000d007000002001000",
+      "error": "fmt must precede data"
+    },
+    {
+      "name": "empty data",
+      "hex": "524946462400000057415645666d74201000000001000100e8030000d0070000020010006461746100000000",
+      "error": "complete frames"
+    },
+    {
+      "name": "duplicate data",
+      "hex": "524946463000000057415645666d74201000000001000100e8030000d0070000020010006461746102000000000064617461020000000000",
+      "error": "duplicate data"
+    },
+    {
+      "name": "truncated trailing header",
+      "hex": "524946462a00000057415645666d74201000000001000100e8030000d007000002001000646174610200000000004a554e4b",
+      "error": "truncated chunk header"
+    }
+  ],
+  "clips": {
+    "stereoRails": {
+      "sampleRateHz": 1000,
+      "channels": 2,
+      "runs": [
+        [1, [32766, 32767]],
+        [2, [32767, -32768]],
+        [1, [32767, 32767]],
+        [3, [-32768, -32768]]
+      ]
+    },
+    "loudClear": { "sampleRateHz": 1000, "channels": 1, "runs": [[5, [32766]], [5, [-32767]]] },
+    "leadAndInternalZeros": {
+      "sampleRateHz": 3000,
+      "channels": 2,
+      "runs": [[4, [0, 0]], [1, [0, -1]], [7, [0, 0]], [1, [5, 0]], [2, [0, 0]]]
+    },
+    "silent": { "sampleRateHz": 3000, "channels": 1, "runs": [[4, [0]]] }
+  },
+  "clipping": {
+    "version": "1:minRunFrames=3",
+    "replies": [
+      { "id": "stereo", "clip": "stereoRails" },
+      { "id": "clear", "clip": "loudClear" },
+      { "id": "wav", "wav": 0 }
+    ],
+    "events": [
+      {
+        "code": "clipping",
+        "id": "stereo",
+        "channel": 0,
+        "rail": 32767,
+        "startFrame": 1,
+        "endFrame": 4,
+        "sampleRateHz": 1000
+      },
+      {
+        "code": "clipping",
+        "id": "stereo",
+        "channel": 0,
+        "rail": -32768,
+        "startFrame": 4,
+        "endFrame": 7,
+        "sampleRateHz": 1000
+      },
+      {
+        "code": "clipping",
+        "id": "stereo",
+        "channel": 1,
+        "rail": -32768,
+        "startFrame": 4,
+        "endFrame": 7,
+        "sampleRateHz": 1000
+      },
+      {
+        "code": "clipping",
+        "id": "wav",
+        "channel": 0,
+        "rail": 32767,
+        "startFrame": 0,
+        "endFrame": 3,
+        "sampleRateHz": 1000
+      }
+    ]
+  },
+  "latency": {
+    "version": "1:maxLatencyMs=1000",
+    "exchanges": [
+      {
+        "id": "at-limit",
+        "clip": "leadAndInternalZeros",
+        "callerSpeechEndMs": 500,
+        "startMs": 1499
+      },
+      { "id": "late", "clip": "leadAndInternalZeros", "callerSpeechEndMs": 500, "startMs": 1500 },
+      { "id": "overlap", "wav": 0, "callerSpeechEndMs": 500, "startMs": 498 },
+      { "id": "silent", "clip": "silent", "callerSpeechEndMs": 500, "startMs": 2000 }
+    ],
+    "events": [
+      { "code": "late-response", "id": "late", "startMs": 500, "endMs": 1501, "latencyMs": 1001 },
+      { "code": "silent-reply", "id": "silent", "startMs": 2000, "endMs": 2002 }
+    ]
+  }
+}
