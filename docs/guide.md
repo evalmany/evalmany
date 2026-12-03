@@ -310,13 +310,13 @@ The [scorers reference](../packages/scorers/README.md) lists every scorer, optio
 
 ### Check recorded voice locally
 
-Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) to detect clipping, a late response or a digitally silent reply. These checks are uncalibrated. They do not judge naturalness or intelligibility.
+Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) for delivery defects, not naturalness or intelligibility. Audio Glitch and Audio Integrity score the share of eligible assistant replies with no defect flags. They are uncalibrated: review the flags against human-labeled calls before using them as gates.
 
-1. Keep caller and assistant channels separate. Store the assistant's PCM16 or WAV outside the run. The task returns a non-sensitive clip ID; the scorer's `output` picker resolves that ID. The runner automatically records task input and output in a `run` attachment, so do not put samples in either value or attach them yourself. See the package examples above.
-2. For latency, pair each eligible reply with the caller's speech endpoint and give both timestamps on one call-relative clock. The scorer finds the first nonzero frame, not the first speech; noise can end the measured wait.
-3. Read the event intervals to locate defects. The score data records counts and event locations, not samples. To compare like recordings, keep the same recording and placement rules; store them and the limits in run `config` if you group series with `--by config`.
+1. Keep caller and assistant channels separate. Store PCM16 or WAV and transcripts outside the run. The task returns a non-sensitive call ID; the synchronous `output` picker resolves that ID to `VoiceEvidence`. The runner records task input and output in a `run` attachment, so do not put samples or transcripts in either value or attach them yourself.
+2. Order turns on one call-relative millisecond clock. Mark observed interruptions and known call endings. Put known hold music in a `system` turn. Omit unavailable recordings; use `audio: null` (`audio=None` in Python) only when the app observed that no audio was delivered. For standalone latency, supply paired exchanges with caller speech endpoints: that scorer measures first nonzero signal, not first speech.
+3. Read `componentEligible` and event ranges before interpreting a score. A reply with multiple defects fails once; a call with no eligible replies does not pass. Malformed evidence ends the trial in `error`. Use the same recording and placement rules in compared runs, and group by run `config` when they differ.
 
-Missing recordings and unaligned timestamps are not evidence of dead air. A malformed observation ends the trial in `error`. See the [audio contract](../spec/audio.md) for eligible evidence and limits.
+See the [audio contract](../spec/audio.md) for detector thresholds, eligibility and event fields.
 
 ## Judges for free text, with a calibration
 

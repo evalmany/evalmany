@@ -1,0 +1,100 @@
+{
+  "timelines": [
+    { "name": "empty", "input": { "turns": [] }, "ids": [] },
+    {
+      "name": "optional fields, unplaced system and overlap",
+      "input": {
+        "callEndReason": "completed",
+        "turns": [
+          { "id": "one", "role": "caller", "startMs": 0, "endMs": 101 },
+          { "id": "hold", "role": "system", "audio": null },
+          {
+            "id": "two",
+            "role": "assistant",
+            "startMs": 100,
+            "interrupted": true,
+            "transcript": "private"
+          }
+        ]
+      },
+      "ids": ["one", "hold", "two"]
+    },
+    { "name": "no turns", "input": {}, "error": "turns" },
+    { "name": "bad role", "input": { "turns": [{ "id": "t", "role": "user" }] }, "error": "role" },
+    {
+      "name": "duplicate id",
+      "input": { "turns": [{ "id": "t", "role": "caller" }, { "id": "t", "role": "assistant" }] },
+      "error": "ids"
+    },
+    {
+      "name": "fractional time",
+      "input": { "turns": [{ "id": "t", "role": "assistant", "startMs": 0.5 }] },
+      "error": "milliseconds"
+    },
+    {
+      "name": "end before start",
+      "input": { "turns": [{ "id": "t", "role": "assistant", "startMs": 2, "endMs": 1 }] },
+      "error": "precede"
+    },
+    {
+      "name": "start out of order",
+      "input": {
+        "turns": [
+          { "id": "x", "role": "caller", "startMs": 2 },
+          { "id": "y", "role": "assistant", "startMs": 1 }
+        ]
+      },
+      "error": "order"
+    },
+    {
+      "name": "bad end reason",
+      "input": { "turns": [], "callEndReason": "maybe" },
+      "error": "reason"
+    },
+    {
+      "name": "bad interruption",
+      "input": { "turns": [{ "id": "t", "role": "caller", "interrupted": 1 }] },
+      "error": "interrupted"
+    },
+    {
+      "name": "bad transcript",
+      "input": { "turns": [{ "id": "t", "role": "assistant", "transcript": null }] },
+      "error": "transcript"
+    },
+    {
+      "name": "bad caller audio",
+      "input": { "turns": [{ "id": "t", "role": "caller", "audio": "bad wav" }] },
+      "error": "audio"
+    },
+    {
+      "name": "unsafe placed clip end",
+      "input": {
+        "turns": [
+          { "id": "t", "role": "assistant", "startMs": 9007199254740991, "clip": "boundary" }
+        ]
+      },
+      "error": "clip end"
+    }
+  ],
+  "clips": {
+    "boundary": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[20, [[0]]], [20, [[511]]], [20, [[-512]]], [1, [[512]]]],
+      "energy": [0, 1, 2, 2]
+    },
+    "stereo-phase": {
+      "sampleRateHz": 1000,
+      "channels": 2,
+      "runs": [[10, [[512, -512], [-512, 512]]], [20, [[0, -512]]]],
+      "energy": [2, 2]
+    },
+    "isolated-peak": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[19, [[0]]], [1, [[512]]]],
+      "energy": [1]
+    },
+    "low-rate": { "sampleRateHz": 1, "channels": 1, "runs": [[1, [[32767]]]], "energy": [2] }
+  }
+}

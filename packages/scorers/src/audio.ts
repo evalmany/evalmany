@@ -3,9 +3,27 @@ import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
 import { audioOf, MAX_BYTES, type Pcm16, recordOf, viewOf } from './audio-pcm.js';
 import { pickOutput } from './common.js';
+import {
+  idOf,
+  type PlacedTurn,
+  placedClipEnd,
+  readVoiceEvidence,
+  timeOf,
+  type VoiceEvidence,
+} from './voice-evidence.js';
+import {
+  type Activity,
+  activeTail,
+  type FrameRange,
+  frameCount,
+  heldToneRange,
+  inspectActivity,
+  loopRange,
+} from './voice-signal.js';
 
 export type { Scorer } from '@trialkit/core';
 export { type Pcm16, parseWav } from './audio-pcm.js';
+export type { VoiceEvidence, VoiceTurn } from './voice-evidence.js';
 
 /** An assistant clip selected for a clipping check. Byte arrays alone are WAV containers. */
 export interface AudioReply {
@@ -43,6 +61,7 @@ const LATENCY_OPTIONS = optionNames<ResponseLatencyOptions<unknown>>({
   name: true,
 });
 const MAX_EVENTS = 32;
+const DEFAULT_MIN_RUN_FRAMES = 3;
 
 type AudioEvent =
   | {
@@ -54,7 +73,8 @@ type AudioEvent =
       endFrame: number;
       sampleRateHz: number;
     }
-  | { code: 'silent-reply'; id: string; startMs: number; endMs: number }
+  | VoiceEvent
+  | { code: 'silent-reply'; id: string; startMs?: number; endMs?: number }
   | { code: 'late-response'; id: string; startMs: number; endMs: number; latencyMs: number };
 
 type Observe = (
@@ -89,15 +109,6 @@ function limitOf(name: string, field: string, value: unknown, min: number, max: 
   return integer;
 }
 
-function timeOf(field: string, value: unknown): number {
-  const integer = asInteger(value, 0, Number.MAX_SAFE_INTEGER);
-  if (integer === undefined)
-    throw misuseError(
-      `audio: ${field} must be a non-negative safe integer in milliseconds, got ${describeValue(value)}`,
-    );
-  return integer;
-}
-
 function scoreAudio(
   evidence: unknown,
   limit: { minRunFrames: number } | { maxLatencyMs: number },
@@ -119,19 +130,7 @@ function scoreAudio(
     if (!Object.hasOwn(evidence, index))
       throw misuseError('audio: evidence must not have missing observations');
     const entry = recordOf(evidence[index], 'observation');
-    const { id } = entry;
-    if (
-      typeof id !== 'string' ||
-      id.length < 1 ||
-      id.length > 64 ||
-      /[^!-~]/.test(id) ||
-      ids.has(id)
-    ) {
-      throw misuseError(
-        'audio: evidence ids must be unique and contain 1 to 64 printable ASCII characters without spaces',
-      );
-    }
-    ids.add(id);
+    const id = idOf(entry['id'], ids);
     const count = observe(entry, id, budget, events);
     if (count === 0) passed++;
     eventCount += count;
@@ -149,7 +148,7 @@ export function audioClipping<O = unknown>(
   options: AudioClippingOptions<O> = {},
 ): Scorer<unknown, O> {
   rejectUnknownKeys('audioClipping', options, CLIPPING_OPTIONS);
-  const { name = 'audio-clipping', output, minRunFrames = 3 } = options;
+  const { name = 'audio-clipping', output, minRunFrames = DEFAULT_MIN_RUN_FRAMES } = options;
   checkOptions('audio-clipping', output, name);
   const limit = limitOf(name, 'minRunFrames', minRunFrames, 1, MAX_BYTES / 2);
   const settings = { minRunFrames: limit };
@@ -238,18 +237,16 @@ export function responseLatency<O = unknown>(
 }
 
 function latency(
-  { pcm, channels, sampleRateHz }: Pcm16,
+  clip: Pcm16,
   id: string,
   callerEnd: number,
   start: number,
   maxLatencyMs: number,
   events: AudioEvent[],
 ): number {
+  const { pcm, channels, sampleRateHz } = clip;
   const stride = channels * 2;
-  const clipEnd = timeOf(
-    'clip end',
-    start + Math.ceil(((pcm.byteLength / stride) * 1000) / sampleRateHz),
-  );
+  const clipEnd = placedClipEnd(start, clip);
   let offset = 0;
   while (offset < pcm.byteLength && pcm[offset] === 0) offset++;
   if (offset === pcm.byteLength) {
@@ -264,3 +261,234 @@ function latency(
     events.push({ code: 'late-response', id, startMs: callerEnd, endMs: onset, latencyMs });
   return 1;
 }
+
+export interface VoiceScorerOptions<O> {
+  output?: ((output: O) => VoiceEvidence) | undefined;
+  name?: string | undefined;
+}
+
+const VOICE_OPTIONS = optionNames<VoiceScorerOptions<unknown>>({ output: true, name: true });
+type VoiceCode =
+  | 'dead-stream'
+  | 'dropout'
+  | 'held-tone'
+  | 'abrupt-cutoff'
+  | 'loop'
+  | 'clipping'
+  | 'silent-reply';
+type VoiceEvent = {
+  code: Exclude<VoiceCode, 'clipping'>;
+  id: string;
+  startFrame: number;
+  endFrame: number;
+  sampleRateHz: number;
+  channel?: number;
+};
+
+function bargeInOrResumption(next: PlacedTurn | undefined, clipEndMs: number): boolean {
+  if (next?.startMs === undefined) return false;
+  const gap = next.startMs - clipEndMs;
+  if (next.role === 'caller') return gap <= 0;
+  const clip = next.audio;
+  if (!clip || gap > 500) return false;
+  const { onset } = inspectActivity(clip, false);
+  if (onset === undefined) return false;
+  const delay = gap + Math.floor((onset * 1000) / clip.sampleRateHz);
+  return delay >= 0 && delay <= 500;
+}
+
+function cutoffMayBeUnexpected(
+  turn: PlacedTurn,
+  next: PlacedTurn | undefined,
+  ending: VoiceEvidence['callEndReason'],
+): boolean | undefined {
+  if (turn.interrupted) return false;
+  const { clipEndMs, endMs } = turn;
+  const ended = next === undefined && ending !== undefined && ending !== 'unknown';
+  const unexpected = ended && ending === 'unexpected';
+  if (clipEndMs === undefined || endMs === undefined) return ended ? unexpected : undefined;
+  return (unexpected || endMs - clipEndMs >= 40) && !bargeInOrResumption(next, clipEndMs);
+}
+
+interface SignalFinding {
+  range: FrameRange;
+  channel?: number;
+}
+
+function ranged(range: FrameRange | undefined): SignalFinding | undefined {
+  return range ? { range } : undefined;
+}
+
+function findVoiceSignal(
+  code: VoiceEvent['code'],
+  clip: Pcm16,
+  activity: Activity | undefined,
+  cutoff: boolean | undefined,
+): SignalFinding | undefined {
+  switch (code) {
+    case 'dead-stream':
+      return Uint8Array.prototype.some.call(clip.pcm, (byte: number) => byte !== 0)
+        ? undefined
+        : { range: [0, frameCount(clip)] };
+    case 'dropout':
+      return ranged(activity?.dropout);
+    case 'held-tone':
+      return heldToneRange(clip);
+    case 'abrupt-cutoff':
+      return cutoff ? ranged(activeTail(clip)) : undefined;
+    case 'loop':
+      return ranged(loopRange(clip));
+    case 'silent-reply':
+      return activity && activity.onset === undefined
+        ? { range: [0, frameCount(clip)] }
+        : undefined;
+  }
+}
+
+function recordUndelivered(turn: PlacedTurn, events: AudioEvent[]): number {
+  if (events.length < MAX_EVENTS) {
+    const event: AudioEvent = { code: 'silent-reply', id: turn.id };
+    if (turn.startMs !== undefined) event.startMs = turn.startMs;
+    if (turn.endMs !== undefined) event.endMs = turn.endMs;
+    events.push(event);
+  }
+  return 1;
+}
+
+function observeVoice(
+  code: VoiceCode,
+  turn: PlacedTurn,
+  activity: Activity | undefined,
+  cutoff: boolean | undefined,
+  events: AudioEvent[],
+): number | undefined {
+  const clip = turn.audio;
+  if (!clip) {
+    return clip === null && code === 'silent-reply' ? recordUndelivered(turn, events) : undefined;
+  }
+  if (code === 'clipping') return clipping(clip, turn.id, DEFAULT_MIN_RUN_FRAMES, events);
+  if (code === 'abrupt-cutoff' && cutoff === undefined) return;
+  const found = findVoiceSignal(code, clip, activity, cutoff);
+  if (!found) return 0;
+  if (events.length < MAX_EVENTS) {
+    const {
+      range: [startFrame, endFrame],
+      channel,
+    } = found;
+    const event: VoiceEvent = {
+      code,
+      id: turn.id,
+      startFrame,
+      endFrame,
+      sampleRateHz: clip.sampleRateHz,
+    };
+    if (channel !== undefined) event.channel = channel;
+    events.push(event);
+  }
+  return 1;
+}
+
+interface VoiceScoreState {
+  codes: readonly VoiceCode[];
+  checkActivity: boolean;
+  seekDropout: boolean;
+  checkCutoff: boolean;
+  events: AudioEvent[];
+  componentEligible: Record<string, number>;
+}
+
+function scoreReply(
+  turn: PlacedTurn,
+  next: PlacedTurn | undefined,
+  ending: VoiceEvidence['callEndReason'],
+  state: VoiceScoreState,
+): number | undefined {
+  const activity =
+    state.checkActivity && turn.audio ? inspectActivity(turn.audio, state.seekDropout) : undefined;
+  const cutoff =
+    state.checkCutoff && turn.audio ? cutoffMayBeUnexpected(turn, next, ending) : undefined;
+  let count: number | undefined;
+  for (const code of state.codes) {
+    const observed = observeVoice(code, turn, activity, cutoff, state.events);
+    if (observed === undefined) continue;
+    state.componentEligible[code] = (state.componentEligible[code] ?? 0) + 1;
+    count = (count ?? 0) + observed;
+  }
+  return count;
+}
+
+function scoreVoice(value: unknown, name: string, codes: readonly VoiceCode[]): ScoreValue {
+  const { turns, callEndReason } = readVoiceEvidence(value);
+  const seekDropout = codes.includes('dropout');
+  const events: AudioEvent[] = [];
+  const componentEligible: Record<string, number> = Object.fromEntries(
+    codes.map((code) => [code, 0]),
+  );
+  const state: VoiceScoreState = {
+    codes,
+    checkActivity: seekDropout || codes.includes('silent-reply'),
+    seekDropout,
+    checkCutoff: codes.includes('abrupt-cutoff'),
+    events,
+    componentEligible,
+  };
+  let eligible = 0;
+  let passed = 0;
+  let eventCount = 0;
+  let next = 0;
+  for (const [index, turn] of turns.entries()) {
+    if (turn.role !== 'assistant') continue;
+    next = Math.max(next, index + 1);
+    while (turns[next]?.role === 'system') next++;
+    const count = scoreReply(turn, turns[next], callEndReason, state);
+    if (count === undefined) continue;
+    eligible++;
+    if (count === 0) passed++;
+    eventCount += count;
+  }
+  return {
+    value: eligible ? passed / eligible : 0,
+    pass: eligible > 0 && passed === eligible,
+    reason: `${passed}/${eligible} replies clear of ${name}`,
+    data: { eligible, passed, componentEligible, eventCount, events },
+  };
+}
+
+function voiceScorer(factory: string, defaultName: string, codes: readonly VoiceCode[]) {
+  return <O = unknown>(options: VoiceScorerOptions<O> = {}): Scorer<unknown, O> => {
+    rejectUnknownKeys(factory, options, VOICE_OPTIONS);
+    const { output, name = defaultName } = options;
+    checkOptions(factory, output, name);
+    return {
+      name,
+      version: '1',
+      score: ({ output: raw }) => scoreVoice(pickOutput(raw, output), defaultName, codes),
+    };
+  };
+}
+
+/** Finds an assistant clip with only zero PCM samples. */
+export const deadStream = voiceScorer('deadStream', 'dead-stream', ['dead-stream']);
+/** Finds an internal digital gap between sustained active windows. */
+export const audioDropout = voiceScorer('audioDropout', 'audio-dropout', ['dropout']);
+/** Finds a held periodic waveform on one channel. */
+export const heldTone = voiceScorer('heldTone', 'held-tone', ['held-tone']);
+/** Finds an active clip edge with placement or call-end evidence of a cut-off. */
+export const abruptCutoff = voiceScorer('abruptCutoff', 'abrupt-cutoff', ['abrupt-cutoff']);
+/** Finds three adjacent copies of a modulated PCM segment. */
+export const audioLoop = voiceScorer('audioLoop', 'audio-loop', ['loop']);
+/** Scores the share of eligible replies without a glitch. */
+export const audioGlitch = voiceScorer('audioGlitch', 'audio-glitch', [
+  'held-tone',
+  'dead-stream',
+  'abrupt-cutoff',
+  'clipping',
+]);
+/** Scores the share of eligible replies without a delivery defect. */
+export const audioIntegrity = voiceScorer('audioIntegrity', 'audio-integrity', [
+  'abrupt-cutoff',
+  'loop',
+  'dropout',
+  'clipping',
+  'silent-reply',
+]);

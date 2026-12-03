@@ -1,0 +1,277 @@
+{
+  "clips": {
+    "toneThenRail": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[81, [[1000], [500], [-1000], [-500], [0]]], [3, [[32767]]]]
+    }
+  },
+  "cases": [
+    {
+      "name": "overlapping flags fail a reply only once",
+      "input": {
+        "turns": [
+          { "id": "tone-rail", "role": "assistant", "clip": "toneThenRail" },
+          { "id": "gap-rail", "role": "assistant", "clip": "railAndGap" },
+          { "id": "digital-zero", "role": "assistant", "clip": "zero" },
+          { "id": "clear", "role": "assistant", "clip": "voiced" },
+          { "id": "unrecorded", "role": "assistant", "transcript": "not score data" },
+          {
+            "id": "undelivered",
+            "role": "assistant",
+            "startMs": 1000,
+            "endMs": 1200,
+            "audio": null
+          },
+          { "id": "quiet", "role": "assistant", "clip": "quietStereo" },
+          { "id": "repeated", "role": "assistant", "clip": "loop" }
+        ]
+      },
+      "glitch": {
+        "eligible": 6,
+        "passed": 3,
+        "componentEligible": {
+          "held-tone": 6,
+          "dead-stream": 6,
+          "abrupt-cutoff": 0,
+          "clipping": 6
+        },
+        "events": [
+          {
+            "code": "held-tone",
+            "id": "tone-rail",
+            "channel": 0,
+            "startFrame": 0,
+            "endFrame": 400,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "clipping",
+            "id": "tone-rail",
+            "channel": 0,
+            "rail": 32767,
+            "startFrame": 405,
+            "endFrame": 408,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "clipping",
+            "id": "gap-rail",
+            "channel": 0,
+            "rail": 32767,
+            "startFrame": 0,
+            "endFrame": 40,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "dead-stream",
+            "id": "digital-zero",
+            "startFrame": 0,
+            "endFrame": 60,
+            "sampleRateHz": 1000
+          }
+        ]
+      },
+      "integrity": {
+        "eligible": 7,
+        "passed": 1,
+        "componentEligible": {
+          "abrupt-cutoff": 0,
+          "loop": 6,
+          "dropout": 6,
+          "clipping": 6,
+          "silent-reply": 7
+        },
+        "events": [
+          {
+            "code": "clipping",
+            "id": "tone-rail",
+            "channel": 0,
+            "rail": 32767,
+            "startFrame": 405,
+            "endFrame": 408,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "dropout",
+            "id": "gap-rail",
+            "startFrame": 40,
+            "endFrame": 80,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "clipping",
+            "id": "gap-rail",
+            "channel": 0,
+            "rail": 32767,
+            "startFrame": 0,
+            "endFrame": 40,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "silent-reply",
+            "id": "digital-zero",
+            "startFrame": 0,
+            "endFrame": 60,
+            "sampleRateHz": 1000
+          },
+          { "code": "silent-reply", "id": "undelivered", "startMs": 1000, "endMs": 1200 },
+          {
+            "code": "silent-reply",
+            "id": "quiet",
+            "startFrame": 0,
+            "endFrame": 60,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "loop",
+            "id": "repeated",
+            "startFrame": 20,
+            "endFrame": 620,
+            "sampleRateHz": 1000
+          },
+          {
+            "code": "dropout",
+            "id": "repeated",
+            "startFrame": 120,
+            "endFrame": 220,
+            "sampleRateHz": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "non-assistant clips and absent recordings are ineligible",
+      "input": {
+        "turns": [
+          { "id": "caller", "role": "caller", "clip": "zero" },
+          { "id": "assistant", "role": "assistant", "transcript": "never copied" },
+          { "id": "hold", "role": "system", "clip": "tone" }
+        ]
+      },
+      "glitch": {
+        "eligible": 0,
+        "passed": 0,
+        "componentEligible": {
+          "held-tone": 0,
+          "dead-stream": 0,
+          "abrupt-cutoff": 0,
+          "clipping": 0
+        },
+        "events": []
+      },
+      "integrity": {
+        "eligible": 0,
+        "passed": 0,
+        "componentEligible": {
+          "abrupt-cutoff": 0,
+          "loop": 0,
+          "dropout": 0,
+          "clipping": 0,
+          "silent-reply": 0
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "an empty timeline never passes",
+      "input": { "turns": [] },
+      "glitch": {
+        "eligible": 0,
+        "passed": 0,
+        "componentEligible": {
+          "held-tone": 0,
+          "dead-stream": 0,
+          "abrupt-cutoff": 0,
+          "clipping": 0
+        },
+        "events": []
+      },
+      "integrity": {
+        "eligible": 0,
+        "passed": 0,
+        "componentEligible": {
+          "abrupt-cutoff": 0,
+          "loop": 0,
+          "dropout": 0,
+          "clipping": 0,
+          "silent-reply": 0
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "cut-off belongs to both composites",
+      "input": {
+        "callEndReason": "unexpected",
+        "turns": [{ "id": "cut", "role": "assistant", "clip": "voiced" }]
+      },
+      "glitch": {
+        "eligible": 1,
+        "passed": 0,
+        "componentEligible": {
+          "held-tone": 1,
+          "dead-stream": 1,
+          "abrupt-cutoff": 1,
+          "clipping": 1
+        },
+        "events": [
+          {
+            "code": "abrupt-cutoff",
+            "id": "cut",
+            "startFrame": 20,
+            "endFrame": 60,
+            "sampleRateHz": 1000
+          }
+        ]
+      },
+      "integrity": {
+        "eligible": 1,
+        "passed": 0,
+        "componentEligible": {
+          "abrupt-cutoff": 1,
+          "loop": 1,
+          "dropout": 1,
+          "clipping": 1,
+          "silent-reply": 1
+        },
+        "events": [
+          {
+            "code": "abrupt-cutoff",
+            "id": "cut",
+            "startFrame": 20,
+            "endFrame": 60,
+            "sampleRateHz": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "eligible clear clip passes",
+      "input": { "turns": [{ "id": "r", "role": "assistant", "clip": "voiced" }] },
+      "glitch": {
+        "eligible": 1,
+        "passed": 1,
+        "componentEligible": {
+          "held-tone": 1,
+          "dead-stream": 1,
+          "abrupt-cutoff": 0,
+          "clipping": 1
+        },
+        "events": []
+      },
+      "integrity": {
+        "eligible": 1,
+        "passed": 1,
+        "componentEligible": {
+          "abrupt-cutoff": 0,
+          "loop": 1,
+          "dropout": 1,
+          "clipping": 1,
+          "silent-reply": 1
+        },
+        "events": []
+      }
+    }
+  ]
+}

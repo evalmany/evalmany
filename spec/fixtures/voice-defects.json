@@ -1,0 +1,471 @@
+{
+  "clips": {
+    "zero": { "sampleRateHz": 1000, "channels": 1, "runs": [[60, [[0]]]] },
+    "quietStereo": { "sampleRateHz": 1000, "channels": 2, "runs": [[60, [[0, -1]]]] },
+    "voiced": { "sampleRateHz": 1000, "channels": 1, "runs": [[60, [[1000]]]] },
+    "drop": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[40, [[1000]]], [40, [[0]]], [40, [[1000]]]]
+    },
+    "longPause": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[60, [[1000]]], [220, [[0]]], [60, [[1000]]]]
+    },
+    "quietGap": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[40, [[1000]]], [40, [[1]]], [40, [[1000]]]]
+    },
+    "shortFlank": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[40, [[1000]]], [40, [[0]]], [39, [[1000]]]]
+    },
+    "tone": {
+      "sampleRateHz": 1000,
+      "channels": 2,
+      "runs": [[161, [[0, 1000], [0, 500], [0, -1000], [0, -500], [0, 0]]]]
+    },
+    "amplitudeRestart": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [1, [[1000], [500], [-1000], [-500], [0]]],
+        [1, [[1040], [520], [-1040], [-520], [0]]],
+        [41, [[1080], [540], [-1080], [-540], [0], [1000], [500], [-1000], [-500], [0]]]
+      ]
+    },
+    "periodRestart": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [1, [[1000], [900], [800], [700], [600], [-1000], [-900], [-800], [-700], [-600]]],
+        [35, [[1000], [900], [800], [700], [600], [-1000], [-900], [-800], [-700], [-600], [0]]],
+        [
+          2,
+          [[1000], [900], [800], [700], [600], [500], [-1000], [-900], [-800], [-700], [-600], [0]]
+        ],
+        [1, [[1000]]]
+      ]
+    },
+    "lateStableTone": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [300, [[1000], [500], [-1000], [-500], [0], [1500], [750], [-1500], [-750], [0]]],
+        [81, [[1800], [900], [-1800], [-900], [0]]]
+      ]
+    },
+    "maxFrequencyTone": {
+      "sampleRateHz": 2400,
+      "channels": 1,
+      "runs": [[481, [[1000], [-1000]]]]
+    },
+    "leadingSilence": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[40, [[0]]], [60, [[1000]]]]
+    },
+    "changingNotes": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [60, [[1000], [500], [-1000], [-500], [0]]],
+        [60, [[1300], [650], [-1300], [-650], [0]]]
+      ]
+    },
+    "trailingQuiet": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[60, [[1000]]], [19, [[1]]], [1, [[1000]]]]
+    },
+    "phrase": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [101, [[1000]]],
+        [100, [[0]]],
+        [101, [[1000]]],
+        [100, [[0]]],
+        [101, [[1000]]],
+        [100, [[0]]]
+      ]
+    },
+    "loop": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [20, [[213]]],
+        [100, [[1000]]],
+        [100, [[0]]],
+        [100, [[1000]]],
+        [100, [[0]]],
+        [100, [[1000]]],
+        [100, [[0]]]
+      ]
+    },
+    "shortRepeat": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[3, [[1000], [1000], [0], [0]]]]
+    },
+    "variedRepeat": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [100, [[1000]]],
+        [100, [[0]]],
+        [100, [[1000]]],
+        [100, [[0]]],
+        [100, [[1001]]],
+        [100, [[0]]]
+      ]
+    },
+    "collision": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [100, [[1000]]],
+        [100, [[0]]],
+        [100, [[1000]]],
+        [100, [[0]]],
+        [97, [[1000]]],
+        [1, [[1001], [998], [1001]]],
+        [100, [[0]]]
+      ]
+    },
+    "railAndGap": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[40, [[32767]]], [40, [[0]]], [40, [[1000]]]]
+    }
+  },
+  "cases": [
+    {
+      "name": "whole digital silence",
+      "scorer": "dead-stream",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "zero" }],
+      "eligible": 1,
+      "event": {
+        "code": "dead-stream",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "nonzero quiet right channel",
+      "scorer": "dead-stream",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "quietStereo" }],
+      "eligible": 1
+    },
+    {
+      "name": "interior pause is not a dead stream",
+      "scorer": "dead-stream",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "longPause" }],
+      "eligible": 1
+    },
+    {
+      "name": "absent delivery is not a dead recording",
+      "scorer": "dead-stream",
+      "turns": [{ "id": "r", "role": "assistant", "audio": null }],
+      "eligible": 0
+    },
+    {
+      "name": "internal dropout",
+      "scorer": "dropout",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "drop" }],
+      "eligible": 1,
+      "event": {
+        "code": "dropout",
+        "id": "r",
+        "startFrame": 40,
+        "endFrame": 80,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "deliberate long pause",
+      "scorer": "dropout",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "longPause" }],
+      "eligible": 1
+    },
+    {
+      "name": "quiet nonzero gap",
+      "scorer": "dropout",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "quietGap" }],
+      "eligible": 1
+    },
+    {
+      "name": "partial activity window does not confirm a dropout",
+      "scorer": "dropout",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "shortFlank" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone on right channel",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 400,
+        "sampleRateHz": 1000,
+        "channel": 1
+      }
+    },
+    {
+      "name": "held tone starts at initially compatible amplitude",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "amplitudeRestart" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 5,
+        "endFrame": 405,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone starts at initially compatible period",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "periodRestart" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 10,
+        "endFrame": 419,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone qualifies after more than 512 nonmatching cycles",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "lateStableTone" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 3000,
+        "endFrame": 3400,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone reaches the 1200 Hz boundary",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "maxFrequencyTone" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 960,
+        "sampleRateHz": 2400,
+        "channel": 0
+      }
+    },
+    {
+      "name": "changing hold music notes and levels",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "changingNotes" }],
+      "eligible": 1
+    },
+    {
+      "name": "signalled system hold tone",
+      "scorer": "held-tone",
+      "turns": [
+        { "id": "hold", "role": "system", "clip": "tone" },
+        { "id": "r", "role": "assistant", "clip": "voiced" }
+      ],
+      "eligible": 1
+    },
+    {
+      "name": "placed reply ends short",
+      "scorer": "abrupt-cutoff",
+      "turns": [{ "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" }],
+      "eligible": 1,
+      "event": {
+        "code": "abrupt-cutoff",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "unexpected call end on unplaced final reply",
+      "scorer": "abrupt-cutoff",
+      "callEndReason": "unexpected",
+      "turns": [
+        { "id": "r", "role": "assistant", "clip": "voiced" },
+        { "id": "notice", "role": "system" }
+      ],
+      "eligible": 1,
+      "event": {
+        "code": "abrupt-cutoff",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "normal hangup",
+      "scorer": "abrupt-cutoff",
+      "callEndReason": "caller-hangup",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "voiced" }],
+      "eligible": 1
+    },
+    {
+      "name": "no cutoff context",
+      "scorer": "abrupt-cutoff",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "voiced" }],
+      "eligible": 0
+    },
+    {
+      "name": "quiet tail with isolated final sample",
+      "scorer": "abrupt-cutoff",
+      "callEndReason": "unexpected",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "trailingQuiet" }],
+      "eligible": 1
+    },
+    {
+      "name": "recorded interruption",
+      "scorer": "abrupt-cutoff",
+      "callEndReason": "unexpected",
+      "turns": [{ "id": "r", "role": "assistant", "interrupted": true, "clip": "voiced" }],
+      "eligible": 1
+    },
+    {
+      "name": "timed caller barge-in",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "barge", "role": "caller", "startMs": 79 }
+      ],
+      "eligible": 1
+    },
+    {
+      "name": "assistant resumes after system notice",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "notice", "role": "system" },
+        { "id": "resume", "role": "assistant", "startMs": 580, "clip": "voiced" }
+      ],
+      "eligible": 1
+    },
+    {
+      "name": "leading silence delays activity past the resumption window",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "resume", "role": "assistant", "startMs": 580, "clip": "leadingSilence" }
+      ],
+      "eligible": 1,
+      "event": {
+        "code": "abrupt-cutoff",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "overlapping recording has an on-time resumption",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "resume", "role": "assistant", "startMs": 60, "clip": "leadingSilence" }
+      ],
+      "eligible": 1
+    },
+    {
+      "name": "silent follow-up does not establish resumption",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "silent", "role": "assistant", "startMs": 100, "clip": "zero" }
+      ],
+      "eligible": 1,
+      "event": {
+        "code": "abrupt-cutoff",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "later reply after new caller turn is not resume",
+      "scorer": "abrupt-cutoff",
+      "turns": [
+        { "id": "r", "role": "assistant", "startMs": 20, "endMs": 120, "clip": "voiced" },
+        { "id": "caller", "role": "caller", "startMs": 81 },
+        { "id": "new", "role": "assistant", "startMs": 82, "clip": "voiced" }
+      ],
+      "eligible": 1,
+      "event": {
+        "code": "abrupt-cutoff",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 60,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "exact three-copy loop after prefix",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "loop" }],
+      "eligible": 1,
+      "event": {
+        "code": "loop",
+        "id": "r",
+        "startFrame": 20,
+        "endFrame": 620,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "off-grid cadence",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "phrase" }],
+      "eligible": 1
+    },
+    {
+      "name": "similar but not identical cadence",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "variedRepeat" }],
+      "eligible": 1
+    },
+    {
+      "name": "fingerprint collision without identical PCM",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "collision" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone is not a loop",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone" }],
+      "eligible": 1
+    },
+    {
+      "name": "short periodic pattern is not a loop",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "shortRepeat" }],
+      "eligible": 1
+    }
+  ]
+}

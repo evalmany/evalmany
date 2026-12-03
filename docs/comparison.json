@@ -2764,8 +2764,7 @@
       "audioIntegrity": {
         "feature": "Audio Integrity",
         "group": "Images and voice",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "status": "parity",
         "tool": {
           "value": "Python 4.3.3 detects defects in delivered reply audio such as cutoff, loop, dropout, clipping and silent reply; TypeScript 0.9.25 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-audio-integrity",
@@ -2778,18 +2777,17 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Uncalibrated local checks detect PCM16 rail runs and wholly zero replies. No integrity composite; needs cutoff, loop, dropout and delivery evidence",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "value": "TypeScript and Python score the share of eligible replies with no cut-off, loop, dropout, clipping or silent-reply flag. Composite definition parity only; uncalibrated local detectors",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#audio-glitch-and-audio-integrity",
           "retrieved": "2026-12-03",
-          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "method": "Shared synthetic PCM fixtures verify the union of flags and eligible-reply scores in both languages; no labeled-call calibration",
           "verified": true
         }
       },
       "audioGlitch": {
         "feature": "Audio Glitch",
         "group": "Images and voice",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "status": "parity",
         "tool": {
           "value": "Python 4.3.3 scores the share of replies without glitches such as held tone, dead stream, cutoff or clipping. An optional LLM writes the reason, not the score. TypeScript 0.9.25 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-audio-glitch",
@@ -2802,10 +2800,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Uncalibrated local checks detect PCM16 rail runs and wholly zero replies, not partial dead streams. No glitch composite; needs held-tone, dead-stream interval and cutoff checks",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "value": "TypeScript and Python score the share of eligible replies with no held-tone, dead-stream, cut-off or clipping flag. Composite definition parity only; uncalibrated local detectors",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#audio-glitch-and-audio-integrity",
           "retrieved": "2026-12-03",
-          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "method": "Shared synthetic PCM fixtures verify the union of flags and eligible-reply scores in both languages; no labeled-call calibration",
           "verified": true
         }
       },

@@ -98,7 +98,7 @@ Set `max_stagnant`, `max_recursion`, or both. Each defaults to `None` and takes 
 
 ## Local audio checks
 
-Import from `trialkit.scorers.audio`. These uncalibrated scorers read assistant recordings without model calls, speech detection or audio dependencies. Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parse_wav(data)` returns a `Pcm16` view of a WAV without copying samples.
+Import from `trialkit.scorers.audio`. These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies. Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parse_wav(data)` returns a view without copying samples. Scoring snapshots supplied views and reuses immutable `bytes`.
 
 Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
 
@@ -119,6 +119,12 @@ def clipping_check(clips: Mapping[str, bytes]) -> Scorer[object, str, object]:
 - `audio_clipping` defaults to `name="audio-clipping"` and `min_run_frames=3`. An `AudioReply` dict has `id` and `audio`. A reply fails if one channel has a run of at least `min_run_frames` equal samples at a digital rail.
 - `response_latency` defaults to `name="response-latency"` and `max_latency_ms=1000`. A `VoiceExchange` dict has `id`, `caller_speech_end_ms`, and a `TimedAudioReply` dict with `start_ms` and `audio` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
 - The optional synchronous `output` picker defaults to the whole task output. It selects a list or tuple of 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The module also exports `Scorer`.
+
+For a call timeline, use a `VoiceEvidence` dict with ordered `turns` (a built-in list or tuple) and optional `call_end_reason`. Each `VoiceTurn` dict has an `id` and a `role` (`"caller"`, `"assistant"` or `"system"`). All other fields are optional: call-relative `start_ms` and `end_ms`, `interrupted`, `audio` and `transcript`. Omit missing recordings; `audio=None` means the app observed no audio delivery.
+
+`dead_stream`, `audio_dropout`, `held_tone`, `abrupt_cutoff` and `audio_loop` accept an optional synchronous `output` picker, which defaults to the whole task output. The default names are `dead-stream`, `audio-dropout`, `held-tone`, `abrupt-cutoff` and `audio-loop`. They score assistant clips, not caller or system audio. A cut-off needs timing or end-of-call evidence. No eligible clips means a failed score, not a pass.
+
+`audio_glitch` (`name="audio-glitch"`) combines held tone, dead stream, cut-off and clipping. `audio_integrity` (`name="audio-integrity"`) combines cut-off, loop, dropout, clipping and silent reply. The synchronous `output` picker defaults to the whole task output. Each scores the share of eligible replies with no flags, counts a flagged reply only once, and fails on zero eligible replies. `data` contains counts and up to 32 events, not samples or transcripts. The checks are uncalibrated.
 
 ## Whole-string and JSON checks
 

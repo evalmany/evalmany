@@ -10,10 +10,26 @@ export interface Pcm16 {
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_SAMPLE_RATE_HZ = 192_000;
 
+const TYPED_ARRAY = Object.getPrototypeOf(Uint8Array.prototype);
+
+function typedArrayGetter<T>(key: PropertyKey): (this: unknown) => T {
+  const get = Object.getOwnPropertyDescriptor(TYPED_ARRAY, key)?.get;
+  if (!get) throw new Error(`Missing TypedArray getter: ${String(key)}`);
+  return get;
+}
+
+const byteBuffer = typedArrayGetter<ArrayBufferLike>('buffer');
+const byteOffset = typedArrayGetter<number>('byteOffset');
+const byteLength = typedArrayGetter<number>('byteLength');
+const typedArrayTag = typedArrayGetter<string | undefined>(Symbol.toStringTag);
+
+/** Take the intrinsic range without calling a caller-supplied accessor or species constructor. */
+function boundedBytes(bytes: Uint8Array, size: number): Uint8Array {
+  return new Uint8Array(byteBuffer.call(bytes), byteOffset.call(bytes), size);
+}
+
 function isBytes(value: unknown): value is Uint8Array {
-  return (
-    ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]'
-  );
+  return ArrayBuffer.isView(value) && typedArrayTag.call(value) === 'Uint8Array';
 }
 
 function channelsOf(value: unknown): 1 | 2 {
@@ -67,13 +83,18 @@ function wavFormat(view: DataView, offset: number, size: number): Format {
 /** Decodes an in-memory RIFF/WAVE PCM16 byte view without copying its audio. */
 export function parseWav(bytes: Uint8Array): Pcm16 {
   if (!isBytes(bytes)) throw misuseError('WAV: expected a Uint8Array of RIFF/WAVE data');
-  return decodeWav(bytes);
+  const size = byteLength.call(bytes);
+  checkWavSize(size);
+  return decodeWav(boundedBytes(bytes, size));
+}
+
+function checkWavSize(size: number): void {
+  if (size < 12 || size > MAX_BYTES) {
+    throw misuseError('WAV: expected 12 bytes to 8 MiB of RIFF/WAVE data');
+  }
 }
 
 function riffView(bytes: Uint8Array): DataView {
-  if (bytes.byteLength < 12 || bytes.byteLength > MAX_BYTES) {
-    throw misuseError('WAV: expected 12 bytes to 8 MiB of RIFF/WAVE data');
-  }
   const view = viewOf(bytes);
   if (view.getUint32(0) !== 0x5249_4646 || view.getUint32(8) !== 0x5741_5645) {
     throw misuseError('WAV: expected a RIFF/WAVE header');
@@ -133,21 +154,24 @@ export function recordOf(value: unknown, field: string): Record<string, unknown>
 
 export function audioOf(value: unknown, budget: { remaining: number }): Pcm16 {
   if (isBytes(value)) {
-    reserveBytes(value, budget);
-    return decodeWav(value);
+    const size = byteLength.call(value);
+    reserveBytes(size, budget);
+    checkWavSize(size);
+    return decodeWav(new Uint8Array(boundedBytes(value, size)));
   }
   const raw = recordOf(value, 'audio');
-  const { pcm } = raw;
-  if (!isBytes(pcm)) throw misuseError('audio: pcm must be a Uint8Array of PCM16 samples');
-  reserveBytes(pcm, budget);
+  const bytes = raw['pcm'];
+  if (!isBytes(bytes)) throw misuseError('audio: pcm must be a Uint8Array of PCM16 samples');
   const channels = channelsOf(raw['channels']);
   const sampleRateHz = rateOf(raw['sampleRateHz']);
-  checkFrames(pcm.byteLength, channels);
-  return { pcm, channels, sampleRateHz };
+  const size = byteLength.call(bytes);
+  reserveBytes(size, budget);
+  checkFrames(size, channels);
+  return { pcm: new Uint8Array(boundedBytes(bytes, size)), channels, sampleRateHz };
 }
 
-function reserveBytes(bytes: Uint8Array, budget: { remaining: number }): void {
-  budget.remaining -= bytes.byteLength;
+function reserveBytes(size: number, budget: { remaining: number }): void {
+  budget.remaining -= size;
   if (budget.remaining < 0) throw misuseError('audio: use at most 8 MiB of input bytes per score');
 }
 

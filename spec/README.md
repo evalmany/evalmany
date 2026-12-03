@@ -24,7 +24,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [traces.md](traces.md)                   | Trace export imports, case selection, redaction and evidence                                                          |
 | [trial-logs.md](trial-logs.md)           | `ctx.log` entries, their limits and their display                                                                     |
 | [scorers.md](scorers.md)                 | Scorer strings and values, tool-call checks and trajectory scoring                                                    |
-| [audio.md](audio.md)                     | In-memory PCM16 and WAV, clipping, response latency and digital silence                                               |
+| [audio.md](audio.md)                     | In-memory PCM16 and WAV, response latency, call timelines, audio defects and reply composites                         |
 | [conversation.md](conversation.md)       | The conversation value, and the evidence that its helpers make for one decision                                       |
 | [metric-evidence.md](metric-evidence.md) | How a metric judge reads evidence, and the text of each misuse message                                                |
 | [mcp.md](mcp.md)                         | SDK-free MCP offerings, calls, turn placement, limits, projection helpers and metric recipes                          |

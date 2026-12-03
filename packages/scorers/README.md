@@ -105,7 +105,7 @@ BLEU copies the indexed weights it validates. A custom array iterator does not c
 
 ## Local audio checks
 
-Import from `@trialkit/scorers/audio`. These uncalibrated scorers read assistant recordings without model calls, speech detection or audio dependencies. Pass WAV bytes or `Pcm16` (`pcm: Uint8Array`, `sampleRateHz`, `channels`). Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parseWav(bytes)` returns a `Pcm16` view of a WAV without copying samples.
+Import from `@trialkit/scorers/audio`. These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies. Pass WAV bytes or `Pcm16` (`pcm: Uint8Array`, `sampleRateHz`, `channels`). Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parseWav(bytes)` returns a view without copying samples. Scoring takes a snapshot of the supplied byte view.
 
 Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
 
@@ -125,6 +125,12 @@ export function clippingCheck(clips: ReadonlyMap<string, Uint8Array>) {
 - `audioClipping` (`AudioClippingOptions`) defaults to `name: 'audio-clipping'` and `minRunFrames: 3`. `AudioReply` has `id` and `audio`. A reply fails if one channel has a run of at least `minRunFrames` equal samples at a digital rail.
 - `responseLatency` (`ResponseLatencyOptions`) defaults to `name: 'response-latency'` and `maxLatencyMs: 1000`. `VoiceExchange` has `id`, `callerSpeechEndMs`, and `reply: { startMs, audio }` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
 - The optional synchronous `output` picker defaults to the whole task output. It selects 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The subpath also exports `Scorer`.
+
+For a call timeline, use `VoiceEvidence` with ordered `turns` and optional `callEndReason`. Each `VoiceTurn` has an `id` and a `role` (`caller`, `assistant` or `system`). All other fields are optional: call-relative `startMs` and `endMs`, `interrupted`, `audio` and `transcript`. Omit missing recordings; `audio: null` means the app observed no audio delivery.
+
+`deadStream`, `audioDropout`, `heldTone`, `abruptCutoff` and `audioLoop` take `VoiceScorerOptions`. The synchronous `output` picker defaults to the whole task output. The default names are `dead-stream`, `audio-dropout`, `held-tone`, `abrupt-cutoff` and `audio-loop`. They score assistant clips, not caller or system audio. A cut-off needs timing or end-of-call evidence. No eligible clips means a failed score, not a pass.
+
+`audioGlitch` (`name: 'audio-glitch'`) combines held tone, dead stream, cut-off and clipping. `audioIntegrity` (`name: 'audio-integrity'`) combines cut-off, loop, dropout, clipping and silent reply. Both use `VoiceScorerOptions`. Each scores the share of eligible replies with no flags, counts a flagged reply only once, and fails on zero eligible replies. `data` contains counts and up to 32 events, not samples or transcripts. The checks are uncalibrated.
 
 ## Whole-string and JSON checks
 

@@ -1,4 +1,4 @@
-"""Decode in-memory PCM without copying samples."""
+"""Decode in-memory PCM and prepare scorer snapshots."""
 
 from __future__ import annotations
 
@@ -37,8 +37,9 @@ def _byte_view(value: object) -> memoryview:
         return memoryview(value)
     if isinstance(value, memoryview):
         try:
-            if value.ndim == 1 and value.c_contiguous and value.format == "B":
-                return value
+            view = memoryview(value)
+            if view.ndim == 1 and view.c_contiguous and view.format == "B":
+                return view
         except ValueError as error:
             raise misuse(
                 ValueError("audio: use a memoryview that has not been released")
@@ -137,10 +138,15 @@ class ByteBudget:
         if not isinstance(value, Pcm16):
             view = _byte_view(value)
             self._reserve(view)
-            return _parse_wav(view)
-        view = _byte_view(value.pcm)
-        self._reserve(view)
+            return _parse_wav(view if type(value) is bytes else memoryview(view.tobytes()))
         channels = _channels_of(value.channels)
         rate = _rate_of(value.sample_rate_hz)
+        pcm = value.pcm
+        view = _byte_view(pcm)
+        self._reserve(view)
         _check_frames(len(view), channels)
-        return Pcm16(pcm=view, channels=channels, sample_rate_hz=rate)
+        return Pcm16(
+            pcm=pcm if type(pcm) is bytes else view.tobytes(),
+            channels=channels,
+            sample_rate_hz=rate,
+        )

@@ -1,14 +1,14 @@
 # Local audio scorers
 
-`audioClipping` / `audio_clipping` and `responseLatency` / `response_latency` score recorded assistant audio locally. They are uncalibrated. Neither scorer detects speech, decodes transcripts, uses a model or loads files.
+`audioClipping` / `audio_clipping` and `responseLatency` / `response_latency` score recorded assistant audio locally. The audio checks are uncalibrated. They do not recognize words, use a model or load files.
 
 ## PCM16 and WAV
 
 A `Pcm16` value has `pcm` (bytes), `sampleRateHz` / `sample_rate_hz` (integer from 1 through 192,000) and `channels` (1 or 2). Samples are signed little-endian 16-bit integers. Each frame contains one sample for mono or two interleaved samples in left, right order for stereo. PCM must have at least one complete frame. No resampling or scaling takes place. TypeScript uses `Uint8Array`; Python uses `bytes` or a contiguous one-dimensional unsigned-byte `memoryview`.
 
-`parseWav` / `parse_wav` takes a RIFF/WAVE byte view, not a path or URL. It accepts format tag 1 (PCM), 16 bits, one or two channels, and the sample rates above. The block alignment must equal the frame size and the byte rate must equal that size times the sample rate. The RIFF size must describe the entire supplied view. A single `fmt ` chunk of at least 16 bytes must precede the single `data` chunk. The decoder skips unknown chunks, honors word padding, and rejects duplicate required chunks, truncated headers, payloads or padding, partial frames and empty data. It returns a `Pcm16` with a view into the original data, not a sample copy. Keep the input bytes unchanged while scoring.
+`parseWav` / `parse_wav` takes a RIFF/WAVE byte view, not a path or URL. It accepts format tag 1 (PCM), 16 bits, one or two channels, and the sample rates above. The block alignment must equal the frame size and the byte rate must equal that size times the sample rate. The RIFF size must describe the entire supplied view. A single `fmt ` chunk of at least 16 bytes must precede the single `data` chunk. The decoder skips unknown chunks, honors word padding, and rejects duplicate required chunks, truncated headers, payloads or padding, partial frames and empty data. The standalone decoder returns a `Pcm16` view into the original data, not a sample copy.
 
-A scorer accepts `Pcm16` or WAV bytes wherever it needs audio. WAV input, PCM input and the sum of input bytes per scorer evaluation are each limited to 8 MiB (including WAV headers and non-audio chunks).
+A scorer accepts `Pcm16` or WAV bytes wherever it needs audio. WAV input, PCM input and the sum of input bytes per scorer evaluation are each limited to 8 MiB (including WAV headers and non-audio chunks). The scorer snapshots each supplied byte view before analysis and reuses immutable Python `bytes`. Keep the input bytes unchanged while the scorer reads them. Detached TypeScript buffers and released Python memoryviews are misuse.
 
 ## Evidence and scores
 
@@ -33,6 +33,51 @@ A `clipping` event marks a maximal run of equal samples at either digital rail (
 The response starts at the first frame with a nonzero sample on any channel. Its timestamp is the clip start plus `floor(frameIndex * 1000 / sampleRateHz)`. Latency is the difference from the caller's speech endpoint. A negative difference is an overlap, not a late reply. A `late-response` event records `id`, `startMs` (caller endpoint), `endMs` (first signal) and `latencyMs` only when latency exceeds the limit. A wholly zero clip fails with one `silent-reply` event instead, with `id`, `startMs` (clip start), and `endMs` (clip start plus `ceil(frameCount * 1000 / sampleRateHz)`). The clip end must be a safe integer for every reply. Events are ordered by exchange. Trailing and internal silence do not change onset. A missing recording is not an observed silent reply.
 
 This is time to digital activity, not speech-to-speech or time to a network response. An app with an explicit assistant speech interval can use its start and the corresponding audio slice; otherwise noise or music can end the measured wait. This version does not infer turn order, interruptions, unexpected endings, or internal dropouts.
+
+## Call timeline
+
+`VoiceEvidence` describes one call. `turns` is an array (TypeScript) or a built-in list or tuple of dicts (Python), with 0 to 1,000 `VoiceTurn` entries in call order. Python snapshots the entries before validating any turn and rejects list and tuple subclasses. IDs obey the same uniqueness and ASCII rules as observations. The `role` is `caller`, `assistant` or `system` (for example, hold music). Supply only one speaker's audio per clip.
+
+`startMs` / `start_ms` and `endMs` / `end_ms` are optional nonnegative safe integer milliseconds on one call-relative clock. Known starts are nondecreasing; ties and overlap are allowed. Start places the first frame when a clip is present. End is the timeline's turn boundary, not an assertion that the clip has that duration. End cannot precede start. The placed clip end (`start + ceil(frames * 1000 / sampleRateHz)`) must also be a safe integer.
+
+`audio` may be PCM16 or WAV bytes. Omit it if the recording is unavailable. An explicit `null` / `None` means the app observed that no audio was delivered for this turn. An optional `interrupted` is a boolean indicating an observed interruption. An optional `transcript` is a string. No audio rule reads its contents. Optional `callEndReason` / `call_end_reason` is `completed`, `caller-hangup`, `assistant-hangup`, `unexpected` or `unknown`; omission leaves the reason unknown. Malformed fields and clips are misuse, including clips on caller and system turns. The 8 MiB score budget covers every supplied clip.
+
+### Energy activity
+
+For a simple speech proxy, partition a clip from its first frame into nonoverlapping windows of `max(1, floor(sampleRateHz / 50))` frames (about 20 ms), including a short final window. A window is active when the sum of squared signed samples on **either** channel is at least `frameCount × 512²`. A nonactive window is digitally zero only when both channel sums are zero. No square root, channel mixing or floating point tolerance is needed. This distinguishes quiet noise from activity, not speech from loud noise or music.
+
+`responseLatency` stays a first-nonzero check. It measures time to signal on an explicitly paired exchange, including clips shorter than a speech window; changing it to the energy proxy would turn some audible responses into silent replies and change the existing latency series.
+
+`fixtures/voice-evidence.json` pins timeline validation and energy windows in both languages. Its PCM cases repeat short sample patterns instead of storing audio files.
+
+### Defect detectors
+
+Use `deadStream` / `dead_stream`, `audioDropout` / `audio_dropout`, `heldTone` / `held_tone`, `abruptCutoff` / `abrupt_cutoff` or `audioLoop` / `audio_loop` with a `VoiceEvidence` value. Each defaults to its kebab-case name (`dead-stream`, `audio-dropout`, `held-tone`, `abrupt-cutoff`, `audio-loop`), version `1`, and the task output. Use the synchronous `output` picker to select a timeline and `name` to override the name. There are no detector tuning options in version 1.
+
+- **Dead stream (`dead-stream`):** every sample on every channel is digitally zero. The event spans the whole clip. Quiet but nonzero audio or silence inside otherwise active audio is not a dead stream.
+- **Dropout (`dropout`):** the first maximal run of 2–10 complete digitally zero energy windows, with at least two consecutive complete active windows on each side. The event spans the zero windows. Partial windows, leading or trailing silence, quiet nonzero gaps and longer deliberate pauses do not qualify.
+- **Held tone (`held-tone`):** on one channel, consecutive complete cycles from one nonpositive-to-positive crossing to the next. Each cycle has a period in the 70–1,200 Hz range and positive and negative peaks of magnitude at least 512. From the first cycle of any run, later periods can differ by at most one frame and each peak magnitude by `max(16, floor(firstPeak / 20))`. Report the earliest cycle boundary that confirms at least 400 ms, with the lower channel index on a tie across channels. A mix of notes or varying levels can break the run. A deliberate steady tone can still match: put known hold music in a `system` turn.
+- **Abrupt cut-off (`abrupt-cutoff`):** the last two full energy windows, counted back from the end of the clip, are both active. Require either a placed clip at least 40 ms shorter than the timeline turn, or an `unexpected` end on the last nonsystem turn. A recorded interruption, an immediately following caller starting at or before the clip end, or an immediately following assistant's first active window starting within 0–500 ms of the clip end cancels the flag. Place that active window at the next clip's start plus `floor(startFrame × 1000 / sampleRateHz)`. Ignore intervening system turns for this context; an intervening caller prevents a resumption. A quiet tail or normal hangup without a placement shortfall is not a cut-off.
+- **Loop (`loop`):** at 1,000 Hz or higher, three adjacent byte-identical copies of a 10–50 full energy-window segment (about 200 ms–1 second), aligned to those windows on all channels. The segment must include both active and nonactive windows. This excludes steady tones and short or merely similar cadence. Report the first three copies with the earliest end, then the shortest period on a tie. Lossy or time-shifted repetitions may not match.
+
+Only assistant turns with clips are eligible for these detectors. Cut-off also needs a placed clip with a turn end, an explicit interruption, or a known end reason on the last nonsystem turn. An assistant turn with no recording is not evidence for these five checks. With no eligible replies the score is 0 and fails; a malformed timeline is still misuse.
+
+Each detector emits at most one event per reply. Signal events contain `code`, `id`, `startFrame`, `endFrame` (exclusive) and `sampleRateHz`, with `channel` also present on a held tone. `data` contains `eligible`, `passed`, `componentEligible` (counts by event code), `eventCount`, and the first 32 `events` in turn order. `eventCount` includes omitted events. `value` is `passed / eligible` when eligible replies exist. `pass` requires all eligible replies to pass and at least one eligible reply.
+
+`fixtures/voice-defects.json` pins detector ranges and false-alarm controls.
+
+### Audio Glitch and Audio Integrity
+
+`audioGlitch` / `audio_glitch` (`audio-glitch`) and `audioIntegrity` / `audio_integrity` (`audio-integrity`) take the same `VoiceEvidence`, `output` and `name` options as the detectors. Both have version `1`. They use the same detector rules:
+
+- **Audio Glitch:** held tone, dead stream, abrupt cut-off and clipping, in that event order within each reply.
+- **Audio Integrity:** abrupt cut-off, loop, dropout, clipping and silent reply, in that event order within each reply.
+
+Clipping uses the same three-frame rail limit as `audioClipping` / `audio_clipping`. Silent reply is eligible for a supplied assistant clip or explicit no delivery (`audio: null` / `audio=None`); missing recordings are not eligible. It flags a clip with no active energy window or an explicitly undelivered reply. For a clip the event spans the clip in frames; for no delivery it contains the ID and any supplied `startMs` and `endMs`. This is not the digital-zero rule of `responseLatency`.
+
+The denominator counts each assistant turn eligible for **any** listed detector once. The numerator counts those turns with **no** flags from any eligible detector. Multiple flags on one turn do not count as multiple failed replies or change the denominator. A well-formed timeline with no eligible replies scores `0` and does not pass. Read `componentEligible` to see where evidence was available. Counters cover all replies; `events` holds only the first 32. Scores contain no PCM, encoded audio or transcript data.
+
+`fixtures/voice-composites.json` pins component membership, overlapping flags, missing evidence and empty denominators. These checks have parity of the composite definition, not of detector thresholds or measured accuracy. They are uncalibrated on labeled calls.
 
 ## Fixtures
 

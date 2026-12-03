@@ -22,6 +22,8 @@ _MODULES = {
     "_text.py",
     "_tool_calls.py",
     "_tool_policy.py",
+    "_voice_evidence.py",
+    "_voice_signal.py",
     "audio.py",
     "py.typed",
 }

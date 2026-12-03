@@ -4,9 +4,11 @@ import {
   type AudioClippingOptions,
   type AudioReply,
   audioClipping,
+  deadStream,
   type Pcm16,
   parseWav,
   responseLatency,
+  type VoiceEvidence,
 } from '../src/audio.js';
 import { readFixture, scoreOf } from './helpers.js';
 
@@ -157,6 +159,52 @@ it('keeps malformed evidence separate from a failing quality score', async () =>
     version: fixture.clipping.version,
   });
 });
+
+it.each(['pcm', 'wav'] as const)('classifies detached %s as misuse', async (format) => {
+  const wav = fixture.wav[0];
+  if (wav === undefined) throw new Error('Missing WAV fixture');
+  const bytes = new Uint8Array(fromHex(wav.hex));
+  structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+  const audio: Pcm16 | Uint8Array =
+    format === 'wav' ? bytes : { pcm: bytes, channels: 1, sampleRateHz: 1000 };
+  const result = await runEval(
+    defineEval({
+      name: 'detached audio',
+      dataset: { cases: [{ id: 'r', input: 'r' }] },
+      task: (id) => id,
+      scorers: [audioClipping({ output: (id: string) => [{ id, audio }] })],
+    }),
+  );
+  expect(result.cases[0]?.outcome).toBe('error');
+  expect(result.cases[0]?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
+});
+
+it.each(['pcm', 'wav'] as const)(
+  'scores the admitted %s bytes after the caller changes them',
+  async (format) => {
+    const row = fixture.wav[0];
+    if (!(row && 'pcmHex' in row)) throw new Error('Missing WAV fixture');
+    const bytes = fromHex(format === 'wav' ? row.hex : row.pcmHex);
+    const audio: Pcm16 | Uint8Array =
+      format === 'wav' ? bytes : { pcm: bytes, channels: 1, sampleRateHz: 1000 };
+    const evidence: VoiceEvidence = {
+      turns: [
+        { id: 'r', role: 'assistant', audio },
+        {
+          id: 'later',
+          get role(): 'caller' {
+            bytes.fill(0, -row.pcmHex.length / 2);
+            return 'caller';
+          },
+        },
+      ],
+    };
+    expect(await scoreOf(deadStream(), evidence)).toMatchObject({
+      pass: true,
+      data: { eligible: 1, eventCount: 0 },
+    });
+  },
+);
 
 it('rejects empty evidence, partial frames, and an unplaceable reply', async () => {
   await expect(scoreOf(audioClipping(), [])).rejects.toThrow('1 to 1000');
