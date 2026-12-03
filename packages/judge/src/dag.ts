@@ -237,7 +237,7 @@ async function ask(
     },
     ctx,
     'dagJudge',
-    checkActive,
+    { beforePayload: checkActive },
   );
   checkActive(ctx);
   return reply;

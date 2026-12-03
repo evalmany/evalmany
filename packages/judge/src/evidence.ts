@@ -110,8 +110,8 @@ export function renderEvidence(evidence: Evidence): Record<string, string> {
   return parts;
 }
 
-export function decisionState(evidence: Evidence, rubric: string): Record<string, unknown> {
-  const state: Record<string, unknown> = { rubric };
+export function decisionState(evidence: Evidence, rubric?: string): Record<string, unknown> {
+  const state: Record<string, unknown> = rubric === undefined ? {} : { rubric };
   for (const [field, part] of Object.entries(evidence)) {
     const value = typeof part === 'string' ? part : part.value;
     state[field] = field === 'mcp' ? copyMcpSnapshot(value) : value;

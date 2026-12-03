@@ -20,6 +20,7 @@ import {
   renderEvidence,
 } from './evidence.js';
 import { metricDecision, prepareMetricDecision } from './metric-decision.js';
+import { type HybridOptions, metricHybrid } from './metric-hybrid.js';
 import { temperatureOption } from './options.js';
 import {
   checkPromptText,
@@ -81,12 +82,25 @@ interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
   prompt?: PromptText | undefined;
 }
 
-/** Use one model port: generated text or bounded decisions. */
+/** Use one mode: generated text, bounded decisions, or extraction followed by decisions. */
 export type MetricJudgeOptions<
   Label extends string = never,
   E = unknown,
 > = MetricJudgeSharedOptions<Label, E> &
-  ({ model: ModelClient; decisions?: never } | { model?: never; decisions: DecisionClient });
+  (
+    | { model: ModelClient; decisions?: never; hybrid?: never }
+    | { model?: never; decisions: DecisionClient; hybrid?: never }
+    | {
+        model?: never;
+        decisions?: never;
+        hybrid: HybridOptions;
+        rubric?: never;
+        prompt?: never;
+        temperature?: never;
+        passLabel?: never;
+        expectedLabels?: never;
+      }
+  );
 
 /** A metric of any evidence and any labels, as the implementation reads it. */
 type AnyMetric = Metric<never, string>;
@@ -97,6 +111,7 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
 const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | undefined }>({
   model: true,
   decisions: true,
+  hybrid: true,
   rubric: true,
   name: true,
   temperature: true,
@@ -152,6 +167,7 @@ export function metricJudge(
     name,
     model,
     decisions,
+    hybrid,
     temperature,
     rubric,
     passLabel,
@@ -160,8 +176,14 @@ export function metricJudge(
     evidence: pick,
   } = options;
   checkName(JUDGE, name);
-  checkMetricModel(model, decisions);
+  checkMetricModel(model, decisions, hybrid);
   checkFunction(JUDGE, 'evidence', pick);
+  const prefix = `${JUDGE}: ${template.id}@${template.version}`;
+  const select = prepareEvidence(prefix, fields, pick);
+  if (hybrid !== undefined) {
+    checkHybridMode(prefix, options);
+    return metricHybrid(template, name ?? template.id, hybrid, select);
+  }
   checkFunction(JUDGE, 'passLabel', passLabel);
   checkFunction(JUDGE, 'expectedLabels', expectedLabels);
   temperatureOption(JUDGE, temperature);
@@ -176,8 +198,6 @@ export function metricJudge(
   const prompted = promptOverride(template, fields, prompt);
   const used: JudgeTemplate = prompted === undefined ? template : { ...template, ...prompted };
   checkPassRules(template, passLabel, expectedLabels);
-  const prefix = `${JUDGE}: ${template.id}@${template.version}`;
-  const select = prepareEvidence(prefix, fields, pick);
   const decision =
     decisions === undefined
       ? undefined
@@ -189,11 +209,7 @@ export function metricJudge(
           select,
         });
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
-  const classifier: ResolvedClassifier | undefined =
-    scores &&
-    (expectedLabels === undefined
-      ? { scores, passByLabel: resolvePassByLabel(JUDGE, scores, passLabel) }
-      : { scores, expectedLabels: true });
+  const classifier = metricClassifier(scores, passLabel, expectedLabels);
   if (decision !== undefined) return metricDecision(decision, classifier, expectedLabels);
   return runJudge({
     name: name ?? template.id,
@@ -210,8 +226,34 @@ export function metricJudge(
   });
 }
 
-/** Refuse two ports without changing the model-only validation. */
-function checkMetricModel(model: unknown, decisions: unknown): void {
+function metricClassifier(
+  scores: ReadonlyMap<string, number> | undefined,
+  passLabel: MetricJudgeSharedOptions<string>['passLabel'],
+  expectedLabels: MetricJudgeSharedOptions<string>['expectedLabels'],
+): ResolvedClassifier | undefined {
+  if (scores === undefined) return undefined;
+  return expectedLabels === undefined
+    ? { scores, passByLabel: resolvePassByLabel(JUDGE, scores, passLabel) }
+    : { scores, expectedLabels: true };
+}
+
+function checkHybridMode(prefix: string, options: MetricJudgeOptions<string>): void {
+  for (const key of ['rubric', 'prompt', 'temperature', 'passLabel', 'expectedLabels'] as const) {
+    const value = options[key];
+    if (value !== undefined)
+      throw new TypeError(
+        `${prefix}: ${key} is not available with hybrid, got ${describeValue(value)}`,
+      );
+  }
+}
+
+/** Refuse multiple modes without changing the existing single-port validation. */
+function checkMetricModel(model: unknown, decisions: unknown, hybrid: unknown): void {
+  if (hybrid !== undefined) {
+    if (model !== undefined || decisions !== undefined)
+      throw new TypeError(`${JUDGE}: supply exactly one of model, decisions or hybrid`);
+    return;
+  }
   if (decisions !== undefined && model !== undefined) {
     throw new TypeError(`${JUDGE}: model and decisions cannot be used together`);
   }

@@ -21,7 +21,10 @@ export async function askTextModel(
   request: ModelRequest,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
   subject: string,
-  beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void,
+  options?: {
+    beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void;
+    usageFirst?: boolean;
+  },
 ): Promise<ModelReply> {
   let reply: ModelReply;
   ctx.signal.throwIfAborted();
@@ -31,9 +34,10 @@ export async function askTextModel(
     if (cause instanceof MeteredResponseError) recordReplyUsage(cause, ctx, subject);
     throw modelCallFailed(subject, cause);
   }
+  if (options?.usageFirst) recordReplyUsage(reply, ctx, subject);
   const checked = readTextEnvelope(reply, subject);
-  recordReplyUsage(reply, ctx, subject);
-  beforePayload?.(ctx);
+  if (!options?.usageFirst) recordReplyUsage(reply, ctx, subject);
+  options?.beforePayload?.(ctx);
   checked.json = readTextField(reply, 'json', subject);
   return checked;
 }

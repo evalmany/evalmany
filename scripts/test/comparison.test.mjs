@@ -232,13 +232,16 @@ test('every feature row has a valid status, and only a gap has a plan', () => {
   }
 });
 
-test('distinguishes system_one parity from out-of-scope hybrid evaluation', () => {
+test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   const { jevModes, jevHybrid } = data.checklists.DeepEval;
   assert.equal(jevModes.status, 'parity');
   assert.match(jevModes.feature, /system_one/);
   assert.doesNotMatch(jevModes.feature, /hybrid/i);
-  assert.equal(jevHybrid.status, 'out of scope');
-  assert.match(jevHybrid.trialkit.value, /single-call.*not extract\/decide/);
+  assert.equal(jevHybrid.status, 'parity');
+  assert.match(jevHybrid.feature, /for Faithfulness and Answer Relevancy$/);
+  assert.match(jevHybrid.trialkit.value, /hybrid faithfulness and answer relevance only/);
+  assert.match(jevHybrid.trialkit.value, /never falls back/);
+  assert.match(jevHybrid.trialkit.value, /Real-model calibration has not been run/);
 });
 
 // The cells of a Markdown table row.

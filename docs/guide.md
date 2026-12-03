@@ -314,6 +314,27 @@ export const summary = rubricJudge({
 
 The [judge reference](../packages/judge/README.md) documents rubric, classifier and trajectory judges, model clients, templates and defaults.
 
+### Pilot hybrid metric judges
+
+For faithfulness or answer relevance, pass `hybrid: { extractor, decisions }` in
+[TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in
+[Python](../python/judge/README.md#hybrid-metric-judges). Do not also set `model` or `decisions` on
+the outer options. The extractor gets only the selected answer. The decision client gets the
+selected request, full answer, numbered excerpts and, for faithfulness, numbered sources. Review
+what both clients receive before enabling live calls.
+
+Use a trial timeout that covers both calls. Check the item breakdown and request coverage when
+you investigate a failed score. A malformed or incomplete extraction or a failed provider call
+ends the trial in `error`; it does not produce a partial score or switch providers.
+
+Real-model calibration is pending. Before using the pilot as a gate, freeze both model snapshots
+and compare on the same human-labeled outputs against the one-call judges. Check whether the
+extractor missed claims or tangents. Hold out by original request or source, not by answer variant.
+Hybrid reports blank outputs as evidence errors without calling either client. If blank output
+is a quality failure for your app, use a deterministic check in a trial that does not run
+the hybrid judge on that output. A hybrid evidence error leaves the trial without scores.
+Evaluate wider metric coverage only if the quality gain is worth the second call.
+
 ### Compare two responses
 
 Use `pairwiseJudge` to ask which of two responses to one request is better: a new prompt against the current one, or a candidate against a reference answer.

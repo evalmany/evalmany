@@ -220,8 +220,9 @@ A metric of the agent process also grades the spans that the trial recorded. The
 | Option            | Default       | Meaning                                                                                                                                                                                                                                                                                                                                  |
 | ----------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `metric`          | Required      | A constant of `trialkit.judge.metrics`, or `Metric(load_template(data))` for a template of your own. The one positional argument.                                                                                                                                                                                                        |
-| `model`           | `None`        | A `ModelClient`. Supply exactly one of `model` and `decisions`.                                                                                                                                                                                                                                                                          |
+| `model`           | `None`        | A `ModelClient`. Supply exactly one of `model`, `decisions` and `hybrid`.                                                                                                                                                                                                                                                                |
 | `decisions`       | `None`        | A `DecisionClient`, for an unchanged built-in metric. Uses its versioned bounded questions instead of the model prompt.                                                                                                                                                                                                                  |
+| `hybrid`          | `None`        | `HybridOptions(extractor=..., decisions=...)`. Only for faithfulness and answer relevance v1. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                                                                                                                         |
 | `evidence`        | `None`        | `(case, output) -> Mapping` with the fields of the metric. Without it, the task output is that mapping. A metric with a `reference` field calls it only for a case that has `expected`.                                                                                                                                                  |
 | `rubric`          | `None`        | Your constraints for this metric, in the system prompt. The prompt shows `(none)` without it. A blank string raises `TypeError`. `advice_policy_v1`, `domain_misuse_v1`, `forbidden_commitments_v1`, `instruction_following_v1`, `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1` and `topic_adherence_v1` require it. |
 | `name`            | The metric id | The scorer name. Scorer names in one eval must differ.                                                                                                                                                                                                                                                                                   |
@@ -310,6 +311,35 @@ For `abstention_v1`, choose accepted behavior with `pass_label` or `expected_lab
 For DeepEval scope adherence use `topic_adherence_v1` with a scope rubric and the reply's `target`. It detects both out-of-scope answers and needless deflection, with a verdict and reason rather than a direction-specific label. A single-reply metric's `request` can hold the preceding dialogue. Check tool handoffs deterministically with `tool_calls` before using the escalation judge.
 
 `Metric[E]` holds a metric template. `E` is a `TypedDict` with the evidence fields of the metric, so that an editor shows what the metric reads. It has no key for `spans`. `Tool` is the `TypedDict` of one item of `tools`. The `target` of a conversation metric is optional in the type: `None` is the same as leaving it out. A type checker does not check your `evidence` function against `E`: `metric_judge` checks the fields at run time.
+
+### Hybrid metric judges
+
+Use `hybrid` only with `faithfulness_v1` or `answer_relevance_v1`. `HybridOptions` requires
+keyword arguments `extractor` (a `ModelClient`) and `decisions` (a `DecisionClient`). Neither
+has a default. Hybrid accepts `name` and `evidence` as usual, not `rubric`, `prompt`,
+`temperature` or label options.
+
+```python
+from typing import Any
+
+from trialkit.core import DecisionClient, ModelClient, Scorer
+from trialkit.judge import HybridOptions, metric_judge
+from trialkit.judge.metrics import faithfulness_v1
+
+
+def hybrid_faithfulness(extractor: ModelClient, decisions: DecisionClient) -> Scorer[Any, Any, Any]:
+    return metric_judge(
+        faithfulness_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
+    )
+```
+
+The extractor sees only the answer. The decision client sees the original evidence and the
+verbatim excerpts in one batch. The score is the share of items that pass; every item and any
+request coverage check must pass for the verdict to pass. A blank answer is misuse and makes no calls.
+Invalid extraction or a failed call is an infrastructure error, never a fallback. Both stages
+share one trial timeout and retain their own retry rules. The scorer version distinguishes
+hybrid from either single-port judge. Real-model calibration is pending.
+See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Replace the prompt
 

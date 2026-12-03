@@ -42,7 +42,13 @@ function copyOfRepository() {
   for (const folder of ['spec/judge-templates', 'spec/generation-templates']) {
     cpSync(join(repoRoot, folder), join(root, folder), { recursive: true });
   }
-  for (const name of ['templates', 'metrics', 'generation-templates', 'metric-decisions']) {
+  for (const name of [
+    'templates',
+    'metrics',
+    'generation-templates',
+    'metric-decisions',
+    'hybrid-recipes',
+  ]) {
     copyFile(`packages/judge/src/${name}.ts`);
   }
   for (const name of readdirSync(join(repoRoot, PYTHON))) {

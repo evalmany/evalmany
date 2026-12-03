@@ -20,6 +20,7 @@ from ._judge_options import (
     resolve_pass_by_label,
 )
 from ._metric_decision import metric_decision, prepare_metric_decision
+from ._metric_hybrid import HybridOptions, metric_hybrid
 from ._model import ModelClient
 from ._reply import check_temperature
 from ._templates import (
@@ -136,6 +137,7 @@ def metric_judge(  # noqa: PLR0913 - documented options
     *,
     model: ModelClient | None = None,
     decisions: DecisionClient | None = None,
+    hybrid: HybridOptions | None = None,
     evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None = None,
     rubric: str | None = None,
     name: str | None = None,
@@ -168,11 +170,31 @@ def metric_judge(  # noqa: PLR0913 - documented options
     template, fields = _read_metric(metric)
     if name is not None:
         check_name(_JUDGE, name)
+    if hybrid is not None and (model is not None or decisions is not None):
+        raise TypeError(f"{_JUDGE}: supply exactly one of model, decisions or hybrid")
     if model is not None and decisions is not None:
         raise TypeError(f"{_JUDGE}: model and decisions cannot be used together")
-    if decisions is None:
+    if decisions is None and hybrid is None:
         check_model(_JUDGE, model)
     check_function(_JUDGE, "evidence", evidence)
+    scorer_name = template.id if name is None else name
+    prefix = f"{template.id}@{template.version}"
+    select = prepare_evidence(prefix, fields, evidence)
+    if hybrid is not None:
+        unsupported = {
+            "rubric": rubric,
+            "prompt": prompt,
+            "temperature": temperature,
+            "pass_label": pass_label,
+            "expected_labels": expected_labels,
+        }
+        for key, value in unsupported.items():
+            if value is not None:
+                raise TypeError(
+                    f"{_JUDGE}: {prefix}: {key} is not available with hybrid, "
+                    f"got {describe_value(value)}"
+                )
+        return metric_hybrid(template, scorer_name, hybrid, select)
     check_function(_JUDGE, "pass_label", pass_label)
     check_function(_JUDGE, "expected_labels", expected_labels)
     check_temperature(_JUDGE, temperature)
@@ -181,9 +203,7 @@ def metric_judge(  # noqa: PLR0913 - documented options
     _check_rubric(template, rubric)
     texts = _check_prompt(template, fields, prompt)
     _check_pass_rules(template, pass_label, expected_labels)
-    scorer_name = template.id if name is None else name
     selected_rubric = _NO_RUBRIC if rubric is None else rubric
-    select = prepare_evidence(f"{template.id}@{template.version}", fields, evidence)
     prepared = (
         prepare_metric_decision(
             template=template,

@@ -222,8 +222,9 @@ TypeScript reads the evidence type from the metric: write no generic argument. A
 
 | Option           | Default                                     | Meaning                                                                                                                                                                                                                                                                                                                                |
 | ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`          | None                                        | A core `ModelClient`. Supply exactly one of `model` and `decisions`.                                                                                                                                                                                                                                                                   |
+| `model`          | None                                        | A core `ModelClient`. Supply exactly one of `model`, `decisions` and `hybrid`.                                                                                                                                                                                                                                                         |
 | `decisions`      | None                                        | A core `DecisionClient`, for an unchanged built-in metric. Uses its versioned bounded questions instead of the model prompt.                                                                                                                                                                                                           |
+| `hybrid`         | None                                        | `HybridOptions` with a required `extractor` and `decisions`. Only for faithfulness and answer relevance v1. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                                                                                                         |
 | `evidence`       | The output is the evidence                  | `(evalCase, output) => evidence`: an object with the fields that the metric reads. For a metric that needs a `reference`, a case without `expected` is misuse, and the function is not called for it.                                                                                                                                  |
 | `rubric`         | None; the prompt shows `(none)`             | Application criteria in the system prompt: more constraints, not a replacement for the metric. A blank rubric is refused. `advicePolicyV1`, `domainMisuseV1`, `forbiddenCommitmentsV1`, `instructionFollowingV1`, `requiredDisclosureV1`, `roleAdherenceV1`, `toneAdherenceV1` and `topicAdherenceV1` refuse a judge made without one. |
 | `name`           | The template id                             | Scorer name. Names within one eval must differ.                                                                                                                                                                                                                                                                                        |
@@ -359,6 +360,31 @@ export const scorers = [
   }),
 ];
 ```
+
+### Hybrid metric judges
+
+Use `hybrid` only with `faithfulnessV1` or `answerRelevanceV1`. The `HybridOptions` type requires
+a core `ModelClient` as `extractor` and a core `DecisionClient` as `decisions`. Neither has a
+default. Hybrid accepts `name` and `evidence` as usual, not `rubric`, `prompt`, `temperature` or
+label options.
+
+```ts
+import type { DecisionClient, ModelClient } from '@trialkit/core';
+import { metricJudge } from '@trialkit/judge';
+import { faithfulnessV1 } from '@trialkit/judge/metrics';
+
+export function hybridFaithfulness(extractor: ModelClient, decisions: DecisionClient) {
+  return metricJudge(faithfulnessV1, { hybrid: { extractor, decisions } });
+}
+```
+
+The extractor sees only the answer. The decision client sees the original evidence and the
+verbatim excerpts in one batch. The score is the share of items that pass; every item and any
+request coverage check must pass for the verdict to pass. A blank answer is misuse and makes no calls.
+Invalid extraction or a failed call is an infrastructure error, never a fallback. Both stages
+share one trial timeout and retain their own retry rules. The scorer version distinguishes
+hybrid from either single-port judge. Real-model calibration is pending.
+See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Replace the prompt
 

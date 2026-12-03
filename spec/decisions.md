@@ -42,7 +42,7 @@ Only a version older than the current `metrics/<id>.yaml` is historical. A missi
 Change the metric version when a released set changes, even if the text-model prompt does not change. Keep the old template and compiled set. A current version that has not been published can still change in place.
 
 `metricJudge(metric, { decisions })` / `metric_judge(metric, decisions=...)` selects the decision
-port instead of the model port. Exactly one of `model` and `decisions` is required. The decision
+port instead of the model port. Exactly one of `model`, `decisions` and `hybrid` is required. The decision
 path accepts only an unchanged built-in metric, checked when the judge is made. A custom template
 has no question set. Prompt overrides and temperature apply only to the model port and are
 rejected with `decisions`.
@@ -74,6 +74,77 @@ determines its pass just as for a model judge. `data.questions` retains the full
 breakdown and `data.confidence` the minimum question confidence. `data.label` records a choice.
 The judge identity covers the metric template, decision set version and hash, rubric, threshold,
 evidence rule and choice pass rule. Calibration compares the choice label or verdict as usual.
+
+## Hybrid metric recipes
+
+`metricJudge(metric, { hybrid: { extractor, decisions }, evidence })` and
+`metric_judge(metric, hybrid=HybridOptions(extractor=..., decisions=...), evidence=...)` use both
+ports. Only the unchanged built-in faithfulness and answer-relevance version 1 metrics have a recipe.
+The clients are required; no provider is selected for you. `name` defaults to the metric ID.
+Hybrid does not accept `rubric`, `prompt`, `temperature`, or label options. Existing single-port
+judges keep their settings and identities.
+
+The [metric evidence rules](judge-templates/README.md#evidence) apply before either call. A
+missing or blank answer is misuse in hybrid mode. The trial records an evidence error, not a
+verdict or judge identity, and makes no provider calls. Hybrid requires well-formed Unicode
+in the request and answer because the decision state is JSON.
+
+For a nonblank answer, the extractor sees only `{"answer": ...}` as a JSON user message. It uses
+the [versioned extraction templates](generation-templates/README.md#files). Text must be an
+unfenced JSON object with one `items` member (no duplicate keys); a structured object can be used
+with empty reply text. If both forms are provided, each must be valid and their item lists must
+match. Raw text and canonical structured JSON are limited to 65,536 UTF-8 bytes each. `items` has
+at most 16 nonblank, well-formed Unicode strings, each at most 2,048 UTF-8 bytes. Each item is an
+exact contiguous excerpt of the original answer; each match starts at or after the end of the
+preceding match, taking the first such occurrence. Repeated text is allowed only at repeated
+occurrences. The judge never trims, paraphrases or truncates evidence or extracted items.
+For faithfulness, keep independent claims in separate excerpts. If claims cannot be split into
+disjoint verbatim excerpts without losing shared meaning, keep the shortest excerpt that
+preserves them together. Use the whole sentence or the whole answer only if it is the shortest
+such excerpt, within the same limits. The extraction check rejects avoidable grouping.
+
+The [v1 recipes](judge-templates/hybrid/recipes.v1.json) send one decision request. State holds
+only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`,
+and the original numbered `sources` for faithfulness. All are untrusted JSON data. The questions
+use only the fixed recipe text and item numbers. `q1`, `q2`, ... ask about each item in order
+and are followed by `extraction` and, for answer relevance, `coverage`. Answer order on the reply
+is immaterial; names and kinds must match the request exactly.
+
+Every yes/no check passes at a yes probability of at least 0.8. `extraction` checks that the list
+represents the full answer. A negative extraction check means unusable extraction, not a quality
+verdict. Faithfulness can accept zero items only when `extraction` confirms there is no factual
+claim, for example in an explicit nonfactual abstention. A substantive answer omitted by the
+extractor produces an infrastructure error. A nonblank answer-relevance answer requires at least
+one item, even if it is a refusal or a clarification. Its `coverage` question separately checks
+whether the full answer addresses the request and all material subquestions.
+
+The value is the share of items that pass (1 with no items after a valid extraction check).
+Every accepted item, including a whole-answer item, has weight 1. An item that groups claims
+passes only if every claim in it is supported. The value is not the share of individual claims
+that are supported.
+Every item and any request coverage question must pass for the verdict to pass. A negative item
+or request coverage judgment is a quality failure even at value 1. The reason gives counts and
+failed question names, not excerpts. `data.questions` keeps each name, yes/no probabilities,
+confidence `abs(2*p - 1)` and `passed`. `data.confidence` is the minimum across all the
+questions, including coverage checks.
+
+The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or
+`answer-relevance-hybrid@1`. The record has `promptSource: "built-in"` and uses `sha256:`-prefixed
+canonical JSON hashes. Its template hash binds the original metric and the extractor template.
+The prompt hash binds the static extractor messages and decision patterns. The settings hash binds
+the mode, recipe, template and prompt hashes, evidence rule, both client IDs and both actual
+reply model IDs. Item counts, expanded questions and evidence are not in these hashes or any
+other join field. A missing or blank answer makes no contribution to judge identity, including
+in a mixed calibration report. Do not change a released extractor or recipe in place.
+
+Malformed, oversized or incomplete extraction, invalid decisions and provider errors produce
+an infrastructure error that names the stage. Report valid known usage from both stages,
+including valid usage from a recognizable extractor reply before rejecting its text, model, or
+payload. A malformed JSON diagnostic does not echo the reply text or retain a raw parse cause.
+There is no partial score or fallback. Both
+calls share one trial deadline and use their client's existing retry policy. An abort or
+cancellation prevents a subsequent stage. [Shared fixtures](fixtures/decisions/hybrid.json)
+exercise both APIs with fake clients; they do not measure model accuracy.
 
 ## Providers
 
