@@ -261,9 +261,14 @@ async function saveComment(api, { repository, number, headSha, marker, author, b
   const owner = await ownerOf(api, author);
   const existing = await findComment(api, { path: `${issues}/${number}/comments`, marker, owner });
   const pullPath = `/repos/${repository}/pulls/${number}`;
-  const currentHead = (await request(api, 'GET', pullPath))?.head?.sha;
+  let currentHead;
+  try {
+    currentHead = (await request(api, 'GET', pullPath))?.head?.sha;
+  } catch (error) {
+    return { headError: error.message };
+  }
   if (typeof currentHead !== 'string' || currentHead === '') {
-    throw new Error(`GitHub answered GET ${pullPath} without a current head SHA.`);
+    return { headError: `GitHub answered GET ${pullPath} without a current head SHA.` };
   }
   if (currentHead !== headSha) return undefined;
   if (existing !== undefined) {
@@ -312,6 +317,7 @@ export async function run(env, io) {
     runUrl,
     summaryCut: summary.cut,
   });
+  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
   const api = {
     fetch: io.fetch,
     url: requireEnv(env, 'GITHUB_API_URL').replace(/\/+$/, ''),
@@ -335,7 +341,16 @@ export async function run(env, io) {
     );
     return;
   }
-  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
+  if ('headError' in saved) {
+    if (!cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
+    io.write(
+      command(
+        'warning',
+        `Cannot verify the current PR head. The comment is unchanged. ${saved.headError}`,
+      ),
+    );
+    return;
+  }
   const { verb, comment, owner } = saved;
   await appendTo(env.GITHUB_OUTPUT, `url=${comment.html_url}\n`);
   io.write(`${verb} the comment: ${comment.html_url}\n`);

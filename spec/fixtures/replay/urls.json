@@ -236,6 +236,11 @@
       "reason": "has an invalid host"
     },
     {
+      "name": "scoped-ipv6-percent-escape",
+      "url": "http://[fe80::1%32]/v1",
+      "reason": "has an invalid host"
+    },
+    {
       "name": "scoped-ipv6-named",
       "url": "http://[fe80::1%25eth0]/v1",
       "reason": "has an invalid host"

@@ -211,6 +211,9 @@ export async function runTrial<I, E>(
   let refused = false;
   let skip: string | undefined;
   try {
+    // App listeners can stop propagation on the public signal, not on this private view.
+    // Set it up before app code can make the public signal non-extensible.
+    const signal = AbortSignal.any([controller.signal]);
     let pending: Promise<TrialVerdict>;
     try {
       pending = work(trialFrame(recorder, deadline));
@@ -218,8 +221,7 @@ export async function runTrial<I, E>(
       onSettled();
       throw error;
     }
-    // App listeners can stop propagation on the public signal, not on this private view.
-    const verdict = await untilAborted(pending, AbortSignal.any([controller.signal]), onSettled);
+    const verdict = await untilAborted(pending, signal, onSettled);
     refused = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {

@@ -33,6 +33,7 @@ The Linux Node.js 26 job verifies the two checkout SHAs before replay. Support-t
 Both checkouts need fresh example `eval-results` directories. Move any existing history outside those directories before replay.
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. Fork pull requests do not run this job.
+If GitHub cannot verify the current PR head, the action leaves the PR comment unchanged, writes the comparison to the job summary and warns.
 
 The job keeps the complete comparison and the head report, when available, in the artifact. Compare writes a draft and the job publishes that file only after the completion receipt. An interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
 

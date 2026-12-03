@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import importlib
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
@@ -74,23 +75,34 @@ def test_ambiguous_old_query_keys_are_refused_at_every_cassette_boundary(tmp_pat
             operation()
 
 
-@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
-def test_scoped_ipv6_does_not_reach_native_upstream(backend: str) -> None:
-    http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
-    base = "http://[fe80::1]/v1"
+@pytest.mark.parametrize("backend", ["stdlib", "httpx", "httpx2"])
+def test_scoped_ipv6_does_not_consume_an_unscoped_reply(backend: str) -> None:
+    base = "http://[fe80::12]/v1"
     rows: Cassette = [
         {"request": {"method": "GET", "url": base}, "responses": [{"status": 200, "body": "seed"}]}
     ]
-    mock = http.MockTransport(lambda _: pytest.fail("scoped IPv6 reached upstream"))
-    with http.Client(
-        transport=adapter.recording_transport(mock, rows, mode="auto"), trust_env=False
-    ) as client:
+
+    def upstream(_: object) -> NoReturn:
+        pytest.fail("scoped IPv6 reached upstream")
+
+    def check(get: Callable[[str], bytes]) -> None:
         for row in URLS["invalidReasons"]:
             if row["name"].startswith("scoped-ipv6-"):
                 with pytest.raises(TypeError, match="invalid host"):
-                    client.get(row["url"])
-        assert client.get(base).json() == "seed"
+                    get(row["url"])
+        assert get(base) == b'"seed"'
+
+    if backend == "stdlib":
+        replay = recording_http(upstream, rows, mode="auto")
+        check(lambda url: replay(HttpRequest("GET", url, {}, b"")).body)
+    else:
+        http = importlib.import_module(backend)
+        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        with http.Client(
+            transport=adapter.recording_transport(http.MockTransport(upstream), rows, mode="auto"),
+            trust_env=False,
+        ) as client:
+            check(lambda url: client.get(url).content)
     assert len(rows[0]["responses"]) == 1
 
 

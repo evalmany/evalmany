@@ -65,6 +65,9 @@ def _authority_host(authority: str) -> str:
     host, bracket, suffix = host_port[1:].partition("]")
     if not bracket or (suffix and not suffix.startswith(":")):
         raise ValueError("invalid bracketed host")
+    # Percent-decoding can turn a scope delimiter and its ID into an address digit.
+    if "%" in host:
+        raise ValueError("scoped IPv6 host")
     return host
 
 
@@ -95,8 +98,6 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         if parts.hostname is not None:
             host = host.lower()
             if ":" in parts.hostname:
-                if "%" in host:
-                    return None
                 host = f"[{IPv6Address(host).compressed}]"
             else:
                 if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):

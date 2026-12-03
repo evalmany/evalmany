@@ -228,6 +228,43 @@ describe('record snapshots', () => {
 
 describe('trial deadlines and case identity', () => {
   it.each([
+    ['seal', Object.seal],
+    ['preventExtensions', Object.preventExtensions],
+  ] as const)(
+    'keeps the normal score when the task calls Object.%s on its signal',
+    async (_method, lockSignal) => {
+      const result = await runEval(
+        definition((input, ctx) => {
+          lockSignal(ctx.signal);
+          return input;
+        }),
+      );
+
+      expect(result.cases[0]?.trials[0]).toMatchObject({
+        outcome: 'pass',
+        scores: [{ value: 1, pass: true }],
+      });
+      expect(result.summary.ok).toBe(true);
+    },
+  );
+
+  it('records a trial error when private signal setup fails, without starting the task', async () => {
+    const task = vi.fn(() => 'ok');
+    vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+      throw new Error('private signal setup failed');
+    });
+
+    const result = await runEval(definition(task));
+
+    expect(task).not.toHaveBeenCalled();
+    expect(result.cases[0]?.trials[0]).toMatchObject({
+      outcome: 'error',
+      errorClass: 'infrastructure',
+      error: { message: 'private signal setup failed' },
+    });
+  });
+
+  it.each([
     { stop: false, dispatch: false },
     { stop: true, dispatch: false },
     { stop: true, dispatch: true },

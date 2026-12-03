@@ -6,6 +6,8 @@ inputs:
       The --out file of `trialkit compare --format markdown`. A relative path starts in the
       workspace. An omitted path or a missing or blank file makes the comment say that nothing
       was compared.
+      If GitHub cannot verify the current PR head, the action writes a step summary and skips
+      the comment with a warning.
       Step summaries are capped at 1 MiB of UTF-8; upload this file separately to preserve a
       complete report when the summary is truncated. This action does not upload an artifact.
     required: false

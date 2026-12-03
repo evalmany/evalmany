@@ -36,6 +36,8 @@ Literal HTTP(S) authority and path backslashes normalize to `/`. Older Python ke
 
 Literal `^` and `%5E` in a path are distinct. Older Python recorders used the same `%5E` key for both; re-record affected requests from an empty cassette. A bracketed IPv6 authority must end at `]` or follow it with `:port`; a suffix like `]8000` is invalid. Scoped IPv6 hosts are refused because Fetch cannot represent them. Use an unscoped host in requests and cassettes.
 
+Reject a scope delimiter in the raw bracketed host before percent-decoding or selecting a reply.
+
 Recorded hosts use ASCII, including punycode. Python refuses any non-ASCII host after percent-decoding a request or cassette URL, whether the Unicode was raw or escaped. Its misuse error names only the host and advises plain ASCII or valid WHATWG punycode. Python's stdlib IDNA 2003 cannot match WHATWG Unicode normalization and validation; replay adds no Unicode URL parsing dependency. Native httpx2 and httpx requests may already have encoded the host as punycode; those hosts are accepted. The stdlib adapters receive raw hosts and refuse non-ASCII ones.
 
 TypeScript retains WHATWG behavior: `café.fr` maps to `xn--caf-dma.fr`, `faß.de` to `xn--fa-hia.de` (not `fass.de`), and `aᎠb.test` to `xn--ab-y8l.test`, whether raw or escaped. A leading combining mark such as `%CC%81a.test` has no valid WHATWG key. `fixtures/replay/urls.json` pins portable keys and distinct pairs, as well as TypeScript's `canonical` value (or `null`) for `nonAsciiHosts` refused by Python. `fixtures/replay/hosts.json` pins the adapter boundary.

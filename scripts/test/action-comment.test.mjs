@@ -596,10 +596,26 @@ describe('a failure of the API', () => {
       comments: [botComment(`${MARKER}\n\ncurrent verdict`)],
       failures: { [`GET ${PULL}`]: reply },
     });
-    const { error } = await failure({ github, comparison: 'unverified verdict' });
-    expect(error.message).toContain(PULL);
-    expect(writes(github.requests)).toEqual([]);
+    const step = await act({ github, comparison: 'unverified verdict' });
+    expect(step.summary()).toBe('unverified verdict\n');
+    expect(step.output()).toBeUndefined();
+    expect(step.log()).toContain('::warning::');
+    expect(step.log()).toContain(PULL);
+    expect(writes(step.requests)).toEqual([]);
     expect(github.comments[0].body).toBe(`${MARKER}\n\ncurrent verdict`);
+  });
+
+  it('preserves the full step summary when GitHub refuses a truncated comment', async () => {
+    const comparison = '| comparison row |\n'.repeat(4000).trimEnd();
+    const github = fakeGitHub({
+      failures: { [`POST ${COMMENTS}`]: { status: 503, message: 'Unavailable' } },
+    });
+    const step = await failure({ github, comparison });
+
+    expect(step.error.message).toContain('503: Unavailable');
+    expect(step.summary()?.length).toBe(comparison.length + 1);
+    expect(step.summary()).toBe(`${comparison}\n`);
+    expect(step.output()).toBeUndefined();
   });
 
   it('fails the step with the message of GitHub, and tells how to give the token the right to write', async () => {
