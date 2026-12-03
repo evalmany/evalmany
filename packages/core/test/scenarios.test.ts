@@ -6,6 +6,7 @@ import {
   type CheckOutcome,
   type EvalCase,
   type EvalDefinition,
+  type RunStarted,
   type RunSummary,
   rate,
   runEval,
@@ -67,7 +68,7 @@ interface Observed {
   /** The labels of the `RunStarted` event: `{}` for a run that was given none. */
   labels: Record<string, string>;
   /** The policy of the `RunStarted` event: every field, after the defaults. */
-  policy: Required<TrialPolicy>;
+  policy: RunStarted['policy'];
   /** The `config` and `configHash` of the `RunStarted` event. A run with no config has neither. */
   config?: Record<string, unknown>;
   configHash?: string;

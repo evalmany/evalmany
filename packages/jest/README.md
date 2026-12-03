@@ -31,12 +31,28 @@ describeEval(
 ```
 
 - Declare at the top level and run `jest`; CommonJS can use `require('@trialkit/jest')`.
-- Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
+- Exports: `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
 - The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
 
 ## Reference
 
 `describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+
+### Shared trial policy
+
+A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/trialkit.ts` and import them in your eval files:
+
+```ts
+import { withDefaults } from '@trialkit/jest';
+
+export const { describeEval, evalSuite } = withDefaults({
+  trials: 10,
+  verdict: 'majority',
+  earlyStop: true,
+});
+```
+
+`withDefaults` validates only the trial policy (`trials`, `verdict`, `earlyStop`, `errorRetries`). Non-null values on the call or definition override individual fields. Missing, `undefined` or `null` values keep the shared value, or the usual default (`1`, `'all'`, `true`, `0`) if none was shared.
 
 ### Optional `toPass` matcher
 

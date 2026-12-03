@@ -56,7 +56,7 @@ const RUN_OPTION_NAMES = Object.keys(RUN_CHECKS) as (keyof StartRunOptions)[];
 /** The options of a run that a suite takes: every option except `signal`, in the order of the checks. */
 export const RUN_OPTIONS = RUN_OPTION_NAMES.filter((name) => name !== 'signal');
 
-const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
+export const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
 /** The options that each call takes. */
 const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
   describeEval: [...RUN_OPTIONS, 'task', ...POLICY_FIELDS, 'checks', 'name'],
@@ -120,6 +120,7 @@ export interface Validated<I, O, E> extends ValidatedRunOptions {
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   checkedOptions: ValidatedRunOptions,
+  policyDefaults?: ResolvedPolicy,
 ): Validated<I, O, E> {
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
@@ -139,7 +140,7 @@ export function validate<I, O, E>(
       `definition: ${describeValue(unknown)} is not a field of an eval definition${suggestion(unknown, DEFINITION_FIELDS)}`,
     );
   }
-  const policy = resolvePolicy(definition);
+  const policy = resolvePolicy(definition, policyDefaults);
   requireFixedTrials(checks, policy);
   const { configText: text, runOptions } = checkedOptions;
   return { name, task, scorers, checks, policy, dataset, configText: text, runOptions };
@@ -267,6 +268,7 @@ interface ValidatedTestOptions<I, O> extends ValidatedRunOptions {
 export function validateTestOptions<I, O>(
   name: string,
   options: EvalOptions<I, O>,
+  policyDefaults?: ResolvedPolicy,
 ): ValidatedTestOptions<I, O> {
   const captured = captureOptions('describeEval', options);
   const { task, trials, verdict, earlyStop, errorRetries, name: suiteName } = captured;
@@ -275,7 +277,7 @@ export function validateTestOptions<I, O>(
   requireText('name', name);
   requireFunction('task', task);
   const checks = captureChecks(captured.checks);
-  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
+  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries }, policyDefaults);
   requireFixedTrials(checks, policy);
   return { ...checkedOptions, name: suiteName ?? name, task, checks, policy };
 }

@@ -57,6 +57,7 @@ const checked = defineEval({
 describe('@trialkit/core/adapter', () => {
   it('exports the runner-neutral suite and hook helpers', () => {
     expect(Object.keys(adapter).sort()).toEqual([
+      'bindSuiteDefaults',
       'createSuite',
       'createSuiteScopes',
       'createTestSuite',
@@ -64,6 +65,21 @@ describe('@trialkit/core/adapter', () => {
       'startRun',
     ]);
   });
+});
+
+it('rejects an invalid inherited trial count in both suite forms', () => {
+  const defaults = { trials: 0, verdict: 'all', earlyStop: true, errorRetries: 0 } as const;
+  const message = 'trials must be an integer >= 1, got 0';
+  expect(() => createSuite(passing, {}, undefined, defaults)).toThrow(message);
+  expect(() =>
+    adapter.createTestSuite(
+      'test form',
+      { task: (input: string) => input },
+      (evalIt) => evalIt('case', () => {}),
+      undefined,
+      defaults,
+    ),
+  ).toThrow(message);
 });
 
 describe('createSuite: declaration', () => {

@@ -331,15 +331,14 @@ describe('a verdict of 16 passes in 20 trials', () => {
   });
 });
 
-describe('a policy field that is undefined', () => {
-  // Explicit undefined takes the default and the emitted policy has no undefined fields.
-  const given: Required<TrialPolicy> = {
+describe('a policy field that is nullish', () => {
+  const given: RunStarted['policy'] = {
     trials: 2,
     verdict: { atLeast: 1 },
     earlyStop: false,
     errorRetries: 1,
   };
-  const defaults: Required<TrialPolicy> = {
+  const defaults: RunStarted['policy'] = {
     trials: 1,
     verdict: 'all',
     earlyStop: true,
@@ -353,14 +352,14 @@ describe('a policy field that is undefined', () => {
     return reporter.events[0];
   }
 
-  it('accepts undefined policy options without weakening recorded policy types', () => {
+  it.each([undefined, null])('accepts %s without weakening recorded policy types', (unset) => {
     const options: TrialPolicy = {
-      trials: undefined,
-      verdict: undefined,
-      earlyStop: undefined,
-      errorRetries: undefined,
+      trials: unset,
+      verdict: unset,
+      earlyStop: unset,
+      errorRetries: unset,
     };
-    expect(options.trials).toBeUndefined();
+    expect(options.trials).toBe(unset);
     expectTypeOf<RunStarted['policy']['trials']>().toEqualTypeOf<number>();
     expectTypeOf<RunStarted['policy']['verdict']>().toEqualTypeOf<Verdict>();
     expectTypeOf<RunStarted['policy']['earlyStop']>().toEqualTypeOf<boolean>();

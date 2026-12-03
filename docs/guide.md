@@ -212,6 +212,34 @@ Use a trial policy when output can vary between otherwise identical calls.
 - Use early stop for a smoke test. For rate comparisons, use the same `trials` and set `earlyStop: false` (`early_stop=False` in Python). Early stop favors the outcomes that ended the case. If work stops for another reason, check the [case outcome table](../packages/core/README.md#when-a-case-stops).
 - Use `report --k 1,3` or `compare --k 1,3` with fixed trials to read pass@k (any of k passes) and pass^k (all k pass). These [estimates](../spec/usage-and-rates.md#passk-and-passk) do not gate a comparison. To require any or all requested trials, use `{ atLeast: 1 }` or `'all'` as the case verdict.
 
+### Share a policy across evals
+
+One `describeEval` block already uses the same policy for every test inside it. To share a policy across several blocks or definition suites, bind it once. For a project-wide policy, export the bound functions from a module such as `evals/trialkit.ts`:
+
+```ts
+import { withDefaults } from '@trialkit/vitest';
+
+export const { describeEval, evalSuite } = withDefaults({
+  trials: 10,
+  verdict: 'majority',
+  earlyStop: true,
+});
+```
+
+Import those functions in your eval files instead of importing them from the adapter. Use `@trialkit/jest` or `@trialkit/node-test` in the shared module if you use one of those runners.
+
+In Python, create an ordinary module such as `evals/trialkit_settings.py`. You do not need a `conftest.py`:
+
+```python
+from trialkit.pytest import with_defaults
+
+_bound = with_defaults(trials=10, verdict="majority", early_stop=True)
+describe_eval = _bound.describe_eval
+eval_suite = _bound.eval_suite
+```
+
+A field set on a `describeEval` call or on the definition passed to `evalSuite` wins over that shared field. A missing or nullish field (`None` in Python) keeps the shared value. Only the trial policy fields, including error retries, can be shared. A bad shared policy throws when you bind it. If an override makes the combined policy invalid, the suite throws at declaration.
+
 ### What a majority verdict tells you
 
 Use majority for a smoke signal, not as a rate measurement. The table gives the chance that the majority passes **for independent trials with the same pass probability**.

@@ -501,6 +501,8 @@ Within a test-form trial, recorded scores follow the order of the `score` calls,
 
 Both forms declare one runner test per case, then one `set checks` test if the eval has checks. Declare suites at the top level of a test file in case order. `declare` runs immediately. Stock adapters record JSON Lines in `eval-results/` when `reporters` is omitted; pass `reporters: []` to turn that off.
 
+Adapters can expose shared trial policy through `bindSuiteDefaults(defaults, declareSuite, prepareOptions)`. It validates the policy when called and returns bound `describeEval` and `evalSuite` functions. `declareSuite` registers a `Suite` with the runner. `prepareOptions` adds the adapter's default reporter, if any. A call or definition overrides the shared fields it sets; all other run options remain per suite.
+
 **For adapter authors.** Make one `createSuiteScopes()` lookup for the collecting context. Pass the collecting file (or `undefined` for a fileless runner) to that lookup and give its scope to `suite.testsFor(scope)`. See the [registration contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports) for duplicate identities.
 
 Call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. `close()` aborts a trial that still runs (a test that the runner abandoned). Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
@@ -525,6 +527,8 @@ A runner hook that throws ends the case in `error` without retrying; a body erro
 `it.for` uses the full expanded name as the case id. See the [expansion rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md).
 
 `caller` is the adapter function that the app called (`evalSuite`, `describeEval`): a failure that has no frame in the app's code gets that call's frames, so the runner points at it.
+
+The optional final argument of `createSuite` and `createTestSuite` supplies shared policy defaults. When omitted, the built-in defaults apply. Both helpers validate the policy after applying defaults.
 
 A runner reports `pass` as a pass; `fail` and `error` as a failure (an infrastructure error stays an infrastructure error, and a misuse keeps its error class); `skip` and `xfail` as a skip with the reason; and `xpass` as a pass with a warning. The `set checks` test fails for a failed or errored check, skips when every check skips, and otherwise passes (with a warning for partial skips).
 

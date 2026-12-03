@@ -106,6 +106,7 @@ The [examples](examples) run in the clone, after `pnpm install && pnpm build` fo
 ## Start here
 
 - First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). Write one in your app with the [guide](docs/guide.md).
+- [Share trial-policy defaults](docs/guide.md#share-a-policy-across-evals) across eval files without changing runner configuration.
 - [Read the first report](#reports-and-ci), then [compare runs](docs/guide.md#history-and-reports).
 - [Gate a pull request](docs/guide.md#gate-a-pull-request) with recorded replies. See the [examples](examples) or [migration notes](docs/migrating.md) for more.
 

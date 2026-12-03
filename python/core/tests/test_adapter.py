@@ -42,6 +42,7 @@ from trialkit.core.adapter import (
     Suite,
     SuiteTest,
     TestReport,
+    TrialPolicy,
     create_suite,
     start_run,
 )
@@ -197,6 +198,7 @@ class TestModule:
             "Suite",
             "SuiteTest",
             "TestReport",
+            "TrialPolicy",
             "check_case_marks",
             "create_eval_suite",
             "create_suite",
@@ -205,6 +207,7 @@ class TestModule:
             "is_log_entry",
             "misuse",
             "named_cases",
+            "resolve_policy",
             "start_run",
             "trial_counts",
         ]
@@ -239,6 +242,11 @@ class TestDeclaration:
             *(case.id for case in OUTCOMES.dataset.cases),
             "set checks",
         ]
+
+    def test_rejects_an_invalid_inherited_trial_count(self) -> None:
+        defaults = TrialPolicy(trials=0, verdict="all", early_stop=True, error_retries=0)
+        with pytest.raises(ValueError, match="trials must be an integer >= 1, got 0"):
+            create_suite(OUTCOMES, defaults)
 
     def test_has_no_set_checks_test_when_the_eval_has_no_set_checks(self) -> None:
         assert "set checks" not in [

@@ -3,7 +3,7 @@
 // uses only ECMAScript and web APIs, so it runs in every runtime. The package exports this file as
 // `@trialkit/core/adapter`.
 import { canonicalCases } from './hash.js';
-import { requiredPasses } from './policy.js';
+import { type ResolvedPolicy, requiredPasses, resolvePolicy } from './policy.js';
 import { startDefinitionRun } from './run.js';
 import {
   buildSuite,
@@ -13,11 +13,13 @@ import {
   type SuiteOptions,
   type TrialHooks,
 } from './suite.js';
+import { createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';
 import { callerFrames, caseReport, type TestReport } from './test-report.js';
-import type { EvalDefinition } from './types.js';
+import type { EvalDefinition, TrialPolicy } from './types.js';
 import {
   captureOptions,
   optionNames,
+  POLICY_FIELDS,
   rejectUnknownKeys,
   requireText,
   resolveConcurrency,
@@ -39,6 +41,33 @@ export {
 export type { EvalTestBody, EvalTestContext } from './test-body.js';
 export { type CaseMarks, createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';
 export type { TestReport };
+
+/** Validates and binds a trial policy to this runner's two suite declaration functions. */
+export function bindSuiteDefaults(
+  defaults: TrialPolicy,
+  declareSuite: (suite: Suite) => void,
+  prepareOptions: <T>(options: T) => T,
+) {
+  rejectUnknownKeys('withDefaults', defaults, POLICY_FIELDS);
+  const policy = resolvePolicy(defaults);
+
+  function describeEval<I, O>(
+    name: string,
+    options: EvalOptions<I, O>,
+    declare: (it: EvalIt<I, O>) => void,
+  ): void {
+    declareSuite(createTestSuite(name, prepareOptions(options), declare, describeEval, policy));
+  }
+
+  function evalSuite<I, O, E>(
+    definition: EvalDefinition<I, O, E>,
+    options: SuiteOptions = {},
+  ): void {
+    declareSuite(createSuite(definition, prepareOptions(options), evalSuite, policy));
+  }
+
+  return { describeEval, evalSuite };
+}
 
 /**
  * Builds the assertion-count and snapshot checks shared by expect-style runner adapters.
@@ -119,13 +148,14 @@ export function createSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: SuiteOptions = {},
   caller: (...args: never[]) => unknown = createSuite,
+  policyDefaults?: ResolvedPolicy,
 ): Suite {
   const captured = captureOptions('evalSuite', options);
   const { name: suiteName, concurrency } = captured;
   const limit = resolveConcurrency(concurrency);
   if (suiteName != null) requireText('name', suiteName);
   const checkedOptions = validateRunOptions(captured, true);
-  const checked = validate(definition, checkedOptions);
+  const checked = validate(definition, checkedOptions, policyDefaults);
   const { name, dataset, checks, policy } = checked;
   const { labels, tokenBudget } = checkedOptions.runOptions;
   canonicalCases(dataset);

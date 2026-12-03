@@ -188,12 +188,17 @@ class TestEvalSettings:
             "checks",
             "assertion_errors",
         }
-        default = resolve_policy(None, None, None, None)
-        assert (mine["trials"][0], mine["verdict"][0]) == (default.trials, default.verdict)
-        assert (mine["early_stop"][0], mine["error_retries"][0]) == (
-            default.early_stop,
-            default.error_retries,
-        )
+        policy_fields = ("trials", "verdict", "early_stop", "error_retries")
+        assert all(mine[field][0] is None for field in policy_fields)
+        assert eval_settings("classify", task=echo).policy == resolve_policy(None, None, None, None)
+
+        shared = resolve_policy(trials=3, verdict="majority", early_stop=False, error_retries=1)
+        assert eval_settings("classify", shared, task=echo).policy == shared
+
+    def test_rejects_an_invalid_inherited_trial_count(self) -> None:
+        defaults = TrialPolicy(trials=0, verdict="all", early_stop=True, error_retries=0)
+        with pytest.raises(ValueError, match="trials must be an integer >= 1, got 0"):
+            eval_settings("invalid", defaults, task=echo)
 
     def test_resolves_the_policy_and_keeps_the_task_and_the_checks(self) -> None:
         check = rate("all pass").at_least(1)

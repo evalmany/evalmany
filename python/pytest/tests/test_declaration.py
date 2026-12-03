@@ -350,6 +350,7 @@ def test_the_package_exports_its_public_api_and_nothing_else() -> None:
         "describe_eval",
         "eval_case",
         "eval_suite",
+        "with_defaults",
     ]
 
 

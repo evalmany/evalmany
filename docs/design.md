@@ -248,6 +248,7 @@ Core owns trials, verdicts and records; each adapter maps runner selection, resu
 ### Forms and adapter boundary
 
 - The adapter supplies the case tests, but core repeats their bodies. Runner retries cannot express a trial policy while keeping errors out of quality rates.
+- Apps share trial policy through bound declaration functions, not a runner or process setting. Core applies the shared policy only to fields the declaration leaves unset.
 - The runner provides the collecting file. A runner-owned scope is more reliable than a diagnostic stack; CJS and ESM loads of the same adapter must not create separate declaration scopes. See [suite registration](../spec/test-form.md).
 - pytest ships the top-level `pytest_trialkit` plugin. Nesting it in the `trialkit` namespace made pytest try to rewrite the real `pytest` module.
 

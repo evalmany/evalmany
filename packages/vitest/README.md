@@ -86,7 +86,21 @@ Invalid options, unknown keys, no tests, `it.for([])`, and async declaration cal
 
 ### One trial policy for each block
 
-Each block has its own policy, run and report series. See the [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) for counted trials, retries and early stop.
+Options on a `describeEval` call apply to every test in its block. Each block has its own run and report series. See the [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) for counted trials, retries and early stop.
+
+To share a policy across blocks or definition suites, export the bound functions from a module such as `evals/trialkit.ts` and import them in your eval files:
+
+```ts
+import { withDefaults } from '@trialkit/vitest';
+
+export const { describeEval, evalSuite } = withDefaults({
+  trials: 10,
+  verdict: 'majority',
+  earlyStop: true,
+});
+```
+
+`withDefaults` validates the four policy options from the table. A non-null value on a `describeEval` call or on the definition passed to `evalSuite` wins for that field. A missing, `undefined` or `null` field keeps the shared value. Fields not set anywhere use the table defaults.
 
 ## The tests
 

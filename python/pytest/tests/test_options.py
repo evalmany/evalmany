@@ -19,8 +19,9 @@ import pytest
 
 from python.core.tests.support import keyword_defaults
 from python.pytest.tests.support import read_run, read_runs, run_module, verbose
+from trialkit.core import AtLeast
 from trialkit.core._validate import RUN_OPTIONS
-from trialkit.pytest import describe_eval, eval_suite
+from trialkit.pytest import describe_eval, eval_suite, with_defaults
 
 # The keywords of each function that are not options of a run.
 OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {
@@ -79,6 +80,85 @@ def test_error_retries_runs_another_trial_after_a_trial_that_ended_in_error(
     case = run.case("test_flaky")
     assert (case["outcome"], case["passes"], case["errors"]) == ("pass", 1, 1)
     assert len(run.of_type("TrialStarted")) == 2
+
+
+def test_shared_policy_defaults_validate_at_binding() -> None:
+    with pytest.raises(ValueError, match=r"^trials must be an integer >= 1, got 0$"):
+        with_defaults(trials=0)
+    with pytest.raises(ValueError, match=r"^verdict needs 2 passes, but there are 1 trials$"):
+        with_defaults(verdict=AtLeast(2))
+    with pytest.raises(TypeError, match="trals"):
+        with_defaults(trals=3)  # type: ignore[call-arg]  # test the runtime refusal
+    bound = with_defaults(trials=3, verdict=AtLeast(2))
+    with pytest.raises(ValueError, match=r"^verdict needs 2 passes, but there are 1 trials$"):
+        bound.describe_eval("invalid", task=len, trials=1, reporters=[])
+
+
+def test_shared_policy_defaults_apply_in_both_forms_and_keep_record_identity(
+    pytester: pytest.Pytester,
+) -> None:
+    pytester.makepyfile(
+        trialkit_settings="""
+        from trialkit.pytest import with_defaults
+
+        _bound = with_defaults(trials=5, verdict="majority", early_stop=False, error_retries=1)
+        describe_eval = _bound.describe_eval
+        eval_suite = _bound.eval_suite
+        """
+    )
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import with_defaults
+        from trialkit_settings import describe_eval, eval_suite as shared_eval_suite
+
+        other = with_defaults(trials=2)
+
+        @describe_eval("body", task=task, trials=None, early_stop=True, reporters=[RECORD])
+        class TestBody:
+            def test_body(self, run):
+                assert run("ok") == "ok"
+
+        definition = define(case("same"), name="shared", early_stop=None, error_retries=0)
+        test_shared = shared_eval_suite(
+            definition, reporters=[RECORD], config={"model": "fake"}, labels={"mode": "bound"}
+        )
+        assert definition.trials is None and definition.verdict is None
+        test_direct = eval_suite(
+            define(case("same"), name="shared", trials=5, verdict="majority", early_stop=False),
+            reporters=[RECORD], config={"model": "fake"}, labels={"mode": "direct"},
+        )
+        test_other = other.eval_suite(define(case("same"), name="other"), reporters=[RECORD])
+        test_override = shared_eval_suite(
+            define(case("same"), name="override", trials=1, verdict="all", early_stop=True),
+            reporters=[RECORD],
+        )
+        """,
+    )
+
+    result.assert_outcomes(passed=5)
+    runs = read_runs(pytester)
+    body = next(run for run in runs if run.started["evalName"] == "body")
+    assert body.started["policy"] == {
+        "trials": 5,
+        "verdict": "majority",
+        "earlyStop": True,
+        "errorRetries": 1,
+    }
+    assert len(body.of_type("TrialCompleted")) == 3
+    bound, direct = [run for run in runs if run.started["evalName"] == "shared"]
+    for key in ("policy", "config", "configHash", "dataset"):
+        assert bound.started[key] == direct.started[key]
+    assert len(bound.of_type("TrialCompleted")) == len(direct.of_type("TrialCompleted")) == 5
+    other = next(run for run in runs if run.started["evalName"] == "other")
+    assert len(other.of_type("TrialCompleted")) == 2
+    overridden = next(run for run in runs if run.started["evalName"] == "override")
+    assert overridden.started["policy"] == {
+        "trials": 1,
+        "verdict": "all",
+        "earlyStop": True,
+        "errorRetries": 1,
+    }
 
 
 def test_one_class_for_each_model_records_the_labels_of_its_own_run(

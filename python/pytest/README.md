@@ -131,6 +131,20 @@ Collection, session runs and worker runs use the same declared case IDs, marks, 
 The adapter checks the marks when the first admitted test starts the run, after all collection hooks finish.
 A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
 
+## Shared trial policy
+
+One `describe_eval` mark already shares its options with every test in that module or class. For several evals, create an ordinary module such as `evals/trialkit_settings.py` and import its bound functions in your tests. You do not need a `conftest.py`:
+
+```python
+from trialkit.pytest import with_defaults
+
+_bound = with_defaults(trials=10, verdict="majority", early_stop=True)
+describe_eval = _bound.describe_eval
+eval_suite = _bound.eval_suite
+```
+
+`with_defaults` validates only `trials`, `verdict`, `early_stop` and `error_retries`. A non-`None` value on `describe_eval` or on the definition passed to `eval_suite` wins for that field. Omitted fields and `None` keep the shared value, or the usual default (`1`, `"all"`, `True`, `0`) if none was shared.
+
 ## Record and replay
 
 Install [`trialkit-replay[judge]`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.

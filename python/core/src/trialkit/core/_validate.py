@@ -187,7 +187,10 @@ def resolve_concurrency(concurrency: object) -> int | float:
 
 
 def check_definition(
-    definition: object, *, case_paths: Sequence[str] | None = None
+    definition: object,
+    *,
+    case_paths: Sequence[str] | None = None,
+    policy_defaults: TrialPolicy | None = None,
 ) -> CheckedDefinition:
     """Checks the whole definition, hashes its dataset, and gives back what the run needs.
 
@@ -208,7 +211,11 @@ def check_definition(
     dataset = definition.dataset
     dataset_id, by_id, case_types = _register_dataset(name, dataset, case_paths)
     policy = resolve_policy(
-        definition.trials, definition.verdict, definition.early_stop, definition.error_retries
+        definition.trials,
+        definition.verdict,
+        definition.early_stop,
+        definition.error_retries,
+        policy_defaults,
     )
     require_fixed_trials(checks, policy)
     dataset_type = InputlessDataset if isinstance(dataset, InputlessDataset) else Dataset

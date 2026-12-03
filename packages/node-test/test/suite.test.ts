@@ -9,7 +9,7 @@ import {
   type Step,
   task,
 } from '../../../fixtures/contract/adapter-test-support.js';
-import { describeEval, evalSuite } from '../src/index.js';
+import { describeEval, evalSuite, withDefaults } from '../src/index.js';
 
 // A fake node:test. It records what the adapter declares, and the tests below run the callbacks
 // with a fake test context. What the tests report is in the core tests
@@ -203,4 +203,42 @@ describe('describeEval', () => {
       diagnostics: ['2/2 trials passed'],
     });
   });
+});
+
+it('binds a snapshot of the policy to both node:test suite forms', async () => {
+  const verdict = { atLeast: 2 };
+  const shared = withDefaults({ trials: 4, verdict });
+  verdict.atLeast = 4;
+  shared.describeEval('shared', { task: (text: string) => text, reporters: [] }, (evalIt) => {
+    evalIt('stops early', async ({ run }) => expect((await run('abc')).length).toBe(3));
+  });
+  const definition = defineEval({
+    name: 'definition',
+    dataset: { id: 'letters', cases: [{ id: 'fixed', input: 'abc', expected: 3 }] },
+    task: (input) => input.length,
+    scorers: [
+      {
+        name: 'length',
+        version: '1',
+        score: ({ output, evalCase }) => ({
+          value: Number(output === evalCase.expected),
+          pass: output === evalCase.expected,
+        }),
+      },
+    ],
+    trials: null,
+    earlyStop: false,
+  });
+  shared.evalSuite(definition, { reporters: [] });
+  expect(await execute('stops early')).toEqual({
+    error: undefined,
+    skipped: [],
+    diagnostics: ['2/2 trials passed'],
+  });
+  expect(await execute('fixed')).toEqual({
+    error: undefined,
+    skipped: [],
+    diagnostics: ['4/4 trials passed'],
+  });
+  expect(definition.trials).toBeNull();
 });

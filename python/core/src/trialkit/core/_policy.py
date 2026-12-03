@@ -2,7 +2,7 @@
 
 A definition (and an eval of the test form) has the policy fields at the top level:
 `trials`, `verdict`, `early_stop` and `error_retries`. `resolve_policy` checks them and gives the
-`TrialPolicy` that a run uses. That class is not part of the API: nobody gives a policy to a run.
+`TrialPolicy` that a run uses. The adapter module exposes this type for shared suite defaults.
 """
 
 from __future__ import annotations
@@ -30,31 +30,36 @@ class TrialPolicy:
     error_retries: int
 
 
+_DEFAULT_POLICY = TrialPolicy(trials=1, verdict="all", early_stop=True, error_retries=0)
+
+
 def resolve_policy(
-    trials: object, verdict: object, early_stop: object, error_retries: object
+    trials: object,
+    verdict: object,
+    early_stop: object,
+    error_retries: object,
+    defaults: TrialPolicy | None = None,
 ) -> TrialPolicy:
     """The policy to run, from the fields that a definition or a test form eval gives.
 
-    A field that is `None` has its default: one trial, the verdict `"all"`, early stop, and no
-    retry of an `error`. A whole `float`, such as `3.0`, counts as the `int`. Raises a `ValueError`
-    for `trials` or `error_retries` that is not an integer in range, for a verdict that is not
-    `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not an integer from 1,
+    A field that is `None` takes the shared or built-in default. Validate the resulting policy.
+    The built-in defaults are one trial, `"all"`, early stop and no retries. A whole `float`,
+    such as `3.0`, counts as the `int`. Raises a `ValueError` for `trials` or `error_retries` that
+    is not an integer in range, for a verdict that is not `"all"`, `"majority"` or `AtLeast(n)`,
+    for an `AtLeast(n)` whose `n` is not an integer from 1,
     and for a verdict that needs more passes than there are trials. Raises a `TypeError` for an
     `early_stop` that is not a `bool`: an event with it would not match the schema.
     """
     __tracebackhide__ = True
-    checked_trials = _count("trials", _given(trials, default=1), 1)
-    retries = _count("error_retries", _given(error_retries, default=0), 0)
-    stops_early = _given(early_stop, default=True)
+    defaults = _DEFAULT_POLICY if defaults is None else defaults
+    checked_trials = _count("trials", defaults.trials if trials is None else trials, 1)
+    retries = _count(
+        "error_retries", defaults.error_retries if error_retries is None else error_retries, 0
+    )
+    stops_early = defaults.early_stop if early_stop is None else early_stop
     if not isinstance(stops_early, bool):
         raise TypeError(f"early_stop must be a boolean, got {describe_value(stops_early)}")
-    chosen = _given(verdict, default="all")
-    if not _is_verdict(chosen):
-        raise ValueError(
-            f"verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(chosen)}"
-        )
-    if isinstance(chosen, AtLeast):
-        chosen = AtLeast(_count("verdict.n", chosen.n, 1))
+    chosen = _resolve_verdict(defaults.verdict if verdict is None else verdict)
     checked = TrialPolicy(
         trials=checked_trials, verdict=chosen, early_stop=stops_early, error_retries=retries
     )
@@ -88,9 +93,13 @@ def decide(passes: int, counted: int, policy: TrialPolicy) -> Literal["pass", "f
     return None
 
 
-def _given(value: object, *, default: object) -> object:
-    """The value, or the default when the value is `None`, as `undefined` is in TypeScript."""
-    return default if value is None else value
+def _resolve_verdict(value: object) -> Verdict:
+    __tracebackhide__ = True
+    if not _is_verdict(value):
+        raise ValueError(
+            f"verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(value)}"
+        )
+    return AtLeast(_count("verdict.n", value.n, 1)) if isinstance(value, AtLeast) else value
 
 
 def _count(path: str, value: object, minimum: int) -> int:

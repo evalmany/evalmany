@@ -229,9 +229,9 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     function. A plain function runs in a worker thread, so a call that blocks does not stop the
     time limit of the trial or the other cases.
 
-    The trial policy fields have the names and the defaults of the options of `describe_eval`: how
-    many trials a case gets, and how they become one verdict. Each of them, and `checks`, may be
-    `None`: that is the default. A whole `float` such as `3.0` counts as `3`. Give them by keyword.
+    The trial policy fields use the same names as `describe_eval`. They store `None` when omitted,
+    so a runner can apply shared defaults. Without shared defaults they resolve to one trial, an
+    `"all"` verdict, early stop and no error retries. Give them by keyword.
     """
 
     name: str
@@ -241,15 +241,15 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     scorers: Sequence[Scorer[InputT, OutputT, ExpectedT]]
     _: KW_ONLY
     # The most trials per case that count toward the verdict. An integer >= 1.
-    trials: int | None = 1
+    trials: int | None = None
     # How many of the trials must pass. `"all"` needs `trials` passes, `"majority"` needs
     # `trials // 2 + 1`, `AtLeast(n)` needs `n`.
-    verdict: Verdict | None = "all"
+    verdict: Verdict | None = None
     # Stop when the remaining trials cannot change the verdict. A `bool`.
-    early_stop: bool | None = True
+    early_stop: bool | None = None
     # Extra trials for trials that end in `error`. They do not count toward `trials`. An integer
     # >= 0.
-    error_retries: int | None = 0
+    error_retries: int | None = None
     checks: Sequence[SetCheck] = ()
 
     def __post_init__(self) -> None:

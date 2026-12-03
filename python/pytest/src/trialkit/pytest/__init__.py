@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -46,9 +47,11 @@ from trialkit.core.adapter import (
     CaseMarks,
     Metadata,
     Suite,
+    TrialPolicy,
     check_case_marks,
     create_suite,
     eval_settings,
+    resolve_policy,
 )
 from trialkit.core.util import is_plain_object
 
@@ -60,6 +63,7 @@ __all__ = [
     "describe_eval",
     "eval_case",
     "eval_suite",
+    "with_defaults",
 ]
 
 
@@ -68,89 +72,6 @@ def _recorded(reporters: Sequence[Reporter] | None) -> Sequence[Reporter]:
     when none are given (`None`). `[]` records nothing.
     """
     return [jsonl_file(dir="eval-results")] if reporters is None else reporters
-
-
-def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for each
-    name: str,
-    *,
-    task: Task[Any, Any],
-    trials: int | None = 1,
-    verdict: Verdict | None = "all",
-    early_stop: bool | None = True,
-    error_retries: int | None = 0,
-    checks: Sequence[SetCheck] | None = (),
-    reporters: Sequence[Reporter] | None = None,
-    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
-    run_timeout_ms: int | None = None,
-    max_errors: int | None = None,
-    labels: Mapping[str, str] | None = None,
-    config: Mapping[str, Any] | None = None,
-    filter: CasePredicate | None = None,
-    partial_checks: PartialChecks | None = "skip",
-    token_budget: int | None = None,
-) -> pytest.MarkDecorator:
-    """Returns the mark of an eval in the test form: one module or one class, one eval, one run.
-
-    Put it in `pytestmark` of a test module, or on a test class as a decorator. Each test function
-    of the module or class is one case, in the order of collection, and the body of the test runs as
-    the trials of its case. The test calls the task with the fixture `eval_run`:
-
-    ```python
-    pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
-
-
-    def test_double_charge(eval_run):
-        assert eval_run("I was charged twice.") == "billing"
-    ```
-
-    `name` is the eval name, and it is also the id of the dataset. Each option may be `None`: that
-    is its default.
-
-    - `task`: the function that `eval_run(input)` calls: `(input)` or `(input, ctx)`, a plain
-      or a coroutine function. It is the entry of your app, so it needs no wrapper.
-    - `trials`, `verdict`, `early_stop` and `error_retries`: the trial policy, with the names and
-      the defaults of the fields of `EvalDefinition`: one trial, verdict `"all"`, early stop, no
-      retry of an error. `error_retries` retries only trials that ended in `error`.
-    - `checks`: set checks over the cases, for example `rate("pass rate").at_least(0.9)`. Each name
-      is unique. They give the eval a last test, `set checks`.
-    - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
-      `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
-      replace that file, and `[]` records nothing.
-    - `trial_timeout_ms`, `run_timeout_ms`, `max_errors`, `labels`, `config`, `filter`,
-      `partial_checks` and `token_budget`: the options of `start_run`, with the same meaning and
-      defaults.
-
-    It checks its options when you call it, so that a wrong option fails the test module when
-    pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
-    `ValueError` as `eval_suite` does. It builds no run state: the plugin makes a run in each pytest
-    session. The plugin checks the tests when pytest collects them: the mark on a function, a
-    second `describe_eval` on one module or class, a `pytest.mark.xfail` and a wrong mark of a case
-    fail the collection of the module.
-    """
-    __tracebackhide__ = True
-    # The file and line of this call: the location that pytest reports for the `set checks` test.
-    caller = sys._getframe(1)
-    settings = eval_settings(
-        name,
-        task=task,
-        trials=trials,
-        verdict=verdict,
-        early_stop=early_stop,
-        error_retries=error_retries,
-        checks=checks,
-        reporters=_recorded(reporters),
-        trial_timeout_ms=trial_timeout_ms,
-        run_timeout_ms=run_timeout_ms,
-        max_errors=max_errors,
-        labels=labels,
-        config=config,
-        filter=filter,
-        partial_checks=partial_checks,
-        token_budget=token_budget,
-        # `pytest.fail()` is a failed test: an assertion, not an infrastructure problem.
-        assertion_errors=(pytest.fail.Exception,),
-    )
-    return eval_mark(settings, (caller.f_code.co_filename, caller.f_lineno))
 
 
 def eval_case(
@@ -197,97 +118,165 @@ def eval_case(
     return case_mark(marks)
 
 
-def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for each
-    definition: EvalDefinition[Any, Any, Any],
-    *,
-    name: str | None = None,
-    reporters: Sequence[Reporter] | None = None,
-    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
-    run_timeout_ms: int | None = None,
-    max_errors: int | None = None,
-    concurrency: int | float | None = 1,
-    labels: Mapping[str, str] | None = None,
-    config: Mapping[str, Any] | None = None,
-    filter: CasePredicate | None = None,
-    partial_checks: PartialChecks | None = "skip",
-    token_budget: int | None = None,
-) -> Callable[[str, pytest.Config], None]:
-    """Returns the test function of an eval. Assign it to a name that starts with `test` at the
-    top level of a test module: `test_triage = eval_suite(definition)`.
+@dataclass(frozen=True, slots=True)
+class _EvalDeclarations:
+    _policy: TrialPolicy | None = None
 
-    pytest runs it as one test for each case, in dataset order, with the case id as the test id,
-    and as a last test, `set checks`, when the eval has set checks. Each pytest session makes its
-    own suite: the first test that runs starts its run, and a hook at the end of the session
-    finishes it. The plugin keeps `set checks` after the cases of its suite, also when `--ff` or a
-    plugin for a random order changed the order. pytest reports the line of this call as the
-    location of each test.
+    def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for each
+        self,
+        name: str,
+        *,
+        task: Task[Any, Any],
+        trials: int | None = None,
+        verdict: Verdict | None = None,
+        early_stop: bool | None = None,
+        error_retries: int | None = None,
+        checks: Sequence[SetCheck] | None = (),
+        reporters: Sequence[Reporter] | None = None,
+        trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+        run_timeout_ms: int | None = None,
+        max_errors: int | None = None,
+        labels: Mapping[str, str] | None = None,
+        config: Mapping[str, Any] | None = None,
+        filter: CasePredicate | None = None,
+        partial_checks: PartialChecks | None = "skip",
+        token_budget: int | None = None,
+    ) -> pytest.MarkDecorator:
+        """Returns the mark of an eval in the test form: one module or class, one eval, one run.
 
-    Each option may be `None`: that is its default.
+        Put it in `pytestmark` of a module or on a class. Each test function is one case, and its
+        body runs as the trials of that case. `eval_run` calls `task`, a plain or async function
+        of `(input)` or `(input, ctx)`. The eval name is also the dataset id.
 
-    - `name`: the suite name, in the messages of the adapter. Default: the eval name.
-    - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
-      `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
-      replace that file, and `[]` records nothing.
-    - `concurrency`: the number of cases that run at the same time, as in `run_eval`. Default: 1.
-    - `trial_timeout_ms`, `run_timeout_ms`, `max_errors`, `labels`, `config`, `filter`,
-      `partial_checks` and `token_budget`: the options of `start_run`, with the same meaning and
-      defaults.
+        Policy fields use the bound defaults, or one trial, verdict `"all"`, early stop and no
+        retries. `checks` adds a last test, `set checks`. `reporters=None` writes a JSON Lines file
+        to `eval-results/`; `[]` records nothing. The other options are those of `start_run`.
 
-    Raises what `create_suite` of `trialkit.core.adapter` raises, so that a wrong eval or option
-    fails the test module when pytest collects it, with the line of your code in the traceback, and
-    not each of its tests. See `create_suite` for the list.
-    """
-    __tracebackhide__ = True
-    # The file and line of this call: the location that pytest reports for each test.
-    caller = sys._getframe(1)
-    recording = _recorded(reporters)
-    # Use one copy for collection and both run factories. Leave invalid containers for validation.
-    if labels is None:
-        labels = {}
-    elif is_plain_object(labels):
-        labels = dict(labels)
-    names = create_suite(
-        definition,
-        name=name,
-        reporters=recording,
-        trial_timeout_ms=trial_timeout_ms,
-        run_timeout_ms=run_timeout_ms,
-        max_errors=max_errors,
-        concurrency=concurrency,
-        labels=labels,
-        config=config,
-        filter=filter,
-        partial_checks=partial_checks,
-        token_budget=token_budget,
-    )
-
-    # Validation and row registration happen once. A session or worker gets fresh run state.
-    def make_suite(outcomes: Reporter) -> Suite:
-        return names.new_session(outcomes)
-
-    def make_worker_suite(outcomes: Reporter) -> Suite:
-        return names.new_session(outcomes, serial=True)
-
-    declaration = Declaration(
-        name=names.name,
-        eval_name=definition.name,
-        labels=labels,
-        location=(caller.f_code.co_filename, caller.f_lineno),
-        make_suite=make_suite,
-        make_worker_suite=make_worker_suite,
-        look_ahead=concurrency is not None and concurrency != 1,
-    )
-
-    def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:
-        # The name of the first parameter is `TEST_PARAMETER`.
+        Options are checked at declaration. The plugin validates the tests at collection and
+        builds fresh run state for each session.
+        """
         __tracebackhide__ = True
-        settle(run_of(pytestconfig, declaration).run_test(trialkit_test), declaration.location)
+        # The file and line of this call: the location of the `set checks` test.
+        caller = sys._getframe(1)
+        settings = eval_settings(
+            name,
+            self._policy,
+            task=task,
+            trials=trials,
+            verdict=verdict,
+            early_stop=early_stop,
+            error_retries=error_retries,
+            checks=checks,
+            reporters=_recorded(reporters),
+            trial_timeout_ms=trial_timeout_ms,
+            run_timeout_ms=run_timeout_ms,
+            max_errors=max_errors,
+            labels=labels,
+            config=config,
+            filter=filter,
+            partial_checks=partial_checks,
+            token_budget=token_budget,
+            # `pytest.fail()` is a failed test: an assertion, not an infrastructure problem.
+            assertion_errors=(pytest.fail.Exception,),
+        )
+        return eval_mark(settings, (caller.f_code.co_filename, caller.f_lineno))
 
-    run_test.__doc__ = f"A test of the eval suite {declaration.name}: one case, or the set checks."
-    # pytest takes the location of a test from the code of its function. Without this, the location
-    # of each test is the line of `run_test` in this file: `-rs`, JUnit and an IDE show that line.
-    filename, lineno = declaration.location
-    run_test.__code__ = run_test.__code__.replace(co_filename=filename, co_firstlineno=lineno)
-    setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
-    ids = [pytest.param(test.name, id=test.name) for test in names.tests]
-    return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)
+    def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for each
+        self,
+        definition: EvalDefinition[Any, Any, Any],
+        *,
+        name: str | None = None,
+        reporters: Sequence[Reporter] | None = None,
+        trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+        run_timeout_ms: int | None = None,
+        max_errors: int | None = None,
+        concurrency: int | float | None = 1,
+        labels: Mapping[str, str] | None = None,
+        config: Mapping[str, Any] | None = None,
+        filter: CasePredicate | None = None,
+        partial_checks: PartialChecks | None = "skip",
+        token_budget: int | None = None,
+    ) -> Callable[[str, pytest.Config], None]:
+        """Returns the test function of an eval. Assign it to a top-level name starting with `test`.
+
+        pytest collects a test for each case and a final `set checks` test when checks exist.
+        Each pytest session makes a fresh suite. pytest reports the declaration line as the
+        location of the generated tests.
+
+        The options are those of `create_suite`; `reporters=None` writes a JSON Lines file to
+        `eval-results/`, and `[]` records nothing. Definition policy fields set to `None` use
+        the bound defaults. Validation happens at declaration.
+        """
+        __tracebackhide__ = True
+        # The file and line of this call: the location that pytest reports for each test.
+        caller = sys._getframe(1)
+        recording = _recorded(reporters)
+        # Copy labels once for collection and sessions. Leave invalid values for validation.
+        if labels is None:
+            labels = {}
+        elif is_plain_object(labels):
+            labels = dict(labels)
+        names = create_suite(
+            definition,
+            self._policy,
+            name=name,
+            reporters=recording,
+            trial_timeout_ms=trial_timeout_ms,
+            run_timeout_ms=run_timeout_ms,
+            max_errors=max_errors,
+            concurrency=concurrency,
+            labels=labels,
+            config=config,
+            filter=filter,
+            partial_checks=partial_checks,
+            token_budget=token_budget,
+        )
+
+        # Validation and row registration happen once. A session or worker gets fresh run state.
+        def make_suite(outcomes: Reporter) -> Suite:
+            return names.new_session(outcomes)
+
+        def make_worker_suite(outcomes: Reporter) -> Suite:
+            return names.new_session(outcomes, serial=True)
+
+        declaration = Declaration(
+            name=names.name,
+            eval_name=definition.name,
+            labels=labels,
+            location=(caller.f_code.co_filename, caller.f_lineno),
+            make_suite=make_suite,
+            make_worker_suite=make_worker_suite,
+            look_ahead=concurrency is not None and concurrency != 1,
+        )
+
+        def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:
+            # The name of the first parameter is `TEST_PARAMETER`.
+            __tracebackhide__ = True
+            settle(run_of(pytestconfig, declaration).run_test(trialkit_test), declaration.location)
+
+        run_test.__doc__ = (
+            f"A test of the eval suite {declaration.name}: one case, or the set checks."
+        )
+        # pytest takes a test's location from its function code, not the call that declared it.
+        filename, lineno = declaration.location
+        run_test.__code__ = run_test.__code__.replace(co_filename=filename, co_firstlineno=lineno)
+        setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
+        ids = [pytest.param(test.name, id=test.name) for test in names.tests]
+        return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)
+
+
+_unbound = _EvalDeclarations()
+describe_eval = _unbound.describe_eval
+eval_suite = _unbound.eval_suite
+
+
+def with_defaults(
+    *,
+    trials: int | None = None,
+    verdict: Verdict | None = None,
+    early_stop: bool | None = None,
+    error_retries: int | None = None,
+) -> _EvalDeclarations:
+    """Validates a trial policy and returns bound `describe_eval` and `eval_suite` methods."""
+    __tracebackhide__ = True
+    return _EvalDeclarations(resolve_policy(trials, verdict, early_stop, error_retries))

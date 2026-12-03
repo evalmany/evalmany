@@ -18,7 +18,7 @@ import {
   type Step,
   task as sharedTask,
 } from '../../../fixtures/contract/adapter-test-support.js';
-import { describeEval, evalMatchers, evalSuite } from '../src/index.js';
+import { describeEval, evalMatchers, evalSuite, withDefaults } from '../src/index.js';
 
 // A fake @jest/globals. It records what the adapter declares, and the tests below run the
 // callbacks. What the tests report is in the core tests (packages/core/test/adapter.test.ts), and
@@ -583,6 +583,44 @@ describe('describeEval', () => {
     expect(error).toBeInstanceOf(TypeError);
     expect((error as Error).message).toMatch(/snapshots do not work/);
   });
+});
+
+it('binds independent policies to both Jest suite forms', async () => {
+  const shared = withDefaults({ trials: 5, verdict: 'majority' });
+  const fixed = withDefaults({ trials: 4, earlyStop: false });
+  shared.describeEval(
+    'shared',
+    { task: (input: string) => input.length, trials: undefined, reporters: [] },
+    (evalIt) => {
+      evalIt('three', async ({ run }) => expect(await run('abc')).toBe(3));
+    },
+  );
+  fixed.evalSuite(
+    defineEval({
+      name: 'fixed',
+      dataset: { id: 'letters', cases: [{ id: 'two', input: 'ab', expected: 2 }] },
+      task: (input) => input.length,
+      scorers: [
+        {
+          name: 'length',
+          version: '1',
+          score: ({ output, evalCase }) => ({
+            value: Number(output === evalCase.expected),
+            pass: output === evalCase.expected,
+          }),
+        },
+      ],
+      trials: 2,
+      verdict: { atLeast: 1 },
+    }),
+    { reporters: [] },
+  );
+  expect(await execute('three')).toBeUndefined();
+  expect(await execute('two')).toBeUndefined();
+  expect(lines.info).toEqual([
+    'shared > three: pass, 3/3 trials passed',
+    'fixed > two: pass, 2/2 trials passed',
+  ]);
 });
 
 describe('the default reporter', () => {

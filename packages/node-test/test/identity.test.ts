@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 const adapter = new URL('../src/index.ts', import.meta.url).href;
@@ -107,6 +108,28 @@ assert.throws(() => add('DUPLICATE_BODY'), {
   });
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout).toContain('FIRST_BODY');
+  expect(result.stdout).not.toContain('DUPLICATE_BODY');
+});
+
+it('shares the same defaults factory and suite identity across import and require', async () => {
+  const esm = new URL('../dist/esm/index.js', import.meta.url).href;
+  const cjs = fileURLToPath(new URL('../dist/cjs/index.js', import.meta.url));
+  const result = await runFiles({
+    'mixed.test.mjs': `
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { withDefaults } from ${JSON.stringify(esm)};
+const cjs = createRequire(import.meta.url)(${JSON.stringify(cjs)});
+assert.equal(withDefaults, cjs.withDefaults);
+const { describeEval } = withDefaults({ trials: 2 });
+${declare("'FIRST_BODY'")}
+assert.throws(() => {
+  const { describeEval } = cjs;
+  ${declare("'DUPLICATE_BODY'")}
+}, /has two suites with the same labels/);`,
+  });
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(result.stdout.match(/FIRST_BODY/g)).toHaveLength(2);
   expect(result.stdout).not.toContain('DUPLICATE_BODY');
 });
 

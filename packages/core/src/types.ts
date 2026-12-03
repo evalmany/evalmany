@@ -150,19 +150,19 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
  */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
-  trials?: number | undefined;
+  trials?: number | null | undefined;
   /**
    * How many of the trials must pass. `{ atLeast: n }` needs an integer `n` from 1 to `trials`.
    * Default: `'all'`.
    */
-  verdict?: Verdict | undefined;
+  verdict?: Verdict | null | undefined;
   /** Stop when the remaining trials cannot change the verdict. A boolean. Default: true. */
-  earlyStop?: boolean | undefined;
+  earlyStop?: boolean | null | undefined;
   /**
    * Extra trials for trials that end in `error` (a timeout, an HTTP error, a network error). They
    * do not count toward `trials`. Default: 0.
    */
-  errorRetries?: number | undefined;
+  errorRetries?: number | null | undefined;
 }
 
 /** Selects cases. Core uses the result as a boolean: a falsy result leaves the case out. */

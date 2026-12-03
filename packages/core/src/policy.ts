@@ -3,7 +3,7 @@ import { describeValue } from './text.js';
 import type { SetCheck, TrialPolicy, Verdict } from './types.js';
 
 export type ResolvedPolicy = {
-  [Field in keyof TrialPolicy]-?: Exclude<TrialPolicy[Field], undefined>;
+  [Field in keyof TrialPolicy]-?: NonNullable<TrialPolicy[Field]>;
 };
 
 const DEFAULT_POLICY: ResolvedPolicy = {
@@ -23,14 +23,13 @@ const DEFAULT_POLICY: ResolvedPolicy = {
  * their top level: `trials must be an integer >= 1, got 0`.
  */
 export function resolvePolicy(
-  policy: {
-    [Field in keyof TrialPolicy]?: TrialPolicy[Field] | undefined;
-  },
+  policy: TrialPolicy,
+  defaults: ResolvedPolicy = DEFAULT_POLICY,
 ): ResolvedPolicy {
-  const trials = policy.trials ?? DEFAULT_POLICY.trials;
-  const verdict = policy.verdict ?? DEFAULT_POLICY.verdict;
-  const earlyStop = policy.earlyStop ?? DEFAULT_POLICY.earlyStop;
-  const errorRetries = policy.errorRetries ?? DEFAULT_POLICY.errorRetries;
+  const trials = policy.trials ?? defaults.trials;
+  const verdict = policy.verdict ?? defaults.verdict;
+  const earlyStop = policy.earlyStop ?? defaults.earlyStop;
+  const errorRetries = policy.errorRetries ?? defaults.errorRetries;
   if (!isCount(trials, 1)) {
     throw new RangeError(`trials must be an integer >= 1, got ${describeValue(trials)}`);
   }
@@ -49,8 +48,10 @@ export function resolvePolicy(
     errorRetries,
   };
   const required = requiredPasses(resolved);
-  if (required > trials) {
-    throw new RangeError(`verdict needs ${required} passes, but there are ${trials} trials`);
+  if (required > resolved.trials) {
+    throw new RangeError(
+      `verdict needs ${required} passes, but there are ${resolved.trials} trials`,
+    );
   }
   return resolved;
 }

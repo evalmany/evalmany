@@ -4,7 +4,7 @@
 // declaration: `it`, the marks of a case and the names of the rows of a table.
 import { read } from './brands.js';
 import { eventText, isPlainObject } from './json.js';
-import { requiredPasses } from './policy.js';
+import { type ResolvedPolicy, requiredPasses } from './policy.js';
 import { openRun } from './run.js';
 import {
   buildSuite,
@@ -100,6 +100,7 @@ export function createTestSuite<I, O>(
   options: EvalOptions<I, O>,
   declare: (it: EvalIt<I, O>) => void,
   caller: (...args: never[]) => unknown = createTestSuite,
+  policyDefaults?: ResolvedPolicy,
 ): Suite {
   const {
     policy,
@@ -108,7 +109,7 @@ export function createTestSuite<I, O>(
     task,
     checks,
     name: suiteName,
-  } = validateTestOptions(name, options);
+  } = validateTestOptions(name, options, policyDefaults);
   const declared = callerFrames(caller);
   if (typeof declare !== 'function') {
     throw new TypeError(`describeEval: callback must be a function, got ${describeValue(declare)}`);

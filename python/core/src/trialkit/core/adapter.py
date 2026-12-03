@@ -107,6 +107,7 @@ __all__ = [
     "Suite",
     "SuiteTest",
     "TestReport",
+    "TrialPolicy",
     "check_case_marks",
     "create_eval_suite",
     "create_suite",
@@ -115,6 +116,7 @@ __all__ = [
     "is_log_entry",
     "misuse",
     "named_cases",
+    "resolve_policy",
     "start_run",
     "trial_counts",
 ]
@@ -545,6 +547,7 @@ class EvalSuite(_SuiteBase):
 
 def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`, and `name`
     definition: EvalDefinition[Any, Any, Any],
+    policy_defaults: TrialPolicy | None = None,
     *,
     name: str | None = None,
     reporters: Sequence[Reporter] | None = (),
@@ -565,6 +568,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     The options are those of `start_run`, `name` and `concurrency` (default 1, as in `run_eval`).
     The runner supplies its selected test names before the first test starts look-ahead.
     There is no `signal`: cancelling a test cancels the cases that are in flight.
+    Pass `policy_defaults` from `resolve_policy` to fill missing definition policy fields.
 
     - `name`: the suite name. Default: the eval name. Set it when one module runs the same eval
       several times, for example once for each model, so that each suite has its own name in the
@@ -598,7 +602,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    checked = check_definition(definition)
+    checked = check_definition(definition, policy_defaults=policy_defaults)
     _reject_checks_test_id(checked)
     return Suite(checked.name if name is None else name, checked, options, limit)
 
@@ -623,12 +627,13 @@ class EvalSettings:
 
 def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, as in `describe_eval`
     name: str,
+    policy_defaults: TrialPolicy | None = None,
     *,
     task: Task[Any, Any],
-    trials: int | None = 1,
-    verdict: Verdict | None = "all",
-    early_stop: bool | None = True,
-    error_retries: int | None = 0,
+    trials: int | None = None,
+    verdict: Verdict | None = None,
+    early_stop: bool | None = None,
+    error_retries: int | None = None,
     checks: Sequence[SetCheck] | None = (),
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
@@ -649,7 +654,8 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     `(input, ctx)`, a coroutine function or a plain function), and the options of the definition
     form: the trial policy fields (`trials`, `verdict`, `early_stop` and `error_retries`), `checks`,
     and the options of `create_suite` (`name` is the first argument).
-    Each of them may be `None`: that is its default. The eval name is also the id of its dataset.
+    Each may be `None`: use `policy_defaults`, or the built-in defaults for the policy fields.
+    The eval name is also the id of its dataset.
 
     - `assertion_errors`: a tuple or list of exception classes that mean a body failed.
       An `AssertionError` always counts; `None` uses that default. A runner adds its own,
@@ -661,7 +667,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     """
     __tracebackhide__ = True
     takes_context, registered_checks = check_eval(name, task, checks if checks is not None else ())
-    policy = resolve_policy(trials, verdict, early_stop, error_retries)
+    policy = resolve_policy(trials, verdict, early_stop, error_retries, policy_defaults)
     require_fixed_trials(registered_checks, policy)
     options = resolve_options(
         reporters=reporters,

@@ -16,6 +16,12 @@ Python retains pytest's native empty-parameter-table policy: the default skips t
 
 TypeScript `it.for` inserts a string field unchanged in the case id. Other fields use full JSON text in object key order. The event writer's omission rules apply: omitted object members are absent and omitted array items become `null`. Lone surrogates inside the JSON text are escaped. Missing fields, non-finite numbers, cycles, and other values without JSON text fail declaration with the row and field path. Pytest keeps its native parameter IDs.
 
+### Shared trial-policy defaults
+
+`withDefaults` in TypeScript and `with_defaults` in Python bind the trial policy to a new pair of runner declaration functions. They change no settings outside that pair. Only `trials`, `verdict`, `earlyStop` and `errorRetries` (`early_stop` and `error_retries` in Python) can be shared. A factory checks its defaults with the same trial-policy validator as a suite.
+
+Each non-null policy field on the test-form call or on the eval definition takes precedence over the matching shared default. A missing, `undefined` or `null` field (`None` in Python) keeps the shared default. Fields not set anywhere use the built-in defaults. At declaration, validate every field of the combined policy, including inherited values supplied through the lower-level suite helpers. A suite that requests zero trials is invalid. Record a valid policy exactly as for the same policy given directly. Binding defaults does not change the eval definition, dataset or config.
+
 ## Trial outcomes of the test form
 
 `fixtures/trial-outcomes.json` has `cases`. Each row is an eval with one case: `policy` (the fields of the trial policy that the harness gives to `describeEval`; default: one trial), `marks` (for example `{ "xfail": "bug 7" }`) and `trials`, the steps of the body. Trial _n_ runs entry _n_ of `trials`, and the last entry repeats. The task returns its input, except for an input `{ "throw": m }` (an error named `ScriptedError` with the message `m`), an input `{ "assertion": m }` (an assertion error with the message `m`: an error named `AssertionError` in TypeScript, an `AssertionError` in Python) and an input `{ "infrastructure": m }` (an infrastructure error with the message `m`: `infrastructureError(m)` in TypeScript, `InfrastructureError(m)` in Python). A `ScriptedError` and an assertion error are not about infrastructure, so they fail a trial (`error-classes.json`); an infrastructure error ends it in `error`. A step is one of these:

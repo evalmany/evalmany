@@ -1,6 +1,7 @@
 import { after, describe, type TestContext, test } from 'node:test';
-import type { EvalDefinition } from '@trialkit/core';
+import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
 import {
+  bindSuiteDefaults,
   createSuite,
   createSuiteScopes,
   createTestSuite,
@@ -43,6 +44,14 @@ export function evalSuite<I, O, E>(
   options: SuiteOptions = {},
 ): void {
   declareSuite(createSuite(definition, withDefaultReporters(options), evalSuite));
+}
+
+/** Binds shared trial-policy defaults to this pair of suite declaration functions. */
+export function withDefaults(defaults: TrialPolicy): {
+  describeEval: typeof describeEval;
+  evalSuite: typeof evalSuite;
+} {
+  return bindSuiteDefaults(defaults, declareSuite, withDefaultReporters);
 }
 
 function declareSuite(suite: Suite): void {
