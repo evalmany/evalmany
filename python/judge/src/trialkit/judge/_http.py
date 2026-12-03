@@ -47,6 +47,7 @@ class Transport:
     # Seconds for all attempts and the delays between them.
     timeout: float
     inner: HttpTransport | None = field(default=None, repr=False)
+    max_reply_bytes: int | None = None
 
     async def post(self, body: Mapping[str, Any]) -> Any:
         """Sends `body` as JSON and returns the JSON of the reply."""
@@ -107,28 +108,39 @@ class Transport:
         if cancelled.is_set():
             raise InterruptedError("model request cancelled")
         if self.inner is not None:
-            content = self._custom(outgoing, remaining)
-            try:
-                return loads_strict(content)
-            except (ValueError, RecursionError) as error:
-                raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
+            return self._json(self._custom(outgoing, remaining))
         opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(request, timeout=remaining) as response:
             chunks: list[bytes] = []
+            size = 0
+            limit = self.max_reply_bytes
             while True:
                 if cancelled.is_set():
                     raise InterruptedError("model request cancelled")
                 if time.monotonic() > deadline:
                     raise TimeoutError("model request timed out")
-                chunk = response.read(64 * 1024)
+                read_size = 64 * 1024 if limit is None else min(64 * 1024, limit + 1 - size)
+                chunk = response.read(read_size)
                 if not chunk:
                     break
+                size += len(chunk)
+                self._check_reply_size(size)
                 chunks.append(chunk)
             # A sized read can return EOF before the declared Content-Length is met.
             if isinstance(response, http.client.HTTPResponse) and response.length:
                 raise http.client.IncompleteRead(b"".join(chunks), response.length)
+        return self._json(b"".join(chunks))
+
+    def _check_reply_size(self, size: int) -> None:
+        if self.max_reply_bytes is not None and size > self.max_reply_bytes:
+            raise InfrastructureError(f"{self.id}: the reply exceeds {self.max_reply_bytes} bytes")
+
+    def _json(self, content: bytes) -> Any:
+        self._check_reply_size(len(content))
         try:
-            return loads_strict(b"".join(chunks))
+            if self.max_reply_bytes is None:
+                return loads_strict(content)
+            return loads_strict(content.decode("utf-8-sig"), parse_int=float)
         except (ValueError, RecursionError) as error:
             raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
 

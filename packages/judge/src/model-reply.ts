@@ -84,6 +84,7 @@ export function recordReplyUsage(
 export function readPortUsage(
   source: { readonly usage?: unknown } | null | undefined,
   subject: string,
+  diagnostic: 'detail' | 'cause' = 'detail',
 ): TokenUsage | undefined {
   try {
     const raw = source?.usage;
@@ -99,6 +100,7 @@ export function readPortUsage(
       throw new TypeError('report at least one token count or cost, or omit usage');
     return checked;
   } catch (cause) {
+    if (diagnostic === 'cause') throw replyUnreadable(subject, 'invalid usage', cause);
     // Core prefixes the message with its caller. This boundary is the reply, not addUsage.
     const detail = errorMessage(cause).replace(/^addUsage: /, '');
     throw replyUnreadable(subject, `invalid usage: ${detail}`, cause);

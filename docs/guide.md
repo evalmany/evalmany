@@ -381,6 +381,12 @@ Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../p
 
 Keep raw image bytes outside case inputs, task outputs and attachments. Use an asset key and load bytes in the app, then select them with the evidence picker. Model reasons can quote text from an image, and HTTP recordings can hold image bytes. Review both before sharing. These recipes are **uncalibrated**; review grades against human labels before using them as a gate.
 
+### Compare text by embedding similarity
+
+Use [TypeScript](../packages/judge/README.md#embedding-similarity) or [Python](../python/judge/README.md#embedding-similarity) to compare a task output with a reference. Pass an app-owned embedding client or configure the OpenAI-compatible client. It sends both selected strings to the provider together, so review what the pickers disclose.
+
+There is no default threshold. Choose one from labeled examples for the same embedding model before using this uncalibrated scorer as a gate. Use a new scorer name if you change the model or threshold in a comparison.
+
 ### Compare two responses
 
 Use `pairwiseJudge` to ask which of two responses to one request is better: a new prompt against the current one, or a candidate against a reference answer.

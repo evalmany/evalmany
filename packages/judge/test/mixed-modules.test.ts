@@ -41,3 +41,26 @@ it('charges a vision refusal thrown by the other module format', () => {
   });
   expect(child.status, `${child.error ?? ''}${child.stderr}`).toBe(0);
 });
+
+it('exposes the embedding subpath in ESM and CommonJS', () => {
+  const script = `
+    import assert from 'node:assert/strict';
+    import { createRequire } from 'node:module';
+    import * as esm from '@trialkit/judge/embedding';
+    const cjs = createRequire(import.meta.url)('@trialkit/judge/embedding');
+    for (const { openaiEmbedding, embeddingSimilarity } of [esm, cjs]) {
+      const model = openaiEmbedding({
+        baseUrl: 'https://example.invalid/v1', model: 'fake', apiKey: 'fake',
+        fetch: async () => Response.json({ data: [{ index: 0, embedding: [1] }] }),
+      });
+      assert.deepEqual(await model.embed(['text']), { vectors: [[1]] });
+      assert.equal(embeddingSimilarity({ model, threshold: 1 }).name, 'embeddingSimilarity');
+    }
+  `;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
+  expect(child.status, `${child.error ?? ''}${child.stderr}`).toBe(0);
+});

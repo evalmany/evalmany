@@ -4,6 +4,8 @@ A model client sends text messages to a provider and returns a finished answer. 
 
 Image metrics use the separate app-owned [vision port](image-metrics.md). They reuse the same reply and usage rules.
 
+Embedding scorers use the separate app-owned port below. They do not send a text-generation request.
+
 ## Requests
 
 The OpenAI client defaults to Chat Completions. `api: responses` selects Responses, requires `openai` 4.87.0 or later in TypeScript, and rejects `maxOutputTokensParam`. It always sends `store: false`. Chat sends the configured token-limit field, default `max_completion_tokens`.
@@ -25,7 +27,7 @@ The default Python transport and `urllib_transport` reject a truncated HTTP succ
 
 ## App-owned HTTP transports
 
-Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, and `typesafe_decisions` accept `transport=None`. `None` keeps the existing urllib path. Neither seam changes model request construction or reply parsing.
+Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, `typesafe_decisions` and `openai_embedding` accept `transport=None`. `None` keeps the existing urllib path. The standard urllib opener honors its normal system and environment proxy settings. Neither seam changes request construction or reply parsing.
 
 Python defines the stdlib-only protocol in `trialkit.judge.http`. `HttpRequest` has `method`, absolute `url`, `headers`, UTF-8 `body` bytes, and `timeout` in seconds (default 120). The request's repr hides headers and body. A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes. These clients do not stream. `urllib_transport` sends one such request without redirects, retries, or status exceptions. It can be wrapped by `trialkit.replay.recording_http`; `replay_http` needs no upstream.
 
@@ -34,7 +36,7 @@ The model client owns HTTP behavior for every transport. It maps non-success sta
 
 Each Python attempt receives only the time remaining before that deadline, both as urllib's socket timeout and as `HttpRequest.timeout`. An attempt cannot reset the deadline, and no attempt starts after it.
 
-Decision clients in both languages retain at most 64 KiB of a final HTTP error body. A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON. To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte; the unread remainder is cancelled or closed. The HTTP status still determines the error.
+Decision and embedding HTTP clients retain at most 64 KiB of a final HTTP error body. A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON. To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte. If the body exceeds the cap, TypeScript cancels the stream and aborts the request; Python closes the response. The HTTP status still determines the error.
 
 Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds. One deadline starts before the first attempt and covers every fetch, body read and retry delay. Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice. `x-should-retry: false` prevents retry; `true` enables retry for another non-success status. A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds. Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`. A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored. No retry follows malformed JSON, invalid answers or an infrastructure error from the transport.
 
@@ -77,6 +79,26 @@ Python requires a `TokenUsage` instance. TypeScript requires a plain record, not
 Case generation returns a flat copy of checked usage: missing fields stay omitted (`None` in Python), and reported zero and fractions stay as given. Trial totals round counts and use zero for missing input or output. Built-in adapters still apply their own wire rules before exposing port usage.
 
 In Python, reading usage follows the model call's exception rules. Cancellation, `GeneratorExit`, `KeyboardInterrupt` and `SystemExit` propagate unchanged; any other exception while reading usage is infrastructure.
+
+## Embeddings
+
+`@trialkit/judge/embedding` and `trialkit.judge.embedding` define `EmbeddingClient`: an `id` and an async `embed(texts, signal?)` in TypeScript or `embed(texts)` in Python. `EmbeddingReply` returns vectors in input order and optional checked port `usage`. TypeScript forwards the trial's `AbortSignal`; Python propagates task cancellation. The scorer discards a reply that arrives after cancellation.
+
+`openaiEmbedding` / `openai_embedding` takes an explicit ASCII HTTP(S) `baseUrl` / `base_url` (including any API version path), a nonblank `model`, and an `apiKey` / `api_key` of visible ASCII characters. It posts to `<base URL>/embeddings` with a bearer key and `{model, input: texts, encoding_format: "float"}`. The URL cannot contain credentials, a query or a fragment. The client id is `openai:<model>`. Trialkit does not load credentials or model settings from the environment. `fetch` / `transport` and `requestTimeoutMs` / `request_timeout_ms` follow the decision HTTP transport, deadline and retry rules above. Cancellation does not wait for an in-flight synchronous Python transport to return; its late result is discarded.
+
+A batch contains 1 to 256 nonempty strings totaling at most 65,536 UTF-16 units. An invalid batch is misuse. A successful HTTP body is UTF-8 JSON, at most 8 MiB. Its `data` array must have exactly one entry per input, with distinct integer `index` values covering the input positions. Reorder by `index`. The vectors must have equal dimensions from 1 to 8,192, at most 262,144 coordinates in total, and only finite numbers. HTTP and reply errors are infrastructure. Wire usage retains valid `prompt_tokens` as input tokens, `prompt_tokens_details.cached_tokens` as cached input, and `cost`; it neither adds `total_tokens` nor assumes zero when usage is absent. Valid metered usage survives a rejected vector payload and is charged once at the scorer boundary.
+
+On an oversized success body, TypeScript cancels the response stream, releases its reader without waiting for cancellation to finish, and aborts the request. The default Python transport reads at most one byte beyond the cap and closes the response.
+
+`embeddingSimilarity` / `embedding_similarity` embeds the selected output and expected strings in one call. It returns their cosine clipped to `[0, 1]`, with negative cosine reported as zero; it rejects zero vectors or invalid dimensions as infrastructure. It scales each vector before computing the cosine to avoid overflow or underflow.
+
+`threshold` is required from 0 through 1 inclusive, and a value at or above it passes. The scorer is uncalibrated: a useful threshold depends on the embedding model. `name` defaults to `embeddingSimilarity` and version is `1`. Optional synchronous `output` and `expected` pickers select strings from the task output and the case's expected value. Without pickers the scorer uses those values directly. Missing expected data, empty strings, other non-string results and an oversized pair are misuse; whitespace is not trimmed. Usage is counted in trial totals and against `tokenBudget` / `token_budget`.
+
+The scorer snapshots and validates the app client's reply once. A throw while reading it produces a new infrastructure error that names the field and retains the original only as its cause. Python accepts only built-in `int` and `float` coordinates, never `bool` or a numeric subclass, and requires picker results to be built-in `str`.
+
+A picker must return a string synchronously. A returned promise is misuse and is never observed; its rejection belongs to the app.
+
+`fixtures/embeddings.json` pins the wire reply, usage, error classification and cosine in both languages with fake transports.
 
 ## Fixtures
 

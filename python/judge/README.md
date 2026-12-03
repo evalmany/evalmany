@@ -377,6 +377,30 @@ For Claude Messages, choose a model that supports both images and structured out
 
 An `ImagePart` takes `image/png` or `image/jpeg` in a `bytes` object, not a path or URL. The judge checks structure, not provider limits. Treat the received request as read-only. Invalid evidence is misuse; provider and reply errors are infrastructure. `ImageMetric` is the type of a versioned recipe. These recipes are **uncalibrated**. See the [image metric contract](https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md) for the evidence and score rules.
 
+### Embedding similarity
+
+`embedding_similarity` from `trialkit.judge.embedding` embeds the output and expected strings in one call and returns their cosine clipped to `[0, 1]`. Empty strings or missing expected data are misuse; zero vectors and malformed replies are infrastructure errors. The [contract and shared fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#embeddings) pin the same bounds and behavior in TypeScript and Python.
+
+```python
+from trialkit.core import Scorer
+from trialkit.judge.embedding import embedding_similarity, openai_embedding
+
+
+def compare_answers(
+    base_url: str, model: str, api_key: str, threshold: float
+) -> Scorer[object, str, str]:
+    return embedding_similarity(
+        model=openai_embedding(base_url=base_url, model=model, api_key=api_key),
+        threshold=threshold,
+    )
+```
+
+- `threshold` is required and inclusive (`0`–`1`); the scorer is uncalibrated, so a useful threshold depends on the embedding model. `name` defaults to `embeddingSimilarity`. Optional `output` and `expected` pickers select text; by default the scorer uses the task output and case expected value directly.
+- `openai_embedding` takes an explicit `base_url` including the API version path, `model` and `api_key`. It appends `/embeddings` and defaults to `transport=None` (urllib) and a `request_timeout_ms` of 120,000. It accepts up to 256 strings and 65,536 UTF-16 units per batch, 8,192 dimensions, 262,144 coordinates and an 8 MiB reply.
+- An app-owned `EmbeddingClient` has `id` and async `embed(texts)`. Propagate task cancellation and return an `EmbeddingReply` with `vectors` in input order and optional `usage`. For a rejected reply with usage, use `raise MeteredResponseError(str(cause), usage) from cause` with the class from this module. Reported usage counts against `token_budget`.
+
+`list_match` takes a per-pair similarity callback. Embedding a list in one call would need a batched API.
+
 ### Replace the prompt
 
 `prompt={"system": ..., "user": ...}` replaces the system and user text of the metric. It is a mapping (a `dict` or any other `Mapping`), not a class. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the library's: the evidence fields and their checks, the reply schema and its strict reading, `error` against `fail`, the rule for the rubric and, for a metric with labels, the labels and their scores.

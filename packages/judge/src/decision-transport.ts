@@ -9,6 +9,7 @@ interface Options {
   send: typeof fetch;
   timeoutMs: number;
   signal: AbortSignal | undefined;
+  maxReplyBytes?: number;
 }
 
 const CONNECTION_CODES: readonly string[] = [
@@ -60,38 +61,88 @@ function explicitInfrastructure(error: unknown): boolean {
   }
 }
 
-async function errorBody(response: Response): Promise<unknown> {
+const OVER_CAP = Symbol('oversized response');
+
+async function boundedJson(
+  response: Response,
+  limit: number,
+  signal: AbortSignal,
+  fatal = false,
+): Promise<unknown> {
+  signal.throwIfAborted();
   const reader = response.body?.getReader();
   if (!reader) return undefined;
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal });
   const chunks: string[] = [];
   let size = 0;
+  const cancel = () => {
+    // A custom stream can leave its cancellation promise pending.
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', cancel, { once: true });
   try {
     while (true) {
       const { done, value } = await reader.read();
+      signal.throwIfAborted();
       if (done) return JSON.parse(chunks.join('') + decoder.decode());
       size += value.byteLength;
-      if (size > 64 * 1024) return undefined;
+      if (size > limit) return OVER_CAP;
       chunks.push(decoder.decode(value, { stream: true }));
     }
   } finally {
-    await reader.cancel();
+    signal.removeEventListener('abort', cancel);
+    if (!signal.aborted) cancel();
     reader.releaseLock();
   }
 }
 
-async function httpFailure(id: string, response: Response): Promise<never> {
+async function httpFailure(
+  id: string,
+  response: Response,
+  controller: AbortController,
+): Promise<never> {
+  const { signal } = controller;
   let raw: unknown;
   try {
-    raw = await errorBody(response);
+    raw = await boundedJson(response, 64 * 1024, signal);
   } catch {
     // An unreadable error body does not change the HTTP status.
   }
+  signal.throwIfAborted();
   const detail = isPlainObject(raw) && isPlainObject(raw['error']) ? raw['error'] : {};
   const { type, message } = detail;
   const label = typeof type === 'string' && type ? type : response.statusText;
   const suffix = typeof message === 'string' && message ? `: ${message}` : '';
-  throw infrastructureError(`${id}: HTTP ${response.status}${label ? ` ${label}` : ''}${suffix}`);
+  const error = infrastructureError(
+    `${id}: HTTP ${response.status}${label ? ` ${label}` : ''}${suffix}`,
+  );
+  if (raw === OVER_CAP) controller.abort(error);
+  throw error;
+}
+
+async function successJson(
+  response: Response,
+  { id, maxReplyBytes }: Options,
+  controller: AbortController,
+): Promise<unknown> {
+  const { signal } = controller;
+  let raw: unknown;
+  try {
+    raw =
+      maxReplyBytes === undefined || response.body === null
+        ? await response.json()
+        : await boundedJson(response, maxReplyBytes, signal, true);
+  } catch (error) {
+    signal.throwIfAborted();
+    throw infrastructureError(`${id}: the reply is not JSON`, { cause: error });
+  }
+  signal.throwIfAborted();
+  if (raw === OVER_CAP) {
+    const error = infrastructureError(`${id}: the reply exceeds ${maxReplyBytes} bytes`);
+    controller.abort(error);
+    throw error;
+  }
+  return raw;
 }
 
 function retryable(response: Response): boolean {
@@ -189,16 +240,8 @@ export async function decisionPost(options: Options): Promise<unknown> {
         await pause(delay, controller.signal);
         continue;
       }
-      if (!response.ok) await httpFailure(id, response);
-      let raw: unknown;
-      try {
-        raw = await response.json();
-      } catch (error) {
-        controller.signal.throwIfAborted();
-        throw infrastructureError(`${id}: the reply is not JSON`, { cause: error });
-      }
-      controller.signal.throwIfAborted();
-      return raw;
+      if (!response.ok) await httpFailure(id, response, controller);
+      return successJson(response, options, controller);
     }
   }
 

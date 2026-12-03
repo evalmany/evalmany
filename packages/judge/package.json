@@ -48,6 +48,9 @@
       "vision": [
         "./dist/cjs/vision.d.ts"
       ],
+      "embedding": [
+        "./dist/cjs/embedding.d.ts"
+      ],
       "generate": [
         "./dist/cjs/generate.d.ts"
       ],
@@ -85,6 +88,16 @@
       "require": {
         "types": "./dist/cjs/vision.d.ts",
         "default": "./dist/cjs/vision.js"
+      }
+    },
+    "./embedding": {
+      "import": {
+        "types": "./dist/esm/embedding.d.ts",
+        "default": "./dist/esm/embedding.js"
+      },
+      "require": {
+        "types": "./dist/cjs/embedding.d.ts",
+        "default": "./dist/cjs/embedding.js"
       }
     },
     "./anthropic": {

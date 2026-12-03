@@ -6,7 +6,7 @@ import asyncio
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeGuard
 
 from trialkit.core import InfrastructureError, ModelReply, TokenUsage, TrialContext
@@ -28,9 +28,9 @@ def _bad_constant(value: str) -> Any:
     raise ValueError(f"invalid JSON constant {value}")
 
 
-def loads_strict(text: str | bytes) -> Any:
+def loads_strict(text: str | bytes, *, parse_int: Callable[[str], int | float] = int) -> Any:
     """Parses JSON text as `JSON.parse` does in TypeScript: `NaN` and `Infinity` are no JSON."""
-    return json.loads(text, parse_constant=_bad_constant)
+    return json.loads(text, parse_constant=_bad_constant, parse_int=parse_int)
 
 
 def is_model_client(model: object) -> bool:
@@ -79,7 +79,7 @@ def finite_number(value: object) -> TypeGuard[int | float]:
         return False
 
 
-def read_port_usage(usage: object, subject: str) -> TokenUsage | None:
+def read_port_usage(usage: object, subject: str, *, cause_only: bool = False) -> TokenUsage | None:
     """Return the reported counts before ledger rounding and defaulting."""
     if usage is None:
         return None
@@ -113,16 +113,21 @@ def read_port_usage(usage: object, subject: str) -> TokenUsage | None:
                 "input_tokens plus output_tokens must be finite, got "
                 f"{describe_value(input_tokens)} and {describe_value(output_tokens)}"
             )
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-        raise
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit) as error:
+        if not cause_only:
+            raise
+        raise reply_unreadable(subject, "invalid usage") from error
     except BaseException as error:
-        raise reply_unreadable(subject, f"invalid usage: {error_message(error)}") from error
+        detail = "invalid usage" if cause_only else f"invalid usage: {error_message(error)}"
+        raise reply_unreadable(subject, detail) from error
     return TokenUsage(input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost)
 
 
-def record_reply_usage(ctx: TrialContext, usage: object, subject: str) -> None:
+def record_reply_usage(
+    ctx: TrialContext, usage: object, subject: str, *, cause_only: bool = False
+) -> None:
     """Validate port data before recording it; core still owns cumulative usage errors."""
-    checked = read_port_usage(usage, subject)
+    checked = read_port_usage(usage, subject, cause_only=cause_only)
     if checked is None:
         return
     ctx.add_usage(

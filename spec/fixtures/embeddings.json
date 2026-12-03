@@ -1,0 +1,123 @@
+{
+  "scores": [
+    {
+      "id": "same-direction",
+      "vectors": [[3, 4], [6, 8]],
+      "threshold": 1,
+      "value": 1,
+      "pass": true
+    },
+    {
+      "id": "at-threshold",
+      "vectors": [[1, 0], [3, 4]],
+      "threshold": 0.6,
+      "value": 0.6,
+      "pass": true
+    },
+    {
+      "id": "below-threshold",
+      "vectors": [[1, 0], [3, 4]],
+      "threshold": 0.61,
+      "value": 0.6,
+      "pass": false
+    },
+    {
+      "id": "orthogonal",
+      "vectors": [[1, 0], [0, 1]],
+      "threshold": 0.01,
+      "value": 0,
+      "pass": false
+    },
+    { "id": "opposed", "vectors": [[1, 0], [-1, 0]], "threshold": 0, "value": 0, "pass": true },
+    {
+      "id": "extreme-magnitudes",
+      "vectors": [[1e308, 0], [3e-310, 4e-310]],
+      "threshold": 0.5,
+      "value": 0.6,
+      "pass": true
+    },
+    { "id": "zero-vector", "vectors": [[1, 0], [0, 0]], "threshold": 0, "error": "zero vector" },
+    { "id": "wrong-dimension", "vectors": [[1], [1, 0]], "threshold": 0, "error": "dimensions" }
+  ],
+  "replies": [
+    {
+      "id": "reorder-and-meter",
+      "body": {
+        "data": [{ "index": 1, "embedding": [3, 4] }, { "index": 0, "embedding": [1, 0] }],
+        "usage": {
+          "prompt_tokens": 7,
+          "total_tokens": 7,
+          "prompt_tokens_details": { "cached_tokens": 2 },
+          "cost": 0.125
+        }
+      },
+      "vectors": [[1, 0], [3, 4]],
+      "usage": { "inputTokens": 7, "cachedInputTokens": 2, "cost": 0.125 }
+    },
+    {
+      "id": "invalid-usage-is-absent",
+      "body": {
+        "data": [{ "index": 0, "embedding": [1] }, { "index": 1, "embedding": [1] }],
+        "usage": {
+          "prompt_tokens": -1,
+          "total_tokens": 99,
+          "prompt_tokens_details": { "cached_tokens": true },
+          "cost": "0.1"
+        }
+      },
+      "vectors": [[1], [1]]
+    },
+    {
+      "id": "wrong-count",
+      "body": { "data": [{ "index": 0, "embedding": [1] }], "usage": { "prompt_tokens": 7 } },
+      "error": "vector count",
+      "usage": { "inputTokens": 7 }
+    },
+    {
+      "id": "duplicate-index",
+      "body": { "data": [{ "index": 0, "embedding": [1] }, { "index": 0, "embedding": [1] }] },
+      "error": "index"
+    },
+    {
+      "id": "out-of-range-index",
+      "body": { "data": [{ "index": 0, "embedding": [1] }, { "index": 2, "embedding": [1] }] },
+      "error": "index"
+    },
+    {
+      "id": "missing-index",
+      "body": { "data": [{ "index": 0, "embedding": [1] }, { "embedding": [1] }] },
+      "error": "index"
+    },
+    {
+      "id": "mismatched-dimensions",
+      "body": { "data": [{ "index": 0, "embedding": [1] }, { "index": 1, "embedding": [1, 0] }] },
+      "error": "dimensions"
+    },
+    {
+      "id": "empty-vector",
+      "body": { "data": [{ "index": 0, "embedding": [] }, { "index": 1, "embedding": [] }] },
+      "error": "dimensions"
+    },
+    {
+      "id": "boolean-coordinate",
+      "body": { "data": [{ "index": 0, "embedding": [true] }, { "index": 1, "embedding": [1] }] },
+      "error": "finite numbers"
+    },
+    {
+      "id": "overflow-coordinate",
+      "bodyText": "{\"data\":[{\"index\":0,\"embedding\":[1e400]},{\"index\":1,\"embedding\":[1]}]}",
+      "error": "finite numbers"
+    },
+    {
+      "id": "invalid-json-constant",
+      "bodyText": "{\"data\":[],\"extra\":NaN}",
+      "error": "not JSON"
+    },
+    {
+      "id": "http-failure",
+      "status": 401,
+      "body": { "error": { "type": "authentication_error", "message": "bad key" } },
+      "error": "HTTP 401 authentication_error: bad key"
+    }
+  ]
+}
