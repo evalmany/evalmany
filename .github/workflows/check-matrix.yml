@@ -1,0 +1,115 @@
+name: check-matrix
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # Lowest supported and current. The node:test contract uses the job's Node.js.
+        runtime:
+          - { node: "22.23.4", python: "3.11.18", lowest: true }
+          - { node: "26.13.0", python: "3.15.2" }
+    runs-on: ${{ matrix.os }}
+    # A normal Windows leg takes about 20 minutes; leave room for a cache outage.
+    timeout-minutes: 45
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Setup-node needs pnpm on PATH to cache its store. The uv and Bun caches are off so a cache
+      # outage stalls only one setup step. ci-pins.test.mjs keeps the pins exact in both workflows.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 10
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 10
+        with:
+          node-version: ${{ matrix.runtime.node }}
+          cache: pnpm
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        timeout-minutes: 10
+        with:
+          version: "0.13.6"
+          python-version: ${{ matrix.runtime.python }}
+          enable-cache: false
+      # Bun and Deno are required by smoke. Retry a transient download failure once.
+      - id: bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        continue-on-error: true
+        timeout-minutes: 10
+        with:
+          bun-version: "1.4.4"
+          no-cache: true
+      - if: steps.bun.outcome == 'failure'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        timeout-minutes: 10
+        with:
+          bun-version: "1.4.4"
+          no-cache: true
+      - id: deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        continue-on-error: true
+        timeout-minutes: 10
+        with:
+          deno-version: "2.9.8"
+      - if: steps.deno.outcome == 'failure'
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        timeout-minutes: 10
+        with:
+          deno-version: "2.9.8"
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
+      - run: uv sync --locked
+        timeout-minutes: 10
+      - run: pnpm sync:replay-sdks
+        timeout-minutes: 10
+      # `pnpm test` requires actionlint in CI. Verify the archive before extraction; update the
+      # pins from the release's checksums file when bumping ACTIONLINT_VERSION.
+      - name: Install actionlint (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        env:
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          name="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$name" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$name"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$name" | sha256sum --check
+          mkdir "$RUNNER_TEMP/actionlint"
+          tar --extract --gzip --file "$RUNNER_TEMP/$name" --directory "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+      - name: Install actionlint (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          ACTIONLINT_SHA256: 6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9
+        run: |
+          $name = "actionlint_${env:ACTIONLINT_VERSION}_windows_amd64.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -MaximumRetryCount 3 -RetryIntervalSec 5 -OutFile $archive -Uri "https://github.com/rhysd/actionlint/releases/download/v${env:ACTIONLINT_VERSION}/$name"
+          if ((Get-FileHash -Algorithm SHA256 -Path $archive).Hash -ne $env:ACTIONLINT_SHA256) {
+            throw "The SHA-256 of $name is not $env:ACTIONLINT_SHA256"
+          }
+          $folder = Join-Path $env:RUNNER_TEMP 'actionlint'
+          Expand-Archive -Path $archive -DestinationPath $folder
+          Add-Content -Path $env:GITHUB_PATH -Value $folder
+      - run: pnpm check
+        timeout-minutes: 30
+      # The full check uses the locked versions. The lowest-runtime jobs also exercise the floors.
+      - if: matrix.runtime.lowest
+        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 pytest python/pytest"
+      - if: matrix.runtime.lowest
+        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 pytest python/cases"
+      - if: matrix.runtime.lowest
+        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 pytest python/replay python/pytest/tests/test_replay.py"

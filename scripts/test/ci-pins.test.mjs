@@ -10,11 +10,18 @@ const read = (...path) => readFileSync(join(root, ...path), 'utf8');
 
 const workflows = readWorkflows();
 const checkFile = workflows.find(({ name }) => name === 'check.yml');
-const checkJob = checkFile?.workflow.jobs.check;
-const checkSteps = stepsOf(checkFile ? [checkFile] : []).map(({ step }) => step);
-
-/** The `with` of each step of check.yml that uses the action, in the order of the steps. */
-const inputsOf = (action) => stepsUsing([checkFile], action).map(({ step }) => step.with ?? {});
+const matrixFile = workflows.find(({ name }) => name === 'check-matrix.yml');
+const checkJob = checkFile.workflow.jobs.check;
+const matrixJob = matrixFile.workflow.jobs['check-matrix'];
+const checkWorkflows = [
+  [checkFile, checkJob],
+  [matrixFile, matrixJob],
+];
+const current = matrixJob.strategy.matrix.runtime.find((entry) => !entry.lowest);
+const tsLane = "steps.scope.outputs.typescript == 'true'";
+const pyLane = "steps.scope.outputs.python == 'true'";
+const inputsOf = (file, action) => stepsUsing([file], action).map(({ step }) => step.with ?? {});
+const expression = (value) => `\${{ ${value} }}`;
 
 const EXACT = /^\d+\.\d+\.\d+$/;
 
@@ -41,31 +48,36 @@ describe('the tools of CI', () => {
     },
   );
 
-  it('are set in check.yml: the runtimes of its matrix, uv, Bun and Deno', () => {
-    // A key that a rename drops would leave nothing to check above.
-    const first = (action, key) => inputsOf(action).map((inputs) => inputs[key]);
-    expect(first('actions/setup-node', 'node-version')).toEqual([`\${{ matrix.runtime.node }}`]);
-    expect(first('astral-sh/setup-uv', 'python-version')).toEqual([
-      `\${{ matrix.runtime.python }}`,
+  it('pins the same current runtimes and tools in the lean check and nightly matrix', () => {
+    const matrix = matrixJob.strategy.matrix;
+    expect(matrix.runtime).toHaveLength(2);
+    for (const { node, python } of matrix.runtime) {
+      expect(node).toMatch(EXACT);
+      expect(python).toMatch(EXACT);
+    }
+    expect(inputsOf(checkFile, 'actions/setup-node').map((input) => input['node-version'])).toEqual(
+      [current.node],
+    );
+    expect(
+      inputsOf(matrixFile, 'actions/setup-node').map((input) => input['node-version']),
+    ).toEqual([expression('matrix.runtime.node')]);
+    const [uv] = inputsOf(checkFile, 'astral-sh/setup-uv');
+    expect(uv['python-version']).toBe(current.python);
+    expect(uv.version).toMatch(EXACT);
+    expect(inputsOf(matrixFile, 'astral-sh/setup-uv')).toEqual([
+      { ...uv, 'python-version': expression('matrix.runtime.python') },
     ]);
-    expect(first('astral-sh/setup-uv', 'version')).toEqual([expect.stringMatching(EXACT)]);
-    // Each of Bun and Deno has two steps: the second is the second try of the first.
     for (const [action, key] of [
       ['oven-sh/setup-bun', 'bun-version'],
       ['denoland/setup-deno', 'deno-version'],
     ]) {
-      expect(first(action, key)).toEqual([
+      const tries = inputsOf(checkFile, action);
+      expect(tries.map((inputs) => inputs[key])).toEqual([
         expect.stringMatching(EXACT),
         expect.stringMatching(EXACT),
       ]);
+      expect(inputsOf(matrixFile, action)).toEqual(tries);
     }
-  });
-
-  it.each(['node', 'python'])('have an exact %s version in the matrix of check.yml', (key) => {
-    const { runtime } = checkJob.strategy.matrix;
-
-    expect(runtime).toHaveLength(2);
-    for (const entry of runtime) expect(String(entry[key])).toMatch(EXACT);
   });
 
   it('runs the lowest Node.js leg at the root engines floor', () => {
@@ -73,40 +85,30 @@ describe('the tools of CI', () => {
     const floor = /^>=(\d+\.\d+\.\d+)$/.exec(pkg.engines.node)?.[1];
     expect(floor).toMatch(EXACT);
     expect(
-      checkJob.strategy.matrix.runtime.filter((entry) => entry.lowest).map((entry) => entry.node),
+      matrixJob.strategy.matrix.runtime.filter((entry) => entry.lowest).map((entry) => entry.node),
     ).toEqual([floor]);
   });
 
-  it('run the tests of the plugin on the oldest pytest in exactly one leg of the matrix', () => {
-    const { runtime } = checkJob.strategy.matrix;
-    expect(pythonFloor('pyproject.toml', 'pytest')).toBe(
-      pythonFloor('python/pytest/pyproject.toml', 'pytest'),
-    );
-    const floor = checkSteps.filter(
-      (step) =>
-        step.run ===
-        `uv run --with 'pytest==${pythonFloor('python/pytest/pyproject.toml', 'pytest')}' pytest python/pytest`,
-    );
-
-    expect(runtime.filter((entry) => entry.lowest === true)).toHaveLength(1);
-    expect(floor.map((step) => step.if)).toEqual(['matrix.runtime.lowest']);
-  });
-
-  it('tests the Python floors of the parser and httpx replay', () => {
-    const lowest = (run) => checkSteps.filter((step) => step.run === run).map((step) => step.if);
-
+  it('tests the pinned Python floors in the Python lane and on the lowest nightly runtimes', () => {
+    const pytest = pythonFloor('python/pytest/pyproject.toml', 'pytest');
     const yaml = pythonFloor('python/cases/pyproject.toml', 'ruamel.yaml');
-    expect(pythonFloor('pyproject.toml', 'ruamel.yaml')).toBe(yaml);
     const httpx = pythonFloor('python/replay/pyproject.toml', 'httpx');
-    expect(pythonFloor('pyproject.toml', 'httpx')).toBe(httpx);
-    expect(lowest(`uv run --with 'ruamel.yaml==${yaml}' pytest python/cases`)).toEqual([
-      'matrix.runtime.lowest',
-    ]);
-    expect(
-      lowest(
-        `uv run --with 'httpx==${httpx}' pytest python/replay python/pytest/tests/test_replay.py`,
-      ),
-    ).toEqual(['matrix.runtime.lowest']);
+    expect(pythonFloor('pyproject.toml', 'pytest')).toBe(pytest);
+    expect(pythonFloor('pyproject.toml', 'ruamel.yaml')).toBe(yaml);
+    expect(matrixJob.strategy.matrix.runtime.filter((entry) => entry.lowest)).toHaveLength(1);
+    for (const command of [
+      `uv run --with pytest==${pytest} pytest python/pytest`,
+      `uv run --with ruamel.yaml==${yaml} pytest python/cases`,
+      `uv run --with httpx==${httpx} pytest python/replay python/pytest/tests/test_replay.py`,
+    ]) {
+      const run = `node scripts/run-offline.mjs "${command}"`;
+      expect(checkJob.steps.filter((step) => step.run === run).map((step) => step.if)).toEqual([
+        pyLane,
+      ]);
+      expect(matrixJob.steps.filter((step) => step.run === run).map((step) => step.if)).toEqual([
+        'matrix.runtime.lowest',
+      ]);
+    }
   });
 });
 
@@ -132,66 +134,110 @@ describe.each([
   });
 });
 
-/** The PR gate must select one Linux leg and guard preparation, checkout, comparison and upload. */
-function assertEvalGate(file) {
-  const job = file.workflow.jobs.check;
-  const { os, runtime } = job.strategy.matrix;
-  expect(job.env.EVAL_GATE).toBe(
-    `\${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}`,
-  );
-  expect(runtime.filter((entry) => entry.gate === true)).toHaveLength(1);
-  const legs = os.flatMap((system) =>
-    runtime.filter((entry) => entry.gate === true && system === 'ubuntu-latest').map(() => system),
-  );
-  expect(legs).toEqual(['ubuntu-latest']);
-  const gated = job.steps.filter((step) => step.if?.includes('env.EVAL_GATE'));
-  expect(gated.map((step) => step.name)).toEqual([
-    'Prepare the head eval results',
-    'Check out the base commit',
-    'Compare the evals with those of the base commit',
-    'Keep the comparison for the comment job',
-  ]);
-  const [prepare, checkout, verdict, upload] = gated;
-  expect(prepare.id).toBe('head-prepare');
-  expect(prepare.if).toBe(`\${{ env.EVAL_GATE == 'true' }}`);
-  for (const step of [checkout, verdict]) {
-    expect(step.if).toBe(`\${{ !cancelled() && env.EVAL_GATE == 'true' }}`);
-  }
-  expect(upload.if).toBe(
-    `\${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}`,
-  );
-  expect(upload.with['if-no-files-found']).toBe('error');
-  expect(checkout.id).toBe('base');
-  expect(checkout.uses).toMatch(/^actions\/checkout@/);
-  expect(verdict.id).toBe('verdict');
-  expect(verdict.run).toContain('trialkit compare');
-  expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
-}
-
-describe('the pull-request eval gate', () => {
-  it('runs preparation, checkout, comparison and upload on exactly one Linux leg', () => {
-    assertEvalGate(checkFile);
+describe('the required check and the nightly matrix', () => {
+  it('always creates one check status for PRs and pushes to main', () => {
+    expect(checkFile.workflow.on).toEqual({ pull_request: null, push: { branches: ['main'] } });
+    expect(checkJob['runs-on']).toBe('ubuntu-latest');
+    expect(checkJob.if).toBeUndefined();
+    expect(checkJob.strategy).toBeUndefined();
+    expect(checkJob.name ?? 'check').toBe('check');
+    const [head] = stepsUsing([checkFile], 'actions/checkout').map(({ step }) => step);
+    expect(head.with['fetch-depth']).toBe(0);
+    expect(checkJob.steps.find((step) => step.id === 'scope')).toMatchObject({
+      env: {
+        BASE_SHA: expression('github.event.pull_request.base.sha || github.event.before'),
+        HEAD_SHA: expression('github.event.pull_request.head.sha || github.sha'),
+        RANGE: expression("github.event_name == 'push' && '--push' || ''"),
+      },
+      run: expect.stringContaining('node scripts/ci-scope.mjs "$BASE_SHA" "$HEAD_SHA" "$RANGE"'),
+    });
   });
 
-  it('rejects a copy with the gate flag removed', () => {
-    const copy = structuredClone(checkFile);
-    delete copy.workflow.jobs.check.strategy.matrix.runtime.find((entry) => entry.gate).gate;
-    expect(() => assertEvalGate(copy)).toThrow();
+  it('runs the full unscoped matrix only on a schedule or when requested', () => {
+    expect(matrixFile.workflow.on).toEqual({
+      schedule: [expect.objectContaining({ cron: expect.any(String) })],
+      workflow_dispatch: null,
+    });
+    expect(matrixJob.strategy.matrix.os).toEqual(['ubuntu-latest', 'windows-latest']);
+    expect(matrixJob.steps.find((step) => step.run === 'pnpm check')).toBeDefined();
+    expect(matrixJob.steps.some((step) => step.if?.includes('steps.scope'))).toBe(false);
+  });
+
+  it('scopes language steps and always builds and runs the shared docs and parity checks', () => {
+    const steps = checkJob.steps;
+    const command = (run) => steps.find((step) => step.run === run);
+    const offline = (args) => command(`node scripts/run-offline.mjs "${args}"`);
+    for (const step of [
+      command('pnpm exec biome check --error-on-warnings'),
+      command('node scripts/typecheck-paths.mjs && pnpm -r typecheck'),
+      offline('pnpm exec vitest run'),
+      offline('pnpm verify:packages'),
+      offline('pnpm smoke'),
+      offline('pnpm test:contract'),
+      offline('pnpm check:changed'),
+    ]) {
+      expect(step?.if).toBe(tsLane);
+    }
+    for (const step of [
+      command('uv run ruff check && uv run ruff format --check'),
+      command('uv run mypy'),
+      command('pnpm sync:replay-sdks'),
+      command('pnpm test:replay-sdks'),
+      steps.find((entry) =>
+        entry.run?.startsWith('node scripts/run-offline.mjs "uv run pytest -n'),
+      ),
+    ]) {
+      expect(step?.if).toBe(pyLane);
+    }
+    expect(steps.find((step) => step.name === 'Check types in the Python examples')).toMatchObject({
+      if: `${pyLane} && steps.scope.outputs.typescript != 'true'`,
+      run: 'pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes -r typecheck',
+    });
+    const build = command('pnpm build');
+    expect(build).toBeDefined();
+    expect(build.if).toBeUndefined();
+    for (const step of [offline('pnpm check:docs'), offline('pnpm parity')]) {
+      expect(step).toBeDefined();
+      expect(step.if).toBeUndefined();
+      expect(steps.indexOf(step)).toBeGreaterThan(steps.indexOf(build));
+    }
+  });
+
+  it('replays the examples on both PR revisions even on a Python-only PR', () => {
+    expect(checkJob.env.EVAL_GATE).toBe(expression("github.event_name == 'pull_request'"));
+    const step = (id) => checkJob.steps.find((entry) => entry.id === id);
+    expect(step('head-prepare').if).toBe(expression("env.EVAL_GATE == 'true'"));
+    expect(step('examples')).toMatchObject({
+      if: `${tsLane} || env.EVAL_GATE == 'true'`,
+      run: 'node scripts/run-offline.mjs "pnpm --filter=./examples/* --workspace-concurrency=1 test"',
+    });
+    for (const id of ['base', 'verdict']) {
+      expect(step(id).if).toBe(expression("!cancelled() && env.EVAL_GATE == 'true'"));
+    }
+    expect(step('base-replay').if).toBe(
+      expression("!cancelled() && steps.base.outcome == 'success'"),
+    );
+    expect(step('keep').if).toBe(
+      expression("!cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != ''"),
+    );
+    expect(step('keep').with['if-no-files-found']).toBe('error');
   });
 });
 
 describe('the setup of CI', () => {
   // 3 of the 9 failed runs of the workflow died in the download of Deno with HTTP 504, and each of
   // them failed two or three legs.
-  it.each([
-    ['oven-sh/setup-bun', 'bun'],
-    ['denoland/setup-deno', 'deno'],
-  ])('tries the download of %s a second time, with a step that is the same', (action, id) => {
-    const steps = stepsUsing([checkFile], action).map(({ step }) => step);
-    expect(steps).toHaveLength(2);
+  it.each(
+    checkWorkflows.flatMap(([file]) => [
+      [file.name, file, 'oven-sh/setup-bun', 'bun'],
+      [file.name, file, 'denoland/setup-deno', 'deno'],
+    ]),
+  )('%s retries %s setup once with the same pins', (_name, file, action, id) => {
+    const steps = stepsUsing([file], action).map(({ step }) => step);
     const [firstTry, secondTry] = steps;
 
     expect(firstTry.id).toBe(id);
+    if (file === checkFile) expect(firstTry.if).toBe(tsLane);
     expect(firstTry['continue-on-error']).toBe(true);
     expect(secondTry.if).toBe(`steps.${id}.outcome == 'failure'`);
     // A second failure fails the job, and a version that only one step has would run two versions.
@@ -201,35 +247,39 @@ describe('the setup of CI', () => {
   });
 
   // When the Actions cache was down, three setup steps waited 5 minutes each (run 43095103730).
-  it('keeps the caches of uv and Bun off, so that only the store of pnpm needs the Actions cache', () => {
-    const [uv] = inputsOf('astral-sh/setup-uv');
+  it.each(checkWorkflows.map(([file]) => [file.name, file]))(
+    '%s caches only the pnpm store',
+    (_name, file) => {
+      const [uv] = inputsOf(file, 'astral-sh/setup-uv');
+      expect(uv['enable-cache']).toBe(false);
+      for (const bun of inputsOf(file, 'oven-sh/setup-bun')) expect(bun['no-cache']).toBe(true);
+      expect(inputsOf(file, 'actions/setup-node')[0].cache).toBe('pnpm');
+    },
+  );
 
-    expect(uv['enable-cache']).toBe(false);
-    for (const bun of inputsOf('oven-sh/setup-bun')) expect(bun['no-cache']).toBe(true);
-    expect(inputsOf('actions/setup-node')[0].cache).toBe('pnpm');
-  });
+  it.each(checkWorkflows.map(([file, job]) => [file.name, job]))(
+    '%s gives its job and setup steps time limits',
+    (_name, job) => {
+      // The leg of run 43095103730 took 29.1 of 30 minutes.
+      expect(job['timeout-minutes']).toBeGreaterThan(30);
+      const setup = job.steps.filter((step) =>
+        /^(pnpm\/action-setup|actions\/setup-|astral-sh\/setup-|oven-sh\/setup-|denoland\/setup-)/.test(
+          step.uses ?? '',
+        ),
+      );
 
-  it('gives each job a limit that leaves room for a stalled setup, and each setup step its own', () => {
-    // The leg of run 43095103730 took 29.1 of 30 minutes.
-    expect(checkJob['timeout-minutes']).toBeGreaterThan(30);
-    const setup = checkSteps.filter((step) =>
-      /^(pnpm\/action-setup|actions\/setup-|astral-sh\/setup-|oven-sh\/setup-|denoland\/setup-)/.test(
-        step.uses ?? '',
-      ),
-    );
-
-    expect(setup).toHaveLength(7);
-    for (const step of setup) {
-      // The cache client retries for 5 minutes and goes on without the cache. A hung step stops.
-      expect(step['timeout-minutes'], step.uses).toBeGreaterThan(5);
-      expect(step['timeout-minutes'], step.uses).toBeLessThanOrEqual(15);
-    }
-  });
+      expect(setup).toHaveLength(7);
+      for (const step of setup) {
+        // The cache client retries for 5 minutes and goes on without the cache.
+        expect(step['timeout-minutes'], step.uses).toBeGreaterThan(5);
+        expect(step['timeout-minutes'], step.uses).toBeLessThanOrEqual(15);
+      }
+    },
+  );
 
   it('gives `pnpm check` a limit of its own, below the limit of the job', () => {
-    const [gate] = checkSteps.filter((step) => step.run === 'pnpm check');
-
-    expect(gate['timeout-minutes']).toBeLessThan(checkJob['timeout-minutes']);
+    const gate = matrixJob.steps.find((step) => step.run === 'pnpm check');
+    expect(gate['timeout-minutes']).toBeLessThan(matrixJob['timeout-minutes']);
   });
 });
 
@@ -268,7 +318,7 @@ describe('the version of uv in CI', () => {
     file,
     range: /"uv[-_]build([^"]*)"/.exec(read(file))?.[1],
   }));
-  const [{ version: uv }] = inputsOf('astral-sh/setup-uv');
+  const [{ version: uv }] = inputsOf(checkFile, 'astral-sh/setup-uv');
 
   it.each(ranges)('is inside the range of uv_build in $file', ({ range }) => {
     expect(range, 'a pyproject.toml without uv_build').toBeDefined();
@@ -292,25 +342,30 @@ describe('actionlint in CI', () => {
   // that skips would pass a workflow that nobody checked). Each leg installs it from its release
   // archive, pinned by an exact version and by the SHA-256 of the archive, as secrets.yml pins
   // gitleaks. The steps are read from the parsed workflow.
-  const installs = checkSteps.filter((step) => /^Install actionlint/.test(step.name ?? ''));
-  const gate = checkSteps.findIndex((step) => step.run === 'pnpm check');
+  const installs = matrixJob.steps.filter((step) => /^Install actionlint/.test(step.name ?? ''));
+  const gate = matrixJob.steps.findIndex((step) => step.run === 'pnpm check');
 
   it('is installed on each OS of the matrix, before the gate that runs it', () => {
     expect(installs.map((step) => step.if)).toEqual([
       "runner.os == 'Linux'",
       "runner.os == 'Windows'",
     ]);
-    expect([...new Set(checkJob.strategy.matrix.os)].sort()).toEqual([
-      'ubuntu-latest',
-      'windows-latest',
-    ]);
-    for (const step of installs) expect(checkSteps.indexOf(step), step.name).toBeLessThan(gate);
+    for (const step of installs)
+      expect(matrixJob.steps.indexOf(step), step.name).toBeLessThan(gate);
+    const lean = checkJob.steps.find((step) => step.name === 'Install actionlint (Linux)');
+    expect(lean).toMatchObject({ run: installs[0].run, env: installs[0].env });
+    expect(lean.if).toBeUndefined();
+    const vitest = checkJob.steps.find((step) => step.name === 'Run Vitest');
+    const pytest = checkJob.steps.find((step) => step.name === 'Run pytest');
+    expect(checkJob.steps.indexOf(lean)).toBeLessThan(checkJob.steps.indexOf(vitest));
+    expect(checkJob.steps.indexOf(lean)).toBeLessThan(checkJob.steps.indexOf(pytest));
   });
 
   it('has an exact version, which the archive names and the download addresses come from', () => {
     const [linux, windows] = installs.map((step) => step.run);
 
-    expect(checkJob.env.ACTIONLINT_VERSION).toMatch(EXACT);
+    expect(matrixJob.env.ACTIONLINT_VERSION).toMatch(EXACT);
+    expect(checkJob.env.ACTIONLINT_VERSION).toBe(matrixJob.env.ACTIONLINT_VERSION);
     expect(linux).toMatch(/actionlint_\$\{ACTIONLINT_VERSION\}_linux_amd64\.tar\.gz/);
     expect(linux).toMatch(/\/download\/v\$\{ACTIONLINT_VERSION\}\//);
     expect(windows).toMatch(/actionlint_\$\{env:ACTIONLINT_VERSION\}_windows_amd64\.zip/);

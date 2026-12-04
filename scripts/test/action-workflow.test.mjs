@@ -169,13 +169,13 @@ describe('the workflows that run the action of this repository', () => {
     expect(steps.filter((step) => step.run !== undefined)).toEqual([]);
   });
 
-  it('selects the head only on the comparing leg and uses its own labels for each replay', () => {
+  it('selects the PR head and uses its own labels for each replay', () => {
     const [head, base] = using(check, 'actions/checkout@');
     expect(head.with.ref).toBe(
       expression(`${gate} && github.event.pull_request.head.sha || github.sha`),
     );
     expect(base.with.ref).toBe(expression('github.event.pull_request.base.sha'));
-    const test = check.steps.find((step) => step.run === 'pnpm check');
+    const test = check.steps.find((step) => step.id === 'examples');
     const replay = check.steps.find((step) => step.id === 'base-replay');
     expect(test.env).toMatchObject({
       TRIALKIT_REPLAY_SHA: expression(`${gate} && github.event.pull_request.head.sha || ''`),

@@ -1,9 +1,7 @@
 name: check
 
-# `pnpm check` on Linux and Windows. On a pull request, the Linux leg at the current versions also
-# gates the change on the evals of the examples: it compares their replayed runs with those of the
-# base commit, and keeps the comparison. The `comment` job posts it to the pull request (see the
-# last job).
+# The required check runs the affected lanes. check-matrix.yml runs the full compatibility matrix.
+# On a pull request, replay the examples on both revisions and publish the comparison.
 on:
   push:
     branches: [main]
@@ -21,39 +19,14 @@ concurrency:
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # Lowest supported (Node.js 22.23.4, Python 3.11) and current (Node.js 26 LTS, Python 3.15).
-        # The node:test fixture of the contract suite runs on the Node.js of the job.
-        # `lowest` marks the runtime that also runs the tests of the plugin on the oldest pytest.
-        # `gate` marks the runtime of the leg that gates a pull request on the evals (on Linux only).
-        #
-        # Every tool of this job has an exact version: the release of a tool cannot change a run that
-        # nobody touched (a new uv made every leg warn, and a new Python or Bun can break a test). To
-        # update one, change the number and let the run say whether it works. `ci-pins.test.mjs`
-        # fails for a number that is not exact. Dependabot bumps the actions; bump these tool
-        # versions by hand. Node.js versions are those of the manifest of `actions/setup-node`
-        # (actions/node-versions), Python versions those that `uv python list` shows. The runner
-        # images (`-latest`) still float: the log of each job names its image.
-        runtime:
-          - { node: "22.23.4", python: "3.11.18", lowest: true }
-          - { node: "26.13.0", python: "3.15.2", gate: true }
-    runs-on: ${{ matrix.os }}
-    # Only the gate leg uploads, so only that leg sets this. An empty output does not replace it.
+    runs-on: ubuntu-latest
+    # Absent on pushes. On PRs the comment job uses this to download the comparison.
     outputs:
       comparison_artifact: ${{ steps.keep.outputs.artifact-id }}
-    # A normal Windows leg takes about 20 minutes. When the Actions cache service was down, three
-    # setup steps waited 5 minutes each, and one leg took 29 of its 30 minutes (run 43095103730).
-    # The limit of the job leaves room for such an outage. Steps have limits of their own, so that
-    # a hung step stops long before the job does: 10 minutes for a setup step or an install, and 30
-    # for `pnpm check` (a leg needs about 17). The adapters turn off the timeouts of their runners,
-    # and scripts/contract.mjs stops each runner call after 600 s. The leg that gates a pull request
-    # also installs, builds and replays the base commit, which adds a few minutes.
+    # Allow time for a cache outage and the PR's second install, build and replay.
     timeout-minutes: 45
     env:
-      EVAL_GATE: ${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}
+      EVAL_GATE: ${{ github.event_name == 'pull_request' }}
       ACTIONLINT_VERSION: 1.7.12
     steps:
       # Every checkout here has `persist-credentials: false`: nothing in this job pushes, and the
@@ -61,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
       # from packageManager in package.json. When the Actions cache is down, the cache client of
@@ -71,8 +45,27 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         timeout-minutes: 10
         with:
-          node-version: ${{ matrix.runtime.node }}
+          node-version: "26.13.0"
           cache: pnpm
+      - name: Select check lanes
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RANGE: ${{ github.event_name == 'push' && '--push' || '' }}
+        run: |
+          # An older PR may not contain the scope script. Do not publish partial or empty outputs.
+          if [[ -f scripts/ci-scope.mjs ]] &&
+            scope=$(GITHUB_OUTPUT= node scripts/ci-scope.mjs "$BASE_SHA" "$HEAD_SHA" "$RANGE"); then
+            case "$scope" in
+              $'typescript=true\npython=false'|$'typescript=false\npython=true'|$'typescript=true\npython=true')
+                printf '%s\n' "$scope" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          fi
+          echo 'CI scope: selector is unavailable or did not return valid lanes; running both.' >&2
+          printf 'typescript=true\npython=true\n' >> "$GITHUB_OUTPUT"
       # The version of uv must be one that `uv_build` in each pyproject.toml allows, or every uv
       # command warns (`ci-pins.test.mjs` checks it). The caches of uv and Bun are off: only the store
       # of pnpm depends on the Actions cache, so an outage of the cache stalls one step, not three.
@@ -80,7 +73,7 @@ jobs:
         timeout-minutes: 10
         with:
           version: "0.13.6"
-          python-version: ${{ matrix.runtime.python }}
+          python-version: "3.15.2"
           enable-cache: false
       # For `pnpm smoke`, which also loads the packages in Bun and Deno. CI sets `CI`, so a runtime
       # that is missing fails the smoke step, and the step prints the version of each runtime. Each of
@@ -88,6 +81,7 @@ jobs:
       # download of Deno with HTTP 504, and each of them failed two or three legs. A second failure
       # fails the job. `ci-pins.test.mjs` checks that both tries are the same step.
       - id: bun
+        if: steps.scope.outputs.typescript == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         continue-on-error: true
         timeout-minutes: 10
@@ -101,6 +95,7 @@ jobs:
           bun-version: "1.4.4"
           no-cache: true
       - id: deno
+        if: steps.scope.outputs.typescript == 'true'
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         continue-on-error: true
         timeout-minutes: 10
@@ -115,17 +110,13 @@ jobs:
         timeout-minutes: 10
       - run: uv sync --locked
         timeout-minutes: 10
-      - run: pnpm sync:replay-sdks
+      - name: Cache the Python replay SDKs
+        if: steps.scope.outputs.python == 'true'
+        run: pnpm sync:replay-sdks
         timeout-minutes: 10
-      # actionlint lints the workflows of this repository and those that `trialkit init` writes
-      # (scripts/actionlint.mjs, which `pnpm test` runs). A missing actionlint fails that test in CI,
-      # so the lint cannot skip here. Each archive is pinned by its SHA-256, as gitleaks is in
-      # secrets.yml: no action stands between the repository and the lint. To update, run
-      # `gh release download <tag> --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' --pattern '*_windows_amd64.zip' --pattern '*_checksums.txt'`,
-      # check the archives against the checksums file, and copy the version (above, in `env`) and
-      # the two SHA-256 below.
+      # The Vitest and pytest init tests require actionlint in CI. Verify the archive before
+      # extraction; update the pin from the release's checksums file when bumping ACTIONLINT_VERSION.
       - name: Install actionlint (Linux)
-        if: runner.os == 'Linux'
         timeout-minutes: 10
         env:
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -137,24 +128,6 @@ jobs:
           mkdir "$RUNNER_TEMP/actionlint"
           tar --extract --gzip --file "$RUNNER_TEMP/$name" --directory "$RUNNER_TEMP/actionlint" actionlint
           echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
-      - name: Install actionlint (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        timeout-minutes: 10
-        env:
-          ACTIONLINT_SHA256: 6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9
-        run: |
-          $name = "actionlint_${env:ACTIONLINT_VERSION}_windows_amd64.zip"
-          $archive = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -MaximumRetryCount 3 -RetryIntervalSec 5 -OutFile $archive -Uri "https://github.com/rhysd/actionlint/releases/download/v${env:ACTIONLINT_VERSION}/$name"
-          if ((Get-FileHash -Algorithm SHA256 -Path $archive).Hash -ne $env:ACTIONLINT_SHA256) {
-            throw "The SHA-256 of $name is not $env:ACTIONLINT_SHA256"
-          }
-          $folder = Join-Path $env:RUNNER_TEMP 'actionlint'
-          Expand-Archive -Path $archive -DestinationPath $folder
-          Add-Content -Path $env:GITHUB_PATH -Value $folder
-      # Includes package policy, packed-app typechecks with TypeScript 5.4 and 7, and strict
-      # npm/pnpm runner consumers. SDK tests use local fakes; pnpm peer resolution may use the registry.
       - name: Prepare the head eval results
         id: head-prepare
         if: ${{ env.EVAL_GATE == 'true' }}
@@ -165,26 +138,88 @@ jobs:
               exit 1
             fi
           done
-      - run: pnpm check
-        timeout-minutes: 30
+      - name: Check with Biome
+        if: steps.scope.outputs.typescript == 'true'
+        run: pnpm exec biome check --error-on-warnings
+      - name: Check TypeScript types
+        if: steps.scope.outputs.typescript == 'true'
+        run: node scripts/typecheck-paths.mjs && pnpm -r typecheck
+      - name: Check with Ruff
+        if: steps.scope.outputs.python == 'true'
+        run: uv run ruff check && uv run ruff format --check
+      - name: Check Python types
+        if: steps.scope.outputs.python == 'true'
+        run: uv run mypy
+      # The recursive typecheck already checks these examples when TypeScript is selected.
+      - name: Check types in the Python examples
+        if: steps.scope.outputs.python == 'true' && steps.scope.outputs.typescript != 'true'
+        run: pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes -r typecheck
+      # Docs and parity need the built TypeScript packages on either lane.
+      - run: pnpm build
+        timeout-minutes: 10
+      - name: Run Vitest
+        if: steps.scope.outputs.typescript == 'true'
+        timeout-minutes: 15
+        run: node scripts/run-offline.mjs "pnpm exec vitest run"
+      # On PRs, replay the same examples on both revisions even when only Python changed.
+      - name: Test the examples
+        id: examples
+        if: steps.scope.outputs.typescript == 'true' || env.EVAL_GATE == 'true'
+        timeout-minutes: 10
         env:
           TRIALKIT_REPLAY_SHA: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || '' }}
           TRIALKIT_REPLAY_REF: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.ref || '' }}
-      # The lowest pytest that pytest-trialkit supports (`pytest>=9.0.3`). The step above ran the newest
-      # one, which uv.lock names.
-      - if: matrix.runtime.lowest
-        run: uv run --with 'pytest==9.0.3' pytest python/pytest
-      # The lowest ruamel.yaml that trialkit-cases supports; the gate used the locked version.
-      - if: matrix.runtime.lowest
-        run: uv run --with 'ruamel.yaml==0.17.11' pytest python/cases
-      # The lowest httpx that trialkit-replay supports; the gate used the locked version.
-      - if: matrix.runtime.lowest
-        run: uv run --with 'httpx==0.28.1' pytest python/replay python/pytest/tests/test_replay.py
-      # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
-      # left their runs in examples/*/eval-results. These steps replay the same evals on the base
-      # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the
-      # steps call no model and need no key. They also run when `pnpm check` failed, so that the
-      # comment of the pull request never shows the result of an older push.
+        run: node scripts/run-offline.mjs "pnpm --filter=./examples/* --workspace-concurrency=1 test"
+      - name: Test the Python examples on a Python-only push
+        if: steps.scope.outputs.python == 'true' && steps.scope.outputs.typescript != 'true' && env.EVAL_GATE != 'true'
+        timeout-minutes: 10
+        run: |
+          node scripts/run-offline.mjs "pnpm --filter=./examples/quickstart-pytest test"
+          cd examples/metric-recipes
+          node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml -n auto --maxprocesses=8"
+      - name: Run pytest
+        if: steps.scope.outputs.python == 'true'
+        timeout-minutes: 15
+        run: |
+          node scripts/run-offline.mjs "uv run pytest -n auto --maxprocesses=8 --ignore=python/pytest/tests --ignore=python/core/tests/test_boundary_regressions.py --ignore=python/cli/tests/test_init_e2e.py"
+          node scripts/run-offline.mjs "uv run pytest python/pytest/tests python/core/tests/test_boundary_regressions.py python/cli/tests/test_init_e2e.py"
+      - name: Test the Python replay SDKs
+        if: steps.scope.outputs.python == 'true'
+        timeout-minutes: 10
+        run: pnpm test:replay-sdks
+      - name: Test the pytest floor
+        if: steps.scope.outputs.python == 'true'
+        timeout-minutes: 10
+        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 pytest python/pytest"
+      - name: Test the ruamel.yaml floor
+        if: steps.scope.outputs.python == 'true'
+        timeout-minutes: 10
+        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 pytest python/cases"
+      - name: Test the httpx floor
+        if: steps.scope.outputs.python == 'true'
+        timeout-minutes: 10
+        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 pytest python/replay python/pytest/tests/test_replay.py"
+      - name: Verify packages and packed consumers
+        if: steps.scope.outputs.typescript == 'true'
+        timeout-minutes: 10
+        run: node scripts/run-offline.mjs "pnpm verify:packages"
+      - name: Run smoke tests
+        if: steps.scope.outputs.typescript == 'true'
+        timeout-minutes: 10
+        run: node scripts/run-offline.mjs "pnpm smoke"
+      - name: Test runner contracts
+        if: steps.scope.outputs.typescript == 'true'
+        timeout-minutes: 15
+        run: node scripts/run-offline.mjs "pnpm test:contract"
+      - name: Check documentation
+        run: node scripts/run-offline.mjs "pnpm check:docs"
+      - name: Check TypeScript and Python parity
+        run: node scripts/run-offline.mjs "pnpm parity"
+      - name: Check changed-test selection
+        if: steps.scope.outputs.typescript == 'true'
+        run: node scripts/run-offline.mjs "pnpm check:changed"
+      # The example step left runs in examples/*/eval-results. Compare them with the replay of
+      # the base commit, without a key. Run these steps after a failure too, to refresh the PR text.
       - name: Check out the base commit
         id: base
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
@@ -242,7 +277,7 @@ jobs:
             not_compared 'head replay preparation failed. See the head preparation step.'
           fi
           if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
-            not_compared 'the checks failed before the evals of this pull request ran. See the log of the check step.'
+            not_compared 'the checks failed before the evals of this pull request ran. See the example test step.'
           fi
           trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
           mkdir "$work/base" "$work/head"
@@ -297,8 +332,8 @@ jobs:
           if-no-files-found: error
 
   # One comment, which each run updates: the action of this repository (action/) finds it by its
-  # first line. The job waits for every leg of `check`, runs also when a leg failed, and not for a
-  # pull request from a fork, whose token cannot write. The number of the pull request comes from
+  # first line. The job waits for `check`, runs also when it failed, and not for a pull request
+  # from a fork, whose token cannot write. The number of the pull request comes from
   # the event, never from the artifact. The job runs no script. Its only code is that action, from
   # a checkout of the commit under test, so a pull request that changes the action tries it. A
   # comment that fails to post does not fail the check: the job summary of the gate has the same

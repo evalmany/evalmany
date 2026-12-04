@@ -127,6 +127,8 @@ trialkit report eval-results --format markdown
 - Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to write a GitHub PR workflow. Wait for a published release before running it unchanged ([Gate a pull request](docs/guide.md#gate-a-pull-request)).
 - Preview [what a reviewer sees](docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a regression, an outage, and a replay miss.
 
+To change trialkit itself, see the [required PR check and nightly compatibility matrix](CONTRIBUTING.md#development).
+
 ## Packages
 
 Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for reports and gating. `@trialkit/judge` optional peers are `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`, `ai` `^6.0.214 || ^7.0.4`, and `@trialkit/cases`; `@trialkit/judge/openai` takes your client structurally with no `openai` peer. Each range starts at the oldest release with the required APIs and no known security advisory.

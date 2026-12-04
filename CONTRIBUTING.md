@@ -12,24 +12,26 @@ For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the rep
 | `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                     |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                  |
 | `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                |
-| `scripts/`  | Build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                  |
+| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                        |
 | `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                             |
 | `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports |
-| `.github/`  | Workflows (check, secrets, site, paid evals), the Dependabot config, the security policy and the pull-request template                                 |
+| `.github/`  | Workflows (`check`, `check-matrix`, secrets, site, paid evals), Dependabot config, security policy and pull-request template                           |
 
 ## Development
 
 Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync && pnpm sync:replay-sdks`. The last command fills uv's cache for every pinned SDK generation and leaves the current generation installed. Run it again when the SDK pins or Python runtime change, before `pnpm check`: the SDK matrix itself is offline and a missing cache fails with this recovery command. Bun and Deno are optional locally; CI requires them.
 
-Run `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. The repository disables the hosted `check.yml` and `site.yml` workflows to avoid runner charges. Secret scanning remains automatic.
+Run the full `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. Hosted checks and secret scanning are automatic; the hosted `site.yml` workflow stays disabled.
 
-When enabled, `check.yml` runs the gate on Linux and Windows at the lowest supported and current runtime versions. The pull-request gate below runs only with that workflow.
+The required `check` status runs on every pull request and push to `main`, on Linux at the current runtime versions. It runs the checks for the languages that the changed paths select. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script runs both lanes. Build, docs and parity run on either lane.
+
+`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs nightly on `main` and on demand. It is not a required pull-request status.
 
 On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract driver uses Python to stop workers before it unlocks their workspaces. Linux needs `/proc` and permission to signal those workers. Windows must allow the runner to join a Job Object. Installed adapters do not need Python.
 
 ## Pull-request eval gate
 
-The Linux Node.js 26 job verifies the two checkout SHAs before replay. Support-triage records the commit and branch in its history. The required job compares them with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
+On every PR, `check` verifies the two checkout SHAs before replay, even for a Python-only change. Support-triage records the commit and branch in its history. The job compares the runs with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
 Both checkouts need fresh example `eval-results` directories. Move any existing history outside those directories before replay.
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. Fork pull requests do not run this job.
@@ -41,28 +43,28 @@ This repository's job is not the generated workflow. The [init contract](spec/in
 
 ## Checks
 
-| Step             | Command                 | What it checks                                                                                                                                   |
-| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| lint             | `pnpm lint`             | Biome and ruff, including formatting. Biome warnings fail; informational diagnostics are advice.                                                 |
-| typecheck        | `pnpm typecheck`        | Workspace path mappings and TypeScript checks for packages, examples and the site; strict mypy for Python packages and the pytest example.       |
-| build            | `pnpm build`            | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                                    |
-| test             | `pnpm test`             | Vitest for packages and scripts, serial example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                |
-| coverage         | `pnpm coverage`         | Vitest and pytest coverage reports, with no threshold. Outside `pnpm check`.                                                                     |
-| verify:packages  | `pnpm verify:packages`  | Package policy and packed consumers. Set `VERIFY_SCRATCH_ROOT` to an existing directory if OS temp or any ancestor contains omitted peers.       |
-| smoke            | `pnpm smoke`            | Load built entries with `import` and `require` in Node.js, Bun and Deno. Exercise file readers and SDK adapters on fake transports.              |
-| parity           | `pnpm parity`           | Fixed-seed TypeScript/Python checks. [The runner](scripts/parity.mjs) lists the properties and their inputs.                                     |
-| test:contract    | `pnpm test:contract`    | Adapter contracts on supported Vitest and Jest floors and current versions, and `node:test`.                                                     |
-| test:replay-sdks | `pnpm test:replay-sdks` | Sync/async OpenAI and Anthropic SDKs on fake transports; buffered bytes, close, and headers at the advertised HTTPX floors and current versions. |
-| check:docs       | `pnpm check:docs`       | Names, links, selected code blocks, generated blocks, local paths and AGENTS.md files.                                                           |
-| check:changed    | `pnpm check:changed`    | The expected `vitest run --changed` selection for changes to support-triage.                                                                     |
+| Step             | Command                 | Hosted lane      | What it checks                                                                                                                             |
+| ---------------- | ----------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| lint             | `pnpm lint`             | By language      | Biome and Ruff, including formatting. Biome warnings fail; informational diagnostics are advice.                                           |
+| typecheck        | `pnpm typecheck`        | By language      | Workspace path mappings and TypeScript checks for packages, examples and the site; strict mypy for Python packages.                        |
+| build            | `pnpm build`            | Both             | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                              |
+| test             | `pnpm test`             | By language      | Vitest, serial example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                                   |
+| coverage         | `pnpm coverage`         | Outside the gate | Vitest and pytest coverage reports, with no threshold.                                                                                     |
+| verify:packages  | `pnpm verify:packages`  | TypeScript       | Package policy and packed consumers. Set `VERIFY_SCRATCH_ROOT` to an existing directory if OS temp or any ancestor contains omitted peers. |
+| smoke            | `pnpm smoke`            | TypeScript       | Load built entries with `import` and `require` in Node.js, Bun and Deno. Exercise file readers and SDK adapters on fake transports.        |
+| parity           | `pnpm parity`           | Both             | Fixed-seed TypeScript/Python checks. [The runner](scripts/parity.mjs) lists the properties and their inputs.                               |
+| test:contract    | `pnpm test:contract`    | TypeScript       | Adapter contracts on supported Vitest and Jest floors and current versions, and `node:test`.                                               |
+| test:replay-sdks | `pnpm test:replay-sdks` | Python           | OpenAI and Anthropic SDKs on fake transports at the advertised HTTPX floors and current versions.                                          |
+| check:docs       | `pnpm check:docs`       | Both             | Names, links, selected code blocks, generated blocks, local paths and AGENTS.md files.                                                     |
+| check:changed    | `pnpm check:changed`    | TypeScript       | The expected `vitest run --changed` selection for changes to support-triage.                                                               |
 
-There is no task orchestrator: the root scripts run the pnpm and uv workspaces directly.
+The commands in the table are for the local gate. Hosted `check` splits lint, typecheck and tests by language. It also runs example replay on both revisions of every PR, regardless of lane.
 
 The root gate and the baseline replay run one example workspace at a time so their worker caps do not multiply.
 All lanes of the root `pnpm check` and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
 The pytest plugin tests and the other tests that start pytest run serially in a separate session.
 
-- The lowest-runtime jobs also test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
+- The hosted Python lane and the lowest-runtime nightly jobs test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
 - A missing Bun, Deno or Python test dependency fails CI; it never skips. The pytest plugin wheel test builds offline.
 
 ## Test layers

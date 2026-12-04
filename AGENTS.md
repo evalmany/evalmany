@@ -4,7 +4,7 @@ Instructions for coding agents and contributors in this repository. Layout, requ
 
 ## Commands
 
-Run `pnpm check` before you commit.
+Run the full `pnpm check` before you commit. The [hosted PR check](CONTRIBUTING.md#development) runs the affected language checks.
 
 ```sh
 pnpm install && uv sync
