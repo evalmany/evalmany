@@ -13,7 +13,7 @@ Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is ne
 
 ## Commands
 
-- `trialkit init`: create a pytest eval and a pull-request workflow. See [Init](#init).
+- `trialkit init`: create a pytest eval and a pull-request workflow. Options: `--dir`, `--model fake|openai|anthropic`, `--replay` / `--no-replay`, `--pm uv|pip`, `--ci github|none`, `--install`, `--dry-run`, `--force`, `--yes`. See [Init](#init).
 - `trialkit report <paths...>`: show how results change over time. Options: `--format markdown|json` (required), `--by`, `--mark`, `--eval`, `--since`, `--last`, `--k`, `--out`. For HTML, use `npx trialkit report`. See [Report](#report).
 - `trialkit compare <base> <head>`: show what changed between two sets of results, and gate a pull request. Options: `--format text|markdown|json`, `--by`, `--eval`, `--base-config`, `--head-config`, `--k`, `--out`. Gate: `--fail-on-regression`, `--gate-flips`, `--no-gate-rate`, `--max-cost`, `--min-coverage`, `--allow-missing-base`, `--allow-removed`, `--allow-dataset-change`. See [Compare](#compare).
 - `trialkit --version`, and `-h` / `--help`.
