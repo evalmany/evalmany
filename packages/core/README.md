@@ -416,8 +416,9 @@ The decision port is separate from text generation. See [Decision models](https:
 
 ```ts
 import { casesFromRows } from '@trialkit/core';
+import { db } from './database.js'; // your app's client, with query returning an array of rows
 
-const cases = casesFromRows(await db.query('select * from eval_cases'), {
+const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
   source: 'eval_cases table',
 });
 ```

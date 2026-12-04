@@ -122,11 +122,12 @@ Keep the component case after fixing the bug to prevent regressions in pull-requ
 
 ## Level 2: a component eval
 
-Use a component eval when a prompt or model change affects one production step.
+Use a component eval when a prompt or model change affects one production step. This example uses your app's OpenAI SDK client configured for OpenRouter.
 
 ```ts
 import { exact } from '@trialkit/scorers';
 import { describeEval } from '@trialkit/vitest';
+import { client } from './client.js';
 import { triageTicket } from '../src/triage.ts';
 
 const MODEL = 'z-ai/glm-5.3-flash';
@@ -141,7 +142,7 @@ describeEval(
   {
     task: async (ticket: string, ctx) => {
       const { triage, usage } = await triageTicket(ticket, {
-        client, // the app's OpenAI client, which points at OpenRouter
+        client,
         model: MODEL,
         signal: ctx.signal,
       });
@@ -293,15 +294,20 @@ Use these options when a model call is slow or can hang. You do not need to chan
 
 ```ts
 import { describeEval } from '@trialkit/vitest';
+import { triageTask } from './triage-task.js'; // your eval task
 
-describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 600_000 }, (it) => {
-  it('refund', async ({ run }) => {
-    await run('How do I get a refund?');
-  });
-});
+describeEval(
+  'triage',
+  { task: triageTask, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 600_000 },
+  (it) => {
+    it('refund', async ({ run }) => {
+      await run('How do I get a refund?');
+    });
+  },
+);
 ```
 
-- Use `trialTimeoutMs` for a trial and `runTimeoutMs` for the eval (Python: `trial_timeout_ms`, `run_timeout_ms`). A trial timeout is an error, not a quality failure. Pass `controller.signal`, not the controller itself.
+- Use `trialTimeoutMs` for a trial and `runTimeoutMs` for the eval (Python: `trial_timeout_ms`, `run_timeout_ms`). A trial timeout is an error, not a quality failure. Forward `ctx.signal` from the task to calls that support cancellation.
 - Keep real timers in eval tests. Before Node.js 24, leave `--test-timeout` off or set it high enough for the whole file. The [node:test adapter](../packages/node-test/README.md) cannot turn off that file limit.
 - Use `errorRetries` and `maxErrors` to limit outage loops. See the [run options](../packages/core/README.md#running-and-options) for defaults and the [guard contract](../spec/scenarios.md#guards-late-work-and-late-reporters) for deadline and stop behavior.
 
@@ -440,6 +446,7 @@ Use `pairwiseJudge` to ask which of two responses to one request is better: a ne
 
 ```ts
 import { pairwiseJudge } from '@trialkit/judge';
+import { model } from './judge-model.js'; // your app's ModelClient
 
 export const preference = pairwiseJudge({
   model,
@@ -503,6 +510,7 @@ Use a built-in metric when code cannot decide entailment, relevance, observed co
 ```ts
 import { metricJudge } from '@trialkit/judge';
 import { faithfulnessV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js'; // your app's ModelClient
 
 export const faithful = metricJudge(faithfulnessV1, { model });
 ```
@@ -755,8 +763,9 @@ For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases
 import { readYamlCases } from '@trialkit/cases/yaml';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
+import { triageTask } from './triage-task.js'; // your eval task
 
-describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
+describeEval('triage', { task: triageTask, trials: 3, verdict: 'majority' }, (it) => {
   it.for(readYamlCases('evals/tickets.yaml'))('$id', async ({ input, expected }, { run }) => {
     expect((await run(input)).category).toBe(expected);
   });
@@ -769,6 +778,7 @@ Use `casesFromRows` when cases come from a database or API. Select the case fiel
 
 ```ts
 import { casesFromRows } from '@trialkit/core';
+import { db } from './database.js'; // your app's client, with query returning an array of rows
 
 const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
   source: 'tickets table',
@@ -811,6 +821,7 @@ Use spans when an agent's calls, tools or intermediate messages are part of the 
 
 ```ts
 import type { TrialContext } from '@trialkit/core';
+import { executeTool } from './src/tools.js'; // your app's tool dispatcher
 
 async function answer(question: string, ctx: TrialContext) {
   ctx.log('Looking up an order', { source: 'orders' });

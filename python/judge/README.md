@@ -44,6 +44,8 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 - An unreadable reply or failed model call raises `InfrastructureError`, so the trial ends in `error`, not `fail`.
 - Each judge behaves as in [TypeScript](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md). The [spec](https://github.com/lzehrung/trialkit/blob/main/spec/README.md) holds the shared contracts.
 
+For the examples that import `model`, export a `ModelClient` from your app's `judge_model.py`. Use a [model client](#model-clients) for real calls or `from_function` for an offline test.
+
 | Module                     | Contents                                                |
 | -------------------------- | ------------------------------------------------------- |
 | `trialkit.judge`           | Judge factories, calibration, templates, MCP, and DAGs. |
@@ -87,6 +89,8 @@ Each judge returns a `Scorer` (from `trialkit.core`) with `version` `<template i
 ### Trajectory judge
 
 ```python
+from judge_model import model
+
 from trialkit.judge import trajectory_judge
 
 process = trajectory_judge(
@@ -175,14 +179,20 @@ weighted_dialogue = conversation_steps_judge(decisions=decisions, steps=steps)
 In the test form, pass the evidence as the output to `eval_score`:
 
 ```python
+from judge_model import model
+from support_bot import ask  # your app's support bot
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import faithfulness_v1
-from trialkit.pytest import AsyncScoreFixture
+from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture, describe_eval
 
 faithfulness = metric_judge(faithfulness_v1, model=model)
+pytestmark = describe_eval("support", task=ask)
 
 
-async def test_answer_is_faithful(eval_score: AsyncScoreFixture) -> None:
+async def test_answer_is_faithful(eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture) -> None:
+    question = "Which plan includes phone support?"
+    reply = await eval_run(question)
     await eval_score(
         faithfulness,
         {"request": question, "answer": reply["text"], "sources": reply["passages"]},
@@ -193,6 +203,8 @@ In the definition form, `evidence(case, output)` builds the evidence for each ca
 
 ```python
 from typing import Any
+
+from judge_model import model
 
 from trialkit.core import EvalCase
 from trialkit.judge import metric_judge
@@ -214,6 +226,8 @@ ranking = metric_judge(context_ranking_v1, model=model, evidence=ranking_evidenc
 For label metrics, use `pass_label` to define which labels pass:
 
 ```python
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import context_sufficiency_v1
 
@@ -226,6 +240,8 @@ sufficiency = metric_judge(
 Or use `expected_labels` to select acceptable labels per case from `expected` (never sent to the model):
 
 ```python
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import response_refusal_v1
 
@@ -408,6 +424,8 @@ def compare_answers(
 `prompt={"system": ..., "user": ...}` (any `Mapping`) replaces the metric's system and user text while keeping its evidence checks, reply schema, rubric, and labels.
 
 ```python
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import faithfulness_v1
 
@@ -428,6 +446,8 @@ faithfulness = metric_judge(
 - **YAML prompt files:** Write long prompts in YAML (`system: |-`; see the [TypeScript example](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt)) and load them with `read_prompt(path)` from `trialkit.judge.yaml` (requires the `yaml` extra; accepts `str` or path-like, returns `dict[str, str]`).
 
 ```python
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import faithfulness_v1
 from trialkit.judge.yaml import read_prompt
@@ -448,6 +468,8 @@ faithfulness = metric_judge(
 `read_template(path)` from `trialkit.judge.yaml` reads a YAML template (`str` or path-like) and returns what `load_template` produces. Use the same fields as `evals/polite-answer.yaml` in [TypeScript](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files):
 
 ```python
+from judge_model import model
+
 from trialkit.judge import Metric, metric_judge
 from trialkit.judge.yaml import read_template
 
@@ -475,13 +497,20 @@ politeness = metric_judge(polite, model=model)
 
 `knowledge_retention_v1`, `role_adherence_v1`, `topic_adherence_v1`, `turn_relevance_v1`, `completeness_v1`, `goal_accuracy_v1`, and `request_resolution_v1` are [metric judges](#metric-judges) of a conversation. The first four accept an optional `target` turn ID.
 
+Use a seed that leads to an assistant reply with ID `a2`, or change `target` to match your transcript.
+
 ```python
+from agent import converse  # your app's agent
+from agent_cases import seed  # the saved opening turns of the case
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import completeness_v1, knowledge_retention_v1
-from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture
+from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture, describe_eval
 
 completeness = metric_judge(completeness_v1, model=model)
 retention = metric_judge(knowledge_retention_v1, model=model)
+pytestmark = describe_eval("agent", task=converse)
 
 
 async def test_agent_conversation(eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture) -> None:
@@ -495,6 +524,8 @@ async def test_agent_conversation(eval_run: AsyncRunFixture, eval_score: AsyncSc
 In the definition form, select the `target` per case with `evidence`:
 
 ```python
+from judge_model import model
+
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import knowledge_retention_v1
 
@@ -529,6 +560,9 @@ retention = metric_judge(
 | `tool_decisions(conversation, spans)`            | One `ToolDecision` (a `dict`) for each assistant turn, also one without a call: `turnId`, `request`, `tools` (its `availableTools`) and `spans` (the spans that the turn and the results of its calls map through `spanIds`, in record order).                        |
 
 ```python
+from judge_model import model
+from recorded_session import conversation, spans  # your recorded transcript and its spans
+
 from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
 from trialkit.judge import ToolDecision, metric_judge, retrieval_turns, tool_decisions
 from trialkit.judge.metrics import faithfulness_v1, tool_appropriateness_v1
@@ -573,17 +607,25 @@ tool_use = EvalDefinition(
 In the test form, pass `{request, baseline, candidate}` to `eval_score`:
 
 ```python
+from judge_model import model
+from support_bot import ask  # the candidate version of your reply function
+
 from trialkit.judge import pairwise_judge
-from trialkit.pytest import AsyncScoreFixture
+from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture, describe_eval
 
 preference = pairwise_judge(
     model=model,
     rubric="Better: states the refund window correctly, then asks for fewer details.",
 )
+pytestmark = describe_eval("reply-preference", task=ask)
 
 
-async def test_the_new_reply_is_not_worse(eval_score: AsyncScoreFixture) -> None:
+async def test_the_new_reply_is_not_worse(
+    eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture
+) -> None:
+    question = "Can I get a refund?"
     saved = "Refunds are possible within 30 days. Please send your order number and address."
+    reply = await eval_run(question)
     await eval_score(
         preference, {"request": question, "baseline": saved, "candidate": reply["text"]}
     )
@@ -593,6 +635,8 @@ In the definition form, `evidence(case, output)` makes the evidence of each case
 
 ```python
 from typing import Any
+
+from judge_model import model
 
 from trialkit.core import Dataset, EvalCase, EvalDefinition
 from trialkit.judge import PairwiseEvidence, pairwise_judge
@@ -647,6 +691,8 @@ reply_preference = EvalDefinition(
 
 ```python
 import asyncio
+
+from judge_model import model
 
 from trialkit.core import EvalCase
 from trialkit.judge import LabeledOutput, calibrate, rubric_judge
@@ -709,6 +755,8 @@ A judge that is right on average can still flip answers on the same input. `cali
 ```python
 import asyncio
 
+from judge_model import model
+
 from trialkit.core import EvalCase
 from trialkit.judge import LabeledOutput, calibrate, rubric_judge
 
@@ -720,7 +768,7 @@ labeled = [
 
 report = asyncio.run(calibrate(judge, labeled, repeats=5))
 assert report.stability is not None
-assert report.stability.interval.low >= 0.8  # 16 outputs at least; 0.9 needs 35
+print(report.stability.interval.low)
 # UnstableCase(case_id, human, judge_labels=[True, False, ...])
 for flip in report.stability.unstable:
     print(flip.case_id, flip.judge_labels)
@@ -728,7 +776,7 @@ for flip in report.stability.unstable:
 
 - **Agreement vs stability:** `agreement`, `kappa`, `confusion`, `results`, and `disagreements` use the first call per output so repeats do not inflate sample size. `usage` and identity checks cover every call.
 - **Stability fields:** `Stability(repeats, n, stable, rate, interval, unstable, errors)` lists `UnstableCase` items in call order and `StabilityError(case_id, message, call)` items.
-- **Guidance:** Inspect `report.stability.interval.low` and `unstable` to measure judge variance on fixed outputs (evals never repeat a judge). See the [stability contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability).
+- **Guidance:** Inspect `report.stability.interval.low` and `unstable` on fixed outputs. Even with no flips, a lower bound of `0.8` needs at least 16 outputs and `0.9` needs 35. See the [stability contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability).
 - **Measured baselines:** See [Wave 1](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-1-results) and [Wave 2](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-2-results) results (note: the language probe uses constructed parallel sentences; other recipes have smoke fixtures only). Calibrate each judge on held-out application data before gating.
 
 ## Generate cases
@@ -737,6 +785,8 @@ for flip in report.stability.unstable:
 
 ```python
 import asyncio
+
+from judge_model import model
 
 from trialkit.cases import write_cases
 from trialkit.core import read_cases
@@ -937,6 +987,8 @@ decision_headings = dag_judge(decisions=dag_decisions, graph=graph)
 `mcp_use_v1`, `mcp_turn_use_v1`, and `mcp_task_completion_v1` grade SDK-free `mcp` evidence, returning one verdict and reason (not a fractional share). Server offerings must be explicit so calls cannot invent capabilities.
 
 ```python
+from judge_model import model
+
 from trialkit.judge import Conversation, McpServer, mcp_evidence, metric_judge
 from trialkit.judge.metrics import mcp_task_completion_v1, mcp_turn_use_v1, mcp_use_v1
 

@@ -78,10 +78,14 @@ const cases = readTomlCases('evals/cases.toml');
 
 ## Write a draft
 
+Pass case rows you wrote or `.rows` from [`generateCases`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases).
+
 ```ts
 import { writeCases } from '@trialkit/cases/write';
 
-await writeCases('draft.yaml', result.rows); // rows from generateCases in @trialkit/judge/generate
+await writeCases('draft.yaml', [
+  { id: 'refund', input: 'How do I get a refund?', expected: 'billing' },
+]);
 ```
 
 - **Output formats:** Writes rows (such as from [`generateCases`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases)) based on file extension: `.yaml`/`.yml` write one `cases` array (requires `yaml` peer); `.jsonl` writes canonical JSON lines ending with LF.

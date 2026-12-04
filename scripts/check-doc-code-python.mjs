@@ -4,16 +4,10 @@
 // module in a scratch folder, checked as `pnpm typecheck` checks the library: every function has
 // types, and `await` is inside an `async def` function. A test that takes the fixtures `eval_run` and
 // `eval_score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
-// `asyncio.run`. A name that the app of the reader defines (`model`, `conversation`) comes
-// from `doc-code-python/doc_code_prelude.py`, and a module of the app (`import triage_eval`)
-// is a file of that folder: the one place where a doc may use a name that no package exports. A block
-// that cannot type-check (the API of another tool, a fragment) has the line
-// `<!-- not type-checked: reason -->` above it. The check needs the Python workspace (`uv sync`).
+// `asyncio.run`. Import app modules from `doc-code-python/`. A block that cannot type-check (the API
+// of another tool, a fragment) has `<!-- not type-checked: reason -->` above it. The check needs the
+// Python workspace (`uv sync`).
 //
-// Python has no ambient names, so the check gives each block the names of the prelude that it uses and
-// does not define. It reads the blocks once with no prelude, and mypy names each undefined name; the
-// blocks then get `from doc_code_prelude import <those names>`, so that a block may define a name of
-// the prelude itself, as a TypeScript block shadows a declared global.
 // `doc-code-blocks.mjs` has what this check shares with the check of the TypeScript blocks, and
 // `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -39,15 +33,11 @@ const OPTIONAL = ['docs/migrating.md'];
 
 const LANGUAGES = ['python', 'py'];
 
-/** The folder of the prelude, below the root, and the module in it that lists the names. */
-const PRELUDE_DIR = 'scripts/doc-code-python';
-const PRELUDE = 'doc_code_prelude';
-
-/** The lines that each file has before the code of its block: the import of its prelude names. */
-const HEADER_LINES = 1;
+/** The folder containing imported modules of the reader's app, below the root. */
+const APP = 'scripts/doc-code-python';
 
 /**
- * The flags of both runs. The settings of the repository come from `pyproject.toml` (`[tool.mypy]`:
+ * The settings of the repository come from `pyproject.toml` (`[tool.mypy]`:
  * strict, Python 3.11, the source folders of the packages), so the library is checked as `pnpm
  * typecheck` checks it, and the cache of `.mypy_cache` serves both.
  */
@@ -60,23 +50,8 @@ const FLAGS = [
   '--show-column-numbers',
 ];
 
-/** The codes for a name or a module that nothing provides: the app of the reader may define it. */
-const NEEDS_PRELUDE = new Set(['name-defined', 'import-not-found', 'import']);
-
 /** The command that runs mypy in the environment that `uv sync` made, without installing anything. */
 const MYPY = { label: 'mypy', command: 'uv', args: ['run', '--no-sync', 'mypy'] };
-
-/**
- * The names that the prelude offers: the list `__all__` of its module. A name that it only defines or
- * imports is not offered, and the list stays the one place that says what a doc may assume.
- */
-function preludeNames(prelude) {
-  const source = readFileSync(join(prelude, `${PRELUDE}.py`), 'utf8');
-  const list = /^__all__\s*=\s*\[([^\]]*)\]/m.exec(source)?.[1];
-  if (list === undefined)
-    throw new Error(`${slashes(prelude)}/${PRELUDE}.py: found no __all__ list`);
-  return [...list.matchAll(/["']([A-Za-z_]\w*)["']/g)].map((match) => match[1]);
-}
 
 /**
  * Runs mypy on `files`. It returns the errors (the `error:` lines), how mypy failed (`undefined`
@@ -85,8 +60,8 @@ function preludeNames(prelude) {
  * run can fail with no error at all, and it can print errors and then crash: neither has checked the
  * blocks.
  */
-function runMypy({ mypy, root, scratch, prelude, files, timeoutMs }) {
-  const path = [scratch, prelude, process.env.MYPYPATH].filter(Boolean).join(delimiter);
+function runMypy({ mypy, root, scratch, app, files, timeoutMs }) {
+  const path = [scratch, app, process.env.MYPYPATH].filter(Boolean).join(delimiter);
   // UTF-8, so that a message with a quote or a name outside ASCII reads the same on every system.
   const env = { ...process.env, MYPYPATH: path, PYTHONUTF8: '1' };
   const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
@@ -121,58 +96,25 @@ function mypyFailure(mypy, result) {
   });
 }
 
-/**
- * The names of the prelude that each block uses and does not define, as `{ file: [names] }`: mypy
- * calls such a name undefined when it reads the block alone.
- */
-function namesNeeded(errors, offered) {
-  const needed = {};
-  for (const { at, text, code } of errors) {
-    const name = /^Name "(\w+)" is not defined$/.exec(text)?.[1];
-    if (code !== 'name-defined' || name === undefined || !offered.includes(name)) continue;
-    const file = basename(slashes(at));
-    needed[file] = [...new Set([...(needed[file] ?? []), name])].sort();
-  }
-  return needed;
-}
-
 /** An error as `{ where, rank, text }`: see `locate` in `check-doc-code.mjs`. */
 function locate({ at, line, text, code }, blocks, docs, root) {
-  const hint = NEEDS_PRELUDE.has(code)
-    ? ` (a name of the reader's app goes in ${PRELUDE_DIR})`
-    : '';
+  const hint = code === 'import-not-found' ? ` (declare imported app modules in ${APP}/)` : '';
   const message = `${code === undefined ? '' : `${code}: `}${text}${hint}`;
-  const place = placeOf(basename(slashes(at)), line - HEADER_LINES, blocks, docs);
+  const place = placeOf(basename(slashes(at)), line, blocks, docs);
   if (place) return { ...place, text: message };
   const file = slashes(relative(root, resolve(root, at))).replace(/^(\.\.\/)+/, '');
   return { where: `${file}:${line}`, rank: Number.MAX_SAFE_INTEGER, text: message };
 }
 
-/** The file for a block: the import of its prelude names (a blank line for none), and its code. */
-function fileText({ code }, names) {
-  const imports = names.length > 0 ? `from ${PRELUDE} import ${names.join(', ')}` : '';
-  return `${imports}\n${code}\n`;
-}
-
-/**
- * What mypy finds in the blocks `kept` in `scratch`, one text for each problem. The first run reads
- * the blocks alone, to learn which names of the prelude each one needs; the second reads them with
- * those names.
- */
+/** What mypy finds in the blocks `kept` in `scratch`, one text for each problem. */
 function mypyProblems({ kept, docs, ...settings }) {
-  const { scratch, mypy, prelude, root } = settings;
-  const offered = preludeNames(prelude);
+  const { scratch, mypy, root } = settings;
   const files = kept.map((block) => join(scratch, block.name));
-  writeBlocks(scratch, kept, (block) => fileText(block, []));
-  const first = runMypy({ ...settings, files });
-  const stopped = mypyFailure(mypy, first);
-  if (stopped !== undefined) return [stopped];
-  const needed = namesNeeded(first.errors, offered);
-  writeBlocks(scratch, kept, (block) => fileText(block, needed[block.name] ?? []));
-  const second = runMypy({ ...settings, files });
-  const failure = mypyFailure(mypy, second);
+  writeBlocks(scratch, kept, ({ code }) => `${code}\n`);
+  const result = runMypy({ ...settings, files });
+  const failure = mypyFailure(mypy, result);
   if (failure !== undefined) return [failure];
-  return second.errors
+  return result.errors
     .map((error) => locate(error, kept, docs, root))
     .sort((a, b) => a.rank - b.rank)
     .map(({ where, text }) => `${where}: ${text}`);
@@ -189,7 +131,7 @@ export function pythonDocCodeProblems({
   sources = Object.fromEntries(
     pythonDocs(root).map((doc) => [doc, readFileSync(join(root, doc), 'utf8')]),
   ),
-  prelude = join(root, PRELUDE_DIR),
+  app = join(root, APP),
   mypy = MYPY,
   timeoutMs,
 } = {}) {
@@ -207,7 +149,7 @@ export function pythonDocCodeProblems({
   const scratch = mkdtempSync(join(cache, 'doc-code-python-'));
   try {
     const docs = Object.keys(sources);
-    const found = mypyProblems({ kept, docs, root, scratch, prelude, mypy, timeoutMs });
+    const found = mypyProblems({ kept, docs, root, scratch, app, mypy, timeoutMs });
     return [...problems, ...found];
   } finally {
     rmSync(scratch, { recursive: true, force: true });

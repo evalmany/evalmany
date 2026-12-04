@@ -26,13 +26,14 @@ OpenAI defines the left column in its [graders guide](https://developers.openai.
 | `python`: `grade(sample, item)`                                       | A scorer that you write: `{ name, version, score }` (Python: `@scorer`)                                                    |
 | Dashboard and `report_url`                                            | JSON Lines, `trialkit report` and `trialkit compare`                                                                       |
 
-The test calls the application and scores its output (`client` is the OpenAI client of your app, here pointed at OpenRouter):
+The test calls the app and scores its output. The app's OpenAI SDK client points at OpenRouter:
 
 ```ts
 import { classifierJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
+import { client } from './client.js';
 import { triageTicket } from '../src/triage.ts';
 
 const judge = openaiModel({ client, model: 'z-ai/glm-5.3-flash' });
@@ -47,8 +48,15 @@ const summary = classifierJudge({
 describeEval(
   'triage',
   {
-    task: async (ticket: string, { signal }) =>
-      (await triageTicket(ticket, { client, model: 'z-ai/glm-5.3-flash', signal })).triage,
+    task: async (ticket: string, ctx) => {
+      const { triage, usage } = await triageTicket(ticket, {
+        client,
+        model: 'z-ai/glm-5.3-flash',
+        signal: ctx.signal,
+      });
+      ctx.addUsage(usage);
+      return triage;
+    },
     trials: 3,
     verdict: 'majority',
   },
@@ -111,6 +119,7 @@ Before:
 ```ts
 // triage.eval.ts
 import { evalite } from 'evalite';
+import { client } from './client.js'; // your app's OpenAI SDK client
 import { triageTicket } from '../src/triage.ts';
 
 evalite('triage', {
@@ -130,17 +139,19 @@ After:
 // triage.eval.test.ts
 import { exact } from '@trialkit/scorers';
 import { describeEval } from '@trialkit/vitest';
+import { client } from './client.js'; // your app's OpenAI SDK client
 import { triageTicket } from '../src/triage.ts';
 
 describeEval(
   'triage',
   {
-    task: async (ticket: string, { signal }) => {
-      const { triage } = await triageTicket(ticket, {
+    task: async (ticket: string, ctx) => {
+      const { triage, usage } = await triageTicket(ticket, {
         client,
         model: 'z-ai/glm-5.3-flash',
-        signal,
+        signal: ctx.signal,
       });
+      ctx.addUsage(usage);
       return triage.category;
     },
     trials: 3,
@@ -273,10 +284,12 @@ Use this when a prompt, a model call and `JSON.parse` decide a score. Replace th
 | Hand-counted tokens             | Usage attached to the trial and token budget           |
 | Numeric scale or labels         | `classifierJudge({ choices, passLabel })`              |
 
-Before:
+Before, the judge sends its prepared `messages` to your app's OpenAI SDK client:
 
 <!-- not type-checked: a fragment that calls the OpenAI SDK -->
 ```ts
+import { client } from './client.js';
+
 const reply = await client.chat.completions.create({ model: 'z-ai/glm-5.3-flash', messages });
 const verdict = JSON.parse(reply.choices[0]?.message.content ?? '{}');
 return Boolean(verdict.pass);
@@ -287,6 +300,7 @@ After:
 ```ts
 import { rubricJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
+import { client } from './client.js'; // your app's OpenAI SDK client
 
 const summaryJudge = rubricJudge({
   name: 'summary',

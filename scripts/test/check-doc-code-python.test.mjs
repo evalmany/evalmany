@@ -13,18 +13,17 @@ const scratch = scratchFolders();
 /** A Markdown text: the lines, then a block of `code` in `language` (the fence is on line 3). */
 const doc = (code, language = 'python') => `# Doc\n\n\`\`\`${language}\n${code}\n\`\`\`\n`;
 
-/** A prelude with one name and one module of an app, so that the tests do not read the real one. */
-function preludeFolder() {
-  const dir = scratch('check-doc-code-python-prelude-');
+/** App modules for the tests, independent of the documentation fixtures. */
+function appFolder() {
+  const dir = scratch('check-doc-code-python-app-');
   writeFiles(dir, {
-    'doc_code_prelude.py': '__all__ = ["client"]\n\nclient: int\n',
     'shop.py': 'def price(sku: str) -> int:\n    raise NotImplementedError\n',
   });
   return dir;
 }
 
 const problemsOf = (sources, options = {}) =>
-  pythonDocCodeProblems({ sources, prelude: preludeFolder(), ...options });
+  pythonDocCodeProblems({ sources, app: appFolder(), ...options });
 
 describe('pythonDocs', () => {
   it('lists the guide and the migration notes, then the README of each Python package', () => {
@@ -88,41 +87,28 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
     expect(problems[0]).toMatch(/^docs\/a\.md:7: arg-type: /);
   });
 
-  it('lets a block use the names of the prelude, with the types that it gives them', () => {
-    const code = ['total = client + 1', 'text: str = client'].join('\n');
-
+  it('checks the types of imported app names', () => {
+    const code = 'from shop import price\ntext: str = price("a")';
     const problems = problemsOf({ 'docs/a.md': doc(code) });
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^docs\/a\.md:5: assignment: /);
   });
 
-  it('refuses a name that the prelude does not have, and says where such a name goes', () => {
-    const problems = problemsOf({ 'docs/a.md': doc('total = missing + 1') });
+  it('requires a block to import or define its app names', () => {
+    const problems = problemsOf({ 'docs/a.md': doc('cost = price("a")') });
 
-    expect(problems).toEqual([
-      expect.stringMatching(
-        /^docs\/a\.md:4: name-defined: .*missing.* \(a name of the reader's app goes in scripts\/doc-code-python\)$/,
-      ),
-    ]);
+    expect(problems).toEqual([expect.stringMatching(/^docs\/a\.md:4: name-defined: .*price.*$/)]);
   });
 
-  it('lets a block define a name of the prelude, so that the block shadows it', () => {
-    // The prelude says that `client` is an `int`. A block that makes its own `client` is not
-    // checked against it, as a TypeScript block shadows a declared global.
-    const code = ['client = "text"', 'upper = client.upper()'].join('\n');
-
-    expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
-  });
-
-  it('lets a block import a module of the app that the prelude holds, and no other', () => {
+  it('lets a block import a module of the app, and reports a missing module', () => {
     const code = ['from shop import price', 'from nothing import thing', '', 'cost = price("a")'];
 
     const problems = problemsOf({ 'docs/a.md': doc(code.join('\n')) });
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(
-      /^docs\/a\.md:5: import-not-found: .*nothing.* \(a name of the reader's app goes in /,
+      /^docs\/a\.md:5: import-not-found: .*nothing.* \(declare imported app modules in scripts\/doc-code-python\/\)$/,
     );
   });
 
@@ -241,15 +227,6 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^docs\/migrating\.md:4: assignment: /);
-  });
-
-  it('fails for a prelude that lists no names, before it runs mypy', () => {
-    const dir = scratch('check-doc-code-python-empty-');
-    writeFiles(dir, { 'doc_code_prelude.py': 'client: int\n' });
-
-    expect(() => problemsOf({ 'docs/a.md': doc('x = 1') }, { prelude: dir })).toThrow(
-      /found no __all__ list/,
-    );
   });
 });
 

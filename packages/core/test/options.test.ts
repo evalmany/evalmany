@@ -336,8 +336,10 @@ describe('the option tables of the README', () => {
     expect(tableNames('`StartRunOptions` / `RunOptions` field')).toEqual(
       [...RUN_OPTIONS, 'signal', 'concurrency'].sort(),
     );
-    expect(tableNames('`SuiteOptions` field')).toEqual(
-      [...RUN_OPTIONS, 'name', 'concurrency'].sort(),
+    // SuiteOptions inherits the run table (except `signal`) and lists only the fields it adds.
+    expect(tableNames('`SuiteOptions` field')).toEqual(['concurrency', 'name']);
+    expect(readme.join('\n')).toContain(
+      '`SuiteOptions` inherits all [`StartRunOptions`](#running-and-options) fields except `signal`',
     );
   });
 });

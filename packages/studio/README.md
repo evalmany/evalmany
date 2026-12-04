@@ -16,12 +16,13 @@ Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit
 
 ## Example
 
-A studio file connects an eval that takes a config to functions that your app already has:
+A studio file connects an eval to your app's model client and its config and case stores:
 
 ```ts
 // evals/triage.studio.ts
 import { studio } from '@trialkit/studio';
 import { type Config, queryTickets, readConfig, writeCandidate, writeTickets } from '../src/db.ts';
+import { client } from './client.js'; // your app's OpenAI SDK client
 import { triageEval } from './triage.eval.ts';
 
 export default studio({
@@ -126,6 +127,7 @@ import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { type Config, readConfigSync, readTicketsSync } from '../src/db.ts';
 import { triage } from '../src/triage.ts';
+import { client } from './client.js'; // your app's OpenAI SDK client
 
 const studioRun = studioDraft<Config, string, string>(process.env['TRIALKIT_STUDIO_DRAFT']); // undefined outside the studio
 const config = studioRun?.config ?? readConfigSync('production');

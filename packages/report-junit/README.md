@@ -15,8 +15,9 @@ Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peer: `@trialkit/
 ```ts
 import { runEval } from '@trialkit/core';
 import { junitFile } from '@trialkit/report-junit';
+import { evaluation } from './evaluation.ts'; // your app's eval definition
 
-await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
+await runEval(evaluation, { reporters: [junitFile({ dir: 'reports' })] });
 ```
 
 - In a runner suite, `reporters` replaces the default file; add `jsonlFile({ dir: 'eval-results' })` if needed.

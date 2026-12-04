@@ -17,12 +17,13 @@ Pass a tracer from a provider configured with an exporter, or register such a pr
 ```ts
 import { runEval } from '@trialkit/core';
 import { otelReporter } from '@trialkit/report-otel';
+import { evaluation } from './evaluation.ts'; // your app's eval definition
 
-await runEval(definition, { reporters: [otelReporter()] });
+await runEval(evaluation, { reporters: [otelReporter()] });
 ```
 
 - In a runner suite, `reporters` replaces the default file; add `jsonlFile({ dir: 'eval-results' })` if needed.
-- Shared reporters keep state per run. Tracer errors become core reporter errors and disable that reporter for the run; the reporter tries to end that run's open spans with ERROR status, then exports every span it can.
+- You can share reporters across runs. A tracer error disables that reporter for the run and appears in `RunResult.reporterErrors`. The reporter tries to end that run's open spans with `ERROR` status. The provider exports the spans.
 - `genAi: true` adds Datadog LLM Observability attributes without removing `trialkit.*`.
 
 ## Reference
@@ -97,6 +98,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { BasicTracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { runEval } from '@trialkit/core';
 import { otelReporter } from '@trialkit/report-otel';
+import { evaluation } from './evaluation.ts'; // your app's eval definition
 
 const publicKey = process.env['LANGFUSE_PUBLIC_KEY'];
 const secretKey = process.env['LANGFUSE_SECRET_KEY'];
@@ -114,7 +116,7 @@ const provider = new BasicTracerProvider({
 });
 const tracer = provider.getTracer('my-evals');
 try {
-  await runEval(definition, { reporters: [otelReporter({ tracer })] });
+  await runEval(evaluation, { reporters: [otelReporter({ tracer })] });
 } finally {
   await provider.shutdown();
 }
@@ -140,6 +142,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { BasicTracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { runEval } from '@trialkit/core';
 import { otelReporter } from '@trialkit/report-otel';
+import { evaluation } from './evaluation.ts'; // your app's eval definition
 
 const apiKey = process.env['PHOENIX_API_KEY'];
 const provider = new BasicTracerProvider({
@@ -154,7 +157,7 @@ const provider = new BasicTracerProvider({
 });
 const tracer = provider.getTracer('my-evals');
 try {
-  await runEval(definition, { reporters: [otelReporter({ tracer })] });
+  await runEval(evaluation, { reporters: [otelReporter({ tracer })] });
 } finally {
   await provider.shutdown();
 }

@@ -1,10 +1,8 @@
 // Type-checks the TypeScript code blocks of the docs against the built packages, so that an
 // example that a reader copies compiles. The docs are the README, the guide, the migration notes,
 // the design and the README of each package (`typeScriptDocs`). Each ```ts block is one module in a
-// scratch project. A name that the app of the reader defines (`client`, `db`, `./classify.ts`) comes
-// from `doc-code-prelude.d.ts`, and a file of the app that a pattern cannot name (`./src/classify.ts`)
-// is a file of `doc-code-app/`: the one place where a doc may use a name that no package exports. A
-// block that cannot compile (the API of another tool, a fragment) has the line
+// scratch project. Import app modules from `doc-code-app/`, or use an import pattern declared in
+// `doc-code-prelude.d.ts`. A block that cannot compile (the API of another tool, a fragment) has
 // `<!-- not type-checked: reason -->` above it. The check reads `dist`: run `pnpm build` first. It
 // runs the lowest TypeScript that trialkit supports and the one that the repository builds with
 // (`findCompilers` of `compilers.mjs`). `doc-code-blocks.mjs` has what this check shares with the
@@ -47,9 +45,6 @@ const PRELUDE = 'scripts/doc-code-prelude.d.ts';
 const APP = 'scripts/doc-code-app';
 
 const LANGUAGES = ['ts', 'typescript'];
-
-/** The errors for a name that no package exports: the app of the reader may define it. */
-const NEEDS_PRELUDE = new Set(['TS2304', 'TS2307', 'TS2552', 'TS18004']);
 
 /** The settings of the repository (`tsconfig.base.json`) for an ESM app that a bundler builds. */
 const COMPILER_OPTIONS = {
@@ -134,7 +129,7 @@ function toolPaths(root, scratch) {
  */
 function locate({ at, code, text }, blocks, docs) {
   const match = /^(.+)\((\d+),\d+\)$/.exec(at ?? '');
-  const hint = NEEDS_PRELUDE.has(code) ? ` (a name of the reader's app goes in ${PRELUDE})` : '';
+  const hint = code === 'TS2307' ? ` (declare imported app modules in ${APP}/)` : '';
   const line = Number(match?.[2]);
   const place = match ? placeOf(match[1], line, blocks, docs) : undefined;
   if (place) return { ...place, text: `${code}: ${text}${hint}` };

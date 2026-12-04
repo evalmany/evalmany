@@ -69,6 +69,8 @@ describeEval('refund-answer', { task: answer }, (it) => {
 - Reply usage counts toward the scorer, including known tokens and cost on a refused or unfinished reply.
 - Unreadable replies or failed model calls end the trial in `error`, not `fail`. See [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors).
 
+For the examples that import `model`, export a `ModelClient` from your app's `judge-model.js`. Use a [model client](#model-clients) for real calls or `fromFunction` for an offline test.
+
 ## API
 
 Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` for built-in metrics and `/yaml` for file readers.
@@ -203,6 +205,8 @@ import { defineEval, type EvalCase } from '@trialkit/core';
 import { describeEval } from '@trialkit/vitest';
 import { metricJudge } from '@trialkit/judge';
 import { contextRankingV1, faithfulnessV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js';
+import { ask } from './support-bot.js'; // your app's support bot
 
 interface Reply {
   text: string;
@@ -344,6 +348,7 @@ Each constant is a frozen `Metric` (`{ template }`) carrying its evidence and la
 ```ts
 import { metricJudge } from '@trialkit/judge';
 import { responseRefusalV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js';
 
 export const refusal = metricJudge(responseRefusalV1, {
   model,
@@ -364,6 +369,7 @@ export const refusal = metricJudge(responseRefusalV1, {
 import type { EvalCase } from '@trialkit/core';
 import { metricJudge, type Tool } from '@trialkit/judge';
 import { taskCompletionV1, toolAppropriatenessV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js';
 
 interface Job {
   task: string;
@@ -464,6 +470,7 @@ export function compareAnswers(baseUrl: string, model: string, apiKey: string, t
 ```ts
 import { metricJudge } from '@trialkit/judge';
 import { faithfulnessV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js';
 
 const faithfulness = metricJudge(faithfulnessV1, {
   model,
@@ -507,6 +514,7 @@ user: |-
 import { metricJudge } from '@trialkit/judge';
 import { faithfulnessV1 } from '@trialkit/judge/metrics';
 import { readPrompt } from '@trialkit/judge/yaml';
+import { model } from './judge-model.js';
 
 export const faithfulness = metricJudge(faithfulnessV1, {
   model,
@@ -525,6 +533,8 @@ export const faithfulness = metricJudge(faithfulnessV1, {
 ```ts
 import { defineEval, type EvalCase } from '@trialkit/core';
 import { pairwiseJudge } from '@trialkit/judge';
+import { model } from './judge-model.js';
+import { replyV1, replyV2 } from './replies.js'; // your app's current and candidate reply functions
 
 interface Ticket {
   text: string;
@@ -533,9 +543,6 @@ interface Replies {
   baseline: string;
   candidate: string;
 }
-// The current and the new version of your reply function.
-declare function replyV1(ticket: Ticket): Promise<string>;
-declare function replyV2(ticket: Ticket): Promise<string>;
 
 export default defineEval({
   name: 'reply-preference',
@@ -695,6 +702,7 @@ schema:
 ```ts
 import { type Metric, metricJudge } from '@trialkit/judge';
 import { readTemplate } from '@trialkit/judge/yaml';
+import { model } from './judge-model.js';
 
 const polite: Metric<{ request: string; answer: string }> = {
   template: readTemplate('evals/polite-answer.yaml'),
@@ -711,10 +719,15 @@ export const politeness = metricJudge(polite, { model });
 
 `knowledgeRetentionV1`, `roleAdherenceV1`, `topicAdherenceV1`, `turnRelevanceV1`, `completenessV1`, `goalAccuracyV1`, and `requestResolutionV1` are [metric judges](#metric-judges) for conversations. The first four also accept an optional `target` turn ID.
 
+Use a seed that leads to an assistant reply with ID `a2`, or change `target` to match your transcript.
+
 ```ts
 import { metricJudge } from '@trialkit/judge';
 import { completenessV1, knowledgeRetentionV1 } from '@trialkit/judge/metrics';
 import { describeEval } from '@trialkit/vitest';
+import { seed } from './agent-cases.js'; // the saved opening turns of the case
+import { converse } from './agent.js'; // your app's agent
+import { model } from './judge-model.js';
 
 const completeness = metricJudge(completenessV1, { model });
 const retention = metricJudge(knowledgeRetentionV1, { model });
@@ -741,31 +754,43 @@ describeEval('agent', { task: converse }, (it) => {
 
 ### Projection helpers
 
-`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` split a conversation into per-decision evidence. Pass each item directly to a metric and keep verdicts separate (do not average them or mix a decision with plan quality/adherence).
+`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` split a conversation into per-decision evidence. Score each item in its own trial. Do not average its verdict with other decisions or plan metrics.
 
 - **`retrievalTurns(conversation, references?)`:** Returns one `RetrievalTurn` per assistant turn with a `retrievedContexts` snapshot (even empty): `turnId`, `request` (prior dialogue), `answer` (turn content), and `sources` (own snapshot). Passing `references` (turn-id map of factual references) adds `reference` (`ReferencedRetrievalTurn`).
 - **`toolDecisions(conversation, spans)`:** Returns one `ToolDecision` per assistant turn (even with no tool call): `turnId`, `request`, `tools` (own `availableTools` snapshot), and `spans` (spans mapped from the turn and its tool results via `spanIds`, in record order).
 
 ```ts
-import { calibrate, metricJudge, retrievalTurns, toolDecisions } from '@trialkit/judge';
+import {
+  calibrate,
+  metricJudge,
+  retrievalTurns,
+  toolDecisions,
+  type RetrievalTurn,
+} from '@trialkit/judge';
 import { faithfulnessV1, toolAppropriatenessV1 } from '@trialkit/judge/metrics';
 import { describeEval } from '@trialkit/vitest';
+import { model } from './judge-model.js';
+import { conversation, humanLabels, spans } from './recorded-session.js'; // your labeled recording
 
-// One faithfulness verdict for each retrieval turn, in a test body.
+// One case per retrieval turn. The saved turn is both the input and the evidence.
 const faithful = metricJudge(faithfulnessV1, { model });
-describeEval('retrieval', { task: converse }, (it) => {
-  it('grades each retrieval turn', async ({ score }) => {
-    for (const turn of retrievalTurns(conversation)) await score(faithful, turn);
+describeEval('retrieval', { task: (turn: RetrievalTurn) => turn }, (it) => {
+  it.for(retrievalTurns(conversation))('$turnId', async (turn, { run, score }) => {
+    await score(faithful, await run(turn));
   });
 });
 
-// One calibration item for each decision: the output is the evidence, and `calibrate` replays its spans.
-const labeled = toolDecisions(conversation, spans).map((decision) => ({
-  evalCase: { id: decision.turnId, input: decision.request },
-  output: decision,
-  label: humanLabels[decision.turnId] ?? false,
-  spans: decision.spans,
-}));
+// One calibration item per decision. Calibrate replays the captured spans.
+const labeled = toolDecisions(conversation, spans).map((decision) => {
+  const label = humanLabels[decision.turnId];
+  if (label === undefined) throw new Error(`Missing human label for ${decision.turnId}`);
+  return {
+    evalCase: { id: decision.turnId, input: decision.request },
+    output: decision,
+    label,
+    spans: decision.spans,
+  };
+});
 const report = await calibrate(metricJudge(toolAppropriatenessV1, { model }), labeled);
 ```
 
@@ -781,6 +806,7 @@ const report = await calibrate(metricJudge(toolAppropriatenessV1, { model }), la
 ```ts
 import { calibrate } from '@trialkit/judge';
 import { expect } from 'vitest';
+import { labeledOutputs } from './calibration-data.js'; // your human-labeled examples
 import { summary } from './judges.ts';
 
 const report = await calibrate(summary, labeledOutputs);
@@ -841,6 +867,7 @@ A judge that is right on average can still flip answers on the same input. `cali
 ```ts
 import { calibrate } from '@trialkit/judge';
 import { expect } from 'vitest';
+import { labeledOutputs } from './calibration-data.js'; // your human-labeled examples
 import { summary } from './judges.ts';
 
 const report = await calibrate(summary, labeledOutputs, { repeats: 5 });
@@ -862,6 +889,7 @@ report.stability?.unstable; // [{ caseId, human, judgeLabels: [true, false, true
 import { writeCases } from '@trialkit/cases/write';
 import { readCases } from '@trialkit/core/node';
 import { generateCases } from '@trialkit/judge/generate';
+import { model } from './judge-model.js';
 
 const result = await generateCases({
   model,
@@ -978,6 +1006,7 @@ const judgeModel = openaiModel({
 ```ts
 import { type Conversation, type McpServer, mcpEvidence, metricJudge } from '@trialkit/judge';
 import { mcpTaskCompletionV1, mcpTurnUseV1, mcpUseV1 } from '@trialkit/judge/metrics';
+import { model } from './judge-model.js';
 
 const servers: McpServer[] = [
   {

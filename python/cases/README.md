@@ -83,10 +83,14 @@ settings = read_yaml_mapping("evals/settings.yaml")
 
 ## Write a draft
 
+Pass case rows you wrote or `.rows` from [`generate_cases`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#generate-cases).
+
 ```python
 from trialkit.cases import write_cases
 
-write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.judge.generate
+write_cases(
+    "draft.yaml", [{"id": "refund", "input": "How do I get a refund?", "expected": "billing"}]
+)
 ```
 
 - **Output formats:** Writes `EvalCase` values or case rows to a new file. `.yaml`/`.yml` write one `cases` array (requires `ruamel.yaml`; missing parser raises `ImportError`); `.jsonl` writes canonical JSON lines.
@@ -94,7 +98,7 @@ write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.j
 - **Draft rules:** Validates values before creating the file (built-in types, `list`/`tuple` for arrays, `TypeError` names `write_cases rows: row <n>`, YAML max 64 levels). Keeps `input: null`; omits `None` optional fields, empty `tags`, and empty `metadata`.
 - **Exclusive write & cleanup:** Fails with `FileExistsError` if the file exists; invalid rows or missing parsers leave no file. On write failure, deletes only the created file; a delete failure raises `OSError` naming the leftover draft with the write error as `__cause__` (`KeyboardInterrupt`/`SystemExit` carry it as a note).
 - **YAML formatting:** Omits aliases and folded lines. Double-quotes date, number, or `yes` lookalikes, control characters, and multiline text starting with a space or line break; other multiline text uses a literal block. Exact ECMAScript-double integers (`2**60`) stay integers; others (`2**63 - 1`) serialize as rounded floats ([draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md)).
-- **Next step:** Read the file back with `read_yaml_cases` or `read_cases`, review and edit it, then copy approved rows into your dataset.
+- **Next step:** Read the draft back with `trialkit.cases.read_yaml_cases` or `trialkit.core.read_cases`. Review it before adding rows to your dataset.
 
 ## Cases from traces
 

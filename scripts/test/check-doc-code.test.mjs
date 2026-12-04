@@ -83,11 +83,11 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
   });
 
-  it('lets a doc use the names of the prelude, and no other', () => {
-    const code = ['export const a = client;', 'export const b = missing;'].join('\n');
+  it('requires a block to import or define its app names', () => {
+    const code = 'export const a = client;';
 
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([
-      "docs/a.md:5: TS2304: Cannot find name 'missing'. (a name of the reader's app goes in scripts/doc-code-prelude.d.ts)",
+      "docs/a.md:4: TS2304: Cannot find name 'client'.",
     ]);
   });
 
@@ -99,7 +99,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     ].join('\n');
 
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([
-      "docs/a.md:5: TS2307: Cannot find module './nothing.ts' or its corresponding type declarations. (a name of the reader's app goes in scripts/doc-code-prelude.d.ts)",
+      "docs/a.md:5: TS2307: Cannot find module './nothing.ts' or its corresponding type declarations. (declare imported app modules in scripts/doc-code-app/)",
     ]);
   });
 
@@ -221,6 +221,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
 
   it('tells ./src/classify.ts, which takes the client, from ../src/classify.ts, which takes the text', () => {
     const imports = [
+      "import { client } from './client.js';",
       "import { classify as withClient } from './src/classify.ts';",
       "import { classify as withText } from '../src/classify.ts';",
       '',
@@ -239,14 +240,15 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'docs/a.md': doc(right.join('\n')) })).toEqual([]);
     const problems = problemsOf({ 'docs/a.md': doc(swapped.join('\n')) });
     expect(problems).toHaveLength(2);
-    expect(problems[0]).toMatch(/^docs\/a\.md:7: TS2554: /);
-    expect(problems[1]).toMatch(/^docs\/a\.md:8: TS2554: /);
+    expect(problems[0]).toMatch(/^docs\/a\.md:8: TS2554: /);
+    expect(problems[1]).toMatch(/^docs\/a\.md:9: TS2554: /);
   });
 
   it('checks that the cases of a dataset and the task of an eval agree', () => {
     const block = (input) =>
       [
         "import { defineEval } from '@trialkit/core';",
+        "import { ask } from './support-bot.js';",
         '',
         'export default defineEval({',
         "  name: 'support',",
