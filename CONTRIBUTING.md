@@ -23,9 +23,9 @@ Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.j
 
 Run the full `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. Hosted checks and secret scanning are automatic; the hosted `site.yml` workflow stays disabled.
 
-The required `check` status runs on every pull request and push to `main`, on Linux at the current runtime versions. It runs the checks for the languages that the changed paths select. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script runs both lanes. Build, docs and parity run on either lane.
+The `check` status runs on every pull request and push to `main`, on Linux at the current runtime versions. It runs the checks for the languages that the changed paths select. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script runs both lanes. Build, docs and parity run on either lane.
 
-`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs nightly on `main` and on demand. It is not a required pull-request status.
+`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs nightly on `main` and on demand. It does not run on pull requests. GitHub cannot require a status on this private repository's plan, so `check` does not block a merge: run `pnpm check` locally before every merge, docs-only changes included.
 
 On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract driver uses Python to stop workers before it unlocks their workspaces. Linux needs `/proc` and permission to signal those workers. Windows must allow the runner to join a Job Object. Installed adapters do not need Python.
 

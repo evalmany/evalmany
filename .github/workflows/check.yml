@@ -1,6 +1,6 @@
 name: check
 
-# The required check runs the affected lanes. check-matrix.yml runs the full compatibility matrix.
+# The check runs the affected lanes (a private repository on the free plan cannot require it). check-matrix.yml runs the full compatibility matrix.
 # On a pull request, replay the examples on both revisions and publish the comparison.
 on:
   push:

@@ -38,6 +38,13 @@ def _identity(path: Path, *, follow_symlinks: bool = True) -> os.stat_result | N
         return None
 
 
+def _is_junction(entry: os.stat_result) -> bool:
+    """A Windows directory junction; mypy checks this branch only for Windows."""
+    if sys.platform == "win32":
+        return entry.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    return False
+
+
 def _reject_verbatim(path: Path, kind: str) -> None:
     if os.name == "nt" and str(path).startswith("\\\\?\\"):
         raise UsageError(
@@ -85,9 +92,7 @@ def _projected_path(path: Path) -> tuple[Path, list[str]]:
         if entry is None:
             parent = missing[-1] if missing else _resolved_parent(current)
             missing.append(os.path.join(parent, name))
-        elif stat.S_ISLNK(entry.st_mode) or (
-            os.name == "nt" and entry.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
-        ):
+        elif stat.S_ISLNK(entry.st_mode) or _is_junction(entry):
             links += 1
             if links > 40:
                 raise OSError(errno.ELOOP, "too many symbolic links", str(path))
