@@ -11,6 +11,15 @@ trialkit compare base-results eval-results --format markdown --fail-on-regressio
 
 Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is needed.
 
+## Commands
+
+- `trialkit init`: create a pytest eval and a pull-request workflow. See [Init](#init).
+- `trialkit report <paths...>`: show how results change over time. Options: `--format markdown|json` (required), `--by`, `--mark`, `--eval`, `--since`, `--last`, `--k`, `--out`. For HTML, use `npx trialkit report`. See [Report](#report).
+- `trialkit compare <base> <head>`: show what changed between two sets of results, and gate a pull request. Options: `--format text|markdown|json`, `--by`, `--eval`, `--base-config`, `--head-config`, `--k`, `--out`. Gate: `--fail-on-regression`, `--gate-flips`, `--no-gate-rate`, `--max-cost`, `--min-coverage`, `--allow-missing-base`, `--allow-removed`, `--allow-dataset-change`. See [Compare](#compare).
+- `trialkit --version`, and `-h` / `--help`.
+
+Exit codes: 0 success; 1 a failed gate, nothing to report or compare, or an error; 2 invalid arguments.
+
 ## Init
 
 `trialkit init` sets up evals in a pytest project: an example eval, the development dependencies in `pyproject.toml`, an `eval-results/` ignore rule and a GitHub pull-request workflow. The default fake model runs offline, with no key. After release, use:

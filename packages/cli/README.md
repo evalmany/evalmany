@@ -4,6 +4,16 @@ This is the command-line package.
 
 `trialkit report` turns recorded eval JSON Lines into HTML, Markdown, or JSON. `trialkit compare` compares a base history with a head history and can gate regressions. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
 
+## Commands
+
+- `trialkit init`: create an example eval, scripts, an `eval-results/` ignore rule and a pull-request workflow. Options: `--dir`, `--runner`, `--model`, `--replay` / `--no-replay`, `--pm`, `--ci`, `--install`, `--dry-run`, `--force`, `--yes`. See [Init](#init).
+- `trialkit cases from-traces <paths...>`: draft cases from trace exports. Needs `--out` and one of `--redact <module>` or `--no-redact`. Filters: `--error`, `--attribute`, `--score-below`, `--input`, `--output`, `--existing`, `--limit`. See [Cases from trace exports](#cases-from-trace-exports).
+- `trialkit report <paths...>`: show how results change over time. Options: `--format html|markdown|json`, `--by`, `--mark`, `--eval`, `--since`, `--last`, `--k`, `--out`. See [Report](#report).
+- `trialkit compare <base> <head>`: show what changed between two sets of results, and gate a pull request. Options: `--format text|markdown|json`, `--by`, `--eval`, `--base-config`, `--head-config`, `--k`, `--out`. Gate: `--fail-on-regression`, `--gate-flips`, `--no-gate-rate`, `--max-cost`, `--min-coverage`, `--allow-missing-base`, `--allow-removed`, `--allow-dataset-change`. See [Compare](#compare).
+- `trialkit --version`, and `-h` / `--help` on any command.
+
+Exit codes: 0 success; 1 a failed gate, nothing to report or compare, or an error; 2 invalid arguments.
+
 ## Install
 
 ```sh

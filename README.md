@@ -50,6 +50,8 @@ Run this from your app, not the clone example. Use run mode, not watch mode. `ea
 npx vitest run evals --reporter=verbose
 ```
 
+`evals` is Vitest's file filter: it runs the test files whose path contains `evals`, such as the `evals/` folder that `trialkit init` creates. Use the path of your own eval files if they live elsewhere.
+
 ```text
  ✓ evals/classify.eval.test.ts > classify > double-charge
 

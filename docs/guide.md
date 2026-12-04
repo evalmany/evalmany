@@ -35,6 +35,8 @@ Run this from your app:
 npx vitest run evals --reporter=verbose
 ```
 
+`evals` is Vitest's file filter: it runs the test files whose path contains `evals`, such as the `evals/` folder that `trialkit init` creates. Use the path of your own eval files if they live elsewhere.
+
 Look for `classify > double-charge` and `3/3 trials passed`.
 
 The same eval in pytest:
