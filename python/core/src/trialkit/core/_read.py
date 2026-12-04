@@ -42,10 +42,9 @@ class _ReadAttachment(TypedDict):
 
 CUT_OFF = f"{INVALID_JSON} (the line is cut off, or the file is not JSON Lines)"
 
-# The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
-# which the reader checks first (the `required` lists of `spec/schemas/events.schema.json`). It
-# checks that they are there, not their values. `Attachment` has no entry, because the reader
-# skips it. A test compares this table with the schema.
+# Fields required by `spec/schemas/events.schema.json` besides `type`, `schemaVersion`, and `runId`.
+# Checks presence only, not values. `AttachmentAdded` has no entry because the reader does not
+# check its fields (requested ones stay in `ReadRun.attachments`). A test pins this to the schema.
 REQUIRED_FIELDS: Mapping[str, tuple[str, ...]] = {
     "RunStarted": ("time", "evalName", "dataset", "library", "policy", "labels"),
     "CaseStarted": ("time", "caseId", "tags"),
@@ -119,13 +118,10 @@ def read_runs(
     `TypeError` when you call the function. A path that does not exist raises `FileNotFoundError`
     when the iteration starts.
 
-    `attachments` is a list or tuple of strings: the names of the `AttachmentAdded` events to keep.
-    An `Attachment` can be large, so the reader leaves it out unless you name it. `None` is the
-    default: it keeps none. A kept event is in `ReadRun.attachments`, as parsed, in file order. The
-    reader keeps an `Attachment` only when its run has an earlier event in the same file and has no
-    `RunCompleted` yet. It leaves out any other `Attachment`, with no problem, so an `Attachment`
-    never starts a run and never ends one. It does not check the fields of an `Attachment`. Any
-    other value than a list or tuple of strings raises a `TypeError` when you call the function.
+    `attachments` is a list or tuple of `AttachmentAdded` names to keep (`None` keeps none). Kept
+    events appear in `ReadRun.attachments` in file order when their run started earlier in the same
+    file and has no `RunCompleted` yet; others are omitted silently without checking their fields.
+    Invalid values raise `TypeError` immediately.
 
     `run_ids` is a list or tuple of non-empty strings, or `None` to include all runs. An empty list
     selects none. Lines with an unselected run id, including attachments, are omitted silently.
@@ -265,8 +261,8 @@ def _add_line(
 def _keep_attachment(runs: dict[str, _Collected], event: ReadEvent, names: frozenset[str]) -> None:
     """Keeps the `AttachmentAdded` event when its name is wanted and its run is open in this file.
 
-    Any other `Attachment` is left out, and it is no problem. It never starts a run, never ends
-    one, and its fields are not checked, so its name may be any value.
+    Any other `AttachmentAdded` event is omitted silently. It never starts a run, never ends one,
+    and its fields are not checked, so its name may be any value.
     """
     run = runs.get(event["runId"])
     name = event.get("name")

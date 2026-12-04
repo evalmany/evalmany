@@ -26,7 +26,7 @@ The run ids change in each run. The label `replay:` keeps a replayed run apart f
 
 Run each report command shown below from the repository root with `trialkit` available.
 
-The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
+**Cassette costs (November 23).** The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
 
 | Model | Task cost (USD) | Judge cost (USD) | Total recorded cost (USD) |
 | ----- | --------------: | ---------------: | ------------------------: |
@@ -65,7 +65,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/lzehrung/trialkit/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
+**Live run costs (November 2).** The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/lzehrung/trialkit/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
 
 | Model                        | Cost of the run | Task calls | Judge calls | Cases that failed            | Cases with trials that disagreed              |
 | ---------------------------- | --------------- | ---------- | ----------- | ---------------------------- | --------------------------------------------- |

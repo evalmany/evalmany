@@ -36,10 +36,10 @@ export function unpairedFailure(series: NotCompared): boolean {
 }
 
 /**
- * Why `trialkit compare` exits with code 1 after it wrote the comparison, or undefined.
- * `regression`: a cost limit failed; with `failOnRegression`, an eval regressed; or a head run did
- * not run all its cases and no case was compared. `nothing compared`: no series was compared, and
- * the base was not allowed to be missing.
+ * Why `trialkit compare` exits with code 1 after writing the comparison, or undefined.
+ * `gate failed`: a cost limit failed; with `failOnRegression`, an eval failed the gate; or no case
+ * compared and a head run stopped or was incomplete. `nothing compared`: no series compared, and
+ * the base was not allowed to be missing (nor were all series allowed removals).
  */
 export function gateFailure(
   { evals, notCompared, failed }: Comparison,
@@ -74,9 +74,8 @@ export function trialRatesApart(base: RunPolicy, head: RunPolicy): string | unde
 }
 
 /**
- * The rule from the options of `compareRuns`, with the defaults filled in. Throws a `RangeError`
- * when `gateFlips` is not `'all'`, `'none'` or a non-empty list of non-empty strings, and a
- * `TypeError` when `gateRate` is not a boolean. The message names the option and shows the value.
+ * Resolves `compareRuns` gate options with defaults and validates `gateFlips`, `gateRate`,
+ * `minCoverage`, `allowDatasetChange`, and `maxCost`.
  */
 export function resolveGate({
   gateFlips = DEFAULT_FLIPS,

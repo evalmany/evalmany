@@ -6,7 +6,7 @@ import { BASE } from '../scripts/repo.mjs';
 test('the expanded Start path leads from install to the first report', () => {
   assert.deepEqual(
     sidebar.map(({ label }) => label),
-    ['Start', 'Guides', 'Reference', 'Examples', 'Evidence', 'Contributors'],
+    ['Start', 'Guides', 'Compare and migrate', 'Reference', 'Examples', 'Evidence', 'Contributors'],
   );
   assert.equal(sidebar[0].collapsed, false);
   assert.deepEqual(sidebar[0].items, [
@@ -17,9 +17,14 @@ test('the expanded Start path leads from install to the first report', () => {
   ]);
 });
 
-test('Dataset changes links directly to its CI gate procedure', () => {
+test('Guides organizes pages into four focused groups and Datasets keeps Dataset changes link', () => {
   assert.deepEqual(
-    sidebar[1].items.find(({ label }) => label === 'Dataset changes'),
+    sidebar[1].items.map(({ label }) => label),
+    ['Writing evals', 'Scoring and judges', 'Reliability and CI', 'Datasets'],
+  );
+  const datasets = sidebar[1].items.find(({ label }) => label === 'Datasets');
+  assert.deepEqual(
+    datasets.items.find(({ label }) => label === 'Dataset changes'),
     { link: '/guide/gate-a-pull-request/#dataset-changes', label: 'Dataset changes' },
   );
 });
@@ -38,12 +43,13 @@ test('sidebar links start at the site root, because Starlight adds the base', ()
   }
 });
 
-test('top-level groups and the guide lifecycle start expanded; long package lists stay collapsed', () => {
+test('top-level groups and guide subgroups start expanded; long package lists stay collapsed', () => {
   assert.deepEqual(
     sidebar.map(({ label, collapsed }) => [label, collapsed]),
     [
       ['Start', false],
       ['Guides', false],
+      ['Compare and migrate', false],
       ['Reference', false],
       ['Examples', false],
       ['Evidence', false],
@@ -51,7 +57,9 @@ test('top-level groups and the guide lifecycle start expanded; long package list
     ],
   );
   const guides = sidebar.find(({ label }) => label === 'Guides');
-  assert.notEqual(guides.items.find(({ label }) => label === 'Eval lifecycle').collapsed, true);
+  for (const group of guides.items) {
+    assert.notEqual(group.collapsed, true, `${group.label} starts expanded`);
+  }
   const reference = sidebar.find(({ label }) => label === 'Reference');
   assert.equal(reference.items.find(({ label }) => label === 'TypeScript').collapsed, true);
   assert.equal(reference.items.find(({ label }) => label === 'Python').collapsed, true);

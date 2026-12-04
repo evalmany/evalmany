@@ -167,8 +167,8 @@ const MAX_LISTED_RUNS = 5;
  * about.
  *
  * It compares a case only when both runs ran the same input: a case whose `inputHash` differs
- * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
- * without an input hash compares as before.
+ * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or case
+ * without an input hash compares by case id.
  *
  * A missing head run or a series with no comparable cases is a regression when the base had a
  * verdict. An incomplete newest head is also a regression. A removed eval can be allowed explicitly.

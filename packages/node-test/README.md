@@ -8,11 +8,16 @@ Run trialkit evals as `node:test` tests. The [shared test form](https://github.c
 npm install --save-dev @trialkit/node-test @trialkit/core
 ```
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peer: `@trialkit/core`; no other dependencies (`node:test` is part of Node.js). ESM and CommonJS builds.
+- **Requirements:** Node.js 22.23.4+ and TypeScript 5.4+.
+- **Peers:** `@trialkit/core` only (`node:test` is built into Node.js). No other dependencies.
+- **Module format:** Ships ESM and CommonJS builds.
 
 ## Example
 
+Add an eval file such as `evals/classify.eval.test.ts`:
+
 ```ts
+// evals/classify.eval.test.ts
 import assert from 'node:assert/strict';
 import { describeEval } from '@trialkit/node-test';
 
@@ -30,9 +35,17 @@ describeEval(
 );
 ```
 
-- Declare at the top level and run `node --test`. Node's TypeScript stripping needs `.ts` relative imports; alternatively compile first. CommonJS can use `require('@trialkit/node-test')`.
-- Exports: `describeEval`, `evalSuite`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`; `node:test` has no table form.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
+Run your evals and generate a report:
+
+```sh
+node --test "evals/**/*.test.ts"
+npx trialkit report eval-results --out eval-results/report.html
+# Or Markdown: npx trialkit report eval-results --format markdown
+```
+
+- **TypeScript and CommonJS:** Declare evals at the top level. Node's TypeScript stripping requires `.ts` extensions on relative imports (or compile first). CommonJS files can use `require('@trialkit/node-test')`.
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl` with every input and output: add `eval-results/` to `.gitignore`, or pass `reporters: []` to write nothing.
+- **Exports:** `describeEval`, `evalSuite`, `withDefaults`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`; `node:test` has no built-in table form.
 
 ## Reference
 
@@ -56,34 +69,47 @@ export const { describeEval, evalSuite } = withDefaults({
 
 ## node:test behavior
 
-| Feature                 | Rule                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Filtering               | `--test-name-pattern=<case id>` matches a regex against case and suite names; matching the suite selects all. Excluded tests do not appear. `it.only` requires `--test-only`; `it.skip` uses the runner skip option.                                                                                                                                                                                         |
-| Output                  | Counts are `t.diagnostic` messages (`2/3 trials passed`); spec prints them under the test, TAP as comments. Failures start `0/2 trials passed, needs 2; <last failure>`, followed by other non-passing trials and assertion details. Infrastructure errors show `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, the task stack and cause; misuse keeps its class, such as `TypeError`. |
-| Skips and warnings      | `t.skip(note)` skips; xpass passes with `t.diagnostic('warning: ...')`; partly skipped checks also warn.                                                                                                                                                                                                                                                                                                     |
-| Snapshots / fake timers | `t.assert.snapshot` is unavailable in an eval body. Do not use `mock.timers`: it stops trial timeouts and is not detected. There are no soft assertions, assertion counts, or retries.                                                                                                                                                                                                                       |
-| Lifecycle               | `beforeEach`/`afterEach` run once per test, so trials share state. Concurrent runner tests are unsupported; `evalSuite` concurrency runs cases, not tests.                                                                                                                                                                                                                                                   |
-| Timeout                 | Tests and the closing hook use the maximum timeout, 2147483647 ms; `trialTimeoutMs` limits each trial. Node 22.23.4 also applies `--test-timeout` to the whole file, which the adapter cannot override: use a large value or omit it.                                                                                                                                                                        |
-| Cancellation            | The runner's `t.signal` reaches the case; cancellation errors the trial and aborts the task and body signal. The closing hook aborts a trial that still runs, then finishes the run.                                                                                                                                                                                                                         |
-| Order / sharding        | Tests use `concurrency: false`; do not use `--test-randomize` because `set checks` must run last. `--test-shard` shards by file; keep each check and its cases together.                                                                                                                                                                                                                                     |
-| Hooks / processes       | `declare` runs outside `describe`, so hooks there apply to the file. The `after` hook fails the suite, not individual tests. Files run in separate processes; use `{ dir }` for custom file reporters.                                                                                                                                                                                                       |
+| Feature                 | Rule                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Filtering               | `--test-name-pattern=<case id>` matches case/suite names; matching the suite selects all. `it.only` needs `--test-only`; `it.skip` uses runner skip.         |
+| Output                  | Counts use `t.diagnostic` (`2/3 trials passed`). See output and error format details below.                                                                  |
+| Skips and warnings      | `t.skip(note)` skips; xpass passes with `t.diagnostic('warning: ...')`; partly skipped checks also warn.                                                     |
+| Snapshots / fake timers | `t.assert.snapshot` is unavailable. Do not use `mock.timers` (stops trial timeouts and is undetected). No soft assertions, assertion counts, or retries.     |
+| Lifecycle               | `beforeEach`/`afterEach` run once per test, so trials share state. Concurrent runner tests are unsupported (`evalSuite` concurrency runs cases).             |
+| Timeout                 | Tests and hook use 2147483647 ms; `trialTimeoutMs` limits trials. Node 22.23.4 applies `--test-timeout` to the whole file (adapter cannot override).         |
+| Cancellation            | `t.signal` cancels the case, errors the trial, and aborts task/body signals. The closing hook aborts still-running trials.                                   |
+| Order / sharding        | Uses `concurrency: false`. Do not use `--test-randomize` (`set checks` must run last). `--test-shard` shards by file: keep checks with their cases.          |
+| Hooks / processes       | `declare` runs outside `describe`, so hooks apply to the file. `after` fails the suite. Files run in separate processes; use `{ dir }` for custom reporters. |
 
-Failed or errored cases show bounded trial logs with `t.diagnostic` before the error. Passing-case logs stay in reporters and the history report.
+**Output details:**
 
-The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed or errored checks, or a token budget without reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Definition-case and check failures use the declaration stack.
+- Failures start with `0/2 trials passed, needs 2; <last failure>`, followed by other non-passing trials and assertion details.
+- Infrastructure errors print `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>` with task stack and cause; misuse keeps its class (such as `TypeError`).
+- Failed or errored cases print bounded trial logs via `t.diagnostic` before the error; passing-case logs stay in reporters and history.
 
-In CI, run `node --test` with default process isolation and without name or skip filters. This keeps the native `set checks` test selected. A filter can select no eval cases without failing the run.
+**The closing hook fails the suite when:**
 
-Node.js 22.23.4 can report a failed suite hook or a native `describe` collection error but exit 0 if no individual test fails. A hook failure can do this even without a filter. Node.js 24.23.0 and 26.14.0 exited 1 for both failures in unfiltered, name-filtered and skip-filtered runs. Use a Node.js release that reports these failures in its exit status if CI relies on that status.
+- A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
+- Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
+- A check is partial due to a runtime skip (an `xfail`/`xpass`-only check is not partial; a runtime skip outside a check's `where` does not fail the hook).
+- A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
+- A `tokenBudget` is configured, but no tokens were reported.
 
-`trialkit compare --fail-on-regression` is a regression gate, not a substitute for the runner. It does not fail a check that failed in both runs.
+Definition-case and check failures use the declaration stack.
 
-The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
+**CI and exit status:**
 
-Definition-form look-ahead starts with the first case. CLI `--test-name-pattern` and `--test-skip-pattern` disable it, so excluded cases do not run. Programmatic `run()` forwards its name and skip patterns to child processes with the default isolation. With `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there. Otherwise cases may run ahead; results stay in dataset order, events may interleave, a thrown callback or cancellation aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`. A token budget can overshoot by about one trial per concurrent case.
+- Run `node --test` with default process isolation and without name or skip filters so `set checks` stays selected (a filter can match zero cases without failing).
+- On Node.js 22.23.4, a failed suite hook or native `describe` collection error can exit `0` when no individual test fails (even without a filter).
+- Node.js 24.23.0 and 26.14.0 exit `1` for both failures in unfiltered, name-filtered, and skip-filtered runs; use one if CI relies on exit status.
+- `trialkit compare --fail-on-regression` is a regression gate, not a runner substitute (it does not fail a check that failed in both runs).
+- `node:test` has no built-in change selection.
 
-On Node.js 22.23.4, `isolation: 'none'` can ignore a file-load error if the file already declared some tests. Use default process isolation in CI to catch errors like duplicate suite declarations.
+**Look-ahead and isolation (`evalSuite` with `concurrency > 1`):**
 
-Filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
-
-node:test has no built-in change selection.
+- Look-ahead starts with the first case.
+- CLI `--test-name-pattern` and `--test-skip-pattern` disable it (programmatic `run()` forwards those patterns to child processes under default isolation).
+- Filters in `NODE_OPTIONS` are not exposed by a public non-environment API, so pass filters on the CLI or set `concurrency: 1`.
+- With `isolation: 'none'`, selected test names are not public, so set `concurrency: 1`. On Node.js 22.23.4, `isolation: 'none'` can also ignore a file-load error after tests are declared; use default process isolation in CI.
+- When active, results stay in dataset order, events may interleave, a thrown callback or cancellation aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`.
+- A `tokenBudget` can overshoot by about one trial per concurrent case.

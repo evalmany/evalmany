@@ -44,39 +44,42 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 | `trialkit.case <case id>`       | Run            | `trialkit.case_id`, `trialkit.outcome`.                                                                                                                                       |
 | `trialkit.trial <case id> #<n>` | Case           | `trialkit.case_id`, `trialkit.trial`, `trialkit.outcome`, `trialkit.score.<name>.value` / `.pass`, optional `trialkit.tokens.input` / `.output` and `trialkit.task_trace_id`. |
 
-Event times set span start and end. `CheckCompleted` adds `trialkit.check` on the run with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`. An errored trial and its case get ERROR status and the error message; a skipped open trial ends at `CaseCompleted` with outcome `skip`.
-
-Omitted or `null` trial usage and token counts emit no token attributes. A reported zero does.
-
-A skipped trial stays `skip` in both outcome attributes, even when earlier trials decided a passing or failing case. The case span keeps that verdict; no score or trial completion is invented.
-
-A case skipped before it starts gets a zero-duration case span at its completion time, with `trialkit.reason` when recorded and no trial span.
-
-RFC 3339 timestamps accept lowercase `t` and `z` and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets retain nanosecond precision.
-
-The reporter refuses event, span or log timestamps outside OTLP's unsigned 64-bit nanosecond range, including nonfinite recorded offsets read from history. If an event time is invalid, open spans end at their own start times with error status.
-
-Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Its attributes are `trialkit.log.sequence`, `trialkit.log.message` and optional JSON text `trialkit.log.data`. Logs before a skip remain on the trial span. No OpenTelemetry logging provider is needed.
-
-Recorded `TrialCompleted.spans` become trial descendants using recorded parent ids. Missing parents attach to the trial; parents start first and children end first. Offsets are milliseconds from trial start with nanosecond precision: absent start uses trial start, absent end uses the later of trial completion and start, and end before start is clamped. Primitive attributes and homogeneous primitive arrays remain attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
-
-Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text and status messages before calling the tracer. Valid supplementary characters, the source JSONL and escaped surrogates in JSON-text attributes stay unchanged.
-
-Attribute keys must be lossless UTF-8 text. The reporter refuses an unencodable label key, scorer name or recorded key and does not publish partial completion attributes for an invalid scorer. It also refuses an empty recorded key or the literal recorded key `__proto__` because the JavaScript SDK would drop them. See the [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
-
-Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
+- **Span hierarchy and timestamps:**
+  - Event times set span start and end. RFC 3339 timestamps accept lowercase `t`, lowercase `z`, and numeric timezone offsets.
+  - Event times truncate to whole milliseconds; recorded relative offsets keep nanosecond precision.
+  - The reporter rejects event, span, or log timestamps outside OTLP's unsigned 64-bit nanosecond range (including nonfinite offsets in history). Invalid event times close open spans at their own start times with `ERROR` status.
+  - A case skipped before starting gets a zero-duration case span at completion time with `trialkit.reason` (when recorded) and no trial span.
+  - A skipped open trial ends at `CaseCompleted` with outcome `skip`. It keeps `skip` in both outcome attributes even when earlier trials decided the case. The case span keeps that verdict, and the reporter invents no score or trial completion.
+  - Recorded `TrialCompleted.spans` become trial descendants using recorded parent IDs (missing parents attach to the trial). Parents start first and children end first.
+  - Recorded span offsets count milliseconds from trial start with nanosecond precision. Absent starts use trial start, absent ends use the later of trial completion and start, and ends before starts clamp.
+- **Attributes and events:**
+  - `CheckCompleted` adds a `trialkit.check` event on the run span with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`.
+  - An errored trial and its case get `ERROR` status and the error message.
+  - Omitted or `null` trial usage and token counts emit no token attributes; reported zeros emit `0`.
+  - Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Attributes are `trialkit.log.sequence`, `trialkit.log.message`, and optional JSON text `trialkit.log.data`. Logs before a skip stay on the trial span; no OpenTelemetry logging provider is needed.
+  - On recorded spans, primitive attributes and homogeneous primitive arrays stay native attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
+- **Limits and redaction:**
+  - Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text, and status messages before calling the tracer. Valid supplementary characters, source JSONL, and escaped surrogates in JSON text stay unchanged.
+  - Attribute keys must be lossless UTF-8 text. The reporter rejects unencodable label keys, scorer names, or recorded keys, and emits no partial completion attributes for an invalid scorer.
+  - It also rejects empty recorded keys and the literal key `__proto__`, because the JavaScript SDK drops them. See [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
+  - **Not built:** config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
 
 ### SDK limits
 
-Export depends on the app's SDK limits. Default SDKs retain only 128 events and 128 span attributes. Extra logs, checks, labels or score attributes can be dropped without a reporter error. The reporter does not bypass limits or flush the provider.
-
-For example, pass `spanLimits: { eventCountLimit: 1000, attributeCountLimit: 1024, attributePerEventCountLimit: 4 }` to `BasicTracerProvider` in the exporter setup below. This retains core's 1000 logs per trial. Increase `eventCountLimit` if the app has more than 1000 checks. Size `attributeCountLimit` for run labels, two attributes per scorer, recorded attributes and reporter metadata; 1024 is an example, not an unlimited setting. Include any extra app instrumentation. The app must flush or shut down its provider.
+- Default SDKs keep only 128 events and 128 span attributes. Extra logs, checks, labels, or score attributes drop silently without a reporter error.
+- The reporter does not bypass SDK limits or flush the provider; your app must flush or shut down its provider.
+- To retain core's 1000 logs per trial, pass `spanLimits: { eventCountLimit: 1000, attributeCountLimit: 1024, attributePerEventCountLimit: 4 }` to `BasicTracerProvider`.
+- Increase `eventCountLimit` if your run has over 1000 checks.
+- Size `attributeCountLimit` for run labels, two attributes per scorer, recorded attributes, reporter metadata, and extra app instrumentation (`1024` is an example, not unlimited).
 
 ## Send to Datadog LLM Observability
 
-Set `genAi: true`. Run and case spans get `gen_ai.operation.name=unknown`; trial spans get `invoke_agent`, optional `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, and error `error.type`. `_dd.ml_obs.metadata` contains `eval`, `run_id`, and `labels`; case metadata adds `case_id` and `outcome`, trial metadata adds `case_id`, `trial`, `outcome`, `scores`, and optional `task_trace_id`; run metadata adds `ok` and optional `stopped_by`.
-
-Configure the SDK's OTLP exporter for `http/protobuf`, the Datadog site endpoint, headers `dd-api-key=<API key>,dd-otlp-source=llmobs`, and resource `service.name` (the Datadog `ml_app`). Flush the provider on shutdown. Scores need Datadog's external evaluations API to appear as evaluations; trial spans contain no input, output, model, or cost. Live task SDK spans may use another trace because the trial span is not made active; recorded spans are children. Datadog behavior was checked against documentation, not a live account.
+- **Enable attributes:** Set `genAi: true`. Run and case spans get `gen_ai.operation.name=unknown`; trial spans get `invoke_agent`, optional `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`, and `error.type`.
+- **Metadata (`_dd.ml_obs.metadata`):** All spans include `eval`, `run_id`, and `labels`. Case spans add `case_id` and `outcome`; run spans add `ok` and optional `stopped_by`.
+- **Trial metadata:** Trial spans add `case_id`, `trial`, `outcome`, `scores` (on completed trials; omitted on trials closed by `ctx.skip()`), and optional `task_trace_id`.
+- **Exporter setup:** Configure the OTLP exporter for `http/protobuf`, your Datadog site endpoint, headers `dd-api-key=<API key>,dd-otlp-source=llmobs`, and resource `service.name` (the Datadog `ml_app`). Flush the provider on shutdown.
+- **Limitations:** Scores need Datadog's external evaluations API to appear as evaluations; trial spans carry no input, output, model, or cost. Live task SDK spans may use another trace because the trial span is not active, though recorded spans stay children.
+- We checked Datadog behavior against documentation, not a live account.
 
 ## Send to Langfuse
 
@@ -117,13 +120,18 @@ try {
 }
 ```
 
-- The app passes its tracer directly; no global provider registration is needed. The ingestion-version header selects Langfuse v4's real-time ingestion. With no active parent span, the run names the trace `trialkit.run <eval name>`; otherwise it is a child observation in the active root span's trace. Cases and trials are descendants of the run.
-- Outcomes and scores are observation metadata, not Langfuse scores or experiment results. The [official mapping](https://langfuse.com/integrations/native/opentelemetry#metadata-mapping) puts unmapped attributes at `metadata.attributes['trialkit.outcome']` and `metadata.attributes['trialkit.score.exact.value']` (not verified). Request `fields=metadata` from the v2 observations API; its default response omits metadata. Our local Langfuse 4.86.0 v2 API instead returned flattened keys: `metadata['attributes.trialkit.outcome']` and `metadata['attributes.trialkit.score.exact.value']`.
-- `genAi: true` is not required for ingestion. It adds Datadog-oriented attributes, not model inputs or outputs. For Langfuse's generation views, instrument the actual model calls with Langfuse or mapped GenAI/OpenInference attributes. The reporter does not supply generation input, output, model or cost; it does not turn trialkit scores into Langfuse scores.
+- **Trace structure:** Passing a tracer needs no global provider registration. The `x-langfuse-ingestion-version: 4` header selects real-time ingestion. With no active parent span, the run names the trace `trialkit.run <eval name>`. Otherwise it nests under the active root span, with cases and trials as descendants.
+- **Metadata mapping:** Outcomes and scores appear as observation metadata, not Langfuse scores or experiment results. The [official mapping](https://langfuse.com/integrations/native/opentelemetry#metadata-mapping) places unmapped attributes at `metadata.attributes['trialkit.outcome']` and `metadata.attributes['trialkit.score.exact.value']` (not verified).
+- **Querying metadata:** Pass `fields=metadata` to the v2 observations API, because its default response omits metadata. Our local Langfuse 4.86.0 v2 API returned flattened keys: `metadata['attributes.trialkit.outcome']` and `metadata['attributes.trialkit.score.exact.value']`.
+- **GenAI attributes:** `genAi: true` is not required for ingestion; it adds Datadog-oriented attributes, not model inputs or outputs. Instrument actual model calls with Langfuse or mapped GenAI/OpenInference attributes for generation views. The reporter does not populate generation input, output, model, or cost, and does not turn trialkit scores into Langfuse scores.
 
 ## Send to Arize Phoenix
 
-Use Phoenix's [OTLP/HTTP protobuf exporter](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/exporter). Self-hosted Phoenix listens on `http://localhost:6006/v1/traces`, not port 4318. For an authenticated instance, create a system API key in [Settings → API Keys](https://arize.com/docs/phoenix/self-hosting/features/authentication) and set `PHOENIX_API_KEY` in your app. The example sets `Authorization: Bearer <Phoenix API key>` only when the key is set. For [Phoenix Cloud](https://arize.com/docs/phoenix/integrations/platforms/truefoundry/truefoundry-tracing), replace the URL with `https://app.phoenix.arize.com/s/<your-space-name>/v1/traces` and use your cloud key (not verified). For a localhost-only instance started with `PHOENIX_ENABLE_AUTH=false`, leave `PHOENIX_API_KEY` unset; do not expose that instance to a network. For unauthenticated Phoenix, also unset `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS`: exporters inherit these headers, which can contain another backend's credentials.
+Use Phoenix's [OTLP/HTTP protobuf exporter](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/exporter):
+
+- **Endpoints:** self-hosted Phoenix listens on `http://localhost:6006/v1/traces` (not port 4318). [Phoenix Cloud](https://arize.com/docs/phoenix/integrations/platforms/truefoundry/truefoundry-tracing) uses `https://app.phoenix.arize.com/s/<your-space-name>/v1/traces` (not verified).
+- **Auth:** create a system API key in [Settings → API Keys](https://arize.com/docs/phoenix/self-hosting/features/authentication) and pass `Authorization: Bearer <key>` via `PHOENIX_API_KEY`.
+- **Unauthenticated localhost (`PHOENIX_ENABLE_AUTH=false`):** leave `PHOENIX_API_KEY` unset, do not expose the instance to a network, and unset `OTEL_EXPORTER_OTLP_HEADERS` / `OTEL_EXPORTER_OTLP_TRACES_HEADERS` so exporters do not leak inherited credentials from another backend.
 
 Use the OpenTelemetry packages installed above:
 
@@ -152,6 +160,6 @@ try {
 }
 ```
 
-- Open the `default` project. The trace tree contains `trialkit.run`, `trialkit.case` and `trialkit.trial` spans. Trial outcomes and scores remain custom `trialkit.*` attributes in span details, not Phoenix evaluations. To select another project, set the provider's resource attribute `openinference.project.name`.
-- `genAi: true` is not required and does not add OpenInference attributes. For Phoenix's [LLM views](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/span-kinds), instrument actual model spans with `openinference.span.kind=LLM`, `llm.model_name`, `input.value`, `output.value` and `llm.token_count.*`. Recorded span attributes are preserved; the reporter does not translate them to OpenInference.
-- The run, case and trial spans have no OpenInference kind or input/output. They do not populate LLM prompt, response, model, token or cost fields. Live SDK spans are not automatically children of the trial; recorded spans are.
+- **Project and spans:** Open the `default` project to see `trialkit.run`, `trialkit.case`, and `trialkit.trial` spans. Outcomes and scores remain custom `trialkit.*` attributes, not Phoenix evaluations. Set resource attribute `openinference.project.name` to select another project.
+- **LLM views:** `genAi: true` is optional and adds no OpenInference attributes. For Phoenix [LLM views](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/span-kinds), instrument actual model spans with `openinference.span.kind=LLM`, `llm.model_name`, `input.value`, `output.value`, and `llm.token_count.*`.
+- **Unmapped fields:** Recorded spans keep their attributes without translation to OpenInference. Run, case, and trial spans omit OpenInference kind, prompt, response, model, token, and cost fields. Live SDK spans are not automatic trial children, though recorded spans are.

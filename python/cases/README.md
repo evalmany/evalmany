@@ -9,7 +9,14 @@ pip install trialkit-cases
 pip install 'trialkit-cases[yaml]'  # also install the YAML parser
 ```
 
-Requires Python 3.11 or later and `trialkit-core`. The optional `yaml` extra adds `ruamel.yaml>=0.17.11,<0.20`; your installed parser is used. CI tests ruamel.yaml 0.17.11 and the locked version.
+Requires Python 3.11 or later and `trialkit-core`. The optional `yaml` extra adds `ruamel.yaml>=0.17.11,<0.20`; your installed parser is used (CI tests 0.17.11 and the locked version).
+
+| Feature           | Module           | Main exports                                                          | Section                                                                      |
+| ----------------- | ---------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Read YAML         | `trialkit.cases` | `read_yaml_cases`, `read_yaml_mapping`                                | [Read cases](#read-cases), [Read another YAML file](#read-another-yaml-file) |
+| Read TOML         | `trialkit.cases` | `read_toml_cases`                                                     | [Read cases](#read-cases)                                                    |
+| Write drafts      | `trialkit.cases` | `write_cases`                                                         | [Write a draft](#write-a-draft)                                              |
+| Cases from traces | `trialkit.cases` | `read_traces`, `cases_from_traces`, `write_trace_evidence`, `MISSING` | [Cases from traces](#cases-from-traces)                                      |
 
 ## Read cases
 
@@ -22,9 +29,12 @@ toml_cases = read_toml_cases("cases.toml")
 dataset = Dataset(id="support-v1", cases=yaml_cases)
 ```
 
-Both functions read a UTF-8 file synchronously and return ordered `EvalCase` values. `read_yaml_cases(path)` reads one YAML 1.2 document and loads the parser only when called; `read_toml_cases(path)` reads one TOML 1.0 document. The path is a string or a path-like object.
+Both functions read a UTF-8 file synchronously from a string or path-like object and return ordered `EvalCase` values.
 
-A file has a top-level `cases` array and no other top-level key. In YAML:
+- **YAML (`read_yaml_cases`):** Reads one YAML 1.2 document and loads `ruamel.yaml` only when called. Missing parser raises `ImportError` with the install command.
+- **TOML (`read_toml_cases`):** Reads one TOML 1.0 document using the standard library `tomllib`.
+
+A file requires a top-level `cases` array and no other top-level key. In YAML:
 
 ```yaml
 cases:
@@ -49,13 +59,13 @@ expected = "refund"
 tags = ["support"]
 ```
 
-A case has the fields `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`, with the checks of [`cases_from_rows`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#cases-from-rows). Inputs and expected values must be JSON, and a file nests at most 64 arrays and mappings (the top-level mapping is level 1).
-
-`skip` and `xfail` take a non-empty reason string, not a boolean. `no`, `off` and `N` are strings in YAML 1.2, so `skip: no` skips the case with the reason `no`; `skip: false` is refused.
-
-The readers refuse YAML timestamps, TOML dates and times (quote a date to keep it as text), non-finite numbers, and integers that a double cannot hold exactly. In YAML they also refuse non-string keys, aliases, explicit tags, binary values, sets, repeated keys, more than one document and any `%YAML` directive but 1.2. A bare timestamp is a plain scalar that starts with a date (`YYYY-M-D`) and ends there or continues with `T`, `t` or a space. A lone CR, a raw tab, a raw control character, U+2028, U+2029, U+FFFE and U+FFFF fail in YAML: write them as quoted escapes. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused. The [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#yaml-and-toml-case-files) has the full rules, and the [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
-
-A problem raises `TypeError` with the path, the line when the parser has one, and the reason. A TOML parser gives no line for a case, so its message names the row: `<path>: row <n>: <reason>`. A file that cannot be read raises `OSError` with the operating-system error as `__cause__`. A missing YAML parser raises `ImportError` with the install command.
+- **Fields & nesting:** Each case supports `id`, `input`, `expected`, `tags`, `metadata`, `skip`, and `xfail` with [`cases_from_rows`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#cases-from-rows) checks. Inputs and expected values must be JSON; files nest at most 64 arrays and mappings (top-level mapping is level 1).
+- **Skip & xfail:** Require a non-empty reason string, not a boolean (`skip: no` skips with reason `no`; `skip: false` fails).
+- **Rejected values (both):** Rejects YAML timestamps, TOML dates/times (quote dates to keep text), non-finite numbers, and integers outside exact double precision.
+- **Rejected in YAML:** Rejects non-string keys, aliases, explicit tags, binary values, sets, repeated keys, multiple documents, and any `%YAML` directive except 1.2.
+- **Bare timestamps & escapes (YAML):** Bare scalars starting with `YYYY-M-D` followed by end, `T`, `t`, or space fail. Lone CR, raw tab, raw control characters, U+2028, U+2029, U+FFFE, and U+FFFF fail; use quoted escapes.
+- **Rejected in TOML:** Refuses TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds.
+- **Schema & errors:** See the [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#yaml-and-toml-case-files) and [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) (supports YAML language servers and Taplo). Content errors raise `TypeError` with path, line, and reason (`<path>: row <n>: <reason>` for TOML cases); unreadable files raise `OSError` with `__cause__`.
 
 ## Read another YAML file
 
@@ -65,11 +75,11 @@ from trialkit.cases import read_yaml_mapping
 settings = read_yaml_mapping("evals/settings.yaml")
 ```
 
-`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns it as plain data (`dict[str, Any]`). The mapping may contain `cases`. This reader does not require or validate that key. A root that is not a mapping, or an empty file, raises `TypeError` with `<path>:1: the document must be a mapping`. It needs `ruamel.yaml` too. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` use it.
-
-Both YAML readers accept at most one initial UTF-8 BOM. They reject a second at line 1, before checking the directive. A BOM before a later directive is invalid; U+FEFF inside quoted text remains data. Lone-surrogate values and keys fail at the scalar's line. Duplicate keys take precedence over alias or tag errors.
-
-Leading blank lines in block scalars use one scanner pass, including documents with many such blocks. Literal content and its indentation are preserved.
+- **Mapping root:** Reads any YAML file whose root is a mapping (including `cases` without validating it) and returns `dict[str, Any]`.
+- **Callers:** Requires `ruamel.yaml`. Used by [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) in `trialkit.judge.yaml`.
+- **Root check:** Empty files or non-mapping roots raise `TypeError` with `<path>:1: the document must be a mapping`.
+- **BOM & surrogates:** Accepts at most one initial UTF-8 BOM (rejects a second at line 1 before directives, or before a later directive; preserves U+FEFF inside quoted text). Lone-surrogate values and keys fail at the scalar line; duplicate keys take precedence over alias or tag errors.
+- **Block scalars:** Leading blank lines use one scanner pass, even across many blocks, and preserve literal content and indentation.
 
 ## Write a draft
 
@@ -79,14 +89,12 @@ from trialkit.cases import write_cases
 write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.judge.generate
 ```
 
-`write_cases(path, rows)` makes a new file for a person to review. `rows` are `EvalCase` values or case rows. The extension chooses the format: `.yaml` and `.yml` write one `cases` array (this needs `ruamel.yaml`; a missing parser raises `ImportError`), and `.jsonl` writes the canonical JSON of each row on its own line. Read the file back with `read_yaml_cases` or `read_cases`, review and edit it, then copy the approved rows into your dataset.
-
-Metadata values must be strings, finite numbers or booleans. Invalid nested values are rejected without converting them.
-
-- The writer validates the values it emits before creating a draft. Use exact built-in types for case values; lists and tuples represent arrays. A problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must fit in 64 levels. The writer keeps `input: null` and omits `None` optional fields, empty `tags` and empty `metadata`.
-- The directory must exist. The writer creates a new file and never changes an existing one. An existing file raises `FileExistsError`; an invalid row or a missing parser leaves no file.
-- A failed write deletes the file that it created, and no other. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note).
-- A YAML draft has no aliases and no folded lines. Text that a reader could take for another type (a date, a number, `yes`), text with control characters, and multi-line text that starts with a space or a line break are double-quoted; other multi-line text is a literal block. A whole number that a double holds exactly (`2**60`) stays an integer, and one that no double holds (`2**63 - 1`) is written as the float it rounds to. The [draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md) has the rules.
+- **Output formats:** Writes `EvalCase` values or case rows to a new file. `.yaml`/`.yml` write one `cases` array (requires `ruamel.yaml`; missing parser raises `ImportError`); `.jsonl` writes canonical JSON lines.
+- **Metadata:** Metadata values must be strings, finite numbers, or booleans. Invalid nested values fail without conversion.
+- **Draft rules:** Validates values before creating the file (built-in types, `list`/`tuple` for arrays, `TypeError` names `write_cases rows: row <n>`, YAML max 64 levels). Keeps `input: null`; omits `None` optional fields, empty `tags`, and empty `metadata`.
+- **Exclusive write & cleanup:** Fails with `FileExistsError` if the file exists; invalid rows or missing parsers leave no file. On write failure, deletes only the created file; a delete failure raises `OSError` naming the leftover draft with the write error as `__cause__` (`KeyboardInterrupt`/`SystemExit` carry it as a note).
+- **YAML formatting:** Omits aliases and folded lines. Double-quotes date, number, or `yes` lookalikes, control characters, and multiline text starting with a space or line break; other multiline text uses a literal block. Exact ECMAScript-double integers (`2**60`) stay integers; others (`2**63 - 1`) serialize as rounded floats ([draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md)).
+- **Next step:** Read the file back with `read_yaml_cases` or `read_cases`, review and edit it, then copy approved rows into your dataset.
 
 ## Cases from traces
 
@@ -100,46 +108,42 @@ if draft.cases:
     write_trace_evidence("draft.evidence.jsonl", draft.evidence)
 ```
 
-Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
+### How it works
 
-Within a page or OTLP document, a malformed observation, resource, scope or span does not discard valid sibling traces. A malformed span with a known trace ID invalidates that trace. An invalid name or reversed time interval points to the first bad record's file and line in JSON Lines, or line 1 in a whole `.json` document. A trace with two roots is reported at its first source file without a line. Surviving traces keep source order.
+- `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages, and Langfuse Observations rows, grouping spans across files.
+- Always review `found.problems` before using drafts. Spans convert with `spans_of`.
+- Each `Trace` has `trace_id`, `root_span_id`, `start` (UTC), `start_unix_nano`, `file` (base name), `resource`, `scores`, `spans` (parent-first), and `record_order` (IDs in source order).
+- Generated case IDs use `trace-` plus the redacted input hash. Cases get tag `"trace"` and flat `trace.*` provenance metadata.
+- Observed outputs and redacted spans go into `evidence` (never `expected`). `write_trace_evidence(path, evidence)` writes canonical JSON Lines exclusively to a new file without overwriting.
+- Exported types: `ReadTracesResult`, `SkippedTrace`, `Trace`, `TraceCasesResult`, `TraceContent`, `TraceEvidence`, `TraceProblem`, `TraceWhere`. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
 
-In OTLP/JSON, null scope `spans` and null `values` in AnyValue arrays and key-value lists mean empty collections. Other non-array values are invalid.
+### Filtering and redaction
 
-OTLP span timestamps are read as exact integer nanoseconds. JSON number forms with a zero fractional part or exponent preserve the same precision as plain integers.
+- **`where` clause:** Defaults to all traces. All specified `error`, `attributes`, and `score_below` clauses must match. `score_below` requires a present, finite score strictly below the threshold (including hand-built traces). Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
+- **Pickers:** Default to the first `input.value` and `output.value` in record order. Either accepts an attribute name or a function (`None` is JSON null; return `MISSING` from `trialkit.cases` for absence).
+- **Missing fields:** Missing input skips the trace and logs its original ID in `skipped`. Missing output omits the evidence field. `skipped` trace IDs are **not** passed through `redact`: scrub them before logging or exporting.
+- **Deduplication & limit:** `existing` defaults to no cases; duplicate generated IDs or canonical inputs are discarded once with no evidence so new cases can append. `limit` defaults to 50 cases, newest first. Result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stopped_by` (`"limit"` only if the limit excluded a new case).
+- **Required `redact`:** Its `TraceContent` holds `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file`, and optional `service`. Return an ordinary `dict` with built-in string keys and production data removed (including provenance and score names).
+- **Provenance rules:** You may omit `service` or remove score entries, but other provenance fields must remain nonblank strings and `file` must remain a base name.
+- **Opt-out & example:** Pass `None` only to retain original data (do not commit the opt-out example without review). For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.
+- **Async & errors:** Async functions and async callable objects fail before selection, even on empty trace lists. Plain callbacks returning a coroutine close it and report `redact` misuse without a coroutine warning. Thrown or invalid redactors produce no result; validation errors name field and type, never value or score key. If reading returned evidence raises, diagnostics omit the exception and value.
+- **Snapshots:** Each returned input and output is a JSON snapshot. Mutating a redactor buffer cannot alter earlier cases or evidence; stored input is hashed for its ID.
 
-An AnyValue `int_value` must be a signed 64-bit integer. Exponent notation and zero fractional parts are accepted on strings and JSON numbers; use `double_value` for fractions.
+### Input formats and limits
 
-For a JSON Lines draft, the redacted input permits up to 498 container levels and the evidence output 499. YAML has its own 64-level file limit. Span values must be canonical JSON too; invalid Unicode is refused as `redact.spans` misuse before either file is written.
-
-Return an ordinary dict with built-in string keys from a redactor. If reading the returned evidence raises, the diagnostic omits the original exception and the rejected value.
-
-JSON MIME detection trims only HTTP space and tab, not U+FEFF or U+0085. Langfuse timestamp offsets need hours 00–23 and minutes 00–59; an invalid offset is a trace problem.
-
-Folder discovery ignores pipes and links to them. A folder with a candidate it shares with another path is not empty; duplicate paths to one file are read once.
-
-A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values with `file`, `reason`, and, when known, `line` and `trace_id`. A malformed span can have both. A path that does not exist raises `FileNotFoundError`. A trace that starts in the year 10000 or later is a problem.
-
-Each `Trace` has `trace_id`, `root_span_id`, `start`, `start_unix_nano`, `file`, `resource`, `scores`, `spans` and `record_order`. Core spans are parent-first; `record_order` gives their IDs in source order. The file is a base name, and the start is UTC.
-
-`redact` is a required keyword. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `None` only to retain the original. A thrown or invalid redactor produces no result. Validation errors name the field and received type, not its value or a score key. The example opts out; do not commit its output without review.
-
-Each returned input and output is a JSON snapshot. Reusing or changing a redactor's buffer cannot change an earlier case or its evidence; the stored input is the value hashed for its ID.
-
-Async functions and async callable objects are rejected before selection, even for an empty trace list. If a plain callback returns a coroutine, projection closes it and reports `redact` misuse without a coroutine warning; return the content directly.
-
-For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.
-
-- `where` defaults to all traces. `error`, `attributes` and `score_below` clauses all must match. `score_below` requires a present, finite score strictly below its threshold, including for hand-built traces. Scores come from `gen_ai.evaluation.result` events, not the separate Langfuse scores export.
-- By default, use the first `input.value` and `output.value` in record order. Either picker also accepts an attribute name or a function. `None` is JSON null; a function returns `MISSING` (from `trialkit.cases`) for absence. Missing input skips the trace and records its original ID in `skipped`; missing output omits the evidence field.
-- `existing` defaults to no cases. A duplicate generated ID or canonical input is discarded once, with no evidence, so the new cases can be appended to `existing`. `limit` defaults to 50 cases, newest first. The result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stopped_by` (`"limit"` only if the limit excluded a new case).
-
-Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `write_trace_evidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
+- **File discovery & cap:** Reads up to 128 MiB across files and recursive `.jsonl` folders. Missing paths raise `FileNotFoundError`. Folders ignore pipes and links to them; shared files read once.
+- **Extensions:** `.json` files read as one JSON document (object or row array); all other files read as JSON Lines. Folders read `.jsonl` files only; empty folders report `no .jsonl file in <folder>` (pass `.json` exports as files).
+- **Problems:** `found.problems` holds `TraceProblem` values with `file`, `reason`, and optional `line` and `trace_id` (malformed spans can have both).
+- **Isolation:** Within a page or OTLP document, malformed observations, resources, scopes, or spans keep valid sibling traces. A malformed span with a known trace ID invalidates that trace. Surviving traces keep source order.
+- **Locations:** Invalid names or reversed intervals report the first bad JSONL file/line, or line 1 in `.json`. Two-root traces report at their first file without a line.
+- **OTLP/JSON details:** Null scope `spans` and null `values` in AnyValue arrays/key-value lists mean empty collections; other non-arrays fail. Span timestamps read as exact integer nanoseconds (zero fractions and exponents keep precision). AnyValue `int_value` requires a signed 64-bit integer (use `double_value` for fractions).
+- **Dates & MIME:** JSON MIME detection trims only HTTP space and tab (not U+FEFF or U+0085). Langfuse offsets need hours 00–23 and minutes 00–59; traces starting in year 10000+ fail.
+- **Container & Unicode limits:** JSONL drafts allow 498 container levels for redacted input and 499 for evidence; YAML caps at 64. Span values must be canonical JSON without invalid Unicode (refused as `redact.spans` misuse before writing).
 
 ## Differences from TypeScript
 
 The twin is [`@trialkit/cases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md); both follow the [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md).
 
-- One module, `trialkit.cases`, replaces the subpaths `/yaml`, `/toml`, `/write` and `/traces`.
+- One module, `trialkit.cases`, replaces the subpaths `/yaml`, `/toml`, `/write`, and `/traces`.
 - TOML comes from the standard library (`tomllib`), and YAML from `ruamel.yaml`. TypeScript uses the optional peers `smol-toml` and `yaml`.
-- `write_cases` is synchronous. The text of a number can differ in a draft: TypeScript writes a whole number from 2^53 on in exponent notation. Both readers recover the same value.
+- `write_cases`, `read_traces`, `cases_from_traces`, and `write_trace_evidence` are synchronous in Python (`async` in TypeScript). Draft number text can differ (`>= 2^53` uses exponent notation in TypeScript); both readers recover the same value.

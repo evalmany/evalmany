@@ -87,3 +87,21 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 - `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
 - Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` can write contents; `deploy` can write Pages and use OIDC.
 - Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.
+
+## Keeping docs current
+
+Update docs in the same change as code. `pnpm check:docs` checks package, spec, event, directory, and check names, site links, doc code compilation (`tsc` and `mypy --strict`), generated report and comparison blocks, local paths, and the 32 KiB `AGENTS.md` chain cap. Use this checklist for prose and options:
+
+- **Package public API (`packages/<name>/src/index.ts`):** `packages/<name>/README.md`, root `README.md` if examples use it, and `docs/design.md` (§6, §8–§11) only when a decision or its reason changes.
+- **Event shapes (`packages/core/src/events.ts`, `types.ts`):** `spec/schemas/events.schema.json` (bump `SCHEMA_VERSION` only for a breaking change), "Events and reporters" in `packages/core/README.md`, `docs/design.md` §11 event table, and the Python implementation.
+- **Spec fixture or judge template:** the `spec/` contract file that names it (`spec/README.md` or `spec/judge-templates/README.md`) and tests in both languages.
+- **New package:** `docs/design.md` §5 package table, root `README.md` if user-facing, and `packages/<name>/README.md`.
+- **Release check or answered open question:** `docs/design.md` §13 ("Release checks") or §14.
+- **`pnpm check` step, top-level directory, or workflow:** `CONTRIBUTING.md` layout and check tables, `AGENTS.md` commands, and `docs/design.md` §5 ("CI and package verification"). For workflows, also update `README.md` where described.
+- **Comment action (`action/`):** `action/action.yml`, `action/README.md` (including "Pin the action by commit SHA"), `scripts/test/action-*.test.mjs`, the `comment` job of `.github/workflows/check.yml`, `packages/cli/src/commands/init/workflow.ts`, and "Pull-request eval gate" above.
+- **Runner adapters (`vitest`, `jest`, `node-test`, `packages/core/src/adapter.ts`):** `fixtures/contract/expected.mjs`, `definitions.ts`, runner harnesses, adapter READMEs, "Runner adapters" in `packages/core/README.md`, and `docs/design.md` §10 only when a decision changes.
+- **Error classification (`packages/core/src/errors.ts`, `python/core/src/trialkit/core/_errors.py`):** `spec/errors.md` (contract and fixtures), plus recovery advice in `docs/guide.md` or `docs/design.md` only if user action or a decision changes.
+- **Studio (`packages/studio`):** `spec/schemas/studio-protocol.schema.json`, `spec/fixtures/studio-protocol/`, `spec/studio-protocol.md`, `packages/studio/README.md`, `examples/config-from-db`, and `docs/design.md` §15 only when a decision changes.
+- **Examples, recordings, and report blocks:** update the example `README.md` (root `README.md` owns the standalone first eval; `minimal` owns the SDK demo, cassette, and output). Follow [examples/AGENTS.md](examples/AGENTS.md) for recordings; only a person starts paid recordings. Run `pnpm build && pnpm docs:reports` whenever a shown history or CLI report output changes (never hand-edit `<!-- report:start -->` blocks).
+- **Comparison data (`docs/comparison.json`):** update values, source URLs, retrieval dates, methods, and verified status; put DeepEval metric rows in `checklists.DeepEval` and other rows in `features.<tool>` with `status` (plus `group` and `plan` where needed). Run `pnpm docs:comparison` and verify with `pnpm check:docs` and `pnpm test:comparison`.
+- **Doc code blocks:** define app-owned names in `scripts/doc-code-prelude.d.ts`, `scripts/doc-code-app/`, or `scripts/doc-code-python/`; mark intentional exceptions with `<!-- not type-checked: reason -->` above the block.

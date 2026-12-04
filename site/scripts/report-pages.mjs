@@ -2,11 +2,10 @@
 // Markdown of each report into the docs, between `report:start` and `report:end` markers. The site
 // shows that text as it is, and adds:
 //
-//   - `publishReports` makes the HTML report of each history with the built `trialkit report`, and
-//     puts it in `public/reports/<name>.html`. It is one self-contained file: the page of each run
-//     is in it. A link at its top leads back to the docs.
-//   - `blockEdits` puts a frame with that file after each block, and a box around the text of the
-//     block, so that its wide table keeps its rows on one line (see `pages.mjs`).
+//   - `publishReports` makes the HTML report for each non-compare history in `REPORTS` with the
+//     built `trialkit report` and writes `public/reports/<name>.html` with a docs back-link.
+//   - `blockEdits` wraps each block in `.report-text` and appends the HTML frame for non-compare
+//     entries (see `pages.mjs`).
 //
 // The files are generated and git ignores them: change the history, never the copy.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -52,7 +51,7 @@ export function publishReport(name, out = reportsDir) {
   writeFileSync(file, withBackLink(readFileSync(file, 'utf8')));
 }
 
-/** Makes the HTML report of each history (see `publishReport`). It returns the names. */
+/** Writes the HTML report for each non-compare entry in `REPORTS` and returns their names. */
 export function publishReports(out = reportsDir) {
   const names = Object.keys(REPORTS).filter((name) => REPORTS[name].command !== 'compare');
   for (const name of names) publishReport(name, out);
@@ -71,8 +70,8 @@ export function reportFrame(name) {
 }
 
 /**
- * The edits that make the site page of each block of `source` (see `applyEdits`): a box around the
- * text of the block, and the frame of its report after the block.
+ * Wraps each report block in `.report-text`, and appends an HTML report frame for non-compare
+ * entries (see `applyEdits`).
  */
 export function blockEdits(source, file) {
   return findBlocks(source, file).flatMap(({ name, from, to, end }) => [

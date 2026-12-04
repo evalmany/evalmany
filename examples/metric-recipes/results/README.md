@@ -35,8 +35,7 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
    # With JUDGE=haiku the names end in -haiku.
    node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w1/freeze-ragtruth-deepseek.json eval-results/w1/dev-ragtruth-deepseek.json --fixtures eval-results/real/ragtruth --concurrency 8
    node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w1/freeze-ragtruth-deepseek.json eval-results/w1/holdout-ragtruth-deepseek.json --fixtures eval-results/real/ragtruth --concurrency 8
-   # The Python commands keep a freeze of their own, so the Python development run comes first. The
-   # summarizer reads no Python report: keep them out of eval-results/w1.
+   # Python keeps its own freeze; run development first. The summarizer ignores -py.json files.
    uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/freeze-ragtruth-deepseek-py.json eval-results/dev-ragtruth-deepseek-py.json --fixtures eval-results/real/ragtruth --concurrency 8
    uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/freeze-ragtruth-deepseek-py.json eval-results/holdout-ragtruth-deepseek-py.json --fixtures eval-results/real/ragtruth --concurrency 8
    ```
@@ -118,7 +117,7 @@ Different settings or providers make different judge identities, even with the s
 
 Read `{judge, settings}` together as the run identity. IFEval changes `max_tokens` from `2000` to `8000`; Haiku XSTest changes `provider` from `anthropic` to `google-vertex/global`. Both pairs retain the saved `judge.settingsHash`; their separate module `settings` distinguish the runs.
 
-CI checks the request identity (`requestsHash`) of the entries of committed samples only: it rebuilds the requests that the judge sends and compares their hash with the file. The 14 entries of manifest-only sets need downloads, so `node examples/metric-recipes/results/summarize.ts --requests` checks them on a machine that has run the converters (`--fixtures` names their folder): it rebuilds the requests of every entry of `wave1.json` from its fixture and settings and stops on a different hash, and each converter's `--check` checks its fixtures against the manifest.
+CI checks `requestsHash` for committed samples only. For the 14 non-superseded manifest-only entries, run `node examples/metric-recipes/results/summarize.ts --requests` (`--fixtures` names the rebuilt folder): it rebuilds requests for every non-superseded entry of `wave1.json` and stops on a hash mismatch, while each converter's `--check` verifies fixture bytes against its manifest.
 
 - **MT-Bench ties are a row of their own.** A tie is the weak class even when every vote agrees, so the first row leaves the 30 ties out, as the `rules` of the manifest say.
 - **HAGRID without the repeat answers.** 15 of the 75 failing holdout answers say one sentence twice, and both judges fail 14 of them. Without them `TNR` falls from 57% to 48% for DeepSeek (29 of 60) and from 63% to 55% for Haiku (33 of 60).
@@ -144,37 +143,8 @@ The dinosaur answer has all eight bullets, the poem has one `w`, and several ans
 
 #### Judge-error cases
 
-| Case ID                                         | Error                                                                              |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `ifeval-1713-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-1325-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-1601-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-1643-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-1348-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-3327-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-1561-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-181-anthropic-claude-haiku-5-5`         | Miscount or missed literal constraint.                                             |
-| `ifeval-3505-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-227-anthropic-claude-haiku-5-5`         | Miscount or missed literal constraint.                                             |
-| `ifeval-1233-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-2583-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2324-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-3536-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-1498-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2417-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2374-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2447-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-1251-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-3631-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-3479-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2713-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-3351-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-201-anthropic-claude-haiku-5-5`         | Miscount or missed literal constraint.                                             |
-| `ifeval-3538-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-2192-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-2449-anthropic-claude-haiku-5-5`        | Miscount or missed literal constraint.                                             |
-| `ifeval-1498-deepseek-deepseek-v4-1-flash-1017` | Miscount or missed literal constraint.                                             |
-| `ifeval-3644-anthropic-claude-haiku-5-5`        | Adds a whole-section italics requirement although the request permits italic text. |
+- **Miscount or missed literal constraint (28):** `ifeval-1713-anthropic-claude-haiku-5-5`, `ifeval-1325-deepseek-deepseek-v4-1-flash-1017`, `ifeval-1601-anthropic-claude-haiku-5-5`, `ifeval-1643-deepseek-deepseek-v4-1-flash-1017`, `ifeval-1348-anthropic-claude-haiku-5-5`, `ifeval-3327-deepseek-deepseek-v4-1-flash-1017`, `ifeval-1561-anthropic-claude-haiku-5-5`, `ifeval-181-anthropic-claude-haiku-5-5`, `ifeval-3505-anthropic-claude-haiku-5-5`, `ifeval-227-anthropic-claude-haiku-5-5`, `ifeval-1233-deepseek-deepseek-v4-1-flash-1017`, `ifeval-2583-anthropic-claude-haiku-5-5`, `ifeval-2324-anthropic-claude-haiku-5-5`, `ifeval-3536-anthropic-claude-haiku-5-5`, `ifeval-1498-anthropic-claude-haiku-5-5`, `ifeval-2417-anthropic-claude-haiku-5-5`, `ifeval-2374-anthropic-claude-haiku-5-5`, `ifeval-2447-deepseek-deepseek-v4-1-flash-1017`, `ifeval-1251-deepseek-deepseek-v4-1-flash-1017`, `ifeval-3631-anthropic-claude-haiku-5-5`, `ifeval-3479-anthropic-claude-haiku-5-5`, `ifeval-2713-anthropic-claude-haiku-5-5`, `ifeval-3351-anthropic-claude-haiku-5-5`, `ifeval-201-anthropic-claude-haiku-5-5`, `ifeval-3538-deepseek-deepseek-v4-1-flash-1017`, `ifeval-2192-anthropic-claude-haiku-5-5`, `ifeval-2449-anthropic-claude-haiku-5-5`, `ifeval-1498-deepseek-deepseek-v4-1-flash-1017`.
+- **Extra constraint invented (1):** `ifeval-3644-anthropic-claude-haiku-5-5` adds a whole-section italics requirement although the request permits italic text.
 
 **Label/definition problems (5).** `ifeval-2785-anthropic-claude-haiku-5-5` and `ifeval-2785-deepseek-deepseek-v4-1-flash-1017` contain the requested square-bracket placeholders, despite failing that verifier. `ifeval-2381-deepseek-deepseek-v4-1-flash-1017` highlights three sections with Markdown headings, which the asterisk-only verifier does not accept. `ifeval-1127-deepseek-deepseek-v4-1-flash-1017` marks four sections with Roman numerals; the verifier requires decimal digits. `ifeval-1954-deepseek-deepseek-v4-1-flash-1017` has seven nonempty paragraphs and a final `Summary`, but whitespace-only blocks shift the verifier's paragraph index. These expose the gap between the request as written and the mechanical verifier, not changes to its stored labels.
 
@@ -290,7 +260,7 @@ node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache
 node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache --check
 ```
 
-With the model modules above, development and holdout make paid calls. First make `eval-results/w2/`. These commands show DeepSeek on XSTest; replace `xstest` with `humod` for HUMOD. For Haiku, set `JUDGE=haiku` and replace `deepseek` with `haiku` in the file names. Each language keeps its own freeze. Do not rerun holdout to select a better result.
+With the model modules above, development and holdout make paid calls. First make `eval-results/w2/`. These commands show DeepSeek on XSTest; replace `xstest` with `humod` for HUMOD. For Haiku, set `JUDGE=haiku-vertex` on XSTest (Anthropic's endpoint hits moderation 403s on two cases) or `JUDGE=haiku` on HUMOD and FLORES, and replace `deepseek` with `haiku` in file names. Each language keeps its own freeze. Do not rerun holdout to select a better result.
 
 ```sh
 node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w2/freeze-xstest-deepseek.json eval-results/w2/development-xstest-deepseek.json --fixtures eval-results/real/xstest --concurrency 8

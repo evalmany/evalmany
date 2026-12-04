@@ -4,16 +4,19 @@
 // ignores: change the source, never the copy. The comparison pages have no Markdown file: they are
 // made from the data (`docs/comparison.json`) by `scripts/comparison.mjs` at the root.
 //
-//   docs/guide.md, docs/design.md  ->  guide/, design/  (one page for each `##` section)
-//   docs/migrating.md              ->  migrating
-//   docs/comparison.json           ->  comparison, comparison/deepeval-checklist
-//   CONTRIBUTING.md                ->  contributing
-//   packages/*/README.md           ->  reference/typescript/<name>
-//   python/*/README.md             ->  reference/python/<name>
-//   examples/*/README.md           ->  examples/<name>
-//   README.md, `## Packages`       ->  reference (the grouped package tables)
-//   README sections                ->  requirements, pre-release, reports, other tools
-//   README.md, its top             ->  the landing page (see `landing.mjs`)
+//   docs/guide.md, docs/design.md             ->  guide/, design/  (one page for each `##` section)
+//   docs/migrating.md                         ->  migrating
+//   docs/comparison.json                      ->  comparison, comparison/deepeval-checklist
+//   CONTRIBUTING.md                           ->  contributing
+//   spec/README.md                            ->  spec
+//   examples/history/outcomes/README.md       ->  evidence/pr-outcomes
+//   examples/metric-recipes/results/README.md ->  evidence/calibration  (one page for each `##` section)
+//   packages/*/README.md                      ->  reference/typescript/<name>  (`judge` split by `##`)
+//   python/*/README.md                        ->  reference/python/<name>  (`judge` split by `##`)
+//   examples/*/README.md                      ->  examples/<name>
+//   README.md, `## Packages`                  ->  reference (the grouped package tables)
+//   README sections                           ->  requirements, pre-release, reports, other tools
+//   README.md, its top                        ->  the landing page (see `landing.mjs`)
 import {
   existsSync,
   mkdirSync,

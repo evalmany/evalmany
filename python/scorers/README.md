@@ -49,6 +49,14 @@ definition = EvalDefinition(
 
 ## Scorers
 
+### Scorer families
+
+- **Text & JSON:** `exact`, `includes`, `regex`, `edit_distance`, [JSON similarity](#json-similarity) (`json_similarity`)
+- **Numeric & sets:** `numeric`, `set_match`, [List matching](#list-matching) (`list_match`)
+- **Schema & structure:** `schema`
+- **Agent tools & loops:** `tool_calls`, [Recorded tool policy](#recorded-tool-policy) (`tool_policy`), [Recorded loop checks](#recorded-loop-checks) (`loop_check`)
+- **Lexical & local audio:** [Lexical similarity and membership](#lexical-similarity-and-membership) (`rouge`, `bleu`, `membership`), [Local audio checks](#local-audio-checks) (`trialkit.scorers.audio`)
+
 | Scorer          | Options and defaults                                                                                                  | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exact`         | `name="exact"`, `ignore_case=False`, `trim=False`                                                                     | Iterative JSON equality, at most 500 container levels. The string options apply to values, not keys; `trim` removes ECMAScript whitespace.                                                                                                                                                                                                                                                                                             |
@@ -62,25 +70,31 @@ definition = EvalDefinition(
 | `loop_check`    | `name="loop-check"`, `max_stagnant=None`, `max_recursion=None`                                                        | Pass or fail on stagnant model outputs, a repeated ancestor name, or both. See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                                                                                                                                                          |
 | `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                       |
 
-`0.1 + 0.2` differs from `0.3` in binary floating point; set a tolerance if that noise should pass.
-
-Case-insensitive `exact`, `includes`, `edit_distance` and loop stagnation use Unicode 17.0.0 lowercase. `exact` requires built-in reference types, including lists or tuples for arrays, and valid Unicode in reached reference strings and keys.
-
-Plain scorers run in a worker thread so other trials can advance. For `schema`, a plain output picker, plain validator and synchronous result checks share one worker call. An async validator runs on the event loop; its result checks still run in a worker. A dict supplies only stored keys, without invoking a default factory. Other mappings supply fields by key, never by attribute; a plain, non-infrastructure `KeyError` means the key is absent. Other objects use normal attribute lookup, where `AttributeError` means absent. Other read exceptions are errors.
-
-`includes` checks the needle snapshot that it scores. `tool_calls` bounds the number of calls it reads, even when a list subclass reports a shorter length.
+- **Floating-point noise:** `0.1 + 0.2` differs from `0.3` in binary floating point. Set a tolerance if that noise should pass.
+- **Case folding & `exact`:** Case-insensitive `exact`, `includes`, `edit_distance`, and loop stagnation use Unicode 17.0.0 lowercase. `exact` requires built-in reference types (including `list` or `tuple` for arrays) and valid Unicode in reached reference strings and keys.
+- **Worker threads:** Plain scorers run in a worker thread so other trials advance.
+- **Async `schema`:** A plain `output` picker, plain validator, and synchronous result checks share one worker call. An async validator runs on the event loop; its result checks still run in a worker thread.
+- **Attribute & key lookup:** A `dict` supplies only stored keys without calling a default factory. Other mappings supply fields by key only (plain, non-infrastructure `KeyError` means absent). Other objects use attribute lookup (`AttributeError` means absent); other read exceptions are errors.
+- **Snapshots & bounds:** `includes` checks its needle snapshot. `tool_calls` bounds the number of calls it reads, even when a `list` subclass reports a shorter length.
 
 ### List matching
 
-`list_match` (`name="list-match"`, `threshold=0.8`) sums an exact optimal assignment of distinct item pairs, divided by the longer list's length or the expected length with `allow_extra=True` (default `False`). Two empty lists score 1, one empty list scores 0, and duplicates count separately.
-
-The default `similarity(output, expected)` uses case-sensitive edit similarity over code points. A custom callback must synchronously return a number from 0 to 1. An awaitable is misuse; the scorer does not observe it. Each list or tuple has at most 200 items, and default text work is capped at 10,000 code points per string and 2,000,000 edit cells per score. The reason shows up to five matched pairs and five unmatched indices per side; `data["pairs"]` records the first five `[output_index, expected_index, similarity]` triples. Both languages use the same fixture.
+- `list_match` defaults to `name="list-match"`, `threshold=0.8`, and `allow_extra=False`.
+- Sums an optimal assignment of distinct pairs, divided by the longer length (or expected length with `allow_extra=True`).
+- Two empty lists score `1`. One empty list scores `0`. Duplicates count separately.
+- The default `similarity(output, expected)` uses case-sensitive edit similarity over code points.
+- Custom callbacks must synchronously return a number from `0` to `1`. Returning an awaitable is misuse.
+- Lists or tuples hold at most 200 items. Default text work caps at 10,000 code points per string and 2,000,000 edit cells per score.
+- Reasons show up to 5 matched pairs and 5 unmatched indices per side. `data["pairs"]` records the first 5 `[output_index, expected_index, similarity]` triples. Both languages share one fixture.
 
 ### JSON similarity
 
-`json_similarity` (`name="json-similarity"`, `threshold=0.8`) averages over object keys or array positions. Strings use code-point edit similarity, numbers use relative similarity, booleans and null compare exactly, missing members or different types score 0, and matching empty containers score 1.
-
-Both inputs must be plain JSON; invalid input is misuse, including content in unmatched branches. A fixed `expected=None` compares with null. The shared contract caps each input at 64 container levels, 10,000 nodes and 100,000 UTF-16 code units; scoring uses at most 2,000,000 edit cells. The reason shows up to five lowest-scoring paths.
+- `json_similarity` defaults to `name="json-similarity"` and `threshold=0.8`.
+- Averages scores over object keys or array positions. Missing members and type mismatches score `0`. Matching empty containers score `1`.
+- Strings use code-point edit similarity; numbers use relative similarity; booleans and `None` compare exactly.
+- Both inputs must be plain JSON. Invalid input is misuse, including inside unmatched branches. Fixed `expected=None` compares against null.
+- Each input caps at 64 container levels, 10,000 nodes, and 100,000 UTF-16 code units. Scoring caps at 2,000,000 edit cells.
+- Reasons show up to 5 lowest-scoring paths.
 
 ## How values are computed
 
@@ -115,23 +129,28 @@ Both inputs must be plain JSON; invalid input is misuse, including content in un
 
 ## Lexical similarity and membership
 
-ROUGE takes one string reference; BLEU and membership also take lists or tuples of 1 to 100 strings. The limit applies to the references actually read. At construction, a fixed reference with a custom `__len__` that returns a negative count raises Python's `ValueError` before reading any entry. Each text has at most 10,000 code points and 1,000 tokens. Thresholds are finite numbers from 0 to 1; equality passes.
+- `rouge` takes one string reference. `bleu` and `membership` also take lists or tuples of 1 to 100 strings.
+- The reference limit applies to entries actually read. A fixed reference with a negative custom `__len__` raises `ValueError` at creation before reading entries.
+- Each text caps at 10,000 code points and 1,000 tokens. Thresholds are finite numbers from `0` to `1`; equality passes.
+- See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) for tokenization, limits, and exact threshold reasons.
 
-See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) for tokenization, limits and exact threshold reasons.
-
-| Scorer       | Options and defaults                                                | Rule                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rouge`      | `name="rouge"`, `variant="rouge1"`, `stem=True`, `threshold=0.5`    | ROUGE-1, ROUGE-2 or ROUGE-L F-measure from 0 to 1. `variant` is `"rouge1"`, `"rouge2"` or `"rougeL"`. Lowercase ASCII-alphanumeric tokens, with optional NLTK-default Porter stemming of tokens longer than three characters. Either side without tokens scores 0.                                                                                                                              |
-| `bleu`       | `name="bleu"`, `weights=None` (uniform orders 1–4), `threshold=0.5` | Sentence BLEU from 0 to 1, clipped counts, closest-reference brevity penalty (shorter wins ties), Chen and Cherry method 1 smoothing, epsilon 0.1. No unigram match scores 0. Weights are a list or tuple of one to four finite non-negative numbers, sum within 1e-9 of 1. Copy at most four entries from built-in storage; reject other sequence protocols. Tokens keep case and punctuation. |
-| `membership` | `name="membership"`                                                 | Binary normalized equality against any reference, not substring search. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty punctuation-only or article-only output can match an empty normalization.                    |
+| Scorer       | Options and defaults                                                | Rule                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rouge`      | `name="rouge"`, `variant="rouge1"`, `stem=True`, `threshold=0.5`    | ROUGE-1, ROUGE-2 or ROUGE-L F-measure from 0 to 1. `variant` is `"rouge1"`, `"rouge2"` or `"rougeL"`. Lowercase ASCII-alphanumeric tokens, with optional NLTK-default Porter stemming of tokens longer than three characters. Either side without tokens scores 0.                                                                                                           |
+| `bleu`       | `name="bleu"`, `weights=None` (uniform orders 1–4), `threshold=0.5` | Sentence BLEU from 0 to 1 with clipped counts, closest-reference brevity penalty (shorter wins ties), and Chen–Cherry method 1 smoothing (epsilon 0.1). No unigram match scores 0. `weights` is a list or tuple of 1–4 finite non-negative numbers summing within `1e-9` of 1. Tokens keep case and punctuation.                                                             |
+| `membership` | `name="membership"`                                                 | Binary normalized equality against any reference, not substring search. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty punctuation-only or article-only output can match an empty normalization. |
 
 ## Tool call results
 
-Compared arguments must be JSON objects. `results_match="equal"` or `"subset"` requires a JSON result on every expected call; `None` is valid. A missing or failed recorded result does not match. A subset allows extra object fields at every depth, but requires equal arrays. Strings compare without parsing. Each compared result is read once through the mapping, and ignored fields are not read.
+- Compared arguments must be JSON objects. `results_match="equal"` or `"subset"` requires a JSON result on every expected call (`None` is valid).
+- Missing or failed recorded results fail to match. `subset` allows extra object fields at every depth, but requires equal arrays.
+- Strings compare without parsing. Each compared result is read once through the mapping; ignored fields are not read.
 
 ## Recorded tool policy
 
-Set at least one restriction. An empty allowlist permits no calls. Error-status spans still count, and model-only evidence proves zero tool calls. At `max_consecutive=2`, `A, B, A, B` passes, but a third adjacent block fails. Ignore model spans between calls; unset means unlimited.
+- Set at least one restriction. An empty allowlist permits no calls.
+- Error-status spans still count, and model-only evidence proves zero tool calls.
+- Ignore model spans between calls; unset limits mean unlimited. At `max_consecutive=2`, `A, B, A, B` passes, but a third adjacent block fails.
 
 ## Recorded loop checks
 
@@ -143,9 +162,11 @@ Set `max_stagnant`, `max_recursion`, or both. Each defaults to `None` and takes 
 
 ## Local audio checks
 
-Import from `trialkit.scorers.audio`. These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies. Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parse_wav(data)` returns a view without copying samples. Scoring snapshots supplied views and reuses immutable `bytes`.
+Import from `trialkit.scorers.audio` (also exports `Scorer`). These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies.
 
-Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
+- **Audio formats:** Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo.
+- **Zero-copy view:** `parse_wav(data)` returns a view without copying samples. Scoring snapshots supplied views and reuses immutable `bytes`.
+- **Storage pattern:** Keep WAV bytes in an app-owned store, not in task input or output (the runner records both in a `run` attachment). Resolve the ID that the task returns:
 
 ```python
 from collections.abc import Mapping
@@ -161,21 +182,29 @@ def clipping_check(clips: Mapping[str, bytes]) -> Scorer[object, str, object]:
     return audio_clipping(output=output)
 ```
 
-- `audio_clipping` defaults to `name="audio-clipping"` and `min_run_frames=3`. An `AudioReply` dict has `id` and `audio`. A reply fails if one channel has a run of at least `min_run_frames` equal samples at a digital rail.
-- `response_latency` defaults to `name="response-latency"` and `max_latency_ms=1000`. A `VoiceExchange` dict has `id`, `caller_speech_end_ms`, and a `TimedAudioReply` dict with `start_ms` and `audio` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
-- The optional synchronous `output` picker defaults to the whole task output. It selects a list or tuple of 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The module also exports `Scorer`.
+- **Common options:** The optional synchronous `output` picker defaults to the whole task output. `audio_clipping` and `response_latency` take a `list` or `tuple` of 1–1,000 observations with unique IDs. Malformed audio evidence is an error, not a failure.
+- **Timeline input (`VoiceEvidence` dict):** Pass ordered `turns` (built-in `list` or `tuple`) and optional `call_end_reason`. Each `VoiceTurn` dict requires `id` and `role` (`"caller"`, `"assistant"`, or `"system"`), plus optional call-relative `start_ms`, `end_ms`, `interrupted`, `audio`, and `transcript`. Omit missing recordings; `audio=None` marks observed non-delivery.
+- **Contract:** See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, versions, and event fields, plus [exchange rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability).
 
-For a call timeline, use a `VoiceEvidence` dict with ordered `turns` (a built-in list or tuple) and optional `call_end_reason`. Each `VoiceTurn` dict has an `id` and a `role` (`"caller"`, `"assistant"` or `"system"`). All other fields are optional: call-relative `start_ms` and `end_ms`, `interrupted`, `audio` and `transcript`. Omit missing recordings; `audio=None` means the app observed no audio delivery.
+| Scorer                 | Checks                                                                   | Key options                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio_clipping`       | Same-rail run >= `min_run_frames` on any channel                         | `name="audio-clipping"`, `min_run_frames=3`, `output`; takes `AudioReply` dict (`id`, `audio`)                                                                       |
+| `response_latency`     | Late first nonzero frame or wholly zero reply (noise counts as activity) | `name="response-latency"`, `max_latency_ms=1000`, `output`; takes `VoiceExchange` dict (`id`, `caller_speech_end_ms`, `TimedAudioReply` with `start_ms` and `audio`) |
+| `dead_stream`          | Assistant clips that are digitally zero on all channels                  | `name="dead-stream"`, `output`                                                                                                                                       |
+| `audio_dropout`        | Short digital-zero gaps between active windows                           | `name="audio-dropout"`, `output`                                                                                                                                     |
+| `held_tone`            | Sustained periodic tones in assistant clips                              | `name="held-tone"`, `output`                                                                                                                                         |
+| `abrupt_cutoff`        | Active tail with timing or end-of-call cutoff evidence                   | `name="abrupt-cutoff"`, `output`                                                                                                                                     |
+| `audio_loop`           | Three adjacent byte-identical repeats of a modulated segment             | `name="audio-loop"`, `output`                                                                                                                                        |
+| `audio_glitch`         | Share of replies clear of held tone, dead stream, cutoff, clipping       | `name="audio-glitch"`, `output`                                                                                                                                      |
+| `audio_integrity`      | Share of replies clear of cutoff, loop, dropout, clipping, silent reply  | `name="audio-integrity"`, `output`                                                                                                                                   |
+| `agent_responsiveness` | Missing answers, silent replies, unexpected ends, 5s caller repeats      | `name="agent-responsiveness"`, `output`, version `1`                                                                                                                 |
+| `voice_reliability`    | Responsiveness plus Audio Integrity defects per exchange                 | `name="voice-reliability"`, `output`, version `1`                                                                                                                    |
 
-`dead_stream`, `audio_dropout`, `held_tone`, `abrupt_cutoff` and `audio_loop` accept an optional synchronous `output` picker, which defaults to the whole task output. The default names are `dead-stream`, `audio-dropout`, `held-tone`, `abrupt-cutoff` and `audio-loop`. They score assistant clips, not caller or system audio. A cut-off needs timing or end-of-call evidence. No eligible clips means a failed score, not a pass.
-
-`audio_glitch` (`name="audio-glitch"`) combines held tone, dead stream, cut-off and clipping. `audio_integrity` (`name="audio-integrity"`) combines cut-off, loop, dropout, clipping and silent reply. The synchronous `output` picker defaults to the whole task output. Each scores the share of eligible replies with no flags, counts a flagged reply only once, and fails on zero eligible replies. `data` contains counts and up to 32 events, not samples or transcripts. The checks are uncalibrated.
-
-`agent_responsiveness` (`name="agent-responsiveness"`) flags missing answers, silent replies, unexpected call ends and exact caller repeats within five seconds. `voice_reliability` (`name="voice-reliability"`) adds Audio Integrity defects and counts each exchange once, even when several replies or checks flag it. Both have version `1`. The optional synchronous `output` picker defaults to the whole task output. Each caller turn owns the following replies until the next caller turn. The scorers are uncalibrated and fail if no exchange is eligible. See the [exchange rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability) for timestamps, transcript matching and what counts as evidence.
-
-Set both timestamps on `system` hold turns. The missing-answer check subtracts only the part of each hold that overlaps the wait, whether it starts before or after the caller. Set `call_end_ms` to the call-relative end if known; otherwise the final exchange uses the last timeline tick. A silent reply remains a defect after an audible retry.
-
-For a placed clip, only samples inside the exchange count as audible delivery. An unrecorded follow-up that starts after a measured answer cannot erase its wait.
+- **Scope & eligibility:** Timeline scorers analyze assistant clips only (not caller or system audio) and fail when zero clips or exchanges are eligible.
+- **Diagnostics:** `audio_glitch` and `audio_integrity` count each flagged reply once. `data` holds counts and up to 32 events, never samples or transcripts.
+- **Exchange ownership:** Each caller turn owns following replies until the next caller turn. `voice_reliability` counts each exchange once across all checks.
+- **Hold turns & call end:** Set both timestamps on `system` hold turns; the missing-answer check subtracts only the overlapping hold duration. Set `call_end_ms` when known, or the final exchange uses the last timeline tick.
+- **Retries & placed clips:** A silent reply remains a defect after an audible retry. Only samples inside the exchange count as audible delivery; later unrecorded follow-ups do not erase wait time.
 
 ## Whole-string and JSON checks
 

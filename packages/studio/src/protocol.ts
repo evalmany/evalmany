@@ -27,7 +27,7 @@ export type StudioRequest =
       inputHashes?: Record<string, string | null>;
       /** Replaces the definition's `trials`. */
       trials: number;
-      /** The absolute folder for the run's JSON Lines file. */
+      /** Non-empty folder path for the run's JSON Lines file. */
       dir: string;
       /** The supervisor-owned temporary folder for a test-file draft. */
       tempDir: string;

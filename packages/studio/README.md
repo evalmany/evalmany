@@ -2,6 +2,8 @@
 
 > Alpha, parked: it works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
 
+Use Studio locally to edit config and cases interactively; use [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI to gate promotion.
+
 A local page to edit an eval's config and cases, run trials, compare with the saved config, and save a candidate. Your app owns the config and cases; the studio has no store.
 
 ## Install
@@ -144,72 +146,80 @@ describeEval(
 );
 ```
 
-- `test.runner` is `vitest`, `jest` or `node-test`; `test.file` is relative to the studio file. `args` defaults to `[]`: Node.js options go before the file for `node-test`, runner options after it for Vitest and Jest. Use `NODE_OPTIONS` for their Node.js flags. `runOptions` cannot set `concurrency` with `test`.
-- The runner starts in the studio's working directory and receives `TRIALKIT_STUDIO_DRAFT`. `studioDraft(path)` from `@trialkit/studio/draft` reads the snapshot synchronously, returns `undefined` for `undefined`, and otherwise returns an object with `config`, `cases` and `options`. Spread `options` after the test's defaults: it supplies `trials`, `labels`, `maxErrors`, `runTimeoutMs`, optional `tokenBudget` and `filter`, and the JSONL reporter. Labels replace the test's labels.
-- Select cases by id. Edited or new cases require a row-driven test such as `it.for(cases)`; the studio cannot change hard-coded inputs. Without `cases`, the first Run without comparing runs the whole file and discovers its read-only cases.
-- The studio verifies the run's config, labels, trial count and selected input hashes, and requires exactly one completed run. Mismatches, missing cases, crashes and an unexplained runner exit are errors. Exit code 1 needs a recorded failed or errored case or check, a partial check, or a limit stop. An `xpass` passes with a warning and cannot explain exit code 1. A limit-stopped run may have unstarted selected cases; it remains partial. The event stream cannot verify that the test applied the token and error limits.
-
-Read-only discovered cases retain their observed first-input identity separately from display attachments. Assertion-only bodies can have no task input; a task can mutate its displayed input. Both rerun unchanged, while a changed first input is refused.
-
-Close app resources in teardown. Jest users can add `--forceExit` to `args`; node:test users can add `--test-force-exit` when their Node.js version supports it. After `RunCompleted`, Studio gives the runner one second to exit, then forcibly stops it and keeps the validated results. On POSIX this uses `SIGKILL`; runner `SIGTERM` handlers cannot change the cleanup exit status. The runner's own exit code still applies if an inherited pipe delays close; only Studio's cleanup termination is ignored.
-
-`studioDraft<C, I, E>(path)` cannot infer config or case types from a path. Supply the config, input and expected type arguments when you need typed values; otherwise config is `Record<string, unknown>`.
+- **Runner and arguments:** `test.runner` is `vitest`, `jest`, or `node-test`; `test.file` resolves relative to the studio file. `args` defaults to `[]` (before the file for `node-test`; after for Vitest and Jest). Use `NODE_OPTIONS` for Vitest/Jest Node.js flags. `runOptions` cannot set `concurrency` with `test`.
+- **Draft snapshot:** The runner starts in the studio's working directory and receives `TRIALKIT_STUDIO_DRAFT`. `studioDraft<C, I, E>(path)` from `@trialkit/studio/draft` reads the snapshot synchronously and returns `StudioDraft<C, I, E> | undefined` (`config`, `cases`, `options`).
+- **Type arguments:** `studioDraft<C, I, E>(path)` cannot infer types from a path. Pass config, input, and expected type arguments for typed values; otherwise `config` defaults to `Record<string, unknown>`.
+- **Applying options:** Spread `studioRun?.options` after the test's defaults to apply `trials`, `labels`, `maxErrors`, `runTimeoutMs`, optional `tokenBudget` and `filter`, and the JSONL reporter. Studio labels replace the test's labels.
+- **Case selection:** Select cases by ID. Edited or new cases require a row-driven test such as `it.for(cases)`; Studio cannot change hard-coded inputs. Without `cases`, the first Run without comparing runs the whole file and discovers read-only cases.
+- **Read-only discovered cases:** Discovered cases keep their observed first-input identity separately from display attachments. Assertion-only bodies (no task input) and tasks that mutate displayed input rerun unchanged; a changed first input fails.
+- **Verification:** Studio verifies config, labels, trial count, and selected input hashes, requiring one completed run. Mismatches, missing cases, crashes, and unexplained exits fail.
+- **Exit code 1 and limits:** Exit code 1 requires a failed or errored case/check, a partial check, or a limit stop. An `xpass` passes with a warning and cannot explain exit code 1. A limit-stopped run may leave selected cases unstarted and stay partial; the event stream cannot prove the test enforced `tokenBudget` or `maxErrors`.
+- **Teardown and force exit:** Close app resources in teardown. Jest users can add `--forceExit` to `args`; `node:test` users can add `--test-force-exit` when their Node.js version supports it.
+- **Cleanup kill:** After `RunCompleted`, Studio gives the runner 1 s to exit, then kills it (`SIGKILL` on POSIX; `SIGTERM` handlers cannot change cleanup status) and keeps validated results. Studio ignores its cleanup kill, though runner exit codes still apply if an inherited pipe delays close.
 
 ## The page
 
-The page edits config and, when `cases.save` is supplied, cases. Initially all loaded cases are selected; the trial count comes from the saved eval's policy, or starts at 1 when the policy is unknown. Reset restores saved values while keeping the trial count and selection of remaining cases. The page shows trial results and [trajectories](#trajectories); changes made after a run are marked.
-Trials that finish by skipping show an ended attempt and its reason, not a permanently running or scored trial.
-
-Mounted JSON fields keep their JSON format through repeated edits, Run and Save, even when their value becomes a string or boolean.
-Case IDs keep accepted line breaks, including the original CRLF when a browser normalizes textarea endings.
-Strings with a NUL character, including case IDs, use a JSON field. Keep the quotes and edit `\u0000` as a JSON escape. A literal replacement character (`�`) and literal escape text are not NUL.
-If a form has an error, a plain-text edit stays text, even if it looks like a JSON number.
-
-The page shows a bound if the selected cases run with the loaded saved settings: selected cases × (form `trials` + saved `errorRetries`). It gives no bound for your draft or for both sides. A test file resolves its policy when it runs. Early stop can reduce attempts, and a body, scorer or judge can make several provider calls per attempt.
-
-Your changes live in server memory until Save. Save requires changes and a completed run that recorded the requested config, has no error case or trial, and has at least one case in `pass` or `fail`. It calls `config.save` and then `cases.save` only for changed values, in separate children: the writes are not one transaction. After a save or refused save, the studio reloads the stores and keeps your unsaved changes. If a reload fails, they stay and the page reports the failure.
-
-Every changed or new case row must have a counted trial of its current version in that run. The page names untested rows. Unchanged rows need not run to save config assessed on a subset; explicit deletions need no trial.
-Optional case fields set to `null` are treated as absent, not as edits.
-
-Stop cancels a load, run or save. Save callbacks receive no abort signal, so use atomic writes or transactions: Stop or a deadline can kill the process during a write. Reload before saving again after a stopped or timed-out load or save. Prepare and open trial detail to see a one-use HTML report for a run.
+- **Selection and reset:**
+  - The page edits config and (when `cases.save` is supplied) cases. All loaded cases start selected.
+  - Trial count starts at the saved eval's policy, or `1` when unknown.
+  - Reset restores saved values while keeping the trial count and selection of remaining cases.
+  - The page displays trial results and [trajectories](#trajectories), marking edits made after a run.
+  - Skipped trials show an ended attempt and reason, not a permanently running or scored trial.
+- **Field formatting:**
+  - Mounted JSON fields keep JSON formatting across repeated edits, Run, and Save, even when values become strings or booleans.
+  - Case IDs keep accepted line breaks, including original CRLF when browsers normalize textarea endings.
+  - Strings with a NUL character, including case IDs, use a JSON field. Keep the quotes and edit `\u0000` as a JSON escape. A literal replacement character (`�`) and literal escape text are not NUL.
+  - When a form has an error, plain-text edits stay text even if they look like JSON numbers.
+  - Optional case fields set to `null` count as absent, not as edits.
+- **Attempt estimate:**
+  - The page bounds attempts for loaded saved settings only: `selected cases × (form trials + saved errorRetries)`.
+  - It shows no bound for your draft or for both sides; a test file resolves its policy at runtime. Early stop can reduce attempts, and a body, scorer, or judge can make multiple provider calls per attempt.
+- **Saving changes:**
+  - Changes live in server memory until Save. Save requires edits and a completed run with the requested config, zero error cases or trials, and at least one `pass` or `fail` case.
+  - Every changed or new case row must have a counted trial of its current version in that run (the page names untested rows). Unchanged rows can stay unrun to save config on a subset; explicit deletions need no trial.
+  - Save calls `config.save` then `cases.save` for changed values only, in separate child processes (not one transaction).
+  - After a save or refused save, Studio reloads the stores while keeping unsaved edits. If reload fails, edits stay and the page reports the error.
+- **Stopping and reports:**
+  - Stop cancels a load, run, or save. Save callbacks receive no abort signal, so use atomic writes or transactions against Stop or deadline kills.
+  - Reload before saving again after a stopped or timed-out load or save.
+  - Prepare and open trial detail to view a one-use HTML report for a run.
 
 ## Run and compare
 
-Run without comparing runs only your changes. Run and compare snapshots the selected rows, trial count, saved config and your changes, then runs both sides on those rows. Each side is an ordinary run in `eval-studio/`; a failed saved side does not stop the side with your changes.
-
-Studio reuses the latest clean saved-side run when the eval name, config, full labels, trial policy, scorer names and versions, dataset hash and recorded input hashes match, and it ran exactly the selected, unchanged rows. It reloads the saved settings and candidate run before reuse. Label keys and values match exactly, including lone surrogates, regardless of key order; missing saved labels disable reuse. Draft labels can differ.
-
-A clean run reached `pass` or `fail` on at least one case and has no interruption, error case or error trial, including retried errors. Test-file datasets cannot prove full row values. If reuse is unavailable, including when the run disappears before Studio reads its trial details, Studio runs the saved side first.
-
-Malformed optional trial evidence, such as a broken trajectory or task output attachment, is omitted from Trials. It does not stop reuse when the saved run's identity and results still match.
-
-[`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares exactly those two runs. Edited cases can be compared because both sides use the same rows. The page shows a gate verdict only when all cases ran on both sides, the rows equal the loaded cases, and both dataset hashes match. A subset, edited rows or unprovable row values show flips and rates without a verdict. The default flip gate covers the `regression` tag, so an ungated flip can appear with `Gate passed`. Failed gates name quality regression, errors, coverage and cost separately.
-
-If either action fails, either run records a different config than requested, stops early, has an error case or trial, or ran no case to `pass` or `fail`, or the eval names differ, the page explains why it cannot compare. A successful run of your side also counts as the completed run that Save requires.
+- **Run without comparing:** Runs only your draft changes.
+- **Run and compare:** Snapshots selected rows, trial count, saved config, and draft changes, then runs both sides in `eval-studio/`. A failed saved side does not stop your candidate run.
+- **Saved-run reuse:** Studio reloads saved settings and the candidate run before reuse. It reuses the latest clean saved-side run only when the run matches on eval name, config, full labels, trial policy, scorer names and versions, dataset hash, input hashes, and exact selected unchanged rows.
+- **Label and evidence rules:** Label keys and values must match regardless of key order (including lone surrogates). Missing saved labels disable reuse; draft labels can differ. Malformed optional evidence (like a broken trajectory or task output attachment) is omitted from Trials and does not block reuse when identity and results match.
+- **Clean-run and fallback rules:** A clean run reached `pass` or `fail` on at least one case with no interruption, error case, or error trial (including retried errors). Test-file datasets cannot prove full row values and always rerun. Studio also runs the saved side first if the candidate file disappears before Studio reads trial details.
+- **Comparison and verdict:** [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares both runs (edited cases compare because both sides share the same rows). A gate verdict appears only when all cases ran on both sides, rows equal loaded cases, and dataset hashes match. Subsets, edited rows, or unprovable row values show flips and rates without a verdict. The default flip gate covers `regression`, and failed gates separate quality regression, errors, coverage, and cost.
+- **No comparison:** If either action fails, records a different config, stops early, has an error case or trial, runs no case to `pass` or `fail`, or changes eval name, the page explains why it cannot compare. A clean candidate run still satisfies Save.
 
 ## Trajectories
 
-Recorded `ctx.span`, `spansOfAiSdk`, and OpenTelemetry `spansOf` spans appear as a trajectory. The trial grid shows the first five steps; All steps loads pages of 16, with values clipped to 1 KiB and responses limited to 64 KiB. No trajectory recorded does not mean that no tool calls occurred.
+- Recorded `ctx.span`, `spansOfAiSdk`, and OpenTelemetry `spansOf` spans appear as a trajectory.
+- The trial grid shows the first 5 steps; All steps loads pages of 16, clipping values to 1 KiB and responses to 64 KiB.
+- No trajectory recorded does not mean no tool calls occurred.
 
 ## Runs
 
-Each run writes a JSON Lines file in `eval-studio/` under the working directory, with its config, hash and `studio: 'true'` label. Test-file runs use a UUID-only filename. The server loads history at startup and after a save; restart or save to see files added by another process. Before reuse it reloads the saved definition and candidate file. Add `eval-studio/` to `.gitignore` or keep it as history; `trialkit report eval-studio --by config.model` reads it. Studio runs do not replace a CI promotion gate.
+- Each run writes a JSON Lines file in `eval-studio/` under the working directory with its config, hash, and `studio: 'true'` label (test-file runs use UUID-only filenames).
+- The server loads history at startup and after a save; restart or save to see files added externally. Before reuse, it reloads the saved definition and candidate file.
+- Add `eval-studio/` to `.gitignore` or keep it as history; `trialkit report eval-studio --by config.model` reads it. Studio runs do not replace a CI promotion gate.
 
 ## Security
 
-The server binds only to `127.0.0.1` and rejects a `Host` other than its own address. Open the printed address, not `localhost`.
-
-- The printed URL contains a random 64-hex-character token. A page GET accepts it in the URL; subsequent requests use `X-Studio-Token`, compared in constant time. There is no cookie. A POST also requires the exact `Origin` and `Sec-Fetch-Site: same-origin`. Revisions prevent stale tabs from overwriting edits.
-- Only the exact static-file allowlist and one-use trial-report links bypass the token. An authenticated request creates each report link; at most 32 can remain unopened.
-- Model output is untrusted and page fragments are escaped. Responses use `Content-Security-Policy: script-src 'self'`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`; htmx evaluation and script tags are disabled.
-- The page sends data, not code or file paths. Writes go through your save functions; runs go to `eval-studio/`.
-
-For remote use, keep the loopback bind and forward the same port, for example `ssh -L 4100:127.0.0.1:4100 host` with `--port 4100`. Each person runs their own server; there is no sign-in or shared-server isolation.
+- The server binds only to `127.0.0.1` and rejects any `Host` other than its own address. Open the printed address, not `localhost`.
+- The printed URL holds a random 64-hex-character token. A page `GET` accepts it in the URL; subsequent requests use `X-Studio-Token`, compared in constant time (no cookies). `POST` also requires exact `Origin` and `Sec-Fetch-Site: same-origin`; revisions prevent stale tabs from overwriting edits.
+- Only the static-file allowlist and one-use trial-report links bypass the token. Authenticated requests create report links (at most 32 unopened).
+- Page fragments escape untrusted model output. Responses set `Content-Security-Policy: script-src 'self'`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`, disabling htmx evaluation and `<script>` tags.
+- The page sends data only, never code or file paths. Writes go through your save functions, and runs go to `eval-studio/`.
+- For remote use, keep the loopback bind and forward the same port (e.g., `ssh -L 4100:127.0.0.1:4100 host` with `--port 4100`). Each person runs their own server; there is no sign-in or shared-server isolation.
 
 ## TypeScript files
 
-The child inherits Node.js flags and environment. Node.js 22.23.4 strips supported TypeScript syntax; relative imports need `.ts`, type-only imports need `import type`, and files under `node_modules` are not stripped. Use a loader for syntax requiring a transform or path aliases:
+- The child process inherits Node.js flags and environment.
+- Node.js 22.23.4 strips supported TypeScript syntax natively: use `.ts` on relative imports, use `import type` for type-only imports, and note files under `node_modules` are not stripped.
+- Use a loader for syntax requiring a transform or path aliases:
 
 ```sh
 node --import tsx node_modules/@trialkit/studio/dist/esm/bin.js evals/triage.studio.ts
@@ -218,10 +228,13 @@ NODE_OPTIONS='--import tsx' npx trialkit-studio evals/triage.studio.ts
 
 ## Limits
 
-- One action runs at a time; a restart loses unsaved changes.
-- A child action fails above a 2 MiB stdout line, 10,000 events or 16 MiB of events. Error output retains up to 64 KiB of stderr and other non-protocol stdout. Forms are limited to 16 MiB. An oversized upload gets a 400 response as soon as it crosses the limit; Studio closes that connection after sending the response, without waiting for the rest of the body.
-- Load and save have a 60-second deadline. A run starts with a 10-minute deadline; once its limit is announced, the deadline is `runTimeoutMs` plus 5 seconds and re-arms at the first `RunStarted`. After Stop or a deadline, the server kills the process tree after one second. An action ends when its child exits, with a short drain for buffered output; inherited pipes cannot keep it open. On POSIX the supervisor also kills the child's remaining process group. The supervisor creates and removes a temporary folder for every run, including eval runs. Once shutdown starts, no new action can start.
-- Studio has no shared server, sign-in, code editor, independent store, CI execution or promotion.
+| Limit                | Rule                                                                                                                                                                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Concurrency & state  | One action runs at a time; a restart loses unsaved changes.                                                                                                                                                                                                                 |
+| Protocol & form size | Child actions fail above a 2 MiB stdout line, 10,000 events, or 16 MiB of events, keeping up to 64 KiB of stderr/non-protocol stdout. Forms cap at 16 MiB (returns 400 and closes the connection early).                                                                    |
+| Deadlines            | Load and save: 60 s. Run: 10 min initially, then `runTimeoutMs + 5 s` re-armed at the first `RunStarted`.                                                                                                                                                                   |
+| Process & cleanup    | Actions end when the child exits (with a short buffered-output drain; inherited pipes cannot hold them open). Kills the child process tree (and POSIX process group) 1 s after Stop or deadline; removes each run's temporary folder. No new actions start during shutdown. |
+| Scope                | No shared server, sign-in, code editor, independent store, CI execution, or promotion.                                                                                                                                                                                      |
 
 ## Page files
 

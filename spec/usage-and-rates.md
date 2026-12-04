@@ -113,6 +113,32 @@ The flag disables only the paired rate condition. Strict tagged flips, lost verd
 and run completion still gate.
 There is no independent-trial detectable-fall estimate: it would describe a different gate.
 
+A seeded deterministic simulation in both languages (`cli/paired-simulation.json`) runs 2,000 comparisons of 50 cases × 3 trials. Each side draws a case pass probability of 0.05 or 0.95 shared across that case's trials. Base and unchanged head draw 0.95 with chance 0.75; regressed heads draw it with chance 0.50 (-22.5 pp) and 0.45 (-27 pp):
+
+| Head change | Paired 95% coverage | Pooled-trial 95% coverage | Power to detect regression |
+| ----------- | ------------------- | ------------------------- | -------------------------- |
+| None        | 95.05%              | 78.55%                    | 2.70% false alarms         |
+| -22.5 pp    | 94.65%              | 77.80%                    | 69.40%                     |
+| -27 pp      | 94.25%              | 77.15%                    | 84.25%                     |
+
+These figures describe this simulation only, not a guarantee for arbitrary datasets.
+
+## Pairwise verdicts
+
+A score is pairwise when its `version` or recorded judge `template` starts with `preference@`. Unknown labels do not count. Over recorded trial scores of a pairwise scorer (including scores recorded before a later scorer errors):
+
+- **Candidate win rate (`candidateShare`):** `(candidate + tie / 2) / n`, where `n = candidate + baseline + tie`.
+- **Not-worse rate (`notWorseRate`):** `agreedNotWorse / (orderReported - orderFlips)`, counting candidate wins and ties among verdicts with recorded boolean `orderConsistent: true`. It is `null` when `orderReported - orderFlips == 0`.
+- **Order-flip rate (`orderFlipRate`):** `orderFlips / orderReported`, or `null` when `orderReported == 0`. Missing `orderConsistent` metadata never counts as agreement.
+
+Each rate reports a nominal 95% Wilson score interval (`scoreInterval(rate, nEff)`). For `C` cases with `n_i > 0` verdicts for that rate and total `T = sum(n_i)`:
+
+- When `T == 0`, return `[0, 1]`.
+- `effectiveCases = T^2 / sum(n_i^2)` caps `nEff` at the weighted case count.
+- When `C >= 2` and `independent = rate * (1 - rate) / T > 0`, compute between-case variance `between = (C / (C - 1)) * sum((value_i - rate * n_i)^2) / T^2` and set `nEff = min(effectiveCases, T / max(1, between / independent))`; otherwise `nEff = effectiveCases`. (`value_i` is `candidate_i + tie_i / 2`, `agreedNotWorse_i`, or `orderFlips_i`.)
+
+These intervals are approximate. Coverage is not guaranteed with few or correlated cases, and a single case cannot reveal between-case variation. Repeated trials can correlate, and early stop can bias pooled rates.
+
 ## One-sided Fisher tail for a case flip
 
 An unchanged-input pass-to-fail case reports the one-sided Fisher exact p-value only when both

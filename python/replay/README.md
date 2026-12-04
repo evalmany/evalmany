@@ -22,10 +22,13 @@ Requires Python 3.11 or later and `trialkit-core`. The `httpx2`, `httpx`, and `j
 
 The httpx2 floor includes the fix for [GHSA-8xx6-hgc6-gc2m](https://github.com/advisories/GHSA-8xx6-hgc6-gc2m); earlier 2.x versions are not supported. The httpx floor is above the affected range of [GHSA-h8pj-cxx2-jfg2](https://github.com/advisories/GHSA-h8pj-cxx2-jfg2). The offline SDK matrix runs in `pnpm check`; see [development setup](https://github.com/lzehrung/trialkit/blob/main/CONTRIBUTING.md#development).
 
+Jump to your HTTP client: [httpx2 (OpenAI 3.x / Anthropic 2.x)](#current-openai-and-anthropic-sdks-httpx2), [classic httpx (OpenAI 2.x / Anthropic 0.x)](#classic-httpx), or [trialkit model clients](#trialkit-model-clients).
 
 ## Current OpenAI and Anthropic SDKs (httpx2)
 
-Both current SDK majors accept `http_client=httpx2.Client(transport=...)`; async clients take `httpx2.AsyncClient`. Their request builders and reply parsers still run. These examples use only a local `MockTransport`, with a fake key to satisfy SDK configuration: no network or real credential. Supply `httpx2.HTTPTransport()` (or `AsyncHTTPTransport`) for a real upstream. Keep separate cassettes for different SDK requests.
+- Pass `http_client=httpx2.Client(transport=...)` (or `httpx2.AsyncClient` for async). SDK request builders and reply parsers still run.
+- This example uses a local `MockTransport` and fake API key (no network or real credential). Supply `httpx2.HTTPTransport()` (or `AsyncHTTPTransport`) for real upstreams.
+- Keep separate cassettes for different SDK requests.
 
 ```python
 import httpx2
@@ -73,50 +76,7 @@ for record in (True, False):
         assert reply.choices[0].message.content == "billing"
 ```
 
-```python
-import httpx2
-from anthropic import Anthropic
-
-from trialkit.replay import Cassette
-from trialkit.replay.httpx2 import recording_transport, replay_transport
-
-
-def upstream(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(
-        200,
-        json={
-            "id": "msg-local",
-            "type": "message",
-            "role": "assistant",
-            "model": "example",
-            "content": [{"type": "text", "text": "billing"}],
-            "stop_reason": "end_turn",
-            "stop_sequence": None,
-            "usage": {"input_tokens": 1, "output_tokens": 1},
-        },
-    )
-
-
-cassette: Cassette = []
-for record in (True, False):
-    transport = (
-        recording_transport(httpx2.MockTransport(upstream), cassette)
-        if record
-        else replay_transport(cassette)
-    )
-    with Anthropic(
-        api_key="unused",
-        base_url="https://model.test",
-        http_client=httpx2.Client(transport=transport),
-    ) as model:
-        reply = model.messages.create(
-            model="example",
-            max_tokens=16,
-            messages=[{"role": "user", "content": "charged twice"}],
-        )
-        assert reply.content[0].type == "text"
-        assert reply.content[0].text == "billing"
-```
+The current Anthropic SDK (`anthropic.Anthropic` / `AsyncAnthropic`) uses the same `http_client=httpx2.Client(transport=transport)` setup with its own cassette.
 
 ## Classic httpx
 
@@ -199,11 +159,11 @@ asyncio.run(example())
 | `cassette_saver(path)`                                                                            | Synchronous file-save callback. Share one per destination; the lock covers validation and snapshot creation through file replacement.                                                  |
 | `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                | Typed JSON entries. Files wrap them in `{ "version": 1, "entries": [...] }`.                                                                                                           |
 
-File helpers take a non-empty string or a path object with non-empty string filesystem form. Byte paths are refused. Factories accept only plain JSON data: exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles are refused before upstream or save. Wrappers use deep copies. Captured responses and file reads normalize numeric overflow outside a request key to `None`. Request-key depth limits do not apply to responses or the file envelope.
-
-Use `trialkit.replay.httpx2` with httpx2, and `trialkit.replay.httpx` with httpx. The upstream transport must support the client's sync or async interface. Client contexts enter and exit the upstream transport context. Explicit close calls the upstream transport's close method. The stdlib adapters use the same matching, modes, and counters but transfer complete bodies; a non-empty streaming response becomes one text chunk. Model clients retain their own status checks, retry policies, and deadlines.
-
-Each replayed stdlib stream reply has its own header mapping. Changing it does not change the cassette or a later save.
+- **File paths:** Helpers accept non-empty strings or path objects with non-empty string filesystem form; byte paths fail.
+- **Plain JSON only:** Factories accept exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles fail before upstream or save.
+- **Copies & overflow:** Wrappers use deep copies. Captured responses and file reads normalize numeric overflow outside request keys to `None`. Request-key depth limits do not apply to responses or the file envelope.
+- **Transport wiring:** Use `trialkit.replay.httpx2` with httpx2 and `trialkit.replay.httpx` with httpx. Upstream transports must match the client's sync or async interface; client contexts enter and exit the upstream context, and explicit close closes the upstream transport.
+- **Stdlib adapters:** Share matching, modes, and counters with HTTPX transports, but transfer complete bodies (non-empty streams become one text chunk). Each replayed stream reply gets its own header mapping, so edits do not mutate the cassette or later saves. Model clients keep their own status checks, retries, and deadlines.
 
 | Option          | Default    | Meaning                                                                                                                                             |
 | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,46 +173,41 @@ Each replayed stdlib stream reply has its own header mapping. Changing it does n
 | `save`          | `None`     | Receives the changed cassette on append, before response delivery. Async transports accept an async callback; sync callers require a sync callback. |
 | `hint`          | `None`     | Non-empty text appended to the 404 message for a miss or exhausted replies.                                                                         |
 
-If a cassette made with the old HTTPX matching rule used non-ASCII values in selected headers, set it aside before replay or `auto`. Start a person-initiated `record` run with an empty cassette (`[]`), review it, then replace the affected file. Do not seed the new run with the old file: its original header octets cannot be recovered.
-
-Use the same matching options for recording and replay. Name lists or tuples must contain strings. After normalization a name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`. `match_headers` refuses such names. A request is refused unless `redact_query` covers each such query parameter. Unmatched headers are not stored; bodies are not redacted.
+- **Match consistency:** Use identical `match_headers` and `redact_query` options for recording and replay. Name sequences must contain strings.
+- **Credential names:** After normalization, a name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`.
+- **Credential rules:** `match_headers` refuses credential names. Requests fail unless `redact_query` covers each matching query parameter. Unmatched headers are not stored; bodies are not redacted.
 
 ## Matching and recording
 
-Methods compare in uppercase. URLs omit credentials, fragments, and default ports, and sort query names without reordering repeated values. Non-default ports, including `0`, remain distinct. Bodies must be buffered UTF-8; multipart is refused before upstream access. JSON keys ignore whitespace and object-key order up to 500 body containers; deeper bodies match as exact text. No body matches only no body.
+### Matching rules
 
-Query names and values must be UTF-8 after percent-decoding, even when a value would be redacted. The wrappers and file helpers refuse older cassettes with `%EF%BF%BD` in a saved query. The old key can merge replies from different requests. Set the cassette aside and re-record from `[]`. A live request with genuine U+FFFD still matches.
+- **Methods & URLs:** Methods compare in uppercase. URLs drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order. Non-default ports, including `0`, stay distinct.
+- **Bodies & depth:** Bodies must be buffered UTF-8; multipart fails before upstream access. JSON keys ignore whitespace and key order up to 500 body containers; deeper bodies match as exact text. No body matches only no body.
+- **Query UTF-8:** Query names and values must be valid UTF-8 after percent-decoding, even when redacted. Live requests with genuine U+FFFD still match.
+- **Hostnames & IPv6:** Use ASCII or valid WHATWG punycode hostnames. Python rejects hosts that are non-ASCII after percent-decoding (raw or escaped) in requests and cassettes; errors name only the host with the punycode hint, never the URL, path, or query. Native httpx2/httpx may pass pre-encoded ASCII names; stdlib transports see the raw host.
+- **Malformed URLs & IPv6:** Malformed URL errors name the invalid field and rule, not the input. Bracketed IPv6 hosts need a colon before a port. Use unscoped IPv6 hosts (Fetch cannot represent scoped hosts).
+- **Backslashes & carets:** Literal HTTP(S) authority/path backslashes normalize to `/`; query backslashes stay data. Literal `^` and `%5E` in paths stay distinct.
+- **Headers:** Native transports map selected header octets to Latin-1 code points and join repeated values with `, ` in wire order. In stdlib `HttpRequest.headers`, precombine each selected name and `content-type` to one string (multiple case variants raise misuse `TypeError` before upstream or replay; unselected names besides `content-type` do not affect matching).
+- **Replay & `auto` mode:** Replay transports keep independent counters and serve saved replies once each; misses or exhausted lists return 404 (call `raise_for_status()` with plain HTTPX and re-record for more identical calls). In `auto` mode, misses call upstream and append in capture-completion order (share one unmutated recorder per cassette; the first append to a seeded request replaces that entry and its response list; read updates from the outer cassette; new entries appear with their first reply).
 
-Cassettes from older Fetch recordings can contain split response queues for JSON requests with literal lone surrogates. Replay refuses those ambiguous text keys. Set the old cassette aside and [re-record from an empty cassette](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys).
+### Legacy cassette migration
 
-Use ASCII or valid WHATWG punycode hostnames. Python refuses hosts that are non-ASCII after percent-decoding, raw or escaped, in requests and cassettes. The error names only the host and gives the punycode hint, never the URL, path, or query. Native httpx2 and httpx may supply already encoded ASCII names; stdlib transports see the raw host. Malformed URL errors name the invalid field and rule, not the input.
-
-Literal HTTP(S) authority/path backslashes now normalize to `/`. Older cassettes stored a path backslash as `%5C`, which remains a different key. Re-record the affected requests instead of treating `%5C` as `/`. Query backslashes remain data.
-
-Literal `^` and `%5E` in the path are distinct. Older Python cassettes could use `%5E` for either; re-record affected requests from an empty cassette. A bracketed IPv6 host needs a colon before a port. Use an unscoped IPv6 host in requests and cassettes; Fetch cannot represent scoped hosts.
-
-Native transports map selected header octets to Latin-1 code points and join repeated values with `, ` in wire order. In a stdlib `HttpRequest.headers` mapping, precombine each selected name and `content-type` to one string. Multiple case variants raise misuse `TypeError` before upstream access or replay; unselected names other than `content-type` do not affect matching.
-
-Replay transports have independent counters and give each request its saved replies once each. A replay miss or exhausted reply list returns 404; call `raise_for_status()` with plain HTTPX and re-record for runs with more identical calls. A recorder in `auto` calls upstream on those misses and appends in capture-completion order. Share one recorder per cassette, and do not mutate it during use. The first append to a seeded request replaces the entry and its response list; read the updated entry from the outer cassette. New entries appear together with their first reply.
+- **Old non-ASCII HTTPX headers:** If an older cassette used non-ASCII values in selected headers, set it aside before replay or `auto`. Run a person-initiated `record` from `[]`, review, and replace (do not seed with the old file; original octets cannot be recovered).
+- **Percent-decoded `%EF%BF%BD` queries:** Wrappers and file helpers reject older cassettes with `%EF%BF%BD` in saved queries because old keys could merge distinct requests. Set the cassette aside and re-record from `[]`.
+- **Older Fetch lone surrogates:** Replay rejects split response queues from older Fetch recordings for JSON requests with literal lone surrogates. Set the cassette aside and [re-record from an empty cassette](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys).
+- **Path `%5C` & `%5E`:** Older cassettes stored path backslashes as `%5C` (still a different key from `/`), and older Python cassettes could encode both `^` and `%5E` as `%5E`. Re-record affected requests from `[]`.
 
 ## Recording bounds and failures
 
-The recorder stores successful JSON without a non-null `error` member, and successful SSE, NDJSON, and JSON-sequence streams. Native recorders do not capture HEAD responses or empty JSON bodies. Noneligible responses pass through. Replayed JSON uses `content-type: application/json` instead of provider headers. For hand-written streams, use HTTP token names and Latin-1 values without NUL, CR, or LF; omit `content-encoding` or use `identity` because chunks are already decoded.
-
-Repeated or coalesced `Content-Type` fields must all name the same eligible media type. `urllib_transport` joins repeated fields. Commas inside quoted parameters do not separate values. Conflicting values pass through without recording.
-
-HTTPX and HTTPX2 buffer eligible replies up to the **16 MiB decoded-response cap** and a separate **16 MiB raw-read cap**. Buffered replies keep live headers and decoded bytes, including bytes after `[DONE]`; raw iteration raises `StreamConsumed`. If an uncached JSON or stream body reaches a cap violation or invalid UTF-8, the recorder drops its capture buffer and immediately hands back the live response. Live reads use the wire bytes already read and then the rest of the stream. Close it normally if you stop early.
-
-Capture and save failures do not alter a completed HTTP reply. A known failure blocks the next request and is reported on close, using a fresh `InfrastructureError` with bounded text. A failed capture never appends or saves; a failed save has already seen the in-memory append. Each request runs its save before returning. Wait for all requests before closing the client. `close()` and `aclose()` shut down the inner transport and report failures already known; they do not wait for other requests or their saves.
-
-The native recorder owns cleanup only for responses it buffers and for transport shutdown. A response passed through unread or handed back after incomplete capture has its own close behavior. The caller sees any live close error separately from the recorder's capture error. A recorder-owned response-close failure becomes a bounded note if reading or capture failed first. When cancellation, `KeyboardInterrupt`, or `SystemExit` unwinds an HTTPX context, it propagates unchanged. OpenAI and Anthropic SDK contexts call `close()` / `aclose()` without forwarding the unwinding exception. To preserve that exception when cleanup also fails, own the HTTPX `Client` or `AsyncClient` context yourself, pass it as the SDK's `http_client`, and do not enter the SDK's own context.
-
-Async shutdown awaits the inner transport in the caller's task. A cancelled close may leave the inner transport closing.
-
-An ordinary transport shutdown failure does not replace an earlier failure. At most one additional shutdown diagnostic appears as a bounded note.
-
-`recording_http` has no close step and does not retain save errors across calls. A save failure raises immediately as infrastructure; the stdlib model client does not retry it. Invalid UTF-8 and invalid JSON pass through without recording.
-
-Bad options, cassettes, paths, credential names, and request bodies produce misuse `TypeError`s; evals report `error`, not a quality failure. Unknown keywords name the option, not its value. Exceptions from supplied upstream requests keep their own classification.
+- **Eligible responses:** Saves 2xx JSON (without a non-null `error` member) and 2xx SSE, NDJSON, or JSON-sequence streams. Native recorders skip `HEAD` responses and empty JSON bodies; noneligible responses pass through.
+- **Replayed JSON & hand-written streams:** Replayed JSON uses `content-type: application/json` instead of provider headers. Hand-written stream headers need HTTP token names and Latin-1 values without NUL, CR, or LF (omit `content-encoding` or use `identity` since chunks are decoded).
+- **`Content-Type` agreement:** Repeated or coalesced `Content-Type` fields must name the same eligible media type (`urllib_transport` joins repeated fields; commas inside quoted parameters do not split values). Conflicting values pass through unrecorded.
+- **Buffering & 16 MiB caps:** HTTPX and HTTPX2 buffer eligible replies up to a **16 MiB decoded-response cap** and a separate **16 MiB raw-read cap**. Buffered replies keep live headers and decoded bytes (including bytes after `[DONE]`); raw iteration raises `StreamConsumed`.
+- **Cap or UTF-8 fallback:** On a cap overflow or invalid UTF-8 in an uncached body, the recorder drops its capture buffer and hands back the live response (reading buffered wire bytes, then the rest of the stream). Close the stream normally if you stop early.
+- **Failures & `close()`/`aclose()`:** Capture and save failures do not alter completed HTTP replies, but a known failure blocks the next request and raises a fresh `InfrastructureError` with bounded text on close. Failed captures never append or save; failed saves keep the in-memory append. Each request saves before returning; wait for all requests before closing (`close()`/`aclose()` shut down the inner transport and report known failures without waiting for other requests or saves).
+- **Cleanup & unwinding:** Native recorders own cleanup only for buffered responses and transport shutdown; unbuffered or fallback responses use their own close behavior (caller sees live close errors separately; recorder-owned close failures add a bounded note if capture failed first). Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged when unwinding HTTPX contexts; OpenAI/Anthropic SDK contexts suppress unwinding exceptions on `close()`, so own the HTTPX `Client`/`AsyncClient` context yourself when preserving unwind exceptions matters.
+- **Async & shutdown diagnostics:** Async shutdown awaits the inner transport in the caller task; a cancelled close can leave it closing. Ordinary shutdown failures add at most one bounded note instead of replacing an earlier error.
+- **Stdlib `recording_http`:** Has no close step and does not retain save errors across calls. Save failures raise immediately as infrastructure without model-client retries; invalid UTF-8 and JSON pass through unrecorded.
+- **Misuse errors:** Bad options, cassettes, paths, credential names, and request bodies raise misuse `TypeError` (evals report `error`, never quality `fail`). Unknown keywords name the option, not its value. Upstream request exceptions keep their own classification.
 
 See the [shared cassette contract and fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md), the TypeScript package [`@trialkit/replay`](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md), and the [recording guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).

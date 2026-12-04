@@ -36,7 +36,12 @@ Publication needs filesystem hard links. If a write or close fails, fix the caus
 
 ## Output
 
-A `<testsuite>` is named for the eval, with counts, a start `timestamp`, and properties for `dataset.hash`, `trialkit.run_id`, `trialkit.ok`, optional `trialkit.stopped_by`, optional `trialkit.config_hash`, and each `label.<key>`. Cases, set checks and the run verdict use separate XML identities. See the [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) for their exact encoding and ordering.
+The reporter writes one `<testsuite>` named after the eval:
+
+- **Attributes:** case counts and the run start `timestamp`.
+- **Required properties:** `dataset.hash`, `trialkit.run_id`, and `trialkit.ok`.
+- **Optional properties:** `trialkit.stopped_by`, `trialkit.config_hash`, and one `label.<key>` per run label.
+- **Identities:** cases, set checks, and the run verdict use separate XML identities. See the [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) for exact encoding and ordering.
 
 | Outcome                         | Element                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |

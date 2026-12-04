@@ -36,15 +36,23 @@ export type { DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode } from './da
 
 /** Options for a decision graph. No model or provider is selected by the package. */
 export interface DagJudgeOptions<I = unknown, O = unknown, E = unknown> {
+  /** Model client for task nodes and (when `decisions` is unset) judgment nodes. */
   model?: ModelClient | undefined;
+  /** Decision client for judgment nodes; task nodes still require `model`. */
   decisions?: DecisionClient | undefined;
+  /** Non-empty list of graph nodes forming one single-root acyclic graph. */
   graph: readonly DagNode<I, O, E>[];
+  /** Scorer name. Default: `'dag'`. */
   name?: string | undefined;
+  /** Picker for case input text. Default: case input (canonical JSON if non-string). */
   input?: ((input: I) => string | undefined) | undefined;
+  /** Picker for task output text. Default: task output (canonical JSON if non-string). */
   output?: ((output: O) => string | undefined) | undefined;
+  /** Fixed reference text or picker for case `expected`. Default: string `expected`, else `(none)`. */
   expected?: string | ((expected: E) => string | undefined) | undefined;
-  /** Model calls only. A specified value, including 0, requires model. Default: unset. */
+  /** Model calls only (0–2). Setting any value, including 0, requires `model`. Default: unset. */
   temperature?: number | undefined;
+  /** Minimum score (0–1) for fixed verdict nodes to pass. Default: `0.5`. */
   threshold?: number | undefined;
 }
 
@@ -57,7 +65,9 @@ export interface DagTurnWindow {
 /** A graph on a validated conversation window; delegates still receive the original output. */
 export interface ConversationDagJudgeOptions<I = unknown, O = unknown, E = unknown>
   extends Omit<DagJudgeOptions<I, O, E>, 'output'> {
+  /** Picker for the conversation object. Default: task output. */
   conversation?: ((output: O) => Conversation | undefined) | undefined;
+  /** 1-based inclusive turn window to grade after validating the full conversation. Default: all turns. */
   window?: DagTurnWindow | undefined;
 }
 

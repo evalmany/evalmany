@@ -15,7 +15,7 @@ const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpa
 export interface ConsoleReporterOptions {
   /** Default: `console.log`. */
   write?: ((text: string) => void) | undefined;
-  /** Also list the cases that passed. Default: false. */
+  /** Also list passing cases and bounded trial logs (`ctx.log`). Default: false. */
   verbose?: boolean | undefined;
 }
 

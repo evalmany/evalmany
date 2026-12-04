@@ -22,12 +22,12 @@ from trialkit.core.util import describe_value
 
 @dataclass(frozen=True, slots=True)
 class SummaryOptions:
-    """The options of a report. `None` is the default of each."""
+    """Summary report options (`None` selects defaults)."""
 
     # The names whose values split the runs of an eval into series: labels, `config` and
     # `config.<path>`. Default: `model` and `prompt`.
     by: list[str] | None = None
-    # The labels whose changes inside a series are marked. Default: `prompt` when `by` has not.
+    # Labels whose changes inside a series are marked. Default: `prompt` when `by` omits it.
     mark: list[str] | None = None
     eval_name: str | None = None
     # Keep only the runs that started at or after this time, in milliseconds since the epoch.
@@ -45,7 +45,7 @@ class ComparisonSettings:
     # The cases that fail the gate when they get worse: tags, `all` or `none`. Default:
     # `regression`.
     gate_flips: list[str] | Literal["all", "none"] | None = None
-    # False: a fall of the trial pass rate does not make an eval regress.
+    # False disables the paired case-mean 95% interval rate gate (coverage still applies).
     gate_rate: bool = True
     max_cost: float | None = None
     min_coverage: float = 0.8
@@ -74,7 +74,7 @@ class ComparisonSettings:
 
 @dataclass(frozen=True, slots=True)
 class CompareOptions(ComparisonSettings):
-    """Select configs from the complete histories; by default, use all runs."""
+    """Comparison options (`None` selects defaults for optional fields; all runs by default)."""
 
     base_config: list[str] | None = None
     head_config: list[str] | None = None

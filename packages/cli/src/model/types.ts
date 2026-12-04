@@ -234,7 +234,7 @@ export interface CompareOptions {
   headConfig?: readonly string[] | undefined;
 }
 
-/** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
+/** Resolved gate settings (`flips`, `rate`, `minCoverage`, `allowDatasetChange`, optional `maxCost`). */
 export interface GateRule {
   flips: 'all' | 'none' | string[];
   rate: boolean;
@@ -522,6 +522,7 @@ export interface NotCompared {
   checksOnlyHead?: string[];
   /** Why a completed head stopped early, including a series with no base. */
   headStoppedBy?: StoppedBy;
+  /** Why the completed baseline stopped early. */
   baseStoppedBy?: StoppedBy;
   /** Fewer completed case results than dataset size in a head with no completed base. */
   headPartial?: { ran: number; size: number };

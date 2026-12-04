@@ -122,8 +122,10 @@ export class Unreadable extends Error {}
  * is `RunStarted`, and it leaves out an event after `RunCompleted`. A run that is in more than one
  * file comes from the first file only. Each of these cases is a `ReadProblem`.
  *
- * An `AttachmentAdded` event is not in `events`. `options.attachments` names the ones to return in
- * `ReadRun.attachments`. A key of `options` that is not an option throws a `TypeError`.
+ * `AttachmentAdded` events stay out of `events`; pass `options.attachments` to keep named ones in
+ * `ReadRun.attachments`. Pass `options.runIds` to include only specific run ids (an empty list
+ * selects none, omitting unselected runs silently before field checks). Unknown option keys throw
+ * `TypeError`.
  */
 export function readRuns(
   paths: readonly string[],

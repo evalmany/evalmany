@@ -8,11 +8,16 @@ Run trialkit evals as Vitest tests: each case is one test, repeated by its trial
 npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and Vitest `^4.1.12 || ^5.0.3` (Vitest 3 is not supported: upgrade it first); Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. CI runs the adapter contract on the floor of each supported major. ESM only. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
+- **Requirements:** Node.js 22.23.4+ and TypeScript 5.4+.
+- **Peers:** `@trialkit/core` and Vitest `^4.1.12 || ^5.0.3` (upgrade from Vitest 3 first); Vitest 5 also needs `vite`. No other dependencies; CI tests each major's floor.
+- **Module format:** ESM only. In CommonJS projects, use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic `import()` with `node16`.
 
 ## Example
 
+Add an eval file such as `evals/classify.eval.test.ts`:
+
 ```ts
+// evals/classify.eval.test.ts
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 
@@ -30,9 +35,17 @@ describeEval(
 );
 ```
 
-- Declare at the top level; run `vitest run`, or select a case with `vitest run -t billing`. Bare `vitest` watches your files and repeats every eval, with its model calls, on each save.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
-- `task` gets `(input, ctx)`: pass `ctx.signal` to your model call and send its usage to `ctx.addUsage`. If the task calls an HTTP API by hand, throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`.
+Run it in run mode (bare `vitest` watches files and repeats model calls on every save) and generate a report:
+
+```sh
+npx vitest run evals --reporter=verbose
+# Optional: filter to one case with -t billing
+npx trialkit report eval-results --out eval-results/report.html
+# Or Markdown: npx trialkit report eval-results --format markdown
+```
+
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl` with every input and output. Add `eval-results/` to `.gitignore`, or pass `reporters: []` to write nothing.
+- **Task context and errors:** `task` gets `(input, ctx)`. Pass `ctx.signal` to your model call and report token usage to `ctx.addUsage`. For manual HTTP calls, throw `infrastructureError(message)` on non-2xx replies (a plain `Error` counts as `fail`).
 
 To type-check with `tsc`, this `tsconfig.json` is enough:
 
@@ -116,7 +129,7 @@ See the [name expansion rules](https://github.com/lzehrung/trialkit/blob/main/sp
 Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run` and `score`.
 
 - `await run(input)` calls the task and records a `run` attachment. Input must be JSON; the first call sets the case input, which must stay the same across trials. An unawaited or unsettled call makes the trial an error even if the body also fails.
-- `await score(scorer, output, expected?)` records a score and throws on failure. `output` has the output type of the scorer: the output of the task, or evidence that the body builds from it (for example the object that `metricJudge` reads). An unawaited or unsettled call is an error.
+- `await score(scorer, output, expected?)` records a score, returns the `Score`, and throws on failure. `output` has the output type of the scorer: the output of the task, or evidence that the body builds from it (for example the object that `metricJudge` reads). An unawaited or unsettled call is an error.
 - After the trial ended (a time limit, a stopped run), `run` and `score` reject with `<name>: the trial has ended`. A body that does not await such a call raises no unhandled rejection.
 
 ### Optional `toPass` matcher
@@ -146,13 +159,17 @@ For Vitest 4 replace `interface Matchers<R extends void | Promise<void>, T = unk
 
 Jest uses its own `expect` module augmentation; see the [Jest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/jest/README.md#optional-topass-matcher).
 
-`await expect(output).toPass(scorer, expected?)` records the same score as `score`. It is valid only inside an active `describeEval` trial; `.not`, outside-trial calls, and calls after the trial ends are errors. Always await it: Vitest consumes discarded matcher promises, so use `score` for strict await checks.
-
-Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score and calls no scorer.
+- `await expect(output).toPass(scorer, expected?)` records the same score as `score`.
+- Valid only inside an active `describeEval` trial: `.not`, outside-trial calls, and calls after the trial ends are errors.
+- Always `await` it. Vitest consumes discarded matcher promises, so use `score` when you need strict await checks.
+- Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score, and calls no scorer.
 
 ### How a trial ends
 
-A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error or your own `infrastructureError(message)`), which ends the trial in `error`; the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules have the details. A body can catch a task error, for example to assert a refusal. Rethrow infrastructure errors: a body that swallows one owns the verdict and can pass. A scorer's infrastructure error and misuse end the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
+- A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error, or `infrastructureError(message)`), which ends the trial in `error` ([outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes), [errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
+- A body can catch a task error to assert a refusal, but rethrow infrastructure errors (`if (isInfrastructureError(error)) throw error`) so outages do not pass.
+- A scorer's infrastructure error or misuse ends the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided.
+- Each pass or fail records `assert@1`, and each case records its input hash for comparison. Priority on conflict: refused runner feature, unawaited call, rejected core call, then body error.
 
 ```ts
 import { isInfrastructureError } from '@trialkit/core';
@@ -196,9 +213,15 @@ describeEval(
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
-The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, unreported failed or errored checks, checks partial because a case skipped while running, or a token budget with no reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. Runner-excluded cases do not themselves fail the hook. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Check failures and definition-form case failures use the declaration stack.
+The `afterAll` closing hook fails the suite when:
 
-The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
+- A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
+- Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
+- A check is partial because a case skipped at runtime (runner-excluded cases do not fail the hook; an `xfail`/`xpass`-only check is not partial; a runtime skip outside a check's `where` does not fail the hook).
+- A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
+- A `tokenBudget` is configured, but no tokens were reported.
+
+Check failures and definition-form case failures use the declaration stack.
 
 ## Runner features that do not combine with trials
 
@@ -219,6 +242,12 @@ The hook also fails for a skipped trial-rate check with an incomplete sample, ev
 
 ## The definition form
 
-`evalSuite(definition, options = {})` takes a `defineEval` definition and `SuiteOptions`: the options from `name` through `filter` above plus `concurrency` (default `1`, integer >= 1 or `Infinity`). Policy and checks belong to the definition.
+`evalSuite(definition, options = {})` takes a `defineEval` definition and `SuiteOptions` (`name` through `filter` above, plus `concurrency` defaulting to `1`, an integer `>= 1` or `Infinity`). Policy and checks belong to the definition.
 
-Look-ahead begins with the first selected test and uses Vitest's selected modes, so `-t` and `only` do not start excluded cases. Tests report in order, results remain in dataset order, events may interleave, and each case's trials are sequential. A thrown callback or cancelled test aborts in-flight cases. Ahead-started tasks cannot rely on their own test's `beforeEach`; a token budget can overshoot by about one trial per concurrent case.
+Look-ahead execution rules when `concurrency > 1`:
+
+- Look-ahead starts with the first selected test and respects Vitest selection (`-t`, `only`), so excluded cases do not start.
+- Tests report in dataset order and each case's trials run sequentially, though events across cases may interleave.
+- A thrown callback or cancelled test aborts all in-flight cases.
+- Ahead-started tasks cannot rely on their own test's `beforeEach`.
+- A `tokenBudget` can overshoot by about one trial per concurrent case.

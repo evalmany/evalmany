@@ -40,7 +40,7 @@ const NO_EXPECTED = '(none)';
 const EVIDENCE = 'canonical-json';
 
 export interface JudgeOptions<I, O, E> {
-  /** The name of the scorer. Default: `rubric` for a rubric judge, `classifier` for a classifier. */
+  /** Scorer name. Default: `rubric`, `classifier`, or `trajectory`. */
   name?: string | undefined;
   /** The model that judges. Each score records its `id`. */
   model: ModelClient;
@@ -51,10 +51,9 @@ export interface JudgeOptions<I, O, E> {
    */
   rubric: string;
   /**
-   * Default: `rubric.v1` for a rubric judge, `classifier.v1` for a classifier; with a `context`
-   * option, `rubric.v2` or `classifier.v2`. A template must have the placeholder `{{context}}`
-   * exactly when you set `context`, else the judge throws when it is made. It throws for a metric
-   * template too (one with `evidence`): use `metricJudge`.
+   * Default: `rubric.v1`, `classifier.v1`, or `trajectory.v1` (`rubric.v2` or `classifier.v2` with
+   * `context`). Must contain `{{context}}` if and only if `context` is set. Rejects metric
+   * templates (use `metricJudge`) and pairwise templates (use `pairwiseJudge`).
    */
   template?: JudgeTemplate | undefined;
   /**
@@ -300,8 +299,7 @@ export function referenceFrom<I, O, E>(
 }
 
 /**
- * Checks the types of the options, so that a bad option throws when the judge is made. `passLabel` is
- * the rule of a classifier; another judge has none.
+ * Validates judge options at creation. `passLabel` and `expectedLabels` apply only to classifiers.
  */
 export function checkOptions<I, O, E>(
   judge: string,

@@ -40,7 +40,7 @@ def number_text(value: float) -> str:
 
 
 def policy_value_text(value: Any) -> str:
-    """A policy value as text; the verdict `{ atLeast: 2 }` is `at least 2`."""
+    """Format a policy value as text; `{"atLeast": 2}` formats as `at least 2`."""
     if isinstance(value, dict):
         return f"at least {js_number(value['atLeast'])}"
     if isinstance(value, bool):

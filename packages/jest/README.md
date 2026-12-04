@@ -8,11 +8,16 @@ Run trialkit evals as Jest tests. The [shared test form](https://github.com/lzeh
 npm install --save-dev @trialkit/jest @trialkit/core jest
 ```
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies: your installed Jest is used. ESM and CommonJS builds. Jest needs your usual TypeScript transformer; the adapter needs no transformer settings.
+- **Requirements:** Node.js 22.23.4+ and TypeScript 5.4+.
+- **Peers:** `@trialkit/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies.
+- **Module format and transforms:** Ships ESM and CommonJS builds. Keep your usual TypeScript transformer; the adapter needs no extra transformer settings.
 
 ## Example
 
+Add an eval file such as `evals/classify.eval.test.ts`:
+
 ```ts
+// evals/classify.eval.test.ts
 import { expect } from '@jest/globals';
 import { describeEval } from '@trialkit/jest';
 
@@ -30,9 +35,17 @@ describeEval(
 );
 ```
 
-- Declare at the top level and run `jest`; CommonJS can use `require('@trialkit/jest')`.
-- Exports: `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
+Run your evals and generate a report:
+
+```sh
+npx jest evals
+# ESM projects: node --experimental-vm-modules ./node_modules/jest/bin/jest.js evals
+npx trialkit report eval-results --out eval-results/report.html
+# Or Markdown: npx trialkit report eval-results --format markdown
+```
+
+- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval name>.<run id>.jsonl` with every input and output: add `eval-results/` to `.gitignore`, or pass `reporters: []` to write nothing.
+- **CommonJS and exports:** CommonJS files can use `require('@trialkit/jest')`. Exports: `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
 
 ## Reference
 
@@ -69,30 +82,53 @@ declare module 'expect' {
 
 Vitest uses its own `vitest` module augmentation, which differs between versions 4 and 5; see the [Vitest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#optional-topass-matcher).
 
-Always `await expect(output).toPass(scorer, expected?)` inside a running `describeEval` trial. It records the same score as `score`; `.not`, outside-trial and late calls are errors. Jest consumes discarded matcher promises, so use `score` for strict await checks.
-
-Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score and calls no scorer.
+- Always `await expect(output).toPass(scorer, expected?)` inside a running `describeEval` trial.
+- Records the same score as `score`; `.not`, outside-trial calls, and late calls are errors.
+- Jest consumes discarded matcher promises, so use `score` for strict await checks.
+- Catching an awaited `.not.toPass()` refusal does not clear the misuse: the trial stays `error`, records no score, and calls no scorer.
 
 ## Jest behavior
 
-| Feature                | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filtering              | `jest -t <case id>` matches a regex against suite and test names joined by a space; matching the suite selects all. `it.only` and `it.skip` use Jest's modes.                                                                                                                                                                                                                                                                                                                                     |
-| Output                 | `console.info` prints `<suite> > <case>: <outcome>, <counts>` once, even on retry; `--silent` hides it. Failures start `0/2 trials passed, needs 2; <last failure>`, followed by other non-passing trials and the original frame. Infrastructure errors show `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, the task stack and cause; misuse keeps its class, such as `TypeError`.                                                                                         |
-| Skips and warnings     | Jest cannot skip a running test: skip/xfail passes it and prints `skipped (<reason>)`. Xpass passes with `console.warn`; partially skipped checks also warn, and all skipped checks pass with a note. Reporters retain true outcomes.                                                                                                                                                                                                                                                             |
-| Refused                | `expect.assertions`, `expect.hasAssertions`, snapshots and detected modern fake timers end the case in `error`. A call-through spy on the real `setTimeout` is allowed, including when it is excluded from faking. A spy on a fake timeout is detected when another fake method exposes the same clock. A clock hidden everywhere else, legacy timers, or manually replacing timers while fakes are active make detection unreliable; do not use fake timers in evals. Jest has no `expect.soft`. |
-| Lifecycle              | `beforeEach`/`afterEach` run once per test, so trials share state. `it.concurrent` and `it.failing` are unavailable; use `xfail`. `jest.retryTimes` reports the first result without rerunning work.                                                                                                                                                                                                                                                                                              |
-| Timeout / cancellation | Eval tests and their closing hook use Jest's maximum timeout, 2147483647 ms, so `testTimeout` does not apply to them; other tests keep it. `trialTimeoutMs` limits each trial. Jest supplies no test abort signal. The closing hook aborts a trial that still runs, then finishes the run.                                                                                                                                                                                                        |
-| Order / sharding       | Do not use `--randomize`: `set checks` must run last. Jest shards by file; use separate files and distinct eval names for parallel blocks, with each check and its cases together.                                                                                                                                                                                                                                                                                                                |
-| Hooks                  | `describeEval` calls `declare` outside Jest `describe`; hooks there apply to the file. A failing `afterAll` fails the file, not the individual tests.                                                                                                                                                                                                                                                                                                                                             |
-| Globals / workers      | Uses `@jest/globals`, including with `injectGlobals: false`. Workers have separate files; use `{ dir }` for custom file reporters.                                                                                                                                                                                                                                                                                                                                                                |
+| Feature                | Rule                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filtering              | `jest -t <case id>` matches suite + space + test name; matching the suite selects all. `it.only` and `it.skip` use Jest modes.                |
+| Output                 | `console.info` prints `<suite> > <case>: <outcome>, <counts>` once (`--silent` hides it). See output details below.                           |
+| Skips and warnings     | Jest cannot skip a running test: skip/xfail passes with `skipped (<reason>)`. Xpass and partial checks call `console.warn`.                   |
+| Refused                | `expect.assertions`, `expect.hasAssertions`, snapshots, and detected modern fake timers end the case in `error`. No `expect.soft`.            |
+| Lifecycle              | `beforeEach`/`afterEach` run once per test. `it.concurrent` and `it.failing` are unavailable; `jest.retryTimes` does not rerun trials.        |
+| Timeout / cancellation | Tests and hook use 2147483647 ms (`testTimeout` ignored; `trialTimeoutMs` limits trials). No runner abort signal; hook aborts running trials. |
+| Order / sharding       | Do not use `--randomize` (`set checks` must run last). Jest shards by file: keep checks and their cases in the same file.                     |
+| Hooks                  | `describeEval` calls `declare` outside `describe`, so hooks apply to the file. A failing `afterAll` fails the file.                           |
+| Globals / workers      | Uses `@jest/globals` (even with `injectGlobals: false`). Workers run separate files; use `{ dir }` for custom file reporters.                 |
 
-Failed or errored cases print bounded trial logs with `console.info` before the error, once even when Jest retries the test. `--silent` hides them. Passing-case logs stay in reporters and the history report.
+**Output and skips:**
 
-The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed or errored checks, or a token budget without reported tokens. If `set checks` is filtered out or interrupted before reporting a failure, the hook reports it instead. A check that skips because all its cases are `xfail` or `xpass` is not partial; a runtime skip outside its `where` does not fail the hook. Definition-case and check failures use the declaration stack.
+- Failures start with `0/2 trials passed, needs 2; <last failure>`, then other non-passing trials and the original frame.
+- Infrastructure errors print `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>` with the task stack and cause; misuse keeps its class (such as `TypeError`).
+- Failed or errored cases print bounded trial logs via `console.info` once before the error (`--silent` hides them); passing-case logs stay in reporters and history.
+- All-skipped checks pass with a note in Jest; reporters retain the true outcomes.
 
-The hook also fails for a skipped trial-rate check with an incomplete sample, even if a separate case was excluded by the runner.
+**Fake timers:**
 
-Definition-form look-ahead starts with the first case. Jest's test-name pattern, including a pattern from configuration or `-t`, and focused tests disable it. When Jest's selection state is unavailable, look-ahead is also disabled. Otherwise cases may run ahead; results stay in dataset order, events may interleave, a thrown callback aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`. A token budget can overshoot by about one trial per concurrent case.
+- Do not use fake timers in evals.
+- A call-through spy on real `setTimeout` is allowed, including when excluded from faking.
+- A spy on a fake `setTimeout` is detected when another fake method exposes the same clock; hidden clocks, legacy timers, or manual timer replacement make detection unreliable.
 
-Import the production code in a component eval, so that `--changedSince` and `--findRelatedTests` select the eval when that code changes.
+**The closing hook fails the suite when:**
+
+- A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
+- Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
+- A check is partial due to a runtime skip (an `xfail`/`xpass`-only check is not partial; a runtime skip outside a check's `where` does not fail the hook).
+- A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
+- A `tokenBudget` is configured, but no tokens were reported.
+
+Definition-case and check failures use the declaration stack.
+
+**Look-ahead execution rules (`evalSuite` with `concurrency > 1`):**
+
+- Look-ahead starts with the first case.
+- A Jest test-name pattern (in config or `-t`), focused tests, or unavailable selection state disables look-ahead.
+- Otherwise cases may run ahead: results stay in dataset order, events may interleave, a thrown callback aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`.
+- A `tokenBudget` can overshoot by about one trial per concurrent case.
+
+Import production code in component evals so `--changedSince` and `--findRelatedTests` select the eval when that code changes.

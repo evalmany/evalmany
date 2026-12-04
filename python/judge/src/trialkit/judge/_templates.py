@@ -60,8 +60,8 @@ class JudgeTemplate:
     schema: Mapping[str, Any]
     requires: Sequence[str] = field(default_factory=list)
     labels: Sequence[str] = field(default_factory=list)
-    # Only a metric template has these: its evidence fields in prompt order, whether its judge
-    # needs a rubric, and for a choice metric the score of each label of `labels`.
+    # Metric templates also declare evidence fields, rubric requirement, optional pass_rule, and
+    # choice label scores.
     evidence: Sequence[str] | None = None
     rubric: Literal["optional", "required"] | None = None
     pass_rule: Literal["required"] | None = None
@@ -140,6 +140,7 @@ def prompt_texts(where: str, prompt: Mapping[Any, Any]) -> dict[str, str]:
 
 
 def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
+    """Validate template data or a `JudgeTemplate` and return a frozen `JudgeTemplate`."""
     if isinstance(data, JudgeTemplate):
         data = _as_data(data)
     if not isinstance(data, Mapping):

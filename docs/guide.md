@@ -69,7 +69,16 @@ def test_refund(eval_run: RunFixture) -> None:
 
 Run `python -m pytest evals -v` (or `uv run pytest evals -v` in a synced uv project). Look for `test_refund` and `PASSED (3/3 trials passed)`.
 
-If you keep evals in another folder, change the generated CI selection to include it. Both examples write `eval-results/`. [Read your first report](../README.md#reports-and-ci) before you set up a baseline.
+### Set up by test runner
+
+| Runner                                         | Install                                                         | Default eval path      | Run command                               | CLI `init` and reports                                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------- | ---------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| [Vitest](../packages/vitest/README.md)         | `npm install --save-dev @trialkit/core @trialkit/vitest vitest` | `evals/*.eval.test.ts` | `npx vitest run evals --reporter=verbose` | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
+| [Jest](../packages/jest/README.md)             | `npm install --save-dev @trialkit/core @trialkit/jest jest`     | `evals/*.eval.test.ts` | `npx jest evals`                          | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
+| [`node:test`](../packages/node-test/README.md) | `npm install --save-dev @trialkit/core @trialkit/node-test`     | `evals/*.eval.test.ts` | `node --test "evals/**/*.test.ts"`        | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
+| [pytest](../python/pytest/README.md)           | `pip install pytest-trialkit`                                   | `evals/test_*.py`      | `python -m pytest evals -v`               | `trialkit init`; `trialkit report eval-results --format markdown`                      |
+
+Both examples write JSON Lines files to `eval-results/`. If your evals live outside `evals/`, update the generated CI selection to include them. [Read your first report](../README.md#reports-and-ci) before saving a baseline.
 
 - Use deterministic scorers first. [Calibrate a judge](#calibrate-before-you-trust-a-judge) for a rule that code cannot decide.
 - Record model replies, then [use replay in required CI](#gate-a-pull-request).
@@ -77,9 +86,9 @@ If you keep evals in another folder, change the generated CI selection to includ
 
 Advanced procedures cover [case files](#cases-from-a-file), [database rows](#cases-from-a-database-or-api), [agent sessions](#agent-sessions) and [black-box evals](#level-3-a-black-box-eval).
 
-## The levels
+## Testing levels
 
-Use this table to pick the smallest test that can answer the question.
+Use the smallest test that answers your question:
 
 |          | Unit test                    | Component eval                        | Black-box eval                    |
 | -------- | ---------------------------- | ------------------------------------- | --------------------------------- |
@@ -90,14 +99,26 @@ Use this table to pick the smallest test that can answer the question.
 | Runs     | Every PR                     | Changed import graph and on demand    | Schedule and on demand            |
 | Cost     | None                         | One step's calls                      | Full pipeline                     |
 
-## Level 1: a unit test
+### Unit tests (Level 1)
 
-Use a unit test when code around a model call (parsing, retries, fallbacks, caching, error handling) must handle known replies without a network call.
+Use a unit test for code around a model call (parsing, retries, fallbacks, caching, error handling) without hitting the network.
 
-- Give the app's real SDK client a fake `fetch`. Test the request, the returned value and the thrown error; do not assert on live model text.
-- Block the network, so that an accidental call fails at once. Keep a strict parser in production and test its bad replies.
+- Pass a fake `fetch` to your app's real SDK client. Test the request, returned value, and thrown error; do not assert on live model text.
+- Block the network so accidental calls fail immediately. Keep a strict parser in production and test bad replies.
 
-[`examples/support-triage/test`](../examples/support-triage/test) has the fake client and the network guard.
+See [`examples/support-triage/test`](../examples/support-triage/test) for the fake client and network guard.
+
+### Debug a failure
+
+When a black-box failure needs a durable fix, move down one level:
+
+| Failure                     | Next test                                   |
+| --------------------------- | ------------------------------------------- |
+| A public request fails      | Find the failing step in its trace.         |
+| One step is wrong           | Add the case to that step's component eval. |
+| Code around a call is wrong | Add a unit test with a fake reply.          |
+
+Keep the component case after fixing the bug to prevent regressions in pull-request CI.
 
 ## Level 2: a component eval
 
@@ -151,7 +172,14 @@ This is the test form: the cases live in the runner's test file. The [Vitest ada
 
 ### The definition form: when a script shares the eval
 
-Use a definition when a test, a script or calibration must share the same dataset and scoring rules.
+Choose between test form and definition form:
+
+| Form                                         | Where cases live     | Best for                                                                    |
+| -------------------------------------------- | -------------------- | --------------------------------------------------------------------------- |
+| `describeEval` (test form)                   | Inside the test file | Standard test suites using runner assertions and `it.for` tables.           |
+| `defineEval` + `evalSuite` (definition form) | In a shared module   | Sharing one dataset and scorer list across tests, scripts, and calibration. |
+
+Use a definition when a test, script, or calibration must share the same dataset and scoring rules:
 
 ```ts
 // evaluation.ts
@@ -240,7 +268,10 @@ describe_eval = _bound.describe_eval
 eval_suite = _bound.eval_suite
 ```
 
-A field set on a `describeEval` call or on the definition passed to `evalSuite` wins over that shared field. A missing or nullish field (`None` in Python) keeps the shared value. Only the trial policy fields, including error retries, can be shared. A bad shared policy throws when you bind it. If an override makes the combined policy invalid, the suite throws at declaration.
+- Any field set on `describeEval` or on the `evalSuite` definition overrides the shared field.
+- A missing or nullish field (`undefined`, `null`, or Python `None`) keeps the shared value.
+- Only trial policy fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) can be shared.
+- An invalid shared policy throws at bind time. An invalid override throws when the suite is declared.
 
 ### What a majority verdict tells you
 
@@ -314,21 +345,42 @@ The [scorers reference](../packages/scorers/README.md) lists every scorer, optio
 
 ### Check recorded voice locally
 
-Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) for delivery defects, not naturalness or intelligibility. Audio Glitch and Audio Integrity count replies. Agent Responsiveness and Voice Reliability count caller exchanges. The rules are uncalibrated: review the flags against human-labeled calls before using them as gates.
+Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) for delivery defects, not naturalness or intelligibility. Audio Glitch and Audio Integrity count replies; Agent Responsiveness and Voice Reliability count caller exchanges. These rules are uncalibrated: review flags against human-labeled calls before gating.
 
-1. Keep caller and assistant channels separate. Store PCM16 or WAV and transcripts outside the run. The task returns a non-sensitive call ID; the synchronous `output` picker resolves that ID to `VoiceEvidence`. The runner records task input and output in a `run` attachment, so do not put samples or transcripts in either value or attach them yourself.
-2. Order turns on one call-relative millisecond clock. Mark interruptions and the call-end reason when known. Set `callEndMs` (`call_end_ms` in Python) when you know the call's end time. Give each `system` hold its actual start and end on that clock. A hold can start before the caller, and you do not need to split it at caller turns. Only time on hold is subtracted from the wait. Omit unavailable recordings; use `audio: null` (`audio=None` in Python) only when the app observed no delivery. For exchange scoring, supply caller turns that expect an answer. Give each caller an end timestamp, and place assistant clips to measure wait to audible activity. Supply caller transcripts to check for exact repeats. Standalone latency instead takes paired exchanges and measures the first nonzero signal.
-3. Read `componentEligible` and event ranges before interpreting a score. Each eligible reply or exchange fails once, even with multiple flags. Voice Reliability counts the union of Responsiveness and Audio Integrity defects per exchange; it does not average their scores. No eligible observations means a failed score. Malformed evidence ends the trial in `error`. Use the same recording and placement rules in compared runs, and group by run `config` when they differ.
+**1. Isolate audio and transcripts from the run**
 
-For a placed clip, only samples inside the exchange count as audible delivery. An unrecorded reply that starts after the measured onset does not change the observed wait.
+- Keep caller and assistant channels separate.
+- Store PCM16 or WAV audio and transcripts outside the run.
+- Return a non-sensitive call ID from the task, and resolve it to `VoiceEvidence` in a synchronous `output` picker.
+- Do not put samples or transcripts in task input, task output, or attachments (the runner records both).
 
-See the [audio contract](../spec/audio.md) for detector thresholds, eligibility and event fields.
+**2. Order turns on one call-relative clock**
+
+- Order all turns on one call-relative millisecond clock.
+- Mark interruptions and the call-end reason when known; set `callEndMs` (`call_end_ms` in Python) when known.
+- Give each `system` hold its true start and end on that clock. A hold can start before the caller without splitting at caller turns; only hold time is subtracted from wait.
+- Omit unavailable recordings; use `audio: null` (`audio=None` in Python) only when the app observed no delivery.
+- For exchange scoring, supply caller turns that expect an answer with end timestamps, and place assistant clips to measure wait to audible activity. Only samples inside the exchange count as audible delivery; an unrecorded reply starting after measured onset does not change observed wait.
+- Supply caller transcripts to check for exact repeats. Standalone latency instead takes paired exchanges and measures the first nonzero signal.
+
+**3. Interpret eligibility and defects**
+
+- Read `componentEligible` and event ranges before interpreting a score.
+- Each eligible reply or exchange fails once, even with multiple flags.
+- Voice Reliability counts the union of Responsiveness and Audio Integrity defects per exchange, not their average.
+- Zero eligible observations produces a failed score. Malformed evidence ends the trial in `error`.
+- Use the same recording and placement rules in compared runs, and group by run `config` when rules differ.
+
+See the [audio contract](../spec/audio.md) for detector thresholds, eligibility, and event fields.
 
 ## Judges for free text, with a calibration
 
-Use a judge only when deterministic checks cannot decide whether output meets a free-text rule.
+Use a judge only when deterministic checks cannot decide a free-text rule.
 
-Rubric judges send the whole case input and task output by default. Strings are text; supported structured values become canonical JSON. Use **both** pickers to send only what the model needs. A string case reference still goes by default: omit sensitive case data that grading does not need, or set a safe `expected` reference. For a structured reference, use an `expected` picker. Send `context` only with a template that accepts it. See the [template evidence rules](../spec/judge-templates/README.md#placeholders) for other judge types.
+- Rubric judges send the full case input and task output by default (strings as text; supported structured values as canonical JSON).
+- Use **both** `input` and `output` pickers to send only what the judge needs.
+- A string case `expected` reference still goes by default; set a safe reference or omit unused sensitive data. Use an `expected` picker for structured references.
+- Send `context` only with a template that accepts it. See [template evidence rules](../spec/judge-templates/README.md#placeholders) for other judge types.
 
 ```ts
 import { fromFunction } from '@trialkit/core';
@@ -360,36 +412,27 @@ The [judge reference](../packages/judge/README.md) documents rubric, classifier 
 
 ### Pilot hybrid metric judges
 
-For faithfulness or answer relevance, pass `hybrid: { extractor, decisions }` in
-[TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in
-[Python](../python/judge/README.md#hybrid-metric-judges). Do not also set `model` or `decisions` on
-the outer options. The extractor gets only the selected answer. The decision client gets the
-selected request, full answer, numbered excerpts and, for faithfulness, numbered sources. Review
-what both clients receive before enabling live calls.
+Use `hybrid: { extractor, decisions }` in [TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in [Python](../python/judge/README.md#hybrid-metric-judges) for faithfulness or answer relevance:
 
-Use a trial timeout that covers both calls. Check the item breakdown and request coverage when
-you investigate a failed score. A malformed or incomplete extraction or a failed provider call
-ends the trial in `error`; it does not produce a partial score or switch providers.
-
-Real-model calibration is pending. Before using the pilot as a gate, freeze both model snapshots
-and compare on the same human-labeled outputs against the one-call judges. Check whether the
-extractor missed claims or tangents. Hold out by original request or source, not by answer variant.
-Hybrid reports blank outputs as evidence errors without calling either client. If blank output
-is a quality failure for your app, use a deterministic check in a trial that does not run
-the hybrid judge on that output. A hybrid evidence error leaves the trial without scores.
-Evaluate wider metric coverage only if the quality gain is worth the second call.
+- **Options and data flow:** Do not set `model` or `decisions` on the outer options. The extractor receives only the selected answer. The decision client receives the selected request, full answer, numbered excerpts, and (for faithfulness) numbered sources. Review both payloads before making live calls.
+- **Timeouts and errors:** Set a trial timeout that covers both calls. A malformed extraction, incomplete extraction, or failed provider call ends the trial in `error` (no partial score or provider fallback). Blank output triggers an evidence error without calling either client, leaving the trial without scores. If blank output is a quality failure, check it deterministically in a separate trial.
+- **Investigation and gating:** Inspect the item breakdown and request coverage when a score fails. Real-model calibration is pending: before gating, freeze both model snapshots and compare against one-call judges on human-labeled outputs. Verify the extractor did not miss claims or tangents, hold out by original request or source (not answer variant), and confirm the quality gain justifies the second call.
 
 ### Judge images with your model
 
-Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model. Select ordered image and text parts for Image Coherence, Helpfulness or Reference. Use the original request and result for Text-to-Image; add the original image for Image Editing. Set a timeout that covers every assessment. Let the client report refusals, provider limits and failed or incomplete replies as errors; do not score them as wrong answers.
+Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model:
 
-Keep raw image bytes outside case inputs, task outputs and attachments. Use an asset key and load bytes in the app, then select them with the evidence picker. Model reasons can quote text from an image, and HTTP recordings can hold image bytes. Review both before sharing. These recipes are **uncalibrated**; review grades against human labels before using them as a gate.
+- **Evidence selection:** Select ordered image and text parts for Image Coherence, Helpfulness, or Reference. Pass the original request and result for Text-to-Image, plus the original image for Image Editing.
+- **Privacy and assets:** Keep raw image bytes out of case inputs, task outputs, and attachments. Store an asset key, load bytes in the app, and select them in the evidence picker. Review model reasons (which can quote image text) and HTTP recordings (which can hold image bytes) before sharing.
+- **Timeouts, errors, and gating:** Set a timeout covering every assessment. Let the client report refusals, provider limits, and incomplete replies as `error` rather than wrong answers. These recipes are **uncalibrated**: verify grades against human labels before gating.
 
 ### Compare text by embedding similarity
 
-Use [TypeScript](../packages/judge/README.md#embedding-similarity) or [Python](../python/judge/README.md#embedding-similarity) to compare a task output with a reference. Pass an app-owned embedding client or configure the OpenAI-compatible client. It sends both selected strings to the provider together, so review what the pickers disclose.
+Use [TypeScript](../packages/judge/README.md#embedding-similarity) or [Python](../python/judge/README.md#embedding-similarity) to compare task output against a reference:
 
-There is no default threshold. Choose one from labeled examples for the same embedding model before using this uncalibrated scorer as a gate. Use a new scorer name if you change the model or threshold in a comparison.
+- Pass an app-owned embedding client or configure the OpenAI-compatible client. Both selected strings go to the provider together, so review what the pickers disclose.
+- No default threshold exists. Pick a threshold from labeled examples for the same embedding model before gating.
+- Assign a new scorer `name` if you change the model or threshold in a comparison.
 
 ### Compare two responses
 
@@ -404,7 +447,9 @@ export const preference = pairwiseJudge({
 });
 ```
 
-Use `await score(preference, { request, baseline, candidate })`. Read `data.orderConsistent` before trusting ties: the default `passLabel` accepts ties even when the judge changed its answer after the order reversed. Calibrate on human-labeled pairs and read the separate not-worse rate in the report. See the [pairwise contract](../spec/judge-templates/README.md#pairwise-judge) for the score and order rules.
+- Score pairs with `await score(preference, { request, baseline, candidate })`.
+- Check `data.orderConsistent` before trusting ties: the default `passLabel` accepts ties even if the judge flipped its answer when the order reversed.
+- Calibrate on human-labeled pairs and read the separate not-worse rate in the report. See the [pairwise contract](../spec/judge-templates/README.md#pairwise-judge) for score and order rules.
 
 ## Calibrate before you trust a judge
 
@@ -445,11 +490,11 @@ expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
 expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
 ```
 
-The ten scripted examples agree in both classes: the Wilson agreement lower bound is about `0.72247`, and the mapped kappa lower bound is about `0.44493`. Both gates pass. These examples test the wiring, not real judge accuracy; replace them with human-labeled application outputs.
+These ten scripted examples agree in both classes (Wilson agreement lower bound ~`0.72247`; mapped kappa lower bound ~`0.44493`), so both gates pass. They test wiring only: replace them with human-labeled application outputs.
 
-- Label real outputs with the judge hidden, include boundary cases and reserve a holdout set. Use booleans for a rubric judge and strings for a classifier. Case `expected` is not a human verdict.
-- Read agreement and Cohen's kappa together: an always-pass judge can agree often but cannot distinguish outcomes. Gate on `agreementInterval.low` and `kappaInterval.low`; use the [report contract](../spec/calibration.md#calibration-report) to choose a sample size.
-- Check that `report.judge` matches the scores. Calibrate again after changing the rubric, template or judge model. Use `calibrate(judge, labeled, { repeats: 3 })` to check [stability](../spec/calibration.md#stability) on fixed outputs. Replay recorded judge replies in CI.
+- **Label blind and hold out:** Label real outputs with the judge hidden, include boundary cases, and reserve a holdout set. Use booleans for rubric judges and strings for classifiers; case `expected` is not a human verdict.
+- **Gate on both metrics:** Read agreement and Cohen's kappa together so an always-pass judge cannot slip through. Gate on `agreementInterval.low` and `kappaInterval.low`, and use the [report contract](../spec/calibration.md#calibration-report) to choose sample size.
+- **Track judge versions and stability:** Verify `report.judge` matches the scores, and recalibrate after any rubric, template, or model change. Check [stability](../spec/calibration.md#stability) with `calibrate(judge, labeled, { repeats: 3 })`, and replay recorded judge replies in CI.
 
 ## Optional metric recipes
 
@@ -506,9 +551,9 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 
 Use replay to exercise the real request builder, SDK and parser without a model call in CI. Pass the recorder and replayer to the same app client with the same matching options.
 
-- Read the last reply before you close the recorder. Await `record.close()` in TypeScript; in Python, wait for all requests before closing the HTTPX client. The [TypeScript](../packages/replay/README.md#example) and [Python](../python/replay/README.md) references show the wrappers and file helpers.
-- Run replay first after an edit. Re-record if an intended request has no match or needs more saved replies. Otherwise rescore. Keep an old cassette when you start a separate live sample; review the new cassette for private data before committing.
-- A miss or exhausted reply list is an error. With plain Fetch, check `response.ok` and throw `infrastructureError`. With plain HTTPX, call `raise_for_status()`. See the [matching and error rules](../spec/replay.md#calls-modes-and-errors).
+- **Close cleanly:** Read the last reply before closing the recorder. Await `record.close()` in TypeScript; wait for all requests before closing the HTTPX client in Python. See the [TypeScript](../packages/replay/README.md#example) and [Python](../python/replay/README.md) wrappers and helpers.
+- **Edit and re-record:** Run replay first after an edit. Re-record only when an intended request has no match or needs more saved replies; otherwise rescore. Keep old cassettes for separate live samples, and review new cassettes for private data before committing.
+- **Handle misses as errors:** A miss or exhausted reply list returns an error. With plain Fetch, check `response.ok` and throw `infrastructureError`; with plain HTTPX, call `raise_for_status()`. See [matching and error rules](../spec/replay.md#calls-modes-and-errors).
 
 This offline example changes only the expected answer in a fresh run. The saved response still matches; the verdict changes from `pass` to `fail`. Changing the request body is the replay-miss control. The same distinction applies to Python and to app-owned SDK clients.
 
@@ -558,15 +603,16 @@ expect((await replayRun('technical')).cases[0]?.outcome).toBe('fail');
 expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe('error');
 ```
 
-Use `trialkit.replay.httpx2` for current OpenAI and Anthropic SDKs, `trialkit.replay.httpx` for older SDKs, or `recording_http` / `replay_http` for a `trialkit.judge` byte transport. For file saves, share one Python `cassette_saver(path)` per path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
+**Python transports and portable cassettes**
 
-Use ASCII or WHATWG punycode hostnames in Python. Re-record older Python cassettes made from literal HTTP(S) path backslashes or containing either form of a caret (`^` or `%5E`) in a request path. The older keys may miss or select the wrong reply. If an old HTTPX cassette used non-ASCII values in selected headers, [replace it with a fresh recording](../spec/replay.md#matching-options-and-credentials). The [cassette contract](../spec/replay.md) owns the byte, stream and shutdown rules.
-
-If a Fetch cassette has a legacy text key for a JSON request with a literal lone surrogate, [set it aside and re-record from an empty cassette](../spec/replay.md#request-keys). The old queues do not preserve the combined reply order.
-
-If a cassette is refused for a merged query key, set it aside and re-record from `[]`. The old key cannot distinguish invalid query octets from the genuine replacement character. Send UTF-8 query names and values and use unscoped IPv6 hosts for portable recordings.
-
-See [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a quality regression and a provider outage.
+- Use `trialkit.replay.httpx2` for current OpenAI and Anthropic SDKs, `trialkit.replay.httpx` for older SDKs, or `recording_http` / `replay_http` for `trialkit.judge` byte transport.
+- Share one Python `cassette_saver(path)` per file path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
+- Use ASCII or WHATWG punycode hostnames in Python, UTF-8 query names and values, and unscoped IPv6 hosts for portable recordings.
+- Re-record legacy cassettes when needed:
+  - Older Python cassettes with literal HTTP(S) path backslashes or path carets (`^` or `%5E`), or HTTPX cassettes with non-ASCII selected headers ([matching options](../spec/replay.md#matching-options-and-credentials)).
+  - Fetch cassettes with legacy text keys for JSON requests containing a literal lone surrogate ([request keys](../spec/replay.md#request-keys)), because old queues do not preserve combined reply order.
+  - Cassettes refused for a merged query key: set aside and re-record from `[]` (old keys cannot distinguish invalid query octets from replacement characters).
+- See the [cassette contract](../spec/replay.md) for byte, stream, and shutdown rules, and [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a regression and an outage.
 
 ## History and reports
 
@@ -578,17 +624,11 @@ npx trialkit report eval-history --by model --format markdown
 npx trialkit compare eval-history eval-results --format markdown --out comparison.md --fail-on-regression
 ```
 
-Keep one JSONL file per run in a branch, bucket or CI artifact. Label runs with `model` so reports and comparisons can group them. [`examples/compare-models`](../examples/compare-models) shows a model comparison.
-
-Reports show trends, case consistency, score histograms and flips. Reports mark dataset, policy and selected label changes. Use [`compare`](../packages/cli/README.md#compare) to see whether scorer versions or judge settings changed. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
-
-Write reports and comparisons to a path that is separate from the input history. If an input link loops back to itself, fix the link or write to stdout with `--out -`. See the [output path rules](../spec/cli.md#output-paths).
-
-Read [An example report](#an-example-report) for a complete generated report and its interpretation.
-
-Read the comparison's coverage line before its rates. The summary separates quality regression, errors, coverage and cost. An outage or replay miss is an error, not a quality regression. The [regression rule](../packages/cli/README.md#the-regression-rule) owns the exact conditions, exceptions and statistical limits.
-
-To require a case to keep passing, tag it with `it(name, { tags: ['regression'] }, body)` or Python's `@eval_case(tags=["regression"])`. See the [offline history example](../examples/history).
+- **File layout:** Keep one JSONL file per run in a branch, bucket, or CI artifact. Label runs with `model` so reports and comparisons group them ([`examples/compare-models`](../examples/compare-models)).
+- **What reports show:** Reports show trends, case consistency, score histograms, and flips, and mark dataset, policy, and label changes. Use [`compare`](../packages/cli/README.md#compare) to check whether scorer versions or judge settings changed.
+- **Privacy and output paths:** Keep HTML reports private (they hold case inputs and outputs) by writing under ignored `eval-results/`. Write reports outside the input history directory, or use `--out -` for stdout; fix any input link loops ([output path rules](../spec/cli.md#output-paths)).
+- **Reading comparisons:** Read the coverage line before rates. The summary separates quality regressions, errors, coverage, and cost (an outage or replay miss is an error, not a regression). See the [regression rule](../packages/cli/README.md#the-regression-rule) and [An example report](#an-example-report).
+- **Must-pass cases:** Tag regression cases with `it(name, { tags: ['regression'] }, body)` or `@eval_case(tags=["regression"])`. See the [offline history example](../examples/history).
 
 ## Gate a pull request
 
@@ -596,34 +636,44 @@ Run `npx trialkit init` in a TypeScript project or `trialkit init` in the Python
 
 When you use another CI system, follow the tested [Vitest workflow](../packages/cli/test/init/workflows/vitest-fake-pnpm.yml) or [pytest workflow](../python/cli/tests/init/workflows/uv-fake-locked.yml). See the [workflow contract](../spec/init.md#content) for the checks:
 
-- **Replay.** Run the head and base evals with fresh `eval-results/` directories. Keep old JSONL outside them and leave both directories absent or empty before replay. With pytest, use `--maxfail=0` so a quality failure does not stop the remaining evals. Keep each replay's exit status, JSONL history and native runner report: pytest writes its own JUnit report. Keep ordinary tests outside the eval selection.
-- **Compare.** Compare available histories even after a recorded test failure. When replay preparation fails, show the comparison only as diagnostics. `compare` reads files; it cannot tell whether the runner reached every test.
-- **Require one job.** Check both replays and `compare --fail-on-regression`. Fail on detected incomplete replay evidence, any case or set check that ends in error, or a failed comparison. When the base has no workflow yet, follow init's first-run exception. The [CLI input rules](../spec/cli.md#baseline-coverage) explain which file problems block the verdict.
-
-Native reports and history checks cannot see evals the runner did not load. Pytest checks suite totals, not a match between every test and its history. An ordinary failure alongside a recorded eval failure can go undetected.
-
-The GitHub comment shows a verdict only after the comparison artifact downloads successfully. Reruns of a superseded commit leave the current PR comment alone.
+- **Replay:** Run head and base evals with empty or absent `eval-results/` directories, keeping older JSONL elsewhere. In pytest, pass `--maxfail=0` so one failure does not stop remaining evals. Keep each replay's exit status, JSONL history, and native report (pytest writes JUnit XML), and keep ordinary tests outside the eval selection.
+- **Compare:** Compare available histories even after a recorded test failure. If replay preparation fails, treat the comparison as diagnostics only (`compare` reads files and cannot tell if the runner reached every test).
+- **Require one job:** Check both replays and `compare --fail-on-regression`. Fail on incomplete replay evidence, any case or set check ending in `error`, or a failed comparison; follow init's first-run exception when base lacks the workflow ([CLI input rules](../spec/cli.md#baseline-coverage)).
+- **Runner visibility limits:** Native reports and history checks cannot detect evals the runner never loaded. Pytest checks suite totals, not a 1:1 match per test, so an ordinary failure alongside a recorded eval failure can go undetected.
+- **PR comments:** The GitHub comment posts a verdict only after the comparison artifact downloads. Reruns of superseded commits leave the current PR comment untouched.
 
 ### Dataset changes
 
 Read the coverage line before accepting an intentional input edit or case removal. In the generated workflow, add the PR label `dataset-change`; this supplies `--allow-dataset-change` and reruns the comparison. The [regression rule](../packages/cli/README.md#the-regression-rule) defines what this option accepts.
 
-## Gate a config change
+### Gate a config change
 
-Use `config` when the setting under test lives outside the code.
+Use `config` when the setting under test lives outside code:
 
 ```sh
 npx trialkit compare history history --by config --base-config sha256:<12-hex> --head-config sha256:<12-hex> --fail-on-regression
 ```
 
-`config` is a JSON record in `RunStarted`, not an applied setting. Group reports with `--by config` or a field such as `--by config.effort`; a comparison lists changed config fields without treating them as a regression. Keep secrets out of it. [`examples/config-from-db`](../examples/config-from-db) shows the pattern, and its [studio](../packages/studio/README.md) (alpha, parked) edits the candidate before the gate sees it.
+`config` is a JSON record in `RunStarted`, not an applied setting. Group reports with `--by config` or `--by config.<field>`; `compare` lists changed config fields without treating them as regressions. Keep secrets out of `config`. See [`examples/config-from-db`](../examples/config-from-db) and the parked alpha [`@trialkit/studio`](../packages/studio/README.md).
+
+## External reporters
+
+JSON Lines is the canonical format for `trialkit report` and `trialkit compare`. Add an external reporter when you also need CI test XML, OpenTelemetry traces, or MLflow runs:
+
+| Reporter            | Packages                                                                                                                                         | Purpose                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| JUnit XML           | [`@trialkit/report-junit`](../packages/report-junit/README.md), `junit_file` in [`trialkit-core`](../python/core/README.md#events-and-reporters) | CI test reports per case and set check.                                                                                                         |
+| OpenTelemetry       | [`@trialkit/report-otel`](../packages/report-otel/README.md), [`trialkit-report-otel`](../python/report-otel/README.md)                          | Run, case, trial, and agent spans to OTLP backends (Datadog, Langfuse, Arize Phoenix). Uses your app's tracer and registers no global provider. |
+| MLflow / Databricks | [`@trialkit/report-mlflow`](../packages/report-mlflow/README.md), [`trialkit-report-mlflow`](../python/report-mlflow/README.md)                  | Live reporter and offline JSON Lines uploader via REST API.                                                                                     |
+
+Passing `reporters` in a test runner replaces the default JSON Lines file; include `jsonlFile({ dir: 'eval-results' })` (`jsonl_file(dir="eval-results")` in Python) to keep local history.
 
 ## An example report
 
 Run the report command from the repository root.
 The report below is generated from the committed history of [`examples/compare-models`](../examples/compare-models). The example READMEs show the other reports: [`support-triage`](../examples/support-triage/README.md), [`config-from-db`](../examples/config-from-db/README.md) and the [routing report](../examples/compare-models/README.md#routing) of `compare-models`.
 
-The `replay:` rows track judge tokens and cost only. Their 100% judge share excludes task calls. Including task calls, the recorded costs were $0.006398272 for Ling and $0.008614139 for GLM. Replaying these replies makes no paid calls.
+The `replay:` rows track judge usage only (their 100% judge share excludes task calls). See [`examples/compare-models`](../examples/compare-models/README.md#the-result) for full recorded task and judge costs. Replaying makes no paid calls.
 
 <!-- report:start compare-models -->
 
@@ -685,7 +735,9 @@ Use the [pytest example above](#guide-unit-tests-component-evals-and-black-box-e
 
 See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python/core/README.md), [`trialkit-scorers`](../python/scorers/README.md) and [`trialkit-judge`](../python/judge/README.md) for options, defaults and fake-model tests.
 
-## Cases from a file
+## Load cases
+
+### Cases from a file
 
 Use a reviewed file when a test and a script share cases.
 
@@ -695,9 +747,9 @@ import { readCases } from '@trialkit/core/node';
 const dataset = { id: 'support-tickets-v1', cases: readCases('tickets.jsonl') };
 ```
 
-Use `id` and `input` for every JSON Lines row or CSV row. Add `expected` and `tags` as needed. In TypeScript, narrow data read from a file before passing it to your application. The [case-file contract](../spec/cases.md) lists fields, rules and diagnostics.
+JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip`, and `xfail` (`input` and `expected` are `unknown`, so narrow them in `task`). CSV requires `id` and `input`; `expected` and `tags` are optional, and other columns become metadata. Bad rows report path and physical line ([core reader](../packages/core/README.md#cases-from-a-file)).
 
-For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)): one `cases` list with the same fields. The readers are synchronous, so a test file can declare cases without top-level `await`:
+For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)): one `cases` list with the same fields. The readers are synchronous, so test files declare cases without top-level `await`:
 
 ```ts
 import { readYamlCases } from '@trialkit/cases/yaml';
@@ -711,9 +763,9 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 });
 ```
 
-## Cases from a database or API
+### Cases from a database or API
 
-Use `casesFromRows` when cases come from a database or API. Select the case fields you need. The function reads no file and preserves the TypeScript types of known rows.
+Use `casesFromRows` when cases come from a database or API. Select the case fields you need. It validates rows with the file-reader rules without reading a file and preserves the TypeScript types of known rows:
 
 ```ts
 import { casesFromRows } from '@trialkit/core';
@@ -723,34 +775,35 @@ const cases = casesFromRows(await db.query('select id, input, expected from eval
 });
 ```
 
-- `source` names the origin in error messages (`tickets table: row 3: <reason>`); `lines` (one for each row) gives `source:line` instead.
-- Load rows before declaring the eval. Vitest, `node:test` and ESM Jest can use top-level `await`; ESM Jest needs `node --experimental-vm-modules`. CommonJS Jest and pytest need a file snapshot before collection. Create it in Jest `globalSetup` or a script before pytest. Read it with a synchronous case reader.
-- Select only case fields in the query: any other column is an error.
+- `source` names the origin in errors (`tickets table: row 3: <reason>`); optional `lines` reports `source:line`.
+- Load rows before declaring the eval. Vitest, `node:test`, and ESM Jest (`node --experimental-vm-modules`) allow top-level `await`; CommonJS Jest and pytest need a pre-collection file snapshot read synchronously.
+- Select only case fields in your query; unknown columns throw an error.
 
-See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). The alpha [studio](../packages/studio/README.md) can edit these cases on a page and run them.
+See [TypeScript `casesFromRows`](../packages/core/README.md#cases-from-rows), [Python `cases_from_rows`](../python/core/README.md#cases-from-rows), and the parked alpha [studio](../packages/studio/README.md).
 
-## Draft cases with a model
+## Draft cases
 
-Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
+### Draft cases with a model
 
-The writer checks the draft rows before it creates the new file. In Python, use built-in JSON value types for case data. Use YAML for drafts within its 64-level limit or JSON Lines for deeper data.
+Use `generateCases` (`@trialkit/judge/generate`) to draft `count` candidate cases from seed cases, source documents, or a description, then save them with `writeCases` (`@trialkit/cases/write`). Review and edit drafts before adding them to your dataset: model-written references are not ground truth.
 
-- Pass the destination dataset as `existing` to avoid repeat inputs. Keep generation metadata so a reviewer can find the source.
-- Run the generator in your app with its own credentials. [`examples/generate-cases`](../examples/generate-cases) uses a fake model and makes no paid calls.
+The writer checks draft rows before creating the new file. In Python, use built-in JSON value types for case data. Use YAML for drafts within its 64-level limit, or JSON Lines for deeper data.
 
-The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.
+- Pass your existing dataset as `existing` to drop duplicates; keep generation metadata to preserve provenance.
+- Run this in a script with your own credentials (no CLI command exists). [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
 
-## Draft cases from production traces
+See [TypeScript `generateCases`](../packages/judge/README.md#generate-cases) and [Python `generate_cases`](../python/judge/README.md#generate-cases).
 
-Use `trialkit cases from-traces --error` to select traces with an error span. Pass an OTLP/JSON, Phoenix or Langfuse export file, or a directory of JSON Lines exports. Without a filter, the command selects all traces up to its limit. `--score-below` uses scores in GenAI evaluation events; it does not read Langfuse's separate scores export.
+### Draft cases from production traces
 
-Pass a redaction module, or use `--no-redact` only if you mean to keep the original data. Review both the draft cases and the separate evidence file before committing. The observed output is evidence, not `expected`.
+Use `trialkit cases from-traces` (npm CLI only) to draft cases from OTLP/JSON, Phoenix, or Langfuse trace exports:
 
-Return plain data from your redactor. A diagnostic for an invalid return leaves out the rejected data and any exception raised while reading it.
+- Filter with `--error`, `--attribute key=value`, or `--score-below name=number` (for GenAI evaluation events; Langfuse scores are a separate export). Without filters, every trace matches up to the default limit of 50.
+- Supply `--redact <module>`, or explicitly opt out with `--no-redact`.
+- Return plain data from your redactor. Diagnostics for invalid returns omit the rejected data and exception details.
+- Writes a case draft and a separate evidence file with observed outputs and spans (never turns observed outputs into `expected`). Pass destination cases as `existing` to skip duplicates, and review both files before committing.
 
-Inspect the reported problems before using the surviving cases. Pass the destination cases as `existing` to skip duplicate inputs and IDs. The [trace contract](../spec/traces.md) lists supported formats, redaction rules and diagnostics.
-
-The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
+See the [trace contract](../spec/traces.md), [CLI flags](../packages/cli/README.md#cases-from-trace-exports), and the [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs (which also accept custom pickers and redactors).
 
 ## Agent sessions
 
@@ -779,9 +832,16 @@ async function answer(question: string, ctx: TrialContext) {
 
 The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCallsOf`, `modelCallsOf`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.
 
-#### Score the session
+### Score the session
 
-Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit or repeated tool calls, `loopCheck` for stagnant model outputs or a span name that repeats along its ancestor chain, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
+Choose the agent scorer that fits the check:
+
+- `toolCalls`: require specific tool calls and order.
+- `toolPolicy`: forbid tools, cap total calls, or stop repeated tool calls.
+- `loopCheck`: catch stagnant model outputs or repeating span names along an ancestor chain.
+- `trajectoryJudge`: evaluate semantic process rules.
+
+See the [agent example](../examples/agent) for tool scorers, an offline process metric, and MCP tool schema drift checks.
 
 ```ts
 import { toolPolicy } from '@trialkit/scorers';
@@ -793,7 +853,10 @@ export const policy = toolPolicy({
 });
 ```
 
-Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
+- Run the scorer with `await score(policy, await run('Where is order 42?'))`.
+- A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls.
+- Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by `index` only after confirming both calls exist (`index` proves recording order, not semantic use).
+- See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references for options.
 
 ### Import existing OpenTelemetry spans
 
@@ -862,20 +925,8 @@ async function callTriage(url: string, ticket: string, ctx: TrialContext) {
 }
 ```
 
-- Check the configured environment once with a deadline. If that check fails, skip the cases and report a setup failure. If a later POST hangs, the trial deadline applies.
-- Score a valid response with deterministic scorers. A wrong category or priority is a failure; an unreadable or malformed service response is infrastructure. Keep scoring outside the request and parse guards.
-- Attach only safe diagnostics, such as the route and status above. The eval can still record its inputs and outputs: use synthetic data and a test service, or redact inputs and outputs before the eval records them. Use a request or trace ID only if it is safe to record. Run shared-environment evals on demand or on a schedule, not as a PR gate.
+- **Health checks and timeouts:** Check the target environment once with a deadline. If that fails, skip cases and report a setup failure; trial deadlines cover later `POST` hangs.
+- **Failures vs. errors:** Score valid responses with deterministic scorers. A wrong category or priority is `fail`; an unreadable or malformed service response is `error` (`infrastructureError`). Keep scoring outside request and parse `try/catch` blocks.
+- **Privacy and cadence:** Attach only safe diagnostics (such as route and status). Use synthetic data and a test service, or redact inputs and outputs before recording; record request or trace IDs only when safe. Run shared-environment evals on demand or on a schedule, not as a PR gate.
 
-[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation and replay.
-
-## Choose the level
-
-Use this path when a black-box failure needs a durable fix.
-
-| Failure                     | Next test                                   |
-| --------------------------- | ------------------------------------------- |
-| A public request fails      | Find the failing step in its trace.         |
-| One step is wrong           | Add the case to that step's component eval. |
-| Code around a call is wrong | Add a unit test with a fake reply.          |
-
-Keep the component case after the fix. It protects the regression in PR CI.
+[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation, and replay.

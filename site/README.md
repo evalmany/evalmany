@@ -21,19 +21,22 @@ The build fails for a link to a page or a heading that does not exist (`starligh
 
 The pages of the docs are not written in `site/`. `scripts/` makes them from the Markdown of the repository and from `docs/comparison.json` each time `astro dev` or `astro build` starts, and `astro dev` makes them again when you save a source. The copies are in `src/content/docs/` and `src/generated/`, and git ignores them: change the source, never the copy.
 
-| Source                                | Page                                                                         |
-| ------------------------------------- | ---------------------------------------------------------------------------- |
-| `docs/guide.md`                       | `/guide/`, and one page for each `##` section                                |
-| `docs/design.md`                      | `/design/`, and one page for each `##` section                               |
-| `docs/migrating.md`                   | `/migrating/`                                                                |
-| `docs/comparison.json`                | `/comparison/` and `/comparison/deepeval-checklist/`                         |
-| `CONTRIBUTING.md`                     | `/contributing/`                                                             |
-| `packages/*/README.md`                | `/reference/typescript/<name>/`                                              |
-| `python/*/README.md`                  | `/reference/python/<name>/`                                                  |
-| `examples/*/README.md`                | `/examples/<name>/`                                                          |
-| `README.md`, the `## Packages` tables | `/reference/`, grouped by language in README order                           |
-| `README.md`, four `##` sections       | requirements, the pre-release build, reports, and when to use something else |
-| `README.md`, its top                  | the home page (`src/pages/index.astro`), see below                           |
+| Source                                      | Page                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------- |
+| `docs/guide.md`                             | `/guide/`, and one page for each `##` section                                |
+| `docs/design.md`                            | `/design/`, and one page for each `##` section                               |
+| `docs/migrating.md`                         | `/migrating/`                                                                |
+| `docs/comparison.json`                      | `/comparison/` and `/comparison/deepeval-checklist/`                         |
+| `CONTRIBUTING.md`                           | `/contributing/`                                                             |
+| `spec/README.md`                            | `/spec/`                                                                     |
+| `examples/history/outcomes/README.md`       | `/evidence/pr-outcomes/`                                                     |
+| `examples/metric-recipes/results/README.md` | `/evidence/calibration/`, split by `##`                                      |
+| `packages/*/README.md`                      | `/reference/typescript/<name>/` (`judge` split by `##`)                      |
+| `python/*/README.md`                        | `/reference/python/<name>/` (`judge` split by `##`)                          |
+| `examples/*/README.md`                      | `/examples/<name>/`                                                          |
+| `README.md`, the `## Packages` tables       | `/reference/`, grouped by language in README order                           |
+| `README.md`, four `##` sections             | requirements, the pre-release build, reports, and when to use something else |
+| `README.md`, its top                        | the home page (`src/pages/index.astro`), see below                           |
 
 A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
 
@@ -47,7 +50,11 @@ A page is its source, except that the `# Title` heading becomes the page title, 
 
 ### The home page
 
-The words of the home page come from the top of the root `README.md`, so the copy lives in one place: the tagline (the bold line under the title), the first paragraph, the block quote that starts with `Pre-release`, the first `sh` code block (the install command), the first `ts` code block (the example; a first line `// file.ts` names the file), the paragraph before the `text` block (the output; its first code span is the title of that block), and the lists under `## Why trialkit` and `## Start here`. `scripts/landing.mjs` finds each part by its shape, and the build fails with a message that names the part when the README no longer has it. The "See the examples" button goes to the minimal example page.
+`scripts/landing.mjs` extracts home page copy from the top of the root `README.md` by Markdown structure and fails the build if a required block is missing:
+
+- Bold tagline under `# trialkit`, opening paragraph, and `Pre-release` blockquote.
+- First `sh` block (install command), first `ts` block (example; leading `// file.ts` sets its title), caption paragraph (first inline code titles the terminal), and `text` block (output).
+- Lists under `## Why trialkit` and `## Start here`. The "See the examples" button links to `/examples/minimal/`.
 
 ## The reports
 
@@ -63,7 +70,7 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 - `src/pages/index.astro` is the home page. It is a page of its own, not a page of the docs, and it uses the layout of Starlight.
 - `src/content/docs/blog/` is the blog (`starlight-blog`). It has no post now, and the plugin is not loaded, so the build has no `/blog/` page, header link or feed. A Markdown file in a subfolder counts as a post (`blog/2026/first.md`, `blog/second/index.md`). `blog/index.mdx` is the index, not a post. A post with `draft: true` does not turn the blog on. The first post without `draft: true` loads the plugin, the header link and the feed, and the build then checks the post's links.
   Restart `astro dev` after adding the first public post or removing the last one. Astro selects the blog plugin and its routes at startup. Production builds always read the current posts.
-- `src/styles/custom.css` has the accent colour, `src/components/SiteTitle.astro` the text wordmark, and `astro.config.mjs` the sidebar and the plugins. The groups in `scripts/navigation.mjs` start expanded. The TypeScript and Python package lists and Design decisions stay collapsed: each is a long list. The site loads no font and no script of its own, and it has no analytics. The search is Pagefind, which the build makes (the dev server has no search).
+- `src/styles/custom.css` sets the accent color, `src/components/SiteTitle.astro` renders the text wordmark, `scripts/navigation.mjs` defines the sidebar, and `astro.config.mjs` wires the sidebar and plugins. All top-level groups in `scripts/navigation.mjs` start expanded; the TypeScript and Python package lists and Design decisions stay collapsed because each is a long list. The site loads no custom font, script, or analytics. Pagefind builds the search index (production build only).
 
 ## Publish the site
 
@@ -74,4 +81,4 @@ The hosted `site.yml` workflow is disabled to avoid runner charges. Use the loca
 3. Enable `site.yml` only when hosted builds are intended. While enabled, it builds each pull request and each push to `main`.
 4. Start the `site` workflow on `main`. The deploy job requires a public repository. The site is at <https://lzehrung.github.io/trialkit/>.
 
-For another address, change `SITE_URL` and `BASE` in `scripts/repo.mjs`: every link of the site follows them.
+To move the site to another address, update `SITE_URL` and `BASE` in `scripts/repo.mjs`, update hardcoded public URLs in `docs/design.md` and `site/README.md`, and run `pnpm docs:comparison`.

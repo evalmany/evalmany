@@ -42,42 +42,38 @@ const NO_RUBRIC = '(none)';
 
 interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
   /**
-   * Application criteria, in plain words: more constraints, not a replacement for the definition of
-   * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
-   * and the prompt shows `(none)`. Some metrics require an application rubric; see the metric
-   * options table in the package README. A blank rubric is not valid.
+   * Application criteria added to the system prompt (changes `promptHash`). Default: none, shown as
+   * `(none)`. Required by `advicePolicyV1`, `domainMisuseV1`, `forbiddenCommitmentsV1`,
+   * `instructionFollowingV1`, `requiredDisclosureV1`, `roleAdherenceV1`, `toneAdherenceV1`, and
+   * `topicAdherenceV1`. Blank rubrics throw at creation.
    */
   rubric?: string | undefined;
-  /** The name of the scorer. Scorer names within one eval must differ. Default: the template id. */
+  /** Scorer name; must differ from other scorers in the eval. Default: the template id. */
   name?: string | undefined;
   /**
-   * A number from 0 to 2. Default: none, so the request has no `temperature` and the model uses its
-   * own (a reasoning model such as gpt-5 rejects `temperature: 0`).
+   * Sampling temperature (0–2) for `model` calls. Default: unset (reasoning models such as gpt-5
+   * reject `0`).
    */
   temperature?: number | undefined;
   /**
-   * For a label metric: whether a label passes. It is a pure rule, asked once for every label when
-   * the judge is made, after every other check. Default: a label passes at a score of at least 0.5,
-   * except when the template requires an explicit rule. A verdict metric refuses this option.
+   * Pure pass rule for label metrics, evaluated once per label at creation after all other checks.
+   * Default: score at least 0.5, unless the template requires an explicit rule. Verdict metrics
+   * reject this option.
    */
   passLabel?: ([Label] extends [never] ? never : (label: Label) => boolean) | undefined;
   /**
-   * For a label metric: select the acceptable labels from a case's `expected`. A missing expected
-   * value or invalid selection is misuse before the model call. Cannot be used with `passLabel`.
+   * Select acceptable labels for label metrics from each case's `expected`. Missing expected values
+   * or invalid selections are misuse before the model call. Cannot be used with `passLabel`.
    */
   expectedLabels?:
     | ([Label] extends [never] ? never : (expected: E) => Label | readonly Label[] | undefined)
     | undefined;
   /**
-   * Replaces the `system` and `user` text of the template of the metric. Everything else stays the
-   * library's: the evidence fields, their checks and their rendering, the reply schema and the
-   * strict reading of the reply, the rubric and the labels. `system` needs `{{rubric}}` (and
-   * `{{choices}}` for a label metric), `user` needs the `{{field}}` of each evidence field of the
-   * metric, and no other placeholder may appear, as for a metric template. Both texts must be
-   * nonblank, and no other key is allowed. The judge refuses a prompt that breaks a rule when it is
-   * made. The score records `promptSource: 'override'`, and `promptHash` is the hash of the system
-   * prompt that was sent. `readPrompt` of `@trialkit/judge/yaml` reads the text from a YAML file.
-   * Default: the text of the template.
+   * Replaces `system` and `user` text for `model` calls while keeping evidence checks, rendering,
+   * reply parsing, rubric, and labels. `system` needs `{{rubric}}` (plus `{{choices}}` for label
+   * metrics), `user` needs each declared evidence placeholder, and no other placeholders or keys
+   * are allowed. Blank text throws at creation. Records `promptSource: 'override'`. `readPrompt`
+   * from `@trialkit/judge/yaml` reads the text from a YAML file. Default: built-in template text.
    */
   prompt?: PromptText | undefined;
 }
@@ -122,23 +118,17 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
 });
 
 /**
- * A scorer that asks a model whether the evidence meets one metric, for example faithfulness. The
- * metric fixes the evidence fields, their text in the prompt and the reply: a verdict (score 1 for
- * a pass, 0 for a fail) or one label (the score of the label). The score has `version`
- * `<template id>@<template version>` and records the judge in `data.judge`, as the other judges do.
+ * Grades evidence against one metric (such as `faithfulnessV1`) using `model`, `decisions`, or
+ * `hybrid` (supply exactly one). `decisions` accepts only unchanged built-in metrics and rejects
+ * `temperature` and `prompt`; `hybrid` runs two-stage extraction and decisions on supported
+ * metrics and rejects `rubric`, `prompt`, `temperature`, `passLabel`, and `expectedLabels`.
+ * Returns a `Scorer` with version `<template id>@<template version>`.
  *
- * Without `evidence`, the output is the evidence, for example the argument of `score` in a test.
- * With it, the function gets the case and the output of the task. A field that is missing, blank
- * where the metric needs text or of another type ends the trial in `error` before the model call.
- * So does a case without `expected` when the metric needs a `reference` and `evidence` is set: the
- * function is not called for it. A metric of the agent process (it declares `spans`) also grades the
- * spans that the trial recorded, which no evidence field supplies: without one, the trial ends in
- * `error` too. A conversation metric reads a `conversation`; four of them also read a `target`, the
- * ID of the one assistant turn to grade, which ends the conversation. A conversation that is not
- * valid, or a target that is no assistant turn of it, ends the trial in `error` as well. A model
- * call that fails or a reply that is not exactly the template's JSON ends the trial in `error` as
- * well, never in `pass` or `fail`. With `prompt`, your own `system` and `user` text replaces the
- * text of the template, and all of the above stays.
+ * Without `evidence`, the task output (or second argument of `score`) is the evidence. Missing or
+ * mistyped fields, missing `expected` when `reference` is required, missing recorded spans on a
+ * process metric, or an invalid `conversation`/`target` (5 metrics declare `target`) end the trial
+ * in `error` before calling the model. Failed client calls and malformed replies are
+ * infrastructure errors.
  */
 export function metricJudge<Ev, L extends string, E = unknown>(
   metric: Metric<Ev, L>,

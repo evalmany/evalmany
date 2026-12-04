@@ -30,9 +30,20 @@ const evaluation = defineEval({
 
 ## Reference
 
-Most scorers accept an `output` picker (default: the whole output) and an `expected` fixed value or a picker of the case reference. `regex` and `schema` take no reference; `toolPolicy` and `loopCheck` use spans. Annotate a picker's parameter to infer its input and output types; without an annotation it is `unknown`. A null or absent case reference is an error. Fixed `exact({ expected: null })` compares with null.
+### Scorer families
 
-Import `Scorer` and the option types from this package: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `ListMatchOptions`, `JsonSimilarityOptions`, `ToolCallsOptions`, `ToolPolicyOptions`, `LoopCheckOptions`, `EditDistanceOptions`, `SchemaOptions`, `RougeOptions`, `BleuOptions`, `MembershipOptions`. Other types: `SetMetric`, `SetItem`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `LoopCheckData`, `StagnantFinding`, `RecursionFinding`, `StandardSchemaV1`, `RougeVariant`.
+- **Text & JSON:** `exact`, `includes`, `regex`, `editDistance`, [JSON similarity](#json-similarity) (`jsonSimilarity`)
+- **Numeric & sets:** `numeric`, `setMatch`, [List matching](#list-matching) (`listMatch`)
+- **Schema & structure:** `schema`
+- **Agent tools & loops:** `toolCalls`, `toolPolicy`, [Recorded loop checks](#recorded-loop-checks) (`loopCheck`)
+- **Lexical & local audio:** [Lexical similarity and membership](#lexical-similarity-and-membership) (`rouge`, `bleu`, `membership`), [Local audio checks](#local-audio-checks) (`@trialkit/scorers/audio`)
+
+- Most scorers accept an `output` picker (default: whole output) and an `expected` fixed value or reference picker.
+- `regex` and `schema` take no reference. `toolPolicy` and `loopCheck` read recorded spans instead.
+- Annotate a picker parameter to infer its input and output types. Unannotated parameters default to `unknown`.
+- A `null` or missing case reference causes an error. Fixed `exact({ expected: null })` compares against `null`.
+- **Option types:** `Scorer`, `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `ListMatchOptions`, `JsonSimilarityOptions`, `ToolCallsOptions`, `ToolPolicyOptions`, `LoopCheckOptions`, `EditDistanceOptions`, `SchemaOptions`, `RougeOptions`, `BleuOptions`, `MembershipOptions`.
+- **Helper types:** `SetMetric`, `SetItem`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `LoopCheckData`, `LoopFinding`, `StagnantFinding`, `RecursionFinding`, `StandardSchemaV1`, `RougeVariant`.
 
 | Option                           | Default            | Meaning                                                                                                               |
 | -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -67,34 +78,40 @@ Import `Scorer` and the option types from this package: `ExactOptions`, `Include
 | `setMatch` (`'set-match'`)         | Compares sets of `SetItem` (strings or finite numbers); duplicates count once, bare strings are invalid, two empty sets score 1, and reasons list up to 10 missing and 10 extra items.                                                                                                                                                  |
 | `toolCalls` (`'tool-calls'`)       | Compares lists of `ToolCallSpec`, `{ name, args?, result? }`: at most 2000 calls in each, or 256 with `order: 'any'`; more throw `RangeError`. Ordered success is a single scan; only mismatch needs partial-credit calculation. Non-empty recorded spans take precedence over output; error spans match only when results are ignored. |
 | `toolPolicy` (`'tool-policy'`)     | Applies restrictions to recorded `execute_tool` spans, not output or expected values; value is 1 or 0.                                                                                                                                                                                                                                  |
+| `loopCheck` (`'loop-check'`)       | Fails a recorded trace on stagnant model outputs (`maxStagnant`) or repeated ancestor span names (`maxRecursion`). See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                   |
 | `editDistance` (`'edit-distance'`) | Similarity is `1 - levenshtein / longest` in code points, or 1 for two empty strings. No Unicode normalization; strings over 10000 code points throw `RangeError`. Computation blocks timers.                                                                                                                                           |
 | `schema` (`'schema'`)              | Reads the result by its shape, so a class instance works, as ArkType's does. It needs `issues` or `value`. Issues that are not null are an array of objects with a string `message` and a valid `path`, and they fail the score. Any other result is misuse (`error`).                                                                  |
 
-`0.1 + 0.2` differs from `0.3` in binary floating point; set a tolerance if that noise should pass.
-
-`exact` never matches an array to an object. Reached reference strings and keys must have valid Unicode. An invalid array length is a reference error on the expected side and a failure on the output side.
-
-For `schema`, an invalid issue or path length is misuse; the reason names the field, not the rejected count.
-
-Compared arguments must be objects after JSON conversion. `resultsMatch` requires a JSON result on each expected call unless set to `'ignore'`; a getter is allowed. Missing results and failed recorded calls do not match when results are checked. Strings are not parsed. Ignored arguments and results are not read.
-
-Tool-call lists must have a valid array length. Infrastructure errors while reading arguments or results remain infrastructure errors.
-
-`toolPolicy` requires at least one restriction and copies the allowed and forbidden names. An error-status span still counts. At `maxConsecutive: 2`, `A, B, A, B` passes, but a third adjacent block fails. Model spans are ignored; unset means unlimited.
-
-The [scorer contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md) describes comparison, verdicts and reasons. Invalid references and evidence are errors; invalid outputs fail. Case-insensitive `exact`, `includes`, `editDistance` and loop stagnation use Unicode 17.0.0 lowercase.
+- **Floating-point noise:** `0.1 + 0.2` differs from `0.3` in binary floating point. Set a tolerance if that noise should pass.
+- **`exact` rules:** Never matches an array to an object. Reached reference strings and keys must hold valid Unicode.
+- **`exact` arrays:** An invalid array length causes a reference error on `expected` and a failure on `output`.
+- **`schema` errors:** An invalid issue or path length is misuse. The reason names the field, not the rejected count.
+- **`toolCalls` inputs:** Compared arguments must be objects after JSON conversion. Strings are not parsed.
+- **`toolCalls` results:** `resultsMatch` requires a JSON result on each expected call unless set to `'ignore'` (getters allowed). Missing results and failed recorded calls fail to match when checked. Ignored arguments and results are not read.
+- **`toolCalls` lists:** Lists must have a valid array length. Infrastructure errors while reading arguments or results stay infrastructure errors.
+- **`toolPolicy` rules:** Requires at least one restriction and copies `allowed` and `forbidden` names. Error-status spans count; model spans are ignored.
+- **`toolPolicy` limits:** Unset limits mean unlimited. At `maxConsecutive: 2`, `A, B, A, B` passes, but a third adjacent block fails.
+- **Case folding & contract:** Case-insensitive `exact`, `includes`, `editDistance`, and loop stagnation use Unicode 17.0.0 lowercase.
+- **Verdict rules:** Invalid references and evidence are errors; invalid outputs fail. See the [scorer contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md).
 
 ### List matching
 
-`listMatch` (`name: 'list-match'`, `threshold: 0.8`) sums an exact optimal assignment of distinct item pairs, divided by the longer list's length or the expected length with `allowExtra: true` (default `false`). Two empty lists score 1, one empty list scores 0, and duplicates count separately.
-
-The default `similarity(output, expected)` uses case-sensitive edit similarity over code points. A custom callback must synchronously return a number from 0 to 1. A promise is misuse; the scorer does not observe it. Each list has at most 200 items, and default text work is capped at 10,000 code points per string and 2,000,000 edit cells per score. The reason shows up to five matched pairs and five unmatched indices per side; `data.pairs` records the first five `[outputIndex, expectedIndex, similarity]` triples. Both languages use the same fixture.
+- `listMatch` defaults to `name: 'list-match'`, `threshold: 0.8`, and `allowExtra: false`.
+- Sums an optimal assignment of distinct pairs, divided by the longer length (or expected length with `allowExtra: true`).
+- Two empty lists score `1`. One empty list scores `0`. Duplicates count separately.
+- The default `similarity(output, expected)` uses case-sensitive edit similarity over code points.
+- Custom callbacks must synchronously return a number from `0` to `1`. Returning a promise is misuse.
+- Lists hold at most 200 items. Default text work caps at 10,000 code points per string and 2,000,000 edit cells per score.
+- Reasons show up to 5 matched pairs and 5 unmatched indices per side. `data.pairs` records the first 5 `[outputIndex, expectedIndex, similarity]` triples. Both languages share one fixture.
 
 ### JSON similarity
 
-`jsonSimilarity` (`name: 'json-similarity'`, `threshold: 0.8`) averages over object keys or array positions. Strings use code-point edit similarity, numbers use relative similarity, booleans and null compare exactly, missing members or different types score 0, and matching empty containers score 1.
-
-Both inputs must be plain JSON; invalid input is misuse, including content in unmatched branches. A fixed `expected: null` compares with null. The shared contract caps each input at 64 container levels, 10,000 nodes and 100,000 UTF-16 code units; scoring uses at most 2,000,000 edit cells. The reason shows up to five lowest-scoring paths.
+- `jsonSimilarity` defaults to `name: 'json-similarity'` and `threshold: 0.8`.
+- Averages scores over object keys or array positions. Missing members and type mismatches score `0`. Matching empty containers score `1`.
+- Strings use code-point edit similarity; numbers use relative similarity; booleans and `null` compare exactly.
+- Both inputs must be plain JSON. Invalid input is misuse, including inside unmatched branches. Fixed `expected: null` compares against `null`.
+- Each input caps at 64 container levels, 10,000 nodes, and 100,000 UTF-16 code units. Scoring caps at 2,000,000 edit cells.
+- Reasons show up to 5 lowest-scoring paths.
 
 ## How values are computed
 
@@ -137,9 +154,9 @@ Set `maxStagnant`, `maxRecursion`, or both; each defaults to unset and takes a f
 
 ## Lexical similarity and membership
 
-ROUGE takes one string reference. BLEU and membership also take arrays of strings: both the declared length and the number of entries read must be integers from 1 to 100. Each text has at most 10,000 code points and 1,000 tokens. Thresholds are finite numbers from 0 to 1; equality passes.
-
-See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) for tokenization, limits and exact threshold reasons.
+- `rouge` takes one string reference. `bleu` and `membership` also take arrays of 1 to 100 strings (both declared length and read count).
+- Each text caps at 10,000 code points and 1,000 tokens. Thresholds are finite numbers from `0` to `1`; equality passes.
+- See the [lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) for tokenization, limits, and exact threshold reasons.
 
 | Scorer       | Options and defaults                                                  | Rule                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -151,9 +168,11 @@ BLEU copies the indexed weights it validates. A custom array iterator does not c
 
 ## Local audio checks
 
-Import from `@trialkit/scorers/audio`. These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies. Pass WAV bytes or `Pcm16` (`pcm: Uint8Array`, `sampleRateHz`, `channels`). Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo. `parseWav(bytes)` returns a view without copying samples. Scoring takes a snapshot of the supplied byte view.
+Import from `@trialkit/scorers/audio` (also exports `Scorer`). These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies.
 
-Keep WAV bytes in an app-owned store, not in the task input or output. The runner automatically records both values in a `run` attachment. This scorer resolves the ID that the task returns:
+- **Audio formats:** Pass WAV bytes or `Pcm16` (`pcm: Uint8Array`, `sampleRateHz`, `channels`). Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo.
+- **Zero-copy view:** `parseWav(bytes)` returns a view without copying samples. Scoring snapshots the supplied byte view.
+- **Storage pattern:** Keep WAV bytes in an app-owned store, not in task input or output (the runner records both in a `run` attachment). Resolve the ID that the task returns:
 
 ```ts
 import { audioClipping } from '@trialkit/scorers/audio';
@@ -168,21 +187,29 @@ export function clippingCheck(clips: ReadonlyMap<string, Uint8Array>) {
 }
 ```
 
-- `audioClipping` (`AudioClippingOptions`) defaults to `name: 'audio-clipping'` and `minRunFrames: 3`. `AudioReply` has `id` and `audio`. A reply fails if one channel has a run of at least `minRunFrames` equal samples at a digital rail.
-- `responseLatency` (`ResponseLatencyOptions`) defaults to `name: 'response-latency'` and `maxLatencyMs: 1000`. `VoiceExchange` has `id`, `callerSpeechEndMs`, and `reply: { startMs, audio }` on the same clock. It fails a late first nonzero frame or a wholly zero reply; noise can count as activity.
-- The optional synchronous `output` picker defaults to the whole task output. It selects 1–1,000 eligible observations with unique IDs. Malformed audio evidence is an error, not a failure. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, score versions and event fields. The subpath also exports `Scorer`.
+- **Common options:** The optional synchronous `output` picker defaults to the whole task output. `audioClipping` and `responseLatency` take 1–1,000 observations with unique IDs. Malformed audio evidence is an error, not a failure.
+- **Timeline input (`VoiceEvidence`):** Pass ordered `turns` and optional `callEndReason`. Each `VoiceTurn` requires `id` and `role` (`'caller'`, `'assistant'`, or `'system'`), plus optional call-relative `startMs`, `endMs`, `interrupted`, `audio`, and `transcript`. Omit missing recordings; `audio: null` marks observed non-delivery.
+- **Contract:** See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for byte and time limits, versions, and event fields, plus [exchange rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability).
 
-For a call timeline, use `VoiceEvidence` with ordered `turns` and optional `callEndReason`. Each `VoiceTurn` has an `id` and a `role` (`caller`, `assistant` or `system`). All other fields are optional: call-relative `startMs` and `endMs`, `interrupted`, `audio` and `transcript`. Omit missing recordings; `audio: null` means the app observed no audio delivery.
+| Scorer                | Checks                                                                   | Key options                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audioClipping`       | Same-rail run >= `minRunFrames` on any channel                           | `AudioClippingOptions` (`name: 'audio-clipping'`, `minRunFrames: 3`); takes `AudioReply` (`{ id, audio }`)                                                  |
+| `responseLatency`     | Late first nonzero frame or wholly zero reply (noise counts as activity) | `ResponseLatencyOptions` (`name: 'response-latency'`, `maxLatencyMs: 1000`); takes `VoiceExchange` (`{ id, callerSpeechEndMs, reply: { startMs, audio } }`) |
+| `deadStream`          | Assistant clips that are digitally zero on all channels                  | `VoiceScorerOptions` (`name: 'dead-stream'`)                                                                                                                |
+| `audioDropout`        | Short digital-zero gaps between active windows                           | `VoiceScorerOptions` (`name: 'audio-dropout'`)                                                                                                              |
+| `heldTone`            | Sustained periodic tones in assistant clips                              | `VoiceScorerOptions` (`name: 'held-tone'`)                                                                                                                  |
+| `abruptCutoff`        | Active tail with timing or end-of-call cutoff evidence                   | `VoiceScorerOptions` (`name: 'abrupt-cutoff'`)                                                                                                              |
+| `audioLoop`           | Three adjacent byte-identical repeats of a modulated segment             | `VoiceScorerOptions` (`name: 'audio-loop'`)                                                                                                                 |
+| `audioGlitch`         | Share of replies clear of held tone, dead stream, cutoff, clipping       | `VoiceScorerOptions` (`name: 'audio-glitch'`)                                                                                                               |
+| `audioIntegrity`      | Share of replies clear of cutoff, loop, dropout, clipping, silent reply  | `VoiceScorerOptions` (`name: 'audio-integrity'`)                                                                                                            |
+| `agentResponsiveness` | Missing answers, silent replies, unexpected ends, 5s caller repeats      | `VoiceScorerOptions` (`name: 'agent-responsiveness'`, version `1`)                                                                                          |
+| `voiceReliability`    | Responsiveness plus `audioIntegrity` defects per exchange                | `VoiceScorerOptions` (`name: 'voice-reliability'`, version `1`)                                                                                             |
 
-`deadStream`, `audioDropout`, `heldTone`, `abruptCutoff` and `audioLoop` take `VoiceScorerOptions`. The synchronous `output` picker defaults to the whole task output. The default names are `dead-stream`, `audio-dropout`, `held-tone`, `abrupt-cutoff` and `audio-loop`. They score assistant clips, not caller or system audio. A cut-off needs timing or end-of-call evidence. No eligible clips means a failed score, not a pass.
-
-`audioGlitch` (`name: 'audio-glitch'`) combines held tone, dead stream, cut-off and clipping. `audioIntegrity` (`name: 'audio-integrity'`) combines cut-off, loop, dropout, clipping and silent reply. Both use `VoiceScorerOptions`. Each scores the share of eligible replies with no flags, counts a flagged reply only once, and fails on zero eligible replies. `data` contains counts and up to 32 events, not samples or transcripts. The checks are uncalibrated.
-
-`agentResponsiveness` (`name: 'agent-responsiveness'`) flags missing answers, silent replies, unexpected call ends and exact caller repeats within five seconds. `voiceReliability` (`name: 'voice-reliability'`) adds Audio Integrity defects and counts each exchange once, even when several replies or checks flag it. Both use `VoiceScorerOptions` and version `1`. Each caller turn owns the following replies until the next caller turn. The scorers are uncalibrated and fail if no exchange is eligible. See the [exchange rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability) for timestamps, transcript matching and what counts as evidence.
-
-Set both timestamps on `system` hold turns. The missing-answer check subtracts only the part of each hold that overlaps the wait, whether it starts before or after the caller. Set `callEndMs` to the call-relative end if known; otherwise the final exchange uses the last timeline tick. A silent reply remains a defect after an audible retry.
-
-For a placed clip, only samples inside the exchange count as audible delivery. An unrecorded follow-up that starts after a measured answer cannot erase its wait.
+- **Scope & eligibility:** Timeline scorers analyze assistant clips only (not caller or system audio) and fail when zero clips or exchanges are eligible.
+- **Diagnostics:** `audioGlitch` and `audioIntegrity` count each flagged reply once. `data` holds counts and up to 32 events, never samples or transcripts.
+- **Exchange ownership:** Each caller turn owns following replies until the next caller turn. `voiceReliability` counts each exchange once across all checks.
+- **Hold turns & call end:** Set both timestamps on `system` hold turns; the missing-answer check subtracts only the overlapping hold duration. Set `callEndMs` when known, or the final exchange uses the last timeline tick.
+- **Retries & placed clips:** A silent reply remains a defect after an audible retry. Only samples inside the exchange count as audible delivery; later unrecorded follow-ups do not erase wait time.
 
 ## Whole-string and JSON checks
 

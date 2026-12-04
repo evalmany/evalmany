@@ -2,7 +2,7 @@
 
 This is the command-line package.
 
-Run reports and gate regressions without Node.js. Install the `trialkit` Python distribution in your project environment. Before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release). After release, `uvx trialkit` can run the published CLI without a local install.
+Run reports and gate regressions without Node.js. Install the `trialkit` Python distribution in your project environment (before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release); after release, `uvx trialkit` runs without a local install).
 
 ```sh
 trialkit report eval-results --format markdown
@@ -13,64 +13,65 @@ Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is ne
 
 ## Commands
 
-- `trialkit init`: create a pytest eval and a pull-request workflow. Options: `--dir`, `--model fake|openai|anthropic`, `--replay` / `--no-replay`, `--pm uv|pip`, `--ci github|none`, `--install`, `--dry-run`, `--force`, `--yes`. See [Init](#init).
-- `trialkit report <paths...>`: show how results change over time. Options: `--format markdown|json` (required), `--by`, `--mark`, `--eval`, `--since`, `--last`, `--k`, `--out`. For HTML, use `npx trialkit report`. See [Report](#report).
-- `trialkit compare <base> <head>`: show what changed between two sets of results, and gate a pull request. Options: `--format text|markdown|json`, `--by`, `--eval`, `--base-config`, `--head-config`, `--k`, `--out`. Gate: `--fail-on-regression`, `--gate-flips`, `--no-gate-rate`, `--max-cost`, `--min-coverage`, `--allow-missing-base`, `--allow-removed`, `--allow-dataset-change`. See [Compare](#compare).
-- `trialkit --version`, and `-h` / `--help`.
+| Command                          | Purpose                                                                |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).   |
+| `trialkit report <paths...>`     | Build Markdown or JSON trend reports. See [Report](#report).           |
+| `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare). |
 
-Exit codes: 0 success; 1 a failed gate, nothing to report or compare, or an error; 2 invalid arguments.
+- Run `trialkit --version` for the version, or `-h` / `--help` on any command.
+- For HTML reports or `cases from-traces`, use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI.
+
+**Exit codes**
+
+| Code | Meaning                                                                                                                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                                                                                              |
+| `1`  | Conflict, failed gate, nothing to report or compare, or operational error.                                                                                                                                            |
+| `2`  | Invalid arguments, missing input path, `--out` conflict or verbatim `\\?\` path, multiple/unsupported `init` lockfiles (non-interactive without `--pm`), ambiguous hash prefix, or count/Fisher/`--k` limit exceeded. |
 
 ## Init
 
-`trialkit init` sets up evals in a pytest project: an example eval, the development dependencies in `pyproject.toml`, an `eval-results/` ignore rule and a GitHub pull-request workflow. The default fake model runs offline, with no key. After release, use:
+`trialkit init` sets up evals in a pytest project: an example eval, `pyproject.toml` dev dependencies, an `eval-results/` ignore rule, and a GitHub pull-request workflow. The default fake model runs offline without a key. After release:
 
 ```sh
 uvx trialkit init --yes --install
 uv run pytest evals
 ```
 
-Init adds `pytest-trialkit` to the dependency group `dev` of `pyproject.toml` and creates the file when it is missing. A real model adds `trialkit-judge`, and replay adds `trialkit-replay`. Init prints the install command and `--install` runs it: `uv sync`, or `pip install --group dev` (pip 25.1 or later). pytest must match `>=9.0.3,<10`. It asks questions only when input and output are terminals, unless `--yes` is set; an option answers its question.
+- **Dependencies and prompts:**
+  - Adds `pytest-trialkit` (`pytest>=9.0.3,<10`) to the `dev` dependency group of `pyproject.toml`, creating the file if missing. Real models also add `trialkit-judge`, and replay adds `trialkit-replay`.
+  - Prints the install command; pass `--install` to run `uv sync` or `pip install --group dev` (pip 25.1+).
+  - Prompts interactively only when both input and output are terminals, unless `--yes` or an explicit option answers the question.
+  - Editable source installs resolve the GitHub Action pin from the Git checkout; if unavailable, install a built release or build from a checkout containing `action/action.yml`.
 
-An editable source install resolves the action pin from its Git checkout when it writes a GitHub
-workflow. If the checkout or its action commit is unavailable, install a built release or build
-from a checkout containing `action/action.yml`.
+| Option                    | Default              | Meaning                                                         |
+| ------------------------- | -------------------- | --------------------------------------------------------------- |
+| `--dir <path>`            | Current folder       | Project to initialize.                                          |
+| `--model <name>`          | `fake`               | `fake`, `openai` (through OpenRouter), or `anthropic`.          |
+| `--replay`, `--no-replay` | Replay               | Record and replay real model calls with `trialkit-replay`.      |
+| `--pm <name>`             | Detected, else `pip` | `uv` or `pip`. A `uv.lock`, `[tool.uv]`, or `uvx` selects `uv`. |
+| `--ci <name>`             | `github`             | `github` or `none`.                                             |
+| `--install`               | Off                  | Run the install command.                                        |
+| `--dry-run`               | Off                  | Show the plan and the diffs. Write nothing.                     |
+| `--force`                 | Off                  | Replace conflicting generated files.                            |
+| `--yes`                   | Off                  | Ask no question.                                                |
 
-| Option                    | Default              | Meaning                                                        |
-| ------------------------- | -------------------- | -------------------------------------------------------------- |
-| `--dir <path>`            | Current folder       | Project to initialize.                                         |
-| `--model <name>`          | `fake`               | `fake`, `openai` (through OpenRouter) or `anthropic`.          |
-| `--replay`, `--no-replay` | Replay               | Record and replay real model calls with trialkit-replay.       |
-| `--pm <name>`             | Detected, else `pip` | `uv` or `pip`. A `uv.lock`, `[tool.uv]` or `uvx` selects `uv`. |
-| `--ci <name>`             | `github`             | `github` or `none`.                                            |
-| `--install`               | Off                  | Run the install command.                                       |
-| `--dry-run`               | Off                  | Show the plan and the diffs. Write nothing.                    |
-| `--force`                 | Off                  | Replace conflicting generated files.                           |
-| `--yes`                   | Off                  | Ask no question.                                               |
-
-The generated workflow replays the exact head and base commits, compares their histories and posts the result from a separate job without a key. Running it unchanged requires a published release: `uv sync` resolves dependencies on both checkouts, and versioned `uvx` runs the replay check, comparison and summary.
-Keep historical JSONL outside `eval-results/`. After installation, replay needs that path to be absent or an empty directory, not a link.
-
-Keep ordinary tests outside `evals/`. The workflow runs pytest with `--maxfail=0` so a quality failure does not stop the remaining evals. Pytest writes a native JUnit report, not trialkit's JUnit export. Its totals cannot distinguish an ordinary test failure alongside a recorded eval failure. See the [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) for the exact replay checks.
-
-A recorded case or set check that ends in error blocks the workflow, even alongside a quality failure.
-
-**Replay failed — comparison is diagnostic.** means the results cannot pass a gate. `Not compared` means no comparison is available to publish, including after a failed download. Older reruns do not update the current head's comment. If the job summary is truncated, download the full artifact. Inspect `trialkit init --dry-run` before updating an existing workflow.
-
-Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals.
-
-To record a real model, set `TRIALKIT_RECORD=1` and its provider key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). This costs money and replaces `evals/cassette.json`. The eval uses `trialkit.judge` with an injected byte transport. A real model with `--no-replay` gets no workflow because a pull-request job must not have a key.
-
-Init adds to `.gitignore` and `pyproject.toml` and keeps the rest of them. A missing `eval-results/` line or a missing requirement is an update, written without `--force`; a requirement that the file already has stays as it is. A generated file that differs (the eval or the workflow) is a conflict, and one conflict blocks every write: init writes nothing and exits 1. `--force` replaces such a file. A `pyproject.toml` that init cannot edit (for example `dependency-groups` as an inline table) is a conflict that `--force` does not replace.
-
-Init refuses duplicate keys in `pyproject.toml` and writes nothing. Remove the duplicate;
-`--force` does not replace an invalid manifest.
-Init checks all destinations before changing any and rechecks each update and removal just before changing it. It needs hard-link support to publish a new file without replacing a late entry, even with `--force`. A failed write names the failed path, any earlier changes and any draft it could not remove. Init does not roll back or install after a failed write.
-
-Nested projects use separate workflow paths based on their repository-relative paths. Init
-replaces or removes a generated workflow only when it belongs to this project. Remove or
-edit an ambiguous legacy workflow manually.
-
-When CI is off or a real model no longer replays, an existing workflow is a conflict too. `--force` removes it only if its generated marker and content hash still match, and an edited or unrecognized workflow stays for you to remove. A second run changes nothing. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md) has the rules that both CLIs share.
+- **Workflow and replay:**
+  - Replays exact head and base commits without an API key, runs `uvx trialkit@<version> compare --fail-on-regression`, and posts from a separate job.
+  - Uses `uv sync --locked` on head when `--pm uv` and a matching project or workspace `uv.lock` exists; otherwise runs `uv sync` (base always runs `uv sync`).
+  - Pins GitHub Actions by commit SHA; running unchanged requires a published release.
+  - Keep historical JSONL outside `eval-results/` (replay requires it absent or an empty directory, not a link) and ordinary tests outside `evals/`.
+  - Runs pytest with `--maxfail=0` and native JUnit XML; any recorded case or set-check error blocks the workflow, even alongside quality failures.
+  - `**Replay failed — comparison is diagnostic.**` means results cannot pass a gate; `Not compared` means no comparison was published. Older reruns do not overwrite the current head comment. Inspect updates with `trialkit init --dry-run`.
+- **Real models:**
+  - Replays `evals/cassette.json` via `trialkit.judge` byte transports; record only with `TRIALKIT_RECORD=1` and `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY` (paid).
+  - `--no-replay` generates no workflow because PR jobs must not hold keys.
+- **Dataset changes:** Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals.
+- **Files and conflicts:**
+  - Edits `.gitignore` and `pyproject.toml` in place and refuses duplicate keys or uneditable `pyproject.toml` shapes (even with `--force`).
+  - Checks all destinations first (needing hard links to publish new files; failed writes report changes without rollback) and exits `1` without writing on conflict.
+  - `--force` replaces conflicting generated files or removes an unmodified generated workflow for this project (nested projects use separate repo-relative workflow paths). See the [shared init contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md).
 
 ## Record a history
 
@@ -114,81 +115,66 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 `report` requires `--format markdown` or `--format json`; use `npx trialkit report` for HTML.
 
-Markdown reports build table rows as needed within the 64 KiB output limit instead of formatting every omitted row.
+- Markdown reports build table rows incrementally within the `64 KiB` output limit instead of formatting omitted rows.
+- Known input changes stay separate from outcome flips and are not pooled as case variability. Records without input hashes still match by case ID.
+- Score samples retain raw names and versions (`run["scores"][name][version]`). Distribution labels show `name@version` and escape `%` and `@` in components only to resolve collisions.
 
-Reports separate known input changes from outcome flips and do not pool different inputs as
-case variability. Without an input hash, records still match by case ID. Score samples retain
-raw names and versions (`run["scores"][name][version]`); distribution labels show `name@version`
-and escape `%` and `@` in the components only to resolve collisions.
+| Option              | Default                                             | Meaning                                                                                               |
+| ------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>`. `--by=` uses one series per eval.               |
+| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes are marked. `--mark=` marks none.                                |
+| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                        |
+| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date or date-time (date is UTC; zone-less date-time is local time). |
+| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                  |
+| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                              |
+| `--format <format>` | Required                                            | `markdown` or `json`.                                                                                 |
+| `--out <file>`      | stdout                                              | Output file, or `-` for stdout.                                                                       |
 
-- `--by <names>`: series labels, `config` or `config.<path>`, comma-separated; default `model,prompt`. `--by=` uses one series per eval.
-- `--mark <labels>`: labels whose changes are marked; default `prompt` when not in `--by`. `--mark=` marks none.
-- `--eval <name>`: select one eval; default all.
-- `--since <date>`: keep runs at or after an ISO 8601 date or date-time; default no limit. A date is UTC; a zone-less date-time is local time.
-- `--last <n>`: keep the latest `n` runs per series; default no limit.
-- `--k <list>`: comma-separated positive integers for pass@k and pass^k; default off.
-- `--format <format>`: `markdown` or `json`; required.
-- `--out <file>`: write a file, or use `-` for stdout; default stdout.
-
-Choose a separate `--out` path. The CLI enforces the [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating a file or folder.
-If a path error prevents the CLI from checking for a conflict, fix the path or use `--out -` for stdout.
-For a missing input or dangling link target, the CLI compares exact resolved absolute paths after platform normalization; it does not fold case.
-On Windows, a trailing separator after normalization does not distinguish a missing name.
-On Windows, use ordinary paths for file output and any missing input when writing a file; do not use the verbatim `\\?\` prefix.
+- **Output path rules:**
+  - Choose a separate `--out` path. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.
+  - For missing inputs or dangling links, paths compare as exact resolved absolute paths after normalization without case folding.
+  - On Windows, trailing separators do not distinguish missing names, and you must pass ordinary paths (never `\\?\` verbatim prefixes).
 
 ## Compare
 
-`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A series with base runs but no completed base fails for coverage, as does a newest incomplete head. It lists cases and series that it cannot compare.
-A selected baseline with `stoppedBy` fails coverage even when every observed verdict compares; `baseStoppedBy` names the cause, and dataset-change or missing-base options cannot waive it.
+`compare` supports text, Markdown, and JSON. It pairs the latest completed base run with the newest head run per eval and series, compares cases with matching inputs, and lists uncompared cases and series.
 
-Choose a separate `--out` path. The [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) also protect a missing base allowed by `--allow-missing-base`.
+- **Coverage and tags:**
+  - A series with base runs but no completed base fails coverage, as does a newest incomplete head.
+  - A selected baseline with `stoppedBy` fails coverage even when every observed verdict compares (`baseStoppedBy` names the cause; dataset-change and missing-base flags cannot waive it).
+  - Choose a separate `--out` path. The [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) also protect a missing base allowed by `--allow-missing-base`.
+  - Per-tag rates use comparable cases tagged on both sides (known input changes contribute no tags). JSON keeps tags found only on removed, added, or uncounted cases with unavailable rates instead of zeros; text and Markdown omit empty tag cohorts.
 
-Per-tag rates use comparable cases tagged on both sides. JSON retains tags found only on removed,
-added or uncounted cases, with unavailable rates rather than zeros. Text and Markdown omit
-empty tag cohorts. Known input changes contribute no tags.
+| Option                      | Default       | Meaning                                                                                             |
+| --------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
+| `--by <names>`              | `model`       | Comma-separated labels, `config`, or `config.<path>` that pair runs. `--by=` pairs by eval only.    |
+| `--base-config <match>`     | All base runs | Repeatable base selector: a `sha256:` hash prefix or `<field>=<value>`.                             |
+| `--head-config <match>`     | All head runs | Repeatable head selector, with the same syntax.                                                     |
+| `--eval <name>`             | All evals     | Keep one eval.                                                                                      |
+| `--k <list>`                | Off           | Compare pass@k and pass^k over eligible cases; no gate.                                             |
+| `--format <format>`         | `text`        | `text`, `markdown`, or `json`.                                                                      |
+| `--out <file>`              | stdout        | Output file, or `-` for stdout.                                                                     |
+| `--fail-on-regression`      | Off           | Exit `1` when a series fails for quality, errors, coverage, or cost.                                |
+| `--gate-flips <tags>`       | `regression`  | Repeatable, comma-separated case tags for the flip gate, or `all` / `none`.                         |
+| `--no-gate-rate`            | Off           | Disable the paired case-mean rate condition, not coverage.                                          |
+| `--min-coverage <fraction>` | `0.8`         | Minimum compared fraction of baseline verdict cases; finite and in `(0, 1]`.                        |
+| `--allow-dataset-change`    | Off           | Accept intended changed inputs and removals, not lost verdicts or zero comparisons.                 |
+| `--max-cost <usd>`          | Off           | Fail when the latest completed head run's cost exceeds the finite non-negative limit or is unknown. |
+| `--allow-missing-base`      | Off           | Allow an absent base path, empty history, or eval never seen in base; write a notice.               |
+| `--allow-removed <eval>`    | Off           | Repeatable; permit an eval with no head runs to be removed deliberately.                            |
 
-- `--by <names>`: series labels, `config` or `config.<path>`; default `model`. `--by=` pairs by eval only.
-- `--base-config <match>`, `--head-config <match>`: repeatable config hash prefix or `<field>=<value>` selectors; default all.
-- `--eval <name>`: select one eval; default all.
-- `--k <list>`: compare pass@k and pass^k over eligible cases; default off.
-- `--format <format>`: `text` (default), `markdown` or `json`.
-- `--out <file>`: write a file, or use `-` for stdout; default stdout.
-- `--fail-on-regression`: exit 1 when a series fails for quality, errors, coverage or cost; default off.
-- `--gate-flips <tags>`: repeatable comma-separated case tags, or `all` or `none`; default `regression`.
-- `--no-gate-rate`: disable the paired case-mean rate condition, not coverage; default off.
-- `--min-coverage <fraction>`: finite minimum compared fraction of baseline verdict cases in `(0, 1]`; default `0.8`.
-- `--allow-dataset-change`: accept intended changed inputs and removals, not lost verdicts or zero comparisons; default off.
-- `--max-cost <usd>`: fail when the latest completed head run's cost exceeds the finite non-negative limit or is unknown; default off.
-- `--allow-missing-base`: allow an absent base path, empty history or eval never seen in base; write a notice. Default off.
-- `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
-
-With either config selector flag, pairing leaves out whole `config` but keeps `config.<path>`.
-Without selectors, both names work as requested. Repeated selectors must all match. An ambiguous
-hash prefix or malformed selector exits 2.
-
-`--fail-on-regression` checks every discovered file on both sides; `--max-cost` alone checks head files, including with a cap of zero. An unreadable or unusable required input fails preparation without writing a verdict. `--allow-missing-base` does not waive that error, a dangling link, a config miss or an incomplete base. It also does not allow a missing head or disable the cost gate.
-With a standalone cost cap, `--allow-missing-base` can also accept a base that was read but yielded no usable runs. Use `--fail-on-regression` to check baseline integrity.
-
-If `--k` exceeds the computation limit, reduce `--k` or select fewer cases. If a known metric
-difference is too large to represent, rescale it and run again.
-
-The [regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) defines gate categories, coverage, exceptions, cost limits and statistical assumptions for both CLIs. The [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) fixes exact output and selection rules.
-
-Read coverage before rates. The summary separates quality regression, errors, coverage and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure` and total `failed`. Markdown comments show the paired rate table; text and JSON also include descriptive pooled rates.
-If either policy enables early stop with more than one trial, the interval is unavailable and
-there is no fixed-trial coverage failure, even if the other side is short. With two fixed
-policies, a short decided pair keeps its verdict, means and counts, but suppresses the overall
-interval and only the intervals for tags shared by that pair. Each reason names only its cohort's
-short measurements. A pass-to-fail flip has no Fisher p-value unless both sides supply their
-requested fixed counts. `--no-gate-rate` disables only the paired rate condition. Incomplete
-fixed-trial evidence still fails for coverage, and strict tagged flips still gate.
-Fisher p-values assume exchangeable trials under the null and do not gate. Replayed or
-dependent trials need not meet that assumption.
-
-Error messages in JSON flip records use the same first-line and path redaction as error evidence,
-on both sides. URL previews omit userinfo and end at Unicode whitespace. Reasons for other
-outcomes stay unchanged.
-
-The CLI reports a count above `2^53 - 1` as an invalid line. A count sum above that limit stops the command with exit 2 and names the run or series. This distribution has no public comparison library API; the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines comparison-model rules.
-
-All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, failed gate or operational error; exit 2 means invalid arguments, an unsafe count sum, or a Fisher or pass@k calculation above its computation limit.
+- **Config selectors and file checks:**
+  - When `--base-config` or `--head-config` is set, pairing leaves out whole `config` (`config.<path>` still pairs); without selectors, both work. Repeated selectors must all match; ambiguous hash prefixes or malformed selectors exit `2`.
+  - `--fail-on-regression` checks every discovered file on both sides; `--max-cost` alone checks head files (even with `--max-cost 0`). Unreadable or unusable required inputs fail preparation without a verdict.
+  - `--allow-missing-base` does not waive unreadable/unusable base files, dangling links, config misses, incomplete bases, missing heads, or `--max-cost`. With a standalone cost cap, it accepts a base read with no usable runs; use `--fail-on-regression` to verify baseline integrity.
+  - If `--k` exceeds `1,000,000` product iterations (exit `2`), reduce `--k` or select fewer cases. If a known metric difference overflows, rescale it and rerun.
+- **Regression rule and statistics:**
+  - See [the regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) for gate categories, coverage, exceptions, cost limits, and statistical assumptions, and the [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) for exact output and selection rules.
+  - Read coverage before rates. Summaries separate quality regression, errors, coverage, and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure`, and total `failed`. Markdown shows only the paired rate table; text and JSON also include descriptive pooled rates.
+  - If either policy enables `early_stop` with `trials > 1`, the interval is unavailable with no fixed-trial coverage failure, even if the other side is short.
+  - With two fixed-trial policies, a short decided pair keeps its verdict, means, and counts, suppresses the overall interval and intervals for tags shared by that pair (naming only that cohort's short measurements), omits Fisher p-values, and fails coverage (`--no-gate-rate` disables only the paired rate condition; strict tagged flips still gate).
+  - A `pass → fail` flip gets a Fisher p-value only when both sides supply their requested fixed counts. Fisher p-values assume exchangeable trials under the null (replayed or dependent trials may violate this) and do not gate.
+- **Error redaction and limits:**
+  - Error messages in JSON flip records apply first-line and path redaction on both sides (matching error evidence); URL previews omit userinfo and end at Unicode whitespace. Other outcome reasons stay unchanged.
+  - Counts above `2^53 - 1` become invalid lines; count sums above `2^53 - 1`, Fisher tests above `10,000,000` terms, and `--k` above `1,000,000` product iterations exit `2`.
+  - This distribution has no public comparison library API; the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines comparison-model rules.

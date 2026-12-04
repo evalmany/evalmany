@@ -3,14 +3,14 @@
 //
 //   - the metric templates of spec/judge-templates, assembled from parts.yaml and metrics/*.yaml
 //     (see assemble-templates.mjs);
-//   - packages/judge/src/templates.ts, metrics.ts and generation-templates.ts: the templates as
-//     frozen constants. The package cannot read spec/ once an app installs it, so it ships a copy as
-//     code. metrics.ts has the metric templates; the pairwise template (`preference`), which is
-//     assembled like a metric but is the template of `pairwiseJudge`, goes to templates.ts;
-//   - python/judge/src/trialkit/judge/*.json (the wheel ships the same files) and metrics.py, which
-//     leaves the pairwise template out too;
-//   - spec/fixtures/judge-template-hashes.json and the made columns of the rows of
-//     spec/fixtures/judge-prompts/metric-recipes.json (see prompt-rows.mjs).
+//   - packages/judge/src/templates.ts, metrics.ts, metric-decisions.ts, hybrid-recipes.ts,
+//     vision-recipes.ts, and generation-templates.ts: frozen template, decision-set, hybrid, and
+//     vision constants shipped inside the package (`preference` goes to templates.ts);
+//   - python/judge/src/trialkit/judge/*.json (templates plus hybrid-recipes.v1.json and
+//     vision-recipes.v1.json), metrics.py, and _metric_decisions.py;
+//   - spec/fixtures/judge-template-hashes.json, spec/fixtures/decisions/metric-sets.json,
+//     spec/fixtures/judge-prompts/cases.json, and spec/fixtures/judge-prompts/metric-recipes.json
+//     (see prompt-rows.mjs).
 //
 // Everything is made and checked in memory first: each template goes through `loadTemplate`, and a
 // file name that both template folders use is refused. A problem stops the run before it writes

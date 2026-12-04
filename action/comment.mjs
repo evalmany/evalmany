@@ -15,9 +15,8 @@ export const MAX_COMMENT_CHARS = 65_536;
 const MAX_SUMMARY_BYTES = 1024 * 1024;
 
 /**
- * What the marker must leave of a comment: the comparison, the notice of a cut, the line with the
- * commits and the blank lines. A marker as long as the whole limit left no room, and the cut
- * comment was longer than GitHub takes.
+ * Minimum space reserved after the marker for the comparison, truncation notice, commit line, and
+ * blank lines so a long marker cannot push the final comment past `MAX_COMMENT_CHARS`.
  */
 const MIN_ROOM_CHARS = 1_024;
 

@@ -1,13 +1,7 @@
-// Checks that the docs name what the repository contains. It catches a new package, fixture, event,
-// top-level directory or check step that nobody documented, a link or a heading in the Markdown
-// that the site cannot follow, a README that the home page cannot read, a report block (see
-// reports.mjs) that nobody refreshed after its history changed, a TypeScript block of the docs that
-// does not compile (see check-doc-code.mjs), a Python block that does not type-check (see
-// check-doc-code-python.mjs), and an AGENTS.md that a tool would cut or never
-// read (see `agentsProblems`). It also fails for a data file of `examples/` or `spec/` that holds a
-// path of a local machine (see local-paths.mjs). It does not check prose; AGENTS.md lists which
-// docs to update when a file changes. The rules are functions of the root of a repository, and
-// `test/check-docs.test.mjs` feeds each one a bad repository.
+// Checks repository documentation invariants: named packages, spec files, events, top-level
+// directories, check steps, site links/headings, landing-page README shape, report and comparison
+// blocks, TS/Python doc code blocks, local-path leaks in fixtures/examples, and the 32 KiB
+// AGENTS.md chain limit. Tested with bad fixtures in `test/check-docs.test.mjs`.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -262,7 +256,7 @@ async function main() {
     ...nameProblems(),
     // Each AGENTS.md: it fits the limit of Codex, the root file names it, and a CLAUDE.md imports it.
     ...agentsProblems(),
-    // Each report block that a doc shows: the text that `trialkit report` writes now (needs `pnpm build`).
+    // Generated `trialkit report` and `trialkit compare` blocks in docs (needs `pnpm build`).
     ...reportProblems(),
     ...comparisonProblems(),
     // Compile selected TypeScript examples not marked as opt-outs (needs `pnpm build`).

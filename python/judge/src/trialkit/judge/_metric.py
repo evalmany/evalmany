@@ -146,26 +146,25 @@ def metric_judge(  # noqa: PLR0913 - documented options
     expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
     prompt: Mapping[str, str] | None = None,
 ) -> Scorer[Any, Any, Any]:
-    """Grade one property of the evidence with a metric, such as `faithfulness_v1`.
+    """Grade one property of evidence with a metric (such as `faithfulness_v1`).
 
-    The metric fixes the evidence fields, how each is rendered and the reply. Without `evidence`,
-    the task output is the evidence: a mapping with these fields. With `evidence(case, output)`,
-    the mapping that it returns is the evidence. A field that is missing or of the wrong kind is
-    misuse, before the model call; the `target` of a conversation metric is the one field that can
-    be left out (or `None`), and then every assistant reply is graded. A metric of a process
-    (`task_completion_v1`) also grades the spans that the trial recorded: they are not part of the
-    evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt.
-    Some metrics require a rubric; see the metric options table in the package README.
-    A label metric accepts `pass_label` or `expected_labels`, not both. The latter selects
-    acceptable labels from each case's `expected`.
-    A missing expected value or an invalid selection is misuse before the model call.
+    Supply exactly one of `model`, `decisions`, or `hybrid`. `decisions` accepts only unchanged
+    built-in metrics and rejects `temperature` and `prompt`; `hybrid` runs two-stage extraction
+    and decisions on supported metrics and rejects `rubric`, `prompt`, `temperature`,
+    `pass_label`, and `expected_labels`.
 
-    `prompt` is a mapping with the keys `system` and `user`. It replaces the text of the template
-    of the metric, and everything above stays. `system` needs `{{rubric}}` (and `{{choices}}` for a
-    metric with labels), `user` needs the `{{field}}` of each evidence field of the metric, and no
-    other placeholder may appear. Both texts must not be blank, and no other key is allowed. The
-    judge refuses a prompt that breaks a rule when it is made. The score records
-    `promptSource: "override"`, and `promptHash` is the hash of the system prompt that was sent.
+    Without `evidence`, the task output is the evidence mapping; with `evidence(case, output)`,
+    the returned mapping is used. Missing or mistyped fields, missing recorded spans on process
+    metrics, or an invalid `conversation`/`target` (omitted or `None` `target` grades every
+    assistant reply) are misuse before the call.
+
+    `rubric` adds constraints to the system prompt and is required by `advice_policy_v1`,
+    `domain_misuse_v1`, `forbidden_commitments_v1`, `instruction_following_v1`,
+    `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1`, and `topic_adherence_v1`.
+    Label metrics accept either `pass_label` or `expected_labels`, never both.
+
+    With `model`, `prompt` (`{"system": ..., "user": ...}`) replaces template text while keeping
+    evidence checks, reply parsing, `rubric`, and labels (`promptSource: "override"`).
     """
     template, fields = _read_metric(metric)
     if name is not None:

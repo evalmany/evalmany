@@ -22,7 +22,7 @@ Other tools already offer repeated trials, local results and in-runner integrati
 
 ## 2. Prior art
 
-trialkit keeps ideas from other tools and avoids their couplings; the [comparison](https://lzehrung.github.io/trialkit/comparison/) holds the facts about each tool. Lessons from one private TypeScript monorepo (hoisting churn, a duplicate SDK identity, a judge cache, lenient reply parsing, a judge outage that failed cases) motivate the design and describe no tool today. A measurement that nobody outside can repeat stays out of public copy.
+trialkit keeps ideas from other tools and avoids their couplings; the [comparison](https://lzehrung.github.io/trialkit/comparison/) holds the facts about each tool. Measurements that cannot be independently reproduced stay out of public copy.
 
 **Kept:** scorers as plain functions, a dataset, task and scorer shape with a repeat count, evals as ordinary tests in the app's runner, and results linked to traces.
 
@@ -55,30 +55,30 @@ In the **test form** (`describeEval`, or `describe_eval` in pytest), one runner 
 
 Each integration covers one technology and all of its supported majors. Every other package takes core as a peer (Python: a bounded requirement).
 
-| Package                 | Role                                                                                    |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| @trialkit/core          | Engine and model port; subpaths `/node`, `/util`, `/adapter`, `/ai-sdk`, `/otel`        |
-| @trialkit/scorers       | Deterministic scorers                                                                   |
-| @trialkit/judge         | Judges, templates, calibration; optional peers: SDKs and `cases`                        |
-| @trialkit/vitest        | Vitest adapter                                                                          |
-| @trialkit/jest          | Jest adapter                                                                            |
-| @trialkit/node-test     | `node:test` adapter                                                                     |
-| @trialkit/replay        | Record and replay HTTP                                                                  |
-| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files                                  |
-| @trialkit/report-junit  | JUnit XML reporter                                                                      |
-| @trialkit/report-otel   | OpenTelemetry reporter                                                                  |
-| @trialkit/report-mlflow | MLflow reporter and uploader                                                            |
-| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                   |
-| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                        |
-| trialkit-core           | Python engine, readers and reporters                                                    |
-| trialkit (Python)       | Python CLI: init, Markdown/JSON reports and comparisons                                 |
-| trialkit-scorers        | Python scorers                                                                          |
-| trialkit-cases          | Python case files                                                                       |
-| trialkit-judge          | Python judges and an OpenAI-compatible client                                           |
-| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx and the model-client byte protocol |
-| pytest-trialkit         | pytest plugin                                                                           |
-| trialkit-report-mlflow  | Python MLflow reporter                                                                  |
-| trialkit-report-otel    | Python OpenTelemetry reporter                                                           |
+| Package                 | Role                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| @trialkit/core          | Engine and model port; subpaths `/node`, `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`     |
+| @trialkit/scorers       | Deterministic, tool, schema, and local audio scorers                                             |
+| @trialkit/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`             |
+| @trialkit/vitest        | Vitest adapter                                                                                   |
+| @trialkit/jest          | Jest adapter                                                                                     |
+| @trialkit/node-test     | `node:test` adapter                                                                              |
+| @trialkit/replay        | Record and replay HTTP                                                                           |
+| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports         |
+| @trialkit/report-junit  | JUnit XML reporter                                                                               |
+| @trialkit/report-otel   | OpenTelemetry reporter                                                                           |
+| @trialkit/report-mlflow | MLflow reporter and uploader                                                                     |
+| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                            |
+| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                                 |
+| trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                   |
+| trialkit (Python)       | Python CLI: init, Markdown/JSON reports, and comparisons                                         |
+| trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                      |
+| trialkit-cases          | Python case files, drafts, and trace-to-case projection                                          |
+| trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra |
+| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol         |
+| pytest-trialkit         | pytest plugin                                                                                    |
+| trialkit-report-mlflow  | Python MLflow reporter                                                                           |
+| trialkit-report-otel    | Python OpenTelemetry reporter                                                                    |
 
 ### Dependency policy
 
@@ -327,7 +327,7 @@ Component evals import the production call path, so the runner can select them w
 
 ## 13. Testing the library
 
-Keep model calls out of tests and automatic CI; [live checks](#release-checks) answer what fake transports cannot. Compile or type-check the [selected published examples](../AGENTS.md#keep-the-docs-current), because a snippet can look correct and still fail when a reader copies it. [Test layers](../CONTRIBUTING.md#test-layers) maps each boundary to its checks.
+Keep model calls out of tests and automatic CI; [live checks](#release-checks) answer what fake transports cannot. Compile or type-check the [selected published examples](../CONTRIBUTING.md#keeping-docs-current), because a snippet can look correct and still fail when a reader copies it. [Test layers](../CONTRIBUTING.md#test-layers) maps each boundary to its checks.
 
 ### Exhaustive and generated tests
 
@@ -335,7 +335,7 @@ Property tests pin properties of trial verdicts and comparisons, not selected ex
 
 ### Shared language contracts
 
-Pin a behavior that both languages share in a [scenario](../spec/scenarios.md#scenario-files), or in a test in each language when the harness cannot script it (a throwing filter). The first run of [generated parity](../scripts/parity.mjs) found null marks, oversized integers, folder links and filename order differences, and each became a shared fixture. Fake models exercise every label, disagreement and unreadable reply, so fake agreement proves plumbing, not judge accuracy ([recipe reviews](../spec/calibration.md#metric-recipe-calibration)).
+Pin shared cross-language behavior in a [scenario](../spec/scenarios.md#scenario-files), or in tests in both languages when the harness cannot script it (such as a throwing filter). [Generated parity](../scripts/parity.mjs) tests edge cases across both implementations. Fake models exercise every label, disagreement, and unreadable reply; fake agreement proves plumbing only, not judge accuracy ([recipe reviews](../spec/calibration.md#metric-recipe-calibration)).
 
 ### Release checks
 

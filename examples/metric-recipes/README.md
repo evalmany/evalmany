@@ -23,7 +23,7 @@ From the repository root, after `pnpm install`, `uv sync` and `pnpm build`. Git 
    uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/metrics-freeze-py.json eval-results/metrics-holdout-py.json
    ```
 
-4. **Report.** Each command saves one JSON file, the report path that you gave it, and prints three lines for each recipe (agreement, rates, tokens), the order flips of `preference`, and `Saved <path>. Inspect every disagreement. This is smoke calibration, not accuracy validation.` The freeze files are `eval-results/metrics-freeze.json` and `eval-results/metrics-freeze-py.json`. Inspect every disagreement before you trust a recipe.
+4. **Report.** Each command saves one JSON file, the report path that you gave it, and prints three lines for each recipe (four with `--trials > 1`: agreement, rates, tokens, and trial agreement), the order flips of `preference`, and `Saved <path>. Inspect every disagreement. This is smoke calibration, not accuracy validation.` The freeze files are `eval-results/metrics-freeze.json` and `eval-results/metrics-freeze-py.json`. Inspect every disagreement before you trust a recipe.
 
 **Cost depends on the model and request sizes.** With the default `--trials 1`, each split of the shipped fixtures makes 356 requests: one per case of each metric recipe and two per preference case. `--trials N` accepts an odd integer from 1 to 9, default 1. It multiplies calls and expected cost by `N`: three trials make 1,068 requests per shipped split, or six per preference case. A response is a reason and a verdict. Check the current model's input and output prices before you run, and use a spending limit.
 
@@ -54,12 +54,4 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesa
 
 ## Public-data calibration
 
-[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal and a constructed response-language probe. The evidence page keeps agreement tables, limitations, disagreement reviews and reproduction commands. Human labels, verifier labels and constructed probes are not interchangeable. Calibrate on held-out application data before using a judge in a gate.
-
-### Wave 1 results
-
-See the [Wave 1 agreement table](results/README.md#wave-1-results).
-
-### Wave 2 results
-
-See the [Wave 2 agreement table](results/README.md#wave-2-results). The language probe uses parallel sentences, not observed model replies.
+[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality, and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal, and a constructed response-language probe (parallel sentences, not observed model replies). The evidence page keeps agreement tables, limitations, disagreement reviews, and reproduction commands. Human labels, verifier labels, and constructed probes are not interchangeable; calibrate on held-out application data before gating.

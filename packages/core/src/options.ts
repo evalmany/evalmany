@@ -19,6 +19,7 @@ export interface StartRunOptions {
   runTimeoutMs?: number | undefined;
   /** Stops work after this many error trials, including retries. A positive integer. Default: off. */
   maxErrors?: number | undefined;
+  /** Reporters that receive run events. Default: none. */
   reporters?: readonly Reporter[] | undefined;
   /**
    * Cases that do not match get the outcome `skip`. When `filter` throws, the case does not run,

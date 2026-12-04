@@ -4,7 +4,7 @@ Move the eval into the test runner that already tests your app: the task calls t
 
 ## From OpenAI Evals
 
-Start with a saved OpenAI Evals export. OpenAI lists [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If your account still has read access, [save the records you need](#export-before-the-shutdown).
+Start with a saved OpenAI Evals export. OpenAI set [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If you already exported JSON or still have read access, [convert or save the records below](#export-before-the-shutdown).
 
 OpenAI defines the left column in its [graders guide](https://developers.openai.com/api/docs/guides/graders) and [Evals API reference](https://developers.openai.com/api/reference/resources/evals). The right column is in the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 

@@ -25,6 +25,7 @@ export interface TraceContent {
   spans: readonly Span[];
 }
 
+/** Filter predicates for `casesFromTraces`; all supplied clauses must match. */
 export interface TraceWhere {
   error?: boolean;
   attributes?: Readonly<Record<string, unknown>>;
@@ -33,15 +34,19 @@ export interface TraceWhere {
 
 export interface CasesFromTracesOptions {
   /**
-   * Required. Redact input, output, spans, provenance and score names before export.
-   * `null` deliberately retains the original data. Review the result before committing it.
-   * Skipped trace ids bypass `redact`. Scrub them before logging or export.
+   * Required. Redact input, output, spans, provenance, and score names before export (`null`
+   * retains original data). Skipped trace IDs bypass `redact` and must be scrubbed separately.
    */
   redact: ((content: TraceContent) => TraceContent | Promise<TraceContent>) | null;
+  /** Trace filter clauses. Default: match all traces. */
   where?: TraceWhere;
+  /** Span attribute name or picker for case input. Default: `'input.value'`. */
   input?: string | ((trace: Trace) => unknown);
+  /** Span attribute name or picker for observed output evidence. Default: `'output.value'`. */
   output?: string | ((trace: Trace) => unknown);
+  /** Existing cases whose inputs are deduplicated against new candidates. Default: none. */
   existing?: readonly EvalCase<unknown, unknown>[];
+  /** Maximum new cases to emit, newest first. Default: `50`. */
   limit?: number;
 }
 
