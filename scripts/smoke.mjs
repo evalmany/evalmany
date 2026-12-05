@@ -156,6 +156,8 @@ function checkBunInstall() {
     'yaml',
     'smol-toml',
     'ai',
+    // A peer of `ai`; a parent folder's node_modules must not satisfy it.
+    'zod',
     '@opentelemetry/api',
     '@opentelemetry/sdk-trace-base',
   ]) {

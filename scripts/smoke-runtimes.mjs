@@ -66,7 +66,9 @@ function copyClosure(specifier, fromFile, destModules, seen) {
   const dest = modulesPath(destModules, manifest.name);
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(root, dest, { recursive: true, dereference: true });
-  for (const dep of Object.keys(manifest.dependencies ?? {})) {
+  // Installed peers too (`ai` needs `zod`); `copyClosure` skips a peer it cannot resolve.
+  const deps = { ...manifest.dependencies, ...manifest.peerDependencies };
+  for (const dep of Object.keys(deps)) {
     copyClosure(dep, join(root, 'package.json'), destModules, seen);
   }
 }

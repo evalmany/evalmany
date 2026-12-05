@@ -240,7 +240,7 @@ describe('inCi', () => {
   });
 });
 
-it('copies root SDK fixtures, subpath peers and their transport dependencies into Bun scratch', () => {
+it('copies root SDK fixtures, subpath peers, their dependencies and installed peers into Bun scratch', () => {
   const root = scratch('trialkit-smoke-peers-');
   const manifest = JSON.stringify({
     name: '@trialkit/neutral',
@@ -266,8 +266,16 @@ it('copies root SDK fixtures, subpath peers and their transport dependencies int
       name: 'fixture-sdk',
       main: './index.js',
       dependencies: { 'fixture-transport': '1.0.0' },
+      // Like `ai` and `zod`: an installed peer must be copied, a missing optional one skipped.
+      peerDependencies: { 'fixture-schema': '^1.0.0', 'fixture-absent': '^1.0.0' },
+      peerDependenciesMeta: { 'fixture-absent': { optional: true } },
     }),
     'node_modules/fixture-sdk/index.js': "require('fixture-transport');",
+    'node_modules/fixture-schema/package.json': JSON.stringify({
+      name: 'fixture-schema',
+      main: './index.js',
+    }),
+    'node_modules/fixture-schema/index.js': 'module.exports = 4;',
     'node_modules/fixture-sdk/test.js': 'module.exports = 2;',
     'node_modules/fixture-transport/package.json': JSON.stringify({
       name: 'fixture-transport',
@@ -277,11 +285,12 @@ it('copies root SDK fixtures, subpath peers and their transport dependencies int
   });
   const installed = bunInstallOutsideRepo(root, join(root, 'scripts/smoke.mjs'));
   try {
-    for (const name of ['fixture-sdk', 'fixture-peer', 'fixture-transport']) {
+    for (const name of ['fixture-sdk', 'fixture-peer', 'fixture-transport', 'fixture-schema']) {
       const copied = join(installed.dir, 'node_modules', name);
       expect(lstatSync(copied).isSymbolicLink(), name).toBe(false);
       expect(readFileSync(join(copied, 'package.json'), 'utf8')).toContain(`"${name}"`);
     }
+    expect(existsSync(join(installed.dir, 'node_modules', 'fixture-absent'))).toBe(false);
   } finally {
     rmSync(installed.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
