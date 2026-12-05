@@ -1,8 +1,7 @@
 name: check-matrix
 
+# Manual only: a run bills about 115 minutes (Windows bills at 2x).
 on:
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

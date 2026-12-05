@@ -108,7 +108,7 @@ The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and version
 
 The `check` job uses one Linux runner with current runtimes for each pull request and push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, docs check and cross-language parity run for either lane. On a pull request, the job replays the examples on both revisions and keeps the comparison for the comment job.
 
-The nightly and on-demand `check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtimes. This keeps compatibility coverage without paying for all four jobs on each change. Contributors still run the full `pnpm check` before merging.
+The manual `check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtimes. This keeps compatibility coverage without paying for all four jobs on each change. Contributors still run the full `pnpm check` before merging.
 
 ### Shared contracts and parity
 

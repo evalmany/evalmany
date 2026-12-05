@@ -48,7 +48,7 @@ describe('the tools of CI', () => {
     },
   );
 
-  it('pins the same current runtimes and tools in the lean check and nightly matrix', () => {
+  it('pins the same current runtimes and tools in the lean check and manual matrix', () => {
     const matrix = matrixJob.strategy.matrix;
     expect(matrix.runtime).toHaveLength(2);
     for (const { node, python } of matrix.runtime) {
@@ -89,7 +89,7 @@ describe('the tools of CI', () => {
     ).toEqual([floor]);
   });
 
-  it('tests the pinned Python floors in the Python lane and on the lowest nightly runtimes', () => {
+  it('tests the pinned Python floors in the Python lane and on the lowest matrix runtimes', () => {
     const pytest = pythonFloor('python/pytest/pyproject.toml', 'pytest');
     const yaml = pythonFloor('python/cases/pyproject.toml', 'ruamel.yaml');
     const httpx = pythonFloor('python/replay/pyproject.toml', 'httpx');
@@ -134,7 +134,7 @@ describe.each([
   });
 });
 
-describe('the required check and the nightly matrix', () => {
+describe('the check and the manual matrix', () => {
   it('always creates one check status for PRs and pushes to main', () => {
     expect(checkFile.workflow.on).toEqual({ pull_request: null, push: { branches: ['main'] } });
     expect(checkJob['runs-on']).toBe('ubuntu-latest');
@@ -153,11 +153,8 @@ describe('the required check and the nightly matrix', () => {
     });
   });
 
-  it('runs the full unscoped matrix only on a schedule or when requested', () => {
-    expect(matrixFile.workflow.on).toEqual({
-      schedule: [expect.objectContaining({ cron: expect.any(String) })],
-      workflow_dispatch: null,
-    });
+  it('runs the full unscoped matrix only when requested', () => {
+    expect(matrixFile.workflow.on).toEqual({ workflow_dispatch: null });
     expect(matrixJob.strategy.matrix.os).toEqual(['ubuntu-latest', 'windows-latest']);
     expect(matrixJob.steps.find((step) => step.run === 'pnpm check')).toBeDefined();
     expect(matrixJob.steps.some((step) => step.if?.includes('steps.scope'))).toBe(false);

@@ -25,7 +25,7 @@ Run the full `pnpm check` locally before merging. For site changes, also run `pn
 
 The `check` status runs on every pull request and push to `main`, on Linux at the current runtime versions. It runs the checks for the languages that the changed paths select. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script runs both lanes. Build, docs and parity run on either lane.
 
-`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs nightly on `main` and on demand. It does not run on pull requests. GitHub cannot require a status on this private repository's plan, so `check` does not block a merge: run `pnpm check` locally before every merge, docs-only changes included.
+`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs only when started by hand (`gh workflow run check-matrix.yml`), to save runner minutes. It does not run on pull requests. GitHub cannot require a status on this private repository's plan, so `check` does not block a merge: run `pnpm check` locally before every merge, docs-only changes included.
 
 On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract driver uses Python to stop workers before it unlocks their workspaces. Linux needs `/proc` and permission to signal those workers. Windows must allow the runner to join a Job Object. Installed adapters do not need Python.
 
@@ -64,7 +64,7 @@ The root gate and the baseline replay run one example workspace at a time so the
 All lanes of the root `pnpm check` and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
 The pytest plugin tests and the other tests that start pytest run serially in a separate session.
 
-- The hosted Python lane and the lowest-runtime nightly jobs test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
+- The hosted Python lane and the lowest-runtime `check-matrix` jobs test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
 - A missing Bun, Deno or Python test dependency fails CI; it never skips. The pytest plugin wheel test builds offline.
 
 ## Test layers

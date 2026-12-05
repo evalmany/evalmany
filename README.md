@@ -127,7 +127,7 @@ trialkit report eval-results --format markdown
 - Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to write a GitHub PR workflow. Wait for a published release before running it unchanged ([Gate a pull request](docs/guide.md#gate-a-pull-request)).
 - Preview [what a reviewer sees](docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a regression, an outage, and a replay miss.
 
-To change trialkit itself, see the [PR check and nightly compatibility matrix](CONTRIBUTING.md#development).
+To change trialkit itself, see the [PR check and manual compatibility matrix](CONTRIBUTING.md#development).
 
 ## Packages
 
