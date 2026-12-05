@@ -166,11 +166,12 @@ def test_session_and_worker_dataset_hash_matches_the_answer_scored() -> None:
             suite = make(recorder)
             assert isinstance(suite, Suite)
             assert (await suite.tests[0].run()).status == "pass"
+            # A case result does not wait for reporter delivery; suite close drains the queue.
+            assert await suite.close() == []
             (started,) = [event for event in recorder.events if event["type"] == "RunStarted"]
             assert len(seen) == i + 1
             assert seen[i] == ["x"]
             assert started["dataset"]["hash"] == dataset_hash(dataset)
-            assert await suite.close() == []
 
     asyncio.run(exercise())
 
