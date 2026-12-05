@@ -1080,7 +1080,9 @@ export function checkConsumerEvents(results, runner, verdict) {
 
 /** This verifier knows the whole scratch fixture, not the lifecycle of arbitrary evals. */
 function checkTranscripts(results, runner, evalNames, caseId, trials, outcome) {
-  const files = existsSync(results) ? readdirSync(results) : [];
+  // A generated node:test script also writes its TAP report there for the PR workflow.
+  const all = existsSync(results) ? readdirSync(results) : [];
+  const files = all.filter((file) => !(runner.startsWith('node-test') && file === 'node-test.tap'));
   if (files.length !== evalNames.length || files.some((file) => !file.endsWith('.jsonl'))) {
     const count = evalNames.length === 1 ? 'one run' : `${evalNames.length} runs`;
     throw new Error(

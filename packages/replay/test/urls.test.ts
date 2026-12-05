@@ -52,6 +52,17 @@ for (const row of [...cases, ...nonAsciiHosts]) {
   });
 }
 
+it('preserves path carets without changing a WHATWG punycode host', async () => {
+  // Doubling the tilde makes this A-label invalid in Node 22.
+  const url = 'https://xn--a~-cja.test/a^b';
+  const cassette: Cassette = [];
+  const record = recordingFetch(async () => Response.json('reply'), cassette);
+  await (await record(url)).text();
+  await record.close();
+  expect(cassette[0]?.request.url).toBe(url);
+  expect(await (await replayFetch(cassette)(url)).json()).toBe('reply');
+});
+
 for (const url of invalid) {
   it(`refuses invalid normalized URL ${url} before upstream`, async () => {
     let calls = 0;

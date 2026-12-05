@@ -1,8 +1,10 @@
 import { appendFile, readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import { readReplayHistory } from '../read/history.js';
 import type { HistoryRun } from '../read/types.js';
 import { UsageError } from './args.js';
+import { NODE_TEST_REPORT, NODE_TEST_TAP_FLAGS } from './node-test-report.js';
 import type { Io } from './output.js';
 
 const MAX_REPORT_BYTES = 64 * 1024 * 1024;
@@ -103,6 +105,9 @@ async function completeReplay(
   results: string,
   exit: string,
 ): Promise<boolean> {
+  // A node:test script can exit before creating its required TAP file.
+  const tap = runner === 'node-test' ? await stat(report) : undefined;
+  if (exit !== '0' && exit !== '1') throw new Error('runner exit was not 0 or 1');
   const history = await readReplayHistory(results);
   if (
     history.runs.length === 0 ||
@@ -114,7 +119,8 @@ async function completeReplay(
   const counts = recordedCounts(history.runs);
   if (exit === '1' && counts.failed === 0)
     throw new Error('runner exit 1 has no recorded quality failure');
-  if ((await stat(report)).size > MAX_REPORT_BYTES) throw new Error('runner report exceeds 64 MiB');
+  if ((tap ?? (await stat(report))).size > MAX_REPORT_BYTES)
+    throw new Error('runner report exceeds 64 MiB');
   const text = await readFile(report, 'utf8');
   return runner === 'node-test' ? tapReport(text, counts) : jsonReport(text, runner, counts);
 }
@@ -148,10 +154,20 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
       actualRunner = recorded.runner;
       actualReport = recorded.report;
     }
-    if (!/^[01]$/.test(exit ?? '')) throw new Error('runner exit was not 0 or 1');
-    accepted = await completeReplay(actualRunner, actualReport, results, exit ?? '');
+    if (!exit) throw new Error('runner exit was not 0 or 1');
+    accepted = await completeReplay(actualRunner, actualReport, results, exit);
   } catch (error) {
-    if (runner === 'recorded') detail = ` Cause: ${errorMessage(error)}.`;
+    const failure = error as NodeJS.ErrnoException;
+    if (
+      actualRunner === 'node-test' &&
+      failure?.code === 'ENOENT' &&
+      typeof failure.path === 'string' &&
+      resolve(failure.path) === resolve(actualReport)
+    ) {
+      detail = ` The eval script must create ${NODE_TEST_REPORT}; put ${NODE_TEST_TAP_FLAGS} before the test paths.`;
+    } else if (runner === 'recorded') {
+      detail = ` Cause: ${errorMessage(error)}.`;
+    }
     accepted = false;
   }
   if (accepted) return 0;

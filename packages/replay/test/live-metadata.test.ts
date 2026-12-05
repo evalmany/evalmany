@@ -32,16 +32,33 @@ it('retains native data-response metadata on live streams and their clones', asy
   await checkMetadata(original, url);
 });
 
-it('preserves native abort after a completed capture', async () => {
-  const url = 'data:application/json,42';
+it('preserves native abort while the upstream HTTP stream is open', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write('data: open\n\n');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
   const abort = new AbortController();
-  const saved = Promise.withResolvers<void>();
-  const recorder = recordingFetch(globalThis.fetch, [], { save: () => saved.resolve() });
-  const response = await recorder(url, { signal: abort.signal });
-  await saved.promise;
-  abort.abort();
-  await expect(response.text()).rejects.toBeInstanceOf(Error);
-  await recorder.close();
+  const rows: Cassette = [];
+  const recorder = recordingFetch(globalThis.fetch, rows);
+  try {
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('missing local port');
+    const response = await recorder(`http://127.0.0.1:${address.port}`, { signal: abort.signal });
+    const reader = response.body?.getReader();
+    if (reader === undefined) throw new Error('missing live body');
+    expect((await reader.read()).done).toBe(false);
+    abort.abort();
+    await expect(reader.read()).rejects.toHaveProperty('name', 'AbortError');
+    await recorder.close();
+    expect(rows).toEqual([]);
+  } finally {
+    const closed = Promise.withResolvers<void>();
+    server.close((error) => (error ? closed.reject(error) : closed.resolve()));
+    server.closeAllConnections();
+    await closed.promise;
+  }
 });
 
 it('retains a native live stream final URL and redirected flag through clones', async () => {

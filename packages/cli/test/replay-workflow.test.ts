@@ -253,12 +253,17 @@ async function postComment(dir: string, file: string) {
   return { body, summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
 }
 
-function prepareReplayEvidence(dir: string, row: (typeof rows)[number], baseExit: number) {
+function prepareHeadReplayEvidence(dir: string, row: (typeof rows)[number]) {
   const failed = row.regression ? 'A' : undefined;
   const head = row.mixedBase ? ['probe'] : ['A', 'B'];
   history(join(dir, 'eval-results'), 'head', head, failed);
-  if (row.mode !== 'silent')
-    nativeReport(dir, 'head-replay', head, row.language, failed ? [failed] : []);
+  if (row.mode !== 'silent') {
+    const name = row.language === 'typescript' ? 'eval-results/node-test' : 'head-replay';
+    nativeReport(dir, name, head, row.language, failed ? [failed] : []);
+  }
+}
+
+function prepareBaseReplayEvidence(dir: string, row: (typeof rows)[number], baseExit: number) {
   if (row.first) {
     history(join(dir, '.trialkit-base/eval-results'), 'older', ['A', 'B']);
     return;
@@ -282,7 +287,7 @@ function prepareReplayEvidence(dir: string, row: (typeof rows)[number], baseExit
   );
 }
 
-function runGeneratedCompare(row: (typeof rows)[number]) {
+function runGeneratedCompare(row: (typeof rows)[number], missingHeadResults = false) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-replay-'));
   folders.push(dir);
   mkdirSync(join(dir, '.git'));
@@ -304,7 +309,8 @@ function runGeneratedCompare(row: (typeof rows)[number]) {
   if (!step) throw new Error('missing generated compare step');
   const headExit = row.headExit ?? 0;
   const baseExit = row.baseExit ?? 0;
-  prepareReplayEvidence(dir, row, baseExit);
+  if (!missingHeadResults) prepareHeadReplayEvidence(dir, row);
+  prepareBaseReplayEvidence(dir, row, baseExit);
   const stale = join(dir, 'comparison.md');
   writeFileSync(stale, 'Stale green report.\n');
   const stepOutput = join(dir, 'step-output');
@@ -374,6 +380,24 @@ async function expectTruncatedReplay(dir: string, output: string, summary: strin
   expect(Buffer.byteLength(text)).toBeGreaterThan(summaryLimit);
   expect(readFileSync(output, 'utf8')).toBe(text);
 }
+
+it.each([0, 7])('reports the missing head TAP file after node:test exits %s', (headExit) => {
+  const { result, stepOutput, summaryFile } = runGeneratedCompare(
+    { name: 'missing head results', language: 'typescript', exit: 1, headExit },
+    true,
+  );
+  expect(result.status, result.stderr).toBe(1);
+  const receipt = readFileSync(stepOutput, 'utf8').trim();
+  expect(receipt).toMatch(/^comparison=.+\/comparison\.md$/);
+  for (const report of [receipt.slice('comparison='.length), summaryFile]) {
+    const text = readFileSync(report, 'utf8');
+    expect(text).toContain('Runner failure: the head replay');
+    expect(text).toContain(
+      '--test-reporter=tap --test-reporter-destination=eval-results/node-test.tap',
+    );
+    expect(text).not.toContain('gate passed');
+  }
+});
 
 it.each(rows)('$language workflow: $name', async (row) => {
   const workflow = runGeneratedCompare(row);

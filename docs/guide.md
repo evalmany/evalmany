@@ -617,7 +617,7 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 - Share one Python `cassette_saver(path)` per file path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
 - Use ASCII or WHATWG punycode hostnames in Python, UTF-8 query names and values, and unscoped IPv6 hosts for portable recordings.
 - Re-record legacy cassettes when needed:
-  - Older Python cassettes with literal HTTP(S) path backslashes or path carets (`^` or `%5E`), or HTTPX cassettes with non-ASCII selected headers ([matching options](../spec/replay.md#matching-options-and-credentials)).
+  - Older Python cassettes with literal HTTP(S) path backslashes, Python or Fetch cassettes that stored literal path `^` as `%5E`, or HTTPX cassettes with non-ASCII selected headers ([matching options](../spec/replay.md#matching-options-and-credentials)).
   - Fetch cassettes with legacy text keys for JSON requests containing a literal lone surrogate ([request keys](../spec/replay.md#request-keys)), because old queues do not preserve combined reply order.
   - Cassettes refused for a merged query key: set aside and re-record from `[]` (old keys cannot distinguish invalid query octets from replacement characters).
 - See the [cassette contract](../spec/replay.md) for byte, stream, and shutdown rules, and [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a regression and an outage.
@@ -720,6 +720,12 @@ No flips since the previous completed run of each series.
 The pull-request comment uses the Markdown from `trialkit compare --format markdown`. The [complete comments and reproduction commands](../examples/history/outcomes/README.md) use one baseline and three heads from a fake provider and a cassette. No command makes a paid call.
 
 In a workflow written by `trialkit init`, a replay failure comes first in the artifact and comment. Any comparison below it is diagnostic; the workflow did not pass. If there is no new artifact, the comment says `Not compared` instead of reusing an earlier verdict.
+
+To upgrade an existing node:test replay workflow:
+
+1. Run `trialkit init --dry-run` with your original settings. Apply only the TAP-report changes to the `eval` script and update the workflow in the same PR. Keep your test paths and eval files.
+2. The migration PR still replays the old base checkout. Its missing `eval-results/node-test.tap` fails the replay check. The workflow uses `--allow-missing-base` only when the base has no workflow, not when its report is missing.
+3. Verify the updated replay locally with your cassette. If the check is required, arrange a one-time, repository-owner-approved exception for the migration PR. Restore the requirement after it lands, when both checkouts can write the TAP file.
 
 Use `--no-gate-rate` to turn off the paired rate condition, not coverage. If a fixed-trial comparison is missing requested trials, the gate still fails for coverage.
 

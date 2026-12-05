@@ -10,6 +10,11 @@
     "command": "npm run eval -- --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
   },
   {
+    "pm": "npm",
+    "runner": "node-test",
+    "command": "npm run eval"
+  },
+  {
     "pm": "pnpm",
     "runner": "vitest",
     "command": "pnpm run eval --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
@@ -18,6 +23,11 @@
     "pm": "pnpm",
     "runner": "jest",
     "command": "pnpm run eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "pnpm",
+    "runner": "node-test",
+    "command": "pnpm run eval"
   },
   {
     "pm": "yarn",
@@ -30,6 +40,11 @@
     "command": "yarn eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
   },
   {
+    "pm": "yarn",
+    "runner": "node-test",
+    "command": "yarn eval"
+  },
+  {
     "pm": "bun",
     "runner": "vitest",
     "command": "bun run eval --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
@@ -38,5 +53,10 @@
     "pm": "bun",
     "runner": "jest",
     "command": "bun run eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "bun",
+    "runner": "node-test",
+    "command": "bun run eval"
   }
 ]

@@ -18,6 +18,7 @@ import { main } from '../src/cli.js';
 import { project } from '../src/commands/init/detect.js';
 import { evalTemplate } from '../src/commands/init/eval-template.js';
 import type { Runner } from '../src/commands/init/options.js';
+import { scripts } from '../src/commands/init/plan.js';
 import { workflow } from '../src/commands/init/workflow.js';
 import { readHistory } from '../src/index.js';
 
@@ -43,7 +44,10 @@ function baseManifest(runner: string) {
   const devDependencies: Record<string, string> = {};
   if (runner === 'vitest' || runner === 'ambiguous') devDependencies['vitest'] = '5.0.5';
   if (runner === 'jest' || runner === 'ambiguous') devDependencies['jest'] = '30.0.0';
-  const script = runner === 'node-test' ? 'node --test probe.test.cjs' : 'node probe.cjs';
+  const script =
+    runner === 'node-test'
+      ? `node -e "require('node:fs').mkdirSync('eval-results',{recursive:true})" && node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=eval-results/node-test.tap probe.test.cjs`
+      : 'node probe.cjs';
   return { scripts: { eval: script }, devDependencies };
 }
 const folders: string[] = [];
@@ -144,7 +148,10 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
   expect(record.exitCode).toBe(row.exit);
   if (!row.cause) {
     expect(record.runner).toBe(row.base);
-    expect(record.report).toMatch(row.base === 'node-test' ? /\.tap$/ : /\.json$/);
+    expect(record.report).toMatch(
+      row.base === 'node-test' ? /eval-results[/\\]node-test\.tap$/ : /\.json$/,
+    );
+    if (row.base === 'node-test') expect(replay.stdout).toContain('TAP version 13');
   }
   const output = join(dir, 'comparison.md');
   writeFileSync(output, 'Comparison first.\n');
@@ -173,33 +180,35 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
 });
 
 it.each([false, true])(
-  'checks the actual generated npm replay with posteval failure=%s',
+  'checks the generated npm replay with npm node-options and posteval failure=%s',
   async (posteval) => {
     const dir = mkdtempSync(join(tmpdir(), 'trialkit-posteval-'));
     folders.push(dir);
     mkdirSync(join(dir, 'evals'));
+    writeFileSync(join(dir, '.npmrc'), 'node-options=--enable-source-maps\n');
     writeFileSync(
       join(dir, 'package.json'),
       JSON.stringify({
         type: 'module',
         scripts: {
-          eval: 'node --test evals/probe.mjs',
+          ...scripts('node-test', 'mjs', 'module'),
           ...(posteval ? { posteval: 'node -e "process.exitCode=1"' } : {}),
         },
       }),
     );
+    const source = evalTemplate({
+      runner: 'node-test',
+      model: 'fake',
+      replay: true,
+      syntax: 'mjs',
+      moduleType: 'module',
+    }).replace(
+      '@trialkit/node-test',
+      new URL('../../node-test/dist/esm/index.js', import.meta.url).href,
+    );
     writeFileSync(
-      join(dir, 'evals/probe.mjs'),
-      evalTemplate({
-        runner: 'node-test',
-        model: 'fake',
-        replay: true,
-        syntax: 'mjs',
-        moduleType: 'module',
-      }).replace(
-        '@trialkit/node-test',
-        new URL('../../node-test/dist/esm/index.js', import.meta.url).href,
-      ),
+      join(dir, 'evals/probe.test.mjs'),
+      `if (!process.sourceMapsEnabled) throw new Error('npm node-options did not reach the runner');\n${source}`,
     );
     const model = parse(
       workflow(
@@ -224,7 +233,9 @@ it.each([false, true])(
       },
     });
     expect(replay.status, replay.stdout + replay.stderr).toBe(posteval ? 1 : 0);
-    const report = join(dir, 'head-replay.tap');
+    expect(replay.stdout).toContain('double-charge');
+    expect(replay.stdout).not.toContain('TAP version 13');
+    const report = join(dir, 'eval-results/node-test.tap');
     expect(readFileSync(report, 'utf8')).toContain('# fail 0');
     expect(
       await main(
@@ -257,11 +268,11 @@ it.each(['head', 'base'])(
       writeFileSync(
         join(cwd, 'package.json'),
         JSON.stringify({
-          scripts: { eval: 'node --test evals/probe.mjs' },
+          scripts: scripts('node-test', 'mjs', 'module'),
         }),
       );
       writeFileSync(
-        join(cwd, 'evals/probe.mjs'),
+        join(cwd, 'evals/probe.test.mjs'),
         `
 import assert from 'node:assert/strict';
 import { jsonlFile } from ${JSON.stringify(new URL('../../core/dist/esm/node/index.js', import.meta.url).href)};
@@ -288,12 +299,16 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
     const entry = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
     const output = join(dir, 'step-output');
     const stale = staleSide === 'head' ? dir : base;
-    const seed = spawnSync(process.execPath, ['--test', 'evals/probe.mjs'], {
-      cwd: stale,
-      env: { ...process.env, TRIALKIT_TEST_RECORDING: 'old' },
-      encoding: 'utf8',
-      timeout: CHILD_TIMEOUT_MS,
-    });
+    const seed = spawnSync(
+      process.execPath,
+      ['--test', '--test-reporter=tap', 'evals/probe.test.mjs'],
+      {
+        cwd: stale,
+        env: { ...process.env, TRIALKIT_TEST_RECORDING: 'old' },
+        encoding: 'utf8',
+        timeout: CHILD_TIMEOUT_MS,
+      },
+    );
     expect(seed.status, seed.stdout + seed.stderr).toBe(1);
     expect(seed.stdout).toContain('# fail 1');
     const env: NodeJS.ProcessEnv = {

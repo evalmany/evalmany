@@ -71,6 +71,7 @@ npm run eval:report
   - The workflow replays the exact head and base commits named in the PR comment (not the merge ref), compares without a key, and posts from a separate job. Use a published release before running it unchanged.
   - Keep historical JSONL outside `eval-results/`. After installation, replay requires that path to be absent or an empty directory (not a link).
   - Keep ordinary tests outside the generated eval selection. Any recorded case or set check ending in `error` blocks the workflow, even alongside a quality failure.
+  - Both checkouts' node:test `eval` scripts must create `eval-results/` and put `--test-reporter=tap --test-reporter-destination=eval-results/node-test.tap` before the test paths. The generated script also writes the spec report to stdout.
   - Jest also blocks replay on obsolete snapshot keys or files. Native totals cannot identify every test, and Vitest JSON can omit unhandled errors ([workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content)).
   - `**Replay failed — comparison is diagnostic.**` means results cannot pass a gate; `Not compared` means no comparison is available (including failed downloads). Older reruns do not overwrite the current head comment; download the full artifact if the job summary truncates.
   - Inspect updates with `trialkit init --dry-run` before updating an existing workflow.

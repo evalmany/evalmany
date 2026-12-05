@@ -112,13 +112,20 @@ it.each(['vitest', 'jest', 'node-test'])(
     for (const content of [undefined, '{"testResults": [']) {
       if (content !== undefined) writeFileSync(report, content);
       const output = join(folder, 'comparison.md');
+      const exit = runner === 'node-test' && content === undefined ? '7' : '1';
       expect(
-        await main(['_check-replay', runner, '1', report, history, 'base', output], {
+        await main(['_check-replay', runner, exit, report, history, 'base', output], {
           stdout: () => {},
           stderr: () => {},
         }),
       ).toBe(1);
-      expect(readFileSync(output, 'utf8')).toContain('Runner failure');
+      const notice = readFileSync(output, 'utf8');
+      expect(notice).toContain('Runner failure');
+      if (runner === 'node-test' && content === undefined) {
+        expect(notice).toContain(
+          '--test-reporter=tap --test-reporter-destination=eval-results/node-test.tap',
+        );
+      }
     }
   },
 );

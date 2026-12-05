@@ -3,7 +3,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "eval": "node --test \"evals/**/*.test.cts\"",
+    "eval": "node -e \"require('node:fs').mkdirSync('eval-results',{recursive:true})\" && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=eval-results/node-test.tap \"evals/**/*.test.cts\"",
     "eval:report": "trialkit report eval-results --out eval-results/report.html"
   }
 }

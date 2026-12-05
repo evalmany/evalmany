@@ -195,7 +195,7 @@ asyncio.run(example())
 - **Old non-ASCII HTTPX headers:** If an older cassette used non-ASCII values in selected headers, set it aside before replay or `auto`. Run a person-initiated `record` from `[]`, review, and replace (do not seed with the old file; original octets cannot be recovered).
 - **Percent-decoded `%EF%BF%BD` queries:** Wrappers and file helpers reject older cassettes with `%EF%BF%BD` in saved queries because old keys could merge distinct requests. Set the cassette aside and re-record from `[]`.
 - **Older Fetch lone surrogates:** Replay rejects split response queues from older Fetch recordings for JSON requests with literal lone surrogates. Set the cassette aside and [re-record from an empty cassette](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys).
-- **Path `%5C` & `%5E`:** Older cassettes stored path backslashes as `%5C` (still a different key from `/`), and older Python cassettes could encode both `^` and `%5E` as `%5E`. Re-record affected requests from `[]`.
+- **Path `%5C` & `%5E`:** Older cassettes stored path backslashes as `%5C` (still a different key from `/`). Older Python or TypeScript recorders could encode both `^` and `%5E` as `%5E`. Re-record affected requests from `[]`.
 
 ## Recording bounds and failures
 

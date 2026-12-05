@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { errorMessage } from '@trialkit/core/util';
+import { NODE_TEST_TAP_FLAGS } from '../node-test-report.js';
 import { BRAND } from './branding.js';
 import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
 import { evalTemplate } from './eval-template.js';
@@ -93,7 +94,9 @@ export function scripts(
     command = esm
       ? 'node --experimental-vm-modules ./node_modules/jest/bin/jest.js evals'
       : 'jest evals';
-  } else command = `node --test "evals/**/*.test.${syntax}"`;
+  } else {
+    command = `node -e "require('node:fs').mkdirSync('eval-results',{recursive:true})" && node --test --test-reporter=spec --test-reporter-destination=stdout ${NODE_TEST_TAP_FLAGS} "evals/**/*.test.${syntax}"`;
+  }
   return {
     eval: command,
     'eval:report': `${BRAND} report eval-results --out eval-results/report.html`,

@@ -91,6 +91,12 @@
       "different": ["https://model.test/a%5Eb"]
     },
     {
+      "url": "https://model.test/discard^/../a~c^b/%5E?q=^#^",
+      "canonical": "https://model.test/a~c^b/%5E?q=%5E",
+      "equivalent": ["https://model.test/a~c^b/%5E?q=%5e"],
+      "different": ["https://model.test/a~c%5Eb/%5E?q=%5E", "https://model.test/a^b/%5E?q=%5E"]
+    },
+    {
       "url": "http://[2001:db8::1]:8000/v1",
       "canonical": "http://[2001:db8::1]:8000/v1",
       "equivalent": [],

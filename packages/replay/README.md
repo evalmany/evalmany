@@ -83,6 +83,7 @@ Pass the returned `fetch` into your SDK client, such as `new OpenAI({ fetch })` 
   - Methods compare in uppercase.
   - Absolute URL keys drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order.
   - Scheme, host, non-default port (including `0`), path, and non-redacted query values count.
+  - Literal `^` in paths is distinct from `%5E`. Pass a string URL when the spelling matters: native `URL` and `Request` can already have escaped it. Re-record cassettes that used `%5E` for literal `^` from `[]`.
   - Malformed URL errors name the field and rule without echoing the input. Map stable test URLs to real hosts in your supplied fetch.
 - **Query UTF-8:**
   - Query names and values must be valid UTF-8 after percent-decoding, even when redacted.

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { VERSION } from '../../version.js';
+import { NODE_TEST_REPORT } from '../node-test-report.js';
 import { ACTION_REPOSITORY, BRAND } from './branding.js';
 import type { Project } from './detect.js';
 import { usesLockfile } from './lockfile.js';
@@ -124,18 +125,17 @@ export function workflow(
             echo "trialkit: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
             exit 1
           fi`;
-  const replay = (side: string) => {
-    const report = `"$RUNNER_TEMP/${side}-replay.${runner === 'node-test' ? 'tap' : 'json'}"`;
-    const extra =
-      runner === 'vitest'
-        ? `--reporter=json --outputFile=${report}`
-        : `--json --outputFile=${report}`;
-    const command =
-      runner === 'node-test'
-        ? `${cmd.eval} > ${report} 2>&1`
-        : `${cmd.eval}${pm === 'npm' ? ' --' : ''} ${extra}`;
-    return `|\n          ${prepare('eval-results')}\n          status=0\n          ${command} || status=$?\n          ${runner === 'node-test' ? `cat ${report}\n          ` : ''}echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"`;
-  };
+  const headReport = runner === 'node-test' ? NODE_TEST_REPORT : '"$RUNNER_TEMP/head-replay.json"';
+  const headReplay =
+    runner === 'node-test'
+      ? cmd.eval
+      : `${cmd.eval}${pm === 'npm' ? ' --' : ''} ${runner === 'vitest' ? '--reporter=json' : '--json'} --outputFile=${headReport}`;
+  const replay = `|\n          ${prepare('eval-results')}\n          status=0\n          ${headReplay} || status=$?\n          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"`;
+  // Let the TAP checker explain a missing directory, but still reject a link or non-directory.
+  const invalidHeadResults =
+    runner === 'node-test'
+      ? '{ [ -e eval-results ] && [ ! -d eval-results ]; }'
+      : '[ ! -d eval-results ]';
   const content = `name: ${identity}
 # Project: ${yaml(dir)}
 on:
@@ -167,7 +167,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
         id: head_replay
         continue-on-error: true
         working-directory: ${yaml(dir)}
-        run: ${replay('head')}
+        run: ${replay}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${expression('github.event.pull_request.base.sha')}
@@ -224,7 +224,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
             ${cmd.compare} ${BRAND} _write-summary "$out" "$GITHUB_STEP_SUMMARY"
           }
           reason=''
-          if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || [ ! -d eval-results ]; then
+          if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || ${invalidHeadResults}; then
             reason='the head replay did not produce fresh eval results'
           elif [ "$BASE" != success ]; then
             reason='the base did not install'
@@ -251,7 +251,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
             ready="$body"
           fi
           replay_failed=false
-          ${cmd.compare} ${BRAND} _check-replay ${runner} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.${runner === 'node-test' ? 'tap' : 'json'}" eval-results head "$notes" || replay_failed=true
+          ${cmd.compare} ${BRAND} _check-replay ${runner} "$HEAD_EXIT" ${headReport} eval-results head "$notes" || replay_failed=true
           if [ "$FIRST" != true ]; then
             ${cmd.compare} ${BRAND} _check-replay recorded "$BASE_EXIT" "$RUNNER_TEMP/base-replay-status.json" "$BASE_RESULTS" base "$notes" || replay_failed=true
           fi

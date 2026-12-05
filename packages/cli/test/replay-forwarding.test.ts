@@ -52,28 +52,27 @@ it.each(rows)('pins $pm $runner reporter command', (row) => {
   const { step } = replay(row);
   expect(replayCommand(step.run)).toBe(row.command);
 });
-it.each(rows.filter((row) => row.pm === 'npm' || row.pm === 'pnpm'))(
-  'forwards $pm $runner flags to the runner',
-  (row) => {
-    const { dir, step } = replay(row);
-    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', step.run], {
-      cwd: dir,
-      encoding: 'utf8',
-      timeout: 20000,
-      env: {
-        ...process.env,
-        RUNNER_TEMP: dir.replaceAll('\\', '/'),
-        GITHUB_OUTPUT: join(dir, 'outputs.txt').replaceAll('\\', '/'),
-      },
-    });
-    expect(result.status, result.stderr).toBe(0);
-    const args = JSON.parse(readFileSync(join(dir, 'argv.json'), 'utf8')) as string[];
-    expect(args).toEqual([
-      row.runner === 'vitest' ? '--reporter=json' : '--json',
-      expect.stringMatching(/^--outputFile=.*head-replay\.json$/),
-    ]);
-  },
-);
+it.each(
+  rows.filter((row) => row.runner !== 'node-test' && (row.pm === 'npm' || row.pm === 'pnpm')),
+)('forwards $pm $runner flags to the runner', (row) => {
+  const { dir, step } = replay(row);
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', step.run], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 20000,
+    env: {
+      ...process.env,
+      RUNNER_TEMP: dir.replaceAll('\\', '/'),
+      GITHUB_OUTPUT: join(dir, 'outputs.txt').replaceAll('\\', '/'),
+    },
+  });
+  expect(result.status, result.stderr).toBe(0);
+  const args = JSON.parse(readFileSync(join(dir, 'argv.json'), 'utf8')) as string[];
+  expect(args).toEqual([
+    row.runner === 'vitest' ? '--reporter=json' : '--json',
+    expect.stringMatching(/^--outputFile=.*head-replay\.json$/),
+  ]);
+});
 
 const workflowByCase = JSON.parse(
   readFileSync(new URL('init/workflows.json', import.meta.url), 'utf8'),

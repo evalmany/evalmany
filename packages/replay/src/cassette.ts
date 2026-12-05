@@ -103,7 +103,32 @@ export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): stri
   params.sort();
   // Distinguish genuine U+FFFD from old keys that may have merged invalid query octets.
   url.search = params.toString().replaceAll(LEGACY_REPLACEMENT_ESCAPE, '%ef%bf%bd');
-  return url.href;
+  return text.includes('^') ? preservePathCarets(text, url) : url.href;
+}
+
+function preservePathCarets(text: string, url: URL): string {
+  // Tabs and newlines are ignored by URL parsing, including inside the authority.
+  const source = text.replace(/[\t\r\n]/g, '');
+  const schemeEnd = source.indexOf(':') + 1;
+  const target = source.slice(schemeEnd);
+  let authority = /^\/\/[^/?#]*/;
+  if (url.protocol === 'file:') authority = /^[/\\]{2}[^/\\?#]*/;
+  else if (/^(?:https?|ftp|wss?):$/.test(url.protocol)) authority = /^[/\\]*[^/\\?#]*/;
+  const pathStart = schemeEnd + (authority.exec(target)?.[0].length ?? 0);
+  const suffix = source.slice(pathStart);
+  // Parse with a reversible path marker. URL parsing keeps `~` literal and does not decode
+  // percent escapes in the path, so a raw `^` survives without becoming the same key as `%5E`.
+  const masked = suffix.replace(/^[^?#]*/, (path) =>
+    path.includes('^') ? path.replace(/[~^]/g, (char) => (char === '^' ? '~c' : '~~')) : path,
+  );
+  if (masked === suffix) return url.href;
+  const marked = new URL(source.slice(0, pathStart) + masked);
+  marked.hash = '';
+  const search = url.search;
+  marked.search = search;
+  const pathname = marked.pathname.replace(/~[~c]/g, (pair) => (pair === '~c' ? '^' : '~'));
+  const href = url.href;
+  return `${href.slice(0, href.length - url.pathname.length - search.length)}${pathname}${search}`;
 }
 
 function parseUrl(text: string): URL | undefined {

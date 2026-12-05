@@ -34,7 +34,7 @@ Query names and values must be UTF-8 after percent-decoding, even when a value w
 
 Literal HTTP(S) authority and path backslashes normalize to `/`. Older Python keys used `%5C` for path backslashes and will not match the new slash key. Re-record affected requests. A percent-encoded path backslash remains distinct; query backslashes remain data.
 
-Literal `^` and `%5E` in a path are distinct. Older Python recorders used the same `%5E` key for both; re-record affected requests from an empty cassette. A bracketed IPv6 authority must end at `]` or follow it with `:port`; a suffix like `]8000` is invalid. Scoped IPv6 hosts are refused because Fetch cannot represent them. Use an unscoped host in requests and cassettes.
+Replay keys preserve literal `^` in a path, distinct from `%5E`, even when the runtime URL parser escapes `^`. Pass a string URL to Fetch wrappers to preserve the original spelling; a native `URL` or `Request` can already have escaped it. Older Python or TypeScript recorders that mapped both spellings to `%5E` cannot recover their order; re-record affected requests from an empty cassette. A bracketed IPv6 authority must end at `]` or follow it with `:port`; a suffix like `]8000` is invalid. Scoped IPv6 hosts are refused because Fetch cannot represent them. Use an unscoped host in requests and cassettes.
 
 Reject a scope delimiter in the raw bracketed host before percent-decoding or selecting a reply.
 
