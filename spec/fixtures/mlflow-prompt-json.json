@@ -20,10 +20,9 @@
     { "name": "deepest chat", "depth": 495 },
     { "name": "chat one level too deep", "depth": 496, "error": "nested deeper than 500 levels" },
     {
-      "name": "chat beyond decoder recursion",
+      "name": "very deep chat",
       "depth": 10000,
-      "error": "nested deeper than 500 levels",
-      "pythonError": "chat template exceeds Python's JSON decoder nesting limit"
+      "error": "nested deeper than 500 levels"
     },
     {
       "name": "duplicate member replaces an over-depth value",
@@ -32,11 +31,10 @@
       "expected": 1
     },
     {
-      "name": "duplicate member replaces a value beyond Python's decoder limit",
+      "name": "duplicate member replaces a very deep value",
       "depth": 10000,
       "replaceContent": 1,
-      "expected": 1,
-      "pythonError": "chat template exceeds Python's JSON decoder nesting limit"
+      "expected": 1
     }
   ]
 }

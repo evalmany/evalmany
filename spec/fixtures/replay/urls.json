@@ -13,6 +13,30 @@
       "different": ["http://[::ffff:c000:281]:8080/v1", "http://[::ffff:c000:280]/v1"]
     },
     {
+      "url": "http://[0:0:0:0:0:0:0:0]/v1",
+      "canonical": "http://[::]/v1",
+      "equivalent": ["http://[0::0]/v1"],
+      "different": ["http://[::1]/v1"]
+    },
+    {
+      "url": "http://[2001:0:0:1:0:0:2:0]/v1",
+      "canonical": "http://[2001::1:0:0:2:0]/v1",
+      "equivalent": ["http://[2001:0:0:1::2:0]/v1"],
+      "different": ["http://[2001::1:0:0:2:1]/v1"]
+    },
+    {
+      "url": "http://[2001:0:0:1:2:0:0:0]/v1",
+      "canonical": "http://[2001:0:0:1:2::]/v1",
+      "equivalent": ["http://[2001::1:2:0:0:0]/v1"],
+      "different": ["http://[2001::1:2:0:0:1]/v1"]
+    },
+    {
+      "url": "http://[2001:0000:0001:2:3:4:5:0006]/v1",
+      "canonical": "http://[2001:0:1:2:3:4:5:6]/v1",
+      "equivalent": ["http://[2001::1:2:3:4:5:6]/v1"],
+      "different": ["http://[2001:0:1:2:3:4:5:7]/v1"]
+    },
+    {
       "url": "https://model.test:0/v1",
       "canonical": "https://model.test:0/v1",
       "equivalent": ["https://MODEL.test:0/v1#fragment"],

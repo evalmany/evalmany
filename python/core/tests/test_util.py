@@ -895,12 +895,16 @@ class TestCallInThread:
             return 42
 
         loop = asyncio.get_running_loop()
+        task_cleanup = asyncio.Event()
         if kind == "coroutine":
             result: Any = answer()
         elif kind == "task":
 
             async def suspended() -> None:
-                await loop.create_future()
+                try:
+                    await loop.create_future()
+                finally:
+                    await task_cleanup.wait()
 
             result = loop.create_task(suspended())
         else:
@@ -925,14 +929,24 @@ class TestCallInThread:
         try:
             release.set()
             await asyncio.to_thread(workers[0].join, 120)
-            await asyncio.sleep(0)
+            assert not workers[0].is_alive()
+            # The worker posts disposal before it exits. Wait for that callback, not task cleanup.
+            posted = loop.create_future()
+            loop.call_soon(posted.set_result, None)
+            await posted
             if kind == "coroutine":
                 assert inspect.getcoroutinestate(result) == inspect.CORO_CLOSED
             elif kind == "failed future":
                 assert not result._log_traceback, "the discarded exception must be retrieved"
+            elif kind == "task":
+                assert result.cancelling()
+                task_cleanup.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await result
             else:
                 assert result.cancelled()
         finally:
+            task_cleanup.set()
             if kind == "coroutine":
                 result.close()
             elif not result.done():

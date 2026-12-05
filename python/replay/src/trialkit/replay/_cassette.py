@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from ipaddress import IPv6Address
+from struct import unpack
 from typing import TypeVar, cast
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
@@ -71,6 +72,22 @@ def _authority_host(authority: str) -> str:
     return host
 
 
+def _ipv6_host(host: str) -> str:
+    groups = unpack("!8H", IPv6Address(host).packed)
+    best_start, best_length = 0, 1
+    start = 0
+    for index, group in enumerate(groups):
+        if group:
+            start = index + 1
+        elif index - start + 1 > best_length:
+            best_start, best_length = start, index - start + 1
+    if best_length == 1:
+        return ":".join(f"{group:x}" for group in groups)
+    head = ":".join(f"{group:x}" for group in groups[:best_start])
+    tail = ":".join(f"{group:x}" for group in groups[best_start + best_length :])
+    return f"{head}::{tail}"
+
+
 def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
     try:
         if text.partition(":")[0].lower() in _DEFAULT_PORTS:
@@ -98,7 +115,7 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
         if parts.hostname is not None:
             host = host.lower()
             if ":" in parts.hostname:
-                host = f"[{IPv6Address(host).compressed}]"
+                host = f"[{_ipv6_host(host)}]"
             else:
                 if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
                     return None

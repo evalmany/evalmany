@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import inspect
+import json
 from collections.abc import Callable, Coroutine
 from typing import Any, ParamSpec
 
@@ -46,6 +47,15 @@ def asynctest(test: Callable[P, Coroutine[Any, Any, None]]) -> Callable[P, None]
         asyncio.run(test(*args, **kwargs))
 
     return run
+
+
+def hits_json_decoder_limit(text: str) -> bool:
+    """Check whether this interpreter decodes this well-formed JSON, regardless of depth."""
+    try:
+        json.loads(text, parse_int=float)
+    except RecursionError:
+        return True
+    return False
 
 
 async def deliver(reporter: Reporter, event: Any) -> None:

@@ -31,6 +31,7 @@ from mlflow_support import (
     capitals,
     deliver,
     event_of,
+    hits_json_decoder_limit,
     metadata_of,
     only_run,
     run_with,
@@ -195,6 +196,8 @@ class TestTheExperiment:
         events, _ = await run_with(Recorder(), tiny())
         with pytest.raises(InfrastructureError) as raised:
             await deliver(reporter, event_of(events, "RunStarted"))
+        if status == 200 and leaf == "0" and not hits_json_decoder_limit(body):
+            diagnostic = 'has no "experiment.experiment_id"'
         assert f"GET {GET_BY_NAME}?experiment_name=evals {diagnostic}" in str(raised.value)
         assert [call.path for call in fake.calls] == [GET_BY_NAME]
 

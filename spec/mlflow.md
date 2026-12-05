@@ -19,7 +19,7 @@ Both clients include token lookup in the request budget and do not invoke transp
 
 The default Python transport uses a timeout per socket operation. It also checks the whole body against the remaining request budget, including chunk framing and EOF. Earlier EOF still fails if declared bytes are missing, even if the prefix is valid JSON. A custom transport gets the remaining seconds in `HttpRequest.timeout`.
 
-When a Python HTTP reply exceeds the JSON decoder's nesting limit, distinguish valid JSON from invalid syntax. A non-success status still reports the HTTP failure if the client cannot decode its error code.
+If Python's JSON decoder reaches its nesting limit on an HTTP reply, distinguish valid JSON from invalid syntax. This is a decoder limit, not a fixed MLflow limit. A non-success status still reports the HTTP failure if the client cannot decode its error code.
 
 Abandoning delivery does not interrupt a request already in flight, including its token lookup. The reporter does not deliver another event or start another ordinary request for that run. A shared experiment lookup can continue for its other waiters.
 
@@ -75,4 +75,4 @@ The model-version and alias endpoints return a prompt only when `mlflow.prompt.i
 
 [Prompt JSON cases](fixtures/mlflow-prompt-json.json) pin both JSON parse sites and config limits. Reject `NaN`, `Infinity` and `-Infinity` even in nested values. Invalid HTTP JSON is infrastructure; invalid embedded chat text is a prompt error. Retain the finite binary64 values that core records, including rounding large integers and underflow to zero. Before returning, validate canonical JSON at `RunStarted.config.prompt` depth. A number outside the finite range, lone surrogate or depth overflow prevents returning the prompt; the prompt error names its identity and why it cannot fit.
 
-If Python cannot decode otherwise valid chat JSON because of nesting, it reports its decoder limit, not a config-depth violation. The prompt fixture pins one language difference: a later duplicate member can replace a value too deep for Python's decoder. TypeScript returns the surviving shallow value; Python reports the decoder limit. When both can decode the text, both keep the last value. Invalid syntax or a template that is not an array of objects still gets the invalid-template diagnostic.
+If Python cannot decode otherwise valid chat JSON because of nesting, it reports its decoder limit, not a config-depth violation. If the decoder accepts the text, both languages keep the last value of each duplicate member. Check the run-config depth on those surviving values. Invalid syntax or a template that is not an array of objects still gets the invalid-template diagnostic.

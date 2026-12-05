@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from mlflow_support import HOST, asynctest, run_with
+from mlflow_support import HOST, asynctest, hits_json_decoder_limit, run_with
 
 from trialkit.core import InfrastructureError, jsonl_file, read_runs
 from trialkit.core.util import canonical_json
@@ -67,23 +67,17 @@ async def test_prompt_fits_config_and_preserves_the_recorded_value(
     if text is None:
         tags.append({"key": "_mlflow_prompt_type", "value": "chat"})
     replacement = f',"content":{row["replaceContent"]}' if "replaceContent" in row else ""
-    tags.append(
-        {
-            "key": "mlflow.prompt.text",
-            "value": (
-                text
-                if text is not None
-                else '[{"role":"user","content":' + raw + replacement + "}]"
-            ),
-        }
-    )
+    template = text if text is not None else f'[{{"role":"user","content":{raw}{replacement}}}]'
+    tags.append({"key": "mlflow.prompt.text", "value": template})
     body = json.dumps({"model_version": {"version": "1", "tags": tags}}).encode("utf-8")
 
     def transport(request: HttpRequest) -> HttpResponse:
         return HttpResponse(200, body)
 
     pending = load_prompt(host=HOST, name="strict", version=1, transport=transport)
-    error = row.get("pythonError", row.get("error"))
+    error = row.get("error")
+    if text is None and hits_json_decoder_limit(template):
+        error = "chat template exceeds Python's JSON decoder nesting limit"
     if error is not None:
         with pytest.raises(RuntimeError) as raised:
             await pending

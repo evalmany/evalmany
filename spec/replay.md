@@ -30,6 +30,8 @@ Each entry has a `request` and a non-empty `responses` array. A request has a no
 
 URL keys omit user information, fragments, and default ports. They lowercase the host and sort query names in UTF-16 order, retaining the order of repeated values. Scheme, host, path, non-default ports (including explicit `0`), and non-redacted query values count. HTTP(S) keys follow WHATWG spelling for percent-decoded hosts and numeric IPv4 forms such as `127.1`, hexadecimal, octal, and one-component addresses. IPv6 uses compressed lowercase hexadecimal including for IPv4-mapped addresses. Equivalent host spellings cannot appear as separate entries.
 
+Omit leading zeros in each IPv6 group. Compress the longest run of two or more zero groups with `::`. If runs tie, compress the first.
+
 Query names and values must be UTF-8 after percent-decoding, even when a value would be redacted. Invalid UTF-8 raises misuse `TypeError` before reply selection or upstream access. URLs in `fixtures/replay/urls.json` pin this rule. New keys encode U+FFFD as `%ef%bf%bd`. Older recorders used `%EF%BF%BD` for both literal U+FFFD and invalid UTF-8, losing which request selected each reply. Readers, writers, and wrappers refuse the old spelling in the saved query. Set the cassette aside and re-record from `[]`; do not merge the old queues. Live requests may use either escape spelling.
 
 Literal HTTP(S) authority and path backslashes normalize to `/`. Older Python keys used `%5C` for path backslashes and will not match the new slash key. Re-record affected requests. A percent-encoded path backslash remains distinct; query backslashes remain data.
