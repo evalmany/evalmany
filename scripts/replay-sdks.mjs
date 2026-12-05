@@ -74,6 +74,21 @@ export function runReplaySdks({
         env,
         stdio: 'inherit',
       });
+      // The project venv can satisfy a pin, so `--with` below would not download it. A later
+      // `uv sync` removes the group, and the offline test then needs every pin from the cache.
+      run(
+        'uv',
+        [
+          'run',
+          '--isolated',
+          '--no-project',
+          ...pins.flatMap((pin) => ['--with', pin]),
+          'python',
+          '-c',
+          'import openai, anthropic',
+        ],
+        { cwd: root, env, stdio: 'inherit' },
+      );
     }
     const args = [
       'run',

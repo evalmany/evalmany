@@ -105,6 +105,15 @@ describe('the offline replay SDK gate', () => {
     expect(
       syncs.every((call) => call.args.includes('--locked') && call.args.includes('--all-packages')),
     ).toBe(true);
+    // The venv may already satisfy a pin; an isolated run downloads every pin into the cache.
+    const isolated = calls.filter((call) => call.args.includes('--isolated'));
+    expect(isolated).toHaveLength(Object.keys(groups).length);
+    for (const call of isolated) {
+      expect(call.args).toContain('--no-project');
+      expect(call.args.filter((arg) => arg === '--with')).toHaveLength(
+        call.args.filter((arg) => arg.includes('==')).length,
+      );
+    }
   });
 
   it('fails on a missing cache and prints the recovery command', () => {
