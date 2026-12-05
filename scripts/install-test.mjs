@@ -347,10 +347,13 @@ export function checkModelPeer(root, judgeTarball, coreTarball, manager, version
       dependencies,
     },
   });
+  // npm and pnpm read registry metadata for the peer they cannot resolve. A fresh cache per
+  // check makes a local run need the same registry access as a clean CI runner.
+  const cache = join(dir, '.cache');
   const command =
     manager === 'npm'
-      ? `npm install --prefix "${dir}" --offline --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
-      : 'pnpm install --offline --ignore-scripts --config.strict-peer-dependencies=true';
+      ? `npm install --prefix "${dir}" --prefer-offline --cache "${cache}" --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
+      : `pnpm install --prefer-offline --config.cache-dir="${cache}" --ignore-scripts --config.strict-peer-dependencies=true`;
   let failure;
   try {
     exec(command, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
