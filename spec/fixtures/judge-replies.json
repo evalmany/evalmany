@@ -1,5 +1,6 @@
 {
   "verdict": [
+    { "id": "plain-structured", "json": { "reason": "r", "pass": true }, "pass": true },
     { "id": "plain", "text": "{\"reason\":\"r\",\"pass\":true}", "pass": true },
     { "id": "false", "text": "{\"reason\":\"r\",\"pass\":false}", "pass": false },
     { "id": "bom", "text": "\ufeff{\"reason\":\"r\",\"pass\":true}\ufeff", "pass": true },
@@ -19,6 +20,7 @@
       "error": "the reply is not valid JSON"
     },
     { "id": "fence", "text": "```json\r\n{\"reason\":\"r\",\"pass\":true}\r\n```", "pass": true },
+    { "id": "bare-fence", "text": "```\n{\"reason\":\"r\",\"pass\":true}\n```", "pass": true },
     {
       "id": "wrong-fence",
       "text": "```js\n{\"reason\":\"r\",\"pass\":true}\n```",
@@ -30,15 +32,58 @@
       "error": "the reply is not valid JSON"
     },
     {
-      "id": "structured-precedence",
-      "text": "bad",
+      "id": "structured-and-text-match",
+      "text": "```json\n{\"pass\":true,\"reason\":\"r\"}\n```",
       "json": { "reason": "r", "pass": true },
       "pass": true
     },
     {
-      "id": "nonobject-falls-back",
+      "id": "surrogate-text-only",
+      "text": "{\"pass\":true,\"reason\":\"\\ud800\"}",
+      "reason": "\ud800",
+      "pass": true
+    },
+    {
+      "id": "surrogate-matches-structured",
+      "text": "{ \"pass\": true, \"reason\": \"\\ud800\" }",
+      "json": { "reason": "\ud800", "pass": true },
+      "reason": "\ud800",
+      "pass": true
+    },
+    {
+      "id": "surrogate-disagrees-with-structured",
+      "text": "{\"pass\":true,\"reason\":\"\\ud800\"}",
+      "json": { "reason": "\ud801", "pass": true },
+      "error": "text and structured output must match"
+    },
+    {
+      "id": "structured-and-text-disagree",
+      "text": "{\"reason\":\"r\",\"pass\":false}",
+      "json": { "reason": "r", "pass": true },
+      "error": "text and structured output must match"
+    },
+    {
+      "id": "structured-and-text-disagree-by-type",
+      "text": "{\"reason\":\"r\",\"pass\":1}",
+      "json": { "reason": "r", "pass": true },
+      "error": "text and structured output must match"
+    },
+    {
+      "id": "structured-with-invalid-text",
+      "text": "bad",
+      "json": { "reason": "r", "pass": true },
+      "error": "the reply is not valid JSON"
+    },
+    {
+      "id": "nonobject-structured-with-valid-text",
       "text": "{\"reason\":\"r\",\"pass\":true}",
       "json": [],
+      "error": "structured output is not a JSON object"
+    },
+    {
+      "id": "null-structured-with-valid-text",
+      "text": "{\"reason\":\"r\",\"pass\":true}",
+      "json": null,
       "pass": true
     },
     { "id": "array", "text": "[]", "error": "the reply is not a JSON object" },
@@ -89,5 +134,22 @@
       "error": "\"label\" must be one of"
     },
     { "id": "missing", "json": { "reason": "r" }, "error": "missing field \"label\"" }
+  ],
+  "object": [
+    {
+      "id": "nested-values-with-different-spelling",
+      "text": "{ \"child\": { \"flags\": [true, null], \"n\": 10e-1 }, \"a\": -0.0, \"large\": 1e30 }",
+      "json": {
+        "a": 0,
+        "large": 1000000000000000000000000000000,
+        "child": { "n": 1, "flags": [true, null] }
+      }
+    },
+    {
+      "id": "array-order-is-significant",
+      "text": "{\"values\":[1,2]}",
+      "json": { "values": [2, 1] },
+      "error": "text and structured output must match"
+    }
   ]
 }

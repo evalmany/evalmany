@@ -269,12 +269,14 @@ The rate gate uses the paired case interval in [Usage, cost and rates](usage-and
 Its unit is the unique case, not a trial. Each case contributes its head trial pass rate minus
 its base trial pass rate. Repeating deterministic trials cannot increase the effective sample.
 The gate fires when the interval's upper bound is below zero. Tagged-flip rules do not change.
+With one or two paired cases, the rate condition cannot fail even if the trial pass rate drops from 100% to 0%. Text and Markdown show a diagnostic for that series, and JSON includes it as `rateGateDiagnostic`. The advice names the configured flip-gate tags (`regression` by default), points to `--gate-flips all` if flips are disabled, and adds no advice if all flips already gate. With no paired verdicts, the diagnostic instead says the rate gate was not evaluated. The diagnostic does not affect the exit code.
 Pooled case and trial rates remain descriptive; their independent-sample change intervals are
 not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
 table. Every displayed rate gives unique case and counted trial counts together, with singular
 or plural units as needed.
 With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage, even with `--no-gate-rate`. The flag disables only the paired rate condition. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
 
+If either policy uses outcome-dependent early stop, JSON `compare` keeps `passes`, `n` and `rate` on both sides of `rates.trials` and each tag's trial rates but omits `low` and `high`. `report` omits those bounds for each run with the same policy, including the interval text and chart whisker. Case pass-rate intervals and single-trial runs are unchanged.
 
 A completed base series with a pass or fail case fails the coverage gate if it has no head run or no
 comparable case. A base with no pass or fail case loses no coverage for either reason. These

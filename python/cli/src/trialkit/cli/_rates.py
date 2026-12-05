@@ -17,8 +17,10 @@ from trialkit.core.stats import Rate
 EARLY_STOP = "earlyStop is enabled with trials > 1; stopping depends on the outcomes"
 
 
-def estimates(cases: Iterable[CaseRecord]) -> tuple[RateEstimate | None, RateEstimate | None]:
-    """The case pass rate and the trial pass rate of the cases, each with its 95% Wilson interval.
+def estimates(
+    cases: Iterable[CaseRecord], *, trial_interval: bool
+) -> tuple[RateEstimate | None, RateEstimate | None]:
+    """The case and trial pass rates, with 95% Wilson bounds unless trial inference is suppressed.
 
     A case counts when it passed or failed, as `pass_rates` of core counts it, and the counts are
     added exactly. A rate is `None` when nothing counts.
@@ -29,20 +31,18 @@ def estimates(cases: Iterable[CaseRecord]) -> tuple[RateEstimate | None, RateEst
         sum_counts("trial passes", (record["passes"] for record in verdicts)),
         sum_counts("counted trials", (counted_trials(record) for record in verdicts)),
     )
-    return _estimate(Rate(passed, len(verdicts))), _estimate(trials)
+    return _estimate(Rate(passed, len(verdicts))), _estimate(trials, interval=trial_interval)
 
 
-def _estimate(rate: Rate) -> RateEstimate | None:
+def _estimate(rate: Rate, *, interval: bool = True) -> RateEstimate | None:
     if rate.n == 0:
         return None
-    interval = wilson(rate.passes, rate.n)
-    return {
-        "passes": rate.passes,
-        "n": rate.n,
-        "rate": rate.passes / rate.n,
-        "low": interval.low,
-        "high": interval.high,
-    }
+    result: RateEstimate = {"passes": rate.passes, "n": rate.n, "rate": rate.passes / rate.n}
+    if interval:
+        bounds = wilson(rate.passes, rate.n)
+        result["low"] = bounds.low
+        result["high"] = bounds.high
+    return result
 
 
 def stops_early(policy: RunPolicy) -> bool:

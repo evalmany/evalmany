@@ -36,7 +36,7 @@ def test_entity_coverage_sends_the_reference_and_records_a_fail() -> None:
             )
         ),
     )
-    assert (judge.name, judge.version) == ("entity-coverage", "entity-coverage@1")
+    assert (judge.name, judge.version) == ("entity-coverage", "entity-coverage@1:reply2")
     assert (score.value, score.passed, score.reason) == (0, False, "The Sol kettle is missing.")
     system, user = requests[0].messages[0].content, requests[0].messages[1].content
     assert "named entity" in system
@@ -70,7 +70,7 @@ def test_transcript_fidelity_sends_both_texts_and_records_a_pass() -> None:
             )
         ),
     )
-    assert (judge.name, judge.version) == ("transcript-fidelity", "transcript-fidelity@1")
+    assert (judge.name, judge.version) == ("transcript-fidelity", "transcript-fidelity@1:reply2")
     assert (score.value, score.passed, score.reason) == (1, True, "Only the contraction differs.")
     system, user = requests[0].messages[0].content, requests[0].messages[1].content
     assert "heard transcript" in system

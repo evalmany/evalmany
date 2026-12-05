@@ -112,6 +112,7 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule, pooled: boolean)
     { type: 'heading', level: 2, text: evalText(name, key) },
     { type: 'paragraph', text: `Coverage: ${coverageText(comparison.coverage)}.` },
     { type: 'paragraph', text: verdictText(comparison, gate) },
+    ...rateGateBlocks(comparison),
     {
       type: 'list',
       items: [
@@ -135,6 +136,10 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule, pooled: boolean)
   ];
 }
 
+function rateGateBlocks({ rateGateDiagnostic }: EvalComparison): Block[] {
+  return rateGateDiagnostic ? [{ type: 'paragraph', text: rateGateDiagnostic }] : [];
+}
+
 function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
   if (!results?.length) return [];
   const missing = PAIRWISE_HEADERS.map(() => '–');
@@ -144,6 +149,8 @@ function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
     const after = [scorer, 'Head', ...(head ? pairwiseCells(head) : missing)];
     if (!change) return [before, after];
     const signed = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+    const flipRate =
+      change.orderFlipRate === null ? '' : `: ${signedPoints(change.orderFlipRate)} pp`;
     return [
       before,
       after,
@@ -156,7 +163,7 @@ function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
         signed(change.candidate + change.baseline + change.tie),
         `${signedPoints(change.candidateShare)} pp`,
         change.notWorseRate === null ? '–' : `${signedPoints(change.notWorseRate)} pp`,
-        `${signed(change.orderFlips)} / ${signed(change.orderReported)}`,
+        `${signed(change.orderFlips)} / ${signed(change.orderReported)}${flipRate}`,
       ],
     ];
   });
@@ -688,6 +695,7 @@ function notComparedDetails(series: NotCompared, gate: GateRule): Block[] {
   const warnings = differences.filter(({ kind }) => kind !== 'label' && kind !== 'config');
   return [
     { type: 'heading', level: 3, text: evalText(series.name, series.key) },
+    ...rateGateBlocks(comparison),
     {
       type: 'list',
       items: [

@@ -102,7 +102,7 @@ describe('the recipe table', () => {
 
   it.each(RECIPES)('$id makes a judge that grades with the template of its recipe', (recipe) => {
     const judge = recipeJudge(fixtureOf(recipe.id), fakeModel([]));
-    expect(judge.version).toBe(`${recipe.template.id}@${recipe.template.version}`);
+    expect(judge.version).toBe(`${recipe.template.id}@${recipe.template.version}:reply2`);
   });
 });
 

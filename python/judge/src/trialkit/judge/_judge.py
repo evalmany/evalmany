@@ -326,7 +326,7 @@ def judge_scorer(
     """
     record = recorder(setup)
 
-    @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}")
+    @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}:reply2")
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         expected_labels = _expected_labels(
             setup.expected_labels_prefix, setup.choices, setup.expected_labels, case

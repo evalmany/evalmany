@@ -1,6 +1,6 @@
 import type { DecisionClient, DecisionQuestion, EvalCase, Scorer } from '@trialkit/core';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
-import { askDecisions, confidenceOf } from './decision-run.js';
+import { askDecisions, confidenceOf, DISTRIBUTION_SUM_TOLERANCE } from './decision-run.js';
 import { replyUnreadable } from './reply.js';
 import type { ScoreBand } from './steps-options.js';
 import type { JudgeTemplate } from './template.js';
@@ -25,7 +25,7 @@ const LEVELS = [
   'Almost every applicable step is fully met, with a small shortcoming.',
   'Every applicable step is fully met, with no shortcoming.',
 ] as const;
-const GRADE_TOLERANCE = 1e-12;
+const GRADE_TOLERANCE = 9 * DISTRIBUTION_SUM_TOLERANCE + 1e-12;
 
 export function decisionStepScorer<I, O, E>(
   client: DecisionClient,
@@ -88,7 +88,7 @@ export function decisionStepScorer<I, O, E>(
     }));
   return {
     name: name ?? template.id,
-    version: `${template.id}@${template.version}`,
+    version: `${template.id}@${template.version}:decision2`,
     async score({ evalCase, output, ctx }) {
       const { answers, model } = await askDecisions({
         client,

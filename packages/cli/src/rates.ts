@@ -11,11 +11,14 @@ import type {
 import type { CaseRecord, HistoryRun, RateEstimate, RunPolicy } from './read/types.js';
 
 /**
- * The case pass rate and the trial pass rate of the cases, each with its 95% Wilson interval. It
+ * The case and trial pass rates, with 95% Wilson bounds unless trial inference is suppressed. It
  * counts the cases that `passRates` of `@trialkit/core` counts (only a case that passed or failed),
  * and adds their counts exactly. A rate is null when nothing counts.
  */
-export function estimates(cases: readonly CaseRecord[]): {
+export function estimates(
+  cases: readonly CaseRecord[],
+  trialInterval: boolean,
+): {
   cases: RateEstimate | null;
   trials: RateEstimate | null;
 } {
@@ -23,15 +26,18 @@ export function estimates(cases: readonly CaseRecord[]): {
   const passed = verdicts.filter(({ outcome }) => outcome === 'pass').length;
   return {
     cases: estimate({ passes: passed, n: verdicts.length }),
-    trials: estimate({
-      passes: sumCounts('trial passes', verdicts, ({ passes }) => passes),
-      n: sumCounts('counted trials', verdicts, countedTrials),
-    }),
+    trials: estimate(
+      {
+        passes: sumCounts('trial passes', verdicts, ({ passes }) => passes),
+        n: sumCounts('counted trials', verdicts, countedTrials),
+      },
+      trialInterval,
+    ),
   };
 }
 
-function estimate({ passes, n }: Rate): RateEstimate | null {
-  return n === 0 ? null : { passes, n, rate: passes / n, ...wilson(passes, n) };
+function estimate({ passes, n }: Rate, interval = true): RateEstimate | null {
+  return n === 0 ? null : { passes, n, rate: passes / n, ...(interval && wilson(passes, n)) };
 }
 
 /**

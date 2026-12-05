@@ -14,6 +14,8 @@ Coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 
 
 Gate passed. The paired case interval can miss smaller regressions. 1 flipped case has low Fisher p (exchangeable trials under the null; p ≤ 0.05; not gated): five-repeats.
 
+The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases regression or use --gate-flips all.
+
 - Base: run base, started 2026-11-02 10:00 UTC
 - Head: run head, started 2026-11-02 10:00 UTC
 

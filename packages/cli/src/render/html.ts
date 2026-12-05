@@ -239,11 +239,12 @@ function runLink(runId: string, text: string, anchors: Anchors): Html {
   return html`<span title="run ${runId}">${anchor ? html`<a href="#${anchor}">${text}</a>` : text}</span>`;
 }
 
-/** The rate and the counts on one line, the interval below. */
+/** The rate and the counts on one line, with the interval below when available. */
 function rateCell(rate: RateEstimate | null, unit: string, cases: number, trials: number): Html {
-  return rate
-    ? html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span><br><span class="muted">${intervalText(rate)}</span> (${cases} cases, ${trials} trials)`
-    : html`–`;
+  if (!rate) return html`–`;
+  const interval = intervalText(rate);
+  const bounds = interval === undefined ? '' : html`<br><span class="muted">${interval}</span>`;
+  return html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span>${bounds} (${cases} cases, ${trials} trials)`;
 }
 
 /** A page for each run of the eval that has one: where it came from, and its cases with their trials. */

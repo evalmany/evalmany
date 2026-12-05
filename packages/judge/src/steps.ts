@@ -185,7 +185,7 @@ function stepScorer<I, O, E>(
   }
   return {
     name: options.name ?? template.id,
-    version: `${template.id}@${template.version}`,
+    version: `${template.id}@${template.version}:reply2`,
     async score({
       evalCase,
       output,

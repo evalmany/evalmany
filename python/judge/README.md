@@ -60,7 +60,7 @@ For the examples that import `model`, export a `ModelClient` from your app's `ju
 
 `rubric_judge` passes when the rubric is met. `classifier_judge` asks for one label from `choices` and scores that label's value. [`trajectory_judge`](#trajectory-judge) grades recorded spans, [`metric_judge`](#metric-judges) grades one built-in metric, and [`pairwise_judge`](#pairwise-judge) compares two replies.
 
-Each judge returns a `Scorer` (from `trialkit.core`) with `version` `<template id>@<template version>`. All options are keyword-only, except the positional `metric` argument of `metric_judge`.
+Text-backed judges return a `Scorer` (from `trialkit.core`) with `version` `<template id>@<template version>:reply2`. The recorded template identifier has no `:reply2` suffix. All options are keyword-only, except the positional `metric` argument of `metric_judge`.
 
 | Option            | Default                                                                                       | Meaning                                                                                                                                                                  |
 | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -83,7 +83,7 @@ Each judge returns a `Scorer` (from `trialkit.core`) with `version` `<template i
   - `rubric_judge` forbids `choices`, `pass_label`, and `expected_labels`. `trajectory_judge` also forbids `output` and `context`.
 - **Input and output pickers:** A `str` stays as-is; other JSON values become canonical JSON. `None`, non-JSON values, and non-`str` picker returns are misuse (`error`); ordinary picker exceptions are quality `fail`.
 - **Custom client envelope:** Must return `ModelReply` with string `text` and nonempty `model`. Invalid `text` or `model` fails without inspecting the value or reading `usage` or `json`. `ModelReply` and `str` subclasses are accepted; string contents are used without calling subclass methods.
-- **Replies and errors:** Reads `ModelReply.json` (a `dict`) or one JSON object in `text` (at most one `json` fence): `{reason, pass}` (rubric/trajectory) or `{reason, label}` (classifier). Invalid replies or failed calls raise `InfrastructureError` (exceptions reading top-level reply fields or usage counts/costs keep `__cause__`, except inside `ModelReply.json`). See [reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
+- **Replies and errors:** Reads `{reason, pass}` (rubric/trajectory) or `{reason, label}` (classifier). Supply `json`, JSON `text` (optionally in one bare or `json` fence), or both. If supplied, both must be valid and agree. Invalid replies or failed calls raise `InfrastructureError`. See the [reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
 - **Score record and usage:** Records judge identity in `data["judge"]` (`temperature` is `None` when unset) and classifier label in `data["label"]` ([what a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records)). Valid usage counts before reading `json`, including known tokens and cost on refused or unfinished text replies.
 
 ### Trajectory judge
@@ -150,7 +150,7 @@ weighted_dialogue = conversation_steps_judge(decisions=decisions, steps=steps)
 - **`generate_steps(*, criteria=None, steps=None, ...)`:** Takes keyword-only `criteria` or `steps`, never both. Returns a tuple of nonblank strings; review drafts before saving them.
   - Nonblank `criteria` requires `model` and makes one call with `evaluation-steps@1` (optional `temperature` `0`–`2`). Supplied `steps` validates and copies without a call (forbids `model` and `temperature`).
   - Replies require string `text` and nonempty string `model`; invalid replies raise `InfrastructureError`, step generation does not read usage, and async cancellation propagates.
-- **`steps_judge` and `conversation_steps_judge`:** `steps_judge` grades one output with `steps@1` (`steps_v1`). `conversation_steps_judge` grades a full `Conversation` with `conversation-steps@1` (`conversation_steps_v1`), using the validated, numbered conversation transcript (`output` defaults to the conversation, `None` is misuse; no `input`, `expected`, or `context`).
+- **`steps_judge` and `conversation_steps_judge`:** `steps_judge` grades one output with template `steps_v1`; `conversation_steps_judge` grades a full `Conversation` with template `conversation_steps_v1`, using the validated, numbered conversation transcript (`output` defaults to the conversation, `None` is misuse; no `input`, `expected`, or `context`). With `model`, their scorer versions are `steps@1:reply2` and `conversation-steps@1:reply2`.
 
 | Option                        | Default                             | Meaning                                                                                                                                                                                       |
 | ----------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -169,7 +169,7 @@ weighted_dialogue = conversation_steps_judge(decisions=decisions, steps=steps)
 
 - **With `model`:** Expects `{ reason: str, grade: int }` in `1`..`10` (normalized to `(grade - 1) / 9`; `data["grade"]` keeps the integer, including in strict mode). Records `stepsHash`, bands, effective threshold, strict mode, template, model, and temperature in `data["judge"]`.
 - **With `decisions`:** Sends one `score` question named `grade` offering permitted integer grades in ascending order (at least two when bands are set) as a fresh deep copy over JSON state `{input, output, expected, context}` (or `{output}` for conversations).
-- **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data["grade"]`, `data["probabilities"]`, and `data["confidence"]`. Excluded grades cannot receive probability; band bounds allow `1e-12` tolerance before strict mode.
+- **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data["grade"]`, `data["probabilities"]`, and `data["confidence"]`. The band check allows for the accepted probability-sum tolerance before strict scoring. Scorer versions are `steps@1:decision2` and `conversation-steps@1:decision2`.
 - **Identity and errors:** Decision identity adds `replyModel` and `questionsHash` (also `promptHash`). Invalid replies or failed calls raise `InfrastructureError` (valid usage still counts), and async cancellation propagates. Calibrate with boolean human labels. See the [steps-judge contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md).
 
 ## Metric judges
@@ -686,7 +686,7 @@ reply_preference = EvalDefinition(
 
 - **Both orders:** Call 1 shows baseline as A; call 2 shows candidate as A. Both send the same system prompt and expect `{"reason", "label"}` (`A`, `B`, or `tie`). Agreement selects that side; disagreement selects `tie` with `data["orderConsistent"] = False`.
 - **Score:** `candidate` scores `1`, `baseline` `0`, and `tie` `0.5`. The default rule passes `candidate` and `tie`, so an always-`A` judge can inflate pass rates—calibrate, inspect `orderConsistent`, and set `pass_label=lambda label: label == "candidate"` when ties should fail. The CLI's separate not-worse rate excludes recorded order flips. `pass_label` changes `settingsHash`.
-- **Record:** Records `version` `preference@1`, `data["label"]`, `data["orderConsistent"]`, `data["orders"]` (`a`, raw `label`, `reason`), and `data["judge"]` (`choices` and `passByLabel`). `reason` combines both calls: `candidate in both orders. A = baseline: B. <reason> A = candidate: A. <reason>`.
+- **Record:** Records `version` `preference@1:reply2`, `data["label"]`, `data["orderConsistent"]`, `data["orderFlipRate"]` (1 for disagreement, 0 for agreement), `data["orders"]` (`a`, raw `label`, `reason`), and `data["judge"]`. `reason` combines both calls: `candidate in both orders. A = baseline: B. <reason> A = candidate: A. <reason>`.
 - **Cancellation and timeouts:** `asyncio.CancelledError` propagates from model calls, including between the first and second orders. A trial timeout cancels the awaiting call and ends the trial in `error`.
 - **Misuse and errors:** Non-mappings, nonblank-`str` violations on `request`, or non-`str` `baseline`/`candidate` are misuse (`error`) before call 1. Empty strings are valid and equal replies still make both calls. Failed or invalid replies raise `InfrastructureError` (call 2 never runs if call 1 fails; valid usage counts). See the [pairwise contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge) (`spec/fixtures/pairwise.json`).
 - **Calibration:** Pass the evidence mapping as `output` in `LabeledOutput` with human label `"candidate"`, `"baseline"`, or `"tie"` (two model calls per item).
@@ -931,7 +931,7 @@ assert asyncio.run(model.generate(ModelRequest(messages=[]))).text == "ok"
 
 ## Decision-graph judges
 
-`dag_judge` runs one path of task, judgment, and verdict nodes. `conversation_dag_judge` runs the same graph on a selected turn window. Both return a `Scorer` with version `dag@2`.
+`dag_judge` runs one path of task, judgment, and verdict nodes. `conversation_dag_judge` runs the same graph on a selected turn window. Both return a `Scorer` with version `dag@2:reply2` when the graph can call a text model, or `dag@2` otherwise.
 
 ```python
 from trialkit.core import DecisionReply, from_decision_function

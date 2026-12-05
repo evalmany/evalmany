@@ -131,6 +131,8 @@ A score is pairwise when its `version` or recorded judge `template` starts with 
 - **Not-worse rate (`notWorseRate`):** `agreedNotWorse / (orderReported - orderFlips)`, counting candidate wins and ties among verdicts with recorded boolean `orderConsistent: true`. It is `null` when `orderReported - orderFlips == 0`.
 - **Order-flip rate (`orderFlipRate`):** `orderFlips / orderReported`, or `null` when `orderReported == 0`. Missing `orderConsistent` metadata never counts as agreement.
 
+In `compare`, the Base and Head rows show each side's order-flip rate over the shared scored cases. The Change row also shows the head rate minus the base rate in percentage points, beside the change in the counts. JSON records that difference as `change.orderFlipRate`, or `null` if either side has no recorded agreement metadata. No pairwise rate or change gates a comparison.
+
 Each rate reports a nominal 95% Wilson score interval (`scoreInterval(rate, nEff)`). For `C` cases with `n_i > 0` verdicts for that rate and total `T = sum(n_i)`:
 
 - When `T == 0`, return `[0, 1]`.

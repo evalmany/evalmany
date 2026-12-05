@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -312,6 +313,44 @@ describe('gate honesty', () => {
 
 describe('early-stop trial rate warnings', () => {
   const warning = 'Warning: earlyStop is on with trials';
+
+  it('keeps trial rates without Wilson bounds after outcome-dependent stopping', async () => {
+    const file = fileURLToPath(
+      new URL('../../../spec/fixtures/cli/histories/early-stop.jsonl', import.meta.url),
+    );
+    const { runs, warnings } = await readHistory([file]);
+    expect(warnings).toEqual([]);
+    const early = runs.find(({ runId }) => runId === 'early-stop');
+    const fixedRun = runs.find(({ runId }) => runId === 'fixed');
+    if (!(early && fixedRun)) throw new Error('missing fixture runs');
+
+    const expected = new Map([
+      [early, { passes: 2, n: 2, rate: 1 }],
+      [fixedRun, { passes: 2, n: 3, rate: 2 / 3 }],
+    ]);
+    for (const [before, after] of [
+      [early, fixedRun],
+      [fixedRun, early],
+    ] as const) {
+      const comparison = compareRuns([before], [after]);
+      const series = comparison.evals[0];
+      expect(series?.rates.paired.change).toBeNull();
+      expect(series?.rates.trials).toEqual({
+        base: expected.get(before),
+        head: expected.get(after),
+        change: null,
+      });
+      expect(series?.tags[0]?.trials).toEqual(series?.rates.trials);
+      expect(series?.rates.cases.base).toHaveProperty('low');
+    }
+
+    expect(early.trialPassRate).toEqual({ passes: 2, n: 2, rate: 1 });
+    const summary = summarizeHistory([early]);
+    expect(renderReport(summary, 'markdown')).toContain('100.0% (1 cases, 2 trials)');
+    expect(renderReport(summary, 'html')).not.toContain('class="whisker"');
+    expect(renderReport(summarizeHistory([fixedRun]), 'html')).toContain('class="whisker"');
+    expect(fixedRun.trialPassRate).toHaveProperty('high');
+  });
 
   it('warns once per series in report and comparison when either chosen run uses early stop', async () => {
     const base = await run(

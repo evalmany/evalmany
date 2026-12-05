@@ -92,7 +92,7 @@ def test_a_metric_from_a_template_file_sends_the_text_of_the_file() -> None:
     score = asyncio.run(
         judge.score(EvalCase("c", "input"), evidence, TrialContext("c", 1, lambda *_: None))
     )
-    assert (judge.name, judge.version) == ("polite-answer", "polite-answer@1")
+    assert (judge.name, judge.version) == ("polite-answer", "polite-answer@1:reply2")
     assert score.passed
     assert score.data["judge"]["template"] == "polite-answer@1"
     system, user = requests[0].messages[0].content, requests[0].messages[1].content
@@ -126,7 +126,7 @@ def test_the_system_and_user_text_of_a_file_is_the_prompt_of_a_built_in_metric()
         judge.score(EvalCase("c", "input"), evidence, TrialContext("c", 1, lambda *_: None))
     )
     # The metric stays faithfulness@1: only its system and user text came from the file.
-    assert judge.version == "faithfulness@1"
+    assert judge.version == "faithfulness@1:reply2"
     assert score.data["judge"]["template"] == "faithfulness@1"
     assert score.data["judge"]["promptSource"] == "override"
     system, user = requests[0].messages[0].content, requests[0].messages[1].content

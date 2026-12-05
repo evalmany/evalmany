@@ -487,9 +487,16 @@ function createDag<I, O, E>(
       settingsHash: await hash(settings),
     };
   }
+  let readsTextReply = false;
+  for (const node of graph.nodes.values()) {
+    if (node.kind === 'task' || (node.kind === 'judgment' && !options.decisions)) {
+      readsTextReply = true;
+      break;
+    }
+  }
   return {
     name: options.name ?? 'dag',
-    version: 'dag@2',
+    version: readsTextReply ? 'dag@2:reply2' : 'dag@2',
     async score(args) {
       const selected = select(args.output);
       const evidence = evidenceFor(options, selected, args.evalCase, window);

@@ -15,14 +15,14 @@ export type RunPolicy = RunStarted['policy'];
 /** Why a run stopped early: core writes `tokenBudget`, `signal` or `error`; a newer writer may add others. */
 export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
 
-/** A pass rate with its 95% Wilson interval. */
+/** A pass rate with its 95% Wilson bounds when available. */
 export interface RateEstimate {
   passes: number;
   n: number;
   /** `passes / n`. */
   rate: number;
-  low: number;
-  high: number;
+  low?: number;
+  high?: number;
 }
 
 /** Error evidence kept before trial details are discarded. Old writers may omit the class. */

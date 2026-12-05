@@ -184,6 +184,7 @@ For scorers whose version or judge template starts with `preference@`, the lates
 
 - **Win rate:** `(candidate + tie / 2) / trials`.
 - **Not-worse rate:** candidate wins and ties among verdicts with `orderConsistent: true` (`null` when none exist). Because the default pass rule accepts order-flip ties, position bias can inflate trial pass rates while lowering this rate.
+- **Order-flip rate:** disagreements divided by verdicts with recorded agreement or disagreement. `compare` shows each side's rate and the change in percentage points for shared scored cases. JSON gives that difference as `change.orderFlipRate`, or `null` if either rate is unavailable. It does not gate.
 - **Intervals:** win, not-worse, and order-flip rates show approximate 95% case-clustered score intervals. Coverage is not guaranteed for few or correlated cases, and early stop can bias pooled rates.
 - **JSON:** exposed in `SeriesSummary.pairwise` and `HistoryRun.pairwise`. See [pairwise verdicts](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#pairwise-verdicts).
 
@@ -253,7 +254,9 @@ Every format leads with baseline coverage (`compared`, `input changed`, `removed
   - **`--allow-missing-base`:** permits an absent path, empty history, or eval never seen in base; head-only series stay informational unless they have errors, incomplete coverage, or fail `--max-cost`. With standalone `--max-cost`, also permits a base read with no usable runs.
 - **Statistical assumptions and error evidence:**
   - **Paired rate gate:** treats each comparable case as one observation (`head trial rate − base trial rate`) with an approximate 95% Agresti–Min Wald+2 interval generalizing to new cases (`[-1, 1]` for one case; each series tested independently; tag rows require the tag on both sides). Markdown shows only this paired table; text and JSON also keep descriptive pooled rates.
+  - **Small suites:** With one or two paired cases, the rate condition cannot fail. Tag must-pass cases with a configured `--gate-flips` tag (`regression` by default), or use `--gate-flips all` for every pass-to-fail flip.
   - **Early stop and short samples:** if either policy enables `earlyStop` with `trials > 1`, the paired interval and Fisher p-values are skipped with no fixed-trial coverage failure. With two fixed-trial policies, a short pair keeps its verdicts, means, and counts, suppresses the overall interval and shared-tag intervals, omits Fisher p-values, and fails coverage (`--no-gate-rate` disables only the paired rate check).
+  - **Trial bounds:** With `earlyStop` and more than one trial, `report` keeps the trial counts and rate but omits Wilson bounds. `compare` JSON omits trial bounds on both sides when either policy uses this setting.
   - **Error evidence:** shows recorded `errorClass` and the first line clipped to `200` characters, cutting at `/` or `\` with `[path]` (keeping scheme and host with userinfo stripped for HTTP(S) URLs) and no stack traces. JSON applies the same clipping to errored cases and checks on both sides of `flips` and `checkFlips`. Use `errorRetries` for transient provider errors.
 - **Specs:** [Usage, cost and rates](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change) and [CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate).
 

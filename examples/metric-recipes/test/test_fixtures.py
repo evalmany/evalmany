@@ -111,7 +111,7 @@ def test_a_recipe_id_that_the_table_does_not_have_is_refused() -> None:
 def test_a_recipe_makes_a_judge_that_grades_with_its_template(recipe: Recipe) -> None:
     model = fake_model(lambda _request: reply_for(label=True)).model
     judge = recipe_judge(fixture_of(recipe.id), model)
-    assert judge.version == f"{recipe.template.id}@{recipe.template.version}"
+    assert judge.version == f"{recipe.template.id}@{recipe.template.version}:reply2"
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])

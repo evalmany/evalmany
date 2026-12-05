@@ -13,6 +13,8 @@ Coverage: 1 of 3 baseline cases compared (0 input changed, 2 removed, 2 added, 0
 
 Gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage. 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10).
 
+The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%.
+
 - Base: run 00000000-0000-4000-8000-000000000910, started 2026-11-01 00:00 UTC
 - Head: run 00000000-0000-4000-8000-000000000920, started 2026-11-01 00:01 UTC
 
@@ -53,6 +55,8 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 - unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10
 
 #### unpaired · local
+
+The paired rate gate was not evaluated: no comparable cases passed or failed on both sides.
 
 - Base: run 00000000-0000-4000-8000-000000000911, started 2026-11-01 00:00 UTC
 - Head: run 00000000-0000-4000-8000-000000000921, started 2026-11-01 00:01 UTC

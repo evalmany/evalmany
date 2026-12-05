@@ -50,16 +50,14 @@ def policy_value_text(value: Any) -> str:
     return str(value)
 
 
-def interval_text(rate: RateEstimate) -> str:
-    """The 95% interval, with an en dash between its endpoints."""
-    return f"{to_fixed(rate['low'] * 100, 1)}\u2013{percent(rate['high'])}"
-
-
 def rate_text(rate: RateEstimate | None) -> str:
-    """The rate and its 95% interval, or an en dash without a rate."""
+    """The rate and its 95% interval when available, or an en dash without a rate."""
     if rate is None:
         return "\u2013"
-    return f"{percent(rate['rate'])} ({interval_text(rate)})"
+    point = percent(rate["rate"])
+    if "low" not in rate or "high" not in rate:
+        return point
+    return f"{point} ({to_fixed(rate['low'] * 100, 1)}\u2013{percent(rate['high'])})"
 
 
 def commit_text(labels: dict[str, str]) -> str:

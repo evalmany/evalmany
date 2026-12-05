@@ -128,7 +128,7 @@ describe('decision graph shared contract', () => {
       expect(row.replies[0]?.text).toBe(row.output.split('\n').join(', '));
       expect([judge.name, judge.version, result.value, result.pass]).toEqual([
         'dag',
-        'dag@2',
+        'dag@2:reply2',
         row.value,
         row.pass,
       ]);
@@ -224,12 +224,14 @@ describe('decision graph shared contract', () => {
     },
   );
 
-  it('reads one JSON fence, gives structured output priority and never caches calls', async () => {
+  it('reads one JSON fence, accepts matching structured output and never caches calls', async () => {
     const model = fakeModel(
       good.replies.map((json) => ({ text: `\ufeff\n\`\`\`json\n${JSON.stringify(json)}\n\`\`\`` })),
     );
     expect((await score(dagJudge({ model, graph: fixture.graph }))).pass).toBe(true);
-    const structured = fakeModel(good.replies.map((json) => ({ json, text: 'not JSON' })));
+    const structured = fakeModel(
+      good.replies.map((json) => ({ json, text: JSON.stringify(json) })),
+    );
     expect((await score(dagJudge({ model: structured, graph: fixture.graph }))).pass).toBe(true);
     const second = script([...good.replies, ...good.replies]);
     const judge = dagJudge({ model: second, graph: fixture.graph });

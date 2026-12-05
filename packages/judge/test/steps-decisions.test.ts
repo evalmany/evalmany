@@ -34,7 +34,7 @@ interface WeightedRow {
 interface BandRow {
   id: string;
   probabilities: number[];
-  grade: number;
+  grade?: number;
   value?: number;
   strict?: boolean;
   scoreBands?: ScoreBand[];
@@ -118,12 +118,14 @@ it.each(weighted.cases)('weights $id and uses its modal level in strict mode', a
 it.each(weighted.bands)('applies bands to the expected grade: $id', async (row) => {
   const ctx = fakeContext();
   const requests: DecisionRequest[] = [];
-  const pending = stepsJudge({
+  const judge = stepsJudge({
     decisions: client(row.probabilities, requests),
     steps: fixture.steps,
     scoreBands: row.scoreBands ?? fixture.scoreBands,
     strict: row.strict,
-  }).score({ evalCase: fixture.case, output: fixture.output, ctx });
+  });
+  expect(judge.version).toBe('steps@1:decision2');
+  const pending = judge.score({ evalCase: fixture.case, output: fixture.output, ctx });
   if (row.error) {
     await expect(pending).rejects.toThrow(row.error);
   } else {

@@ -110,7 +110,7 @@ it.each(cases)('runs $id', async (row) => {
       snapshots.push(snapshot);
       const json = { reason: `assessed ${call.stage}`, ...call.grades };
       return {
-        text: index % 2 === 0 ? 'structured reply' : `\`\`\`json\n${JSON.stringify(json)}\n\`\`\``,
+        text: index % 2 === 0 ? '' : `\`\`\`json\n${JSON.stringify(json)}\n\`\`\``,
         model: snapshot,
         ...(index % 2 === 0 ? { json } : {}),
         usage: { inputTokens: 2, outputTokens: 1 },
@@ -123,7 +123,7 @@ it.each(cases)('runs $id', async (row) => {
     threshold: row.threshold,
   });
   const score = await judge.score({ evalCase, output: 'asset-key', ctx });
-  expect(judge.version).toBe('1');
+  expect(judge.version).toBe('1:reply2');
   expect(score).toMatchObject({ value: row.value, pass: row.pass });
   expect(requests).toEqual(
     row.calls.map((call) => {
@@ -174,7 +174,7 @@ it.each(invalidReplies)('rejects invalid vision reply %j and records usage', asy
   const model = {
     id: 'fake:vision',
     async generate() {
-      return { text: 'structured', model: 'snapshot', usage: { inputTokens: 2 }, ...reply };
+      return { text: '', model: 'snapshot', usage: { inputTokens: 2 }, ...reply };
     },
   };
   const judge = imageMetricJudge(imageCoherenceV1, {
@@ -265,7 +265,7 @@ it('snapshots pixels and leaves provider dimensions and byte limits to the clien
         bytes.fill(0);
         const grades =
           calls++ === 0 ? { content: 10, constraints: 10 } : { composition: 10, artifacts: 10 };
-        return { text: 'structured', json: { reason: 'checked', ...grades }, model: 'snapshot' };
+        return { text: '', json: { reason: 'checked', ...grades }, model: 'snapshot' };
       },
     },
     evidence: () => ({ request: 'a square', image: media }),
@@ -291,7 +291,7 @@ it.each([false, true])(
             json = invalid
               ? { reason: 'Incomplete.' }
               : { reason: 'Clear image.', composition: 5, artifacts: 6 };
-          return { text: 'structured', model: 'snapshot', json, usage: { inputTokens: 2 } };
+          return { text: '', model: 'snapshot', json, usage: { inputTokens: 2 } };
         },
       },
       evidence: () => ({
@@ -342,17 +342,19 @@ it('an absent edit still needs a valid original', async () => {
 });
 
 it('does not execute accessors in a structured grade reply', async () => {
+  let reasonReads = 0;
   const judge = imageMetricJudge(imageCoherenceV1, {
     model: {
       id: 'fake:vision',
       async generate() {
         return {
-          text: 'structured',
+          text: '{"reason":"fine","grade":10}',
           model: 'snapshot',
           json: {
             grade: 10,
             get reason(): string {
-              throw new Error('not a JSON property');
+              reasonReads++;
+              return 'fine';
             },
           },
         };
@@ -363,6 +365,7 @@ it('does not execute accessors in a structured grade reply', async () => {
   await expect(
     judge.score({ evalCase, output: 'asset-key', ctx: fakeContext() }),
   ).rejects.toSatisfy(isInfrastructureError);
+  expect(reasonReads).toBe(0);
 });
 
 it('rejects detached image bytes before the model call', async () => {

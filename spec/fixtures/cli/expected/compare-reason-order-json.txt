@@ -171,6 +171,7 @@
           }
         }
       },
+      "rateGateDiagnostic": "The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%.",
       "tags": [],
       "flips": [],
       "checkFlips": [
@@ -416,6 +417,7 @@
             "change": null
           }
         },
+        "rateGateDiagnostic": "The paired rate gate was not evaluated: no comparable cases passed or failed on both sides.",
         "tags": [],
         "flips": [],
         "checkFlips": [

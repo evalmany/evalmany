@@ -102,7 +102,7 @@ Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` fo
 
 ## Judges
 
-`rubricJudge(options)` passes when the output meets the rubric. `classifierJudge(options)` picks one label from `choices`, and its score is that label's value. Both return a core `Scorer` with `version` `<template id>@<template version>`.
+`rubricJudge(options)` passes when the output meets the rubric. `classifierJudge(options)` picks one label from `choices`, and its score is that label's value. Both return a core `Scorer` with `version` `<template id>@<template version>:reply2`. The recorded template identifier has no `:reply2` suffix.
 
 | Option           | Default                                                                 | Meaning                                                                                                                                    |
 | ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -125,7 +125,7 @@ Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` fo
 - **Pickers:** A picker returning `undefined` or a non-string, or an unrenderable default input/output, is misuse (`error`). A picker that throws is a quality `fail`.
 - **Score record:** Each score records `name`, `version`, `value`, `pass`, `reason`, and `data.judge`. Classifiers also record `data.label`, `choices`, and `passByLabel` (or `expectedLabels` / `data.expectedLabels`). See [what a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records).
 - **Custom client envelope:** Custom text clients must return a reply with string `text` and nonempty `model`. Invalid `text` or `model` fields fail without inspecting the value or reading `usage`/`json`.
-- **Replies:** Judges read `reply.json` when it is an object, else one JSON object in `reply.text` (optional `json` fence): `{ reason, pass }` for rubrics or `{ reason, label }` for classifiers.
+- **Replies:** Judges read `{ reason, pass }` for rubrics or `{ reason, label }` for classifiers. Supply `json`, JSON `text` (optionally in one bare or `json` fence), or both. If supplied, both must be valid and agree.
 - **Errors:** Any other invalid reply, rejected `model.generate` call, or top-level reply/usage read error is an infrastructure `error` (preserving the read error's cause, except inside `reply.json`; see [reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply)).
 
 ### Trajectory judge
@@ -173,8 +173,8 @@ const weightedDialogue = conversationStepsJudge({ decisions, steps });
   - Nonblank `criteria` requires `model` and makes one call with `evaluation-steps@1` (optional `temperature` `0`–`2`, optional `signal`).
   - `{ steps }` validates and copies supplied steps without a model call (forbids `model`, `temperature`, and `signal`).
   - Replies require string `text` and nonempty string `model`; invalid replies are infrastructure errors, and step generation does not read usage.
-- **`stepsJudge(options)`:** Returns a `Scorer` with version `steps@1`. Options type is `StepsJudgeOptions<I, O, E>`, with shared controls in `StepsOptions`.
-- **`conversationStepsJudge(options)`:** Uses `conversation-steps@1` and `ConversationStepsJudgeOptions<O>`. Grades a full `Conversation` using the same validated, numbered transcript as conversation metrics. Only `output` differs (`(output) => Conversation | undefined`, default task output); has no `input`, `expected`, or `context` option.
+- **`stepsJudge(options)`:** Returns a `Scorer` with version `steps@1:reply2` for `model`. Options type is `StepsJudgeOptions<I, O, E>`, with shared controls in `StepsOptions`.
+- **`conversationStepsJudge(options)`:** Returns a `Scorer` with version `conversation-steps@1:reply2` for `model`. Uses `ConversationStepsJudgeOptions<O>` and grades a full `Conversation` using the same validated, numbered transcript as conversation metrics. Only `output` differs (`(output) => Conversation | undefined`, default task output); has no `input`, `expected`, or `context` option.
 
 | Option                        | Default                         | Meaning                                                                                                                                                                                                    |
 | ----------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -193,12 +193,12 @@ const weightedDialogue = conversationStepsJudge({ decisions, steps });
 
 - **With `model`:** Expects `{ reason: string, grade: integer }` in `1`..`10` (normalized to `(grade - 1) / 9`; `data.grade` keeps the integer, including in strict mode). Records `stepsHash`, bands, effective threshold, strict mode, template, model, and temperature in `data.judge`.
 - **With `decisions`:** Sends one `score` question named `grade` offering permitted integer grades in ascending order (at least two grades when bands are set) as a fresh deep copy over JSON state `{ input, output, expected, context }` (or `{ output }` for conversations).
-- **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data.grade`, `data.probabilities`, and `data.confidence`. Excluded grades cannot receive probability; band bounds allow `1e-12` tolerance before strict mode.
+- **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data.grade`, `data.probabilities`, and `data.confidence`. The band check allows for the accepted probability-sum tolerance before strict scoring. Scorer versions are `steps@1:decision2` and `conversation-steps@1:decision2`.
 - **Identity and errors:** Decision identity adds `replyModel` and `questionsHash` (also `promptHash`). Invalid replies or failed calls are infrastructure `error` (valid usage still counts), and abort signals forward. Calibrate with boolean human labels. See the [steps-judge contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md).
 
 ## Metric judges
 
-`metricJudge(metric, options)` grades one built-in property, such as faithfulness. The metric fixes the evidence fields, prompt layout, and reply schema, so you write no prompt or `input`/`output`/`context` picker. It returns a core `Scorer` with `version` `<template id>@<template version>`.
+`metricJudge(metric, options)` grades one built-in property, such as faithfulness. The metric fixes the evidence fields, prompt layout, and reply schema, so you write no prompt or `input`/`output`/`context` picker. In `model` mode it returns a core `Scorer` with `version` `<template id>@<template version>:reply2`.
 
 ```ts
 import { defineEval, type EvalCase } from '@trialkit/core';
@@ -534,7 +534,7 @@ export const faithfulness = metricJudge(faithfulnessV1, {
 
 ## Pairwise judge
 
-`pairwiseJudge(options)` asks which of two responses to one request better meets your rubric—for example, a candidate reply from a new prompt against a baseline reply. It runs both A/B orders so position cannot decide, returning a score with `version` `preference@1`.
+`pairwiseJudge(options)` asks which of two responses to one request better meets your rubric—for example, a candidate reply from a new prompt against a baseline reply. It runs both A/B orders so position cannot decide, returning a score with `version` `preference@1:reply2`.
 
 ```ts
 import { defineEval, type EvalCase } from '@trialkit/core';
@@ -583,7 +583,7 @@ export default defineEval({
 
 - **Labels and position bias:** If both orders prefer the same side, the label is `candidate` (`1`), `baseline` (`0`), or `tie` (`0.5`). If the orders disagree, the label is `tie` and `data.orderConsistent` is `false`.
   - The default pass rule accepts all ties (including order flips), so position bias can inflate pass rates. Calibrate on labeled pairs and inspect order flips; the CLI's separate not-worse rate excludes recorded flips.
-- **Record:** Records `data.label`, `data.orderConsistent`, `data.orders` (which side was response A, plus raw label and reason per call), and `data.judge` (one `promptHash`, `replyModel` of the first reply, `choices`, and `passByLabel`). In `calibrate`, use human labels `candidate`, `baseline`, or `tie`.
+- **Record:** Records `data.label`, `data.orderConsistent`, `data.orderFlipRate` (1 for disagreement, 0 for agreement), `data.orders` (which side was A, plus raw label and reason per call), and `data.judge`. In `calibrate`, use human labels `candidate`, `baseline`, or `tie`.
 - **Cancellation:** Cancellation is checked before each model call, including the second pairwise order, even if a custom client ignores its signal.
 - **Errors:** `request` must be a nonblank string, and `baseline` and `candidate` must be strings (empty strings are valid). Bad evidence ends the trial in `error` before the first call (e.g. `pairwiseJudge: preference@1: evidence.baseline must be a string for case kettle, got undefined`).
   - Identical responses get no shortcut. A failed or unreadable reply in either order ends the trial in `error` (no second call after a failed first call; usage from each reply counts). Other judges refuse `preferenceV1`, and it is not in `@trialkit/judge/metrics`. See [pairwise judge](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge).
@@ -628,7 +628,7 @@ const decisionHeadings = dagJudge({ decisions: dagDecisions, graph });
 | `graph`           | Required                                                              | Nonempty array of `DagNode` values (`DagJudgeOptions` / `ConversationDagJudgeOptions`).                                |
 | `model`           | Required without `decisions`, or when any node is a task              | Injected `ModelClient`; task nodes always use it. Creation checks all branches.                                        |
 | `decisions`       | Unset                                                                 | Injected `DecisionClient` for judgment nodes. A graph without task nodes needs no `model`.                             |
-| `name`            | `dag`                                                                 | Scorer name; version is `dag@2`.                                                                                       |
+| `name`            | `dag`                                                                 | Scorer name; version is `dag@2:reply2` for graphs that can call a text model, otherwise `dag@2`.                       |
 | `input`, `output` | Case input and task output; selected window for the conversation form | Text pickers; non-string defaults become canonical JSON. Missing or unrenderable evidence is misuse.                   |
 | `expected`        | String case reference, otherwise `(none)`                             | Fixed text or reference picker. Other `expected` values are not sent unless selected.                                  |
 | `temperature`     | Unset                                                                 | Model calls only: number from `0` to `2`. Any supplied value, including `0`, requires `model`; unset sends no field.   |

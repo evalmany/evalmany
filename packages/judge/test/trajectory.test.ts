@@ -45,7 +45,7 @@ describe('trajectoryJudge', () => {
       ctx: fakeContext(),
     });
     expect(judge.name).toBe('trajectory');
-    expect(judge.version).toBe('trajectory@1');
+    expect(judge.version).toBe('trajectory@1:reply2');
     expect(result).toMatchObject({ value: 0, pass: false, reason: 'The lookup failed.' });
     expect(model.systemPrompt()).toBe(fixture.system);
     expect(model.userPrompt()).toBe(fixture.user);
@@ -138,7 +138,7 @@ describe('trajectoryJudge', () => {
       ...common,
       template: undefined,
     } as unknown as TrajectoryJudgeOptions;
-    expect(trajectoryJudge(undefinedTemplate).version).toBe(`${trajectoryV1.id}@1`);
+    expect(trajectoryJudge(undefinedTemplate).version).toBe(`${trajectoryV1.id}@1:reply2`);
   });
 
   it('keeps absent arguments distinct from explicit null in the transcript', async () => {
@@ -347,7 +347,7 @@ describe('trajectoryJudge', () => {
       } else {
         expect(trial?.scores[0]).toMatchObject({
           name: 'trajectory',
-          version: 'trajectory@1',
+          version: 'trajectory@1:reply2',
           value: Number(outcome === 'pass'),
           data: {
             judge: { model: 'fake:judge', replyModel: 'fake-model-1', template: 'trajectory@1' },

@@ -464,7 +464,7 @@ export const preference = pairwiseJudge({
 
 - Score pairs with `await score(preference, { request, baseline, candidate })`.
 - Check `data.orderConsistent` before trusting ties: the default `passLabel` accepts ties even if the judge flipped its answer when the order reversed.
-- Calibrate on human-labeled pairs and read the separate not-worse rate in the report. See the [pairwise contract](../spec/judge-templates/README.md#pairwise-judge) for score and order rules.
+- Calibrate on human-labeled pairs. Read the not-worse rate in the report and the change in order-flip rate in `compare`. See the [pairwise contract](../spec/judge-templates/README.md#pairwise-judge) for score and order rules.
 
 ## Calibrate before you trust a judge
 
@@ -736,6 +736,8 @@ To upgrade an existing node:test replay workflow:
 3. Verify the updated replay locally with your cassette. If the check is required, arrange a one-time, repository-owner-approved exception for the migration PR. Restore the requirement after it lands, when both checkouts can write the TAP file.
 
 Use `--no-gate-rate` to turn off the paired rate condition, not coverage. If a fixed-trial comparison is missing requested trials, the gate still fails for coverage.
+
+For a suite with one or two paired cases, the paired rate condition cannot fail. Tag must-pass cases with a configured `--gate-flips` tag (`regression` by default), or use `--gate-flips all` to gate every pass-to-fail flip.
 
 | Outcome                         | `Gate failed:` categories           | Key evidence                                       | What to do next                                                            |
 | ------------------------------- | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |

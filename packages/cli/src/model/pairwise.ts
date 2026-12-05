@@ -136,15 +136,23 @@ function compareScorer(
     comparedCases: before.length,
     baseExcluded,
     headExcluded,
-    change: {
-      candidate: b.candidate - a.candidate,
-      baseline: b.baseline - a.baseline,
-      tie: b.tie - a.tie,
-      candidateShare: b.candidateShare - a.candidateShare,
-      notWorseRate:
-        a.notWorseRate === null || b.notWorseRate === null ? null : b.notWorseRate - a.notWorseRate,
-      orderFlips: b.orderFlips - a.orderFlips,
-      orderReported: b.orderReported - a.orderReported,
-    },
+    change: pairwiseChange(a, b),
+  };
+}
+
+function pairwiseChange(a: PairwiseSummary, b: PairwiseSummary): PairwiseComparison['change'] {
+  return {
+    candidate: b.candidate - a.candidate,
+    baseline: b.baseline - a.baseline,
+    tie: b.tie - a.tie,
+    candidateShare: b.candidateShare - a.candidateShare,
+    notWorseRate:
+      a.notWorseRate === null || b.notWorseRate === null ? null : b.notWorseRate - a.notWorseRate,
+    orderFlipRate:
+      a.orderFlipRate === null || b.orderFlipRate === null
+        ? null
+        : b.orderFlipRate - a.orderFlipRate,
+    orderFlips: b.orderFlips - a.orderFlips,
+    orderReported: b.orderReported - a.orderReported,
   };
 }

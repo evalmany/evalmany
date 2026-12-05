@@ -157,7 +157,7 @@ export function pairwiseJudge(
 
   return {
     name: name ?? template.id,
-    version,
+    version: `${version}:reply2`,
     async score({ evalCase, output, ctx }) {
       const read = readPair(pick === undefined ? output : pick(evalCase, output));
       if ('place' in read) throw evidenceMisuse(`${JUDGE}: ${version}`, read, evalCase.id);
@@ -177,6 +177,7 @@ export function pairwiseJudge(
         data: {
           label,
           orderConsistent: consistent,
+          orderFlipRate: Number(!consistent),
           orders,
           // Both calls send the same system prompt; the first reply names the model.
           judge: await recordOf(first.system, first.replyModel),

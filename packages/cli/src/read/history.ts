@@ -16,7 +16,7 @@ import {
 } from '@trialkit/core/node';
 import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
-import { estimates } from '../rates.js';
+import { estimates, stopsEarly } from '../rates.js';
 import { compareNames } from '../util.js';
 import {
   CASE_OUTCOMES,
@@ -529,7 +529,7 @@ function addScorer(run: RunBuilder, { name, version, judge }: TrialScore): void 
 function buildRun(started: StartedEvent, builder: RunBuilder, file: string): HistoryRun {
   const { cases, completion } = builder;
   const outcomes = countOutcomes(cases);
-  const rates = estimates(cases);
+  const rates = estimates(cases, !stopsEarly(started.policy));
   const usage = runUsage(builder);
   return {
     runId: started.runId,

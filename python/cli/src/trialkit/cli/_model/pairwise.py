@@ -174,6 +174,11 @@ def _compare_scorer(
                 if a["notWorseRate"] is None or b["notWorseRate"] is None
                 else b["notWorseRate"] - a["notWorseRate"]
             ),
+            "orderFlipRate": (
+                None
+                if a["orderFlipRate"] is None or b["orderFlipRate"] is None
+                else b["orderFlipRate"] - a["orderFlipRate"]
+            ),
             "orderFlips": b["orderFlips"] - a["orderFlips"],
             "orderReported": b["orderReported"] - a["orderReported"],
         },

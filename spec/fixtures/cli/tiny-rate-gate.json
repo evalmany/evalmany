@@ -1,0 +1,12 @@
+{
+  "diagnostic": "The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases regression or use --gate-flips all.",
+  "allDiagnostic": "The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%.",
+  "customDiagnostic": "The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases with a configured gate tag: \"release\", \"safety\".",
+  "noneDiagnostic": "The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Use --gate-flips all to gate every pass-to-fail flip.",
+  "zeroDiagnostic": "The paired rate gate was not evaluated: no comparable cases passed or failed on both sides.",
+  "cases": [
+    { "n": 1, "diagnostic": true, "failed": false },
+    { "n": 2, "diagnostic": true, "failed": false },
+    { "n": 3, "diagnostic": false, "failed": true }
+  ]
+}

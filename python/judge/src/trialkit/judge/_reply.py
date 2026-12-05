@@ -6,14 +6,14 @@ import asyncio
 import json
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, TypeGuard
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import Any, TypeGuard, cast
 
 from trialkit.core import InfrastructureError, ModelReply, TokenUsage, TrialContext
 from trialkit.core.util import describe_value, error_message, trim_text
 
 # One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
-_FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
+_FENCE = re.compile(r"^```(?:json)?[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
 
 
 class MeteredResponseError(InfrastructureError):
@@ -140,13 +140,98 @@ def record_reply_usage(
 
 
 def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]:
-    """The structured output when it is a dict, else the reply text as a JSON object.
+    """Read the reply object, requiring agreement when the client supplies both forms."""
+    if structured is None:
+        return _read_text_object(text, subject)
+    parsed = None if text == "" else _read_text_object(text, subject)
+    if not isinstance(structured, dict):
+        raise reply_unreadable(subject, "structured output is not a JSON object")
+    if parsed is not None:
+        try:
+            matches = _same_json(parsed, structured)
+        except (RuntimeError, TypeError, ValueError) as error:
+            raise reply_unreadable(subject, "cannot compare reply payloads") from error
+        if not matches:
+            raise reply_unreadable(subject, "text and structured output must match")
+        return parsed
+    return structured
 
-    One surrounding `json` fence is removed from the text first. Anything else raises the error of
-    `reply_unreadable`, with the parse error as its cause.
-    """
-    if isinstance(structured, dict):
-        return structured
+
+def _same_json(parsed: object, structured: object) -> bool:
+    """Walk only the parsed tree. The untrusted payload can share objects or contain cycles."""
+    pending = [(parsed, structured)]
+    while pending:
+        left, right = pending.pop()
+        if left is right:
+            continue
+        if isinstance(left, dict):
+            if not _compare_object(left, right, pending):
+                return False
+        elif isinstance(left, list):
+            if not _compare_array(left, right, pending):
+                return False
+        elif not _same_scalar(left, right):
+            return False
+    return True
+
+
+def _compare_object(
+    left: dict[str, object], right: object, pending: list[tuple[object, object]]
+) -> bool:
+    if not issubclass(type(right), dict):
+        return False
+    fields = cast("dict[object, object]", right)
+    if len(left) != dict.__len__(fields):
+        return False
+    unmatched = set(left)
+    for key, value in dict.items(fields):
+        if not issubclass(type(key), str):
+            return False
+        name = str.__str__(cast(str, key))
+        if name not in unmatched:
+            return False
+        unmatched.remove(name)
+        pending.append((left[name], value))
+    return True
+
+
+def _compare_array(left: list[object], right: object, pending: list[tuple[object, object]]) -> bool:
+    kind = type(right)
+    values: Iterator[object]
+    if issubclass(kind, list):
+        array = cast("list[object]", right)
+        size, values = list.__len__(array), list.__iter__(array)
+    elif issubclass(kind, tuple):
+        items = cast("tuple[object, ...]", right)
+        size, values = tuple.__len__(items), tuple.__iter__(items)
+    else:
+        return False
+    if len(left) != size:
+        return False
+    pending.extend(zip(left, values, strict=True))
+    return True
+
+
+def _same_scalar(left: object, right: object) -> bool:
+    kind = type(right)
+    if isinstance(left, str):
+        return issubclass(kind, str) and left == str.__str__(cast(str, right))
+    if isinstance(left, int | float) and not isinstance(left, bool):
+        if issubclass(kind, float):
+            return _double(left) == float.__float__(cast(float, right))
+        if kind is not bool and issubclass(kind, int):
+            return _double(left) == _double(int.__int__(cast(int, right)))
+    return False
+
+
+def _double(value: int | float) -> float:
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _read_text_object(text: str, subject: str) -> dict[str, Any]:
     text = trim_text(text)
     match = _FENCE.fullmatch(text)
     try:

@@ -88,7 +88,7 @@ Creating the judge checks `prompt` after the rubric and before the pass rule. A 
 
 What a score records:
 
-- `data.judge.template` and the `version` of the scorer stay the metric (`faithfulness@1`).
+- `data.judge.template` remains the metric (for example `faithfulness@1`). The override does not change the text scorer's version (for example `faithfulness@1:reply2`).
 - `data.judge.promptHash` is the hash of the rendered `system` prompt that was sent, as for every judge.
 - `data.judge.promptSource` is `built-in` or `override`. Every judge records it, and only `metricJudge` (`metric_judge`) with a `prompt` records `override`. A record without it means `built-in`, in `calibrate` and in `trialkit report` and `trialkit compare`.
 - `data.judge.userTemplateHash`: only an override records it, as one of the settings: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the `user` text of the override, as given, with its placeholders. `promptHash` covers the `system` prompt only, and a built-in template fixes its `user` text, so this hash tells apart two overrides that differ in `user` alone. They have the same `promptHash` and another `settingsHash`, so `trialkit compare` reports a change and `calibrate` refuses the mix. A built-in judge records no `userTemplateHash`, so its settings and every hash of a history from before the field stay the same.

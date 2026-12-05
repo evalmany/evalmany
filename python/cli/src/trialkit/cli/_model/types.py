@@ -266,6 +266,7 @@ class EvalComparison(TypedDict):
     differences: list[Difference]
     cases: dict[str, Any]
     rates: PassRateChanges
+    rateGateDiagnostic: NotRequired[str]
     passK: NotRequired[list[dict[str, Any]]]
     pairwise: NotRequired[list[dict[str, Any]]]
     usage: NotRequired[dict[str, dict[str, float | None]]]

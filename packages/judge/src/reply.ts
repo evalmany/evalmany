@@ -1,4 +1,5 @@
 import { infrastructureError, type ModelReply, type TokenUsage } from '@trialkit/core';
+import { plainJsonContainerKind } from '@trialkit/core/internal';
 import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
 
 const METERED_RESPONSE = Symbol.for('trialkit:metered-response-error');
@@ -39,7 +40,7 @@ export interface Choice {
 }
 
 // One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
-const JSON_FENCE = /^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$/;
+const JSON_FENCE = /^```(?:json)?[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$/;
 
 /**
  * Reads `{ reason, pass }`. The fields must be exactly these two, with these types.
@@ -108,12 +109,55 @@ export function readTextEnvelope(reply: ModelReply, subject: string): ModelReply
   return { text, model };
 }
 
-/**
- * The structured output when it is an object, else the reply text as JSON. Anything else throws an
- * infrastructure error `<subject> reply unreadable: ...`, with the parse error as its cause.
- */
+/** Read the reply object, requiring agreement when the client supplies both representations. */
 export function readObject(text: string, json: unknown, subject: string): Record<string, unknown> {
-  if (isPlainObject(json)) return json;
+  if (json == null) return readTextObject(text, subject);
+  const parsed = text === '' ? undefined : readTextObject(text, subject);
+  if (!isPlainObject(json))
+    throw replyUnreadable(subject, 'structured output is not a JSON object');
+  if (parsed !== undefined) {
+    let matches: boolean;
+    try {
+      matches = sameJson(parsed, json);
+    } catch (cause) {
+      throw replyUnreadable(subject, 'cannot compare reply payloads', cause);
+    }
+    if (!matches) throw replyUnreadable(subject, 'text and structured output must match');
+    return parsed;
+  }
+  return json;
+}
+
+/** Walk only the parsed tree. The untrusted payload can share objects or contain cycles. */
+function sameJson(parsed: object, structured: object): boolean {
+  const pending: [unknown, unknown][] = [[parsed, structured]];
+  for (let pair = pending.pop(); pair !== undefined; pair = pending.pop()) {
+    const [left, right] = pair;
+    if (left === right) continue;
+    if (left === null || typeof left !== 'object' || right === null || typeof right !== 'object')
+      return false;
+    if (!compareMembers(left, right, pending)) return false;
+  }
+  return true;
+}
+
+function compareMembers(left: object, right: object, pending: [unknown, unknown][]): boolean {
+  const array = Array.isArray(left);
+  if (plainJsonContainerKind(right) !== (array ? 'array' : 'object')) return false;
+  if (array && Object.getOwnPropertyDescriptor(right, 'length')?.value !== left.length)
+    return false;
+  const keys = Reflect.ownKeys(left);
+  if (keys.length !== Reflect.ownKeys(right).length) return false;
+  for (const key of keys) {
+    const field = Object.getOwnPropertyDescriptor(right, key);
+    if (!(field && Object.hasOwn(field, 'value'))) return false;
+    if (field.enumerable !== (!array || key !== 'length')) return false;
+    pending.push([Reflect.get(left, key), field.value]);
+  }
+  return true;
+}
+
+function readTextObject(text: string, subject: string): Record<string, unknown> {
   const trimmed = trimText(text);
   let value: unknown;
   try {

@@ -593,6 +593,7 @@
                   "tie": 0,
                   "candidateShare": 0.0625,
                   "notWorseRate": null,
+                  "orderFlipRate": null,
                   "orderFlips": 0,
                   "orderReported": 1
                 }

@@ -131,7 +131,7 @@ def test_selected_path_records_questions_answers_reasons_and_strict_requests(
     assert row["replies"][0]["text"] == ", ".join(row["output"].split("\n"))
     assert (judge.name, judge.version, result.value, result.passed) == (
         "dag",
-        "dag@2",
+        "dag@2:reply2",
         row["value"],
         row["pass"],
     )

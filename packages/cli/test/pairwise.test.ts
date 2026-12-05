@@ -178,7 +178,7 @@ describe('pairwise reports', () => {
     const trials = await readTrials([run]);
     expect(trials.get(run.runId)?.get('a')?.[0]?.scores[0]).toMatchObject({
       name: 'preference',
-      version: 'preference@1',
+      version: 'preference@1:reply2',
       label: 'candidate',
       orderConsistent: true,
     });
@@ -190,7 +190,7 @@ describe('pairwise reports', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'preference',
-          version: 'preference@1',
+          version: 'preference@1:reply2',
           candidate: 1,
           baseline: 1,
           tie: 2,
@@ -232,7 +232,7 @@ describe('pairwise reports', () => {
       visibleText(renderReport(summary, 'html')),
     ]) {
       expect(text).toContain('Pairwise');
-      expect(text).toContain('preference@preference@1');
+      expect(text).toContain('preference@preference@1:reply2');
       expect(text).toContain('87.5%');
       expect(text).toContain('Not worse, orders agreed');
       expect(text).toContain('Order flips');
@@ -257,7 +257,7 @@ describe('pairwise reports', () => {
     expect(pair).toMatchObject({
       base: { candidate: 1, baseline: 1, tie: 2, candidateShare: 0.5, orderFlips: 1 },
       head: { candidate: 3, baseline: 0, tie: 1, candidateShare: 0.875, orderFlips: 0 },
-      change: { candidateShare: 0.375, notWorseRate: 1 - 2 / 3 },
+      change: { candidateShare: 0.375, notWorseRate: 1 - 2 / 3, orderFlipRate: -0.25 },
     });
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(comparison, format);
@@ -266,10 +266,14 @@ describe('pairwise reports', () => {
       expect(text).toContain('87.5%');
       expect(text).toContain('+37.5');
       expect(text).toContain('Not worse, orders agreed');
+      expect(text).toContain('-25.0 pp');
     }
     const result = await cli('compare', baseFile, headFile, '--format=json');
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout).evals[0].pairwise[0].change.candidateShare).toBe(0.375);
+    expect(JSON.parse(result.stdout).evals[0].pairwise[0].change).toMatchObject({
+      candidateShare: 0.375,
+      orderFlipRate: -0.25,
+    });
   });
 
   it('compares only shared scored cases with the same input, without gating on the result', async () => {

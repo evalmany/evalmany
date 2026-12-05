@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type CaseResult, rate } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
+import { toJson } from '../src/commands/output.js';
 import {
   type CompareOptions,
   compareRuns,
@@ -56,6 +58,17 @@ function policyRecords(run: HistoryRun, failedTrials: number): CaseRecord[] {
 
 const check = (name: string, outcome: CheckRecord['outcome']): CheckRecord => ({ name, outcome });
 
+const tinyRateGate = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/cli/tiny-rate-gate.json', import.meta.url), 'utf8'),
+) as {
+  diagnostic: string;
+  allDiagnostic: string;
+  customDiagnostic: string;
+  noneDiagnostic: string;
+  zeroDiagnostic: string;
+  cases: { n: number; diagnostic: boolean; failed: boolean }[];
+};
+
 /** What `kind` says of each flip: `[case id, kind]`. */
 const kinds = (flips: readonly { caseId: string; kind: string }[]) =>
   flips.map(({ caseId, kind }) => [caseId, kind]);
@@ -100,6 +113,69 @@ function singleCaseRuns(
 }
 
 describe('the regression rule', () => {
+  it.each(tinyRateGate.cases)('explains the paired rate gate with $n cases', (row) => {
+    const template = runOfEval(base, 'flaky');
+    const make = (pass: boolean): HistoryRun => ({
+      ...template,
+      runId: pass ? 'tiny-base' : 'tiny-head',
+      dataset: { ...template.dataset, size: row.n },
+      policy: { trials: 1, verdict: 'all', earlyStop: false, errorRetries: 0 },
+      cases: template.cases.slice(0, row.n).map((record) => ({
+        ...record,
+        outcome: pass ? 'pass' : 'fail',
+        passes: Number(pass),
+        failures: Number(!pass),
+        tags: [],
+      })),
+      checks: [],
+    });
+    const before = make(true);
+    const after = make(false);
+    const comparison = compareRuns([before], [after]);
+    expect(comparison.evals[0]?.rates.paired.cases).toBe(row.n);
+    expect(comparison.failed).toBe(row.failed);
+    expect(gateFailure(comparison, { failOnRegression: true, missingBase: false })).toBe(
+      row.failed ? 'gate failed' : undefined,
+    );
+    const json = JSON.parse(toJson(comparison)) as { evals: { rateGateDiagnostic?: string }[] };
+    expect(json.evals[0]?.rateGateDiagnostic).toBe(
+      row.diagnostic ? tinyRateGate.diagnostic : undefined,
+    );
+    for (const format of ['text', 'markdown'] as const) {
+      expect(renderComparison(comparison, format).includes(tinyRateGate.diagnostic)).toBe(
+        row.diagnostic,
+      );
+    }
+    const all = compareRuns([before], [after], { gateFlips: 'all' });
+    expect(all.failed).toBe(true);
+    if (row.n === 1) {
+      const custom = { gateFlips: ['release', 'safety'] };
+      const comparisons = [
+        [all, tinyRateGate.allDiagnostic, true],
+        [compareRuns([before], [after], custom), tinyRateGate.customDiagnostic, false],
+        [compareRuns([before], [after], { gateFlips: 'none' }), tinyRateGate.noneDiagnostic, false],
+      ] as const;
+      for (const [model, diagnostic, failed] of comparisons) {
+        expect(model.failed).toBe(failed);
+        expect(model.evals[0]?.rateGateDiagnostic).toBe(diagnostic);
+        for (const format of ['text', 'markdown'] as const) {
+          expect(renderComparison(model, format)).not.toContain(tinyRateGate.diagnostic);
+        }
+      }
+      const uncounted = editCases(after, { f01: { outcome: 'error', failures: 0, errors: 1 } });
+      const model = compareRuns([before], [uncounted], custom);
+      expect(model.notCompared[0]?.comparison?.rateGateDiagnostic).toBe(
+        tinyRateGate.zeroDiagnostic,
+      );
+      expect(
+        compareRuns([before], [editCases(after, { f01: { tags: ['release'] } })], custom).failed,
+      ).toBe(true);
+    }
+    expect(
+      compareRuns([before], [editCases(after, { f01: { tags: ['regression'] } })]).failed,
+    ).toBe(true);
+  });
+
   it('reports a case with 200,000 counted trials on each side', () => {
     const [before, after] = singleCaseRuns(
       { passes: 200_000, failures: 0 },

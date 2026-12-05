@@ -9,19 +9,123 @@ from typing import Any, cast
 import pytest
 
 from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import HistoryRun
+from trialkit.cli._history.types import CaseRecord, HistoryRun
 from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._model.gate import gate_failure
 from trialkit.cli._model.pairwise import case_interval
 from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import CompareOptions, SummaryOptions
+from trialkit.cli._render.comparison import render_comparison
+from trialkit.cli._render.report import render_report
 from trialkit.core import wilson
 from trialkit.core.util import score_interval
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures"
+TINY_RATE_GATE = json.loads((ROOT / "cli/tiny-rate-gate.json").read_text(encoding="utf-8"))
 
 
 def _fixture_run() -> HistoryRun:
     return read_history([str(ROOT / "cli/histories/gate/base.jsonl")])["runs"][0]
+
+
+@pytest.mark.parametrize("row", TINY_RATE_GATE["cases"], ids=lambda row: str(row["n"]))
+def test_explains_the_paired_rate_gate_with_few_cases(row: dict[str, Any]) -> None:
+    template = _fixture_run()
+    n = row["n"]
+
+    def make(*, passed: bool) -> HistoryRun:
+        return {
+            **template,
+            "runId": "tiny-base" if passed else "tiny-head",
+            "dataset": {**template["dataset"], "size": n},
+            "policy": {"trials": 1, "verdict": "all", "earlyStop": False, "errorRetries": 0},
+            "cases": [
+                {
+                    **template["cases"][0],
+                    "caseId": str(index),
+                    "outcome": "pass" if passed else "fail",
+                    "passes": int(passed),
+                    "failures": int(not passed),
+                    "tags": [],
+                }
+                for index in range(n)
+            ],
+            "checks": [],
+        }
+
+    before, after = make(passed=True), make(passed=False)
+    model = compare_runs([before], [after])
+    assert model["evals"][0]["rates"]["paired"]["cases"] == n
+    assert model["failed"] is row["failed"]
+    assert gate_failure(model, fail_on_regression=True, missing_base=False) == (
+        "gate failed" if row["failed"] else None
+    )
+    diagnostic = TINY_RATE_GATE["diagnostic"]
+    output = json.loads(render_comparison(model, "json"))
+    assert output["evals"][0].get("rateGateDiagnostic") == (
+        diagnostic if row["diagnostic"] else None
+    )
+    for format_name in ("text", "markdown"):
+        assert (diagnostic in render_comparison(model, format_name)) is row["diagnostic"]
+    all_flips = compare_runs([before], [after], CompareOptions(gate_flips="all"))
+    assert all_flips["failed"]
+    if n == 1:
+        custom = CompareOptions(gate_flips=["release", "safety"])
+        comparisons = (
+            (all_flips, "allDiagnostic", True),
+            (compare_runs([before], [after], custom), "customDiagnostic", False),
+            (
+                compare_runs([before], [after], CompareOptions(gate_flips="none")),
+                "noneDiagnostic",
+                False,
+            ),
+        )
+        for compared, expected_key, failed in comparisons:
+            assert compared["failed"] is failed
+            assert compared["evals"][0]["rateGateDiagnostic"] == TINY_RATE_GATE[expected_key]
+            for format_name in ("text", "markdown"):
+                assert diagnostic not in render_comparison(compared, format_name)
+        error: CaseRecord = {**after["cases"][0], "outcome": "error", "failures": 0, "errors": 1}
+        uncounted = compare_runs([before], [{**after, "cases": [error]}], custom)
+        assert (
+            uncounted["notCompared"][0]["comparison"]["rateGateDiagnostic"]
+            == TINY_RATE_GATE["zeroDiagnostic"]
+        )
+        after["cases"][0]["tags"] = ["release"]
+        assert compare_runs([before], [after], custom)["failed"]
+    after["cases"][0]["tags"] = ["regression"]
+    assert compare_runs([before], [after])["failed"]
+
+
+def test_early_stop_keeps_trial_rates_without_wilson_bounds() -> None:
+    path = ROOT / "cli/histories/early-stop.jsonl"
+    history = read_history([str(path)])
+    assert not history["warnings"]
+    by_id = {run["runId"]: run for run in history["runs"]}
+    early, fixed = by_id["early-stop"], by_id["fixed"]
+    expected = {
+        "early-stop": {"passes": 2, "n": 2, "rate": 1},
+        "fixed": {"passes": 2, "n": 3, "rate": 2 / 3},
+    }
+    for before, after in ((early, fixed), (fixed, early)):
+        model = compare_runs([before], [after])
+        series = json.loads(render_comparison(model, "json"))["evals"][0]
+        assert series["rates"]["paired"]["change"] is None
+        assert series["rates"]["trials"] == {
+            "base": expected[before["runId"]],
+            "head": expected[after["runId"]],
+            "change": None,
+        }
+        assert series["tags"][0]["trials"] == series["rates"]["trials"]
+        assert "low" in series["rates"]["cases"]["base"]
+
+    assert early["trialPassRate"] == expected["early-stop"]
+    assert fixed["trialPassRate"] is not None
+    assert "high" in fixed["trialPassRate"]
+    warnings: list[str] = []
+    report = render_report(summarize_history([early]), warnings.append)
+    assert "100.0% (1 cases, 2 trials)" in report
+    assert not warnings
 
 
 def test_pairwise_case_intervals_account_for_clusters_and_unequal_weights() -> None:
@@ -96,10 +200,17 @@ def _score(
     }
 
 
-def _history(path: Path, side: str, *, errored: bool = False, version: str = "preference@1") -> str:
+def _history(
+    path: Path,
+    side: str,
+    *,
+    errored: bool = False,
+    version: str = "preference@1",
+    shared_agreement: bool | None = True,
+) -> str:
     common = {"schemaVersion": 1, "runId": side, "time": "2026-11-01T10:00:00.000Z"}
     labels = {
-        "shared": ("candidate", True),
+        "shared": ("candidate" if shared_agreement else "tie", shared_agreement),
         "changed": ("candidate" if side == "base" else "tie", True),
         "base-only": ("candidate" if side == "base" else "unknown", True),
         "head-only": ("unknown" if side == "base" else "tie", True),
@@ -172,6 +283,23 @@ def test_pairwise_uses_only_shared_scored_inputs_and_known_agreement(tmp_path: P
     assert pairwise["base"]["candidateShareInterval"]["low"] < 0.75
     assert series["failure"] is None
     assert result["failed"] is False
+
+
+@pytest.mark.parametrize(("agreement", "delta"), [(False, 1), (None, None)])
+def test_pairwise_reports_the_order_flip_rate_change_without_gating(
+    tmp_path: Path, *, agreement: bool | None, delta: float | None
+) -> None:
+    base = _read(_history(tmp_path / "base.jsonl", "base"))
+    head = _read(_history(tmp_path / "head.jsonl", "head", shared_agreement=agreement))
+    model = compare_runs([base], [head])
+    output = json.loads(render_comparison(model, "json"))
+    pair = output["evals"][0]["pairwise"][0]
+    assert pair["base"]["orderFlipRate"] == 0
+    assert pair["head"]["orderFlipRate"] == delta
+    assert pair["change"]["orderFlipRate"] == delta
+    assert output["failed"] is False
+    for format_name in ("text", "markdown"):
+        assert ("+100.0 pp" in render_comparison(model, format_name)) is (delta is not None)
 
 
 def test_pairwise_scorer_versions_must_match(tmp_path: Path) -> None:

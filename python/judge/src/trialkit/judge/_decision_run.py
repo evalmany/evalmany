@@ -20,6 +20,8 @@ from trialkit.core.util import describe_value, error_message
 
 from ._reply import MeteredResponseError, finite_number, record_reply_usage
 
+_DISTRIBUTION_SUM_TOLERANCE = 1e-6
+
 
 def decision_client_of(value: object, option: str) -> DecisionClient:
     client = cast("DecisionClient", value)
@@ -50,7 +52,7 @@ def _check_distribution(name: str, values: Iterable[float]) -> None:
         if not _probability(p):
             raise _unreadable(f"answer {name} has an invalid distribution")
         total += p
-    if not 1 - 0.000001 <= total <= 1 + 0.000001:
+    if not 1 - _DISTRIBUTION_SUM_TOLERANCE <= total <= 1 + _DISTRIBUTION_SUM_TOLERANCE:
         raise _unreadable(f"answer {name} has an invalid distribution")
 
 

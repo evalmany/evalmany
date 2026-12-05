@@ -90,8 +90,10 @@ function readChoiceDistribution(
   return snapshot;
 }
 
+export const DISTRIBUTION_SUM_TOLERANCE = 1e-6;
+
 function checkDistributionTotal(name: string, total: number): void {
-  if (total < 1 - 0.000001 || total > 1 + 0.000001)
+  if (total < 1 - DISTRIBUTION_SUM_TOLERANCE || total > 1 + DISTRIBUTION_SUM_TOLERANCE)
     unreadable(`answer ${name} has an invalid distribution`);
 }
 

@@ -1,0 +1,8 @@
+{"schemaVersion":1,"runId":"early-stop","time":"2026-10-03T10:00:00.000Z","type":"RunStarted","evalName":"classify","labels":{},"dataset":{"id":"cases","hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1},"library":{"name":"trialkit-core","version":"1"},"policy":{"trials":3,"verdict":"majority","earlyStop":true,"errorRetries":0}}
+{"schemaVersion":1,"runId":"early-stop","time":"2026-10-03T10:00:00.000Z","type":"CaseStarted","caseId":"a","tags":["same"]}
+{"schemaVersion":1,"runId":"early-stop","time":"2026-10-03T10:00:00.000Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":2,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"early-stop","time":"2026-10-03T10:00:00.000Z","type":"RunCompleted","summary":{"cases":{},"checks":{},"ok":true,"durationMs":0}}
+{"schemaVersion":1,"runId":"fixed","time":"2026-10-04T10:00:00.000Z","type":"RunStarted","evalName":"classify","labels":{},"dataset":{"id":"cases","hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1},"library":{"name":"trialkit-core","version":"1"},"policy":{"trials":3,"verdict":"majority","earlyStop":false,"errorRetries":0}}
+{"schemaVersion":1,"runId":"fixed","time":"2026-10-04T10:00:00.000Z","type":"CaseStarted","caseId":"a","tags":["same"]}
+{"schemaVersion":1,"runId":"fixed","time":"2026-10-04T10:00:00.000Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":2,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"fixed","time":"2026-10-04T10:00:00.000Z","type":"RunCompleted","summary":{"cases":{},"checks":{},"ok":true,"durationMs":0}}

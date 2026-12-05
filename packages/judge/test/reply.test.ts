@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import type { ModelReply } from '@trialkit/core';
 import { isInfrastructureError } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
   modelCallFailed,
   parseChoice as readChoice,
+  readObject,
   parseVerdict as readVerdict,
 } from '../src/reply.js';
 
@@ -32,6 +34,19 @@ const replyOf = (fields: { text: string; json?: unknown }): ModelReply => ({
   model: 'fake:judge',
   ...fields,
 });
+const replies = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/judge-replies.json', import.meta.url), 'utf8'),
+) as {
+  verdict: {
+    id: string;
+    text?: string;
+    json?: unknown;
+    error?: string;
+    pass?: boolean;
+    reason?: string;
+  }[];
+  object: { id: string; text: string; json: unknown; error?: string }[];
+};
 const parseVerdict = (fields: { text: string; json?: unknown }) => readVerdict(replyOf(fields));
 const parseChoice = (
   fields: { text: string; json?: unknown },
@@ -43,15 +58,37 @@ const labels = new Map([
   ['bad', 0],
 ]);
 
+it.each(replies.object)('compares parsed values: $id', ({ text, json, error }) => {
+  if (error !== undefined) {
+    expect(unreadable(() => readObject(text, json, 'judge'))).toBe(`${PREFIX}${error}`);
+  } else {
+    expect(readObject(text, json, 'judge')).toEqual(JSON.parse(text));
+  }
+});
+
+it('rejects a different reason without printing either payload', () => {
+  const reply = { text: GOOD, json: { reason: 'private'.repeat(1_000), pass: true } };
+  expect(unreadable(() => parseVerdict(reply))).toBe(
+    `${PREFIX}text and structured output must match`,
+  );
+});
+
+it('does not traverse a mismatched structured subtree', () => {
+  const nodes: unknown[] = [];
+  nodes.push(nodes, nodes);
+  expect(unreadable(() => parseVerdict({ text: GOOD, json: { reason: nodes, pass: true } }))).toBe(
+    `${PREFIX}text and structured output must match`,
+  );
+});
+
 describe('parseVerdict', () => {
-  it('reads the structured output when it is an object, and the text when it is not', () => {
-    expect(parseVerdict({ text: '', json: { reason: 'r', pass: false } })).toEqual({
-      reason: 'r',
-      pass: false,
-    });
-    // A structured output that is not an object does not hide the text.
-    expect(parseVerdict({ text: GOOD, json: 5 })).toEqual({ reason: 'fine', pass: true });
-    expect(parseVerdict({ text: `  ${GOOD}\n` })).toEqual({ reason: 'fine', pass: true });
+  it.each(replies.verdict)('reads the shared fixture: $id', (row) => {
+    const reply = { text: row.text ?? '', json: row.json };
+    if (row.error !== undefined) {
+      expect(unreadable(() => parseVerdict(reply))).toContain(row.error);
+    } else {
+      expect(parseVerdict(reply)).toEqual({ reason: row.reason ?? 'r', pass: row.pass });
+    }
   });
 
   it.each([
@@ -68,7 +105,6 @@ describe('parseVerdict', () => {
     ['text before the fence', `Here you go:\n\`\`\`json\n${GOOD}\n\`\`\``],
     ['text after the fence', `\`\`\`json\n${GOOD}\n\`\`\`\nHope that helps.`],
     ['a fence of another language', `\`\`\`js\n${GOOD}\n\`\`\``],
-    ['a fence without a language', `\`\`\`\n${GOOD}\n\`\`\``],
     ['two fences', `\`\`\`json\n${GOOD}\n\`\`\`\n\`\`\`json\n${GOOD}\n\`\`\``],
   ])('does not read %s', (_name, text) => {
     expect(unreadable(() => parseVerdict({ text }))).toMatch(
@@ -76,9 +112,9 @@ describe('parseVerdict', () => {
     );
   });
 
-  it('says that empty text with non-object structured output is not JSON', () => {
-    expect(unreadable(() => parseVerdict({ text: '', json: 5 }))).toBe(
-      `${PREFIX}the reply is not valid JSON: ""`,
+  it('rejects non-object structured output without text', () => {
+    expect(unreadable(() => parseVerdict({ text: '', json: 5 }))).toContain(
+      'structured output is not a JSON object',
     );
   });
 

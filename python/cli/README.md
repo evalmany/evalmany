@@ -171,9 +171,12 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - **Regression rule and statistics:**
   - See [the regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) for gate categories, coverage, exceptions, cost limits, and statistical assumptions, and the [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) for exact output and selection rules.
   - Read coverage before rates. Summaries separate quality regression, errors, coverage, and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure`, and total `failed`. Markdown shows only the paired rate table; text and JSON also include descriptive pooled rates.
+  - With one or two paired cases, the rate condition cannot fail. Tag must-pass cases with a configured `--gate-flips` tag (`regression` by default), or use `--gate-flips all` for every pass-to-fail flip.
   - If either policy enables `early_stop` with `trials > 1`, the interval is unavailable with no fixed-trial coverage failure, even if the other side is short.
+  - In that case, comparison JSON omits trial-rate Wilson bounds on both sides. `report` omits trial bounds for each run with that policy and keeps trial counts and rates.
   - With two fixed-trial policies, a short decided pair keeps its verdict, means, and counts, suppresses the overall interval and intervals for tags shared by that pair (naming only that cohort's short measurements), omits Fisher p-values, and fails coverage (`--no-gate-rate` disables only the paired rate condition; strict tagged flips still gate).
   - A `pass → fail` flip gets a Fisher p-value only when both sides supply their requested fixed counts. Fisher p-values assume exchangeable trials under the null (replayed or dependent trials may violate this) and do not gate.
+  - Pairwise comparisons show each side's order-flip rate and its change in percentage points for shared scored cases. JSON gives the difference as `change.orderFlipRate`, or `null` if either rate is unavailable. It does not gate.
 - **Error redaction and limits:**
   - Error messages in JSON flip records apply first-line and path redaction on both sides (matching error evidence); URL previews omit userinfo and end at Unicode whitespace. Other outcome reasons stay unchanged.
   - Counts above `2^53 - 1` become invalid lines; count sums above `2^53 - 1`, Fisher tests above `10,000,000` terms, and `--k` above `1,000,000` product iterations exit `2`.

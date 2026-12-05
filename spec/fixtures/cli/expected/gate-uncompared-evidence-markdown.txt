@@ -12,6 +12,8 @@ Total coverage: 0 of 1 baseline case compared (0 input changed, 0 removed, 0 add
 
 #### B · m
 
+The paired rate gate was not evaluated: no comparable cases passed or failed on both sides.
+
 - Base: run b-base, started 2026-11-01 10:00 UTC
 - Head: run b-head, started 2026-11-02 10:00 UTC
 

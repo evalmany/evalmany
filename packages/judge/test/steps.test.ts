@@ -97,13 +97,10 @@ it.each(fixture.grades)(
   },
 );
 
-it.each(fixture.acceptedReplies)(
-  'reads strict grade replies with structured precedence: %j',
-  async (row) => {
-    const result = await score(stepsJudge({ model: fakeModel([row]), steps: fixture.steps }));
-    expect(result.data).toMatchObject({ grade: row.grade });
-  },
-);
+it.each(fixture.acceptedReplies)('reads strict grade replies: %j', async (row) => {
+  const result = await score(stepsJudge({ model: fakeModel([row]), steps: fixture.steps }));
+  expect(result.data).toMatchObject({ grade: row.grade });
+});
 
 it.each(fixture.rejectedReplies)(
   'rejects unreadable grades without a quality verdict: %j',
@@ -143,7 +140,7 @@ it('renders reviewed steps once, copies caller policy, and records reproducible 
   const first = await score(judge);
   await score(judge);
   expect(model.requests).toHaveLength(2);
-  expect(judge.version).toBe('steps@1');
+  expect(judge.version).toBe('steps@1:reply2');
   expect(judgeData(first)).toMatchObject({
     ...fixture.identity,
     model: 'fake:judge',
@@ -310,7 +307,7 @@ it('grades a validated full conversation, excludes private snapshots, and accept
     ctx: fakeContext(),
   });
   expect(result).toMatchObject({ value: 1, pass: true });
-  expect(judge.version).toBe('conversation-steps@1');
+  expect(judge.version).toBe('conversation-steps@1:reply2');
   expect(judgeData(result)['evidence']).toBe('conversation@1');
   expect(model.userPrompt()).toContain('"id":"a2"');
   expect(model.userPrompt()).toContain('"number":4');

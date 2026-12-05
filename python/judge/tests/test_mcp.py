@@ -690,7 +690,7 @@ def test_metric_verdicts_and_selected_prompt_evidence(row: dict[str, Any]) -> No
     assert result.value == int(row["label"])
     assert result.passed is row["label"]
     assert result.reason == row["rationale"]
-    assert judge.version == row["metric"] + "@1"
+    assert judge.version == row["metric"] + "@1:reply2"
     assert len(requests) == 1
     prompt = requests[0].messages[1].content
     assert "NOT_SENT" not in prompt

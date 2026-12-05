@@ -99,7 +99,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
             reply = {"reason": f"assessed {call['stage']}", **call["grades"]}
             usage = TokenUsage(2, 1)
             if index % 2 == 0:
-                return ModelReply("structured reply", snapshot, json=reply, usage=usage)
+                return ModelReply("", snapshot, json=reply, usage=usage)
             return ModelReply(f"```json\n{json.dumps(reply)}\n```", snapshot, usage=usage)
 
     ctx = trial_context()
@@ -111,7 +111,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
         evidence=lambda case, output: _evidence(row["evidence"]),
     )
     result = score_judge(judge, ctx=ctx)
-    assert judge.version == "1"
+    assert judge.version == "1:reply2"
     assert (result.value, result.passed) == (row["value"], row["pass"])
     assert len(requests) == len(row["calls"])
     for request, call in zip(requests, row["calls"], strict=True):
@@ -163,7 +163,7 @@ def test_rejects_invalid_grades_and_records_usage(reply: dict[str, Any]) -> None
 
         async def generate(self, request: VisionRequest) -> ModelReply:
             return ModelReply(
-                reply.get("text", "structured"),
+                reply.get("text", ""),
                 "snapshot",
                 usage=TokenUsage(2),
                 json=reply.get("json"),
@@ -266,7 +266,7 @@ def test_client_owns_dimension_and_byte_limits() -> None:
                 else {"composition": 10, "artifacts": 10}
             )
             calls += 1
-            return ModelReply("structured", "snapshot", json={"reason": "checked", **grades})
+            return ModelReply("", "snapshot", json={"reason": "checked", **grades})
 
     judge: Scorer[Any, Any, Any] = image_metric_judge(
         text_to_image_v1,
@@ -297,7 +297,7 @@ def test_an_editing_quality_verdict_or_a_metered_reply_error(*, invalid: bool) -
             else:
                 reply = {"reason": "Clear image.", "composition": 5, "artifacts": 6}
             calls += 1
-            return ModelReply("structured", "snapshot", json=reply, usage=TokenUsage(2))
+            return ModelReply("", "snapshot", json=reply, usage=TokenUsage(2))
 
     judge: Scorer[Any, str, Any] = image_metric_judge(
         image_editing_v1,
@@ -358,7 +358,7 @@ def test_does_not_execute_custom_lookup_in_a_structured_grade_reply() -> None:
         id = "fake:vision"
 
         async def generate(self, request: VisionRequest) -> ModelReply:
-            return ModelReply("structured", "snapshot", json=BrokenReply(reason="ok", grade=10))
+            return ModelReply("", "snapshot", json=BrokenReply(reason="ok", grade=10))
 
     judge: Scorer[Any, Any, Any] = image_metric_judge(
         image_coherence_v1,

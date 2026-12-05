@@ -683,7 +683,7 @@ function compareEval(
   const reason = sampleReason(counted, evidence);
   const partialTrials = evidence.policyReason === undefined ? reason : undefined;
   const flips = caseFlips(pairs, gate, evidence.completeFlips, fisher);
-  const rates = rateChanges(counted, reason);
+  const rates = rateChanges(counted, reason, evidence.policyReason === undefined);
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
   const headMetrics = metricMeans([head.run]);
@@ -719,6 +719,9 @@ function compareEval(
     differences: differences(base.run, head.run),
     cases: { compared: pairs.length, uncounted, inputChanged, onlyBase, onlyHead },
     rates,
+    ...(rates.paired.cases <= 2 && {
+      rateGateDiagnostic: tinyRateGateDiagnostic(rates.paired.cases, gate.flips),
+    }),
     ...(k !== undefined && {
       passK: k.map((value) => comparePassK(pairs, base.run.policy, head.run.policy, value, budget)),
     }),
@@ -744,15 +747,38 @@ function compareEval(
   };
 }
 
+function tinyRateGateDiagnostic(cases: number, flips: GateRule['flips']): string {
+  if (cases === 0)
+    return 'The paired rate gate was not evaluated: no comparable cases passed or failed on both sides.';
+  const limit =
+    'The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%.';
+  if (flips === 'all') return limit;
+  if (flips === 'none') return `${limit} Use --gate-flips all to gate every pass-to-fail flip.`;
+  if (flips.length === 1 && flips[0] === 'regression')
+    return `${limit} Tag must-pass cases regression or use --gate-flips all.`;
+  const tags = flips.map((tag) => JSON.stringify(tag)).join(', ');
+  return `${limit} Tag must-pass cases with a configured gate tag: ${tags}.`;
+}
+
 function runRef({ run, runs }: Latest): RunRef {
   const { runId, time, labels, file, stoppedBy, policy } = run;
   return { runId, time, labels, file, runs, policy, ...(stoppedBy !== undefined && { stoppedBy }) };
 }
 
 /** Descriptive rates and the paired case-mean interval over exactly the same cases. */
-function rateChanges(pairs: readonly Pair[], apart: string | undefined): PassRateChanges {
-  const before = estimates(pairs.map((pair) => pair.base));
-  const after = estimates(pairs.map((pair) => pair.head));
+function rateChanges(
+  pairs: readonly Pair[],
+  apart: string | undefined,
+  trialInterval: boolean,
+): PassRateChanges {
+  const before = estimates(
+    pairs.map((pair) => pair.base),
+    trialInterval,
+  );
+  const after = estimates(
+    pairs.map((pair) => pair.head),
+    trialInterval,
+  );
   return {
     cases: { base: before.cases, head: after.cases, change: null },
     trials: { base: before.trials, head: after.trials, change: null },
@@ -793,7 +819,10 @@ function tagRates(
   }
   return [...groups]
     .sort(([left], [right]) => compareNames(left, right))
-    .map(([tag, group]) => ({ tag, ...rateChanges(group, sampleReason(group, evidence)) }));
+    .map(([tag, group]) => ({
+      tag,
+      ...rateChanges(group, sampleReason(group, evidence), evidence.policyReason === undefined),
+    }));
 }
 
 /** Case outcome changes. Descriptive Fisher tails are filled after comparison-wide preflight. */

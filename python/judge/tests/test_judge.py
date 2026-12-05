@@ -62,7 +62,7 @@ def test_rubric_judge_reads_reply_and_usage() -> None:
     trial = ctx()
     result = asyncio.run(judge.score(EvalCase("case-1", "question"), "answer", trial))
     assert judge.name == "rubric"
-    assert judge.version == "rubric@1"
+    assert judge.version == "rubric@1:reply2"
     assert result.passed
     assert result.value == 1
     assert result.reason == "good"
@@ -86,7 +86,7 @@ def test_classifier_judge_and_context() -> None:
         context=lambda _case, _output: "source",
     )
     result = asyncio.run(judge.score(EvalCase("case-1", "q"), "a", ctx()))
-    assert judge.version == "classifier@2"
+    assert judge.version == "classifier@2:reply2"
     assert result.passed
     assert result.value == 0.5
     assert result.data["label"] == "neutral"

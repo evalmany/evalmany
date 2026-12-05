@@ -18,6 +18,9 @@ from trialkit.cli._render.document import escape_markdown
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ERROR_CASES = json.loads((ROOT / "error-reasons.json").read_text(encoding="utf-8"))
+TINY_GATE_DIAGNOSTIC = json.loads((ROOT / "tiny-rate-gate.json").read_text(encoding="utf-8"))[
+    "diagnostic"
+]
 ROWS = ERROR_CASES["cases"]
 FLIP = ERROR_CASES["flipRedaction"]
 for _row in ROWS:
@@ -208,7 +211,7 @@ def test_recorded_error_categories(
             else row["expectedMessage"]
         )
         assert expected in output
-        assert re.search(r"\bregression\b", output, re.IGNORECASE) is None
+        assert re.search(r"\bregression\b", output.replace(TINY_GATE_DIAGNOSTIC, ""), re.I) is None
         assert "private" not in output
         assert "stack" not in output
         assert "(1 cases," not in output
@@ -244,7 +247,7 @@ def test_case_errors_without_paired_verdicts(mode: str, tmp_path: Path) -> None:
     )
     output = render_comparison(model, "markdown")
     assert "infrastructure: HTTP 503" in output
-    assert re.search(r"\bregression\b", output, re.IGNORECASE) is None
+    assert re.search(r"\bregression\b", output.replace(TINY_GATE_DIAGNOSTIC, ""), re.I) is None
 
 
 @pytest.mark.parametrize("mode", ["added", "repeated"])

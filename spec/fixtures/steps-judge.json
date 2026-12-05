@@ -52,8 +52,13 @@
   "acceptedReplies": [
     { "text": "{\"reason\":\"r\",\"grade\":7}", "grade": 7 },
     { "text": "\ufeff```json\n{\"reason\":\"r\",\"grade\":10.0}\n```\ufeff", "grade": 10 },
-    { "text": "invalid text", "json": { "reason": "structured wins", "grade": 1 }, "grade": 1 },
-    { "text": "{\"reason\":\"text wins\",\"grade\":8}", "json": [], "grade": 8 }
+    { "json": { "reason": "structured only", "grade": 1 }, "grade": 1 },
+    { "text": "```\n{\"reason\":\"r\",\"grade\":7}\n```", "grade": 7 },
+    {
+      "text": "{\"grade\":8.0,\"reason\":\"r\"}",
+      "json": { "reason": "r", "grade": 8 },
+      "grade": 8
+    }
   ],
   "rejectedReplies": [
     { "json": { "reason": "r", "grade": 0 }, "error": "integer from 1 to 10" },
@@ -65,7 +70,7 @@
     { "json": { "grade": 7 }, "error": "missing" },
     { "json": { "reason": "r", "grade": 7, "extra": true }, "error": "unexpected" },
     { "text": "before {\"reason\":\"r\",\"grade\":7}", "error": "not valid JSON" },
-    { "text": "```\n{\"reason\":\"r\",\"grade\":7}\n```", "error": "not valid JSON" },
+    { "text": "invalid text", "json": { "reason": "r", "grade": 1 }, "error": "not valid JSON" },
     { "text": "{\"reason\":\"r\",\"grade\":NaN}", "error": "not valid JSON" },
     { "text": "[]", "error": "not a JSON object" }
   ],
@@ -89,7 +94,7 @@
       "text": "\ufeff```json\n{\"steps\":[\"Check {{output}}.\"]}\n```",
       "steps": ["Check {{output}}."]
     },
-    { "text": "not JSON", "json": { "steps": ["Check facts."] }, "steps": ["Check facts."] }
+    { "json": { "steps": ["Check facts."] }, "steps": ["Check facts."] }
   ],
   "rejectedGenerationReplies": [
     { "json": { "steps": [] } },
@@ -97,6 +102,7 @@
     { "json": { "steps": [true] } },
     { "json": { "steps": "check facts" } },
     { "json": { "steps": ["check"], "extra": true } },
+    { "text": "{\"steps\":[\"Check one.\"]}", "json": { "steps": ["Check two."] } },
     { "json": {} },
     { "text": "not JSON" }
   ]

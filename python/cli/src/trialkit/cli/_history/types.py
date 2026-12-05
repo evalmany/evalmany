@@ -29,13 +29,13 @@ class RunPolicy(TypedDict):
 
 
 class RateEstimate(TypedDict):
-    """A pass rate with its 95% Wilson interval."""
+    """A pass rate with its 95% Wilson bounds when available."""
 
     passes: int
     n: int
     rate: float
-    low: float
-    high: float
+    low: NotRequired[float]
+    high: NotRequired[float]
 
 
 class DatasetRef(TypedDict):

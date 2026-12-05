@@ -31,7 +31,7 @@ describe('classifierJudge', () => {
   it('has the name, the template version and the label of the reply', async () => {
     const model = fakeModel([choiceText('polite', 'It thanks the customer.')]);
     const judge = classifierJudge({ model, rubric: 'Rate the tone.', choices: CHOICES });
-    expect([judge.name, judge.version]).toEqual(['classifier', 'classifier@1']);
+    expect([judge.name, judge.version]).toEqual(['classifier', 'classifier@1:reply2']);
     const score = await judge.score({ evalCase: refund, output: 'Thank you!', ctx: fakeContext() });
     expect(score).toEqual({
       value: 1,

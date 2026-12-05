@@ -509,7 +509,9 @@ def _compare_eval(
     reason = _sample_reason(cases.counted, cases.evidence)
     partial_trials = reason if cases.evidence.policy_reason is None else None
     flips = _case_flips(cases.pairs, rule, cases.evidence.complete_flips, fisher)
-    rates = _rate_changes(cases.counted, reason)
+    rates = _rate_changes(
+        cases.counted, reason, trial_interval=cases.evidence.policy_reason is None
+    )
     check_flips = _set_check_flips(base.run, head.run)
     base_metrics = metric_means([base.run])
     head_metrics = metric_means([head.run])
@@ -533,6 +535,8 @@ def _compare_eval(
         },
         "rates": rates,
     }
+    if rates["paired"]["cases"] <= 2:
+        result["rateGateDiagnostic"] = _tiny_rate_gate_diagnostic(rates["paired"]["cases"], rule)
     if k is not None:
         result["passK"] = [
             compare_pass_k(cases.pairs, base.run["policy"], head.run["policy"], value, budget)
@@ -592,12 +596,37 @@ def _run_ref(latest: _Latest) -> RunRef:
     return cast("RunRef", ref)
 
 
+def _tiny_rate_gate_diagnostic(cases: int, rule: GateRule) -> str:
+    if cases == 0:
+        return (
+            "The paired rate gate was not evaluated: no comparable cases passed or failed "
+            "on both sides."
+        )
+    limit = (
+        "The paired rate gate cannot fail with at most two paired cases, "
+        "even on a drop from 100% to 0%."
+    )
+    flips = rule["flips"]
+    if flips == "all":
+        return limit
+    if flips == "none":
+        return f"{limit} Use --gate-flips all to gate every pass-to-fail flip."
+    if flips == ["regression"]:
+        return f"{limit} Tag must-pass cases regression or use --gate-flips all."
+    tags = ", ".join(json_text(tag) for tag in flips)
+    return f"{limit} Tag must-pass cases with a configured gate tag: {tags}."
+
+
 def _rate_changes(
-    pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None, *, trial_interval: bool
 ) -> PassRateChanges:
     """Descriptive rates and the paired case interval over exactly the same case set."""
-    before_cases, before_trials = estimates([base for base, _ in pairs])
-    after_cases, after_trials = estimates([head for _, head in pairs])
+    before_cases, before_trials = estimates(
+        [base for base, _ in pairs], trial_interval=trial_interval
+    )
+    after_cases, after_trials = estimates(
+        [head for _, head in pairs], trial_interval=trial_interval
+    )
     return {
         "cases": {"base": before_cases, "head": after_cases, "change": None},
         "trials": {"base": before_trials, "head": after_trials, "change": None},
@@ -631,7 +660,14 @@ def _tag_rates(
         for tag in after:
             groups.setdefault(tag, [])
     return [
-        {"tag": tag, **_rate_changes(groups[tag], _sample_reason(groups[tag], evidence))}
+        {
+            "tag": tag,
+            **_rate_changes(
+                groups[tag],
+                _sample_reason(groups[tag], evidence),
+                trial_interval=evidence.policy_reason is None,
+            ),
+        }
         for tag in sorted(groups, key=names_order)
     ]
 

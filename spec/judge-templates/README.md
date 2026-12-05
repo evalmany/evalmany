@@ -230,7 +230,7 @@ The conversation applications grade one decision at a time: `faithfulness`, `con
 - **Evidence.** An object (TypeScript, also an instance of a class) or a mapping (Python) with `request` (a nonblank string), `baseline` and `candidate` (strings; blank is valid), read in this order. The first problem is misuse before any call: `{fn}: preference@1: <place> must be <rule> for case <id>, got <value>`, where the place is `the evidence`, `evidence.request`, `evidence.baseline` or `evidence.candidate`. No other key is sent. Identical responses get no shortcut.
 - **Calls.** Call 1 shows the baseline as `responseA` and the candidate as `responseB`; call 2, after the first reply was read, shows the candidate as `responseA`. Both send the same system prompt and the reply schema of the template, and a temperature only when one is set. A failed call or an unreadable reply ends the trial in `error` with the messages of [Reply](#reply), and no second call follows a failed first one. The usage of each reply counts.
 - **Label.** In call 1, `A` is the baseline and `B` the candidate; in call 2 the reverse. When both calls name the same side, or both say `tie`, that is the label; otherwise the label is `tie` and `orderConsistent` is `false`. The value is 1 for `candidate`, 0 for `baseline` and 0.5 for `tie`. The pass is `passByLabel[label]`, by default `true` for `candidate` and `tie`; a pass rule is asked once for each label, in the order `candidate`, `baseline`, `tie`, after every other check.
-- **Score.** The scorer version is `preference@1`. Store `label`, `orderConsistent`, `orders` and `judge` in `data`, in that order. Each `orders` entry records the side shown as A, its raw label and its reason: `[{ "a": "baseline", "label", "reason" }, { "a": "candidate", "label", "reason" }]`. The judge record follows [What a judge records](#what-a-judge-records), using the shared system-prompt hash, the first reply's model and `evidence: fields@1`. Store `choices` and `passByLabel` by side.
+- **Score.** The scorer version is `preference@1:reply2`. Store `label`, `orderConsistent`, `orderFlipRate`, `orders` and `judge` in `data`, in that order. For one score, `orderFlipRate` is 1 when the verdict changes after mapping A and B back to the same sides, and 0 when the verdict agrees. Two ties agree. Each `orders` entry records the side shown as A, its raw label and its reason: `[{ "a": "baseline", "label", "reason" }, { "a": "candidate", "label", "reason" }]`. The judge record follows [What a judge records](#what-a-judge-records), using the shared system-prompt hash, the first reply's model and `evidence: fields@1`. Store `choices` and `passByLabel` by side.
 
   The reason uses one of these formats, with both raw labels and both order reasons:
 
@@ -257,10 +257,9 @@ In Python, the envelope and its strings must have the required types, not just c
 
 If reading a top-level `text`, `model`, `usage` or `json` field, or a reported count or cost in `usage`, throws, the judge reports an infrastructure error with that exception as its cause. This guarantee does not cover accessors inside the value returned in `json`. In Python, cancellation and process-control exceptions propagate unchanged. The judge reads the checked fields once and records valid usage before reading `json` for scoring. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
 
-The judge reads a JSON object, in this order of preference:
+Nonempty `text` must parse to a JSON object. One surrounding bare fence or `json` fence is removed first. Nothing else is accepted: no prose around the JSON, no other fence, no trailing commas.
 
-1. The structured output of the model client, when it is an object.
-2. The reply text parsed as JSON. One surrounding ` ```json ` fence is removed first. Nothing else is accepted: no prose around the JSON, no other fence, no trailing commas.
+A non-null `json` value must be an object. Empty text means no text payload. When both payloads are present, compare their decoded JSON values. Object key order, insignificant whitespace and number spelling do not affect equality; compare numbers as IEEE 754 doubles. Array order and JSON value types matter. The reader does not serialize either payload or invoke accessors to compare them. A malformed or disagreeing payload is an infrastructure error; the reader does not fall back to the other or include either payload in a disagreement message.
 
 Trim ECMAScript whitespace before parsing text, including U+FEFF but not U+0085 or U+001C–U+001F. The same rule defines a blank rubric and required reference.
 
@@ -276,9 +275,9 @@ Any other reply is an error (`judge reply unreadable: ...`), never a pass and ne
 
 A score has these in `data.judge`:
 
-- `template`: `<id>@<version>`. The scorer version is the same text.
+- `template`: `<id>@<version>`. The text-backed scorer appends `:reply2` to its version to identify the reply-reading rules. The suffix does not change the template identifier, request or prompt hash. Decision and hybrid modes keep their own scorer versions.
 - `promptHash`: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the rendered `system` prompt, replacing each lone surrogate by U+FFFD as `TextEncoder` does. A changed rubric or label list changes it, even when the version stays the same.
-- `promptSource`: `built-in`, or `override` when the caller replaced the `system` and `user` text of a metric template with the `prompt` option of `metricJudge` (`metric_judge`). Every judge records it, and a record without it means `built-in`. `template` and the scorer version stay the metric. The rules are in [Prompt override](../metric-evidence.md#prompt-override).
+- `promptSource`: `built-in`, or `override` when the caller replaced the `system` and `user` text of a metric template with the `prompt` option of `metricJudge` (`metric_judge`). Every judge records it, and a record without it means `built-in`. An override does not change the metric's template identifier or its scorer version. The rules are in [Prompt override](../metric-evidence.md#prompt-override).
 - `userTemplateHash`: only an override records it, as one of the settings: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of its `user` text, with the placeholders. `promptHash` covers `system` only, so this hash lets `settingsHash` tell two overrides apart that differ in `user` alone.
 - `model` and `replyModel`: the client id and the model that answered.
 - `temperature`: the supplied number, or null when unset.

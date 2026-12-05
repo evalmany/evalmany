@@ -41,8 +41,8 @@ export function seriesKey(colorIndex: number): Html {
 }
 
 /**
- * The trial pass rate of each completed run over time: one line per series, with the 95% interval
- * as a whisker. The y axis starts 10% below the lowest interval bound, rounded down to 10%. A run
+ * The trial pass rate of each completed run over time: one line per series, with a whisker where
+ * the 95% interval is available. The y axis starts 10% below the lowest bound or point. A run
  * whose dataset or trial policy changed is a hollow diamond on a dashed vertical line, and the
  * series line breaks there. A run where a marked label changed is on a dotted vertical line with
  * the new value.
@@ -64,7 +64,7 @@ export function trendChart(items: readonly ChartSeries[], label: string): Html {
       const time = Date.parse(run.time);
       minimum = Math.min(minimum, time);
       maximum = Math.max(maximum, time);
-      lowest = Math.min(lowest, rate.low);
+      lowest = Math.min(lowest, rate.low ?? rate.rate);
       count++;
     }
   }
@@ -173,8 +173,6 @@ ${htmlList(points, (point) => pointMark(point, name, y))}
 function pointMark({ x, run, rate }: TrendPoint, name: string, y: (rate: number) => number): Html {
   const cx = round(x);
   const cy = round(y(rate.rate));
-  const low = round(y(rate.low));
-  const high = round(y(rate.high));
   const tooltip = [
     name,
     `${timeText(run.time)} UTC, run ${run.runId}`,
@@ -184,7 +182,13 @@ function pointMark({ x, run, rate }: TrendPoint, name: string, y: (rate: number)
   const marker = breaksComparison(run)
     ? html`<path class="point changed" d="M${cx} ${cy - 5}L${cx + 5} ${cy}L${cx} ${cy + 5}L${cx - 5} ${cy}Z"/>`
     : html`<circle class="point" cx="${cx}" cy="${cy}" r="3.5"/>`;
-  return html`<g><title>${tooltip}</title><path class="whisker" d="M${cx} ${low}V${high}M${cx - 3} ${low}H${cx + 3}M${cx - 3} ${high}H${cx + 3}"/>${marker}</g>`;
+  let whisker: Html | '' = '';
+  if (rate.low !== undefined && rate.high !== undefined) {
+    const low = round(y(rate.low));
+    const high = round(y(rate.high));
+    whisker = html`<path class="whisker" d="M${cx} ${low}V${high}M${cx - 3} ${low}H${cx + 3}M${cx - 3} ${high}H${cx + 3}"/>`;
+  }
+  return html`<g><title>${tooltip}</title>${whisker}${marker}</g>`;
 }
 
 /**

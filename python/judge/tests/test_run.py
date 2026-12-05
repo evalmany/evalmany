@@ -266,9 +266,9 @@ def test_classifier_pass_rule_is_checked_at_creation() -> None:
         classifier_judge(model=model, rubric="r", choices={"good": 1}, pass_label=invalid)
 
 
-def test_structured_output_precedes_text_and_one_fence_is_accepted() -> None:
+def test_structured_output_without_text_and_one_fence_are_accepted() -> None:
     cases = [
-        ModelReply(text="not json", json={"reason": "yes", "pass": True}, model="fake"),
+        ModelReply(text="", json={"reason": "yes", "pass": True}, model="fake"),
         ModelReply(text='```json\n{"reason":"yes","pass":true}\n```', model="fake"),
     ]
     for reply in cases:

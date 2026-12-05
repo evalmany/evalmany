@@ -146,6 +146,7 @@ export interface EvalComparison {
         onlyHead: string[];
     };
     rates: PassRateChanges;
+    rateGateDiagnostic?: string;
     passK?: PassKComparison[];
     pairwise?: PairwiseComparison[];
     usage?: Record<string, {
@@ -287,6 +288,7 @@ export interface PairwiseComparison {
         tie: number;
         candidateShare: number;
         notWorseRate: number | null;
+        orderFlipRate: number | null;
         orderFlips: number;
         orderReported: number;
     } | null;
@@ -496,8 +498,8 @@ export interface RateEstimate {
     passes: number;
     n: number;
     rate: number;
-    low: number;
-    high: number;
+    low?: number;
+    high?: number;
 }
 export interface RecordedError {
     errorClass?: 'infrastructure' | 'misuse';

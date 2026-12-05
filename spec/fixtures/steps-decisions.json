@@ -123,37 +123,36 @@
       "value": 0.3888888888888889
     },
     {
-      "id": "below-continuous-envelope",
-      "probabilities": [0.9999995, 0],
-      "scoreBands": [{ "min": 4, "max": 5, "description": "Grades four and five." }],
-      "grades": [4, 5],
-      "grade": 3.9999985,
-      "error": "outside scoreBands"
+      "id": "lower-envelope-at-minimum-probability-sum",
+      "probabilities": [0.999999, 0],
+      "scoreBands": [{ "min": 9, "max": 10, "description": "Top two grades." }],
+      "grades": [9, 10],
+      "grade": 8.999991999999999,
+      "value": 0.888888
     },
     {
-      "id": "above-continuous-envelope",
-      "probabilities": [0.0000001, 1],
-      "scoreBands": [{ "min": 4, "max": 5, "description": "Grades four and five." }],
-      "grades": [4, 5],
-      "grade": 5.0000003,
-      "error": "outside scoreBands"
+      "id": "upper-envelope-at-maximum-probability-sum",
+      "probabilities": [0.000001, 1],
+      "scoreBands": [{ "min": 8, "max": 9, "description": "High but not best." }],
+      "grades": [8, 9],
+      "grade": 9.000007,
+      "value": 0.8888896666666667
     },
     {
-      "id": "outside-boundary-tolerance",
-      "probabilities": [0.9999999999, 0],
-      "scoreBands": [{ "min": 4, "max": 5, "description": "Grades four and five." }],
-      "grades": [4, 5],
-      "grade": 3.9999999997,
-      "error": "outside scoreBands"
+      "id": "below-minimum-probability-sum",
+      "probabilities": [0.9999989999999999, 0],
+      "scoreBands": [{ "min": 9, "max": 10, "description": "Top two grades." }],
+      "grades": [9, 10],
+      "error": "invalid distribution"
     },
     {
-      "id": "strict-checks-envelope-before-mode",
-      "probabilities": [0.9999995, 0, 0, 0],
+      "id": "strict-mode-with-tolerated-probability-sum",
       "strict": true,
+      "probabilities": [0.9999995, 0, 0, 0],
       "scoreBands": [{ "min": 7, "max": 10, "description": "High grades." }],
       "grades": [7, 8, 9, 10],
-      "grade": 6.999997,
-      "error": "outside scoreBands"
+      "grade": 6.9999970000000005,
+      "value": 0
     },
     {
       "id": "banded-strict-tie-selects-lower-grade",

@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
+from enum import StrEnum
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -42,6 +43,7 @@ from trialkit.judge import (
     trajectory_judge,
 )
 from trialkit.judge._judge import _read
+from trialkit.judge._reply import read_object
 from trialkit.judge.metrics import faithfulness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -86,11 +88,62 @@ def test_shared_replies(kind: str) -> None:
             assert row["error"] in str(caught.value), row["id"]
         else:
             value, passed, reason, label = _read(reply, choices, None)
-            assert reason == "r", row["id"]
+            assert reason == row.get("reason", "r"), row["id"]
             if kind == "verdict":
                 assert passed is row["pass"], row["id"]
             else:
                 assert (value, label) == (row["value"], row["label"]), row["id"]
+
+
+@pytest.mark.parametrize("row", REPLIES["object"], ids=lambda row: row["id"])
+def test_shared_object_comparison(row: dict[str, Any]) -> None:
+    if "error" in row:
+        with pytest.raises(InfrastructureError) as caught:
+            read_object(row["text"], row["json"], "judge")
+        assert str(caught.value) == f"judge reply unreadable: {row['error']}"
+    else:
+        assert read_object(row["text"], row["json"], "judge") == json.loads(row["text"])
+
+
+@pytest.mark.parametrize("text", ["", '{"pass":true,"reason":"fine"}'])
+def test_reply_accepts_str_enum_keys_with_or_without_text(text: str) -> None:
+    class Field(StrEnum):
+        REASON = "reason"
+        PASS = "pass"
+
+        def __str__(self) -> str:
+            raise AssertionError("reply readers must not stringify structured keys")
+
+    reply = ModelReply(text=text, model="fake", json={Field.REASON: "fine", Field.PASS: True})
+    assert _read(reply, None, None) == (1, True, "fine", None)
+
+
+def test_reply_rejects_duplicate_normalized_keys() -> None:
+    class Alias(str):
+        def __hash__(self) -> int:
+            return 0 if str.__hash__(self) != 0 else 1
+
+    structured = {"reason": "fine", Alias("reason"): "fine"}
+    assert len(structured) == 2
+    with pytest.raises(InfrastructureError) as caught:
+        read_object('{"reason":"fine","pass":true}', structured, "judge")
+    assert str(caught.value) == "judge reply unreadable: text and structured output must match"
+
+
+def test_reply_does_not_traverse_a_mismatched_structured_subtree() -> None:
+    nodes: list[object] = []
+    nodes.extend([nodes, nodes])
+    with pytest.raises(InfrastructureError) as caught:
+        read_object('{"reason":"fine","pass":true}', {"reason": nodes, "pass": True}, "judge")
+    assert str(caught.value) == "judge reply unreadable: text and structured output must match"
+
+
+def test_different_reason_diagnostic_does_not_print_payloads() -> None:
+    text = '{"reason":"fine","pass":true}'
+    structured = {"reason": "private" * 1_000, "pass": True}
+    with pytest.raises(InfrastructureError) as caught:
+        read_object(text, structured, "judge")
+    assert str(caught.value) == "judge reply unreadable: text and structured output must match"
 
 
 @pytest.mark.parametrize("key", ["rubrics", "temperatures"])

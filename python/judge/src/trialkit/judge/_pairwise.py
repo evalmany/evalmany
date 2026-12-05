@@ -103,7 +103,7 @@ def pairwise_judge(  # noqa: PLR0913 - documented options
     record = recorder(setup)
     fixed = {"rubric": rubric, "choices": choices_text(template.labels)}
 
-    @scorer(name=name, version=version)
+    @scorer(name=name, version=f"{version}:reply2")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         texts = read_pair(
             f"{_JUDGE}: {version}", output if evidence is None else evidence(case, output), case.id
@@ -134,6 +134,7 @@ def pairwise_judge(  # noqa: PLR0913 - documented options
         data: dict[str, Any] = {
             "label": verdict,
             "orderConsistent": consistent,
+            "orderFlipRate": int(not consistent),
             "orders": [
                 {"a": item.a, "label": item.label, "reason": item.reason} for item in orders
             ],

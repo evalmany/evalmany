@@ -62,6 +62,7 @@ interface Fixture {
     replies: FixtureReply[];
     label: PairwiseLabel;
     orderConsistent: boolean;
+    orderFlipRate: number;
     value: number;
     pass: boolean;
     reason: string;
@@ -173,7 +174,7 @@ describe('the template', () => {
     );
     expect(preferenceV1).toEqual(spec);
     expect(Object.keys(metrics)).not.toContain('preferenceV1');
-    expect(pairwiseJudge({ model: fakeModel([]), rubric }).version).toBe('preference@1');
+    expect(pairwiseJudge({ model: fakeModel([]), rubric }).version).toBe('preference@1:reply2');
   });
 });
 
@@ -187,6 +188,7 @@ describe('two calls, one in each order', () => {
     expect(data).toMatchObject({
       label: row.label,
       orderConsistent: row.orderConsistent,
+      orderFlipRate: row.orderFlipRate,
       orders: row.orders,
     });
     expectOrders(model.requests, evidence);

@@ -15,6 +15,8 @@ Coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 
 
 Gate passed. The paired case interval can miss smaller regressions.
 
+The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases regression or use --gate-flips all.
+
 - Base: run a-base, started 2026-11-01 10:00 UTC
 - Head: run a-head, started 2026-11-02 10:00 UTC
 

@@ -131,6 +131,7 @@ def test_bands_apply_to_the_expected_grade(row: dict[str, Any]) -> None:
         assert result.value == row["value"]
         assert result.data["grade"] == row["grade"]
         assert result.data["probabilities"] == row["probabilities"]
+        assert judge.version == "steps@1:decision2"
     question = requests[0].questions[0]
     assert question["kind"] == "score"
     assert [int(level.split(":", 1)[0][6:]) for level in question["levels"]] == row.get(

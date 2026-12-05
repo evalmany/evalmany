@@ -75,7 +75,7 @@ describe('rubricJudge: context', () => {
   it('records the template version rubric@2, and uses the rubric schema', async () => {
     const model = fakeModel([verdictText(true)]);
     const judge = rubricJudge({ model, rubric: RUBRIC, output: answerOf, context: sourcesOf });
-    expect(judge.version).toBe('rubric@2');
+    expect(judge.version).toBe('rubric@2:reply2');
     const score = await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
     expect(score.data).toMatchObject({ judge: { template: 'rubric@2' } });
     expect(model.requests[0]?.jsonSchema).toEqual({ name: 'rubric', schema: rubricV2.schema });
@@ -112,7 +112,7 @@ describe('rubricJudge: context', () => {
       const model = fakeModel([verdictText(true)]);
       const judge = rubricJudge({ model, rubric: RUBRIC, output: answerOf, ...unset });
       await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
-      expect(judge.version).toBe('rubric@1');
+      expect(judge.version).toBe('rubric@1:reply2');
       expect(model.userPrompt()).not.toContain('<context>');
       expect(model.systemPrompt()).toBe(
         renderTemplate(rubricV1, { rubric: RUBRIC, input: '', output: '', expected: '' }).system,
@@ -190,7 +190,7 @@ describe('classifierJudge: context', () => {
       output: answerOf,
       context: sourcesOf,
     });
-    expect(judge.version).toBe('classifier@2');
+    expect(judge.version).toBe('classifier@2:reply2');
     const score = await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
 
     expect(score).toMatchObject({
@@ -213,7 +213,7 @@ describe('classifierJudge: context', () => {
     const model = fakeModel([choiceText('faithful')]);
     const judge = classifierJudge({ model, rubric: RUBRIC, choices: CHOICES });
     await judge.score({ evalCase: question, output: 'x', ctx: fakeContext() });
-    expect(judge.version).toBe('classifier@1');
+    expect(judge.version).toBe('classifier@1:reply2');
     expect(model.userPrompt()).not.toContain('<context>');
     expect(classifierV1.user).not.toContain('{{context}}');
   });

@@ -179,6 +179,7 @@ def test_the_two_replies_give_the_label_the_value_and_the_record_of_both_orders(
     assert list(result.data) == FIXTURE["dataKeys"]
     assert result.data["label"] == row["label"]
     assert result.data["orderConsistent"] is row["orderConsistent"]
+    assert result.data["orderFlipRate"] == row["orderFlipRate"]
     assert result.data["orders"] == row["orders"]
     assert (result.value, result.passed, result.reason) == (
         row["value"],
@@ -346,10 +347,10 @@ def test_every_judge_that_the_fixture_names_is_tested_and_the_others_have_no_row
 # --- What only Python shows ---------------------------------------------------------------------
 
 
-def test_the_judge_has_the_name_and_the_version_of_its_template() -> None:
+def test_the_judge_keeps_its_template_and_reply_reader_versions_separate() -> None:
     model, _requests = _scripted()
     judge = _judge(model)
-    assert (judge.name, judge.version) == ("preference", "preference@1")
+    assert (judge.name, judge.version) == ("preference", "preference@1:reply2")
     assert (preference_v1.id, preference_v1.version, preference_v1.output) == (
         "preference",
         "1",
@@ -566,7 +567,7 @@ def test_an_eval_runs_the_judge_without_generic_arguments_and_counts_both_calls(
     assert (case_result.outcome, score.name, score.version) == (
         "pass",
         "preference",
-        "preference@1",
+        "preference@1:reply2",
     )
     assert (score.value, score.data["label"]) == (1, "candidate")
     assert run.summary.usage.input_tokens == 7

@@ -80,6 +80,8 @@ Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1
 
 Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
 
+The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases regression or use --gate-flips all.
+
 - Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
 - Head: run pr-outcomes-provider-outage, started 2026-11-27 00:01 UTC
 
@@ -129,6 +131,8 @@ Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 ad
 Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
 
 Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
+
+The paired rate gate cannot fail with at most two paired cases, even on a drop from 100% to 0%. Tag must-pass cases regression or use --gate-flips all.
 
 - Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
 - Head: run pr-outcomes-replay-miss, started 2026-11-27 00:01 UTC

@@ -28,6 +28,7 @@ interface ReplyRow extends Row {
   json?: unknown;
   pass?: boolean;
   label?: string;
+  reason?: string;
 }
 interface ContractRow extends Row {
   template: 'requires-expected' | 'no-expected' | 'fixed-labels';
@@ -156,7 +157,7 @@ describe('shared judge replies', () => {
         }
       } else {
         const score = read();
-        expect(score.reason).toBe('r');
+        expect(score.reason).toBe(row.reason ?? 'r');
         if (kind === 'verdict') expect(score).toHaveProperty('pass', row.pass);
         else expect(score).toMatchObject({ label: row.label, value: row.value });
       }

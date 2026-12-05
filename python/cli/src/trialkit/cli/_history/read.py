@@ -38,7 +38,7 @@ from trialkit.cli._history.types import (
 )
 from trialkit.cli._model._counts import add_counts, in_context, safe_count, sum_counts
 from trialkit.cli._model.pairwise import pairwise_summary
-from trialkit.cli._rates import estimates
+from trialkit.cli._rates import estimates, stops_early
 from trialkit.cli._util import names_order
 from trialkit.core import ReadProblem, ReadRun
 from trialkit.core.internal import js_number, json_text, validate_spans
@@ -316,7 +316,7 @@ def _add_scorer(run: _Builder, score: TrialScore) -> None:
 def _build_run(started: StartedEvent, builder: _Builder, file: str) -> HistoryRun:
     cases = builder.cases
     completion = builder.completion
-    case_rate, trial_rate = estimates(cases)
+    case_rate, trial_rate = estimates(cases, trial_interval=not stops_early(started.policy))
     run: dict[str, Any] = {
         "runId": started.run_id,
         "evalName": started.eval_name,

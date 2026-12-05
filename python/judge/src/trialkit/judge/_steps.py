@@ -21,7 +21,12 @@ from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
 
 from ._conversation import Conversation, ConversationProblem, read_conversation
-from ._decision_run import ask_decisions, confidence_of, decision_client_of
+from ._decision_run import (
+    _DISTRIBUTION_SUM_TOLERANCE,
+    ask_decisions,
+    confidence_of,
+    decision_client_of,
+)
 from ._frozen import freeze
 from ._judge import Setup, _fields, _prompt, ask_judge, evidence, recorder
 from ._judge_options import (
@@ -260,7 +265,7 @@ def _judge(
         },
     )
 
-    @scorer(name=options.name, version=f"{template.id}@{template.version}")
+    @scorer(name=options.name, version=f"{template.id}@{template.version}:reply2")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         system, user = prompt(case, output)
         reply = await ask_judge(setup, system, user, ctx)
@@ -410,7 +415,7 @@ _LEVELS = (
 )
 
 
-_GRADE_TOLERANCE = 1e-12
+_GRADE_TOLERANCE = 9 * _DISTRIBUTION_SUM_TOLERANCE + 1e-12
 
 
 def _decision_steps(
@@ -465,7 +470,7 @@ def _decision_steps(
         "settingsHash": "sha256:" + sha256_hex(canonical_json(settings)),
     }
 
-    @scorer(name=name, version=f"{template.id}@{template.version}")
+    @scorer(name=name, version=f"{template.id}@{template.version}:decision2")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         answers, model = await ask_decisions(
             client=client, state=select(case, output), questions=questions, ctx=ctx

@@ -58,7 +58,7 @@ def test_shared_canonical_prompt_and_hash() -> None:
     result = asyncio.run(
         judge.score(EvalCase("case", FIXTURE["input"], FIXTURE["expected"]), FIXTURE["output"], ctx)
     )
-    assert (judge.name, judge.version) == ("trajectory", "trajectory@1")
+    assert (judge.name, judge.version) == ("trajectory", "trajectory@1:reply2")
     assert (result.value, result.passed, result.reason) == (0, False, "The lookup failed.")
     assert requests[0].messages[0].content == FIXTURE["system"]
     assert requests[0].messages[1].content == FIXTURE["user"]
@@ -112,7 +112,7 @@ def test_the_template_is_checked_when_the_judge_is_made() -> None:
     with pytest.raises(TypeError, match="context option"):
         trajectory_judge(model=model, rubric="Assess evidence.", template=rubric_v2)
     default = trajectory_judge(model=model, rubric="Assess evidence.", template=None)
-    assert default.version == f"{trajectory_v1.id}@1"
+    assert default.version == f"{trajectory_v1.id}@1:reply2"
 
 
 def test_missing_arguments_differ_from_null() -> None:
@@ -314,7 +314,7 @@ def test_run_outcomes_metadata_and_scorer_usage(
         score = trial.scores[0]
         assert (score.name, score.version, score.value) == (
             "trajectory",
-            "trajectory@1",
+            "trajectory@1:reply2",
             int(outcome == "pass"),
         )
         assert score.data["judge"]["model"] == "fake:judge"

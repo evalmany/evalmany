@@ -370,8 +370,12 @@ def _create(
 ) -> Scorer[Any, Any, Any]:
     graph = _check_options(options)
     identity: dict[str, Any] | None = None
+    reads_text_reply = any(
+        node["kind"] == "task" or (node["kind"] == "judgment" and options.decisions is None)
+        for node in graph.nodes.values()
+    )
 
-    @scorer(name=options.name, version="dag@2")
+    @scorer(name=options.name, version="dag@2:reply2" if reads_text_reply else "dag@2")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal identity
         selected = select(output)

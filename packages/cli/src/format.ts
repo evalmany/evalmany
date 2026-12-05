@@ -8,13 +8,16 @@ export function policyValueText(value: RunPolicy[keyof RunPolicy]): string {
   return typeof value === 'object' ? `at least ${value.atLeast}` : String(value);
 }
 
-/** `85.0% (78.1–90.2%)`: the rate and its 95% interval, or `–` without a rate. */
+/** `85.0% (78.1–90.2%)`: the rate and its 95% interval when available. */
 export function rateText(rate: RateEstimate | null): string {
-  return rate ? `${percent(rate.rate)} (${intervalText(rate)})` : '–';
+  if (!rate) return '–';
+  const interval = intervalText(rate);
+  return interval === undefined ? percent(rate.rate) : `${percent(rate.rate)} (${interval})`;
 }
 
-/** `78.1–90.2%`: the 95% interval. */
-export function intervalText({ low, high }: RateEstimate): string {
+/** `78.1–90.2%`: the 95% interval when available. */
+export function intervalText({ low, high }: RateEstimate): string | undefined {
+  if (low === undefined || high === undefined) return undefined;
   return `${(low * 100).toFixed(1)}–${percent(high)}`;
 }
 

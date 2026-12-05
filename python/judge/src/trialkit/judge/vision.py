@@ -379,7 +379,7 @@ def image_metric_judge(
         }
     )
 
-    @scorer(name=default_name if name is None else name, version=version)
+    @scorer(name=default_name if name is None else name, version=f"{version}:reply2")
     async def evaluate(case: EvalCase[_I, _E], output: _O, ctx: TrialContext) -> ScoreValue:
         def invalid(place: str, rule: str) -> Never:
             raise misuse(TypeError(f"{_WHO}: {key} {place} must be {rule} for case {case.id}"))

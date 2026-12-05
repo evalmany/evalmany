@@ -186,7 +186,7 @@ describe('rubricJudge: the prompt', () => {
     expect(model.systemPrompt()).toBe(`Be strict. ${RUBRIC}`);
     expect(model.userPrompt()).toBe('Q=Can I get a refund? A=Yes.');
     expect(model.requests[0]?.jsonSchema?.name).toBe('strict');
-    expect(judge.version).toBe('strict@2');
+    expect(judge.version).toBe('strict@2:reply2');
     expect(score.data).toMatchObject({ judge: { template: 'strict@2' } });
   });
 });
@@ -196,7 +196,7 @@ describe('rubricJudge: the score', () => {
     const model = fakeModel([verdictText(true, 'It names the 30 day limit.')], 'openai:fake');
     const judge = rubricJudge({ model, rubric: RUBRIC });
     expect(judge.name).toBe('rubric');
-    expect(judge.version).toBe('rubric@1');
+    expect(judge.version).toBe('rubric@1:reply2');
     const score = await judge.score({ evalCase: refund, output: 'Yes.', ctx: fakeContext() });
     expect(score).toEqual({
       value: 1,
@@ -257,23 +257,21 @@ describe('rubricJudge: strict parsing', () => {
     expect(await rubricScore(text)).toMatchObject({ value: 1, pass: true, reason: 'fine' });
   });
 
-  it('reads the structured output when it is an object, and ignores the text', async () => {
+  it('reads the structured output when the text is empty', async () => {
     const score = await rubricScore({
-      text: 'not JSON at all',
+      text: '',
       json: { reason: 'r', pass: false },
     });
     expect(score).toMatchObject({ value: 0, pass: false, reason: 'r' });
   });
 
-  it('does not fall back to the text when the structured output is an object but wrong', async () => {
+  it('rejects a structured object that does not match the text', async () => {
     const error = await rejection(rubricScore({ text: valid, json: { reason: 'r' } }));
     expect(isInfrastructureError(error)).toBe(true);
-    expect(error.message).toContain('"pass"');
+    expect(error.message).toContain('text and structured output must match');
   });
 
-  it('reads the text when the structured output is not an object', async () => {
-    expect(await rubricScore({ text: valid, json: 'pass' })).toMatchObject({ pass: true });
-    expect(await rubricScore({ text: valid, json: [valid] })).toMatchObject({ pass: true });
+  it('reads the text when structured output is null', async () => {
     expect(await rubricScore({ text: valid, json: null })).toMatchObject({ pass: true });
   });
 
@@ -287,7 +285,6 @@ describe('rubricJudge: strict parsing', () => {
     ['single quotes', "{'reason': 'fine', 'pass': true}", ['JSON']],
     ['a trailing comma', '{"reason": "fine", "pass": true,}', ['JSON']],
     ['a truncated reply', valid.slice(0, -5), ['JSON']],
-    ['a fence without a language', `\`\`\`\n${valid}\n\`\`\``, ['JSON']],
     ['a fence for another language', `\`\`\`yaml\n${valid}\n\`\`\``, ['JSON']],
     ['an open fence', `\`\`\`json\n${valid}`, ['JSON']],
     ['two fences', `${fence(valid)}\n${fence(valid)}`, ['JSON']],

@@ -321,6 +321,8 @@ export interface PairwiseComparison {
     candidateShare: number;
     /** Null when a side has no verdict whose orders agreed. */
     notWorseRate: number | null;
+    /** Null when a side has no recorded order agreement or disagreement. */
+    orderFlipRate: number | null;
     orderFlips: number;
     orderReported: number;
   } | null;
@@ -465,6 +467,8 @@ export interface EvalComparison {
   };
   /** The pass rates over the cases in both runs that passed or failed in both. */
   rates: PassRateChanges;
+  /** Why the paired rate condition cannot fail on a series this small. */
+  rateGateDiagnostic?: string;
   /** Estimates and their changes, present only when `k` was requested. */
   passK?: PassKComparison[];
   /** Pairwise verdicts over cases with the same input on both sides. */

@@ -51,7 +51,7 @@ describe('judges in a real run', () => {
     ]);
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'rubric',
-      version: 'rubric@1',
+      version: 'rubric@1:reply2',
       value: 1,
       pass: true,
       reason: 'meets it',
@@ -96,7 +96,7 @@ describe('judges in a real run', () => {
     const result = await runEval(evalOf([judge], ['a']));
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tone',
-      version: 'classifier@1',
+      version: 'classifier@1:reply2',
       value: 0.5,
       pass: true,
       data: { label: 'neutral' },

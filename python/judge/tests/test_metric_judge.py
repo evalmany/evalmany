@@ -297,7 +297,7 @@ def test_a_prompt_replaces_the_text_of_the_template_and_keeps_the_rest(row: dict
     assert "sha256:" + sha256_hex(canonical_json(row["settings"])) == row["settingsHash"]
     # The prompt hash covers the system prompt only: the settings also hold the hash of `user`.
     assert recorded["userTemplateHash"] == "sha256:" + sha256_hex(row["prompt"]["user"])
-    assert (judge.name, judge.version) == (metric.template.id, row["metric"])
+    assert (judge.name, judge.version) == (metric.template.id, f"{row['metric']}:reply2")
     # The reply schema is the one of the template, and the request has no temperature.
     assert requests[0].json_schema == {"name": metric.template.id, "schema": metric.template.schema}
     assert requests[0].temperature is None
@@ -357,7 +357,7 @@ def test_a_prompt_is_recorded_as_an_override_with_the_hash_of_its_user_text() ->
     built = _score(metric_judge(faithfulness_v1, model=model), EVIDENCE).data["judge"]
     judge = metric_judge(faithfulness_v1, model=model, prompt=_PROMPT)
     overridden = _score(judge, EVIDENCE).data["judge"]
-    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1")
+    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1:reply2")
     assert built["promptSource"] == "built-in"
     assert (overridden["template"], overridden["promptSource"]) == ("faithfulness@1", "override")
     # The prompt hash tells the text apart. The settings hash does not cover the source.
@@ -557,9 +557,9 @@ def test_a_reference_comes_from_the_picker_or_from_the_output() -> None:
 def test_name_defaults_to_the_template_id_and_version_names_the_metric() -> None:
     model, _requests = _model()
     judge = metric_judge(faithfulness_v1, model=model)
-    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1")
+    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1:reply2")
     renamed = metric_judge(faithfulness_v1, model=model, name="grounded")
-    assert (renamed.name, renamed.version) == ("grounded", "faithfulness@1")
+    assert (renamed.name, renamed.version) == ("grounded", "faithfulness@1:reply2")
 
 
 def test_temperature_is_sent_and_recorded_only_when_given() -> None:
@@ -593,7 +593,7 @@ def test_your_own_metric() -> None:
     model, requests = _model()
     template = replace(faithfulness_v1.template, id="grounding", version="1")
     judge = metric_judge(Metric(load_template(template)), model=model)
-    assert (judge.name, judge.version) == ("grounding", "grounding@1")
+    assert (judge.name, judge.version) == ("grounding", "grounding@1:reply2")
     assert _score(judge, EVIDENCE).passed
     assert requests[0].json_schema is not None
     assert requests[0].json_schema["name"] == "grounding"

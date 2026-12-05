@@ -88,7 +88,7 @@ describe('a template file as a metric', () => {
       output: { request: 'Can I pay later?', answer: 'Yes, thank you for asking.' },
       ctx: fakeContext(),
     });
-    expect([judge.name, judge.version]).toEqual(['polite-answer', 'polite-answer@1']);
+    expect([judge.name, judge.version]).toEqual(['polite-answer', 'polite-answer@1:reply2']);
     expect(score.pass).toBe(true);
     expect(judgeData(score)['template']).toBe('polite-answer@1');
     expect(model.systemPrompt()).toContain('The answer is polite.');
@@ -113,7 +113,7 @@ describe('a template file as a metric', () => {
       ctx: fakeContext(),
     });
     // The metric stays faithfulness@1: only its system and user text came from the file.
-    expect(judge.version).toBe('faithfulness@1');
+    expect(judge.version).toBe('faithfulness@1:reply2');
     expect(judgeData(score)['template']).toBe('faithfulness@1');
     expect(judgeData(score)['promptSource']).toBe('override');
     expect(model.systemPrompt()).toBe(system.replace('{{rubric}}', '(none)'));

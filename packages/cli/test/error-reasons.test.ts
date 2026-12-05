@@ -21,6 +21,9 @@ interface ErrorRow {
 const rows = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/cli/error-reasons.json', import.meta.url), 'utf8'),
 ) as { cases: ErrorRow[]; flipRedaction: ErrorRow };
+const { diagnostic } = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/cli/tiny-rate-gate.json', import.meta.url), 'utf8'),
+) as { diagnostic: string };
 for (const row of rows.cases) {
   for (const [token, path] of [
     ['{unc-path}', String.raw`\\server\private\cases.json`],
@@ -197,7 +200,7 @@ function expectHumanErrors(model: Parameters<typeof renderComparison>[0], row: E
       format === 'markdown' ? escapeMarkdown(row.expectedMessage) : row.expectedMessage,
     );
     expect(output).toContain(`errors (${row.errorClass ?? 'unclassified'})`);
-    expect(output).not.toMatch(/\bregression\b/i);
+    expect(output.replaceAll(diagnostic, '')).not.toMatch(/\bregression\b/i);
     expect(output).not.toContain('private');
     expect(output).not.toContain('stack');
     expect(output).not.toContain('(1 cases,');
@@ -287,7 +290,7 @@ describe('compare gate reasons', () => {
       );
       const output = renderComparison(model, 'markdown');
       expect(output).toContain('infrastructure: HTTP 503');
-      expect(output).not.toMatch(/\bregression\b/i);
+      expect(output.replaceAll(diagnostic, '')).not.toMatch(/\bregression\b/i);
     },
   );
 

@@ -174,7 +174,7 @@ async function expectMetricPrompt(row: MetricRow) {
     ctx: fakeContext(),
     ...(row.spans && { spans: row.spans }),
   });
-  expect(judge.version).toBe(`${row.id}@${row.version}`);
+  expect(judge.version).toBe(`${row.id}@${row.version}:reply2`);
   expect(model.systemPrompt()).toBe(row.system);
   expect(model.userPrompt()).toBe(row.user);
   expect(promptHashOf(score)).toBe(row.promptHash);
@@ -221,7 +221,7 @@ async function expectPairwisePrompt(row: PairwiseRow) {
     output: row.evidence,
     ctx: fakeContext(),
   });
-  expect(judge.version).toBe(`${row.id}@${row.version}`);
+  expect(judge.version).toBe(`${row.id}@${row.version}:reply2`);
   expect(row.choices).toEqual(preferenceV1.choices);
   const { request, baseline, candidate } = row.evidence;
   const derived = [
@@ -280,7 +280,7 @@ describe('shared assembled prompts', () => {
       ctx: fakeContext(),
       ...(row.spans && { spans: row.spans }),
     });
-    expect(judge.version).toBe(`${row.id ?? row.kind}@${row.version}`);
+    expect(judge.version).toBe(`${row.id ?? row.kind}@${row.version}:reply2`);
     expect(model.systemPrompt()).toBe(row.system);
     expect(model.userPrompt()).toBe(row.user);
     expect(promptHashOf(score)).toBe(row.promptHash);

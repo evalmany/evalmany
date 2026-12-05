@@ -172,6 +172,7 @@ def _eval_blocks(evaluation: EvalComparison, gate: GateRule, *, pooled: bool) ->
         Heading(2, eval_text(evaluation["name"], evaluation["key"])),
         Paragraph(f"Coverage: {_coverage_text(evaluation['coverage'])}."),
         Paragraph(_verdict_text(evaluation, gate)),
+        *_rate_gate_blocks(evaluation),
         Bullets(
             [
                 _run_text("Base", evaluation["base"]),
@@ -192,6 +193,11 @@ def _eval_blocks(evaluation: EvalComparison, gate: GateRule, *, pooled: bool) ->
         *_value_blocks("Usage", evaluation.get("usage")),
         *_value_blocks("Trial metric means", evaluation.get("metrics")),
     ]
+
+
+def _rate_gate_blocks(evaluation: EvalComparison) -> list[Block]:
+    diagnostic = evaluation.get("rateGateDiagnostic")
+    return [Paragraph(diagnostic)] if diagnostic else []
 
 
 def _pairwise_blocks(results: Sequence[Mapping[str, Any]] | None) -> list[Block]:
@@ -215,6 +221,8 @@ def _pairwise_rows(result: Mapping[str, Any], missing: list[str]) -> list[list[s
     if change is None:
         return [before, after]
     not_worse = change["notWorseRate"]
+    flip_rate = change["orderFlipRate"]
+    flip_delta = "" if flip_rate is None else f": {signed_points(flip_rate)} pp"
     candidate, baseline, tie = change["candidate"], change["baseline"], change["tie"]
     return [
         before,
@@ -228,7 +236,7 @@ def _pairwise_rows(result: Mapping[str, Any], missing: list[str]) -> list[list[s
             _signed(candidate + baseline + tie),
             f"{signed_points(change['candidateShare'])} pp",
             _DASH if not_worse is None else f"{signed_points(not_worse)} pp",
-            f"{_signed(change['orderFlips'])} / {_signed(change['orderReported'])}",
+            f"{_signed(change['orderFlips'])} / {_signed(change['orderReported'])}{flip_delta}",
         ],
     ]
 
@@ -802,6 +810,7 @@ def _uncompared_details(series: NotCompared, gate: GateRule) -> list[Block]:
     warnings = [item for item in differences if item["kind"] not in ("label", "config")]
     return [
         Heading(3, eval_text(series["name"], series["key"])),
+        *_rate_gate_blocks(comparison),
         Bullets(
             [
                 _run_text("Base", comparison["base"]),
