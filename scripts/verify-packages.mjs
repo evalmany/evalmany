@@ -1,4 +1,4 @@
-// Checks each built TypeScript package against the dependency policy (docs/design.md, section 5):
+// Checks each built, published TypeScript package against the dependency policy (docs/design.md, section 5):
 // its metadata (including the root Node.js floor), its `exports` and `typesVersions`, the modules
 // that its `dist` imports, and the links of its README. It checks that each package, example and
 // the site has a typecheck script. It runs publint and @arethetypeswrong/cli on each tarball,
@@ -28,6 +28,7 @@ import typescript from 'typescript-5.4';
 import { exec, execFile, formatChildFailure } from './child-process.mjs';
 import { installTest } from './install-test.mjs';
 import { moduleName, moduleReferences, moduleSourceReader } from './module-references.mjs';
+import { publishedPackages } from './published-packages.mjs';
 
 const requireHere = createRequire(import.meta.url);
 
@@ -71,18 +72,6 @@ const RUNTIME_NEUTRAL = neutralPattern
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
   '@trialkit/scorers': ['UNICODE-LICENSE'],
-  '@trialkit/studio': [
-    'dist/esm/child/child.js',
-    'dist/esm/draft.js',
-    'dist/esm/draft.d.ts',
-    'dist/cjs/draft.js',
-    'dist/cjs/draft.d.ts',
-    'dist/cjs/package.json',
-    'static/htmx.min.js',
-    'static/htmx.LICENSE',
-    'static/studio.css',
-    'static/studio.js',
-  ],
   '@trialkit/judge': [
     'dist/esm/anthropic.js',
     'dist/esm/anthropic.d.ts',
@@ -182,7 +171,6 @@ export const rules = [
       : [`engines.node is ${JSON.stringify(pkg.engines.node)}; expected ${NODE_FLOOR}`];
   },
   metadataProblems,
-  studioProblems,
   requiredSubpathProblems,
   exportsProblems,
   typesVersionsProblems,
@@ -302,12 +290,7 @@ function removeVerificationScratch(scratch) {
 
 async function verify(scratchDir) {
   report('workspaces', 'typecheck scripts', typecheckWorkspaceProblems(process.cwd()));
-  const packages = readdirSync('packages', { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-    .map((name) => join('packages', name))
-    .map((dir) => ({ dir, pkg: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) }));
+  const packages = publishedPackages();
   const tarballs = [];
   const entryPeers = new Map();
   for (const { dir, pkg } of packages) {
@@ -390,28 +373,6 @@ function metadataProblems(pkg, dir) {
   // A scoped package publishes as restricted unless it says otherwise.
   if (pkg.publishConfig?.access !== 'public') problems.push('publishConfig.access is not "public"');
   if (!pkg.keywords?.includes('trialkit')) problems.push('keywords do not include "trialkit"');
-  return problems;
-}
-
-/** Studio's bin and static page assets are part of its published package. */
-function studioProblems(pkg) {
-  if (pkg.name !== '@trialkit/studio') return [];
-  const problems = [];
-  const peers = Object.keys(pkg.peerDependencies ?? {}).sort();
-  if (!isDeepStrictEqual(peers, ['@trialkit/core', 'trialkit'])) {
-    problems.push('Studio must have @trialkit/core and trialkit as its only peers');
-  }
-  if (!isDeepStrictEqual(pkg.bin, { 'trialkit-studio': './dist/esm/bin.js' })) {
-    problems.push('Studio must expose trialkit-studio as ./dist/esm/bin.js');
-  }
-  const draft = {
-    import: { types: './dist/esm/draft.d.ts', default: './dist/esm/draft.js' },
-    require: { types: './dist/cjs/draft.d.ts', default: './dist/cjs/draft.js' },
-  };
-  if (!isDeepStrictEqual(pkg.exports?.['./draft'], draft)) {
-    problems.push('Studio must expose ./draft with ESM and CommonJS types and code');
-  }
-  if (!pkg.files?.includes('static')) problems.push('Studio files must include static');
   return problems;
 }
 

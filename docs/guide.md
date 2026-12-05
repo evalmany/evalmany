@@ -351,6 +351,8 @@ The [scorers reference](../packages/scorers/README.md) lists every scorer, optio
 
 ### Check recorded voice locally
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) for delivery defects, not naturalness or intelligibility. Audio Glitch and Audio Integrity count replies; Agent Responsiveness and Voice Reliability count caller exchanges. These rules are uncalibrated: review flags against human-labeled calls before gating.
 
 **1. Isolate audio and transcripts from the run**
@@ -418,6 +420,8 @@ The [judge reference](../packages/judge/README.md) documents rubric, classifier 
 
 ### Pilot hybrid metric judges
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 Use `hybrid: { extractor, decisions }` in [TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in [Python](../python/judge/README.md#hybrid-metric-judges) for faithfulness or answer relevance:
 
 - **Options and data flow:** Do not set `model` or `decisions` on the outer options. The extractor receives only the selected answer. The decision client receives the selected request, full answer, numbered excerpts, and (for faithfulness) numbered sources. Review both payloads before making live calls.
@@ -426,6 +430,8 @@ Use `hybrid: { extractor, decisions }` in [TypeScript](../packages/judge/README.
 
 ### Judge images with your model
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model:
 
 - **Evidence selection:** Select ordered image and text parts for Image Coherence, Helpfulness, or Reference. Pass the original request and result for Text-to-Image, plus the original image for Image Editing.
@@ -433,6 +439,8 @@ Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../p
 - **Timeouts, errors, and gating:** Set a timeout covering every assessment. Let the client report refusals, provider limits, and incomplete replies as `error` rather than wrong answers. These recipes are **uncalibrated**: verify grades against human labels before gating.
 
 ### Compare text by embedding similarity
+
+Experimental: uncalibrated; its API may change before 1.0.
 
 Use [TypeScript](../packages/judge/README.md#embedding-similarity) or [Python](../python/judge/README.md#embedding-similarity) to compare task output against a reference:
 
@@ -668,11 +676,11 @@ npx trialkit compare history history --by config --base-config sha256:<12-hex> -
 
 JSON Lines is the canonical format for `trialkit report` and `trialkit compare`. Add an external reporter when you also need CI test XML, OpenTelemetry traces, or MLflow runs:
 
-| Reporter            | Packages                                                                                                                                         | Purpose                                                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| JUnit XML           | [`@trialkit/report-junit`](../packages/report-junit/README.md), `junit_file` in [`trialkit-core`](../python/core/README.md#events-and-reporters) | CI test reports per case and set check.                                                                                                         |
-| OpenTelemetry       | [`@trialkit/report-otel`](../packages/report-otel/README.md), [`trialkit-report-otel`](../python/report-otel/README.md)                          | Run, case, trial, and agent spans to OTLP backends (Datadog, Langfuse, Arize Phoenix). Uses your app's tracer and registers no global provider. |
-| MLflow / Databricks | [`@trialkit/report-mlflow`](../packages/report-mlflow/README.md), [`trialkit-report-mlflow`](../python/report-mlflow/README.md)                  | Live reporter and offline JSON Lines uploader via REST API.                                                                                     |
+| Reporter            | Packages                                                                                                                                                       | Purpose                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| JUnit XML           | `junitFile` in [`@trialkit/core/node`](../packages/core/README.md#junit-xml), `junit_file` in [`trialkit-core`](../python/core/README.md#events-and-reporters) | CI test reports per case and set check.                                                                                                         |
+| OpenTelemetry       | [`@trialkit/report-otel`](../packages/report-otel/README.md), [`trialkit-report-otel`](../python/report-otel/README.md)                                        | Run, case, trial, and agent spans to OTLP backends (Datadog, Langfuse, Arize Phoenix). Uses your app's tracer and registers no global provider. |
+| MLflow / Databricks | [`@trialkit/report-mlflow`](../packages/report-mlflow/README.md), [`trialkit-report-mlflow`](../python/report-mlflow/README.md)                                | Live reporter and offline JSON Lines uploader via REST API.                                                                                     |
 
 Passing `reporters` in a test runner replaces the default JSON Lines file; include `jsonlFile({ dir: 'eval-results' })` (`jsonl_file(dir="eval-results")` in Python) to keep local history.
 
@@ -795,7 +803,7 @@ const cases = casesFromRows(await db.query('select id, input, expected from eval
 - Load rows before declaring the eval. Vitest, `node:test`, and ESM Jest (`node --experimental-vm-modules`) allow top-level `await`; CommonJS Jest and pytest need a pre-collection file snapshot read synchronously.
 - Select only case fields in your query; unknown columns throw an error.
 
-See [TypeScript `casesFromRows`](../packages/core/README.md#cases-from-rows), [Python `cases_from_rows`](../python/core/README.md#cases-from-rows), and the parked alpha [studio](../packages/studio/README.md).
+See [TypeScript `casesFromRows`](../packages/core/README.md#cases-from-rows), [Python `cases_from_rows`](../python/core/README.md#cases-from-rows), and the unpublished, in-development [studio](../packages/studio/README.md).
 
 ## Draft cases
 

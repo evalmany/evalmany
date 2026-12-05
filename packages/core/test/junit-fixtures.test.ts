@@ -2,10 +2,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { TrialkitEvent } from '@trialkit/core';
 import { afterAll, describe, expect, it } from 'vitest';
-import { junitFile } from '../src/index.js';
-import { identity } from '../src/xml.js';
+import type { TrialkitEvent } from '../src/index.js';
+import { junitFile } from '../src/node/index.js';
+import { identity } from '../src/node/junit/xml.js';
 
 // The events and the XML of spec/fixtures/junit are the ones that the Python tests read: both
 // reporters write the same bytes for the same events.

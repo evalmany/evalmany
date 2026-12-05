@@ -16,6 +16,8 @@ export function laneFor(path) {
   // The Python example suites read these workspaces; Python init pins the comment action.
   if (/^examples\/(metric-recipes|quickstart-pytest)\//.test(path)) return 'both';
   if (path === 'action/action.yml') return 'both';
+  // The snapshots of the public API of both languages: `pnpm check:api` reads them on either lane.
+  if (path.startsWith('api/')) return 'both';
   if (/^(python\/|scripts\/doc-code-python\/)/.test(path)) return 'python';
   if (/^(packages|examples|site|action|fixtures|scripts\/doc-code-app)\//.test(path)) {
     return 'typescript';

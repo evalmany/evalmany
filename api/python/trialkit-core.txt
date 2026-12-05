@@ -1,0 +1,1391 @@
+# trialkit-core
+
+=== core/__init__.pyi ===
+from trialkit.core._cases import cases_from_rows as cases_from_rows, read_cases as read_cases
+from trialkit.core._checks import rate as rate, tag as tag
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._decision import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, DecisionReply as DecisionReply, DecisionRequest as DecisionRequest, from_decision_function as from_decision_function
+from trialkit.core._definitions import AtLeast as AtLeast, CasePredicate as CasePredicate, Dataset as Dataset, EvalCase as EvalCase, EvalDefinition as EvalDefinition, Metadata as Metadata, PartialChecks as PartialChecks, ScoreValue as ScoreValue, Scorer as Scorer, SetCheck as SetCheck, Task as Task, Verdict as Verdict, scorer as scorer
+from trialkit.core._errors import InfrastructureError as InfrastructureError, is_infrastructure_error as is_infrastructure_error
+from trialkit.core._events import AttachmentAdded as AttachmentAdded, CaseCompleted as CaseCompleted, CaseStarted as CaseStarted, CheckCompleted as CheckCompleted, ErrorEvent as ErrorEvent, Event as Event, Reporter as Reporter, RunCompleted as RunCompleted, RunStarted as RunStarted, SCHEMA_VERSION as SCHEMA_VERSION, ScoreEvent as ScoreEvent, TrialCompleted as TrialCompleted, TrialStarted as TrialStarted
+from trialkit.core._hashing import dataset_hash as dataset_hash
+from trialkit.core._junit import junit_file as junit_file
+from trialkit.core._model import JsonSchema as JsonSchema, ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest, from_function as from_function
+from trialkit.core._read import FileRuns as FileRuns, ReadEvent as ReadEvent, ReadProblem as ReadProblem, ReadRun as ReadRun, read_runs as read_runs
+from trialkit.core._reporters import console_reporter as console_reporter, jsonl_file as jsonl_file
+from trialkit.core._results import Attachment as Attachment, CaseOutcome as CaseOutcome, CaseResult as CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, ErrorInfo as ErrorInfo, RunResult as RunResult, RunSummary as RunSummary, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult as TrialResult, UsageBy as UsageBy
+from trialkit.core._run import run_eval as run_eval
+from trialkit.core._spans import ModelCall as ModelCall, Span as Span, SpanAttributes as SpanAttributes, ToolCall as ToolCall, model_calls_of as model_calls_of, tool_calls_of as tool_calls_of
+from trialkit.core._with_usage import with_usage as with_usage
+from trialkit.core.stats import Interval as Interval, PassRates as PassRates, Rate as Rate, RateDifference as RateDifference, pass_at_k as pass_at_k, pass_hat_k as pass_hat_k, pass_rates as pass_rates, rate_difference as rate_difference, wilson as wilson
+
+__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+
+=== core/_cases.pyi ===
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from trialkit.core._definitions import EvalCase
+from typing import Any
+
+def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]: ...
+def cases_from_rows(rows: object, *, source: str, lines: Sequence[int | float] | None = None) -> list[EvalCase[Any, Any]]: ...
+
+@dataclass(slots=True)
+class _CsvState:
+    line: int = ...
+    row_line: int = ...
+    previous_cr: bool = ...
+    quoted: bool = ...
+    after_quote: bool = ...
+    fields: list[str] = field(default_factory=list)
+    cell: list[str] = field(default_factory=list)
+
+=== core/_checks.pyi ===
+from collections.abc import Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._definitions import CasePredicate as CasePredicate, EvalCase as EvalCase, PartialChecks as PartialChecks, ScoreValue, SetCheck as SetCheck
+from trialkit.core._results import CaseResult as CaseResult, CheckResult
+from trialkit.core.stats import Rate
+from typing import Any, Literal
+
+def tag(name: str) -> CasePredicate: ...
+
+@dataclass(frozen=True, slots=True)
+class RateCheck:
+    name: str
+    where: CasePredicate | None
+    over: Literal['cases', 'trials']
+    threshold: float
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue: ...
+
+@dataclass(frozen=True, slots=True)
+class NotWorseCheck:
+    name: str
+    where: CasePredicate | None
+    over: Literal['cases', 'trials']
+    baseline: Rate
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue: ...
+
+@dataclass(frozen=True, slots=True)
+class RateBuilder:
+    name: str
+    where: CasePredicate | None
+    over: Literal['cases', 'trials']
+    def at_least(self, threshold: float) -> RateCheck: ...
+    def not_worse_than(self, baseline: Rate) -> NotWorseCheck: ...
+
+def rate(name: str, *, where: CasePredicate | None = None, over: Literal['cases', 'trials'] | None = 'cases') -> RateBuilder: ...
+def counts_trials(check: object) -> bool: ...
+
+@dataclass(frozen=True, slots=True)
+class CheckCoverage:
+    partial_checks: PartialChecks
+    requested_trials: int
+    skipped: set[str] = field(default_factory=set)
+    covered: set[str] = field(default_factory=set)
+    missing: set[str] = field(default_factory=set)
+    trials: list[tuple[str, int, int]] = field(default_factory=list)
+    def in_dataset_order(self, registered: Sequence[EvalCase[Any, Any]], results: Mapping[str, CaseResult]) -> tuple[tuple[CaseResult, ...], CloseCoverage]: ...
+
+@dataclass(frozen=True, slots=True)
+class CloseCoverage:
+    counted: int = ...
+    skipped: tuple[tuple[str, str | None], ...] = ...
+    trials: tuple[tuple[str, int, int], ...] = ...
+    covered: tuple[str, ...] = ...
+    missing: tuple[str, ...] = ...
+
+def evaluate_check(check: SetCheck, cases: Sequence[EvalCase[Any, Any]], results: Mapping[str, CaseResult], coverage: CheckCoverage, case_view: Callable[[EvalCase[Any, Any]], EvalCase[Any, Any]]) -> CheckResult: ...
+def trial_sample_reason(observed: int, requested: int) -> str: ...
+
+=== core/_context.pyi ===
+from collections.abc import Callable as Callable
+from trialkit.core._spans import Span as Span
+from typing import Any, NoReturn
+
+RUN_ATTACHMENT: str
+
+class TrialContext:
+    def __init__(self, _case_id: str, _trial: int, _attach: Callable[[str, Any], None] | None = None, *, _origin: float | None = None) -> None: ...
+    @property
+    def case_id(self) -> str: ...
+    @property
+    def trial(self) -> int: ...
+    @property
+    def trace_id(self) -> str | None: ...
+    @trace_id.setter
+    def trace_id(self, value: str | None) -> None: ...
+    @property
+    def spans(self) -> tuple[Span, ...]: ...
+    def span(self, span: Span) -> None: ...
+    def log(self, message: str, *, data: Any = None) -> None: ...
+    def attach(self, name: str, value: Any) -> None: ...
+    def add_usage(self, input_tokens: int | float | None = None, output_tokens: int | float | None = None, *, cached_input_tokens: int | float | None = None, reasoning_tokens: int | float | None = None, cost: int | float | None = None) -> None: ...
+    def metric(self, name: str, value: int | float) -> None: ...
+    def skip(self, reason: str) -> NoReturn: ...
+
+class _ScorerContext(TrialContext):
+    def __init__(self, parent: TrialContext) -> None: ...
+    def __getattribute__(self, name: str) -> Any: ...
+    def __setattr__(self, name: str, value: Any) -> None: ...
+    def add_usage(self, *args: Any, **kwargs: Any) -> None: ...
+
+=== core/_decision.pyi ===
+from collections.abc import Awaitable, Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._results import TokenUsage as TokenUsage
+from typing import Any, Literal, NotRequired, Protocol, TypedDict
+
+class YesNoQuestion(TypedDict):
+    kind: Literal['yesNo']
+    name: str
+    text: str
+
+class ScoreQuestion(TypedDict):
+    kind: Literal['score']
+    name: str
+    text: str
+    levels: Sequence[str]
+
+class ChoiceQuestion(TypedDict):
+    kind: Literal['choice']
+    name: str
+    text: str
+    options: Sequence[str]
+DecisionQuestion = YesNoQuestion | ScoreQuestion | ChoiceQuestion
+
+class YesNoAnswer(TypedDict):
+    kind: Literal['yesNo']
+    name: str
+    probability: float
+
+class ScoreAnswer(TypedDict):
+    kind: Literal['score']
+    name: str
+    probabilities: Sequence[float]
+    confidence: NotRequired[float]
+
+class ChoiceAnswer(TypedDict):
+    kind: Literal['choice']
+    name: str
+    probabilities: Mapping[str, float]
+    confidence: NotRequired[float]
+DecisionAnswer = YesNoAnswer | ScoreAnswer | ChoiceAnswer
+
+@dataclass(frozen=True, slots=True)
+class DecisionRequest:
+    state: Any
+    questions: Sequence[DecisionQuestion]
+
+@dataclass(frozen=True, slots=True)
+class DecisionReply:
+    model: str
+    answers: Sequence[DecisionAnswer]
+    usage: TokenUsage | None = ...
+
+class DecisionClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def decide(self, request: DecisionRequest) -> DecisionReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _FunctionClient:
+    id: str
+    function: Callable[[DecisionRequest], DecisionReply | Awaitable[DecisionReply]] = field(repr=False)
+    async def decide(self, request: DecisionRequest) -> DecisionReply: ...
+
+def from_decision_function(id: str, decide: Callable[[DecisionRequest], DecisionReply | Awaitable[DecisionReply]]) -> DecisionClient: ...
+
+=== core/_definitions.pyi ===
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import KW_ONLY, dataclass, field
+from trialkit.core._context import TrialContext
+from trialkit.core._results import CaseResult as CaseResult
+from trialkit.core._util import hint_keywords as hint_keywords
+from typing import Any, Generic, Protocol, TypeAlias, TypeVar
+from typing_extensions import TypeVar as _TypeVarWithDefault
+
+InputT = TypeVar('InputT')
+OutputT = TypeVar('OutputT')
+InputT_co = TypeVar('InputT_co', covariant=True)
+InputT_contra = TypeVar('InputT_contra', contravariant=True)
+OutputT_contra = TypeVar('OutputT_contra', contravariant=True)
+ExpectedT = _TypeVarWithDefault('ExpectedT', default=Any)
+ExpectedT_co = _TypeVarWithDefault('ExpectedT_co', covariant=True, default=Any)
+ExpectedT_contra = _TypeVarWithDefault('ExpectedT_contra', contravariant=True, default=Any)
+Metadata: TypeAlias = Mapping[str, str | int | float | bool]
+
+@dataclass(frozen=True, slots=True)
+class EvalCase(Generic[InputT_co, ExpectedT_co]):
+    id: str
+    input: InputT_co
+    expected: ExpectedT_co | None = ...
+    tags: Sequence[str] = ...
+    metadata: Metadata = field(default_factory=dict)
+    skip: str | None = ...
+    xfail: str | None = ...
+    def __post_init__(self) -> None: ...
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Dataset(Generic[InputT_co, ExpectedT_co]):
+    cases: Sequence[EvalCase[InputT_co, ExpectedT_co]]
+    id: str | None = ...
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InputlessDataset(Dataset[Any, Any]): ...
+
+@dataclass(frozen=True, slots=True)
+class ScoreValue:
+    value: float
+    passed: bool
+    reason: str | None = ...
+    data: Any = ...
+
+class Scorer(Protocol[InputT_contra, OutputT_contra, ExpectedT_contra]):
+    @property
+    def name(self) -> str: ...
+    @property
+    def version(self) -> str: ...
+    def score(self, case: EvalCase[InputT_contra, ExpectedT_contra], output: OutputT_contra, ctx: TrialContext) -> ScoreValue | Awaitable[ScoreValue]: ...
+
+@dataclass(frozen=True, slots=True)
+class _FunctionScorer(Generic[InputT, OutputT, ExpectedT]):
+    name: str
+    version: str
+    score: Callable[[EvalCase[InputT, ExpectedT], OutputT, TrialContext], ScoreValue | Awaitable[ScoreValue]]
+
+def scorer(*, name: str, version: str) -> Callable[[Callable[[EvalCase[InputT, ExpectedT], OutputT, TrialContext], ScoreValue | Awaitable[ScoreValue]]], Scorer[InputT, OutputT, ExpectedT]]: ...
+
+@dataclass(frozen=True, slots=True)
+class AtLeast:
+    n: int
+
+Verdict: TypeAlias
+CasePredicate: TypeAlias = Callable[[EvalCase[Any, Any]], object]
+PartialChecks: TypeAlias
+
+class SetCheck(Protocol):
+    @property
+    def name(self) -> str: ...
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue: ...
+Task: TypeAlias = Callable[[InputT, TrialContext], OutputT | Awaitable[OutputT]] | Callable[[InputT], OutputT | Awaitable[OutputT]]
+
+@dataclass(frozen=True, slots=True)
+class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
+    name: str
+    dataset: Dataset[InputT, ExpectedT]
+    task: Task[InputT, OutputT]
+    scorers: Sequence[Scorer[InputT, OutputT, ExpectedT]]
+    _: KW_ONLY
+    trials: int | None = ...
+    verdict: Verdict | None = ...
+    early_stop: bool | None = ...
+    error_retries: int | None = ...
+    checks: Sequence[SetCheck] = ...
+    def __post_init__(self) -> None: ...
+
+=== core/_discover.pyi ===
+import os
+from collections.abc import Callable as Callable, Sequence
+
+def discover_jsonl_files(paths: Sequence[str | os.PathLike[str]], *, on_empty_directory: Callable[[str], None] | None = None) -> list[str]: ...
+
+=== core/_errors.pyi ===
+from _typeshed import Incomplete
+from trialkit.core._results import ErrorInfo
+from typing import ClassVar, Literal, TypeVar
+
+E = TypeVar('E', bound=BaseException)
+
+class InfrastructureError(Exception):
+    trialkit: ClassVar[str]
+
+class SuiteEnded(Exception): ...
+
+def is_infrastructure_error(value: object) -> bool: ...
+def misuse(error: E) -> E: ...
+def is_misuse(value: object) -> bool: ...
+def error_class(error: object) -> Literal['error', 'fail']: ...
+
+class SkipSignal(BaseException):
+    reason: Incomplete
+    def __init__(self, reason: str) -> None: ...
+
+def to_error_info(error: BaseException, depth: int = 0) -> ErrorInfo: ...
+
+=== core/_events.pyi ===
+import asyncio
+from collections.abc import Awaitable, Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._policy import TrialPolicy as TrialPolicy
+from trialkit.core._results import ErrorInfo, RunSummary as RunSummary, Score as Score, StoppedBy as StoppedBy, TokenUsage as TokenUsage, TrialResult as TrialResult, UsageBy as UsageBy
+from trialkit.core._spans import Span as Span
+from typing import Any, Literal, NotRequired, Protocol, TypedDict
+
+SCHEMA_VERSION: int
+
+class UsageEvent(TypedDict, total=False):
+    inputTokens: int
+    outputTokens: int
+    cachedInputTokens: int
+    reasoningTokens: int
+    cost: float
+
+class UsageByEvent(TypedDict, total=False):
+    task: UsageEvent
+    scorers: UsageEvent
+
+class ErrorEvent(TypedDict):
+    name: str
+    message: str
+    stack: NotRequired[str]
+    cause: NotRequired[ErrorEvent]
+
+ScoreEvent = TypedDict('ScoreEvent', {'name': str, 'version': str, 'value': float, 'pass': bool, 'reason': NotRequired[str], 'data': NotRequired[Any]})
+
+class AtLeastEvent(TypedDict):
+    atLeast: int
+
+class PolicyEvent(TypedDict):
+    trials: int
+    verdict: Literal['all', 'majority'] | AtLeastEvent
+    earlyStop: bool
+    errorRetries: int
+
+class DatasetEvent(TypedDict):
+    id: str
+    hash: str
+    size: int
+
+class LibraryEvent(TypedDict):
+    name: str
+    version: str
+
+class SummaryEvent(TypedDict):
+    cases: dict[str, int]
+    checks: dict[str, int]
+    ok: bool
+    durationMs: float
+    usage: NotRequired[UsageEvent]
+    usageBy: NotRequired[UsageByEvent]
+    stoppedBy: NotRequired[StoppedBy]
+
+class _EventBase(TypedDict):
+    schemaVersion: int
+    runId: str
+    time: str
+
+class RunStarted(_EventBase):
+    type: Literal['RunStarted']
+    evalName: str
+    dataset: DatasetEvent
+    library: LibraryEvent
+    policy: PolicyEvent
+    labels: dict[str, str]
+    config: NotRequired[dict[str, Any]]
+    configHash: NotRequired[str]
+
+class CaseStarted(_EventBase):
+    type: Literal['CaseStarted']
+    caseId: str
+    tags: list[str]
+
+class TrialStarted(_EventBase):
+    type: Literal['TrialStarted']
+    caseId: str
+    trial: int
+
+class TrialCompleted(_EventBase):
+    type: Literal['TrialCompleted']
+    caseId: str
+    trial: int
+    outcome: Literal['pass', 'fail', 'error']
+    scores: list[ScoreEvent]
+    durationMs: float
+    usage: NotRequired[UsageEvent]
+    usageBy: NotRequired[UsageByEvent]
+    metrics: NotRequired[dict[str, float]]
+    error: NotRequired[ErrorEvent]
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
+    traceId: NotRequired[str]
+    spans: NotRequired[list[Span]]
+
+class AttachmentAdded(_EventBase):
+    type: Literal['AttachmentAdded']
+    caseId: str
+    trial: int
+    name: str
+    value: Any
+
+class CaseCompleted(_EventBase):
+    type: Literal['CaseCompleted']
+    caseId: str
+    outcome: Literal['pass', 'fail', 'error', 'skip', 'xfail', 'xpass']
+    reason: NotRequired[str]
+    passes: int
+    failures: int
+    errors: int
+    inputHash: NotRequired[str]
+
+class CheckCompleted(_EventBase):
+    type: Literal['CheckCompleted']
+    name: str
+    outcome: Literal['pass', 'fail', 'error', 'skip']
+    value: NotRequired[float]
+    reason: NotRequired[str]
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
+    data: NotRequired[Any]
+
+class RunCompleted(_EventBase):
+    type: Literal['RunCompleted']
+    summary: SummaryEvent
+    openCaseIds: NotRequired[list[str]]
+Event = RunStarted | CaseStarted | TrialStarted | TrialCompleted | AttachmentAdded | CaseCompleted | CheckCompleted | RunCompleted
+
+class Reporter(Protocol):
+    def on_event(self, event: Event) -> Awaitable[None] | None: ...
+
+def error_event(error: ErrorInfo) -> ErrorEvent: ...
+def usage_event(usage: TokenUsage) -> UsageEvent: ...
+def usage_by_event(usage: UsageBy) -> UsageByEvent: ...
+def score_event(score: Score) -> ScoreEvent: ...
+def policy_event(policy: TrialPolicy) -> PolicyEvent: ...
+def trial_event_fields(trial: TrialResult) -> dict[str, Any]: ...
+def summary_event(summary: RunSummary) -> SummaryEvent: ...
+
+@dataclass(slots=True)
+class _Delivery:
+    reporter: Reporter
+    tail: asyncio.Task[None] | None = ...
+    pending: set[asyncio.Future[None]] = field(default_factory=set)
+    failed: bool = ...
+
+class EventBus:
+    def __init__(self, run_id: str, reporters: Sequence[Reporter]) -> None: ...
+    @property
+    def has_reporters(self) -> bool: ...
+    def finish_work(self) -> None: ...
+    def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None: ...
+    async def close(self, timeout_ms: int = 120000) -> tuple[ErrorInfo, ...]: ...
+
+=== core/_hashing.pyi ===
+from collections.abc import Mapping, Sequence
+from trialkit.core._definitions import Dataset as Dataset, EvalCase as EvalCase
+from typing import Any
+
+def dataset_hash(dataset: Dataset[Any, Any]) -> str: ...
+def dataset_digest(dataset: Dataset[Any, Any], case_paths: Sequence[str] | None = None) -> str: ...
+def case_json_problem(value: object) -> str | None: ...
+def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0, *, case_paths: Sequence[str] | None = None) -> str: ...
+def input_hash(value: Any) -> str: ...
+def config_hash(config: Mapping[str, Any]) -> str: ...
+def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]: ...
+
+=== core/_json_syntax.pyi ===
+from _typeshed import Incomplete
+
+Expected: Incomplete
+
+def valid_json_syntax(text: str) -> bool: ...
+
+=== core/_jsonl.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Iterator
+
+INVALID_JSON: str
+LINE_TOO_DEEP: Incomplete
+
+class Unreadable(Exception): ...
+
+def content_lines(file: str) -> Iterator[tuple[int, str]]: ...
+def parse_json_line(text: str) -> tuple[object, str | None]: ...
+def read_json_int(text: str) -> int | float: ...
+
+=== core/_jsontext.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Mapping
+from typing import Any
+
+MAX_DEPTH: int
+TOO_DEEP: Incomplete
+ATTACHMENT_LEVELS: int
+SCORER_DATA_LEVELS: int
+CHECK_DATA_LEVELS: int
+CONFIG_LEVELS: int
+RUN_VALUE_LEVELS: int
+
+class _Raw(str): ...
+class _End(_Raw): ...
+
+def json_text(value: object) -> str: ...
+def json_kind(value: object) -> str: ...
+def plain_scalar(value: Any) -> Any: ...
+
+class InvalidJson(ValueError): ...
+
+def snapshot_json(value: Any, inside: int = 0) -> Any: ...
+def json_problem(value: object, inside: int = 0, *, canonical: bool = False) -> str | None: ...
+def javascript_items(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]: ...
+def nests_too_deep(text: str) -> bool: ...
+def number_text(number: int | float) -> str: ...
+def exceeds_doubles(number: int) -> bool: ...
+def non_finite_text(number: int | float) -> str: ...
+def utf16_order(text: str) -> bytes: ...
+def escape_lone_surrogates(text: str) -> str: ...
+def js_number(value: int | float) -> str: ...
+def whole_number(value: object) -> int | None: ...
+def describe_value(value: object) -> str: ...
+
+=== core/_junit.pyi ===
+import os
+from collections.abc import Callable as Callable
+from dataclasses import dataclass, field
+from trialkit.core._events import CaseCompleted as CaseCompleted, CheckCompleted as CheckCompleted, ErrorEvent as ErrorEvent, Event as Event, Reporter as Reporter, RunCompleted as RunCompleted, RunStarted as RunStarted
+from trialkit.core._results import Attachment
+
+@dataclass(frozen=True, slots=True)
+class _Trial:
+    number: int
+    outcome: str
+    duration_ms: float
+    failing: list[tuple[str, float, str | None]]
+    error: ErrorEvent | None
+
+@dataclass(slots=True)
+class _Run:
+    started: RunStarted
+    trials: dict[str, list[_Trial]] = field(default_factory=dict)
+    logs: dict[str, dict[int, list[Attachment]]] = field(default_factory=dict)
+    cases: list[_TestCase] = field(default_factory=list)
+    checks: list[_TestCase] = field(default_factory=list)
+
+@dataclass(frozen=True, slots=True)
+class _TestCase:
+    name: str
+    kind: _Kind
+    duration_ms: float | None = ...
+    run_verdict: bool = ...
+    set_check: bool = ...
+    message: str | None = ...
+    body: str | None = ...
+    output: str | None = ...
+
+class _JunitFile:
+    def __init__(self, path_of: Callable[[RunStarted], str]) -> None: ...
+    def on_event(self, event: Event) -> None: ...
+
+def junit_file(*, dir: str | os.PathLike[str] | None = None, path: str | os.PathLike[str] | None = None) -> Reporter: ...
+
+=== core/_logs.pyi ===
+from collections.abc import Sequence
+from typing import Any
+
+LOG_ATTACHMENT: str
+MAX_LOG_BYTES: int
+
+def create_log(message: object, data: Any, sequence: int, offset_ms: float, prior_bytes: int) -> tuple[dict[str, Any], int]: ...
+def is_log_entry(value: Any) -> bool: ...
+def format_logs(attachments: Sequence[Any]) -> list[str]: ...
+
+=== core/_model.pyi ===
+from collections.abc import Awaitable, Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._results import TokenUsage as TokenUsage
+from typing import Any, Literal, Protocol, TypedDict
+
+class JsonSchema(TypedDict):
+    name: str
+    schema: Mapping[str, Any]
+
+@dataclass(frozen=True, slots=True)
+class ModelMessage:
+    role: Literal['system', 'user', 'assistant']
+    content: str
+
+@dataclass(frozen=True, slots=True)
+class ModelRequest:
+    messages: Sequence[ModelMessage]
+    json_schema: JsonSchema | None = ...
+    temperature: float | None = ...
+    max_output_tokens: int | None = ...
+
+@dataclass(frozen=True, slots=True)
+class ModelReply:
+    text: str
+    model: str
+    json: Any = ...
+    usage: TokenUsage | None = ...
+
+class ModelClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def generate(self, request: ModelRequest) -> ModelReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _FunctionClient:
+    id: str
+    function: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]] = field(repr=False)
+    async def generate(self, request: ModelRequest) -> ModelReply: ...
+
+def from_function(id: str, generate: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]]) -> ModelClient: ...
+
+=== core/_policy.pyi ===
+from dataclasses import dataclass
+from trialkit.core._definitions import Verdict as Verdict
+from typing import Literal
+
+@dataclass(frozen=True, slots=True)
+class TrialPolicy:
+    trials: int
+    verdict: Verdict
+    early_stop: bool
+    error_retries: int
+
+def resolve_policy(trials: object, verdict: object, early_stop: object, error_retries: object, defaults: TrialPolicy | None = None) -> TrialPolicy: ...
+def required_passes(policy: TrialPolicy) -> int: ...
+def decide(passes: int, counted: int, policy: TrialPolicy) -> Literal['pass', 'fail'] | None: ...
+
+=== core/_read.pyi ===
+import os
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Literal, TypedDict
+
+class ReadEvent(TypedDict):
+    type: str
+    runId: str
+    schemaVersion: int | float
+
+class _ReadAttachment(TypedDict):
+    type: Literal['AttachmentAdded']
+    runId: str
+    schemaVersion: int | float
+    name: str
+
+CUT_OFF: Incomplete
+REQUIRED_FIELDS: Mapping[str, tuple[str, ...]]
+
+@dataclass(frozen=True, slots=True)
+class ReadRun:
+    run_id: str
+    events: list[ReadEvent]
+    attachments: list[_ReadAttachment]
+    complete: bool
+
+@dataclass(frozen=True, slots=True)
+class ReadProblem:
+    reason: str
+    line: int | None = ...
+
+@dataclass(frozen=True, slots=True)
+class FileRuns:
+    file: str
+    runs: list[ReadRun]
+    problems: list[ReadProblem]
+    status: Literal['unreadable', 'empty', 'unusable'] | None = ...
+
+@dataclass(slots=True)
+class _Collected:
+    events: list[ReadEvent]
+    attachments: list[_ReadAttachment] = field(default_factory=list)
+    complete: bool = ...
+
+def read_runs(paths: Sequence[str | os.PathLike[str]], *, attachments: Sequence[str] | None = None, run_ids: Sequence[str] | None = None, check: Callable[[ReadEvent], str | None] | None = None) -> Iterator[FileRuns]: ...
+
+=== core/_report.pyi ===
+from collections.abc import Sequence
+from dataclasses import dataclass
+from trialkit.core._checks import CloseCoverage as CloseCoverage
+from trialkit.core._results import CaseOutcome as CaseOutcome, CaseResult as CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, RunResult as RunResult, RunSummary as RunSummary, Score as Score, TrialResult as TrialResult
+from typing import Literal
+
+@dataclass(frozen=True, slots=True)
+class TestReport:
+    __test__ = ...
+    status: Literal['pass', 'skip']
+    message: str = ...
+    warning: str | None = ...
+
+def trial_counts(passes: int, failures: int, errors: int = 0, needs: int | None = None) -> str: ...
+def case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> TestReport: ...
+def checks_report(checks: Sequence[CheckResult]) -> TestReport: ...
+def problems(result: RunResult, token_budget: int | None = None, *, coverage: CloseCoverage, checks_reported: bool = True) -> list[str]: ...
+def named_cases(names: Sequence[str]) -> str: ...
+
+=== core/_reporters.pyi ===
+import os
+from collections.abc import Callable as Callable
+from trialkit.core._events import CaseCompleted as CaseCompleted, CheckCompleted as CheckCompleted, Event as Event, Reporter as Reporter, RunCompleted as RunCompleted, RunStarted as RunStarted
+from typing import IO
+
+def run_file_opener(reporter: str, directory: str | os.PathLike[str] | None, path: str | os.PathLike[str] | None, extension: str) -> Callable[[RunStarted], IO[str]]: ...
+def run_file_path(reporter: str, directory: str | os.PathLike[str] | None, path: str | os.PathLike[str] | None, extension: str) -> Callable[[RunStarted], str]: ...
+
+class _JsonlFile:
+    def __init__(self, open_file: Callable[[RunStarted], IO[str]]) -> None: ...
+    def on_event(self, event: Event) -> None: ...
+
+def jsonl_file(*, dir: str | os.PathLike[str] | None = None, path: str | os.PathLike[str] | None = None) -> Reporter: ...
+
+class _Console:
+    def __init__(self, write: Callable[[str], None] | None, *, verbose: bool) -> None: ...
+    def on_event(self, event: Event) -> None: ...
+
+def console_reporter(*, write: Callable[[str], None] | None = None, verbose: bool | None = False) -> Reporter: ...
+
+=== core/_results.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from trialkit.core._spans import Span as Span
+from typing import Any, Literal
+
+TrialOutcome: Incomplete
+CaseOutcome: Incomplete
+CheckOutcome: Incomplete
+StoppedBy: Incomplete
+
+@dataclass(frozen=True, slots=True)
+class TokenUsage:
+    input_tokens: int | None = ...
+    output_tokens: int | None = ...
+    cached_input_tokens: int | None = ...
+    reasoning_tokens: int | None = ...
+    cost: float | None = ...
+
+@dataclass(frozen=True, slots=True)
+class UsageBy:
+    task: TokenUsage | None = ...
+    scorers: TokenUsage | None = ...
+
+@dataclass(frozen=True, slots=True)
+class ErrorInfo:
+    name: str
+    message: str
+    stack: str | None = ...
+    cause: ErrorInfo | None = ...
+
+@dataclass(frozen=True, slots=True)
+class Attachment:
+    name: str
+    value: Any
+
+@dataclass(frozen=True, slots=True)
+class Score:
+    name: str
+    version: str
+    value: float
+    passed: bool
+    reason: str | None = ...
+    data: Any = ...
+
+@dataclass(frozen=True, slots=True)
+class TrialResult:
+    trial: int
+    outcome: TrialOutcome
+    scores: tuple[Score, ...]
+    duration_ms: float
+    usage: TokenUsage | None = ...
+    metrics: Mapping[str, float] | None = ...
+    error: ErrorInfo | None = ...
+    trace_id: str | None = ...
+    attachments: tuple[Attachment, ...] = ...
+    spans: tuple[Span, ...] = ...
+    exception: ErrorInfo | None = field(default=None, repr=False, compare=False)
+    usage_by: UsageBy | None = ...
+    error_class: Literal['infrastructure', 'misuse'] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CaseResult:
+    case_id: str
+    tags: tuple[str, ...]
+    outcome: CaseOutcome
+    trials: tuple[TrialResult, ...]
+    passes: int
+    failures: int
+    errors: int
+    reason: str | None = ...
+    input_hash: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    name: str
+    outcome: CheckOutcome
+    value: float | None = ...
+    reason: str | None = ...
+    data: Any = ...
+    error_class: Literal['infrastructure', 'misuse'] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class RunSummary:
+    cases: Mapping[CaseOutcome, int]
+    checks: Mapping[CheckOutcome, int]
+    ok: bool
+    duration_ms: float
+    usage: TokenUsage
+    stopped_by: StoppedBy | None = ...
+    usage_by: UsageBy | None = ...
+
+@dataclass(frozen=True, slots=True)
+class RunResult:
+    run_id: str
+    eval_name: str
+    dataset_id: str
+    dataset_hash: str
+    cases: tuple[CaseResult, ...]
+    checks: tuple[CheckResult, ...]
+    summary: RunSummary
+    reporter_errors: tuple[ErrorInfo, ...]
+
+def detach(value: _T) -> _T: ...
+
+=== core/_run.pyi ===
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._definitions import CasePredicate as CasePredicate, EvalCase as EvalCase, EvalDefinition as EvalDefinition, ExpectedT as ExpectedT, InputT as InputT, OutputT as OutputT, PartialChecks as PartialChecks
+from trialkit.core._events import EventBus, Reporter as Reporter
+from trialkit.core._policy import TrialPolicy as TrialPolicy
+from trialkit.core._results import CaseOutcome as CaseOutcome, CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, RunResult, StoppedBy as StoppedBy, TokenUsage as TokenUsage, TrialResult as TrialResult
+from trialkit.core._trial import CaseProgram as CaseProgram, TrialEnd as TrialEnd
+from trialkit.core._util import hint_keywords
+from trialkit.core._validate import CheckedDefinition as CheckedDefinition, RunOptions as RunOptions
+from typing import Any, Generic
+
+@dataclass(slots=True)
+class _CaseState:
+    trials: list[TrialResult] = field(default_factory=list)
+    passes: int = ...
+    failures: int = ...
+    errors: int = ...
+    started: int = ...
+
+class Run(Generic[InputT, ExpectedT]):
+    def __init__(self, checked: CheckedDefinition, options: RunOptions, *, run_id: str, bus: EventBus, retain_exceptions: bool = False) -> None: ...
+    @property
+    def id(self) -> str: ...
+    async def run_case(self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None) -> CaseResult: ...
+    async def finish(self) -> RunResult: ...
+
+async def start_run(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Run[InputT, ExpectedT]: ...
+async def begin_run(checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False) -> Run[Any, Any]: ...
+@hint_keywords
+async def run_eval(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), concurrency: int | float | None = 1, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> RunResult: ...
+
+=== core/_score.pyi ===
+import asyncio
+from collections.abc import Callable as Callable
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._definitions import EvalCase as EvalCase, ScoreValue, Scorer as Scorer
+from trialkit.core._results import Score
+from typing import Any, Literal, NamedTuple
+
+class ThrownScore(NamedTuple):
+    score: Score
+    cause: BaseException
+Scored = Score | ThrownScore
+
+async def execute_scorer(scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> Scored: ...
+def scorer_outcome(task: asyncio.Task[_T]) -> _T | BaseException: ...
+def parse_score(result: object, rule: Literal['unit', 'finite']) -> ScoreValue | str: ...
+
+=== core/_spans.pyi ===
+from collections.abc import Mapping, Sequence, Set as Set
+from typing import Literal, NamedTuple, NotRequired, TypeAlias, TypedDict
+
+Json: TypeAlias
+SpanAttributes: TypeAlias = Mapping[str, Json]
+
+class Span(TypedDict):
+    name: str
+    spanId: str
+    parentSpanId: NotRequired[str]
+    start: NotRequired[int | float]
+    end: NotRequired[int | float]
+    attributes: SpanAttributes
+    status: Literal['ok', 'error']
+
+class ToolCall(TypedDict):
+    name: str | None
+    arguments: Json
+    hasArguments: bool
+    result: Json
+    hasResult: bool
+    spanId: str
+    index: int
+    error: NotRequired[Literal[True]]
+
+class ModelCall(TypedDict):
+    name: str
+    model: str | None
+    spanId: str
+    index: int
+
+class _Visit(NamedTuple):
+    source: object
+    target: dict[str, Json] | list[Json]
+    key: str
+    path: str
+    depth: int
+
+class _Leave(NamedTuple):
+    source: object
+
+class _SpanInput(NamedTuple):
+    name: str
+    span_id: str
+    parent_span_id: object
+    attributes: object
+    status: object
+
+def validate_span(value: object, prior: Set[str], prior_bytes: int, label: str = 'ctx.span') -> tuple[Span, int]: ...
+def validate_spans(value: object, label: str = 'ctx.span') -> tuple[Span, ...]: ...
+def span_error(label: str, rule: str, value: object) -> TypeError: ...
+def tool_calls_of(spans: Sequence[Span]) -> list[ToolCall]: ...
+def model_calls_of(spans: Sequence[Span]) -> list[ModelCall]: ...
+
+=== core/_testform.pyi ===
+import asyncio
+import types
+from _typeshed import Incomplete
+from collections.abc import Coroutine, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._definitions import EvalCase, Metadata as Metadata, Scorer as Scorer, Task
+from trialkit.core._results import Score
+from trialkit.core._score import Scored as Scored
+from trialkit.core._spans import Span as Span
+from trialkit.core._trial import Executed
+from typing import Any, Literal, NamedTuple, NoReturn
+
+ASSERT_SCORE: str
+ASSERT_VERSION: str
+Body: Incomplete
+
+@dataclass(frozen=True, slots=True)
+class CaseMarks:
+    tags: Sequence[str] = ...
+    metadata: Metadata = field(default_factory=dict)
+    skip: str | None = ...
+    xfail: str | None = ...
+
+class BodyProgram:
+    case: Incomplete
+    body: Incomplete
+    task: Incomplete
+    task_takes_context: Incomplete
+    assertion_errors: Incomplete
+    def __init__(self, *, case: EvalCase[Any, Any], body: Body, task: Task[Any, Any], task_takes_context: bool, assertion_errors: tuple[type[BaseException], ...]) -> None: ...
+    async def execute(self, ctx: TrialContext) -> Executed: ...
+    def input_hash(self) -> str | None: ...
+    def claim_input(self, digest: str, trial: int) -> None: ...
+
+class EvalTestContext:
+    def __init__(self, program: BodyProgram, ctx: TrialContext) -> None: ...
+    @property
+    def spans(self) -> tuple[Span, ...]: ...
+    def span(self, span: Span) -> None: ...
+    def log(self, message: str, *, data: Any = None) -> None: ...
+    def run(self, input: Any) -> Coroutine[Any, Any, Any]: ...
+    def score(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None) -> Coroutine[Any, Any, Score]: ...
+    def run_from_thread(self, input: Any) -> Any: ...
+    def score_from_thread(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None) -> Score: ...
+    def skip(self, reason: str) -> NoReturn: ...
+
+class _Call(NamedTuple):
+    name: Literal['run', 'score']
+    coroutine: Coroutine[Any, Any, Any]
+    site: types.TracebackType | None
+    scoring: _ScoreCall | None = ...
+
+@dataclass(slots=True)
+class _ScoreCall:
+    task: asyncio.Task[Scored]
+    outcome: Scored | BaseException | None = ...
+    await_started: bool = ...
+
+=== core/_trial.pyi ===
+import asyncio
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Sequence
+from dataclasses import dataclass
+from trialkit.core._context import TrialContext
+from trialkit.core._definitions import EvalCase as EvalCase, Scorer as Scorer
+from trialkit.core._events import EventBus as EventBus
+from trialkit.core._results import ErrorInfo, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult
+from trialkit.core._score import Scored as Scored
+from trialkit.core._validate import CheckedDefinition as CheckedDefinition
+from typing import Any, Literal, Protocol
+
+@dataclass(frozen=True, slots=True)
+class TrialEnd:
+    result: TrialResult
+    usage: TokenUsage | None
+    skip: str | None
+
+@dataclass(frozen=True, slots=True)
+class Executed:
+    scores: tuple[Score, ...]
+    failure: BaseException | None = ...
+    outcome: Literal['pass', 'fail'] | None = ...
+
+class CaseProgram(Protocol):
+    async def execute(self, ctx: TrialContext) -> Executed: ...
+    def input_hash(self) -> str | None: ...
+
+class _RunGuard:
+    lock: Incomplete
+    signal: asyncio.Future[None]
+    deadline: Incomplete
+    cut: tuple[_GuardCause, ErrorInfo] | None
+    closed: bool
+    unsettled: set[_TrialDeadline]
+    def __init__(self, *, started: float = 0, timeout_ms: int | None = None) -> None: ...
+    def halt(self, cause: _GuardCause, message: str) -> None: ...
+    def expire(self, now: float, *, no_later_than: float = ...) -> None: ...
+    def close(self) -> None: ...
+
+class _TrialDeadline:
+    cut: ErrorInfo | None
+    def __init__(self, clock: Callable[[], float], started: float, timeout_ms: int, guard: _RunGuard | None, on_stop: Callable[[], None] | None) -> None: ...
+    def cut_from_run(self, error: ErrorInfo) -> None: ...
+    def allows_dispatch(self) -> bool: ...
+    def wait_seconds(self) -> float | None: ...
+    def seal(self, *, cancelling: bool = False) -> float: ...
+
+async def run_trial(*, case_id: str, program: CaseProgram, trial: int, timeout_ms: int, bus: EventBus, guard: _RunGuard | None = None, on_stop: Callable[[], None] | None = None, origin: float | None = None, retain_exception: bool = False, clock: Callable[[], float] | None = None) -> TrialEnd: ...
+
+class DefinitionProgram:
+    def __init__(self, checked: CheckedDefinition, case: EvalCase[Any, Any]) -> None: ...
+    async def execute(self, ctx: TrialContext) -> Executed: ...
+    def input_hash(self) -> str | None: ...
+
+async def call_task(task: Callable[..., Any], arguments: Sequence[Any], ctx: TrialContext, input: Any) -> Any: ...
+
+=== core/_util.pyi ===
+import asyncio
+from collections.abc import Callable, Mapping
+from trialkit.core._definitions import EvalCase
+from trialkit.core._jsontext import describe_value as describe_value, js_number as js_number, utf16_order as utf16_order, whole_number as whole_number
+from typing import Any, TypeGuard
+
+__all__ = ['describe_value', 'js_number', 'utf16_order', 'whole_number', 'MAX_CASE_FILE_DEPTH', 'trim_text', 'to_fixed', 'retrieve_exception', 'canonical_json', 'sha256_hex', 'json_levels', 'case_row_too_deep', 'error_message', 'case_row', 'is_plain_object', 'check_paths', 'call_in_thread']
+
+MAX_CASE_FILE_DEPTH: int
+
+def trim_text(value: str) -> str: ...
+def to_fixed(value: float, digits: int) -> str: ...
+def retrieve_exception(future: asyncio.Future[Any]) -> None: ...
+
+class _Text(str): ...
+class _Close(_Text): ...
+class _Key(str): ...
+
+def canonical_json(value: Any) -> str: ...
+def sha256_hex(text: str) -> str: ...
+def json_levels(value: Any) -> int: ...
+def case_row_too_deep(row: Any) -> bool: ...
+def error_message(error: object) -> str: ...
+def case_row(case: EvalCase[Any, Any]) -> dict[str, Any]: ...
+def is_plain_object(value: object) -> TypeGuard[Mapping[str, Any]]: ...
+def check_paths(who: str, paths: object) -> None: ...
+async def call_in_thread(function: Callable[[], _T]) -> _T: ...
+
+class _DaemonWorker:
+    def __init__(self) -> None: ...
+    async def call(self, function: Callable[[], _T]) -> _T: ...
+    def enqueue_cleanup(self, function: Callable[[], None]) -> None: ...
+    def close(self) -> None: ...
+
+=== core/_validate.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass
+from trialkit.core._definitions import CasePredicate as CasePredicate, Dataset, EvalCase, PartialChecks as PartialChecks, Scorer as Scorer, SetCheck as SetCheck, Task as Task
+from trialkit.core._events import Reporter as Reporter
+from trialkit.core._policy import TrialPolicy as TrialPolicy
+from typing import Any
+
+MAX_TIMER_MS: Incomplete
+DEFAULT_TRIAL_TIMEOUT_MS: int
+RUN_OPTIONS: Mapping[str, object]
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    reporters: tuple[Reporter, ...]
+    trial_timeout_ms: int
+    run_timeout_ms: int | None
+    max_errors: int | None
+    labels: dict[str, str]
+    config: tuple[dict[str, Any], str] | None
+    filter: CasePredicate | None
+    partial_checks: PartialChecks
+    token_budget: int | None
+
+@dataclass(frozen=True, slots=True)
+class CheckedDefinition:
+    name: str
+    task: Task[Any, Any]
+    scorers: tuple[Scorer[Any, Any, Any], ...]
+    checks: tuple[SetCheck, ...]
+    dataset: Dataset[Any, Any]
+    by_id: Mapping[str, EvalCase[Any, Any]]
+    case_types: Mapping[str, type[EvalCase[Any, Any]]]
+    policy: TrialPolicy
+    digest: str
+    dataset_id: str
+    task_takes_context: bool
+    @property
+    def cases(self) -> Sequence[EvalCase[Any, Any]]: ...
+    def case_view(self, case: EvalCase[Any, Any], *, input: Any = ...) -> EvalCase[Any, Any]: ...
+
+def resolve_options(*, reporters: object, trial_timeout_ms: object, run_timeout_ms: object, max_errors: object, labels: object, config: object, filter: object, partial_checks: object, token_budget: object) -> RunOptions: ...
+def resolve_concurrency(concurrency: object) -> int | float: ...
+def check_definition(definition: object, *, case_paths: Sequence[str] | None = None, policy_defaults: TrialPolicy | None = None) -> CheckedDefinition: ...
+def check_eval(name: object, task: object, checks: object) -> tuple[bool, tuple[SetCheck, ...]]: ...
+def require_fixed_trials(checks: Sequence[object] | None, policy: TrialPolicy) -> None: ...
+def check_case_marks(tags: object, metadata: object, skip: object, xfail: object, path: str) -> None: ...
+def require_text(path: str, value: object) -> None: ...
+def check_reporters(value: object, *, offset: int = 0) -> tuple[Reporter, ...]: ...
+def snapshot_labels(value: object) -> dict[str, str]: ...
+def snapshot_config(value: object) -> tuple[dict[str, Any], str] | None: ...
+def takes_context(task: object) -> bool: ...
+
+=== core/_with_usage.pyi ===
+from collections.abc import Awaitable, Callable as Callable
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._definitions import InputT as InputT, OutputT as OutputT, Task as Task
+from trialkit.core._results import TokenUsage
+
+def with_usage(task: Task[InputT, OutputT], usage: Callable[[OutputT], TokenUsage]) -> Callable[[InputT, TrialContext], Awaitable[OutputT]]: ...
+
+=== core/adapter.pyi ===
+import asyncio
+from _typeshed import Incomplete
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from trialkit.core._definitions import CasePredicate, EvalCase, EvalDefinition, Metadata as Metadata, PartialChecks, SetCheck, Task, Verdict
+from trialkit.core._errors import misuse as misuse
+from trialkit.core._events import Reporter
+from trialkit.core._logs import LOG_ATTACHMENT as LOG_ATTACHMENT, format_logs as format_logs, is_log_entry as is_log_entry
+from trialkit.core._policy import TrialPolicy as TrialPolicy, resolve_policy as resolve_policy
+from trialkit.core._report import TestReport as TestReport, named_cases as named_cases, trial_counts as trial_counts
+from trialkit.core._results import CaseResult
+from trialkit.core._run import Run as Run, start_run as start_run
+from trialkit.core._testform import ASSERT_SCORE as ASSERT_SCORE, ASSERT_VERSION as ASSERT_VERSION, Body as Body, CaseMarks as CaseMarks, EvalTestContext as EvalTestContext
+from trialkit.core._validate import CheckedDefinition, DEFAULT_TRIAL_TIMEOUT_MS as DEFAULT_TRIAL_TIMEOUT_MS, RunOptions, check_case_marks as check_case_marks
+from typing import Any, Generic, TypeVar
+
+__all__ = ['Metadata', 'misuse', 'LOG_ATTACHMENT', 'format_logs', 'is_log_entry', 'TrialPolicy', 'resolve_policy', 'TestReport', 'named_cases', 'trial_counts', 'Run', 'start_run', 'ASSERT_SCORE', 'ASSERT_VERSION', 'Body', 'CaseMarks', 'EvalTestContext', 'DEFAULT_TRIAL_TIMEOUT_MS', 'check_case_marks', 'CHECKS_TEST', 'SuiteTest', 'EvalTest', 'Suite', 'EvalSuite', 'create_suite', 'EvalSettings', 'eval_settings', 'create_eval_suite']
+
+T = TypeVar('T')
+CHECKS_TEST: str
+
+class SuiteTest:
+    name: Incomplete
+    def __init__(self, name: str, execute: Callable[[], Awaitable[TestReport]]) -> None: ...
+    async def run(self) -> TestReport: ...
+
+class EvalTest:
+    name: Incomplete
+    def __init__(self, name: str, execute: Callable[[Body], Awaitable[TestReport]]) -> None: ...
+    async def run(self, body: Body) -> TestReport: ...
+
+class _ChecksTest(SuiteTest):
+    def __init__(self, suite: _SuiteBase) -> None: ...
+    async def run(self) -> TestReport: ...
+
+class _SuiteBase:
+    name: Incomplete
+    def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None: ...
+    @property
+    def unskipped_case_ids(self) -> tuple[str, ...]: ...
+    async def close(self) -> list[str]: ...
+    async def partial_cases(self) -> tuple[list[str], list[str]]: ...
+
+@dataclass(slots=True)
+class _ScheduledCase:
+    task: asyncio.Task[CaseResult | None]
+    failure: BaseException | None = ...
+    reported: bool = ...
+
+class _CaseTest(SuiteTest):
+    def __init__(self, suite: Suite, case: EvalCase[Any, Any]) -> None: ...
+    async def run(self) -> TestReport: ...
+
+class Suite(_SuiteBase):
+    tests: tuple[SuiteTest, ...]
+    def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions, concurrency: int | float) -> None: ...
+    def new_session(self, reporter: Reporter, *, serial: bool = False) -> Suite: ...
+    def select(self, names: Sequence[str]) -> None: ...
+    async def close(self) -> list[str]: ...
+
+class EvalSuite(_SuiteBase):
+    cases: tuple[EvalTest, ...]
+    checks: SuiteTest | None
+    def __init__(self, settings: EvalSettings, checked: CheckedDefinition, options: RunOptions) -> None: ...
+    def new_session(self, reporter: Reporter) -> EvalSuite: ...
+
+def create_suite(definition: EvalDefinition[Any, Any, Any], policy_defaults: TrialPolicy | None = None, *, name: str | None = None, reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, concurrency: int | float | None = 1, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Suite: ...
+
+@dataclass(frozen=True, slots=True)
+class EvalSettings:
+    name: str
+    task: Task[Any, Any]
+    task_takes_context: bool
+    policy: TrialPolicy
+    checks: tuple[SetCheck, ...]
+    options: RunOptions
+    assertion_errors: tuple[type[BaseException], ...]
+
+def eval_settings(name: str, policy_defaults: TrialPolicy | None = None, *, task: Task[Any, Any], trials: int | None = None, verdict: Verdict | None = None, early_stop: bool | None = None, error_retries: int | None = None, checks: Sequence[SetCheck] | None = (), reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None, assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = ...) -> EvalSettings: ...
+def create_eval_suite(settings: EvalSettings, cases: Sequence[tuple[str, CaseMarks]], *, reporters: Sequence[Reporter] | None = (), case_paths: Sequence[str] | None = None) -> EvalSuite: ...
+
+class _Once(Generic[T]):
+    def __init__(self, function: Callable[[], Awaitable[T]]) -> None: ...
+    async def __call__(self) -> T: ...
+
+=== core/internal.pyi ===
+from trialkit.core._context import TrialContext
+from trialkit.core._discover import discover_jsonl_files as discover_jsonl_files
+from trialkit.core._json_syntax import valid_json_syntax as valid_json_syntax
+from trialkit.core._jsonl import read_json_int as read_json_int
+from trialkit.core._jsontext import javascript_items as javascript_items, js_number as js_number, json_problem as json_problem, json_text as json_text, nests_too_deep as nests_too_deep, utf16_order as utf16_order, whole_number as whole_number
+from trialkit.core._logs import MAX_LOG_BYTES as MAX_LOG_BYTES
+from trialkit.core._spans import validate_spans as validate_spans
+from trialkit.core._util import MAX_CASE_FILE_DEPTH as MAX_CASE_FILE_DEPTH, call_in_thread as call_in_thread, case_row as case_row, case_row_too_deep as case_row_too_deep, check_paths as check_paths, retrieve_exception as retrieve_exception
+from trialkit.core.stats import _PassRateCounts as PassRateCounts
+
+__all__ = ['discover_jsonl_files', 'valid_json_syntax', 'read_json_int', 'javascript_items', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'validate_spans', 'MAX_CASE_FILE_DEPTH', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
+
+def check_trial_dispatch(ctx: TrialContext) -> None: ...
+
+=== core/otel.pyi ===
+from collections.abc import Iterable, Mapping
+from trialkit.core._spans import Span
+from typing import Any, Literal, NamedTuple, Protocol
+
+__all__ = ['SpanContext', 'SpanStatusCode', 'SpanStatus', 'ReadableSpan', 'spans_of']
+
+class SpanContext(Protocol):
+    @property
+    def trace_id(self) -> int: ...
+    @property
+    def span_id(self) -> int: ...
+
+class SpanStatusCode(Protocol):
+    @property
+    def value(self) -> object: ...
+
+class SpanStatus(Protocol):
+    @property
+    def status_code(self) -> SpanStatusCode: ...
+
+class ReadableSpan(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def context(self) -> SpanContext | None: ...
+    @property
+    def parent(self) -> SpanContext | None: ...
+    @property
+    def start_time(self) -> int | None: ...
+    @property
+    def end_time(self) -> int | None: ...
+    @property
+    def status(self) -> SpanStatus: ...
+    @property
+    def attributes(self) -> Mapping[str, object] | None: ...
+
+class _Context(NamedTuple):
+    trace_id: int
+    span_id: str
+
+class _ImportedSpan(NamedTuple):
+    source_index: int
+    name: object
+    trace_id: int
+    span_id: str
+    parent_span_id: str | None
+    start_ns: int
+    end_ns: int
+    attributes: dict[Any, object]
+    status: Literal['ok', 'error']
+SourceContainer = Mapping[Any, object] | list[object] | tuple[object, ...]
+TargetContainer = dict[Any, object] | list[object]
+
+class _Copy(NamedTuple):
+    source: SourceContainer
+    target: TargetContainer
+    decode_attributes: bool
+
+def spans_of(readable_spans: Iterable[ReadableSpan], *, origin_ns: int | None = None) -> tuple[Span, ...]: ...
+
+=== core/stats.pyi ===
+from collections.abc import Iterable
+from dataclasses import dataclass
+from trialkit.core._results import CaseResult
+
+__all__ = ['Interval', 'Rate', 'RateDifference', 'PassRates', 'wilson', 'pass_at_k', 'pass_hat_k', 'rate_difference', 'pass_rates']
+
+@dataclass(frozen=True, slots=True)
+class Interval:
+    low: float
+    high: float
+
+@dataclass(frozen=True, slots=True)
+class Rate:
+    passes: int
+    n: int
+
+@dataclass(frozen=True, slots=True)
+class RateDifference:
+    difference: float
+    low: float
+    high: float
+
+@dataclass(frozen=True, slots=True)
+class PassRates:
+    cases: Rate
+    trials: Rate
+
+def wilson(passes: int, n: int) -> Interval: ...
+def pass_at_k(passes: int, n: int, k: int) -> float: ...
+def pass_hat_k(passes: int, n: int, k: int) -> float: ...
+def rate_difference(a: Rate, b: Rate) -> RateDifference: ...
+
+@dataclass(slots=True)
+class _PassRateCounts:
+    case_passes: int = ...
+    case_n: int = ...
+    trial_passes: int = ...
+    trial_n: int = ...
+    def add(self, outcome: str, passes: int, failures: int) -> None: ...
+
+def pass_rates(results: Iterable[CaseResult]) -> PassRates: ...
+
+=== core/testing.pyi ===
+from trialkit.core._context import TrialContext
+from trialkit.core._results import Attachment, TokenUsage
+
+__all__ = ['TestTrialContext', 'trial_context']
+
+class TestTrialContext(TrialContext):
+    __test__: bool
+    @property
+    def attachments(self) -> tuple[Attachment, ...]: ...
+    @property
+    def usage(self) -> TokenUsage | None: ...
+    @property
+    def metrics(self) -> dict[str, float]: ...
+
+def trial_context(*, case_id: str = 'case', trial: int = 1) -> TestTrialContext: ...
+
+=== core/util.pyi ===
+from trialkit.core._jsontext import describe_value as describe_value
+from trialkit.core._util import canonical_json as canonical_json, error_message as error_message, is_plain_object as is_plain_object, sha256_hex as sha256_hex, to_fixed as to_fixed, trim_text as trim_text
+from trialkit.core.stats import score_interval as score_interval
+
+__all__ = ['describe_value', 'canonical_json', 'error_message', 'is_plain_object', 'sha256_hex', 'to_fixed', 'trim_text', 'score_interval']
+

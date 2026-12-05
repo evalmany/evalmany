@@ -57,7 +57,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 
 | Package                 | Role                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| @trialkit/core          | Engine and model port; subpaths `/node`, `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`     |
+| @trialkit/core          | Engine, model port; `/node` (files, JUnit), `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`  |
 | @trialkit/scorers       | Deterministic, tool, schema, and local audio scorers                                             |
 | @trialkit/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`             |
 | @trialkit/vitest        | Vitest adapter                                                                                   |
@@ -65,11 +65,10 @@ Each integration covers one technology and all of its supported majors. Every ot
 | @trialkit/node-test     | `node:test` adapter                                                                              |
 | @trialkit/replay        | Record and replay HTTP                                                                           |
 | @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports         |
-| @trialkit/report-junit  | JUnit XML reporter                                                                               |
 | @trialkit/report-otel   | OpenTelemetry reporter                                                                           |
 | @trialkit/report-mlflow | MLflow reporter and uploader                                                                     |
 | trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                            |
-| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                                 |
+| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                    |
 | trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                   |
 | trialkit (Python)       | Python CLI: init, Markdown/JSON reports, and comparisons                                         |
 | trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                      |
@@ -86,7 +85,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 - Peer ranges are bounded and start at a supported release without a known security advisory. Tests cover the floor and current version so a developer can upgrade without adopting a second SDK.
 - An adapter imports no other adapter and re-exports no peer, except a core type that its API returns (scorers and judge export `Scorer`). **Why:** pnpm links core only into the package that lists it, so an app emits declarations for a returned core type only through that package.
 - `@trialkit/judge/yaml` reads template files and prompt files through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: `trialkit-judge[yaml]`). Python's `trialkit-replay[judge]` uses the public `trialkit.judge.http` byte protocol. **Why:** YAML rules and model HTTP policy each stay in one owner; replay only records or returns bytes.
-- Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an opt-in development tool that no other package imports.
+- Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an unpublished development tool that no other package imports.
 
 ### Package format and resolution
 
@@ -104,11 +103,13 @@ The npm packages and Python distributions release together under one version, fr
 
 ### CI and package verification
 
-The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions. Strict packed installs matter because resolving declarations with `--legacy-peer-deps` does not prove an app can install or run the adapter. Fake transports let the gate test the app's actual SDK without a credential or paid request.
+The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions. The package verifier skips a private package: `@trialkit/studio` is in development, so nothing packs or installs it. Strict packed installs matter because resolving declarations with `--legacy-peer-deps` does not prove an app can install or run the adapter. Fake transports let the gate test the app's actual SDK without a credential or paid request.
 
-The `check` job uses one Linux runner with current runtimes for each push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, docs check and cross-language parity run for either lane. On a pull request, the job replays the examples on both revisions and keeps the comparison for the comment job.
+The `check` job uses one Linux runner with current runtimes for each push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, the API snapshot check, the docs check and cross-language parity run for either lane. On a pull request, the job replays the examples on both revisions and keeps the comparison for the comment job.
 
 The manual `check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtimes. This keeps compatibility coverage without paying for all four jobs on each change. Contributors still run the full `pnpm check` before merging.
+
+`api/` holds one snapshot of the public API for each published package: for TypeScript, every built declaration file that the `exports` map reaches (the ESM and the CommonJS `types` targets and the files that they import), so a type-only export, a local option type and a CommonJS difference all show; for Python, the stubs that mypy's `stubgen` makes from the source of the public modules and of the modules that they re-export. Both drop comments and blank lines. `pnpm check:api` ([`api-surface`](../scripts/api-surface.mjs)) fails with a diff when a package differs from its snapshot, and `pnpm api:update` writes the snapshots. **Why:** a release promises its exports, so an export change must be a visible choice in a pull request. A path under `api/` selects both languages in the CI scope, because one check reads both.
 
 ### Shared contracts and parity
 
@@ -356,7 +357,7 @@ Live checks cover integrations that fakes and recordings cannot prove. Before a 
 
 ## 15. Studio (alpha, parked)
 
-The studio is a local page for the inner loop: edit the config or the cases, run a few trials, compare with the saved config, and save a candidate. It is what hosted eval platforms sell, without the platform: the app keeps the config and the cases, and trialkit stores nothing. Status: alpha, parked. It gets no new features until its use is clear, and it may change or be removed. It has no shared server, sign-in, run history beyond its files, CI mode or promotion: the test runner and `trialkit compare` stay the gate. The [package README](../packages/studio/README.md) holds the contract, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
+The studio is a local page for the inner loop: edit the config or the cases, run a few trials, compare with the saved config, and save a candidate. It is what hosted eval platforms sell, without the platform: the app keeps the config and the cases, and trialkit stores nothing. Status: unpublished (`private`), alpha, parked. It gets no new features until its use is clear, and it may change or be removed. It has no shared server, sign-in, run history beyond its files, CI mode or promotion: the test runner and `trialkit compare` stay the gate. The [package README](../packages/studio/README.md) holds the contract, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
 
 ### Contract
 

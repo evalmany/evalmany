@@ -1,0 +1,23 @@
+# @trialkit/vitest
+
+exports:
+. types: dist/esm/index.d.ts
+
+=== dist/esm/index.d.ts ===
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
+import { type EvalIt, type EvalOptions, type SuiteOptions } from '@trialkit/core/adapter';
+export declare function describeEval<I, O>(name: string, options: EvalOptions<I, O>, declare: (it: EvalIt<I, O>) => void): void;
+export declare const evalMatchers: {
+    toPass(this: {
+        isNot?: boolean;
+    }, received: unknown, scorer: unknown, expected?: unknown): Promise<{
+        pass: boolean;
+        message(): string;
+    }>;
+};
+export declare function evalSuite<I, O, E>(definition: EvalDefinition<I, O, E>, options?: SuiteOptions): void;
+export declare function withDefaults(defaults: TrialPolicy): {
+    describeEval: typeof describeEval;
+    evalSuite: typeof evalSuite;
+};

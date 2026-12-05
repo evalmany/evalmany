@@ -1,6 +1,6 @@
 """The JUnit XML reporter: `junit_file`.
 
-It is the twin of `junitFile` in `@trialkit/report-junit`. The two write the same bytes for the same
+It is the twin of `junitFile` in `@trialkit/core/node`. The two write the same bytes for the same
 events (`spec/fixtures/junit/`): a test suite for the run, a test case for each case and one for
 each set check.
 """

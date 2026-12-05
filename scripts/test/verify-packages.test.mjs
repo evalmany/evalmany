@@ -401,21 +401,6 @@ describe('the package rules', () => {
     expect(problemsOf(scorers, dir)).toEqual([]);
   });
 
-  it('find a Studio package that has another peer, and no bin, draft export or static folder', () => {
-    const { pkg, dir } = validPackage();
-
-    const problems = problemsOf({ ...pkg, name: '@trialkit/studio' }, dir);
-
-    for (const expected of [
-      'Studio must have @trialkit/core and trialkit as its only peers',
-      'Studio must expose trialkit-studio as ./dist/esm/bin.js',
-      'Studio must expose ./draft with ESM and CommonJS types and code',
-      'Studio files must include static',
-    ]) {
-      expect(problems, expected).toContain(expected);
-    }
-  });
-
   it('find a case generation package without its dual subpath', () => {
     const { pkg, dir } = validPackage();
 
@@ -576,15 +561,15 @@ describe('the imports of dist', () => {
 describe('the files of a tarball', () => {
   it('names each file that the package must hold and the tarball lacks', () => {
     const root = scratch('verify-packed-');
-    writeFiles(root, { 'package/dist/esm/child.js': '', 'package/package.json': '{}' });
-    execFileSync('tar', ['-czf', 'studio.tgz', 'package'], { cwd: root, timeout: 120_000 });
+    writeFiles(root, { 'package/dist/esm/write.js': '', 'package/package.json': '{}' });
+    execFileSync('tar', ['-czf', 'cases.tgz', 'package'], { cwd: root, timeout: 120_000 });
 
-    const problems = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'studio.tgz'));
+    const problems = packedFilesProblems({ name: '@trialkit/cases' }, join(root, 'cases.tgz'));
 
-    expect(problems).toContain('packed @trialkit/studio is missing static/htmx.min.js');
-    expect(problems).toContain('packed @trialkit/studio is missing dist/esm/draft.js');
-    expect(problems).not.toContain('packed @trialkit/studio is missing dist/esm/child.js');
-    expect(packedFilesProblems({ name: '@trialkit/core' }, join(root, 'studio.tgz'))).toEqual([]);
+    expect(problems).toContain('packed @trialkit/cases is missing dist/esm/traces.js');
+    expect(problems).toContain('packed @trialkit/cases is missing dist/cjs/write.js');
+    expect(problems).not.toContain('packed @trialkit/cases is missing dist/esm/write.js');
+    expect(packedFilesProblems({ name: '@trialkit/core' }, join(root, 'cases.tgz'))).toEqual([]);
   });
 
   it('requires the Anthropic ESM and CommonJS files in the judge tarball', () => {
@@ -610,9 +595,9 @@ describe('the files of a tarball', () => {
   it('reports a tarball that it cannot list', () => {
     const root = scratch('verify-packed-');
 
-    const [problem] = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'missing.tgz'));
+    const [problem] = packedFilesProblems({ name: '@trialkit/cases' }, join(root, 'missing.tgz'));
 
-    expect(problem).toMatch(/^could not list the tarball of @trialkit\/studio/);
+    expect(problem).toMatch(/^could not list the tarball of @trialkit\/cases/);
   });
 });
 

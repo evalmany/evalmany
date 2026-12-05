@@ -162,6 +162,8 @@ Set `max_stagnant`, `max_recursion`, or both. Each defaults to `None` and takes 
 
 ## Local audio checks
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 Import from `trialkit.scorers.audio` (also exports `Scorer`). These uncalibrated scorers analyze assistant recordings without model calls or audio dependencies.
 
 - **Audio formats:** Pass WAV bytes or `Pcm16(pcm=..., sample_rate_hz=..., channels=...)`. Raw samples are signed, little-endian 16-bit values, interleaved left then right for stereo.

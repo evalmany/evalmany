@@ -1,6 +1,6 @@
-import type { Reporter } from '@trialkit/core';
-import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/internal';
-import { type RunFileOptions, runFilePath } from '@trialkit/core/node';
+import type { Reporter } from '../../events.js';
+import { isLogEntry, LOG_ATTACHMENT } from '../../logs.js';
+import { type RunFileOptions, runFilePath } from '../run-file.js';
 import { publishXml } from './publish.js';
 import { caseTestCase, checkTestCase, junitXml, type RunRecord, trialRecord } from './report.js';
 

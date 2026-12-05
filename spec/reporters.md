@@ -1,6 +1,6 @@
 # Reporter fixtures
 
-[fixtures/junit/](fixtures/junit/) holds the events that a JUnit reporter reads and the XML that it writes. `junitFile` of `@trialkit/report-junit` and `junit_file` of `trialkit-core` read the same files, and each writes the same bytes.
+[fixtures/junit/](fixtures/junit/) holds the events that a JUnit reporter reads and the XML that it writes. `junitFile` of `@trialkit/core/node` and `junit_file` of `trialkit-core` read the same files, and each writes the same bytes.
 
 A case is two files with one name: `<name>.events.jsonl`, one event per line, and `<name>.xml`, the whole file. A test gives the events to a reporter that writes to `path`, in file order, and compares the bytes of the file with the XML. Both languages check the pairs against the [fixture inventory](fixtures/reporter-fixtures.json).
 

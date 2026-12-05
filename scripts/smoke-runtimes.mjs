@@ -203,6 +203,7 @@ function copyWorkspacePackages(repoRoot, modules) {
     if (!existsSync(manifestPath)) continue;
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     ownNames.add(manifest.name);
+    if (manifest.private === true) continue; // `studio` is not published, so the smoke does not load it
     for (const name of Object.keys(manifest.peerDependencies ?? {})) {
       peers.add(name);
       if (!peerFrom.has(name)) peerFrom.set(name, manifestPath);

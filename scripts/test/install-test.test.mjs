@@ -246,26 +246,30 @@ describe('a cell of the table of compilers', () => {
 
   it('accepts real TS 5.4 diagnostics for ESM-only imports but not a dual export mutation', () => {
     const dir = scratch('install-node16-');
-    const manifest = 'node_modules/@trialkit/studio/package.json';
+    const manifest = 'node_modules/@trialkit/judge/package.json';
     const exports = {
       '.': './index.d.mts',
-      './draft': { import: './draft.d.mts', require: './draft.d.cts' },
+      './typesafe': { import: './typesafe.d.mts', require: './typesafe.d.cts' },
     };
     writeFiles(dir, {
       'package.json': '{"type":"commonjs"}',
       'tsconfig.json': '{"compilerOptions":{"module":"Node16","types":[]},"files":["entries.ts"]}',
       'entries.ts': [
         'import {',
-        '  studio',
-        "} from '@trialkit/studio';",
-        "import { studioDraft } from '@trialkit/studio/draft';",
+        '  cli',
+        "} from 'trialkit';",
+        "import { typesafeDecisions } from '@trialkit/judge/typesafe';",
         "import { describeEval } from '@trialkit/vitest';",
-        'void [studio, studioDraft, describeEval];',
+        'void [cli, typesafeDecisions, describeEval];',
       ].join('\n'),
       [manifest]: JSON.stringify({ exports }),
-      'node_modules/@trialkit/studio/index.d.mts': 'export declare const studio: number;',
-      'node_modules/@trialkit/studio/draft.d.mts': 'export declare const studioDraft: number;',
-      'node_modules/@trialkit/studio/draft.d.cts': 'export declare const studioDraft: number;',
+      'node_modules/trialkit/package.json': '{"exports":"./index.d.mts"}',
+      'node_modules/trialkit/index.d.mts': 'export declare const cli: number;',
+      'node_modules/@trialkit/judge/index.d.mts': 'export declare const judge: number;',
+      'node_modules/@trialkit/judge/typesafe.d.mts':
+        'export declare const typesafeDecisions: number;',
+      'node_modules/@trialkit/judge/typesafe.d.cts':
+        'export declare const typesafeDecisions: number;',
       'node_modules/@trialkit/vitest/package.json': '{"exports":"./index.d.mts"}',
       'node_modules/@trialkit/vitest/index.d.mts': 'export declare const describeEval: number;',
     });
@@ -273,7 +277,7 @@ describe('a cell of the table of compilers', () => {
     const problems = [];
     expect(cell(compiler, SETTING, dir, problems), problems.join('\n')).toBe('✓ (2 × TS1479)');
 
-    exports['./draft'] = './draft.d.mts';
+    exports['./typesafe'] = './typesafe.d.mts';
     writeFiles(dir, { [manifest]: JSON.stringify({ exports }) });
     expect(cell(compiler, SETTING, dir, problems)).toBe('✗');
     expect(problems).toHaveLength(1);
@@ -346,7 +350,6 @@ describe('the packed manifests', () => {
     { name: '@trialkit/core', version: '0.1.0' },
     manifest('@trialkit/vitest'),
     manifest('trialkit'),
-    manifest('@trialkit/studio', { '@trialkit/core': '^0.1.0', trialkit: '^0.1.0' }),
   ];
 
   it('have no problem when the peers name the version of core', () => {
@@ -368,15 +371,6 @@ describe('the packed manifests', () => {
 
     expect(packedManifestProblems(manifests)).toEqual([
       '@trialkit/vitest: the packed peer range of @trialkit/core is ^0.0.9, expected ^0.1.0',
-    ]);
-  });
-
-  it('fail for a Studio package whose peer range of the CLI is not that of its version', () => {
-    const manifests = good();
-    manifests[3] = manifest('@trialkit/studio', { '@trialkit/core': '^0.1.0', trialkit: '^0.0.1' });
-
-    expect(packedManifestProblems(manifests)).toEqual([
-      '@trialkit/studio: the packed peer range of trialkit must be ^0.1.0',
     ]);
   });
 });

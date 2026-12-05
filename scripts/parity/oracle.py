@@ -2,8 +2,8 @@
 
 It reads one JSON request per line on stdin and answers each with one JSON line on stdout: `{"ok":
 result}`, or `{"err": "<exception name>: <message>"}` for an exception. `parity.mjs` sends the
-same input to the TypeScript packages (`core`, `cases`, `scorers`, `cli`, `report-junit`,
-`report-otel`) and here, and compares the answers.
+same input to the TypeScript packages (`core`, `cases`, `scorers`, `cli`, `report-otel`) and
+here, and compares the answers.
 
 Values travel in a tagged form, so that both sides see the same value:
 

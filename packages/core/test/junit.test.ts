@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type CheckCompleted,
   defineEval,
@@ -10,9 +11,8 @@ import {
   type Scorer,
   type TrialkitEvent,
   tag,
-} from '@trialkit/core';
-import { afterAll, describe, expect, it, vi } from 'vitest';
-import { junitFile } from '../src/index.js';
+} from '../src/index.js';
+import { junitFile } from '../src/node/index.js';
 
 const tempDirs: string[] = [];
 async function tempDir(): Promise<string> {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '../../text.js';
 
 /** Publish only closed, complete XML, without replacing another writer's result. */
 export async function publishXml(target: string, xml: string): Promise<void> {

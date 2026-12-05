@@ -4,7 +4,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import fc from 'fast-check';
-import { junitFile } from '../../packages/report-junit/dist/esm/index.js';
+import { junitFile } from '../../packages/core/dist/esm/node/index.js';
 import { firstDifference, okOf } from './check.mjs';
 import { runArbitrary, runEvents } from './histories.mjs';
 import { text } from './wire.mjs';

@@ -88,7 +88,7 @@ Note: `npm` installs into the nearest parent folder with a `package.json` ([chec
 git clone https://github.com/lzehrung/trialkit && cd trialkit
 pnpm install && pnpm build
 TRIALKIT_DIST="$PWD/dist"
-pnpm --filter "./packages/*" pack --pack-destination "$TRIALKIT_DIST"
+pnpm --filter './packages/*' --filter '!@trialkit/studio' pack --pack-destination "$TRIALKIT_DIST"
 uv build --all-packages --out-dir "$TRIALKIT_DIST"
 ```
 
@@ -135,21 +135,20 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 
 ### TypeScript
 
-| Package                                                       | Purpose                                                                    | Uses from your project                                 |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                                             | `vitest` ^4.1.12 \|\| ^5.0.3                           |
-| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                                               | `jest` ^29 \|\| ^30                                    |
-| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                                        | None (Node.js built-in)                                |
-| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                                            | None                                                   |
-| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic, tool, schema, and local audio scorers                       | None; `schema` takes your Standard Schema validator    |
-| [`@trialkit/judge`](packages/judge/README.md)                 | LLM/decision/vision judges, embeddings, calibration, and case drafts       | Optional: `@anthropic-ai/sdk`, `ai`, `@trialkit/cases` |
-| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                                     | None                                                   |
-| [`@trialkit/cases`](packages/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                   | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9            |
-| [`trialkit`](packages/cli/README.md)                          | Reports, regression gates, init, and `cases from-traces`                   | Optional: `@trialkit/cases`                            |
-| [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                                                  | None                                                   |
-| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                              | `@opentelemetry/api` ^1                                |
-| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                                      | None                                                   |
-| [`@trialkit/studio`](packages/studio/README.md)               | Alpha, parked: local page to edit config and cases, run trials and compare | `@trialkit/core`, `trialkit`                           |
+| Package                                                       | Purpose                                                                                  | Uses from your project                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                                                           | `vitest` ^4.1.12 \|\| ^5.0.3                           |
+| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                                                             | `jest` ^29 \|\| ^30                                    |
+| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                                                      | None (Node.js built-in)                                |
+| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                                                          | None                                                   |
+| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic, tool, schema, and local audio scorers                                     | None; `schema` takes your Standard Schema validator    |
+| [`@trialkit/judge`](packages/judge/README.md)                 | LLM/decision/vision judges, embeddings, calibration, and case drafts                     | Optional: `@anthropic-ai/sdk`, `ai`, `@trialkit/cases` |
+| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                                                   | None                                                   |
+| [`@trialkit/cases`](packages/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                                 | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9            |
+| [`trialkit`](packages/cli/README.md)                          | Reports, regression gates, init, and `cases from-traces`                                 | Optional: `@trialkit/cases`                            |
+| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                                            | `@opentelemetry/api` ^1                                |
+| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                                                    | None                                                   |
+| [`@trialkit/studio`](packages/studio/README.md)               | Unpublished, in development: local page to edit config and cases, run trials and compare | `@trialkit/core`, `trialkit`                           |
 
 ### Python
 

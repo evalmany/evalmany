@@ -1,6 +1,6 @@
 # @trialkit/studio
 
-> Alpha, parked: it works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
+> Unpublished, in development: this package is `private` and is not on npm. It works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
 
 Use Studio locally to edit config and cases interactively; use [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI to gate promotion.
 
@@ -8,11 +8,9 @@ A local page to edit an eval's config and cases, run trials, compare with the sa
 
 ## Install
 
-```sh
-npm install --save-dev @trialkit/studio @trialkit/core trialkit
-```
+Studio is not on npm. Use it from a clone of the repository, as [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md) does.
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `trialkit`. ESM, with a CommonJS build of `@trialkit/studio/draft`.
+It requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `trialkit`. ESM, with a CommonJS build of `@trialkit/studio/draft`.
 
 ## Example
 

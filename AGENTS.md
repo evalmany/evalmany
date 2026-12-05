@@ -11,6 +11,7 @@ pnpm install && uv sync
 pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the matrix itself is offline
 pnpm check              # the gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
+pnpm check:api          # the public API against api/; build first. After an intended API change run pnpm api:update and commit api/
 pnpm check:docs         # check names, links and selected code blocks; build and uv sync first
 pnpm format             # run after doc edits
 node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.

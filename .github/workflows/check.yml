@@ -157,6 +157,10 @@ jobs:
       # Docs and parity need the built TypeScript packages on either lane.
       - run: pnpm build
         timeout-minutes: 10
+      # The API snapshots in api/ cover both languages, so this step runs on either lane.
+      - name: Check the public API
+        run: node scripts/run-offline.mjs "pnpm check:api"
+        timeout-minutes: 10
       - name: Run Vitest
         if: steps.scope.outputs.typescript == 'true'
         timeout-minutes: 15

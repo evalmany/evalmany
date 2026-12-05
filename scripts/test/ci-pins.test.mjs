@@ -193,7 +193,11 @@ describe('the check and the manual matrix', () => {
     const build = command('pnpm build');
     expect(build).toBeDefined();
     expect(build.if).toBeUndefined();
-    for (const step of [offline('pnpm check:docs'), offline('pnpm parity')]) {
+    for (const step of [
+      offline('pnpm check:api'),
+      offline('pnpm check:docs'),
+      offline('pnpm parity'),
+    ]) {
       expect(step).toBeDefined();
       expect(step.if).toBeUndefined();
       expect(steps.indexOf(step)).toBeGreaterThan(steps.indexOf(build));

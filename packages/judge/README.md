@@ -395,6 +395,8 @@ export const scorers = [
 
 ### Hybrid metric judges
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 `hybrid` combines a text `extractor` with a `DecisionClient` for `faithfulnessV1` or `answerRelevanceV1`.
 
 ```ts
@@ -413,6 +415,8 @@ export function hybridFaithfulness(extractor: ModelClient, decisions: DecisionCl
 - **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. Real-model calibration is pending. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Image metrics
+
+Experimental: uncalibrated; its API may change before 1.0.
 
 Import `imageMetricJudge` and the recipes `imageCoherenceV1`, `imageHelpfulnessV1`, `imageReferenceV1`, `textToImageV1`, and `imageEditingV1` from `@trialkit/judge/vision`.
 
@@ -443,6 +447,8 @@ export function gradeIllustration(vision: VisionModelClient, getImage: (key: str
 - **Limits and status:** `ImagePart` requires `image/png` or `image/jpeg` bytes in a `Uint8Array` (not a path or URL). Treat `request` as read-only. Invalid evidence is misuse; provider/reply errors are infrastructure. `ImageMetric` recipes are **uncalibrated**. See the [image metric contract](https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md).
 
 ### Embedding similarity
+
+Experimental: uncalibrated; its API may change before 1.0.
 
 `embeddingSimilarity` from `@trialkit/judge/embedding` embeds the output and expected strings in one call and returns their cosine clipped to `[0, 1]`.
 

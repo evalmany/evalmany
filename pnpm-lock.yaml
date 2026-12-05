@@ -1033,12 +1033,6 @@ importers:
         specifier: 6.29.1
         version: 6.29.1
 
-  packages/report-junit:
-    devDependencies:
-      '@trialkit/core':
-        specifier: workspace:*
-        version: link:../core
-
   packages/report-mlflow:
     devDependencies:
       '@trialkit/core':

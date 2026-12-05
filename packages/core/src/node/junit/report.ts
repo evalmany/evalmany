@@ -2,13 +2,12 @@ import type {
   AttachmentAdded,
   CaseCompleted,
   CheckCompleted,
-  ErrorInfo,
   RunCompleted,
   RunStarted,
   TrialCompleted,
-  TrialOutcome,
-} from '@trialkit/core';
-import { formatLogs } from '@trialkit/core/internal';
+} from '../../events.js';
+import { formatLogs } from '../../logs.js';
+import type { ErrorInfo, TrialOutcome } from '../../types.js';
 import { attributes, escapeText, identity, seconds } from './xml.js';
 
 /** What the reporter keeps of a trial: enough for the report, without the score data. */

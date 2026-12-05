@@ -1,4 +1,4 @@
-"""Tests of `junit_file`. They mirror `packages/report-junit/test/`.
+"""Tests of `junit_file`. They mirror `packages/core/test/junit*.test.ts`.
 
 The events and the XML of `spec/fixtures/junit/` are shared with the TypeScript tests: both
 reporters write the same bytes for the same events.

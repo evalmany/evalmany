@@ -1,0 +1,551 @@
+# trialkit
+
+bin: trialkit
+
+exports:
+. types: dist/esm/index.d.ts
+
+=== dist/esm/index.d.ts ===
+export type { CaseFlip, CompareOptions, Comparison, EvalComparison, GateRule, HistorySummary, PassRateChanges, SummaryOptions, } from './model/types.js';
+export type { History, HistoryRun, RateEstimate, TrialRecord, TrialRecordsByRun, } from './read/types.js';
+export { compareRuns } from './model/compare.js';
+export { readHistory, readTrials } from './read/history.js';
+export { renderComparison } from './render/comparison.js';
+export { renderReport } from './render/report.js';
+export { summarizeHistory } from './model/summary.js';
+
+=== dist/esm/model/compare.d.ts ===
+import type { CompareOptions, Comparison } from './types.js';
+import { type HistoryRun } from '../read/types.js';
+import { type RunSelection } from './config.js';
+export declare function compareRuns(base: readonly HistoryRun[], head: readonly HistoryRun[], options?: CompareOptions, ...extra: []): Comparison;
+export declare function compareSelected(base: RunSelection, head: RunSelection, options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>): Comparison;
+
+=== dist/esm/model/config.d.ts ===
+export {};
+import type { Difference } from './types.js';
+import type { HistoryRun } from '../read/types.js';
+export declare const CONFIG = "config";
+export declare class ConfigAmbiguityError extends TypeError {
+}
+export type ConfigSelector = {
+    kind: 'hash';
+    label: string;
+    prefix: string;
+} | {
+    kind: 'field';
+    label: string;
+    path: string[];
+    match: FieldMatch;
+};
+export type Configured = Pick<HistoryRun, 'labels' | 'config' | 'configHash'>;
+type FieldMatch = {
+    kind: 'shortHash';
+    text: string;
+} | {
+    kind: 'json';
+    json: string;
+} | {
+    kind: 'string';
+    text: string;
+};
+export interface RunSelection {
+    all: readonly HistoryRun[];
+    ofEval: readonly HistoryRun[];
+    selected: readonly HistoryRun[];
+    selectors: readonly ConfigSelector[];
+}
+export declare function byText(by: readonly string[]): string;
+export declare function configDifferences(base: Configured, head: Configured): Difference[];
+export declare function configPath(name: string): string[] | undefined;
+export declare function configSelectors(label: string, given: readonly string[] | undefined): ConfigSelector[];
+export declare function configValue(config: Record<string, unknown> | undefined, path: readonly string[]): unknown;
+export declare function fieldMatch(text: string): FieldMatch;
+export declare function selectConfigs(all: readonly HistoryRun[], selectors: readonly ConfigSelector[], evalName?: string, path?: string): RunSelection;
+
+=== dist/esm/model/summary.d.ts ===
+import type { HistoryRun } from '../read/types.js';
+import type { HistorySummary, SeriesRun, SummaryOptions } from './types.js';
+export declare function summarizeHistory(runs: readonly HistoryRun[], options?: SummaryOptions): HistorySummary;
+export declare function summaryRuns({ evals }: HistorySummary): SeriesRun[];
+
+=== dist/esm/model/types.d.ts ===
+import type { CaseRecord, CheckRecord, HistoryRun, PairwiseSummary, RateEstimate, RunPolicy, StoppedBy } from '../read/types.js';
+import type { RateDifference } from '@trialkit/core';
+export interface CaseFlip {
+    caseId: string;
+    kind: FlipKind;
+    base: CaseRecord;
+    head: CaseRecord;
+    pValue?: number;
+}
+export interface CheckFlip {
+    name: string;
+    kind: Exclude<FlipKind, 'flipped'>;
+    base: CheckRecord;
+    head: CheckRecord;
+}
+export interface CompareOptions {
+    by?: readonly string[] | undefined;
+    gateFlips?: 'all' | 'none' | readonly string[] | undefined;
+    gateRate?: boolean | undefined;
+    maxCost?: number | undefined;
+    minCoverage?: number | undefined;
+    allowDatasetChange?: boolean | undefined;
+    k?: readonly number[] | undefined;
+    allowRemoved?: readonly string[] | undefined;
+    baseConfig?: readonly string[] | undefined;
+    headConfig?: readonly string[] | undefined;
+}
+export interface Comparison {
+    coverage: Coverage;
+    failureCategories: FailureCategory[];
+    by: string[];
+    gate: GateRule;
+    evals: EvalComparison[];
+    notCompared: NotCompared[];
+    failed: boolean;
+}
+export interface Coverage {
+    baseline: number;
+    compared: number;
+    inputChanged: number;
+    removed: number;
+    added: number;
+    uncounted: number;
+    ratio: number | null;
+    accepted: boolean;
+}
+export interface Difference {
+    kind: DifferenceKind;
+    name: string;
+    base: string;
+    head: string;
+}
+export type DifferenceKind = 'dataset' | 'policy' | 'scorer' | 'judge' | 'config' | 'label';
+export interface ErrorEvidence {
+    kind: 'case' | 'check';
+    name: string;
+    errorClass: 'infrastructure' | 'misuse' | 'unclassified';
+    message: string;
+}
+export interface EvalComparison {
+    name: string;
+    key: string[];
+    coverage: Coverage;
+    failureCategories: FailureCategory[];
+    errors: ErrorEvidence[];
+    base: RunRef;
+    head: RunRef;
+    differences: Difference[];
+    cases: {
+        compared: number;
+        uncounted: string[];
+        inputChanged: string[];
+        onlyBase: string[];
+        onlyHead: string[];
+    };
+    rates: PassRateChanges;
+    passK?: PassKComparison[];
+    pairwise?: PairwiseComparison[];
+    usage?: Record<string, {
+        base: number | null;
+        head: number | null;
+        change: number | null;
+    }>;
+    metrics?: Record<string, {
+        base: number | null;
+        head: number | null;
+        change: number | null;
+    }>;
+    tags: TagRates[];
+    flips: CaseFlip[];
+    checkFlips: CheckFlip[];
+    checksOnlyBase?: string[];
+    checksOnlyHead?: string[];
+    failure: GateReasons | null;
+}
+export interface EvalSummary {
+    name: string;
+    series: SeriesSummary[];
+}
+export type FailureCategory = 'quality-regression' | 'errors-infrastructure' | 'errors-misuse' | 'errors-unclassified' | 'coverage' | 'cost';
+export interface Flip {
+    caseId: string;
+    previous: CaseRecord;
+    latest: CaseRecord;
+}
+export type FlipKind = 'regression' | 'errored' | 'flipped' | 'improvement' | 'change';
+export interface Flips {
+    previousRunId: string;
+    latestRunId: string;
+    cases: Flip[];
+    inputChanged?: string[];
+}
+export interface GateReasons {
+    cases: string[];
+    errored: string[];
+    removed?: string[];
+    partial?: {
+        ran: number;
+        size: number;
+    };
+    checks: string[];
+    missingChecks?: string[];
+    trialPassRate: boolean;
+    stoppedEarly: boolean;
+    baseStoppedBy?: StoppedBy;
+    partialTrials?: string;
+    cost?: {
+        limit: number;
+        actual: number | null;
+    };
+    coverage?: {
+        ratio: number;
+        minimum: number;
+    };
+}
+export interface GateRule {
+    flips: 'all' | 'none' | string[];
+    rate: boolean;
+    minCoverage: number;
+    allowDatasetChange: boolean;
+    maxCost?: number;
+}
+export interface HistogramBin {
+    label: string;
+    count: number;
+}
+export interface HistorySummary {
+    by: string[];
+    mark: string[];
+    since: string | null;
+    last: number | null;
+    k?: number[];
+    evals: EvalSummary[];
+}
+export interface LabelChange {
+    label: string;
+    previous: string;
+    latest: string;
+}
+export interface NotCompared {
+    name: string;
+    key: string[];
+    coverage: Coverage;
+    failureCategories: FailureCategory[];
+    errors: ErrorEvidence[];
+    base: SideState;
+    head: SideState;
+    cases?: {
+        uncounted: string[];
+        inputChanged: string[];
+        onlyBase: string[];
+        onlyHead: string[];
+    };
+    noComparableCases?: true;
+    baseNoVerdicts?: true;
+    allowedRemoval?: true;
+    headNewestIncomplete?: true;
+    comparison?: EvalComparison;
+    passK?: PassKComparison[];
+    pairwise?: PairwiseComparison[];
+    checksOnlyBase?: string[];
+    checksOnlyHead?: string[];
+    headStoppedBy?: StoppedBy;
+    baseStoppedBy?: StoppedBy;
+    headPartial?: {
+        ran: number;
+        size: number;
+    };
+    cost?: {
+        limit: number;
+        actual: number | null;
+        runId?: string;
+    };
+}
+export interface PairedRateChange {
+    base: number | null;
+    head: number | null;
+    cases: number;
+    baseTrials: number;
+    headTrials: number;
+    change: RateDifference | null;
+    reason?: string;
+}
+export interface PairwiseComparison {
+    name: string;
+    version: string;
+    base: PairwiseSummary | null;
+    head: PairwiseSummary | null;
+    comparedCases: number;
+    baseExcluded: number;
+    headExcluded: number;
+    change: {
+        candidate: number;
+        baseline: number;
+        tie: number;
+        candidateShare: number;
+        notWorseRate: number | null;
+        orderFlips: number;
+        orderReported: number;
+    } | null;
+    reason?: string;
+}
+export interface PassKCase extends PassKValues {
+    caseId: string;
+}
+export interface PassKCaseComparison {
+    caseId: string;
+    base: PassKValues;
+    head: PassKValues;
+    change: PassKValues;
+}
+export interface PassKComparison {
+    k: number;
+    included: number | null;
+    excluded: number | null;
+    base: PassKValues | null;
+    head: PassKValues | null;
+    change: PassKValues | null;
+    cases: PassKCaseComparison[];
+    status?: 'not computed';
+    reason?: string;
+}
+export interface PassKSummary extends PassKValues {
+    k: number;
+    included: number | null;
+    excluded: number | null;
+    cases: PassKCase[];
+}
+export interface PassKValues {
+    trials?: number;
+    passAtK: number | null;
+    passHatK: number | null;
+    status?: 'not computed';
+    reason?: string;
+}
+export interface PassRateChanges {
+    cases: RateChange;
+    trials: RateChange;
+    paired: PairedRateChange;
+}
+export interface PolicyChange {
+    field: keyof RunPolicy;
+    previous: RunPolicy[keyof RunPolicy];
+    latest: RunPolicy[keyof RunPolicy];
+}
+export interface RateChange {
+    base: RateEstimate | null;
+    head: RateEstimate | null;
+    change: null;
+}
+export interface RunRef {
+    runId: string;
+    time: string;
+    labels: Record<string, string>;
+    file: string;
+    runs: number;
+    policy: RunPolicy;
+    stoppedBy?: StoppedBy;
+}
+export interface ScoreDistribution {
+    scorer: string;
+    bins: HistogramBin[];
+}
+export interface SeriesRun extends HistoryRun {
+    datasetChanged: boolean;
+    policyChanges: PolicyChange[];
+    labelChanges: LabelChange[];
+}
+export interface SeriesSummary {
+    key: string[];
+    name: string;
+    runs: SeriesRun[];
+    caseConsistency: HistogramBin[];
+    scoreDistributions: ScoreDistribution[];
+    flips: Flips | null;
+    passK?: PassKSummary[];
+    pairwise?: PairwiseSummary[];
+}
+export type SideState = 'completed' | 'incomplete' | 'none';
+export interface SummaryOptions {
+    by?: readonly string[] | undefined;
+    mark?: readonly string[] | undefined;
+    evalName?: string | undefined;
+    since?: Date | undefined;
+    last?: number | undefined;
+    k?: readonly number[] | undefined;
+}
+export interface TagRates extends PassRateChanges {
+    tag: string;
+}
+
+=== dist/esm/read/history.d.ts ===
+import { type History, type TrialRecordsByRun } from './types.js';
+export declare function readHistory(paths: readonly string[]): Promise<History>;
+export declare function readReplayHistory(path: string): Promise<History>;
+export declare function readTrials(runs: readonly {
+    runId: string;
+    file: string;
+}[], onWarning?: (warning: string) => void): Promise<TrialRecordsByRun>;
+
+=== dist/esm/read/types.d.ts ===
+export {};
+import type { CaseOutcome, CheckOutcome, RunStarted, RunSummary, Span, TrialOutcome } from '@trialkit/core';
+import type { FileRuns } from '@trialkit/core/node';
+import type { LogEntry } from '@trialkit/core/internal';
+export interface CaseRecord {
+    caseId: string;
+    tags: string[];
+    outcome: CaseOutcome;
+    passes: number;
+    failures: number;
+    errors: number;
+    reason?: string;
+    error?: RecordedError;
+    inputHash?: string;
+}
+export interface CheckRecord {
+    name: string;
+    outcome: CheckOutcome;
+    reason?: string;
+    errorClass?: 'infrastructure' | 'misuse';
+}
+export interface History {
+    runs: HistoryRun[];
+    warnings: string[];
+    files?: Pick<FileRuns, 'file' | 'status'>[];
+}
+export interface HistoryRun {
+    runId: string;
+    evalName: string;
+    time: string;
+    labels: Record<string, string>;
+    config?: Record<string, unknown>;
+    configHash?: string;
+    dataset: {
+        id: string;
+        hash: string;
+        size: number;
+    };
+    policy: RunPolicy;
+    completed: boolean;
+    ok: boolean | null;
+    stoppedBy?: StoppedBy;
+    file: string;
+    cases: CaseRecord[];
+    checks: CheckRecord[];
+    outcomes: Record<CaseOutcome, number>;
+    casePassRate: RateEstimate | null;
+    trialPassRate: RateEstimate | null;
+    errors: number;
+    trials: number;
+    tokens: {
+        input: number;
+        output: number;
+        cached?: number;
+        reasoning?: number;
+    } | null;
+    cost?: number | null;
+    scorerTokens?: number | null;
+    scorerCost?: number | null;
+    metrics?: Record<string, number[]>;
+    meanTrialMs: number | null;
+    scores: Record<string, Record<string, number[]>>;
+    scorers: ScorerRecord[];
+    pairwise?: PairwiseSummary[];
+}
+export declare const JUDGE_FIELDS: readonly JudgeField[];
+export declare const JUDGE_NAMES: Record<JudgeField, string>;
+type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
+export type JudgeFields = Partial<Record<JudgeField, string>>;
+export interface PairwiseCase extends PairwiseCounts {
+    caseId: string;
+}
+export interface PairwiseCounts {
+    candidate: number;
+    baseline: number;
+    tie: number;
+    orderFlips: number;
+    orderReported: number;
+    agreedNotWorse: number;
+}
+export interface PairwiseSummary extends PairwiseCounts {
+    name: string;
+    version: string;
+    n: number;
+    candidateShare: number;
+    candidateShareInterval: {
+        low: number;
+        high: number;
+    };
+    notWorseRate: number | null;
+    notWorseInterval: {
+        low: number;
+        high: number;
+    };
+    orderFlipRate: number | null;
+    orderFlipInterval: {
+        low: number;
+        high: number;
+    };
+    cases: PairwiseCase[];
+}
+export interface RateEstimate {
+    passes: number;
+    n: number;
+    rate: number;
+    low: number;
+    high: number;
+}
+export interface RecordedError {
+    errorClass?: 'infrastructure' | 'misuse';
+    message?: string;
+}
+export type RunPolicy = RunStarted['policy'];
+export interface ScorerRecord {
+    name: string;
+    versions: string[];
+    judge: Record<Exclude<JudgeField, 'settingsHash' | 'promptSource'>, string[]> & {
+        settingsHash?: string[];
+        promptSource?: string[];
+    };
+}
+export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
+export interface TrialRecord {
+    trial: number;
+    outcome?: TrialOutcome;
+    scores: TrialScore[];
+    error?: string;
+    run?: {
+        input: unknown;
+        output?: unknown;
+    };
+    spans?: readonly Span[];
+    logs?: LogEntry[];
+}
+export type TrialRecordsByRun = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecord[]>>;
+export interface TrialScore {
+    name: string;
+    version: string;
+    value: number;
+    pass: boolean;
+    reason?: string;
+    judge: JudgeFields;
+    label?: string;
+    orderConsistent?: boolean;
+}
+
+=== dist/esm/render/comparison.d.ts ===
+import type { Comparison, EvalComparison, FailureCategory, GateRule, NotCompared } from '../model/types.js';
+export declare function categoryText(categories: readonly FailureCategory[]): string;
+export declare function failureText({ failure: regression, rates, head, cases: caseSet, errors }: EvalComparison, { flips }: GateRule): string;
+export declare function idsText(ids: readonly string[]): string;
+export declare function notComparedText({ name, key, base, failureCategories: categories, head, headStoppedBy, baseStoppedBy, headPartial, headNewestIncomplete, allowedRemoval, comparison, cases, checksOnlyBase, checksOnlyHead, cost, }: NotCompared, gate?: GateRule): string;
+export declare function renderComparison(comparison: Comparison, format?: 'text' | 'markdown'): string;
+
+=== dist/esm/render/report.d.ts ===
+import type { HistorySummary } from '../model/types.js';
+import type { TrialRecordsByRun } from '../read/types.js';
+export declare function renderReport(summary: HistorySummary, format?: 'html' | 'markdown', trials?: TrialRecordsByRun): string;

@@ -7,7 +7,7 @@
 // @trialkit/core, as pnpm does: core is a peer, so the app cannot import it, and TypeScript has to
 // name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
 //
-// In the flat project, `tsc` checks every entry and the types of `describeEval` and `studio` with
+// In the flat project, `tsc` checks every entry and the types of `describeEval` with
 // each TypeScript version and module resolution below. Node.js loads the entries, starts the CLIs,
 // generates and writes cases, and reads a template file and a prompt file (a copy of the `yaml`
 // parser stands in for the one that an app installs). Separate npm
@@ -56,7 +56,7 @@ const CONSUMER_INSTALL_TIMEOUT_MS = 900_000;
 // The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
 // node_modules, beside the folder @trialkit.
 const CLI = 'trialkit';
-const ESM_ONLY_IMPORTS = new Set([CLI, '@trialkit/studio', '@trialkit/vitest']);
+const ESM_ONLY_IMPORTS = new Set([CLI, '@trialkit/vitest']);
 const PEER_FREE_ENTRIES = new Set(['@trialkit/judge/generate', '@trialkit/cases/write']);
 
 /**
@@ -123,45 +123,6 @@ describeEval('typed', { task: (country: string) => country.length }, (it) => {
     // @ts-expect-error The task takes a string.
     void (() => run(5));
   });
-});
-`;
-
-/** The Studio definition is inferred from the packed declarations, without generic arguments. */
-const STUDIO_SOURCE = `
-import { defineEval } from '@trialkit/core';
-import { studio } from '@trialkit/studio';
-import { studioDraft } from '@trialkit/studio/draft';
-
-const draft = studioDraft<{ prompt: string }, string>(undefined);
-if (draft) {
-  const prompt: string = draft.config.prompt;
-  const input: string | undefined = draft.cases?.[0]?.input;
-  void [prompt, input, draft.options.reporters];
-}
-
-studio({
-  eval: (config: { prompt: string }) => defineEval({
-    name: 'packed studio',
-    dataset: { cases: [{ id: 'a', input: config.prompt }] },
-    task: (input) => input,
-    scorers: [{ name: 'check', version: '1', score: () => ({ value: 1, pass: true }) }],
-  }),
-  config: {
-    load: () => ({ prompt: 'saved' }),
-    save: (next, { loaded }) => {
-      const prompt: string = next.prompt;
-      const saved: string = loaded.prompt;
-      void [prompt, saved];
-    },
-  },
-});
-
-studio({
-  test: { runner: 'node-test', file: './eval.test.mjs' },
-  config: {
-    load: () => ({ prompt: 'saved' }),
-    save: (next) => { const prompt: string = next.prompt; void prompt; },
-  },
 });
 `;
 
@@ -290,7 +251,6 @@ export function installTest(root, tarballs, entryPeers) {
     const lines = [
       loads,
       cliLine(flat, manifests, problems),
-      studioBinLine(flat, manifests, problems),
       casegenLine(flat, problems),
       templateLine(flat, problems),
       promptLine(flat, problems),
@@ -1189,12 +1149,6 @@ export function packedManifestProblems(manifests) {
         `${manifest.name}: the packed peer range of @trialkit/core is ${range}, expected ^${core.version}`,
       ];
     }
-    if (manifest.name === '@trialkit/studio') {
-      const cli = manifests.find((item) => item.name === CLI);
-      if (manifest.peerDependencies?.[CLI] !== `^${cli.version}`) {
-        return [`${manifest.name}: the packed peer range of ${CLI} must be ^${cli.version}`];
-      }
-    }
     return [];
   });
 }
@@ -1224,7 +1178,6 @@ function writeApp(flat, setting, entries) {
       ...entries.map(({ specifier }, index) => `import * as ${names[index]} from '${specifier}';`),
       `void [${names.join(', ')}];`,
       TYPED_SOURCE,
-      STUDIO_SOURCE,
       TYPED_SOURCE.replace('describeEval(', 'describeEvalVitest('),
     ].join('\n'),
     'emit.ts': EMIT_SOURCE,
@@ -1591,24 +1544,6 @@ function promptLine(flat, problems) {
   console.log(JSON.stringify({ prompt, refused }));`;
   const wanted = { prompt: { system, user }, refused: `${invalid}:${line}: ${reason}` };
   return yamlReaderLine(flat, problems, 'readPrompt', body, wanted);
-}
-
-/** The packed Studio bin starts and prints its usage. */
-function studioBinLine(flat, manifests, problems) {
-  const studio = manifests.find((manifest) => manifest.name === '@trialkit/studio');
-  const bin = join(flat, 'node_modules', studio.name, studio.bin['trialkit-studio']);
-  try {
-    const stdout = execFile(process.execPath, [bin, '--help'], {
-      cwd: flat,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-    if (stdout.includes('trialkit-studio <file>')) return 'trialkit-studio --help ✓';
-    problems.push(`trialkit-studio --help printed ${stdout.trim()}`);
-  } catch (error) {
-    problems.push(`trialkit-studio --help failed:\n${formatChildFailure(error)}`);
-  }
-  return 'trialkit-studio --help ✗';
 }
 
 /** The lines of the report: a column for each compiler. */

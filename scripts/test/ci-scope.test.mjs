@@ -181,6 +181,8 @@ describe('CI scope by changed path', () => {
     ['both', 'examples/quickstart-pytest/test_example.py'],
     ['both', 'examples/metric-recipes/real/samples/data.json'],
     ['both', 'action/action.yml'],
+    ['both', 'api/npm/trialkit-core.txt'],
+    ['both', 'api/python/trialkit-core.txt'],
   ])('selects %s for %s', (lane, path) => {
     expect(laneFor(path)).toBe(lane);
   });

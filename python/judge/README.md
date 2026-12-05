@@ -338,6 +338,8 @@ The evidence fields and their Python values:
 
 ### Hybrid metric judges
 
+Experimental: uncalibrated; its API may change before 1.0.
+
 `hybrid` combines a text `extractor` with a `DecisionClient` for `faithfulness_v1` or `answer_relevance_v1`.
 
 ```python
@@ -360,6 +362,8 @@ def hybrid_faithfulness(extractor: ModelClient, decisions: DecisionClient) -> Sc
 - **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. Real-model calibration is pending. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Image metrics
+
+Experimental: uncalibrated; its API may change before 1.0.
 
 Import `image_metric_judge` and the recipes `image_coherence_v1`, `image_helpfulness_v1`, `image_reference_v1`, `text_to_image_v1`, and `image_editing_v1` from `trialkit.judge.vision`.
 
@@ -396,6 +400,8 @@ def grade_illustration(
 - **Limits and status:** `ImagePart` takes `image/png` or `image/jpeg` `bytes` (not a path or URL). Treat `request` as read-only. Invalid evidence is misuse; provider/reply errors are infrastructure. `ImageMetric` recipes are **uncalibrated**. See the [image metric contract](https://github.com/lzehrung/trialkit/blob/main/spec/image-metrics.md).
 
 ### Embedding similarity
+
+Experimental: uncalibrated; its API may change before 1.0.
 
 `embedding_similarity` from `trialkit.judge.embedding` embeds the output and expected strings in one call and returns their cosine clipped to `[0, 1]`.
 

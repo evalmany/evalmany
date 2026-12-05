@@ -2,9 +2,9 @@ import type * as Fs from 'node:fs/promises';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TrialkitEvent } from '@trialkit/core';
 import { afterEach, expect, it, vi } from 'vitest';
-import { junitFile } from '../src/index.js';
+import type { TrialkitEvent } from '../src/index.js';
+import { junitFile } from '../src/node/index.js';
 
 const fault = vi.hoisted(() => ({
   kind: '' as '' | 'write' | 'close' | 'winner' | 'cleanup',

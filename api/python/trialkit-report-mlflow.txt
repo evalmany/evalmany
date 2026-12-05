@@ -1,0 +1,357 @@
+# trialkit-report-mlflow
+
+=== report_mlflow/__init__.pyi ===
+from ._http import HttpRequest as HttpRequest, HttpResponse as HttpResponse, Transport as Transport
+from ._prompt import Prompt as Prompt, load_prompt as load_prompt
+from ._reporter import mlflow_reporter as mlflow_reporter
+from ._upload import Skipped as Skipped, UploadResult as UploadResult, UploadedRun as UploadedRun, upload_jsonl as upload_jsonl
+
+__all__ = ['HttpRequest', 'HttpResponse', 'Transport', 'Prompt', 'load_prompt', 'mlflow_reporter', 'Skipped', 'UploadedRun', 'UploadResult', 'upload_jsonl']
+
+=== report_mlflow/_api.pyi ===
+from ._http import HttpRequest as HttpRequest, HttpResponse as HttpResponse, Transport as Transport, urllib_transport as urllib_transport
+from ._mapping import Entry as Entry, Metric as Metric, PendingAssessment as PendingAssessment
+from _typeshed import Incomplete
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core import InfrastructureError
+from typing import Generic, Literal, TypeAlias
+
+Token: TypeAlias = str | Callable[[], str | Awaitable[str]]
+MAX_METRICS: int
+MAX_PARAMS: int
+MAX_TAGS: int
+MAX_TOTAL: int
+MAX_VERSION: Incomplete
+
+def request_still_running(error: BaseException) -> bool: ...
+
+class _RequestExpired(Exception): ...
+
+@dataclass(slots=True)
+class _Returned(Generic[_T]):
+    value: _T = field(repr=False)
+
+@dataclass(slots=True)
+class _Failed:
+    error: BaseException = field(repr=False)
+
+class _RequestBudget:
+    lock: Incomplete
+    def __init__(self, now: Callable[[], float], seconds: float) -> None: ...
+    def abandon(self) -> None: ...
+    def remaining(self) -> float: ...
+    def wait_time(self) -> float | None: ...
+    def settle_reply(self) -> None: ...
+    def check(self, *, reply: bool = False) -> float: ...
+
+def quote(text: str) -> str: ...
+def describe_kind(value: object) -> str: ...
+
+@dataclass(frozen=True, slots=True)
+class ModelVersion:
+    version: int
+    tags: Mapping[str, str]
+
+@dataclass(frozen=True, slots=True)
+class _Reply:
+    status: int
+    text: str
+    token: str | None = field(default=None, repr=False)
+    @property
+    def ok(self) -> bool: ...
+    @property
+    def safe(self) -> str: ...
+
+class EntryCursor:
+    def __init__(self, values: Sequence[Entry | Metric]) -> None: ...
+    @property
+    def remaining(self) -> int: ...
+    def peek(self) -> str: ...
+    @property
+    def size(self) -> int: ...
+    def advance(self) -> None: ...
+
+class MlflowApi:
+    def __init__(self, base: str, token: Token | None, transport: Transport | None, timeout_ms: int) -> None: ...
+    async def experiment_by_name(self, name: str) -> str: ...
+    async def create_run(self, *, experiment_id: str, name: str, start_time: int, tags: EntryCursor) -> tuple[str, str | None]: ...
+    async def log_batch(self, body: bytes) -> None: ...
+    async def update_run(self, run_id: str, status: Literal['FINISHED', 'FAILED'], end_time: int) -> None: ...
+    async def model_version(self, name: str, version: int) -> ModelVersion: ...
+    async def model_version_by_alias(self, name: str, alias: str) -> ModelVersion: ...
+    async def create_assessment(self, item: PendingAssessment) -> InfrastructureError | None: ...
+
+def batches(metrics: EntryCursor | None = None, params: EntryCursor | None = None, tags: EntryCursor | None = None, *, run_id: str) -> Iterator[bytes]: ...
+
+=== report_mlflow/_connection.pyi ===
+from ._api import Token as Token, describe_kind as describe_kind
+from ._http import Transport as Transport
+from dataclasses import dataclass, field
+from typing import TypeGuard
+
+DEFAULT_REQUEST_TIMEOUT_MS: int
+
+@dataclass(frozen=True, slots=True)
+class Connection:
+    base: str
+    token: Token | None = field(repr=False)
+    transport: Transport | None
+    timeout_ms: int
+
+def check_connection(who: str, *, host: object, token: object, request_timeout_ms: object, transport: object) -> Connection: ...
+def is_text(value: object) -> TypeGuard[str]: ...
+def check_text(value: object, option: str, who: str) -> str: ...
+
+=== report_mlflow/_history.pyi ===
+from _typeshed import Incomplete
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from trialkit.core import ReadEvent as ReadEvent, ScoreEvent as ScoreEvent
+from typing import Literal, NotRequired, TypedDict
+
+CASE_OUTCOMES: Incomplete
+CHECK_OUTCOMES: Incomplete
+
+class _Time(TypedDict):
+    runId: str
+    time: str
+
+class _Dataset(TypedDict):
+    id: str
+    hash: str
+
+class _Library(TypedDict):
+    name: str
+    version: str
+
+class _AtLeast(TypedDict):
+    atLeast: float
+
+class _Policy(TypedDict):
+    trials: float
+    earlyStop: bool
+    errorRetries: float
+    verdict: Literal['all', 'majority'] | _AtLeast
+
+class HistoryStart(_Time):
+    type: Literal['RunStarted']
+    evalName: str
+    dataset: _Dataset
+    library: _Library
+    labels: dict[str, str]
+    policy: _Policy
+    configHash: NotRequired[str]
+
+class HistoryCaseStart(_Time):
+    type: Literal['CaseStarted']
+    caseId: str
+    tags: list[str]
+
+class HistoryError(TypedDict):
+    name: str
+    message: str
+    stack: NotRequired[str]
+
+class HistoryTrial(_Time):
+    type: Literal['TrialCompleted']
+    caseId: str
+    trial: float
+    outcome: Literal['pass', 'fail', 'error']
+    scores: list[ScoreEvent]
+    traceId: NotRequired[str]
+    error: NotRequired[HistoryError | None]
+
+class HistoryCase(_Time):
+    type: Literal['CaseCompleted']
+    caseId: str
+    outcome: Literal['pass', 'fail', 'error', 'skip', 'xfail', 'xpass']
+    passes: float
+    failures: float
+    errors: float
+
+class _Usage(TypedDict, total=False):
+    inputTokens: float | None
+    outputTokens: float | None
+    cachedInputTokens: float | None
+    reasoningTokens: float | None
+    cost: float | None
+
+class _Summary(TypedDict):
+    cases: dict[str, float]
+    checks: dict[str, float]
+    ok: bool
+    stoppedBy: NotRequired[str]
+    usage: NotRequired[_Usage | None]
+
+class HistoryEnd(_Time):
+    type: Literal['RunCompleted']
+    summary: _Summary
+    openCaseIds: NotRequired[list[str]]
+HistoryEvent = HistoryStart | HistoryCaseStart | HistoryTrial | HistoryCase | HistoryEnd
+
+class _TrialStart(TypedDict):
+    type: Literal['TrialStarted']
+    caseId: str
+    trial: float
+
+class _Check(TypedDict):
+    type: Literal['CheckCompleted']
+    name: str
+    outcome: str
+
+@dataclass(slots=True)
+class _TrialEvidence:
+    counts: Counter[str] = field(default_factory=Counter)
+    completed: set[float] = field(default_factory=set)
+
+def history_records(events: Sequence[ReadEvent]) -> list[HistoryEvent] | str: ...
+
+=== report_mlflow/_http.pyi ===
+import urllib.request
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, IO, TypeAlias
+
+@dataclass(frozen=True, slots=True)
+class HttpRequest:
+    method: str
+    url: str
+    headers: Mapping[str, str] = field(repr=False)
+    body: bytes | None
+    timeout: float
+
+@dataclass(frozen=True, slots=True)
+class HttpResponse:
+    status: int
+    body: bytes = ...
+Transport: TypeAlias = Callable[[HttpRequest], HttpResponse | Awaitable[HttpResponse]]
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: Any, newurl: str) -> None: ...
+
+def urllib_transport(request: HttpRequest) -> HttpResponse: ...
+
+class _BudgetedSocket:
+    def __init__(self, sock: Any, deadline: float, timeout: float) -> None: ...
+    def recv_into(self, buffer: memoryview) -> int: ...
+    def __getattr__(self, name: str) -> Any: ...
+
+=== report_mlflow/_mapping.pyi ===
+from ._history import CASE_OUTCOMES as CASE_OUTCOMES, CHECK_OUTCOMES as CHECK_OUTCOMES, HistoryEnd as HistoryEnd, HistoryError as HistoryError, HistoryStart as HistoryStart, HistoryTrial as HistoryTrial
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from trialkit.core import ErrorEvent as ErrorEvent, RunCompleted as RunCompleted, RunStarted as RunStarted, ScoreEvent as ScoreEvent, TrialCompleted as TrialCompleted
+from trialkit.core.internal import PassRateCounts
+from typing import Any, TypedDict
+
+class Entry(TypedDict):
+    key: str
+    value: str
+
+class Metric(TypedDict):
+    key: str
+    value: float
+    timestamp: int
+    step: int
+
+@dataclass(frozen=True, slots=True)
+class PendingAssessment:
+    trace_id: str
+    body: dict[str, Any]
+
+@dataclass(slots=True)
+class RateTally:
+    total: PassRateCounts = field(default_factory=PassRateCounts)
+    groups: dict[str, PassRateCounts] = field(default_factory=dict)
+    def add(self, outcome: str, passes: int, failures: int, tags: Sequence[str] = ()) -> None: ...
+
+def safe_key(text: str) -> str: ...
+def utf16_length(text: str) -> int: ...
+def key_segment(name: str, room: int, taken: set[str]) -> str: ...
+def millis(text: str) -> int: ...
+def run_tags(event: RunStarted | HistoryStart) -> list[Entry]: ...
+def run_params(event: RunStarted | HistoryStart) -> list[Entry]: ...
+def completion_tags(event: RunCompleted | HistoryEnd) -> list[Entry]: ...
+def judge_of(score: ScoreEvent) -> dict[str, str] | None: ...
+def judge_params(judges: Mapping[str, Mapping[str, str]]) -> list[Entry]: ...
+def run_metrics(tally: RateTally, event: RunCompleted | HistoryEnd) -> list[Metric]: ...
+def assessments_of(trial: TrialCompleted | HistoryTrial, trace_id: str, mlflow_run_id: str, source: str) -> list[PendingAssessment]: ...
+
+=== report_mlflow/_prompt.pyi ===
+from ._api import MAX_VERSION as MAX_VERSION, MlflowApi as MlflowApi, ModelVersion as ModelVersion, Token as Token
+from ._connection import DEFAULT_REQUEST_TIMEOUT_MS as DEFAULT_REQUEST_TIMEOUT_MS, check_connection as check_connection, check_text as check_text
+from ._http import Transport as Transport
+from typing import Any, TypedDict
+
+class Prompt(TypedDict):
+    template: str | list[dict[str, Any]]
+    version: int
+    uri: str
+
+async def load_prompt(*, host: str, name: str, alias: str | None = None, version: int | None = None, token: Token | None = None, request_timeout_ms: int | None = ..., transport: Transport | None = None) -> Prompt: ...
+
+=== report_mlflow/_reporter.pyi ===
+from ._api import EntryCursor as EntryCursor, MlflowApi as MlflowApi, Token as Token, batches as batches, request_still_running as request_still_running
+from ._connection import Connection as Connection, DEFAULT_REQUEST_TIMEOUT_MS as DEFAULT_REQUEST_TIMEOUT_MS, check_connection as check_connection, check_text as check_text
+from ._history import HistoryEnd as HistoryEnd, HistoryEvent as HistoryEvent, HistoryStart as HistoryStart
+from ._http import Transport as Transport
+from ._mapping import PendingAssessment as PendingAssessment, RateTally as RateTally, assessments_of as assessments_of, completion_tags as completion_tags, judge_of as judge_of, judge_params as judge_params, millis as millis, run_metrics as run_metrics, run_params as run_params, run_tags as run_tags
+from collections.abc import Callable as Callable
+from dataclasses import dataclass, field
+from trialkit.core import Event as Event, Reporter as Reporter, RunCompleted as RunCompleted, RunStarted as RunStarted
+
+@dataclass(frozen=True, slots=True)
+class _Settings:
+    connection: Connection
+    run_name: str | None
+    experiment_id: str | None
+    experiment_name: str | None
+
+@dataclass(slots=True)
+class _RunState:
+    source: str
+    mlflow_run_id: str = ...
+    warning_id: str | None = ...
+    cleanup_started: bool = ...
+    warned: bool = ...
+    case_tags: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    rates: RateTally = field(default_factory=RateTally)
+    judges: dict[str, dict[str, str]] = field(default_factory=dict)
+    assessments: list[PendingAssessment] = field(default_factory=list)
+
+class MlflowReporter:
+    def __init__(self, settings: _Settings, on_run: Callable[[str, str], None] | None = None) -> None: ...
+    async def on_event(self, event: Event | HistoryEvent) -> None: ...
+
+def mlflow_reporter(*, host: str, token: Token | None = None, experiment_id: str | None = None, experiment_name: str | None = None, run_name: str | None = None, request_timeout_ms: int | None = ..., transport: Transport | None = None) -> Reporter: ...
+def check_options(who: str, *, host: object, token: object, experiment_id: object, experiment_name: object, run_name: object, request_timeout_ms: object, transport: object) -> _Settings: ...
+
+=== report_mlflow/_upload.pyi ===
+import os
+from ._api import Token as Token
+from ._connection import DEFAULT_REQUEST_TIMEOUT_MS as DEFAULT_REQUEST_TIMEOUT_MS
+from ._history import HistoryEvent as HistoryEvent, history_records as history_records
+from ._http import Transport as Transport
+from ._reporter import MlflowReporter as MlflowReporter, check_options as check_options
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+@dataclass(frozen=True, slots=True)
+class UploadedRun:
+    run_id: str
+    mlflow_run_id: str
+
+@dataclass(frozen=True, slots=True)
+class Skipped:
+    file: str
+    reason: str
+
+@dataclass(frozen=True, slots=True)
+class UploadResult:
+    runs: tuple[UploadedRun, ...]
+    skipped: tuple[Skipped, ...]
+
+async def upload_jsonl(paths: Sequence[str | os.PathLike[str]], *, host: str, token: Token | None = None, experiment_id: str | None = None, experiment_name: str | None = None, run_name: str | None = None, request_timeout_ms: int | None = ..., transport: Transport | None = None) -> UploadResult: ...
+

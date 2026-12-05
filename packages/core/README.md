@@ -9,7 +9,7 @@ Writing tests in Vitest, Jest, or `node:test`? Start with the runner adapter ([V
 | Subpath                  | Purpose                                                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | `@trialkit/core`         | Definitions, `runEval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `fromStream`, and `casesFromRows`.             |
-| `@trialkit/core/node`    | File reporters (`jsonlFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                                |
+| `@trialkit/core/node`    | File reporters (`jsonlFile`, `junitFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                   |
 | `@trialkit/core/util`    | `canonicalJson`, `sha256Hex`, `trimText`, `describeValue`, `errorMessage`, `misuseError`, `isPlainObject`, and `scoreInterval`. |
 | `@trialkit/core/testing` | `trialContext` and `TestTrialContext` for scorer and task unit tests.                                                           |
 | `@trialkit/core/adapter` | `startRun`, `createSuite`, `createTestSuite`, and suite helpers for runner adapters.                                            |
@@ -436,11 +436,54 @@ const cases = casesFromRows(await db.query('select id, input, expected from eval
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `RunFileOptions`                              | Exactly one non-empty `{ dir }` or `{ path }`. A directory gets one exclusive file per run; a path must not exist.         |
 | `jsonlFile(options)`                          | A `Reporter` that writes one JSON Lines file per run.                                                                      |
+| `junitFile(options)`                          | A `Reporter` that writes one JUnit XML file per run; see [JUnit XML](#junit-xml).                                          |
 | `runFileOpener(options, reporter, extension)` | Validates file options once and returns an exclusive `FileHandle` opener for a custom file reporter.                       |
 | `withDefaultReporters(options)`               | Adds `jsonlFile({ dir: 'eval-results' })` when `reporters` is absent, `undefined`, or `null`; `reporters: []` stays empty. |
 
 - Directory mode names files `<slug>.<run id>.<extension>`. The slug replaces characters outside Unicode letters, digits, `_`, `.`, and `-` with `-`, cut at a UTF-8 character boundary within 200 bytes. The run id keeps names unique.
 - A drain timeout can leave an incomplete file. See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for write and cleanup rules.
+
+#### JUnit XML
+
+`junitFile(options)` writes one JUnit XML file per run, so CI can show evals as test results. It returns a `Reporter`, takes the `RunFileOptions` above, and writes when the run completes. It keeps state per run and can serve concurrent runs. An existing output file is a reporter error and stays unchanged.
+
+```ts
+import { runEval } from '@trialkit/core';
+import { junitFile } from '@trialkit/core/node';
+import { evaluation } from './evaluation.ts'; // your app's eval definition
+
+await runEval(evaluation, { reporters: [junitFile({ dir: 'reports' })] });
+```
+
+- In a runner suite, `reporters` replaces the default file. Add `jsonlFile({ dir: 'eval-results' })` if you need it.
+- Reporter errors appear in `RunResult.reporterErrors` and do not change outcomes.
+- Publish the XML with a CI test-report action. On GitHub Actions, use `if: always()` to publish after a failure.
+- Publication needs filesystem hard links. If a write or close fails, fix the cause and retry: there is no final file. See the [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) for publication and cleanup rules.
+
+| Option | Default | Meaning                                                                                                          |
+| ------ | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| `dir`  | None    | Create the directory and write `<eval name>.<run id>.xml`, with the same name rule as `jsonlFile`.               |
+| `path` | None    | Create parent directories and write exactly this path. An existing file is a reporter error and stays unchanged. |
+
+Give exactly one of `dir` or `path`, as a non-empty string. Otherwise `junitFile` throws `TypeError`.
+
+The reporter writes one `<testsuite>` named after the eval:
+
+- **Attributes:** case counts and the run start `timestamp`.
+- **Required properties:** `dataset.hash`, `trialkit.run_id`, and `trialkit.ok`.
+- **Optional properties:** `trialkit.stopped_by`, `trialkit.config_hash`, and one `label.<key>` per run label.
+- **Identities:** cases, set checks, and the run verdict use separate XML identities. See the [reporter contract](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) for exact encoding and ordering.
+
+| Outcome                         | Element                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `pass`                          | None.                                                                                |
+| `fail` / `error`                | `<failure>` / `<error>` with reason and non-passing trial, score, and error details. |
+| `skip`                          | `<skipped>` with reason.                                                             |
+| `xfail`                         | `<skipped>` with `known failure: <reason>`.                                          |
+| `xpass`                         | Pass with the reason in `<system-out>`.                                              |
+| Check `fail` / `error` / `skip` | Same elements. Only `fail` and `error` include the check value when present.         |
+
+Case times are in seconds with three decimals. Checks have no time. Keep JSONL for full logs, check data, config contents, usage, cost and trial metrics. The XML holds only a bounded per-trial log excerpt in `<system-out>`.
 
 #### Cases from a file
 
