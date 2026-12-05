@@ -288,7 +288,7 @@ export interface DecisionHttpOptions {
     requestTimeoutMs?: number | undefined;
 }
 type Provider = 'typesafe' | 'openai';
-export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient;
+export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions, apiPrefix?: string): DecisionClient;
 
 === dist/cjs/decision.d.ts ===
 export {};
@@ -837,8 +837,24 @@ export declare function openaiDecisions(options: OpenaiDecisionsOptions): Decisi
 === dist/cjs/openai.d.ts ===
 export type { DecisionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
-import { type ModelClient, type ModelMessage } from '@trialkit/core';
+import type { VisionModelClient } from './vision.js';
+import { type DecisionClient, type ModelClient, type ModelMessage } from '@trialkit/core';
+import { type EmbeddingClient } from './embedding.js';
+type CompatibleModels = Partial<Record<ModelKey, string>>;
+interface CompatiblePorts {
+    model: ModelClient;
+    decisions: DecisionClient;
+    vision: VisionModelClient;
+    embedding: EmbeddingClient;
+}
+declare const MODEL_TO_PORT: {
+    readonly text: 'model';
+    readonly decisions: 'decisions';
+    readonly vision: 'vision';
+    readonly embedding: 'embedding';
+};
 export type MaxOutputTokensParam = 'max_tokens' | 'max_completion_tokens';
+type ModelKey = keyof typeof MODEL_TO_PORT;
 export interface OpenaiChatBody {
     model: string;
     messages: ModelMessage[];
@@ -865,12 +881,14 @@ export interface OpenaiChatClient {
 }
 export interface OpenaiChatReply {
     model: string;
+    error?: unknown;
     choices?: {
         message?: {
             content?: string | null;
             refusal?: string | null;
         } | null;
         finish_reason?: string | null;
+        error?: unknown;
     }[] | null;
     usage?: {
         prompt_tokens?: number | null;
@@ -884,6 +902,17 @@ export interface OpenaiChatReply {
         cost?: number | null;
     } | null;
 }
+export interface OpenaiCompatibleOptions<Models extends CompatibleModels = CompatibleModels> {
+    baseURL: string;
+    apiKey: string;
+    models: Models;
+    headers?: Readonly<Record<string, string>> | undefined;
+    requestTimeoutMs?: number | undefined;
+    fetch?: typeof fetch | undefined;
+}
+export type OpenaiCompatiblePorts<Models extends CompatibleModels> = {
+    [Key in keyof Models as Key extends ModelKey ? (typeof MODEL_TO_PORT)[Key] : never]: CompatiblePorts[(typeof MODEL_TO_PORT)[Key & ModelKey]];
+};
 export interface OpenaiModelOptions {
     client: OpenaiChatClient;
     model: string;
@@ -894,6 +923,7 @@ export interface OpenaiModelOptions {
 export interface OpenaiRequestOptions {
     signal?: AbortSignal | undefined;
 }
+export declare function openaiCompatible<Models extends CompatibleModels>(options: OpenaiCompatibleOptions<Models>): OpenaiCompatiblePorts<Models>;
 export declare function openaiModel(options: OpenaiModelOptions): ModelClient;
 
 === dist/cjs/pairwise.d.ts ===
@@ -1145,6 +1175,21 @@ import { type DecisionHttpOptions } from './decision-http.js';
 export type TypesafeDecisionsOptions = DecisionHttpOptions;
 export declare function typesafeDecisions(options: TypesafeDecisionsOptions): DecisionClient;
 
+=== dist/cjs/vision-parts.d.ts ===
+export interface ImagePart {
+    readonly type: 'image';
+    readonly mediaType: 'image/png' | 'image/jpeg';
+    readonly bytes: Uint8Array;
+}
+export type InvalidPart = (place: string, rule: string) => never;
+export interface TextPart {
+    readonly type: 'text';
+    readonly text: string;
+}
+export type VisionPart = TextPart | ImagePart;
+export declare function imagePart(raw: unknown, place: string, invalid: InvalidPart, copyBytes: boolean): ImagePart;
+export declare function visionPart(raw: unknown, place: string, invalid: InvalidPart, copyBytes: boolean): VisionPart;
+
 === dist/cjs/vision-recipes.d.ts ===
 export declare const visionRecipes: {
     readonly "image-coherence@1": {
@@ -1203,9 +1248,11 @@ export declare const visionRecipes: {
 };
 
 === dist/cjs/vision.d.ts ===
+export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 export type { Scorer } from '@trialkit/core';
 export { MeteredResponseError } from './reply.js';
 import type { EvalCase, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
+import { type ImagePart, type VisionPart } from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';
 export interface ContextualImageEvidence {
     readonly parts: readonly VisionPart[];
@@ -1222,21 +1269,12 @@ export interface ImageEditingEvidence {
     readonly edited: ImagePart | null;
 }
 export type ImageMetric = keyof typeof visionRecipes;
-export interface ImagePart {
-    readonly type: 'image';
-    readonly mediaType: 'image/png' | 'image/jpeg';
-    readonly bytes: Uint8Array;
-}
 type Options<I, O, E, M extends ImageMetric> = {
     model: VisionModelClient;
     evidence: (evalCase: EvalCase<I, E>, output: O) => EvidenceFor<NoInfer<M>>;
     name?: string | undefined;
     threshold?: number | undefined;
 };
-export interface TextPart {
-    readonly type: 'text';
-    readonly text: string;
-}
 export interface TextToImageEvidence {
     readonly request: string;
     readonly image: ImagePart | null;
@@ -1245,7 +1283,6 @@ export interface VisionModelClient {
     readonly id: string;
     generate(request: VisionRequest, signal?: AbortSignal): Promise<ModelReply>;
 }
-export type VisionPart = TextPart | ImagePart;
 export interface VisionRequest {
     readonly system: string;
     readonly parts: readonly VisionPart[];
@@ -1524,7 +1561,7 @@ export interface DecisionHttpOptions {
     requestTimeoutMs?: number | undefined;
 }
 type Provider = 'typesafe' | 'openai';
-export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient;
+export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions, apiPrefix?: string): DecisionClient;
 
 === dist/esm/decision.d.ts ===
 export {};
@@ -2073,8 +2110,24 @@ export declare function openaiDecisions(options: OpenaiDecisionsOptions): Decisi
 === dist/esm/openai.d.ts ===
 export type { DecisionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
-import { type ModelClient, type ModelMessage } from '@trialkit/core';
+import type { VisionModelClient } from './vision.js';
+import { type DecisionClient, type ModelClient, type ModelMessage } from '@trialkit/core';
+import { type EmbeddingClient } from './embedding.js';
+type CompatibleModels = Partial<Record<ModelKey, string>>;
+interface CompatiblePorts {
+    model: ModelClient;
+    decisions: DecisionClient;
+    vision: VisionModelClient;
+    embedding: EmbeddingClient;
+}
+declare const MODEL_TO_PORT: {
+    readonly text: 'model';
+    readonly decisions: 'decisions';
+    readonly vision: 'vision';
+    readonly embedding: 'embedding';
+};
 export type MaxOutputTokensParam = 'max_tokens' | 'max_completion_tokens';
+type ModelKey = keyof typeof MODEL_TO_PORT;
 export interface OpenaiChatBody {
     model: string;
     messages: ModelMessage[];
@@ -2101,12 +2154,14 @@ export interface OpenaiChatClient {
 }
 export interface OpenaiChatReply {
     model: string;
+    error?: unknown;
     choices?: {
         message?: {
             content?: string | null;
             refusal?: string | null;
         } | null;
         finish_reason?: string | null;
+        error?: unknown;
     }[] | null;
     usage?: {
         prompt_tokens?: number | null;
@@ -2120,6 +2175,17 @@ export interface OpenaiChatReply {
         cost?: number | null;
     } | null;
 }
+export interface OpenaiCompatibleOptions<Models extends CompatibleModels = CompatibleModels> {
+    baseURL: string;
+    apiKey: string;
+    models: Models;
+    headers?: Readonly<Record<string, string>> | undefined;
+    requestTimeoutMs?: number | undefined;
+    fetch?: typeof fetch | undefined;
+}
+export type OpenaiCompatiblePorts<Models extends CompatibleModels> = {
+    [Key in keyof Models as Key extends ModelKey ? (typeof MODEL_TO_PORT)[Key] : never]: CompatiblePorts[(typeof MODEL_TO_PORT)[Key & ModelKey]];
+};
 export interface OpenaiModelOptions {
     client: OpenaiChatClient;
     model: string;
@@ -2130,6 +2196,7 @@ export interface OpenaiModelOptions {
 export interface OpenaiRequestOptions {
     signal?: AbortSignal | undefined;
 }
+export declare function openaiCompatible<Models extends CompatibleModels>(options: OpenaiCompatibleOptions<Models>): OpenaiCompatiblePorts<Models>;
 export declare function openaiModel(options: OpenaiModelOptions): ModelClient;
 
 === dist/esm/pairwise.d.ts ===
@@ -2381,6 +2448,21 @@ import { type DecisionHttpOptions } from './decision-http.js';
 export type TypesafeDecisionsOptions = DecisionHttpOptions;
 export declare function typesafeDecisions(options: TypesafeDecisionsOptions): DecisionClient;
 
+=== dist/esm/vision-parts.d.ts ===
+export interface ImagePart {
+    readonly type: 'image';
+    readonly mediaType: 'image/png' | 'image/jpeg';
+    readonly bytes: Uint8Array;
+}
+export type InvalidPart = (place: string, rule: string) => never;
+export interface TextPart {
+    readonly type: 'text';
+    readonly text: string;
+}
+export type VisionPart = TextPart | ImagePart;
+export declare function imagePart(raw: unknown, place: string, invalid: InvalidPart, copyBytes: boolean): ImagePart;
+export declare function visionPart(raw: unknown, place: string, invalid: InvalidPart, copyBytes: boolean): VisionPart;
+
 === dist/esm/vision-recipes.d.ts ===
 export declare const visionRecipes: {
     readonly "image-coherence@1": {
@@ -2439,9 +2521,11 @@ export declare const visionRecipes: {
 };
 
 === dist/esm/vision.d.ts ===
+export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 export type { Scorer } from '@trialkit/core';
 export { MeteredResponseError } from './reply.js';
 import type { EvalCase, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
+import { type ImagePart, type VisionPart } from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';
 export interface ContextualImageEvidence {
     readonly parts: readonly VisionPart[];
@@ -2458,21 +2542,12 @@ export interface ImageEditingEvidence {
     readonly edited: ImagePart | null;
 }
 export type ImageMetric = keyof typeof visionRecipes;
-export interface ImagePart {
-    readonly type: 'image';
-    readonly mediaType: 'image/png' | 'image/jpeg';
-    readonly bytes: Uint8Array;
-}
 type Options<I, O, E, M extends ImageMetric> = {
     model: VisionModelClient;
     evidence: (evalCase: EvalCase<I, E>, output: O) => EvidenceFor<NoInfer<M>>;
     name?: string | undefined;
     threshold?: number | undefined;
 };
-export interface TextPart {
-    readonly type: 'text';
-    readonly text: string;
-}
 export interface TextToImageEvidence {
     readonly request: string;
     readonly image: ImagePart | null;
@@ -2481,7 +2556,6 @@ export interface VisionModelClient {
     readonly id: string;
     generate(request: VisionRequest, signal?: AbortSignal): Promise<ModelReply>;
 }
-export type VisionPart = TextPart | ImagePart;
 export interface VisionRequest {
     readonly system: string;
     readonly parts: readonly VisionPart[];

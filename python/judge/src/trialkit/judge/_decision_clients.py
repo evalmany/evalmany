@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -223,6 +224,8 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
     base_url: str,
     transport: HttpTransport | None,
     request_timeout_ms: float,
+    path: str,
+    headers: Mapping[str, str],
 ) -> DecisionClient:
     who = f"{provider}_decisions"
     _check_connection(who, base_url, api_key, model)
@@ -234,7 +237,7 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
             f"got {request_timeout_ms}; use a shorter request deadline"
         )
     id = f"{provider}:{model}"
-    url = base_url.rstrip("/") + ("/v1/systemone" if provider == "typesafe" else "/v1/decisions")
+    url = base_url.rstrip("/") + path
     return _DecisionHttp(
         id,
         model,
@@ -242,7 +245,7 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
         Transport(
             id,
             url,
-            {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+            {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
             timeout,
             transport,
         ),
@@ -258,7 +261,9 @@ def typesafe_decisions(
     request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make a TypeSafe System One decision client."""
-    return _client("typesafe", api_key, model, base_url, transport, request_timeout_ms)
+    return _client(
+        "typesafe", api_key, model, base_url, transport, request_timeout_ms, "/v1/systemone", {}
+    )
 
 
 def openai_decisions(
@@ -270,4 +275,6 @@ def openai_decisions(
     request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make an OpenAI Decisions client."""
-    return _client("openai", api_key, model, base_url, transport, request_timeout_ms)
+    return _client(
+        "openai", api_key, model, base_url, transport, request_timeout_ms, "/v1/decisions", {}
+    )

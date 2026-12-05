@@ -497,6 +497,59 @@ describe('openaiModel with a hand-written client', () => {
     expect(reply).toStrictEqual({ text: 'hello', model: 'double-1' });
   });
 
+  it.each(['chat', 'responses'] as const)(
+    'preserves a SyntaxError caller abort with %s',
+    async (api) => {
+      const { promise, reject } = Promise.withResolvers<never>();
+      const controller = new AbortController();
+      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), {
+        once: true,
+      });
+      const client: OpenaiChatClient = {
+        chat: { completions: { create: () => promise } },
+        responses: { create: () => promise },
+      };
+      const model = openaiModel({ client, model: 'double', api });
+      const pending = model.generate({ messages }, controller.signal);
+      const reason = new SyntaxError('caller parse failed');
+      controller.abort(reason);
+      await expect(pending).rejects.toBe(reason);
+    },
+  );
+
+  it.each(['chat', 'responses'] as const)(
+    'discards an SDK %s reply that arrives after abort',
+    async (api) => {
+      const { promise, resolve } = Promise.withResolvers<{
+        model: string;
+        choices: [{ message: { content: string }; finish_reason: string }];
+        status: string;
+        output: { type: string; content: { type: string; text: string }[] }[];
+      }>();
+      const client: OpenaiChatClient = {
+        chat: { completions: { create: () => promise } },
+        responses: { create: () => promise },
+      };
+      const model = openaiModel({ client, model: 'double', api });
+      const controller = new AbortController();
+      const pending = model.generate({ messages }, controller.signal);
+      const reason = new SyntaxError('caller aborted');
+      controller.abort(reason);
+      let readModel = false;
+      resolve({
+        get model() {
+          readModel = true;
+          return 'late';
+        },
+        choices: [{ message: { content: 'late answer' }, finish_reason: 'stop' }],
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'late answer' }] }],
+      });
+      await expect(pending).rejects.toBe(reason);
+      expect(readModel).toBe(false);
+    },
+  );
+
   it('is named openai:<model> when the client has no baseURL', () => {
     expect(openaiModel({ client: double(), model: 'double' }).id).toBe('openai:double');
   });

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite, sqrt
 from typing import Protocol, TypeGuard, TypeVar, cast
@@ -217,7 +217,8 @@ def _base_url(value: str) -> str:
                 return value.rstrip("/")
         except ValueError:
             pass
-    received = "a redacted URL" if credentials else describe_value(value)
+    absent = value is None or (type(value) is str and not value)
+    received = describe_value(value) if absent else "a redacted URL"
     raise ValueError(
         "openai_embedding: base_url must be an ASCII HTTP(S) URL without credentials, query or "
         f"fragment, got {received}"
@@ -242,9 +243,8 @@ def openai_embedding(
         or not api_key
         or not all(32 < ord(char) < 127 for char in api_key)
     ):
-        received = (
-            "a redacted string" if isinstance(api_key, str) and api_key else describe_value(api_key)
-        )
+        absent = api_key is None or (type(api_key) is str and not api_key)
+        received = describe_value(api_key) if absent else "a redacted value"
         raise TypeError(f"{who}: api_key must be a nonempty visible ASCII string, got {received}")
     check_transport(who, transport)
     timeout = _timeout_seconds(who, request_timeout_ms)
@@ -253,6 +253,17 @@ def openai_embedding(
             f"{who}: request_timeout_ms must be at most 2147483647, "
             f"got {describe_value(request_timeout_ms)}"
         )
+    return _embedding_client(endpoint, model, api_key, transport, timeout, {})
+
+
+def _embedding_client(  # noqa: PLR0913 - validated settings and request headers
+    endpoint: str,
+    model: str,
+    api_key: str,
+    transport: HttpTransport | None,
+    timeout: float,
+    headers: Mapping[str, str],
+) -> EmbeddingClient:
     id = f"openai:{model}"
     return _OpenAIEmbedding(
         id,
@@ -260,7 +271,7 @@ def openai_embedding(
         Transport(
             id,
             endpoint,
-            {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            {**headers, "Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             timeout,
             transport,
             max_reply_bytes=_MAX_REPLY_BYTES,

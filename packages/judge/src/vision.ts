@@ -11,23 +11,20 @@ import {
 import { askTextModel } from './model-reply.js';
 import { isModelClient } from './options.js';
 import { fieldsProblem, readObject, replyUnreadable } from './reply.js';
+import {
+  type ImagePart,
+  type InvalidPart,
+  imagePart,
+  type TextPart,
+  type VisionPart,
+  visionPart,
+} from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';
 
 export type { Scorer } from '@trialkit/core';
 export { MeteredResponseError } from './reply.js';
 
-export interface TextPart {
-  readonly type: 'text';
-  readonly text: string;
-}
-
-export interface ImagePart {
-  readonly type: 'image';
-  readonly mediaType: 'image/png' | 'image/jpeg';
-  readonly bytes: Uint8Array;
-}
-
-export type VisionPart = TextPart | ImagePart;
+export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 
 export interface VisionRequest {
   readonly system: string;
@@ -89,78 +86,12 @@ const hash = async (value: unknown) => `sha256:${await sha256Hex(canonicalJson(v
 const nonblank = (value: unknown): value is string =>
   typeof value === 'string' && value.isWellFormed() && trimText(value) !== '';
 
-function pngHeader(bytes: Uint8Array): boolean {
-  if (bytes.length < 33) return false;
-  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return (
-    header.getUint32(0) === 0x89504e47 &&
-    header.getUint32(4) === 0x0d0a1a0a &&
-    header.getUint32(8) === 13 &&
-    header.getUint32(12) === 0x49484452 &&
-    header.getUint32(16) !== 0 &&
-    header.getUint32(20) !== 0
-  );
-}
-
-// SOF markers have a two-byte height and width; C4, C8 and CC are not frame headers.
-function jpegFrame(marker: number): boolean {
-  return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-}
-
-function jpegDimensions(header: DataView, offset: number, size: number): boolean {
-  return size >= 8 && header.getUint16(offset + 3) !== 0 && header.getUint16(offset + 5) !== 0;
-}
-
-function jpegHeader(bytes: Uint8Array): boolean {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
-  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 2;
-  while (offset + 3 < bytes.length && bytes[offset++] === 0xff) {
-    while (bytes[offset] === 0xff) offset++;
-    const marker = bytes[offset++] ?? 0;
-    if (marker === 0 || marker === 0xda || marker === 0xd9 || offset + 2 > bytes.length) break;
-    const size = header.getUint16(offset);
-    if (size < 2 || offset + size > bytes.length) break;
-    if (jpegFrame(marker)) return jpegDimensions(header, offset, size);
-    offset += size;
-  }
-  return false;
-}
-
-type Invalid = (place: string, rule: string) => never;
-
-function imagePart(raw: unknown, place: string, invalid: Invalid): ImagePart {
-  if (
-    !isPlainObject(raw) ||
-    raw['type'] !== 'image' ||
-    fieldsProblem(raw, ['type', 'mediaType', 'bytes'])
-  )
-    return invalid(place, 'an image part with type, mediaType and bytes');
-  const mediaType = raw['mediaType'];
-  if (mediaType !== 'image/png' && mediaType !== 'image/jpeg')
-    return invalid(`${place}.mediaType`, 'image/png or image/jpeg');
-  const bytes = raw['bytes'];
-  if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== '[object Uint8Array]')
-    return invalid(`${place}.bytes`, 'a Uint8Array');
-  const view = bytes as Uint8Array;
-  if (!(mediaType === 'image/png' ? pngHeader(view) : jpegHeader(view)))
-    return invalid(`${place}.bytes`, `a matching ${mediaType} header with positive dimensions`);
-  // Snapshot before the first await. The client cannot observe a later change by the picker owner.
-  return { type: 'image', mediaType, bytes: new Uint8Array(view) };
-}
-
-function contextualRequests(raw: unknown, invalid: Invalid): VisionPart[][] {
+function contextualRequests(raw: unknown, invalid: InvalidPart): VisionPart[][] {
   if (!Array.isArray(raw)) return invalid('evidence.parts', 'an array of text and image parts');
-  const parts: VisionPart[] = Array.from(raw, (part: unknown, index) => {
-    const place = `evidence.parts[${index}]`;
-    if (isPlainObject(part) && part['type'] === 'text') {
-      const text = part['text'];
-      if (typeof text !== 'string' || !text.isWellFormed() || fieldsProblem(part, ['type', 'text']))
-        return invalid(place, 'a text part with type and Unicode text');
-      return { type: 'text', text };
-    }
-    return imagePart(part, place, invalid);
-  });
+  // Snapshot before the first await. The client cannot observe a later change by the picker owner.
+  const parts = Array.from(raw, (part: unknown, index) =>
+    visionPart(part, `evidence.parts[${index}]`, invalid, true),
+  );
   const requests: VisionPart[][] = [];
   for (const [index, image] of parts.entries()) {
     if (image.type !== 'image') continue;
@@ -176,7 +107,7 @@ function contextualRequests(raw: unknown, invalid: Invalid): VisionPart[][] {
 const EDITING_FIELDS = ['request', 'original', 'edited'] as const;
 const GENERATION_FIELDS = ['request', 'image'] as const;
 
-function selectRequests(kind: Recipe['kind'], raw: unknown, invalid: Invalid): VisionPart[][] {
+function selectRequests(kind: Recipe['kind'], raw: unknown, invalid: InvalidPart): VisionPart[][] {
   if (!isPlainObject(raw)) return invalid('evidence', 'an object');
   if (kind === 'contextual') {
     if (fieldsProblem(raw, ['parts'])) return invalid('evidence', 'an object with only parts');
@@ -189,9 +120,11 @@ function selectRequests(kind: Recipe['kind'], raw: unknown, invalid: Invalid): V
     return invalid('evidence', `an object with ${fields.join(', ')} (${resultKey} may be null)`);
   const request = raw['request'];
   if (!nonblank(request)) return invalid('evidence.request', 'nonblank Unicode text');
-  const original = editing ? imagePart(raw['original'], 'evidence.original', invalid) : undefined;
+  const original = editing
+    ? imagePart(raw['original'], 'evidence.original', invalid, true)
+    : undefined;
   if (raw[resultKey] === null) return [];
-  const result = imagePart(raw[resultKey], `evidence.${resultKey}`, invalid);
+  const result = imagePart(raw[resultKey], `evidence.${resultKey}`, invalid, true);
   const text: TextPart = { type: 'text', text: request };
   return [original === undefined ? [text, result] : [text, original, result], [result]];
 }

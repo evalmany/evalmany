@@ -228,6 +228,15 @@ it.each([
   expect(() => make({ ...connection, [key]: value })).not.toThrow(/secret/);
 });
 
+it.each(['https://%67ateway.example.test/v1', 'https://gateway.example.test:/v1'])(
+  'preserves standalone embedding compatibility with %s',
+  (baseUrl) => {
+    expect(openaiEmbedding({ ...connection, baseUrl, fetch: vi.fn() }).id).toBe(
+      `openai:${connection.model}`,
+    );
+  },
+);
+
 it('only accepts capped batches before sending', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
   const client = openaiEmbedding({ ...connection, fetch });

@@ -210,7 +210,11 @@ function openaiPart(state: JsonValue): Record<string, unknown> {
   return { type: 'input_text', text: canonicalJson(state) };
 }
 
-export function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient {
+export function decisionHttp(
+  provider: Provider,
+  options: DecisionHttpOptions,
+  apiPrefix = '/v1',
+): DecisionClient {
   const who = provider === 'typesafe' ? 'typesafeDecisions' : 'openaiDecisions';
   rejectUnknownKeys(who, options, ['apiKey', 'model', 'baseUrl', 'fetch', 'requestTimeoutMs']);
   const { apiKey, model } = options;
@@ -248,7 +252,7 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);
-  const endpoint = `${baseUrl.replace(/\/+$/, '')}/v1/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
+  const endpoint = `${baseUrl.replace(/\/+$/, '')}${apiPrefix}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
   const id = `${provider}:${model}`;
   return {
     id,
@@ -270,6 +274,7 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
         timeoutMs: requestTimeoutMs,
         signal,
       });
+      signal?.throwIfAborted();
       return parseReply(provider, id, request, raw);
     },
   };

@@ -1,6 +1,6 @@
 # Image metrics
 
-`@trialkit/judge/vision` and `trialkit.judge.vision` use a separate vision port. The app supplies its own vision-capable model client. The existing text clients and `ModelClient` do not accept images.
+`@trialkit/judge/vision` and `trialkit.judge.vision` use a separate vision port. Use the [OpenAI-compatible vision client](model-clients.md#vision-chat-completions) or supply your own client. The text port (`ModelClient`) does not accept images.
 
 ## Port and evidence
 

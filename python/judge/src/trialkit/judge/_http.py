@@ -55,9 +55,13 @@ class Transport:
         failures: list[OSError] = []
         deadline = time.monotonic() + self.timeout
         try:
-            return await asyncio.wait_for(
+            reply = await asyncio.wait_for(
                 self._request(body, cancelled, failures, deadline), timeout=self.timeout
             )
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise asyncio.CancelledError
+            return reply
         except TimeoutError as error:
             cause = failures[-1] if failures else error
             raise InfrastructureError(

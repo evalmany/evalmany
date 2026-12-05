@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
@@ -24,6 +23,15 @@ from ._reply import (
     reply_unreadable,
 )
 from ._text_response import ask_text_model
+from ._vision_parts import (
+    LONE_SURROGATE,
+    ImagePart,
+    Invalid,
+    TextPart,
+    VisionPart,
+    image_part,
+    vision_parts,
+)
 
 __all__ = [
     "ContextualImageEvidence",
@@ -43,24 +51,6 @@ __all__ = [
     "image_reference_v1",
     "text_to_image_v1",
 ]
-
-
-class TextPart(TypedDict):
-    """Text in the ordered user parts."""
-
-    type: Literal["text"]
-    text: str
-
-
-class ImagePart(TypedDict):
-    """In-memory PNG or JPEG bytes in the ordered user parts."""
-
-    type: Literal["image"]
-    media_type: Literal["image/png", "image/jpeg"]
-    bytes: bytes
-
-
-VisionPart = TextPart | ImagePart
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,8 +130,6 @@ _RECIPES: dict[str, _Recipe] = json.loads(
     files(__package__).joinpath("vision-recipes.v1.json").read_text(encoding="utf-8")
 )
 _WHO = "image_metric_judge"
-_SURROGATE = re.compile(r"[\ud800-\udfff]")
-_Invalid = Callable[[str, str], Never]
 
 
 def _hash(value: object) -> str:
@@ -149,80 +137,13 @@ def _hash(value: object) -> str:
 
 
 def _nonblank(value: object) -> TypeGuard[str]:
-    return isinstance(value, str) and bool(trim_text(value)) and _SURROGATE.search(value) is None
-
-
-def _png_header(data: bytes) -> bool:
     return (
-        len(data) >= 33
-        and data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR")
-        and int.from_bytes(data[16:20], "big") != 0
-        and int.from_bytes(data[20:24], "big") != 0
+        isinstance(value, str) and bool(trim_text(value)) and LONE_SURROGATE.search(value) is None
     )
 
 
-def _jpeg_header(data: bytes) -> bool:
-    if not data.startswith(b"\xff\xd8"):
-        return False
-    offset = 2
-    while offset + 3 < len(data) and data[offset] == 0xFF:
-        while offset < len(data) and data[offset] == 0xFF:
-            offset += 1
-        if offset + 3 > len(data):
-            break
-        marker = data[offset]
-        offset += 1
-        if marker in (0, 0xDA, 0xD9):
-            break
-        size = int.from_bytes(data[offset : offset + 2], "big")
-        if size < 2 or offset + size > len(data):
-            break
-        # C4, C8 and CC are not frame headers.
-        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            return (
-                size >= 8
-                and int.from_bytes(data[offset + 3 : offset + 5], "big") != 0
-                and int.from_bytes(data[offset + 5 : offset + 7], "big") != 0
-            )
-        offset += size
-    return False
-
-
-def _image_part(raw: object, place: str, invalid: _Invalid) -> ImagePart:
-    if (
-        not isinstance(raw, dict)
-        or raw.get("type") != "image"
-        or raw.keys() != {"type", "media_type", "bytes"}
-    ):
-        invalid(place, "an image part with type, media_type and bytes")
-    media_type = raw["media_type"]
-    if media_type not in ("image/png", "image/jpeg"):
-        invalid(f"{place}.media_type", "image/png or image/jpeg")
-    data = raw["bytes"]
-    if not isinstance(data, bytes):
-        invalid(f"{place}.bytes", "bytes")
-    if not (_png_header(data) if media_type == "image/png" else _jpeg_header(data)):
-        invalid(f"{place}.bytes", f"a matching {media_type} header with positive dimensions")
-    return {"type": "image", "media_type": media_type, "bytes": data}
-
-
-def _contextual_requests(raw: object, invalid: _Invalid) -> list[list[VisionPart]]:
-    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes, bytearray)):
-        invalid("evidence.parts", "a sequence of text and image parts")
-    parts: list[VisionPart] = []
-    for index, part in enumerate(raw):
-        place = f"evidence.parts[{index}]"
-        if isinstance(part, dict) and part.get("type") == "text":
-            text = part.get("text")
-            if (
-                not isinstance(text, str)
-                or _SURROGATE.search(text)
-                or part.keys() != {"type", "text"}
-            ):
-                invalid(place, "a text part with type and Unicode text")
-            parts.append({"type": "text", "text": text})
-        else:
-            parts.append(_image_part(part, place, invalid))
+def _contextual_requests(raw: object, invalid: Invalid) -> list[list[VisionPart]]:
+    parts = vision_parts(raw, "evidence.parts", invalid)
     requests: list[list[VisionPart]] = []
     for index, image in enumerate(parts):
         if image["type"] != "image":
@@ -243,7 +164,7 @@ _EDITING_FIELDS = ("request", "original", "edited")
 _GENERATION_FIELDS = ("request", "image")
 
 
-def _select_requests(kind: str, raw: object, invalid: _Invalid) -> list[list[VisionPart]]:
+def _select_requests(kind: str, raw: object, invalid: Invalid) -> list[list[VisionPart]]:
     if not isinstance(raw, dict):
         invalid("evidence", "an object")
     if kind == "contextual":
@@ -258,10 +179,10 @@ def _select_requests(kind: str, raw: object, invalid: _Invalid) -> list[list[Vis
     request = raw["request"]
     if not _nonblank(request):
         invalid("evidence.request", "nonblank Unicode text")
-    original = _image_part(raw["original"], "evidence.original", invalid) if editing else None
+    original = image_part(raw["original"], "evidence.original", invalid) if editing else None
     if raw[result_key] is None:
         return []
-    result = _image_part(raw[result_key], f"evidence.{result_key}", invalid)
+    result = image_part(raw[result_key], f"evidence.{result_key}", invalid)
     text: TextPart = {"type": "text", "text": request}
     return [[text, result] if original is None else [text, original, result], [result]]
 

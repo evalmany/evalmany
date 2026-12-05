@@ -43,6 +43,7 @@ from ._model import (
     from_function,
     openai_model,
 )
+from ._openai_compatible import OpenAICompatibleModels, OpenAICompatiblePorts, openai_compatible
 from ._pairwise import PairwiseEvidence, PairwiseLabel, pairwise_judge
 from ._projection import RetrievalTurn, ToolDecision, retrieval_turns, tool_decisions
 from ._steps import ScoreBand, conversation_steps_judge, generate_steps, steps_judge
@@ -94,6 +95,8 @@ __all__ = [
     "ModelMessage",
     "ModelReply",
     "ModelRequest",
+    "OpenAICompatibleModels",
+    "OpenAICompatiblePorts",
     "PairwiseEvidence",
     "PairwiseLabel",
     "RetrievalTurn",
@@ -122,6 +125,7 @@ __all__ = [
     "mcp_evidence",
     "mcp_evidence_of",
     "metric_judge",
+    "openai_compatible",
     "openai_decisions",
     "openai_model",
     "pairwise_judge",

@@ -1,0 +1,437 @@
+{
+  "connection": {
+    "baseURL": "https://gateway.example.test/openai/v2/",
+    "apiKey": "fixture-key",
+    "headers": { "X-Project": "evals" },
+    "requestTimeoutMs": 45000
+  },
+  "models": {
+    "text": "fixture-text",
+    "decisions": "fixture-decisions",
+    "vision": "fixture-vision",
+    "embedding": "fixture-embedding"
+  },
+  "creation": [
+    { "id": "only-text", "models": { "text": "m" }, "ports": ["model"] },
+    { "id": "only-decisions", "models": { "decisions": "m" }, "ports": ["decisions"] },
+    { "id": "only-vision", "models": { "vision": "m" }, "ports": ["vision"] },
+    { "id": "only-embedding", "models": { "embedding": "m" }, "ports": ["embedding"] },
+    {
+      "id": "mixed-ports",
+      "models": { "text": "m", "vision": "m" },
+      "ports": ["model", "vision"]
+    },
+    {
+      "id": "empty-models",
+      "models": {},
+      "error": "models must be a nonempty object, got {}"
+    },
+    {
+      "id": "models-is-an-array",
+      "models": ["m"],
+      "error": "models must be a nonempty object, got [\"m\"]"
+    },
+    {
+      "id": "models-is-null",
+      "models": null,
+      "error": "models must be a nonempty object, got null"
+    },
+    {
+      "id": "unknown-model-key",
+      "models": { "text": "m", "constructor": "typo" },
+      "error": "unknown model option models.constructor, got \"typo\""
+    },
+    {
+      "id": "empty-model-id",
+      "models": { "text": "" },
+      "error": "models.text must be a nonblank string, got \"\""
+    },
+    {
+      "id": "blank-model-id",
+      "models": { "embedding": "   " },
+      "error": "models.embedding must be a nonblank string, got \"   \""
+    },
+    {
+      "id": "non-string-model-id",
+      "models": { "vision": 5 },
+      "error": "models.vision must be a nonblank string, got 5"
+    },
+    {
+      "id": "null-model-id",
+      "models": { "decisions": null },
+      "error": "models.decisions must be a nonblank string, got null"
+    }
+  ],
+  "connectionErrors": [
+    {
+      "id": "url-with-malformed-userinfo",
+      "overrides": { "baseURL": "https:////user:url-password@gateway.example.test/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["url-password"]
+    },
+    {
+      "id": "url-with-query",
+      "overrides": { "baseURL": "https://gateway.example.test/v1?api_key=query-secret" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["query-secret"]
+    },
+    {
+      "id": "url-with-fragment",
+      "overrides": { "baseURL": "https://gateway.example.test/v1#fragment-secret" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["fragment-secret"]
+    },
+    {
+      "id": "url-with-wrong-type",
+      "overrides": { "baseURL": { "href": "https://user:object-secret@gateway.example.test/v1" } },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["object-secret"]
+    },
+    {
+      "id": "bad-key",
+      "overrides": { "apiKey": "bad key" },
+      "option": "apiKey",
+      "error": "redacted",
+      "redacts": ["bad key"]
+    },
+    {
+      "id": "key-with-wrong-type",
+      "overrides": { "apiKey": ["nested-key-secret"] },
+      "option": "apiKey",
+      "error": "redacted",
+      "redacts": ["nested-key-secret"]
+    },
+    {
+      "id": "bad-header",
+      "overrides": { "headers": { "Authorization": "header-secret" } },
+      "option": "headers",
+      "error": "Authorization",
+      "redacts": ["header-secret"]
+    },
+    {
+      "id": "url-with-userinfo",
+      "overrides": { "baseURL": "https://user:userinfo-secret@gateway.example.test/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["userinfo-secret"]
+    },
+    {
+      "id": "url-with-text-port",
+      "overrides": { "baseURL": "https://gateway.example.test:port-secret/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["port-secret"]
+    },
+    {
+      "id": "url-with-port-above-range",
+      "overrides": { "baseURL": "https://host-secret.example.test:65536/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["host-secret"]
+    },
+    {
+      "id": "url-without-host",
+      "overrides": { "baseURL": "https://:443/path-secret" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["path-secret"]
+    },
+    {
+      "id": "url-with-unclosed-ipv6",
+      "overrides": { "baseURL": "https://[::1/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["[::1"]
+    },
+    {
+      "id": "url-with-bad-ipv6",
+      "overrides": { "baseURL": "https://[::g]/v1" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["[::g]"]
+    },
+    {
+      "id": "non-http-url",
+      "overrides": { "baseURL": "ftp://gateway.example.test/path-secret" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["path-secret"]
+    },
+    {
+      "id": "url-with-empty-query",
+      "overrides": { "baseURL": "https://gateway.example.test/path-secret?" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["path-secret"]
+    },
+    {
+      "id": "url-with-empty-fragment",
+      "overrides": { "baseURL": "https://gateway.example.test/path-secret#" },
+      "option": "baseURL",
+      "error": "a redacted URL",
+      "redacts": ["path-secret"]
+    },
+    {
+      "id": "bad-timeout",
+      "overrides": { "requestTimeoutMs": 0 },
+      "option": "requestTimeoutMs",
+      "error": "0"
+    }
+  ],
+  "validBaseUrls": [
+    "http://localhost:11434/v1",
+    "https://127.0.0.1/v1/",
+    "http://[::1]:8080/v1",
+    "HTTPS://Gateway.Example.TEST.:443/v1//",
+    "https://gateway_1.example-test.com/v1"
+  ],
+  "method": "POST",
+  "requestHeaders": {
+    "authorization": "Bearer fixture-key",
+    "content-type": "application/json",
+    "x-project": "evals"
+  },
+  "wire": [
+    {
+      "port": "model",
+      "id": "gateway:fixture-text",
+      "path": "/chat/completions",
+      "input": {
+        "messages": [{ "role": "user", "content": "Reply with a greeting." }],
+        "temperature": 0,
+        "maxOutputTokens": 32
+      },
+      "request": {
+        "model": "fixture-text",
+        "messages": [{ "role": "user", "content": "Reply with a greeting." }],
+        "temperature": 0,
+        "max_completion_tokens": 32
+      },
+      "response": {
+        "model": "text-snapshot",
+        "choices": [{ "message": { "content": "Hello." }, "finish_reason": "stop" }],
+        "usage": { "prompt_tokens": 7, "completion_tokens": 2 }
+      },
+      "reply": {
+        "text": "Hello.",
+        "model": "text-snapshot",
+        "usage": { "inputTokens": 7, "outputTokens": 2 }
+      }
+    },
+    {
+      "port": "decisions",
+      "id": "openai:fixture-decisions",
+      "path": "/decisions",
+      "input": {
+        "state": { "answer": "Hello." },
+        "questions": [{ "name": "greeting", "kind": "yesNo", "text": "Is this a greeting?" }]
+      },
+      "request": {
+        "model": "fixture-decisions",
+        "input": [
+          { "role": "user", "content": [{ "type": "input_json", "data": { "answer": "Hello." } }] }
+        ],
+        "questions": [
+          { "name": "greeting", "type": "predicate", "instructions": "Is this a greeting?" }
+        ]
+      },
+      "response": {
+        "model": "decisions-snapshot",
+        "answers": [{ "name": "greeting", "type": "predicate", "probability": 0.875 }],
+        "usage": { "input_tokens": 9, "output_tokens": 1 }
+      },
+      "reply": {
+        "model": "decisions-snapshot",
+        "answers": [{ "name": "greeting", "kind": "yesNo", "probability": 0.875 }],
+        "usage": { "inputTokens": 9, "outputTokens": 1 }
+      }
+    },
+    {
+      "port": "vision",
+      "id": "gateway:fixture-vision",
+      "path": "/chat/completions",
+      "input": {
+        "system": "Grade the images.",
+        "parts": [
+          { "type": "text", "text": "Look at these two images." },
+          {
+            "type": "image",
+            "mediaType": "image/png",
+            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+          },
+          { "type": "text", "text": "" },
+          {
+            "type": "image",
+            "mediaType": "image/jpeg",
+            "base64": "/9j//gAPTGF2YzYzLjEuMTAyAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAFAQEBAAAAAAAAAAAAAAAAAAAABxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAAIAAgMBEgACEgADEgD/2gAMAwEAAhEDEQA/AKwlQig//9k="
+          }
+        ],
+        "jsonSchema": {
+          "name": "grade-image",
+          "schema": {
+            "type": "object",
+            "properties": { "grade": { "type": "integer" } },
+            "required": ["grade"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "request": {
+        "model": "fixture-vision",
+        "messages": [
+          { "role": "system", "content": "Grade the images." },
+          {
+            "role": "user",
+            "content": [
+              { "type": "text", "text": "Look at these two images." },
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+                }
+              },
+              { "type": "text", "text": "" },
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/jpeg;base64,/9j//gAPTGF2YzYzLjEuMTAyAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAFAQEBAAAAAAAAAAAAAAAAAAAABxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAAIAAgMBEgACEgADEgD/2gAMAwEAAhEDEQA/AKwlQig//9k="
+                }
+              }
+            ]
+          }
+        ],
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "grade-image",
+            "schema": {
+              "type": "object",
+              "properties": { "grade": { "type": "integer" } },
+              "required": ["grade"],
+              "additionalProperties": false
+            },
+            "strict": true
+          }
+        }
+      },
+      "response": {
+        "model": "vision-snapshot",
+        "choices": [{ "message": { "content": "{\"grade\":9}" }, "finish_reason": "stop" }],
+        "usage": {
+          "prompt_tokens": 80,
+          "completion_tokens": 6,
+          "prompt_tokens_details": { "cached_tokens": 20 },
+          "completion_tokens_details": { "reasoning_tokens": 2 },
+          "cost": 0.002
+        }
+      },
+      "reply": {
+        "text": "{\"grade\":9}",
+        "json": { "grade": 9 },
+        "model": "vision-snapshot",
+        "usage": {
+          "inputTokens": 80,
+          "cachedInputTokens": 20,
+          "outputTokens": 6,
+          "reasoningTokens": 2,
+          "cost": 0.002
+        }
+      }
+    },
+    {
+      "port": "embedding",
+      "id": "openai:fixture-embedding",
+      "path": "/embeddings",
+      "input": ["first", "second"],
+      "request": {
+        "model": "fixture-embedding",
+        "input": ["first", "second"],
+        "encoding_format": "float"
+      },
+      "response": {
+        "data": [{ "index": 1, "embedding": [0, 1] }, { "index": 0, "embedding": [1, 0] }],
+        "usage": { "prompt_tokens": 4 }
+      },
+      "reply": { "vectors": [[1, 0], [0, 1]], "usage": { "inputTokens": 4 } }
+    }
+  ],
+  "chatReplyErrors": [
+    {
+      "id": "top-level-provider-error",
+      "response": {
+        "error": { "type": "upstream_error", "code": 502, "message": "Provider quota exhausted" },
+        "usage": { "prompt_tokens": 12 }
+      },
+      "error": "provider error upstream_error 502: Provider quota exhausted",
+      "usage": { "inputTokens": 12 }
+    },
+    {
+      "id": "first-choice-provider-error",
+      "response": {
+        "model": "vision-snapshot",
+        "choices": [
+          {
+            "message": { "content": "partial" },
+            "finish_reason": "error",
+            "error": { "code": 502, "message": "Provider disconnected" }
+          }
+        ],
+        "usage": { "completion_tokens": 3 }
+      },
+      "error": "provider error 502: Provider disconnected",
+      "usage": { "outputTokens": 3 }
+    },
+    {
+      "id": "metered-refusal-with-text",
+      "response": {
+        "model": "vision-snapshot",
+        "choices": [
+          {
+            "message": { "content": "{\"grade\":9}", "refusal": "Cannot grade." },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": { "prompt_tokens": 80, "completion_tokens": 3 }
+      },
+      "error": "refusal: \"Cannot grade.\"",
+      "usage": { "inputTokens": 80, "outputTokens": 3 }
+    },
+    {
+      "id": "unfinished-with-text",
+      "response": {
+        "model": "vision-snapshot",
+        "choices": [{ "message": { "content": "{\"grade\":9}" }, "finish_reason": "length" }]
+      },
+      "error": "finish_reason: \"length\""
+    }
+  ],
+  "cancellation": {
+    "message": "caller parse failed",
+    "ports": ["model", "decisions", "vision", "embedding"]
+  },
+  "invalidVisionParts": [
+    {
+      "id": "unsupported-media-type",
+      "part": { "type": "image", "mediaType": "image/gif", "base64": "R0lGODlh" },
+      "error": "parts[0]"
+    },
+    {
+      "id": "mismatched-image-header",
+      "part": {
+        "type": "image",
+        "mediaType": "image/jpeg",
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      },
+      "error": "a matching image/jpeg header with positive dimensions"
+    },
+    {
+      "id": "non-string-text",
+      "part": { "type": "text", "text": 42 },
+      "error": "parts[0]"
+    }
+  ]
+}

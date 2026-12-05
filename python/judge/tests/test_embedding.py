@@ -222,6 +222,8 @@ def test_invalid_app_usage_is_infrastructure_and_not_charged() -> None:
     [
         ("base_url", "https://user:secret@example.invalid"),
         ("base_url", "https://example.invalid/path?"),
+        ("base_url", "https://example.invalid/v1?token=secret"),
+        ("api_key", ["secret"]),
         ("model", " "),
         ("api_key", "secret\n"),
         ("request_timeout_ms", 0),
@@ -234,6 +236,14 @@ def test_validates_client_options_and_redacts_secrets(key: str, value: object) -
     with pytest.raises((TypeError, ValueError), match=rf"{key}.*got") as caught:
         openai_embedding(**options)
     assert "secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "base_url", ["https://%67ateway.example.test/v1", "https://gateway.example.test:/v1"]
+)
+def test_standalone_embedding_still_accepts_urls_supported_on_main(base_url: str) -> None:
+    client = openai_embedding(base_url=base_url, model="fake", api_key="fake-key")
+    assert client.id == "openai:fake"
 
 
 def test_rejects_oversized_batch_before_transport() -> None:

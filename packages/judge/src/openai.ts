@@ -1,4 +1,5 @@
 import {
+  type DecisionClient,
   infrastructureError,
   type ModelClient,
   type ModelMessage,
@@ -7,9 +8,15 @@ import {
   type TokenUsage,
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+import { decisionHttp } from './decision-http.js';
+import { decisionPost } from './decision-transport.js';
+import { type EmbeddingClient, openaiEmbedding } from './embedding.js';
 import { addJson, tokenUsage } from './model-reply.js';
+import { checkOpenaiKey, openaiBaseUrl } from './openai-connection.js';
 import { MeteredResponseError } from './reply.js';
+import type { VisionModelClient } from './vision.js';
+import { type TextPart, type VisionPart, visionPart } from './vision-parts.js';
 
 export type { DecisionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
@@ -33,11 +40,13 @@ export interface OpenaiChatBody {
 /** The fields of a chat completion that `openaiModel` reads. */
 export interface OpenaiChatReply {
   model: string;
+  error?: unknown;
   /** A compatible server can omit `choices`, for example in an error reply with status 200. */
   choices?:
     | {
         message?: { content?: string | null; refusal?: string | null } | null;
         finish_reason?: string | null;
+        error?: unknown;
       }[]
     | null;
   usage?: {
@@ -125,6 +134,206 @@ export interface OpenaiModelOptions {
   maxOutputTokensParam?: MaxOutputTokensParam | undefined;
 }
 
+const MODEL_TO_PORT = {
+  text: 'model',
+  decisions: 'decisions',
+  vision: 'vision',
+  embedding: 'embedding',
+} as const;
+type ModelKey = keyof typeof MODEL_TO_PORT;
+type CompatibleModels = Partial<Record<ModelKey, string>>;
+
+/** Settings shared by the configured OpenAI-compatible ports. */
+export interface OpenaiCompatibleOptions<Models extends CompatibleModels = CompatibleModels> {
+  baseURL: string;
+  apiKey: string;
+  models: Models;
+  headers?: Readonly<Record<string, string>> | undefined;
+  requestTimeoutMs?: number | undefined;
+  fetch?: typeof fetch | undefined;
+}
+
+interface CompatiblePorts {
+  model: ModelClient;
+  decisions: DecisionClient;
+  vision: VisionModelClient;
+  embedding: EmbeddingClient;
+}
+
+/** Only ports whose model ids are supplied. */
+export type OpenaiCompatiblePorts<Models extends CompatibleModels> = {
+  [Key in keyof Models as Key extends ModelKey
+    ? (typeof MODEL_TO_PORT)[Key]
+    : never]: CompatiblePorts[(typeof MODEL_TO_PORT)[Key & ModelKey]];
+};
+
+const COMPATIBLE = 'openaiCompatible';
+const COMPATIBLE_OPTIONS = optionNames<OpenaiCompatibleOptions>({
+  baseURL: true,
+  apiKey: true,
+  models: true,
+  headers: true,
+  requestTimeoutMs: true,
+  fetch: true,
+});
+
+function readModelIds(raw: unknown): CompatibleModels {
+  const isModelMap = isPlainObject(raw);
+  const keys = isModelMap ? Reflect.ownKeys(raw) : [];
+  if (!isModelMap || keys.length === 0)
+    throw misuseError(`${COMPATIBLE}: models must be a nonempty object, got ${describeValue(raw)}`);
+  const models: CompatibleModels = {};
+  for (const key of keys) {
+    const value: unknown = Reflect.get(raw, key);
+    if (!Object.hasOwn(MODEL_TO_PORT, key)) {
+      const name = typeof key === 'string' ? key : describeValue(key);
+      throw misuseError(
+        `${COMPATIBLE}: unknown model option models.${name}, got ${describeValue(value)}`,
+      );
+    }
+    if (typeof value !== 'string' || trimText(value) === '')
+      throw misuseError(
+        `${COMPATIBLE}: models.${String(key)} must be a nonblank string, got ${describeValue(value)}`,
+      );
+    models[key as ModelKey] = value;
+  }
+  return models;
+}
+
+function fetchWithHeaders(send: typeof fetch, raw: unknown, apiKey: string): typeof fetch {
+  if (raw === undefined) return send;
+  if (!isPlainObject(raw))
+    throw misuseError(`${COMPATIBLE}: headers must be an object of HTTP fields`);
+  const headers: Record<string, string> = Object.create(null);
+  headers['authorization'] = `Bearer ${apiKey}`;
+  headers['content-type'] = 'application/json';
+  for (const [key, value] of Object.entries(raw)) {
+    const name = key.toLowerCase();
+    if (
+      !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u.test(key) ||
+      typeof value !== 'string' ||
+      /[^\t -~]/u.test(value)
+    )
+      throw misuseError(
+        `${COMPATIBLE}: headers field ${describeValue(key)} must be a valid HTTP field with an ASCII string value`,
+      );
+    if (Object.hasOwn(headers, name))
+      throw misuseError(
+        `${COMPATIBLE}: headers field ${describeValue(key)} is reserved or repeated`,
+      );
+    headers[name] = value.replace(/^[\t ]+|[\t ]+$/gu, '');
+  }
+  Object.freeze(headers);
+  return (input, init) => send(input, { ...init, headers });
+}
+
+type VisionChatPart = TextPart | { type: 'image_url'; image_url: { url: string } };
+
+function visionChatParts(parts: readonly VisionPart[], id: string): VisionChatPart[] {
+  if (!Array.isArray(parts))
+    throw misuseError(`${id}: parts must be an array of text and image parts`);
+  const invalid = (place: string, rule: string): never => {
+    throw misuseError(`${id}: ${place} must be ${rule}`);
+  };
+  return Array.from(parts, (raw: unknown, index) => {
+    const part = visionPart(raw, `parts[${index}]`, invalid, false);
+    if (part.type === 'text') return part;
+    const { bytes, mediaType } = part;
+    // The chunk size is a multiple of three so only the final chunk has base64 padding.
+    const chunks = [`data:${mediaType};base64,`];
+    for (let offset = 0; offset < bytes.length; offset += 24_576)
+      chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + 24_576))));
+    return { type: 'image_url', image_url: { url: chunks.join('') } };
+  });
+}
+
+/** Builds the configured model ports from one endpoint, without a provider SDK. */
+export function openaiCompatible<Models extends CompatibleModels>(
+  options: OpenaiCompatibleOptions<Models>,
+): OpenaiCompatiblePorts<Models>;
+export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<CompatiblePorts> {
+  if (typeof options !== 'object' || options === null || Array.isArray(options))
+    throw misuseError(`${COMPATIBLE}: options must be an object`);
+  try {
+    rejectUnknownKeys(COMPATIBLE, options, COMPATIBLE_OPTIONS);
+  } catch (cause) {
+    if (cause instanceof TypeError) throw misuseError(cause.message);
+    throw cause;
+  }
+  const { text, decisions, vision, embedding } = readModelIds(options.models);
+  const {
+    apiKey,
+    headers,
+    fetch: fetchOption = globalThis.fetch,
+    requestTimeoutMs = 120_000,
+  } = options;
+  const baseUrl = openaiBaseUrl(COMPATIBLE, options.baseURL);
+  checkOpenaiKey(COMPATIBLE, apiKey);
+  if (typeof fetchOption !== 'function')
+    throw misuseError(`${COMPATIBLE}: fetch must be a function, got ${describeValue(fetchOption)}`);
+  if (
+    !Number.isFinite(requestTimeoutMs) ||
+    requestTimeoutMs <= 0 ||
+    requestTimeoutMs > 2_147_483_647
+  )
+    throw misuseError(
+      `${COMPATIBLE}: requestTimeoutMs must be a finite number above 0 and at most 2147483647, got ${describeValue(requestTimeoutMs)}`,
+    );
+  const send = fetchWithHeaders(fetchOption, headers, apiKey);
+  const connection = { apiKey, baseUrl, fetch: send, requestTimeoutMs };
+  const ports: Partial<CompatiblePorts> = {};
+  if (decisions !== undefined)
+    ports.decisions = decisionHttp('openai', { ...connection, model: decisions }, '');
+  if (embedding !== undefined)
+    ports.embedding = openaiEmbedding({ ...connection, model: embedding });
+  if (text === undefined && vision === undefined) return ports;
+
+  const name = serverName(baseUrl);
+  const url = `${baseUrl}/chat/completions`;
+  const postChat = (
+    id: string,
+    body: unknown,
+    signal: AbortSignal | undefined,
+  ): Promise<OpenaiChatReply> =>
+    decisionPost({
+      id,
+      url,
+      apiKey,
+      body,
+      send,
+      timeoutMs: requestTimeoutMs,
+      signal,
+    }) as Promise<OpenaiChatReply>;
+  if (text !== undefined) {
+    const id = `${name}:${text}`;
+    const client: OpenaiChatClient = {
+      chat: { completions: { create: (body, request) => postChat(id, body, request?.signal) } },
+    };
+    ports.model = openaiModel({ client, id, model: text });
+  }
+  if (vision !== undefined) {
+    const id = `${name}:${vision}`;
+    ports.vision = {
+      id,
+      async generate({ system, parts, jsonSchema }, signal) {
+        signal?.throwIfAborted();
+        const body = {
+          model: vision,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: visionChatParts(parts, id) },
+          ],
+          response_format: chatFormat(jsonSchema),
+        };
+        const completion = await postChat(id, body, signal);
+        signal?.throwIfAborted();
+        return toReply(id, completion, true);
+      },
+    };
+  }
+  return ports;
+}
+
 const OPTIONS = optionNames<OpenaiModelOptions>({
   client: true,
   model: true,
@@ -185,12 +394,15 @@ export function openaiModel(options: OpenaiModelOptions): ModelClient {
       try {
         if (api === 'responses' && responses) {
           const completion = await responses.create(toResponsesBody(model, request), { signal });
+          signal?.throwIfAborted();
           return responsesReply(id, completion, request.jsonSchema !== undefined);
         }
         const body = toBody(model, maxOutputTokensParam, request);
         const completion = await client.chat.completions.create(body, { signal });
+        signal?.throwIfAborted();
         return toReply(id, completion, request.jsonSchema !== undefined);
       } catch (error) {
+        signal?.throwIfAborted();
         if (
           typeof error === 'object' &&
           error !== null &&
@@ -232,13 +444,17 @@ function toBody(
   };
   if (temperature !== undefined) body.temperature = temperature;
   if (maxOutputTokens !== undefined) body[maxOutputTokensParam] = maxOutputTokens;
-  if (jsonSchema) {
-    body.response_format = {
-      type: 'json_schema',
-      json_schema: { name: jsonSchema.name, schema: jsonSchema.schema, strict: true },
-    };
-  }
+  if (jsonSchema) body.response_format = chatFormat(jsonSchema);
   return body;
+}
+
+function chatFormat(
+  jsonSchema: NonNullable<ModelRequest['jsonSchema']>,
+): NonNullable<OpenaiChatBody['response_format']> {
+  return {
+    type: 'json_schema',
+    json_schema: { name: jsonSchema.name, schema: jsonSchema.schema, strict: true },
+  };
 }
 
 function toResponsesBody(model: string, request: ModelRequest): ResponsesBody {
@@ -326,6 +542,9 @@ function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): M
   try {
     // SDKs can return a proxy's non-JSON body, whatever their declared response type says.
     const choice = Array.isArray(completion?.choices) ? completion.choices[0] : undefined;
+    const envelopeError = completion?.error;
+    const problem = isPlainObject(envelopeError) ? envelopeError : choice?.error;
+    if (isPlainObject(problem)) throw chatProviderError(id, problem);
     if (!choice) throw infrastructureError(`${id}: the reply has no choices`);
     if (!isPlainObject(choice.message))
       throw infrastructureError(`${id}: the reply has no message`);
@@ -339,6 +558,17 @@ function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): M
   } catch (cause) {
     throw new MeteredResponseError(cause, usage);
   }
+}
+
+function chatProviderError(id: string, problem: Record<string, unknown>): Error {
+  const { type, code, message } = problem;
+  const label = typeof type === 'string' && type ? ` ${type}` : '';
+  const status =
+    (typeof code === 'number' && Number.isFinite(code)) || (typeof code === 'string' && code)
+      ? ` ${code}`
+      : '';
+  const detail = typeof message === 'string' && message ? `: ${message}` : '';
+  return infrastructureError(`${id}: provider error${label}${status}${detail}`);
 }
 
 function replyText(id: string, message: Record<string, unknown>, finishReason: unknown): string {

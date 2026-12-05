@@ -14,11 +14,11 @@ import math
 from collections.abc import Iterator, Mapping
 from typing import Any, TypeGuard
 
-from trialkit.core import InfrastructureError, ModelReply, ModelRequest, TokenUsage
+from trialkit.core import InfrastructureError, JsonSchema, ModelReply, ModelRequest, TokenUsage
 from trialkit.core.adapter import misuse
-from trialkit.core.util import describe_value, trim_text
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
-from ._reply import MeteredResponseError, loads_strict
+from ._reply import MeteredResponseError, finite_number, loads_strict
 
 # Messages needs a version header. From this version on, the API refuses `temperature`.
 ANTHROPIC_VERSION = "2026-10-21"
@@ -37,11 +37,12 @@ def chat_body(model: str, max_output_tokens_param: str, request: ModelRequest) -
     if request.max_output_tokens is not None:
         body[max_output_tokens_param] = request.max_output_tokens
     if request.json_schema is not None:
-        body["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {**request.json_schema, "strict": True},
-        }
+        body["response_format"] = chat_format(request.json_schema)
     return body
+
+
+def chat_format(json_schema: JsonSchema) -> dict[str, Any]:
+    return {"type": "json_schema", "json_schema": {**json_schema, "strict": True}}
 
 
 def responses_body(model: str, request: ModelRequest) -> dict[str, Any]:
@@ -110,10 +111,17 @@ def chat_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         cost=_pick(usage, "cost"),
     )
     try:
-        choices = body.get("choices")
-        if not isinstance(choices, list) or not choices:
+        choices: Any = body.get("choices")
+        has_choice = isinstance(choices, list) and bool(choices)
+        choice = _object(choices[0]) if has_choice else {}
+        # A provider can report a failure with HTTP 200, and send partial text with it.
+        problem = body.get("error")
+        if not isinstance(problem, dict):
+            problem = choice.get("error")
+        if isinstance(problem, dict):
+            raise _provider_error(id, problem)
+        if not has_choice:
             raise InfrastructureError(f"{id}: the reply has no choices")
-        choice = _object(choices[0])
         message = choice.get("message")
         if not isinstance(message, dict):
             raise InfrastructureError(f"{id}: the reply has no message")
@@ -122,6 +130,19 @@ def chat_reply(id: str, data: object, *, wants_json: bool) -> ModelReply:
         return _answer(text, model, tokens, wants_json=wants_json)
     except InfrastructureError as error:
         raise MeteredResponseError(str(error), tokens) from error
+
+
+def _provider_error(id: str, problem: Mapping[str, Any]) -> InfrastructureError:
+    """`<id>: provider error <type> <code>: <message>`, without the fields that are missing."""
+    kind, code, message = problem.get("type"), problem.get("code"), problem.get("message")
+    text = f"{id}: provider error"
+    if isinstance(kind, str) and kind:
+        text += f" {kind}"
+    if finite_number(code) or (isinstance(code, str) and code):
+        text += f" {canonical_json(code) if finite_number(code) else code}"
+    if isinstance(message, str) and message:
+        text += f": {message}"
+    return InfrastructureError(text)
 
 
 def _chat_text(id: str, message: Mapping[str, Any], finish_reason: object) -> str:

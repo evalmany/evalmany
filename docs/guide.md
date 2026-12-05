@@ -411,7 +411,7 @@ export const summary = rubricJudge({
 });
 ```
 
-- To use an external model, wrap your app's client with `openaiModel({ client, model })` from `@trialkit/judge/openai`. Review selected evidence before you make a paid call. Leave temperature unset unless your model accepts it; keep it the same for calibration and comparison.
+- To use an external model, wrap your app's client with `openaiModel({ client, model })` from `@trialkit/judge/openai`. Without an app client, `openaiCompatible({ baseURL, apiKey, models })` ([TypeScript](../packages/judge/README.md#one-openai-compatible-endpoint)) or `openai_compatible(...)` ([Python](../python/judge/README.md#one-openai-compatible-endpoint)) builds the text, decisions, vision and embedding ports from one endpoint and key. Review selected evidence before you make a paid call. Leave temperature unset unless your model accepts it; keep it the same for calibration and comparison.
 - Use the judge as a scorer. In a runner test, `run` must use the case input before `await score(summary, triage)` can use that input. In a definition, add `summary` to `scorers`.
 - If the provider fails or returns an unreadable reply, check service health and the reply. Do not score the error as a wrong answer.
 
@@ -432,7 +432,7 @@ Use `hybrid: { extractor, decisions }` in [TypeScript](../packages/judge/README.
 
 Experimental: uncalibrated; its API may change before 1.0.
 
-Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model:
+Use the [TypeScript](../packages/judge/README.md#image-metrics) or [Python](../python/judge/README.md#image-metrics) vision port with your app's model. An OpenAI-compatible server needs no client of your own: use the `vision` port of `openaiCompatible` / `openai_compatible`.
 
 - **Evidence selection:** Select ordered image and text parts for Image Coherence, Helpfulness, or Reference. Pass the original request and result for Text-to-Image, plus the original image for Image Editing.
 - **Privacy and assets:** Keep raw image bytes out of case inputs, task outputs, and attachments. Store an asset key, load bytes in the app, and select them in the evidence picker. Review model reasons (which can quote image text) and HTTP recordings (which can hold image bytes) before sharing.

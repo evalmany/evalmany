@@ -172,7 +172,7 @@ function embeddingEndpoint(who: string, baseUrl: string): string {
   if (!url || credentials || /[^!-~]|[?#\\]/u.test(baseUrl))
     throw new TypeError(
       `${who}: baseUrl must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${
-        credentials ? 'a redacted URL' : describeValue(baseUrl)
+        baseUrl == null || baseUrl === '' ? describeValue(baseUrl) : 'a redacted URL'
       }`,
     );
   return `${baseUrl.replace(/\/+$/u, '')}/embeddings`;
@@ -195,7 +195,7 @@ export function openaiEmbedding(options: OpenAIEmbeddingOptions): EmbeddingClien
   if (typeof apiKey !== 'string' || apiKey === '' || /[^!-~]/u.test(apiKey))
     throw new TypeError(
       `${who}: apiKey must be a nonempty visible ASCII string, got ${
-        typeof apiKey === 'string' && apiKey ? 'a redacted string' : describeValue(apiKey)
+        apiKey == null || apiKey === '' ? describeValue(apiKey) : 'a redacted value'
       }`,
     );
   if (typeof send !== 'function')

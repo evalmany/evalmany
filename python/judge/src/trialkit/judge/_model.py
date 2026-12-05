@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 import math
 import urllib.parse
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -112,6 +113,31 @@ def openai_model(  # noqa: PLR0913 - documented options
     server not to store the response. `max_output_tokens_param` names the token limit of Chat
     Completions (`"max_completion_tokens"` by default) and is not valid with Responses.
     """
+    return _openai_model(
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        api=api,
+        id=id,
+        max_output_tokens_param=max_output_tokens_param,
+        request_timeout_ms=request_timeout_ms,
+        transport=transport,
+        headers={},
+    )
+
+
+def _openai_model(  # noqa: PLR0913 - the documented options and the shared headers
+    *,
+    base_url: str,
+    api_key: str,
+    model: str,
+    api: Literal["chat", "responses"],
+    id: str | None,
+    max_output_tokens_param: Literal["max_tokens", "max_completion_tokens"] | None,
+    request_timeout_ms: float,
+    transport: HttpTransport | None,
+    headers: Mapping[str, str],
+) -> ModelClient:
     who = "openai_model"
     host, port = _check_connection(who, base_url, api_key, model)
     check_transport(who, transport)
@@ -131,7 +157,7 @@ def openai_model(  # noqa: PLR0913 - documented options
     connection = Transport(
         selected_id,
         base_url.rstrip("/") + _PATHS[api],
-        {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         _timeout_seconds(who, request_timeout_ms),
         transport,
     )

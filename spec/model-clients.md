@@ -1,10 +1,48 @@
 # Model clients
 
-A model client sends text messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. The SDK owns text-client transport and retries in TypeScript. Python text clients and both languages' decision HTTP clients own the policy below.
+A model client sends messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. App-supplied SDKs own transport and retries for the TypeScript adapters that accept them. The OpenAI-compatible factory, Python text clients and both languages' decision and embedding HTTP clients own the HTTP policy below.
 
-Image metrics use the separate app-owned [vision port](image-metrics.md). They reuse the same reply and usage rules.
+Image metrics use the separate [vision port](image-metrics.md). They reuse the same reply and usage rules.
 
 Embedding scorers use the separate app-owned port below. They do not send a text-generation request.
+
+## One OpenAI-compatible endpoint
+
+TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Python exports `openai_compatible(*, base_url, api_key, models, headers=None, request_timeout_ms=120_000, transport=None)` from `trialkit.judge`. Neither factory makes a request at creation, needs a provider SDK or reads the environment.
+
+| TypeScript option  | Python option        | Default and meaning                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `baseURL`          | `base_url`           | Required HTTP(S) URL with a host and no credentials, query or fragment. The factory uses the result of WHATWG `URL` in TypeScript and `urllib.parse.urlsplit` (including its port check) in Python. Parser acceptance can differ. Include the API path, for example `https://api.openai.com/v1`. The factory removes trailing slashes before appending the port path; it does not insert another `/v1`. |
+| `apiKey`           | `api_key`            | Required nonempty string of visible ASCII characters. Sent as `Authorization: Bearer <key>` on each request. Do not include the key in validation errors.                                                                                                                                                                                                                                               |
+| `models`           | `models`             | Required nonempty object (mapping in Python) of model ids. Only `text`, `decisions`, `vision` and `embedding` are allowed. A present id must be a nonblank string. Pass it unchanged, without trimming.                                                                                                                                                                                                 |
+| `headers`          | `headers`            | No extra headers. A record or mapping of string names and values, copied at creation. Names are HTTP field-name tokens; values contain only tabs or printable ASCII. Trim leading and trailing spaces and tabs from values. Names are case-insensitive. Spell each name once. Do not set `Authorization` or `Content-Type`; the client sets them.                                                       |
+| `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                                                                                |
+| `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                                                                             |
+
+The result is an object in TypeScript and a dictionary in Python. It contains only the keys for the supplied ids, not keys with empty values. TypeScript infers these keys from `models`. For example, `{ text: 'judge' }` returns a required `model` and no `vision`, `decisions` or `embedding` property.
+
+| Model key   | Result key  | Port construction                                                                                                                 | Path under the API base |
+| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `text`      | `model`     | `openaiModel` with the built-in HTTP Chat client, or `openai_model` in chat mode                                                  | `/chat/completions`     |
+| `decisions` | `decisions` | Same constructor and wire rules as `openaiDecisions` / `openai_decisions`, using the explicit API base instead of appending `/v1` | `/decisions`            |
+| `vision`    | `vision`    | The [vision Chat client](#vision-chat-completions) below                                                                          | `/chat/completions`     |
+| `embedding` | `embedding` | `openaiEmbedding` / `openai_embedding`                                                                                            | `/embeddings`           |
+
+Standalone factories keep their existing options, defaults and routes. Text and vision use the text client id rule (`<server>:<model>`); decisions and embeddings retain `openai:<model>`. The built-in Chat client uses the same non-streaming HTTP deadlines, retry, error and cancellation rules as decisions. Embeddings retain their own limits, including the 8 MiB success body limit.
+
+Invalid factory options fail at creation as misuse (`TypeError`), not as a quality failure. TypeScript accepts options from class instances as well as plain objects. The factory rejects unknown top-level options by name: own enumerable keys in TypeScript, and extra keyword arguments in Python. In Python this check runs before validating required options, so a misspelled required keyword reports `openai_compatible: <name> is not an option`. Report invalid connection options without exposing header values, credentials, or any rejected nonempty URL or URL object. Describe a redacted URL as `a redacted URL`.
+
+For invalid `models`, the message starts with `openaiCompatible:` or `openai_compatible:`. The suffix is `models must be a nonempty object, got <value>` for an empty or non-object value, `unknown model option models.<key>, got <value>` for an unknown key, or `models.<key> must be a nonblank string, got <value>` for a bad id. Render values with `describeValue` / `describe_value`. Check known and present model keys before constructing ports.
+
+The factory discards late replies from every port after caller cancellation, including when cancellation races with transport completion. TypeScript propagates the caller's original abort reason, even a `SyntaxError`. The standalone `openaiModel` adapter also checks after awaiting Chat or Responses. Python propagates `asyncio.CancelledError`.
+
+### Vision Chat Completions
+
+Vision accepts the [same text and image parts as the vision port](image-metrics.md#port-and-evidence). It rejects invalid parts as misuse before transport, with the part position in the error. It does not decode images, fetch remote images, resize images or add size limits. It leaves the request and its bytes unchanged.
+
+Send a system message with string `content`, followed by one user message with an array of `content` parts, in the original order. A text part is `{ "type": "text", "text": "..." }`. Encode the exact image bytes as standard padded base64 and send `{ "type": "image_url", "image_url": { "url": "data:<media type>;base64,<base64>" } }`. Send the request's schema as Chat `response_format` with `strict: true`. Do not send a temperature, token limit or image detail option. Reuse Chat reply validation, including the reported model, structured JSON when the text parses, the original provider error, and metered errors for rejected replies with usage.
+
+Chat reply validation treats a provider `error` object at the top level or on the first choice as infrastructure, even with HTTP status 200 and partial text. A top-level error object takes precedence. Report `provider error` followed by the nonempty string `type`, then the nonempty string or finite numeric `code`, then `: <message>` for a nonempty string `message`. Omit missing fields. Retain reported usage on the error. Apply this in the shared Chat reader, for text as well as vision.
 
 ## Requests
 
@@ -27,7 +65,7 @@ The default Python transport and `urllib_transport` reject a truncated HTTP succ
 
 ## App-owned HTTP transports
 
-Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, `typesafe_decisions` and `openai_embedding` accept `transport=None`. `None` keeps the existing urllib path. The standard urllib opener honors its normal system and environment proxy settings. Neither seam changes request construction or reply parsing.
+Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, `typesafe_decisions`, `openai_embedding` and `openai_compatible` accept `transport=None`. `None` keeps the existing urllib path. The standard urllib opener honors its normal system and environment proxy settings. Neither seam changes request construction or reply parsing.
 
 Python defines the stdlib-only protocol in `trialkit.judge.http`. `HttpRequest` has `method`, absolute `url`, `headers`, UTF-8 `body` bytes, and `timeout` in seconds (default 120). The request's repr hides headers and body. A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes. These clients do not stream. `urllib_transport` sends one such request without redirects, retries, or status exceptions. It can be wrapped by `trialkit.replay.recording_http`; `replay_http` needs no upstream.
 
@@ -50,7 +88,7 @@ TypeScript retries only a current-realm `TypeError` with exact prototype `TypeEr
 
 Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error passes through unchanged without retry, even with a connection failure as its cause.
 
-The TypeScript SDK owns these HTTP policies around an injected text-client fetch; Python and the SDK-free decision clients own them around their byte transports. A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`. The cassette contract and shared byte fixtures are in [replay.md](replay.md).
+An app-supplied TypeScript SDK owns these HTTP policies around its injected fetch. The OpenAI-compatible factory and the other SDK-free clients own them around their byte transports. A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`. The cassette contract and shared byte fixtures are in [replay.md](replay.md).
 
 
 ## Replies
@@ -101,6 +139,15 @@ A picker must return a string synchronously. A returned promise is misuse and is
 `fixtures/embeddings.json` pins the wire reply, usage, error classification and cosine in both languages with fake transports.
 
 ## Fixtures
+
+[`fixtures/openai-compatible.json`](fixtures/openai-compatible.json) pins factory creation, port selection and the HTTP contract with fake transports. `connection` holds the common settings in TypeScript spelling; Python uses the corresponding option names above.
+
+- `creation`: Pass `models` as given. Check the exact port keys, or check the exact `error` suffix for a creation error. No transport call is made.
+- `connectionErrors`: Apply `overrides` to `connection` and pass the fixture's `models`. Check creation misuse, the `option` name (rename for Python), the `error` substring, absence of all `redacts` strings and of the connection key, and no transport call.
+- `wire`: Construct the ports together from `models` and `connection`. Invoke `port` with `input`: rename Python fields to snake case, construct the port's request type, and decode a vision part's `base64` into its `bytes` field. Check the client `id`, HTTP `method`, the API URL without trailing slashes plus `path`, case-insensitive `requestHeaders` and parsed `request` body. Return the row's `response` as JSON with HTTP status 200. Compare `reply` as port data, converting Python fields to the fixture's TypeScript spelling.
+- `chatReplyErrors`: Send each port's wire input with both `model` and `vision`. Serve the row's `response` as JSON with HTTP status 200. Check infrastructure error classification, the `error` substring and the metered `usage` when given.
+- `cancellation`: Start each named port's call on a fake transport with the corresponding wire input. After transport starts, cancel the call. TypeScript aborts with `new SyntaxError(message)` and checks the rejection is that same object. Python cancels the task and checks `asyncio.CancelledError` propagates. No reply is returned.
+- `invalidVisionParts`: Use the vision wire case's system and schema with the row's single `part`. Decode image bytes as for `wire`. Check misuse, the `error` substring and no transport call.
 
 `fixtures/model-replies.json` has `chat`, `responses` and `anthropic` arrays. Each row has `id`, HTTP `status`, `headers`, `source` (`docs` or `recorded`), and exactly one of provider `body` or `bodyText`. `bodyText` is the raw wire text; a replay sends it without parsing and reserializing it. A loader rejects a row that has both or neither. `sourceUrl` identifies a documentation source; `adapted` describes edits to a documentation example, including deliberately malformed bodies. A row has either `reply` with the expected port fields (`text`, optional `json`, `model`, optional `usage`) or `error`, a substring of the provider reason. `retried`, when present, says whether Python retries the HTTP response. The replay requests a JSON Schema; valid JSON text therefore appears in `json`.
 
