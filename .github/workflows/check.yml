@@ -1,11 +1,11 @@
 name: check
 
 # The check runs the affected lanes (a private repository on the free plan cannot require it). check-matrix.yml runs the full compatibility matrix.
-# On a pull request, replay the examples on both revisions and publish the comparison.
+# Push to main only, to save runner minutes; run `pnpm check` locally before merging a PR.
+# The pull-request replay and comment steps run only if a pull_request trigger is added back.
 on:
   push:
     branches: [main]
-  pull_request:
 
 # A job can read the repository and nothing else. The `comment` job asks for more.
 permissions:

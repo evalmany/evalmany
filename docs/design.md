@@ -106,7 +106,7 @@ The npm packages and Python distributions release together under one version, fr
 
 The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions. Strict packed installs matter because resolving declarations with `--legacy-peer-deps` does not prove an app can install or run the adapter. Fake transports let the gate test the app's actual SDK without a credential or paid request.
 
-The `check` job uses one Linux runner with current runtimes for each pull request and push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, docs check and cross-language parity run for either lane. On a pull request, the job replays the examples on both revisions and keeps the comparison for the comment job.
+The `check` job uses one Linux runner with current runtimes for each push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, docs check and cross-language parity run for either lane. On a pull request, the job replays the examples on both revisions and keeps the comparison for the comment job.
 
 The manual `check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtimes. This keeps compatibility coverage without paying for all four jobs on each change. Contributors still run the full `pnpm check` before merging.
 
