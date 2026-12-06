@@ -46,7 +46,7 @@ TypeScript retains WHATWG behavior: `café.fr` maps to `xn--caf-dma.fr`, `faß.d
 
 Malformed URL diagnostics name the request or cassette field and failed rule: `must be an absolute URL`, `has an invalid host`, or `has an invalid port`. This includes invalid numeric hosts. Diagnostics never echo the raw URL, query, or user information, including when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
 
-JSON request bodies use core's canonical JSON, ignoring object-key order and whitespace. The limit counts only body containers, not key or cassette envelopes. Bodies at 499 and 500 levels match canonically; at 501, or with lone surrogates or non-finite numbers, they match as exact text instead. An empty byte body means no body. Request bytes must be UTF-8; a BOM remains part of the text. `fixtures/replay/request-depths.json` pins the boundary through recording, file round trips, and replay.
+JSON request bodies use core's canonical JSON, ignoring object-key order and whitespace. The limit counts only body containers, not key or cassette envelopes. Bodies at 499 and 500 levels match canonically; at 501, or with lone surrogates or non-finite numbers, they match as exact text instead. An empty byte body means no body. Request bytes must be UTF-8; a BOM remains part of the text. `fixtures/replay/request-depths.json` pins the boundary through recording, file round trips, and replay. Name changing values in `redactBody` to keep them out of the key.
 
 Fetch converts literal lone surrogate code units in `init.body` to U+FFFD before keying, just as it does before sending the body. An ASCII JSON escape such as `"\ud800"` still matches as exact text.
 
@@ -70,7 +70,13 @@ Older native Python matching could map different non-ASCII header octets to the 
 
 `redactQuery` / `redact_query` defaults to no names. It replaces every named query value with `REDACTED` for storage and matching. Names compare in lowercase with `_` and `-` removed. Each name must be a string that is non-empty after normalization. Use the same list for recording and replay.
 
-A normalized name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`. The header option refuses these names at creation. A request with such a query name is refused before upstream access unless the redaction option names it. Errors name the parameter, never its value. Unmatched headers are not stored. Bodies are not redacted; inspect cassette diffs before committing.
+A normalized name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`. The header option refuses these names at creation. A request with such a query name is refused before upstream access unless the redaction option names it. Errors name the parameter, never its value. Unmatched headers are not stored. Inspect cassette diffs before committing.
+
+`redactBody` / `redact_body` defaults to no paths. Each path joins object keys and array indexes with `.`, for example `metadata.request_id` or `messages.0.timestamp`, and every segment is non-empty. Keys that contain `.` cannot be named. It replaces the value at each path in a JSON request body with `"REDACTED"`, for storage and matching, as `redactQuery` does for query values. Use the same list for recording and replay; the replay miss message shows the redacted body.
+
+A segment selects an own object key, or in an array a decimal index without leading zeros that is less than the length. A path the body does not have, including one through a scalar, changes nothing. A body that is not JSON stays text and is unchanged. A duplicate key in a JSON body keeps its last value, as `JSON.parse` and `json.loads` do, and redaction applies to that value. The cassette shape and version do not change. Adding or changing the option changes request keys: record the cassette again.
+
+A body that is JSON but would be stored as text (see the depth, surrogate, and finite-number rules above) cannot be redacted, and its text could hide a value from a path, for example behind a duplicate key. When any path is set, recording and replay refuse such a body with a misuse `TypeError` that names the option, whether or not a path matches. This check uses the body as sent, before redaction. Creation raises a misuse `TypeError` that names the option, the path and its index for a value that is not a list of strings, for an empty segment, or for a hole in a TypeScript array. The list is read once at creation.
 
 ## Responses
 
@@ -96,6 +102,20 @@ Fetch recording returns the upstream `Response` itself and captures a clone, cop
 Python's stdlib `recording_http` and `replay_http` use the same validation, keys, counters, and modes but transfer complete responses: a non-empty stream becomes one text chunk. The optional `trialkit-replay[judge]` extra supplies that `HttpTransport` protocol. Model clients keep their status checks, retries, deadlines, and error-body parsing; see [model-clients.md](model-clients.md#app-owned-http-transports).
 
 Replayed stdlib stream replies get their own header mapping. Changes to that mapping do not change the saved reply or what a later `auto` append writes.
+
+## File-backed setup
+
+Pass `mode` and `path` to `cassetteFetch` on `@trialkit/replay/node` or to Python's `cassette_transport`. Both optional HTTPX modules also provide `cassette_async_transport` for async clients; the stdlib byte transport is synchronous. No helper reads the environment.
+
+- `replay` reads the file at creation and serves only saved replies. A missing file raises misuse with advice to use `record` mode.
+- `record` reads the file at creation, or starts with an empty cassette if it is missing. It uses the recorder's `auto` mode: serve saved replies first, then record misses. One close finishes recording and writes the cassette with the atomic file writer.
+- `live` forwards requests without accessing the filesystem or checking `path`. Close does nothing in live and replay modes. In Python live mode, the caller owns the inner transport's lifecycle. Record mode keeps the native recorder's context and shutdown rules.
+
+While a record-mode close is running, another close raises misuse at once. This includes reentrant calls from shutdown or the file writer. After close finishes, later closes report its outcome without repeating shutdown or the write. A recorder refuses requests and context entry once close starts; on failure it gives the earlier diagnostic. A capture, shutdown, or file-write failure leaves the previous file intact. The TypeScript file-write error keeps the original error, including any temporary-file cleanup path. A Python context exit preserves the exception already unwinding the context, including cancellation. A secondary close failure may add a note, but cannot replace that exception. Wait for all Python requests to finish before closing.
+
+In replay and record modes, `path` must name a file, not an existing directory or a spelling that ends with a separator, `.` or `..` path segment. Setup binds an absolute path at creation. It resolves the deepest existing parent to its real path before appending any missing parent folders and the file name. Reads and writes use that same path. Use one writer per cassette file; atomic replacement does not merge writes from another recorder or process. Files that exist but cannot be read or parsed are not treated as missing.
+
+Fetch defaults to `globalThis.fetch`. Python's HTTPX setup uses the matching native HTTP transport by default in record mode, without using settings from the environment. Pass `inner` in Python live mode or when using the stdlib recorder. The usual matching options apply in replay and record modes; `hint` adds the app's recording instructions to replay errors. Use the lower-level recorder for a custom `save` callback. Setup rejects unknown options at creation and names the key.
 
 ## Calls, modes, and errors
 
@@ -132,6 +152,10 @@ The Python stdlib recorder passes invalid UTF-8 or invalid JSON through without 
 Replay validation errors for options, cassettes, file paths, credentials, and request bodies are misuse `TypeError`s. Unknown options (including Python keywords) name the option, not its value. Eval cores report `error` / `misuse`, not quality failure. Exceptions from supplied upstream calls are not reclassified.
 
 ## Shared fixtures
+
+`fixtures/replay/setup.json` pins the file-backed modes, including the missing-file behavior.
+
+`fixtures/replay/redact-body.json` pins `redactBody` / `redact_body`: the stored request, the replies that match or miss after redaction, invalid paths, and JSON bodies that are kept as text. Tests also check that the upstream receives the original body.
 
 `fixtures/replay/manifest.json` lists accepted and rejected files, exact reader exception classes, and request/response byte checks. Both package test suites read it. `typescript.json` is written through `recordingFetch` and `writeCassette`; Python replays its JSON and stream bytes. `python.json` is written through `recording_transport` and `write_cassette`; TypeScript reads and replays it. Tests regenerate these cassettes in temporary files and compare their bytes with the committed files. No fixture calls a network or a model.
 

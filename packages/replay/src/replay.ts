@@ -1,7 +1,7 @@
 import { optionNames } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import { describeValue } from '@trialkit/core/util';
 import { type Cassette, type CassetteRequest, indexCassette, nextResponse } from './cassette.js';
-import { headerNames, optionsObject, redactedNames } from './options.js';
+import { checkHint, headerNames, optionsObject, redactedNames, redactedPaths } from './options.js';
 import { orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
@@ -21,6 +21,13 @@ export interface ReplayOptions {
    */
   redactQuery?: readonly string[] | undefined;
   /**
+   * JSON paths of a JSON request body whose values are not part of the request: dot-separated keys
+   * and array indexes, for example `metadata.request_id` or `messages.0.timestamp`. A request is the
+   * same whatever value they have. A path that the body does not have changes nothing, and a body
+   * that is not JSON is not changed. Use the same paths as when you recorded. Default: no path.
+   */
+  redactBody?: readonly string[] | undefined;
+  /**
    * Text that ends the message of the 404 answer for a request without a recording, and for a
    * request whose recorded responses are used up. Say which cassette this is and how to record it
    * again, for example the command. Default: no text.
@@ -28,7 +35,12 @@ export interface ReplayOptions {
   hint?: string | undefined;
 }
 
-const OPTIONS = optionNames<ReplayOptions>({ matchHeaders: true, redactQuery: true, hint: true });
+const OPTIONS = optionNames<ReplayOptions>({
+  matchHeaders: true,
+  redactQuery: true,
+  redactBody: true,
+  hint: true,
+});
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
@@ -50,9 +62,15 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
  */
 export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch {
   const who = 'replayFetch';
-  const { matchHeaders, redactQuery, hint: hintOption } = optionsObject(options, who, OPTIONS);
+  const {
+    matchHeaders,
+    redactQuery,
+    redactBody,
+    hint: hintOption,
+  } = optionsObject(options, who, OPTIONS);
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
+  const redactedBody = redactedPaths(redactBody, who);
   const hint = checkHint(hintOption, who);
   const targets = new Map<string, number>();
   const entries = indexCassette(cassette, who, (entry, position, { method, url }) => {
@@ -61,7 +79,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
     return { entry, position, seedLimit: entry.responses.length, next: 0 };
   });
 
-  const dispatch = orderedRequests(names, redacted, who, ({ request, key }) => {
+  const dispatch = orderedRequests(names, redacted, redactedBody, who, ({ request, key }) => {
     const slot = entries.get(key);
     const response = nextResponse(slot);
     if (response !== undefined) return responseFrom(response);
@@ -76,14 +94,6 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   return async (input, init) => {
     return dispatch(input, init);
   };
-}
-
-function checkHint(hint: unknown, who: string): string | undefined {
-  if (hint === undefined) return undefined;
-  if (typeof hint !== 'string' || hint.trim() === '') {
-    throw misuseError(`${who}: hint must be a non-empty string, got ${describeValue(hint)}`);
-  }
-  return hint;
 }
 
 /** A 404 answer with the body `{ "error": { "message": … } }`, the shape that SDKs read. */

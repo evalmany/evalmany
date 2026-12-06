@@ -1,0 +1,9 @@
+[
+  { "mode": "replay", "file": "seeded", "replies": ["saved", "miss"], "calls": 0 },
+  { "mode": "replay", "file": "missing", "error": "record" },
+  { "mode": "record", "file": "seeded", "replies": ["saved", "upstream"], "calls": 1 },
+  { "mode": "record", "file": "missing", "replies": ["upstream", "upstream"], "calls": 2 },
+  { "mode": "record", "file": "invalid", "error": "not valid JSON" },
+  { "mode": "live", "file": "missing", "replies": ["upstream", "upstream"], "calls": 2 },
+  { "mode": "live", "file": "invalid", "replies": ["upstream", "upstream"], "calls": 2 }
+]

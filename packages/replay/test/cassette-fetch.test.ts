@@ -1,0 +1,214 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { isInfrastructureError } from '@trialkit/core';
+import { expect, it, vi } from 'vitest';
+import {
+  type CassetteFetchOptions,
+  cassetteFetch,
+  readCassette,
+  writeCassette,
+} from '../src/node/index.js';
+import { tempFolder } from './helpers.js';
+
+type Setup = {
+  mode: CassetteFetchOptions['mode'];
+  file: 'seeded' | 'missing' | 'invalid';
+} & ({ replies: string[]; calls: number } | { error: string });
+
+const setup = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/replay/setup.json', import.meta.url), 'utf8'),
+) as Setup[];
+const temporary = tempFolder('trialkit-cassette-fetch-');
+const url = 'https://model.test/';
+
+it.each(setup)('$mode with a $file file', async (row) => {
+  const path = join(temporary, `${row.mode}-${row.file}`, 'cassette.json');
+  if (row.file === 'seeded') {
+    writeCassette(path, [
+      { request: { method: 'GET', url }, responses: [{ status: 200, body: 'saved' }] },
+    ]);
+  } else if (row.file === 'invalid') {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, '{');
+  }
+  const before = existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+  const upstream = vi.fn(async () => Response.json('upstream'));
+  const options = { mode: row.mode, path, fetch: upstream, hint: 'Run `pnpm record`.' };
+  if ('error' in row) {
+    expect(() => cassetteFetch(options)).toThrow(row.error);
+    expect(upstream).not.toHaveBeenCalled();
+    if (row.file === 'missing') {
+      expect(() => cassetteFetch(options)).toThrow(TypeError);
+      expect(() => cassetteFetch(options)).toThrow(options.hint);
+    }
+    return;
+  }
+  const transport = cassetteFetch(options);
+  for (const expected of row.replies) {
+    const response = await transport(url);
+    if (expected === 'miss') {
+      expect(response.status).toBe(404);
+      expect(await response.text()).toContain(options.hint);
+    } else {
+      expect(await response.json()).toBe(expected);
+    }
+  }
+  expect(upstream).toHaveBeenCalledTimes(row.calls);
+  expect(existsSync(path) ? readFileSync(path, 'utf8') : undefined).toBe(before);
+  await transport.close();
+  if (row.mode === 'record') {
+    expect(readCassette(path)[0]?.responses).toEqual(
+      row.replies.map((body) => ({ status: 200, body })),
+    );
+    writeFileSync(path, 'not rewritten');
+    await transport.close();
+    expect(readFileSync(path, 'utf8')).toBe('not rewritten');
+  } else {
+    expect(existsSync(path) ? readFileSync(path, 'utf8') : undefined).toBe(before);
+  }
+});
+
+it('validates mode, path, and option names without creating a cassette', () => {
+  const path = join(temporary, 'unused.json');
+  const options = { mode: 'live', path } as const;
+  expect(() =>
+    cassetteFetch({ ...options, mode: 'auto' } as unknown as CassetteFetchOptions),
+  ).toThrow(/mode.*auto/);
+  expect(() => cassetteFetch({ ...options, mode: 'record', path: '' })).toThrow(/path/);
+  const typo = { ...options, matchHeader: ['x-tenant'] };
+  expect(() => cassetteFetch(typo)).toThrow(/matchHeader/);
+  const save = { ...options, save: vi.fn() };
+  expect(() => cassetteFetch(save)).toThrow(/save/);
+  expect(existsSync(path)).toBe(false);
+});
+
+it.each([
+  { kind: 'directory', suffix: '' },
+  { kind: 'separator', suffix: '/' },
+  { kind: 'dot', suffix: '/.' },
+  { kind: 'dot-dot', suffix: '/..' },
+])('rejects a $kind cassette path at setup', ({ kind, suffix }) => {
+  const file = join(temporary, `directory-spelling-${kind}.json`);
+  writeCassette(file, []);
+  const path = suffix === '' ? temporary : `${file}${suffix}`;
+  expect(() => cassetteFetch({ mode: 'record', path })).toThrow(TypeError);
+  expect(readCassette(file)).toEqual([]);
+});
+
+it('uses the same matching and redaction options for both modes', async () => {
+  const path = join(temporary, 'matching.json');
+  const matching = { path, matchHeaders: ['x-tenant'], redactQuery: ['token'] };
+  const fetch = vi.fn(async () => Response.json('saved'));
+  const record = cassetteFetch({ ...matching, mode: 'record', fetch });
+  const headers = { 'x-tenant': 'a' };
+  expect(await (await record(`${url}?token=first`, { headers })).json()).toBe('saved');
+  await record.close();
+  expect(readFileSync(path, 'utf8')).not.toContain('first');
+  const replay = cassetteFetch({ ...matching, mode: 'replay' });
+  expect((await replay(`${url}?token=other`, { headers: { 'x-tenant': 'b' } })).status).toBe(404);
+  expect(await (await replay(`${url}?token=other`, { headers })).json()).toBe('saved');
+});
+
+it('redacts the named body paths in both modes and validates them in every mode', async () => {
+  const path = join(temporary, 'redact-body.json');
+  const redactBody = ['metadata.request_id'];
+  const send = (transport: typeof fetch, id: string) =>
+    transport(url, { method: 'POST', body: JSON.stringify({ metadata: { request_id: id } }) });
+  const record = cassetteFetch({
+    mode: 'record',
+    path,
+    redactBody,
+    fetch: async () => Response.json('saved'),
+  });
+  await (await send(record, 'first')).text();
+  await record.close();
+  expect(readFileSync(path, 'utf8')).not.toContain('first');
+  const replay = cassetteFetch({ mode: 'replay', path, redactBody });
+  expect(await (await send(replay, 'other')).json()).toBe('saved');
+  expect((await send(cassetteFetch({ mode: 'replay', path }), 'other')).status).toBe(404);
+  for (const mode of ['replay', 'record', 'live'] as const) {
+    expect(() => cassetteFetch({ mode, path, redactBody: ['a..b'] })).toThrow(/redactBody.*a\.\.b/);
+  }
+});
+
+it('does not publish a cassette when capture is unfinished', async () => {
+  const path = join(temporary, 'unfinished.json');
+  writeCassette(path, []);
+  const before = readFileSync(path, 'utf8');
+  const transport = cassetteFetch({
+    mode: 'record',
+    path,
+    fetch: async () =>
+      new Response(new ReadableStream<Uint8Array>(), {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+  });
+  const response = await transport(url);
+  await expect(transport.close()).rejects.toThrow(/fully read/);
+  await response.body?.cancel();
+  expect(readFileSync(path, 'utf8')).toBe(before);
+});
+
+it.each(['cwd', 'linked parent', 'missing linked parent'])(
+  'keeps the original target when the %s changes',
+  async (kind) => {
+    const sourceRoot = join(temporary, `source-${kind}`);
+    const otherRoot = join(temporary, `other-${kind}`);
+    const nested = kind === 'missing linked parent' ? 'nested' : '';
+    const source = join(sourceRoot, nested, 'cassette.json');
+    const other = join(otherRoot, nested, 'cassette.json');
+    const link = join(temporary, 'current');
+    mkdirSync(sourceRoot);
+    if (!nested) writeCassette(source, []);
+    writeCassette(other, []);
+    const cwd = process.cwd();
+    try {
+      if (kind === 'cwd') process.chdir(sourceRoot);
+      else symlinkSync(sourceRoot, link, 'junction');
+      const record = cassetteFetch({
+        mode: 'record',
+        path: kind === 'cwd' ? 'cassette.json' : join(link, nested, 'cassette.json'),
+        fetch: async () => Response.json('recorded'),
+      });
+      expect(await (await record(url)).json()).toBe('recorded');
+      if (kind === 'cwd') process.chdir(otherRoot);
+      else {
+        rmSync(link);
+        symlinkSync(otherRoot, link, 'junction');
+      }
+      const closing = record.close();
+      await expect(record(url)).rejects.toThrow(/closed/);
+      await expect(record.close()).resolves.toBeUndefined();
+      await closing;
+    } finally {
+      process.chdir(cwd);
+      if (kind !== 'cwd' && existsSync(link)) rmSync(link);
+    }
+    expect(readCassette(source)[0]?.responses).toEqual([{ status: 200, body: 'recorded' }]);
+    expect(readCassette(other)).toEqual([]);
+  },
+);
+
+it('rejects another close before the first close finishes', async () => {
+  const path = join(temporary, 'one-close.json');
+  const record = cassetteFetch({ mode: 'record', path });
+  const first = record.close();
+  await expect(record.close()).rejects.toThrow(/already closing/);
+  await first;
+  await expect(record.close()).resolves.toBeUndefined();
+});
+
+it('reports file write failures at close as infrastructure and does not retry them', async () => {
+  const parent = join(temporary, 'blocked');
+  const path = join(parent, 'cassette.json');
+  const fetch = vi.fn(async () => Response.json('live'));
+  const record = cassetteFetch({ mode: 'record', path, fetch });
+  expect(await (await record(url)).json()).toBe('live');
+  writeFileSync(parent, 'not a directory');
+  const closing = record.close();
+  await expect(closing).rejects.toThrow(/cannot save cassette/);
+  expect(isInfrastructureError(await closing.catch((error: unknown) => error))).toBe(true);
+  await expect(record.close()).rejects.toBe(await closing.catch((error: unknown) => error));
+  await expect(record(url)).rejects.toThrow(/cannot save cassette/);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

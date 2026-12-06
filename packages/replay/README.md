@@ -12,70 +12,75 @@ Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peer: `@trialkit/
 
 ## Example
 
-Use one recorder for the whole run and a fresh file, such as `cassettes/model-new.json`. Recording again with the same path replaces the previous file.
+Install `openai` and `vitest` for this example. Pass the cassette fetch to the SDK. Vitest closes the recorder after the test reads the reply.
 
 ```ts
-import { infrastructureError } from '@trialkit/core';
-import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { readCassette, writeCassette } from '@trialkit/replay/node';
+import { cassetteFetch } from '@trialkit/replay/node';
+import OpenAI from 'openai';
+import { afterAll, expect, it } from 'vitest';
 
-export async function recordReplies(path: string, urls: readonly string[]): Promise<void> {
-  const cassette: Cassette = [];
-  const record = recordingFetch(globalThis.fetch, cassette, {
-    save: (updated) => writeCassette(path, updated),
+const mode = process.env['RECORD_MODELS'] === '1' ? 'record' : 'replay';
+const fetch = cassetteFetch({ mode, path: 'cassettes/model.json' });
+afterAll(fetch.close);
+
+const client = new OpenAI({
+  apiKey: mode === 'record' ? process.env['OPENAI_API_KEY'] : 'replay',
+  baseURL: 'https://api.openai.com/v1',
+  fetch,
+});
+
+it('reads a model reply', async () => {
+  const reply = await client.chat.completions.create({
+    model: 'gpt-4.1-mini',
+    messages: [{ role: 'user', content: 'Reply with exactly the word billing.' }],
+    stream: false,
   });
-  try {
-    for (const url of urls) {
-      const reply = await record(url);
-      if (!reply.ok) throw infrastructureError(`HTTP ${reply.status}`);
-      await reply.json();
-    }
-  } finally {
-    await record.close();
-  }
-}
-
-export function replayer(path: string): typeof fetch {
-  return replayFetch(readCassette(path));
-}
+  expect(reply.choices[0]?.message.content).toMatch(/billing/i);
+});
 ```
 
-Pass the returned `fetch` into your SDK client, such as `new OpenAI({ fetch })` or `createOpenAI({ fetch })`.
+Save this as `replay.test.ts`. With `OPENAI_API_KEY` set, run `RECORD_MODELS=1 npx vitest run replay.test.ts` once to record a real reply. Then run `npx vitest run replay.test.ts` without a key or network access.
 
-- Record and replay with the same base URL. Label replayed runs separately from real runs.
-- Review cassette diffs for secrets before committing; request and response bodies are stored.
-- Assign one writer per cassette file across Node.js worker threads and processes.
-- See the [recording guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+- Record and replay with the same base URL. Label replayed runs separately. See the [recording guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+- A request body that holds a changing value (a timestamp, a request id) misses on replay: name its JSON path, for example `cassetteFetch({ mode, path, redactBody: ['metadata.request_id'] })`. Adding `redactBody` changes the request key, so delete the old cassette and record again (recording into it keeps the old unredacted entries).
+- Review cassette diffs for secrets before committing. Assign one writer per cassette file.
 
 ## Reference
 
-| Export                                      | Contract                                                                                                                                                                      |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recordingFetch(fetch, cassette, options?)` | Wrap the supplied fetch. Use `[]` for a new recording. Await the returned fetch's `close()` after the last response.                                                          |
-| `replayFetch(cassette, options?)`           | Validate and index a cassette and return a network-free fetch.                                                                                                                |
-| `Cassette` / `CassetteEntry`                | Array of unique requests, each with at least one recorded response.                                                                                                           |
-| `CassetteRequest`                           | `method`, absolute `url`, optional matched `headers`, and either JSON `body`, text `text`, or neither.                                                                        |
-| `CassetteResponse`                          | Status 200–299 except 204/205, with JSON `body` or stream `headers` and `chunks`.                                                                                             |
-| `RecordingOptions` / `ReplayOptions`        | Options below.                                                                                                                                                                |
-| `readCassette(path)`                        | From `@trialkit/replay/node`; read a version-1 JSON file synchronously. Accepts a UTF-8 BOM; missing, corrupt, or invalid files throw.                                        |
-| `writeCassette(path, cassette)`             | From `@trialkit/replay/node`; validate, create parent directories, and atomically replace the two-space JSON file with a final LF. A failed write leaves the old file intact. |
+| Export                                            | Contract                                                                                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cassetteFetch(options)` / `CassetteFetchOptions` | From `@trialkit/replay/node`; return a Fetch function with an async `close()`. See the setup options below.                                                                   |
+| `recordingFetch(fetch, cassette, options?)`       | Wrap the supplied fetch. Use `[]` for a new recording. Await the returned fetch's `close()` after the last response.                                                          |
+| `replayFetch(cassette, options?)`                 | Validate and index a cassette and return a network-free fetch.                                                                                                                |
+| `Cassette` / `CassetteEntry`                      | Array of unique requests, each with at least one recorded response.                                                                                                           |
+| `CassetteRequest`                                 | `method`, absolute `url`, optional matched `headers`, and either JSON `body`, text `text`, or neither.                                                                        |
+| `CassetteResponse`                                | Status 200–299 except 204/205, with JSON `body` or stream `headers` and `chunks`.                                                                                             |
+| `RecordingOptions` / `ReplayOptions`              | Options below.                                                                                                                                                                |
+| `readCassette(path)`                              | From `@trialkit/replay/node`; read a version-1 JSON file synchronously. Accepts a UTF-8 BOM; missing, corrupt, or invalid files throw.                                        |
+| `writeCassette(path, cassette)`                   | From `@trialkit/replay/node`; validate, create parent directories, and atomically replace the two-space JSON file with a final LF. A failed write leaves the old file intact. |
+
+`cassetteFetch` requires `path` and `mode` (no defaults). `replay` serves only saved replies and tells you how to record if the file is missing. `record` serves saved replies, records misses, and saves atomically on `close()`. It starts empty if the file is missing. `live` does not read or write the file. In replay and live modes, `close()` does nothing.
+
+`fetch` defaults to `globalThis.fetch`. The setup helper shares `matchHeaders`, `redactQuery`, `redactBody`, and `hint` with the lower-level wrappers; their defaults are below. The [setup contract](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) defines path resolution and shutdown. Use `recordingFetch` for a custom `save` callback.
 
 - **File envelope:** Files wrap entries in `{ "version": 1, "entries": [...] }`.
 - **Plain JSON only:** Factories deep-copy plain JSON and reject getters, serialization hooks, and cycles.
 - **Write check:** `writeCassette` verifies persisted JSON against an independent snapshot so hooks cannot alter data.
 - **Depth limit:** Request-key depth limits do not apply to responses or the file envelope.
 
-| Option         | Default    | Meaning                                                                                                                                |
-| -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `matchHeaders` | `[]`       | Both wrappers: case-insensitive request header names to store and match.                                                               |
-| `redactQuery`  | `[]`       | Both wrappers: replace values of the named parameters with `REDACTED` in the key.                                                      |
-| `mode`         | `'record'` | Always call the supplied fetch. `'auto'` serves only replies present at creation, then calls upstream and appends for future wrappers. |
-| `save`         | None       | Receives the changed cassette after a background append. `close()` waits for pending saves, not unfinished response bodies.            |
-| `hint`         | None       | Replay only: non-empty text appended to a miss or exhaustion message.                                                                  |
+| Option         | Default    | Meaning                                                                                                                    |
+| -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `matchHeaders` | `[]`       | Both wrappers: case-insensitive request header names to store and match.                                                   |
+| `redactQuery`  | `[]`       | Both wrappers: replace values of the named parameters with `REDACTED` in the key.                                          |
+| `redactBody`   | `[]`       | Both wrappers: replace the values at these JSON body paths with `REDACTED` in the key and the stored body.                 |
+| `mode`         | `'record'` | `recordingFetch` only. `'record'` always calls upstream. `'auto'` serves saved replies first, then records misses.         |
+| `save`         | None       | `recordingFetch` only. Receives the cassette on append. `close()` waits for pending saves, not unfinished response bodies. |
+| `hint`         | None       | Replay only: recording advice for a miss or exhausted replies. `cassetteFetch` also uses it when the file is missing.      |
 
-- **Match consistency:** Use identical `matchHeaders` and `redactQuery` options for recording and replay.
+- **Match consistency:** Use identical `matchHeaders`, `redactQuery` and `redactBody` options for recording and replay.
+- **Body paths:** A path joins object keys and array indexes with dots: `metadata.request_id`, `messages.0.timestamp`. A path that the body lacks does nothing, and a body that is not JSON is unchanged. A JSON body that a cassette must keep as text (nested over 500 levels, a lone surrogate, a number that is not finite) is refused while any path is set. Keys that contain a dot cannot be named.
 - **Credential names:** Any name containing `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equal to `auth` or `sig` (ignoring case, `_`, and `-`).
-- **Credential rules:** `matchHeaders` rejects credential names. Requests fail unless `redactQuery` covers each matching query parameter. Send credentials in unmatched headers, not bodies, and review diffs before committing.
+- **Credential rules:** `matchHeaders` rejects credential names. Requests fail unless `redactQuery` covers each matching query parameter. Send credentials in unmatched headers, not bodies, or name their body paths in `redactBody`. Review diffs before committing.
 
 ## Matching and requests
 

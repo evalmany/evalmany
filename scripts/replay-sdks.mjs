@@ -107,6 +107,7 @@ export function runReplaySdks({
         'no:xdist',
         'python/replay/tests/test_sdks.py',
         'python/replay/tests/test_adapters.py',
+        'python/replay/tests/test_cassette_setup.py',
         'python/replay/tests/test_stream_close.py',
         'python/replay/tests/test_buffered_stream.py',
         'python/replay/tests/test_buffered_save.py',

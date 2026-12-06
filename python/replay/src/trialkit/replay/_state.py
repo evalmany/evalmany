@@ -13,12 +13,14 @@ from trialkit.core import InfrastructureError
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._cassette import (
+    body_paths,
     canonical_url,
     credential,
     index_cassette,
     names,
     portable_header_value,
     query_key,
+    redact_body_paths,
     request_key,
     url_problem,
 )
@@ -95,6 +97,23 @@ def json_response(status: int, text: str) -> CassetteResponse | None:
     return {"status": int.__int__(status), "body": normalize_numbers(body)}
 
 
+def check_hint(hint: object, who: str) -> None:
+    if hint is not None and (not isinstance(hint, str) or not trim_text(hint)):
+        raise misuse_error(f"{who}: hint must be non-empty text, got {describe_value(hint)}")
+
+
+def _parse_body(text: str) -> tuple[object, str | None] | None:
+    """The parsed JSON body and its canonical form, which is None for text-only JSON."""
+    try:
+        body = loads(text)
+    except (TypeError, ValueError):
+        return None
+    try:
+        return body, canonical_json(body)
+    except (TypeError, ValueError):
+        return body, None
+
+
 @dataclass(slots=True)
 class _Slot:
     entry: CassetteEntry
@@ -111,20 +130,19 @@ class State:
         recording: bool,
         match_headers: Sequence[str] = (),
         redact_query: Sequence[str] = (),
+        redact_body: Sequence[str] = (),
         mode: str = "record",
         hint: str | None = None,
     ) -> None:
         self.who = "recording transport" if recording else "replay transport"
         self.header_names = names(match_headers, "match_headers", self.who)
         self.redacted = names(redact_query, "redact_query", self.who)
+        self.redacted_body = body_paths(redact_body, self.who)
         if mode not in ("record", "auto"):
             raise misuse_error(
                 f'{self.who}: mode must be "record" or "auto", got {describe_value(mode)}'
             )
-        if hint is not None and (not isinstance(hint, str) or not trim_text(hint)):
-            raise misuse_error(
-                f"{self.who}: hint must be non-empty text, got {describe_value(hint)}"
-            )
+        check_hint(hint, self.who)
         self.cassette = cassette
         self.slots = index_cassette(
             copy_plain_json(cassette, self.who),
@@ -172,11 +190,19 @@ class State:
         body: object = None
         fragment = None
         if text:
-            try:
-                body = loads(text)
-                fragment = canonical_json(body)
-            except (TypeError, ValueError):
+            parsed = _parse_body(text)
+            if parsed is not None and parsed[1] is None and self.redacted_body:
+                raise misuse_error(
+                    f"{self.who}: cannot redact the request body: a cassette keeps it as text "
+                    "because it is nested deeper than 500 levels, has a lone surrogate, or has "
+                    "a number that is not finite. Fix the request, or remove redact_body."
+                )
+            if parsed is None or parsed[1] is None:
                 value["text"] = text
+            else:
+                body, fragment = parsed
+                if redact_body_paths(body, self.redacted_body):
+                    fragment = canonical_json(body)
         key = request_key(value, fragment)
         if fragment is not None:
             value["body"] = body

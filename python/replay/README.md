@@ -26,57 +26,36 @@ Jump to your HTTP client: [httpx2 (OpenAI 3.x / Anthropic 2.x)](#current-openai-
 
 ## Current OpenAI and Anthropic SDKs (httpx2)
 
-- Pass `http_client=httpx2.Client(transport=...)` (or `httpx2.AsyncClient` for async). SDK request builders and reply parsers still run.
-- This example uses a local `MockTransport` and fake API key (no network or real credential). Supply `httpx2.HTTPTransport()` (or `AsyncHTTPTransport`) for real upstreams.
-- Keep separate cassettes for different SDK requests.
+Install `openai` and `pytest` for this example. Pass the HTTPX client to the SDK's `http_client` option. The `with` block closes it after the test reads the reply.
 
 ```python
+import os
+
 import httpx2
 from openai import OpenAI
 
-from trialkit.replay import Cassette
-from trialkit.replay.httpx2 import recording_transport, replay_transport
+from trialkit.replay.httpx2 import cassette_transport
 
 
-def upstream(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(
-        200,
-        json={
-            "id": "chatcmpl-local",
-            "object": "chat.completion",
-            "created": 0,
-            "model": "example",
-            "choices": [
-                {
-                    "index": 0,
-                    "finish_reason": "stop",
-                    "message": {"role": "assistant", "content": "billing"},
-                }
-            ],
-        },
-    )
-
-
-cassette: Cassette = []
-for record in (True, False):
-    transport = (
-        recording_transport(httpx2.MockTransport(upstream), cassette)
-        if record
-        else replay_transport(cassette)
-    )
+def test_reply() -> None:
+    mode = "record" if os.environ.get("RECORD_MODELS") == "1" else "replay"
     with OpenAI(
-        api_key="unused",
-        base_url="https://model.test/v1",
-        http_client=httpx2.Client(transport=transport),
-    ) as model:
-        reply = model.chat.completions.create(
-            model="example",
-            messages=[{"role": "user", "content": "charged twice"}],
+        api_key=os.environ["OPENAI_API_KEY"] if mode == "record" else "replay",
+        base_url="https://api.openai.com/v1",
+        http_client=httpx2.Client(
+            transport=cassette_transport(mode=mode, path="cassettes/model.json")
+        ),
+    ) as client:
+        reply = client.chat.completions.create(
+            model="gpt-4.1-mini",
+            messages=[{"role": "user", "content": "Reply with exactly the word billing."}],
+            stream=False,
         )
-        assert reply.choices[0].message.content == "billing"
+        text = reply.choices[0].message.content
+        assert text is not None and "billing" in text.lower()
 ```
 
-The current Anthropic SDK (`anthropic.Anthropic` / `AsyncAnthropic`) uses the same `http_client=httpx2.Client(transport=transport)` setup with its own cassette.
+Save this as `test_model.py`. With `OPENAI_API_KEY` set, run `RECORD_MODELS=1 pytest test_model.py` once to record a real reply. Then run `pytest test_model.py` without a key or network access. For `httpx2.AsyncClient`, use `cassette_async_transport`.
 
 ## Classic httpx
 
@@ -109,12 +88,14 @@ with httpx.Client(transport=replay_transport(cassette)) as client:
 ```
 
 - Use the same base URL and matching options for recording and replay. Label replayed runs separately.
-- Request and response bodies are stored. Review cassette diffs for secrets before committing.
+- Request and response bodies are stored. Review cassette diffs for secrets before committing. `redact_body=["metadata.request_id"]` replaces a changing or secret value in a JSON request body, and changes the request key, so delete the old cassette and record again (recording into it keeps the old unredacted entries).
 - Misses and used-up responses return 404. SDKs raise on it; plain httpx callers must call `raise_for_status()` so the trial ends in infrastructure `error`, not quality `fail`.
 
 ## trialkit model clients
 
 The stdlib-only `trialkit.judge.http` protocol needs neither httpx2 nor httpx. `recording_http` and `replay_http` share matching and cassette state with both native transports. They accept and return the public `HttpRequest` and `HttpResponse` values of `trialkit.judge.http`.
+
+The stdlib transport and its cassette setup are synchronous. Use an HTTPX adapter for async transport.
 
 ```python
 import asyncio
@@ -148,16 +129,23 @@ asyncio.run(example())
 
 ## Reference
 
-| Export                                                                                            | Contract                                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `httpx2.recording_transport(...)`, `httpx.recording_transport(...)`                               | `recording_transport(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` wraps the named family's sync or async transport. Use `[]` for a new recording. |
-| `httpx2.replay_transport(...)`, `httpx.replay_transport(...)`                                     | `replay_transport(cassette, *, match_headers=(), redact_query=(), hint=None)` validates and indexes a cassette and returns a network-free transport.                                   |
-| `recording_http(inner, cassette, *, match_headers=(), redact_query=(), mode="record", save=None)` | Wrap a synchronous `trialkit.judge.http.HttpTransport`.                                                                                                                                |
-| `replay_http(cassette, *, match_headers=(), redact_query=(), hint=None)`                          | Return a synchronous `HttpTransport` for replay.                                                                                                                                       |
-| `read_cassette(path)`                                                                             | Read version-1 UTF-8 JSON, allowing a leading BOM. Missing files raise `FileNotFoundError`; malformed JSON and invalid UTF-8 raise `ValueError`; invalid cassettes raise `TypeError`.  |
-| `write_cassette(path, cassette)`                                                                  | Validate, make parent directories, and atomically replace a two-space JSON file with LF and one final newline. Failures leave the old file intact.                                     |
-| `cassette_saver(path)`                                                                            | Synchronous file-save callback. Share one per destination; the lock covers validation and snapshot creation through file replacement.                                                  |
-| `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                | Typed JSON entries. Files wrap them in `{ "version": 1, "entries": [...] }`.                                                                                                           |
+| Export                                                                                                            | Contract                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `httpx2.cassette_transport(...)`, `httpx.cassette_transport(...)`                                                 | Set up a file-backed sync transport for the named HTTPX family.                                                                                                                                        |
+| `httpx2.cassette_async_transport(...)`, `httpx.cassette_async_transport(...)`                                     | Set up a file-backed async transport for the named HTTPX family. The client calls `aclose()`.                                                                                                          |
+| `cassette_transport(...)`                                                                                         | From `trialkit.replay`; set up a file-backed synchronous `HttpTransport` with `close()`.                                                                                                               |
+| `httpx2.recording_transport(...)`, `httpx.recording_transport(...)`                                               | `recording_transport(inner, cassette, *, match_headers=(), redact_query=(), redact_body=(), mode="record", save=None)` wraps the named family's sync or async transport. Use `[]` for a new recording. |
+| `httpx2.replay_transport(...)`, `httpx.replay_transport(...)`                                                     | `replay_transport(cassette, *, match_headers=(), redact_query=(), redact_body=(), hint=None)` validates and indexes a cassette and returns a network-free transport.                                   |
+| `recording_http(inner, cassette, *, match_headers=(), redact_query=(), redact_body=(), mode="record", save=None)` | Wrap a synchronous `trialkit.judge.http.HttpTransport`.                                                                                                                                                |
+| `replay_http(cassette, *, match_headers=(), redact_query=(), redact_body=(), hint=None)`                          | Return a synchronous `HttpTransport` for replay.                                                                                                                                                       |
+| `read_cassette(path)`                                                                                             | Read version-1 UTF-8 JSON, allowing a leading BOM. Missing files raise `FileNotFoundError`; malformed JSON and invalid UTF-8 raise `ValueError`; invalid cassettes raise `TypeError`.                  |
+| `write_cassette(path, cassette)`                                                                                  | Validate, make parent directories, and atomically replace a two-space JSON file with LF and one final newline. Failures leave the old file intact.                                                     |
+| `cassette_saver(path)`                                                                                            | Synchronous file-save callback. Share one per destination; the lock covers validation and snapshot creation through file replacement.                                                                  |
+| `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                                | Typed JSON entries. Files wrap them in `{ "version": 1, "entries": [...] }`.                                                                                                                           |
+
+Each setup helper takes keyword arguments `mode`, `path`, `inner=None`, `match_headers=()`, `redact_query=()`, `redact_body=()`, and `hint=None`. The app must pass `mode` and `path`. `replay` serves only saved replies and tells you how to record if the file is missing. `record` serves saved replies, records misses, and writes the cassette atomically when closed. It starts empty if the file is missing. `live` does not read or write the file.
+
+In record mode, HTTPX uses its native transport without environment settings unless you pass `inner`. Pass `inner` for stdlib recording or live mode; your app owns the live `inner`. See the [setup contract](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown. Use the lower-level recorders for a custom `save` callback.
 
 - **File paths:** Helpers accept non-empty strings or path objects with non-empty string filesystem form; byte paths fail.
 - **Plain JSON only:** Factories accept exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles fail before upstream or save.
@@ -165,17 +153,19 @@ asyncio.run(example())
 - **Transport wiring:** Use `trialkit.replay.httpx2` with httpx2 and `trialkit.replay.httpx` with httpx. Upstream transports must match the client's sync or async interface; client contexts enter and exit the upstream context, and explicit close closes the upstream transport.
 - **Stdlib adapters:** Share matching, modes, and counters with HTTPX transports, but transfer complete bodies (non-empty streams become one text chunk). Each replayed stream reply gets its own header mapping, so edits do not mutate the cassette or later saves. Model clients keep their own status checks, retries, and deadlines.
 
-| Option          | Default    | Meaning                                                                                                                                             |
-| --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `match_headers` | `()`       | Case-insensitive header names to store and match.                                                                                                   |
-| `redact_query`  | `()`       | Query names whose values become `REDACTED`. Case, `_`, and `-` do not count.                                                                        |
-| `mode`          | `"record"` | Always call upstream. `"auto"` serves only replies present at creation, then calls upstream and appends for future wrappers.                        |
-| `save`          | `None`     | Receives the changed cassette on append, before response delivery. Async transports accept an async callback; sync callers require a sync callback. |
-| `hint`          | `None`     | Non-empty text appended to the 404 message for a miss or exhausted replies.                                                                         |
+| Option          | Default    | Meaning                                                                                                                                       |
+| --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `match_headers` | `()`       | Case-insensitive header names to store and match.                                                                                             |
+| `redact_query`  | `()`       | Query names whose values become `REDACTED`. Case, `_`, and `-` do not count.                                                                  |
+| `redact_body`   | `()`       | JSON body paths whose values become `REDACTED` in the key and the stored body.                                                                |
+| `mode`          | `"record"` | Lower-level recorders only. `"record"` always calls upstream. `"auto"` serves saved replies first, then records misses.                       |
+| `save`          | `None`     | Lower-level recorders only. Receives the cassette on append. Async transports accept an async callback; sync callers require a sync callback. |
+| `hint`          | `None`     | Recording advice for a miss or exhausted replies. Setup also uses it when the replay file is missing.                                         |
 
-- **Match consistency:** Use identical `match_headers` and `redact_query` options for recording and replay. Name sequences must contain strings.
+- **Match consistency:** Use identical `match_headers`, `redact_query` and `redact_body` options for recording and replay. Sequences must contain strings.
+- **Body paths:** A path joins object keys and list indexes with dots: `metadata.request_id`, `messages.0.timestamp`. A path that the body lacks does nothing, and a body that is not JSON is unchanged. A JSON body that a cassette must keep as text (nested over 500 levels, a lone surrogate, a number that is not finite) is refused while any path is set. Keys that contain a dot cannot be named.
 - **Credential names:** After normalization, a name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`.
-- **Credential rules:** `match_headers` refuses credential names. Requests fail unless `redact_query` covers each matching query parameter. Unmatched headers are not stored; bodies are not redacted.
+- **Credential rules:** `match_headers` refuses credential names. Requests fail unless `redact_query` covers each matching query parameter. Unmatched headers are not stored. Name the paths of a credential in a request body in `redact_body`.
 
 ## Matching and recording
 

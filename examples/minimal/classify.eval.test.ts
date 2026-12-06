@@ -6,7 +6,7 @@ import { afterAll, expect } from 'vitest';
 import { client, closeRecording, replaying } from './openrouter.ts';
 import { type Classification, classify } from './src/classify.ts';
 
-if (closeRecording) afterAll(closeRecording);
+afterAll(closeRecording);
 
 const TASK_MODEL = 'z-ai/glm-5.3-flash';
 const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';

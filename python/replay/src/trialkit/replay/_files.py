@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
 from typing import cast
 
 from trialkit.core.util import describe_value
 
-from ._cassette import index_cassette
+from ._cassette import body_paths, index_cassette, names
 from ._errors import misuse_error
 from ._json import check_file_json, dumps, loads, normalize_numbers
+from ._state import State, check_hint
 from ._types import Cassette
 
 
-def _path(path: str | os.PathLike[str], who: str) -> Path:
+def _path(path: str | os.PathLike[str], who: str, *, file_only: bool = False) -> Path:
     try:
         filesystem = os.fspath(path)
         if not isinstance(filesystem, str) or not filesystem:
@@ -27,7 +28,12 @@ def _path(path: str | os.PathLike[str], who: str) -> Path:
             f"{who}: path must have a non-empty string filesystem form, "
             f"got {describe_value(path)}; use a non-empty string or text path object"
         ) from cause
-    return Path(filesystem)
+    target = Path(filesystem)
+    if file_only and (os.path.basename(filesystem) in ("", ".", "..") or target.is_dir()):
+        raise misuse_error(
+            f"{who}: path must name a file, got {describe_value(path)}. Pass a cassette file path."
+        )
+    return target
 
 
 def read_cassette(path: str | os.PathLike[str]) -> Cassette:
@@ -48,6 +54,60 @@ def read_cassette(path: str | os.PathLike[str]) -> Cassette:
     entries = value.get("entries")
     index_cassette(entries, f"read_cassette: {target}", lambda position, _: position)
     return cast(Cassette, normalize_numbers(entries))
+
+
+def _absolute_cassette(path: Path) -> Path:
+    parent = path.absolute().parent
+    parts = [path.name]
+    while True:
+        try:
+            return parent.resolve(strict=True).joinpath(*reversed(parts))
+        except FileNotFoundError:
+            ancestor = parent.parent
+            if ancestor == parent:
+                raise
+            parts.append(parent.name)
+            parent = ancestor
+
+
+def open_state(  # noqa: PLR0913 - shared file and matching options of all the setup helpers
+    path: str | os.PathLike[str],
+    mode: str,
+    who: str,
+    *,
+    match_headers: Sequence[str],
+    redact_query: Sequence[str],
+    redact_body: Sequence[str],
+    hint: str | None,
+) -> tuple[Path, State] | None:
+    """Validate setup inputs and create a recorder or replay state, except in live mode."""
+    if mode not in ("replay", "record", "live"):
+        raise misuse_error(
+            f'{who}: mode must be "replay", "record", or "live", got {describe_value(mode)}'
+        )
+    check_hint(hint, who)
+    if mode == "live":
+        names(match_headers, "match_headers", who)
+        names(redact_query, "redact_query", who)
+        body_paths(redact_body, who)
+        return None
+    target = _absolute_cassette(_path(path, who, file_only=True))
+    try:
+        cassette = read_cassette(target)
+    except FileNotFoundError as cause:
+        if mode == "replay":
+            message = f'{who}: {target} does not exist. Use mode "record" to create it.'
+            raise misuse_error(message if hint is None else f"{message} {hint}") from cause
+        cassette = []
+    return target, State(
+        cassette,
+        recording=mode == "record",
+        mode="auto",
+        match_headers=match_headers,
+        redact_query=redact_query,
+        redact_body=redact_body,
+        hint=hint,
+    )
 
 
 def write_cassette(path: str | os.PathLike[str], cassette: Cassette) -> None:

@@ -1,6 +1,6 @@
 import { infrastructureError } from '@trialkit/core';
 import { optionNames } from '@trialkit/core/internal';
-import { isPlainObject, misuseError } from '@trialkit/core/util';
+import { errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
 import {
   type Cassette,
   type CassetteRequest,
@@ -18,6 +18,7 @@ import {
   optionsObject,
   recordingMode,
   redactedNames,
+  redactedPaths,
 } from './options.js';
 import { listenForAbort, orderedRequests, type ReadRequest } from './request.js';
 import { responseFrom } from './response.js';
@@ -62,6 +63,17 @@ export interface RecordingOptions {
    */
   redactQuery?: readonly string[] | undefined;
   /**
+   * JSON paths of a JSON request body whose values the cassette must not keep: dot-separated keys
+   * and array indexes, for example `metadata.request_id` or `messages.0.timestamp`. The cassette
+   * keeps `REDACTED` as the value, and a replay with the same paths finds the request whatever the
+   * value is. A path that the body does not have changes nothing, and a body that is not JSON is
+   * not changed. A JSON body that a cassette keeps as text (nested deeper than 500 levels, with a
+   * lone surrogate or a number that is not finite) cannot be redacted, so the recorder refuses
+   * it while any path is set. Adding the option changes the request key: record again. Use the same
+   * paths when you replay. Default: no path.
+   */
+  redactBody?: readonly string[] | undefined;
+  /**
    * `record` calls `fetch` and records every recordable response. `auto` serves only replies
    * that the cassette held when the wrapper started, once each and in order. Further calls go
    * to `fetch` and append each recordable response for future wrappers. Default: `record`.
@@ -78,6 +90,7 @@ export interface RecordingOptions {
 const OPTIONS = optionNames<RecordingOptions>({
   matchHeaders: true,
   redactQuery: true,
+  redactBody: true,
   mode: true,
   save: true,
 });
@@ -102,16 +115,28 @@ export function recordingFetch(
   cassette: Cassette,
   options?: RecordingOptions,
 ): typeof globalThis.fetch & { close(): Promise<void> } {
+  return createRecordingFetch(fetch, cassette, options);
+}
+
+/** The Node setup uses the same close operation for capture cleanup and the final file write. */
+export function createRecordingFetch(
+  fetch: typeof globalThis.fetch,
+  cassette: Cassette,
+  options?: RecordingOptions,
+  persist?: () => void,
+): typeof globalThis.fetch & { close(): Promise<void> } {
   const who = 'recordingFetch';
   checkFunction(fetch, 'fetch', who);
   const {
     matchHeaders,
     redactQuery,
+    redactBody,
     mode: modeOption,
     save: saveOption,
   } = optionsObject(options, who, OPTIONS);
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
+  const redactedBody = redactedPaths(redactBody, who);
   const mode = recordingMode(modeOption, who);
   if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
   const save = saveOption as RecordingOptions['save'];
@@ -125,6 +150,7 @@ export function recordingFetch(
   const state: RecordingCassette = { cassette, slots, save, pending: new Set() };
   const stopPreflight = new AbortController();
   let closing: Promise<void> | undefined;
+  let finished = false;
 
   function checkOpen(): void {
     if (state.failure !== undefined) throw state.failure;
@@ -134,6 +160,7 @@ export function recordingFetch(
   const dispatch = orderedRequests(
     names,
     redacted,
+    redactedBody,
     who,
     (prepared) => {
       checkOpen();
@@ -168,20 +195,34 @@ export function recordingFetch(
   };
   return Object.assign(wrapped, {
     close() {
+      if (persist !== undefined && closing !== undefined && !finished) {
+        return Promise.reject(
+          misuseError('cassetteFetch: the recorder is already closing. Await the first close.'),
+        );
+      }
       if (closing === undefined) {
         const result = Promise.withResolvers<void>();
         closing = result.promise;
         stopPreflight.abort(
           misuseError('recordingFetch: the recorder is closed. Create a new recorder.'),
         );
-        void finishRecording(state).then(result.resolve, result.reject);
+        void finishRecording(state, persist).then(
+          () => {
+            finished = true;
+            result.resolve();
+          },
+          (cause: unknown) => {
+            finished = true;
+            result.reject(cause);
+          },
+        );
       }
       return closing;
     },
   });
 }
 
-async function finishRecording(state: RecordingCassette): Promise<void> {
+async function finishRecording(state: RecordingCassette, persist?: () => void): Promise<void> {
   const active = [...state.pending];
   // Native tee can deliver the live EOF one microtask before the capture EOF.
   await Promise.resolve();
@@ -197,6 +238,18 @@ async function finishRecording(state: RecordingCassette): Promise<void> {
   }
   state.pending.clear();
   await Promise.all(saves);
+  if (state.failure === undefined && persist !== undefined) {
+    try {
+      persist();
+    } catch (cause) {
+      state.failure = infrastructureError(
+        `cassetteFetch: cannot save cassette: ${errorMessage(cause)}`,
+        {
+          cause,
+        },
+      );
+    }
+  }
   if (state.failure !== undefined) throw state.failure;
 }
 

@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Sequence
 from ipaddress import IPv6Address
 from struct import unpack
-from typing import TypeVar, cast
+from typing import Any, TypeVar, cast
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from trialkit.core.adapter import misuse
@@ -17,6 +17,7 @@ from ._errors import misuse_error
 from ._json import loads
 from ._types import CassetteEntry, CassetteRequest
 
+_INDEX = re.compile(r"(0|[1-9][0-9]{0,15})\Z")
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 _NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
@@ -57,6 +58,54 @@ def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]:
             )
         result[name.lower() if option == "match_headers" else query_key(name)] = None
     return tuple(result)
+
+
+def body_paths(value: Sequence[str], who: str) -> tuple[tuple[str, ...], ...]:
+    """Split each path of `redact_body` into its keys and indexes."""
+    if not isinstance(value, list | tuple):
+        raise misuse_error(
+            f"{who}: redact_body must be a list or tuple of JSON paths, got {describe_value(value)}"
+        )
+    paths = []
+    for index, path in enumerate(value):
+        segments = path.split(".") if isinstance(path, str) else [""]
+        if "" in segments:
+            raise misuse_error(
+                f'{who}: redact_body must hold JSON paths such as "metadata.request_id", '
+                f"got {describe_value(path)} at index {index}"
+            )
+        paths.append(tuple(segments))
+    return tuple(paths)
+
+
+def redact_body_paths(body: object, paths: Sequence[Sequence[str]]) -> bool:
+    """Replace the value at each path of the parsed JSON `body` with `REDACTED`, in place.
+
+    A path that the body does not have changes nothing. Return whether a value was replaced.
+    """
+    replaced = False
+    for path in paths:
+        holder: Any = body
+        key: str | int | None = None
+        for segment in path:
+            if key is not None:
+                holder = holder[key]
+            key = _member_key(holder, segment)
+            if key is None:
+                break
+        if key is not None:
+            holder[key] = "REDACTED"
+            replaced = True
+    return replaced
+
+
+def _member_key(holder: Any, segment: str) -> str | int | None:
+    """The key of `holder`'s member for `segment`: an object key, or an index inside the list."""
+    if isinstance(holder, dict):
+        return segment if segment in holder else None
+    if isinstance(holder, list) and _INDEX.fullmatch(segment) and int(segment) < len(holder):
+        return int(segment)
+    return None
 
 
 def _authority_host(authority: str) -> str:

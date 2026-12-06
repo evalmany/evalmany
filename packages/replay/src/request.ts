@@ -3,7 +3,7 @@ import { infrastructureError } from '@trialkit/core';
 import { validateSignal } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
 import { type CassetteRequest, canonicalUrl, requestKey, urlProblem } from './cassette.js';
-import { isCredentialName, queryKey } from './credentials.js';
+import { isCredentialName, queryKey, redactBodyPaths } from './credentials.js';
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_REQUEST_READ_MS = 30_000;
@@ -44,6 +44,7 @@ export interface ReadRequest {
 export function orderedRequests<T>(
   names: readonly string[],
   redacted: ReadonlySet<string>,
+  redactedBody: readonly (readonly string[])[],
   who: string,
   dispatch: (read: ReadRequest) => T | Promise<T>,
   recording?: { stopPreflight: AbortSignal },
@@ -80,6 +81,8 @@ export function orderedRequests<T>(
         const key = keyWithBody(
           request,
           await bodyText(snapshot.body, inputSnapshot, signal, stop, who),
+          redactedBody,
+          who,
         );
         throwIfAborted(signal, stop);
         result.resolve(
@@ -417,19 +420,42 @@ function decode(
   }
 }
 
-/** Retain either the parsed body with its canonical key or the exact Fetch text. */
-function keyWithBody(request: CassetteRequest, text: string): string {
+/** Retain either the redacted parsed body with its canonical key or the exact Fetch text. */
+function keyWithBody(
+  request: CassetteRequest,
+  text: string,
+  redactedBody: readonly (readonly string[])[],
+  who: string,
+): string {
   if (text === '') return requestKey(request, undefined);
-  let body: unknown;
-  let fragment: string;
-  try {
-    body = JSON.parse(text);
-    fragment = canonicalJson(body);
-  } catch {
+  const parsed = parseBody(text);
+  if (parsed?.fragment === undefined) {
+    if (parsed !== undefined && redactedBody.length > 0) {
+      throw misuseError(
+        `${who}: cannot redact the request body: a cassette keeps it as text because it is nested deeper than 500 levels, has a lone surrogate, or has a number that is not finite. Fix the request, or remove redactBody.`,
+      );
+    }
     request.text = text;
     return requestKey(request, undefined);
   }
+  const { body } = parsed;
+  const fragment = redactBodyPaths(body, redactedBody) ? canonicalJson(body) : parsed.fragment;
   const key = requestKey(request, fragment);
   request.body = body;
   return key;
+}
+
+/** The parsed body of JSON text and its canonical form, which is `undefined` for text-only JSON. */
+function parseBody(text: string): { body: unknown; fragment: string | undefined } | undefined {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  try {
+    return { body, fragment: canonicalJson(body) };
+  } catch {
+    return { body, fragment: undefined };
+  }
 }

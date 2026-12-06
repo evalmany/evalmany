@@ -7,19 +7,23 @@ import codecs
 import inspect
 import time
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import aclosing, asynccontextmanager, closing, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from io import BytesIO
 from itertools import chain
+from os import PathLike
 from types import ModuleType, TracebackType
 from typing import Any, cast
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import describe_value, error_message
+from trialkit.core.util import describe_value
 
-from ._errors import misuse_error
+from ._close import FileClose
+from ._errors import failure_diagnostic, misuse_error
+from ._files import open_state
 from ._json import dumps, utf8
 from ._state import (
     ResponseKind,
@@ -32,7 +36,6 @@ from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
 
 Save = Callable[[Cassette], Awaitable[None] | None]
 _Exit = tuple[type[BaseException] | None, BaseException | None, TracebackType | None]
-_DIAGNOSTIC_CHARS = 256
 
 
 def _response_kind(response: Any, method: str) -> tuple[ResponseKind, str] | None:
@@ -101,10 +104,6 @@ def _iterator_close(source: object, stream: object, name: str) -> Any:
 
 class _StopCapture(Exception):
     """The live caller now owns the rest of this response."""
-
-
-def _diagnostic(error: BaseException) -> str:
-    return f"{type(error).__name__[:64]}: {error_message(error)[:_DIAGNOSTIC_CHARS]}"
 
 
 @dataclass(slots=True)
@@ -201,7 +200,7 @@ class _Body:
     def close_failed(self, cleanup: Exception) -> None:
         if self.failure is not None:
             if self.failure.response_note is None:
-                self.failure.response_note = f"upstream close failed: {_diagnostic(cleanup)}"
+                self.failure.response_note = f"upstream close failed: {failure_diagnostic(cleanup)}"
         else:
             self._discard("upstream close failed", cleanup)
 
@@ -211,10 +210,10 @@ def _note_close_failure(
 ) -> bool:
     if primary is not None:
         if isinstance(primary, Exception) and not isinstance(cleanup, Exception):
-            cleanup.add_note(f"earlier upstream failure: {_diagnostic(primary)}")
+            cleanup.add_note(f"earlier upstream failure: {failure_diagnostic(primary)}")
             return False
         if primary is not cleanup:
-            primary.add_note(f"upstream close failed: {_diagnostic(cleanup)}")
+            primary.add_note(f"upstream close failed: {failure_diagnostic(cleanup)}")
         return True
     if body is not None and isinstance(cleanup, Exception):
         body.close_failed(cleanup)
@@ -265,16 +264,83 @@ def _set_elapsed(response: Any, started: float) -> None:
         response.elapsed = timedelta(seconds=time.perf_counter() - started)
 
 
+class LiveTransport:
+    """Pass requests through without taking ownership of the upstream transport."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    def handle_request(self, request: Any) -> Any:
+        return self.inner.handle_request(request)
+
+    async def handle_async_request(self, request: Any) -> Any:
+        return await self.inner.handle_async_request(request)
+
+    def enter(self) -> None:
+        pass
+
+    async def aenter(self) -> None:
+        pass
+
+    def close(self, context: _Exit | None = None) -> None:
+        pass
+
+    async def aclose(self, context: _Exit | None = None) -> None:
+        pass
+
+
+def cassette_native(  # noqa: PLR0913 - shared setup for both native HTTPX families
+    client: ModuleType,
+    streams: tuple[type[ReplayStream], type[WireRemainder]],
+    *,
+    asynchronous: bool,
+    mode: str,
+    path: str | PathLike[str],
+    inner: object,
+    match_headers: Sequence[str],
+    redact_query: Sequence[str],
+    redact_body: Sequence[str],
+    hint: str | None,
+) -> Transport | LiveTransport:
+    who = "cassette_async_transport" if asynchronous else "cassette_transport"
+    setup = open_state(
+        path,
+        mode,
+        who,
+        match_headers=match_headers,
+        redact_query=redact_query,
+        redact_body=redact_body,
+        hint=hint,
+    )
+    base = client.AsyncBaseTransport if asynchronous else client.BaseTransport
+    if mode == "record" and inner is None:
+        upstream = client.AsyncHTTPTransport if asynchronous else client.HTTPTransport
+        inner = upstream(trust_env=False)
+    if (mode != "replay" or inner is not None) and not isinstance(inner, base):
+        raise misuse_error(
+            f"{who}: inner must be a {client.__name__}.{base.__name__}, got {describe_value(inner)}"
+        )
+    if setup is None:
+        return LiveTransport(inner)
+    target, state = setup
+    if mode == "replay":
+        return Transport(client, streams, state)
+    close_file = FileClose(who, target, state.cassette)
+    return Transport(client, streams, state, inner, close_file=close_file)
+
+
 class Transport:
     """Shared byte-moving logic; the public adapters supply their own transport and stream bases."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - shared native transport dependencies
         self,
         client: ModuleType,
         streams: tuple[type[ReplayStream], type[WireRemainder]],
         state: State,
         inner: Any = None,
         save: Save | None = None,
+        *,
+        close_file: FileClose | None = None,
     ) -> None:
         if state.recording and not isinstance(
             inner, client.BaseTransport | client.AsyncBaseTransport
@@ -295,6 +361,7 @@ class Transport:
         }
         self.inner = inner
         self.save = save
+        self._close_file = close_file
         # A completed upstream call must not look like a connection failure to the SDK.
         self.failure: _Failure | None = None
 
@@ -312,7 +379,7 @@ class Transport:
             else:
                 return None
         # Formatting a caller exception can reenter the recorder. Reserve the diagnostic first.
-        detail = _diagnostic(error)
+        detail = failure_diagnostic(error)
         if primary:
             failure.message = f"{failure.message}: {detail}"
             return failure
@@ -373,6 +440,8 @@ class Transport:
         )
 
     def _request(self, request: Any) -> tuple[CassetteRequest, str]:
+        if self._close_file is not None:
+            self._close_file.check_open()
         self._check_failure()
         try:
             content = request.content
@@ -539,10 +608,14 @@ class Transport:
         return response
 
     def enter(self) -> None:
+        if self._close_file is not None:
+            self._close_file.check_open()
         if isinstance(self.inner, self.client.BaseTransport):
             self.inner.__enter__()
 
     async def aenter(self) -> None:
+        if self._close_file is not None:
+            self._close_file.check_open()
         if isinstance(self.inner, self.client.AsyncBaseTransport):
             await self.inner.__aenter__()
 
@@ -550,12 +623,7 @@ class Transport:
         failure = self.failure
         if active is not None and not isinstance(active, Exception):
             if cleanup is not None and cleanup is not active:
-                try:
-                    detail = _diagnostic(cleanup)
-                except BaseException:
-                    # A cleanup diagnostic cannot replace the active interrupt.
-                    detail = type(cleanup).__name__[:64]
-                active.add_note(f"upstream transport close failed: {detail}")
+                active.add_note(f"upstream transport close failed: {failure_diagnostic(cleanup)}")
             if failure is not None:
                 active.add_note(failure.message)
             return
@@ -566,6 +634,12 @@ class Transport:
         self._check_failure()
 
     def close(self, context: _Exit | None = None) -> None:
+        if self._close_file is None:
+            self._close(context)
+        else:
+            self._close_file.close(partial(self._close, context), context[1] if context else None)
+
+    def _close(self, context: _Exit | None) -> None:
         cleanup = None
         if isinstance(self.inner, self.client.BaseTransport):
             try:
@@ -578,6 +652,14 @@ class Transport:
         self._finish_close(context[1] if context else None, cleanup)
 
     async def aclose(self, context: _Exit | None = None) -> None:
+        if self._close_file is None:
+            await self._aclose(context)
+        else:
+            await self._close_file.aclose(
+                partial(self._aclose, context), context[1] if context else None
+            )
+
+    async def _aclose(self, context: _Exit | None) -> None:
         cleanup = None
         if isinstance(self.inner, self.client.AsyncBaseTransport):
             try:

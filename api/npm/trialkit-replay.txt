@@ -53,6 +53,15 @@ export { type ReplayOptions, replayFetch } from './replay.js';
 
 === dist/cjs/node/index.d.ts ===
 import { type Cassette } from '../cassette.js';
+import { type ReplayOptions } from '../replay.js';
+export interface CassetteFetchOptions extends ReplayOptions {
+    mode: 'replay' | 'record' | 'live';
+    path: string;
+    fetch?: typeof globalThis.fetch | undefined;
+}
+export declare function cassetteFetch(options: CassetteFetchOptions): typeof globalThis.fetch & {
+    close(): Promise<void>;
+};
 export declare function readCassette(path: string): Cassette;
 export declare function writeCassette(path: string, cassette: Cassette): void;
 
@@ -61,9 +70,13 @@ import { type Cassette } from './cassette.js';
 export interface RecordingOptions {
     matchHeaders?: readonly string[] | undefined;
     redactQuery?: readonly string[] | undefined;
+    redactBody?: readonly string[] | undefined;
     mode?: 'record' | 'auto' | undefined;
     save?: ((cassette: Cassette) => void | Promise<void>) | undefined;
 }
+export declare function createRecordingFetch(fetch: typeof globalThis.fetch, cassette: Cassette, options?: RecordingOptions, persist?: () => void): typeof globalThis.fetch & {
+    close(): Promise<void>;
+};
 export declare function recordingFetch(fetch: typeof globalThis.fetch, cassette: Cassette, options?: RecordingOptions): typeof globalThis.fetch & {
     close(): Promise<void>;
 };
@@ -73,6 +86,7 @@ import { type Cassette } from './cassette.js';
 export interface ReplayOptions {
     matchHeaders?: readonly string[] | undefined;
     redactQuery?: readonly string[] | undefined;
+    redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;
@@ -124,6 +138,15 @@ export { type ReplayOptions, replayFetch } from './replay.js';
 
 === dist/esm/node/index.d.ts ===
 import { type Cassette } from '../cassette.js';
+import { type ReplayOptions } from '../replay.js';
+export interface CassetteFetchOptions extends ReplayOptions {
+    mode: 'replay' | 'record' | 'live';
+    path: string;
+    fetch?: typeof globalThis.fetch | undefined;
+}
+export declare function cassetteFetch(options: CassetteFetchOptions): typeof globalThis.fetch & {
+    close(): Promise<void>;
+};
 export declare function readCassette(path: string): Cassette;
 export declare function writeCassette(path: string, cassette: Cassette): void;
 
@@ -132,9 +155,13 @@ import { type Cassette } from './cassette.js';
 export interface RecordingOptions {
     matchHeaders?: readonly string[] | undefined;
     redactQuery?: readonly string[] | undefined;
+    redactBody?: readonly string[] | undefined;
     mode?: 'record' | 'auto' | undefined;
     save?: ((cassette: Cassette) => void | Promise<void>) | undefined;
 }
+export declare function createRecordingFetch(fetch: typeof globalThis.fetch, cassette: Cassette, options?: RecordingOptions, persist?: () => void): typeof globalThis.fetch & {
+    close(): Promise<void>;
+};
 export declare function recordingFetch(fetch: typeof globalThis.fetch, cassette: Cassette, options?: RecordingOptions): typeof globalThis.fetch & {
     close(): Promise<void>;
 };
@@ -144,6 +171,7 @@ import { type Cassette } from './cassette.js';
 export interface ReplayOptions {
     matchHeaders?: readonly string[] | undefined;
     redactQuery?: readonly string[] | undefined;
+    redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;

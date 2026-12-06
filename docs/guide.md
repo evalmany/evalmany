@@ -565,9 +565,9 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 
 ## Record and replay model replies
 
-Use replay to exercise the real request builder, SDK and parser without a model call in CI. Pass the recorder and replayer to the same app client with the same matching options.
+Use replay to exercise the real request builder, SDK and parser without a model call in CI. For a file-backed cassette, pass your app's `mode` and `path` to `cassetteFetch` in Node.js or `cassette_transport` in Python. Record mode serves saved replies, records misses, and saves on close.
 
-- **Close cleanly:** Read the last reply before closing the recorder. Await `record.close()` in TypeScript; wait for all requests before closing the HTTPX client in Python. See the [TypeScript](../packages/replay/README.md#example) and [Python](../python/replay/README.md) wrappers and helpers.
+- **Close cleanly:** Read the last reply before closing the recorder. Await `fetch.close()` in TypeScript; wait for all requests before closing the client or transport in Python. See the [TypeScript](../packages/replay/README.md#example) and [Python](../python/replay/README.md) setup examples.
 - **Edit and re-record:** Run replay first after an edit. Re-record only when an intended request has no match or needs more saved replies; otherwise rescore. Keep old cassettes for separate live samples, and review new cassettes for private data before committing.
 - **Handle misses as errors:** A miss or exhausted reply list returns an error. With plain Fetch, check `response.ok` and throw `infrastructureError`; with plain HTTPX, call `raise_for_status()`. See [matching and error rules](../spec/replay.md#calls-modes-and-errors).
 
@@ -621,8 +621,8 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 
 **Python transports and portable cassettes**
 
-- Use `trialkit.replay.httpx2` for current OpenAI and Anthropic SDKs, `trialkit.replay.httpx` for older SDKs, or `recording_http` / `replay_http` for `trialkit.judge` byte transport.
-- Share one Python `cassette_saver(path)` per file path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
+- Use `trialkit.replay.httpx2` for current OpenAI and Anthropic SDKs, `trialkit.replay.httpx` for older SDKs, or `trialkit.replay` for the stdlib byte transport of `trialkit.judge`.
+- For custom persistence with the lower-level recorders, share one Python `cassette_saver(path)` per file path. See the [pytest recipe](../python/pytest/README.md#record-and-replay).
 - Use ASCII or WHATWG punycode hostnames in Python, UTF-8 query names and values, and unscoped IPv6 hosts for portable recordings.
 - Re-record legacy cassettes when needed:
   - Older Python cassettes with literal HTTP(S) path backslashes, Python or Fetch cassettes that stored literal path `^` as `%5E`, or HTTPX cassettes with non-ASCII selected headers ([matching options](../spec/replay.md#matching-options-and-credentials)).

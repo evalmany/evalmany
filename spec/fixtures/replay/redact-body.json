@@ -1,0 +1,215 @@
+{
+  "url": "https://model.test/v1/chat",
+  "cases": [
+    {
+      "name": "nested key",
+      "paths": ["metadata.request_id"],
+      "recorded": "{\"model\":\"m\",\"metadata\":{\"request_id\":\"a1\",\"user\":\"u\"}}",
+      "stored": {
+        "body": {
+          "model": "m",
+          "metadata": {
+            "request_id": "REDACTED",
+            "user": "u"
+          }
+        }
+      },
+      "matches": "{ \"metadata\": { \"user\": \"u\", \"request_id\": \"b2\" }, \"model\": \"m\" }",
+      "misses": "{\"model\":\"other\",\"metadata\":{\"request_id\":\"a1\",\"user\":\"u\"}}"
+    },
+    {
+      "name": "array index",
+      "paths": ["messages.0.timestamp"],
+      "recorded": "{\"messages\":[{\"role\":\"user\",\"timestamp\":1700000000}],\"seed\":1}",
+      "stored": {
+        "body": {
+          "messages": [
+            {
+              "role": "user",
+              "timestamp": "REDACTED"
+            }
+          ],
+          "seed": 1
+        }
+      },
+      "matches": "{\"messages\":[{\"role\":\"user\",\"timestamp\":1800000000}],\"seed\":1}",
+      "misses": "{\"messages\":[{\"role\":\"user\",\"timestamp\":1700000000}],\"seed\":2}"
+    },
+    {
+      "name": "several paths",
+      "paths": ["seed", "metadata.request_id"],
+      "recorded": "{\"seed\":7,\"metadata\":{\"request_id\":\"a1\"},\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "seed": "REDACTED",
+          "metadata": {
+            "request_id": "REDACTED"
+          },
+          "model": "m"
+        }
+      },
+      "matches": "{\"seed\":8,\"metadata\":{\"request_id\":\"b2\"},\"model\":\"m\"}",
+      "misses": "{\"seed\":7,\"metadata\":{\"request_id\":\"a1\"},\"model\":\"n\"}"
+    },
+    {
+      "name": "a whole object",
+      "paths": ["metadata"],
+      "recorded": "{\"metadata\":{\"request_id\":\"a1\"},\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "metadata": "REDACTED",
+          "model": "m"
+        }
+      },
+      "matches": "{\"metadata\":null,\"model\":\"m\"}",
+      "misses": "{\"metadata\":null,\"model\":\"n\"}"
+    },
+    {
+      "name": "a top-level array",
+      "paths": ["0.id"],
+      "recorded": "[{\"id\":1},{\"id\":2}]",
+      "stored": {
+        "body": [
+          {
+            "id": "REDACTED"
+          },
+          {
+            "id": 2
+          }
+        ]
+      },
+      "matches": "[{\"id\":9},{\"id\":2}]",
+      "misses": "[{\"id\":1},{\"id\":3}]"
+    },
+    {
+      "name": "a numeric object key",
+      "paths": ["0"],
+      "recorded": "{\"0\":\"x\",\"1\":\"y\"}",
+      "stored": {
+        "body": {
+          "0": "REDACTED",
+          "1": "y"
+        }
+      },
+      "matches": "{\"0\":\"z\",\"1\":\"y\"}",
+      "misses": "{\"0\":\"x\",\"1\":\"z\"}"
+    },
+    {
+      "name": "the key __proto__",
+      "paths": ["__proto__"],
+      "recorded": "{\"__proto__\":\"a\",\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "__proto__": "REDACTED",
+          "model": "m"
+        }
+      },
+      "matches": "{\"__proto__\":\"b\",\"model\":\"m\"}",
+      "misses": "{\"__proto__\":\"a\",\"model\":\"n\"}"
+    },
+    {
+      "name": "a duplicate key",
+      "paths": ["id"],
+      "recorded": "{\"id\":\"a\",\"id\":\"b\",\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "id": "REDACTED",
+          "model": "m"
+        }
+      },
+      "matches": "{\"id\":\"z\",\"model\":\"m\"}",
+      "misses": "{\"id\":\"z\",\"model\":\"n\"}"
+    },
+    {
+      "name": "a path that the body does not have",
+      "paths": ["metadata.request_id"],
+      "recorded": "{\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "model": "m"
+        }
+      },
+      "matches": "{ \"model\": \"m\" }",
+      "misses": "{\"model\":\"m\",\"metadata\":{\"request_id\":\"a1\"}}"
+    },
+    {
+      "name": "a path through a string",
+      "paths": ["model.id"],
+      "recorded": "{\"model\":\"m\"}",
+      "stored": {
+        "body": {
+          "model": "m"
+        }
+      },
+      "misses": "{\"model\":\"n\"}"
+    },
+    {
+      "name": "an index that is out of range or not a number",
+      "paths": ["items.2", "items.01", "items.-1", "items.x"],
+      "recorded": "{\"items\":[\"a\",\"b\"]}",
+      "stored": {
+        "body": {
+          "items": ["a", "b"]
+        }
+      },
+      "misses": "{\"items\":[\"a\",\"c\"]}"
+    },
+    {
+      "name": "a body that is not JSON",
+      "paths": ["id"],
+      "recorded": "id=1&x=2",
+      "stored": {
+        "text": "id=1&x=2"
+      },
+      "matches": "id=1&x=2",
+      "misses": "id=2&x=2"
+    },
+    {
+      "name": "a JSON string",
+      "paths": ["id"],
+      "recorded": "\"id\"",
+      "stored": {
+        "body": "id"
+      },
+      "misses": "\"other\""
+    }
+  ],
+  "invalidPaths": [[""], ["a..b"], [".a"], ["a."], ["metadata.request_id", ""]],
+  "keptAsText": [
+    {
+      "name": "a lone surrogate elsewhere",
+      "paths": ["id"],
+      "body": "{\"id\":\"x\",\"bad\":\"\\ud800\"}"
+    },
+    {
+      "name": "a number that is not finite elsewhere",
+      "paths": ["id"],
+      "body": "{\"id\":\"x\",\"big\":1e999}"
+    },
+    {
+      "name": "the path value is the only lone surrogate",
+      "paths": ["id"],
+      "body": "{\"id\":\"\\ud800\"}"
+    },
+    {
+      "name": "the path value is the only non-finite number",
+      "paths": ["id"],
+      "body": "{\"id\":1e999}"
+    },
+    {
+      "name": "the path value is the only value past 500 levels",
+      "paths": ["id"],
+      "body": "{\"id\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+    },
+    {
+      "name": "no path matches",
+      "paths": ["id"],
+      "body": "{\"model\":\"m\",\"bad\":\"\\ud800\"}"
+    },
+    {
+      "name": "a duplicate key hides the value",
+      "paths": ["a.token"],
+      "body": "{\"a\":{\"token\":\"s\"},\"a\":5,\"bad\":\"\\ud800\"}"
+    }
+  ]
+}

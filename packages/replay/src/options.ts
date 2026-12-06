@@ -18,7 +18,10 @@ export function optionsObject(
   try {
     rejectUnknownKeys(who, options, names);
   } catch (cause) {
-    throw misuseError(errorMessage(cause), { cause });
+    const message = errorMessage(cause);
+    throw misuseError(message.endsWith('?') ? message : `${message}. Remove the unknown option.`, {
+      cause,
+    });
   }
   return options;
 }
@@ -28,6 +31,15 @@ export function checkFunction(value: unknown, name: string, who: string): void {
   if (typeof value !== 'function') {
     throw misuseError(`${who}: ${name} must be a function, got ${describeValue(value)}`);
   }
+}
+
+/** Optional non-empty recording instructions for replay errors. */
+export function checkHint(hint: unknown, who: string): string | undefined {
+  if (hint === undefined) return undefined;
+  if (typeof hint !== 'string' || hint.trim() === '') {
+    throw misuseError(`${who}: hint must be a non-empty string, got ${describeValue(hint)}`);
+  }
+  return hint;
 }
 
 /** The way that `recordingFetch` handles a request that the cassette already holds. */
@@ -64,6 +76,31 @@ export function headerNames(value: unknown, who: string): string[] {
     names.add(name.toLowerCase());
   }
   return [...names];
+}
+
+/**
+ * The paths of the `redactBody` option, each split into its keys and indexes. An absent option
+ * names none.
+ */
+export function redactedPaths(value: unknown, who: string): readonly (readonly string[])[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw misuseError(
+      `${who}: redactBody must be an array of JSON paths, got ${describeValue(value)}`,
+    );
+  }
+  const paths: string[][] = [];
+  for (let index = 0; index < value.length; index++) {
+    const path: unknown = value[index];
+    const segments = typeof path === 'string' ? path.split('.') : [];
+    if (segments.length === 0 || segments.includes('')) {
+      throw misuseError(
+        `${who}: redactBody must hold JSON paths such as "metadata.request_id", got ${describeValue(path)} at index ${index}`,
+      );
+    }
+    paths.push(segments);
+  }
+  return paths;
 }
 
 /**

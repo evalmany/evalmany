@@ -6,7 +6,7 @@ from functools import wraps
 from typing import ParamSpec, TypeVar
 
 from trialkit.core.adapter import misuse
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, error_message
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -14,6 +14,15 @@ _R = TypeVar("_R")
 
 def misuse_error(message: str) -> TypeError:
     return misuse(TypeError(message))
+
+
+def failure_diagnostic(error: BaseException) -> str:
+    """Bound retained text without letting formatting replace an active exception."""
+    kind = type(error).__name__[:64]
+    try:
+        return f"{kind}: {error_message(error)[:256]}"
+    except BaseException:
+        return kind
 
 
 def validate_keywords(function: Callable[_P, _R]) -> Callable[_P, _R]:

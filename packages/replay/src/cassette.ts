@@ -32,7 +32,10 @@ export interface CassetteRequest {
    * lower case. A request has this member only when it has one of those headers.
    */
   headers?: Record<string, string>;
-  /** The body of a request whose body is JSON: the parsed value. A request has `body` or `text`. */
+  /**
+   * The body of a request whose body is JSON: the parsed value, with `REDACTED` at each path that
+   * the `redactBody` option names. A request has `body` or `text`.
+   */
   body?: unknown;
   /** The body of a request whose body is text but not JSON: the text. */
   text?: string;

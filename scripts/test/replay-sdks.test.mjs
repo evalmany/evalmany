@@ -15,6 +15,7 @@ const extras = {
 const contractFiles = [
   'test_sdks.py',
   'test_adapters.py',
+  'test_cassette_setup.py',
   'test_stream_close.py',
   'test_buffered_stream.py',
   'test_buffered_save.py',

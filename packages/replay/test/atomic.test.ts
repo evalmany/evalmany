@@ -3,14 +3,25 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
-import { readCassette, writeCassette } from '../src/node/index.js';
+import { cassetteFetch, readCassette, writeCassette } from '../src/node/index.js';
 import { tempFolder } from './helpers.js';
 
-const fault = vi.hoisted(() => ({ write: false, rename: false, cleanup: false }));
+const fault = vi.hoisted(() => ({
+  write: false,
+  rename: false,
+  cleanup: false,
+  inaccessible: undefined as string | undefined,
+}));
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof Fs>();
   return {
     ...fs,
+    statSync: (...args: Parameters<typeof Fs.statSync>) => {
+      if (args[0] === fault.inaccessible) {
+        throw Object.assign(new Error('cassette parent is inaccessible'), { code: 'EACCES' });
+      }
+      return fs.statSync(...args);
+    },
     writeFileSync: (...args: Parameters<typeof Fs.writeFileSync>) => {
       if (fault.write) {
         fs.writeFileSync(args[0], '[partial', args[2]);
@@ -33,6 +44,15 @@ afterEach(() => {
   fault.write = false;
   fault.rename = false;
   fault.cleanup = false;
+  fault.inaccessible = undefined;
+});
+
+it('uses live fetch when the cassette parent is inaccessible', async () => {
+  const path = join(tempFolder('trialkit-cassette-restricted-'), 'restricted', 'cassette.json');
+  fault.inaccessible = path;
+  const fetch = cassetteFetch({ mode: 'live', path, fetch: async () => Response.json('live') });
+  expect(await (await fetch('https://model.test/')).json()).toBe('live');
+  await fetch.close();
 });
 
 function target(): { folder: string; path: string } {
@@ -82,6 +102,23 @@ it('reports a leftover temporary file when cleanup fails', () => {
   expect(readFileSync(path, 'utf8')).toBe(
     `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
   );
+});
+
+it('keeps the atomic write error and cleanup path when a file-backed close fails', async () => {
+  const { folder, path } = target();
+  const record = cassetteFetch({ mode: 'record', path });
+  fault.rename = true;
+  fault.cleanup = true;
+  const failure: unknown = await record.close().catch((caught: unknown) => caught);
+  expect(failure).toBeInstanceOf(Error);
+  const error = failure as Error;
+  const original = error.cause instanceof Error ? error.cause : error;
+  const leftover = readdirSync(folder).find((name) => name !== 'cassette.json');
+  expect(leftover).toBeDefined();
+  expect(original.message).toContain(join(folder, leftover as string));
+  expect((original.cause as Error).message).toBe('injected rename failure');
+  expect(readCassette(path)).toEqual([]);
+  await expect(record.close()).rejects.toBe(failure);
 });
 
 for (const body of [() => 'not JSON', Symbol('not JSON'), { nested: undefined }, 1n]) {

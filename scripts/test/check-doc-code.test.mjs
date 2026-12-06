@@ -199,6 +199,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'docs/a.md': doc('const a = 1;') }, { root })).toEqual([
       '@jest/globals is not installed for packages/jest: run pnpm install',
       'expect is not installed for @jest/globals: run pnpm install',
+      'openai is not installed for packages/replay: run pnpm install',
     ]);
   });
 

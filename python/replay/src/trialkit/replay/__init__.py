@@ -7,15 +7,19 @@ module needs only core and the standard library.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from os import PathLike
 from typing import TYPE_CHECKING
 
+from ._close import FileClose
 from ._errors import validate_keywords
-from ._files import cassette_saver, read_cassette, write_cassette
+from ._files import cassette_saver, open_state, read_cassette, write_cassette
 from ._state import State
 from ._types import Cassette, CassetteEntry, CassetteRequest, CassetteResponse
 
 if TYPE_CHECKING:
     from trialkit.judge.http import HttpTransport
+
+    from ._http import _CassetteTransport
 
 __all__ = [
     "Cassette",
@@ -23,11 +27,49 @@ __all__ = [
     "CassetteRequest",
     "CassetteResponse",
     "cassette_saver",
+    "cassette_transport",
     "read_cassette",
     "recording_http",
     "replay_http",
     "write_cassette",
 ]
+
+
+@validate_keywords
+def cassette_transport(  # noqa: PLR0913 - one keyword per documented cassette option
+    *,
+    mode: str,
+    path: str | PathLike[str],
+    inner: HttpTransport | None = None,
+    match_headers: Sequence[str] = (),
+    redact_query: Sequence[str] = (),
+    redact_body: Sequence[str] = (),
+    hint: str | None = None,
+) -> _CassetteTransport:
+    """Set up the synchronous byte transport, with atomic persistence on close."""
+    from ._http import HttpRecorder, HttpReplayer, _CassetteTransport, check_sync_function
+
+    who = "cassette_transport"
+    setup = open_state(
+        path,
+        mode,
+        who,
+        match_headers=match_headers,
+        redact_query=redact_query,
+        redact_body=redact_body,
+        hint=hint,
+    )
+    if mode != "replay" or inner is not None:
+        check_sync_function(inner, "inner", who)
+    if setup is None:
+        assert inner is not None
+        return _CassetteTransport(inner)
+    target, state = setup
+    if mode == "replay":
+        return _CassetteTransport(HttpReplayer(state))
+    assert inner is not None
+    close_file = FileClose(who, target, state.cassette)
+    return _CassetteTransport(HttpRecorder(state, inner, None, close_file=close_file), close_file)
 
 
 @validate_keywords
@@ -37,6 +79,7 @@ def recording_http(  # noqa: PLR0913 - the same recording options as the httpx a
     *,
     match_headers: Sequence[str] = (),
     redact_query: Sequence[str] = (),
+    redact_body: Sequence[str] = (),
     mode: str = "record",
     save: Callable[[Cassette], None] | None = None,
 ) -> HttpTransport:
@@ -44,7 +87,12 @@ def recording_http(  # noqa: PLR0913 - the same recording options as the httpx a
     from ._http import HttpRecorder
 
     state = State(
-        cassette, recording=True, match_headers=match_headers, redact_query=redact_query, mode=mode
+        cassette,
+        recording=True,
+        match_headers=match_headers,
+        redact_query=redact_query,
+        redact_body=redact_body,
+        mode=mode,
     )
     return HttpRecorder(state, inner, save)
 
@@ -55,12 +103,18 @@ def replay_http(
     *,
     match_headers: Sequence[str] = (),
     redact_query: Sequence[str] = (),
+    redact_body: Sequence[str] = (),
     hint: str | None = None,
 ) -> HttpTransport:
     """Return a network-free trialkit.judge byte transport."""
     from ._http import HttpReplayer
 
     state = State(
-        cassette, recording=False, match_headers=match_headers, redact_query=redact_query, hint=hint
+        cassette,
+        recording=False,
+        match_headers=match_headers,
+        redact_query=redact_query,
+        redact_body=redact_body,
+        hint=hint,
     )
     return HttpReplayer(state)

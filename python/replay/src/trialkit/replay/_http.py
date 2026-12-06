@@ -10,6 +10,7 @@ from trialkit.core import InfrastructureError
 from trialkit.core.util import describe_value, error_message
 from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 
+from ._close import FileClose
 from ._errors import misuse_error
 from ._json import dumps, utf8
 from ._state import State, check_stream_bytes, json_response, response_kind
@@ -59,25 +60,63 @@ class HttpReplayer:
         return _response(recorded)
 
 
+def check_sync_function(function: object, name: str, who: str) -> None:
+    if (
+        not callable(function)
+        or inspect.iscoroutinefunction(function)
+        or inspect.iscoroutinefunction(type(function).__call__)
+    ):
+        raise misuse_error(
+            f"{who}: {name} must be a synchronous function, got {describe_value(function)}"
+        )
+
+
+class _CassetteTransport:
+    def __init__(self, inner: HttpTransport, close_file: FileClose | None = None) -> None:
+        self._inner = inner
+        self._close_file = close_file
+
+    def __call__(self, request: HttpRequest, /) -> HttpResponse:
+        if self._close_file is not None:
+            self._close_file.check_open()
+        return self._inner(request)
+
+    def close(self) -> None:
+        """Save the recording once; do nothing in replay and live modes."""
+        if self._close_file is not None:
+            self._close_file.close()
+
+
 class HttpRecorder:
     def __init__(
-        self, state: State, inner: HttpTransport, save: Callable[[Cassette], None] | None
+        self,
+        state: State,
+        inner: HttpTransport,
+        save: Callable[[Cassette], None] | None,
+        *,
+        close_file: FileClose | None = None,
     ) -> None:
-        for name, function in (("inner", inner), ("save", save)):
-            if function is None and name == "save":
-                continue
-            if (
-                not callable(function)
-                or inspect.iscoroutinefunction(function)
-                or inspect.iscoroutinefunction(type(function).__call__)
-            ):
-                raise misuse_error(
-                    f"recording_http: {name} must be a synchronous function, "
-                    f"got {describe_value(function)}"
-                )
+        check_sync_function(inner, "inner", "recording_http")
+        if save is not None:
+            check_sync_function(save, "save", "recording_http")
         self.state = state
         self.inner = inner
         self.save = save
+        self._close_file = close_file
+
+    def _save(self) -> None:
+        if self.save is None:
+            return
+        try:
+            result = self.save(self.state.cassette)
+        except Exception as error:
+            raise InfrastructureError(
+                f"recording_http: cannot save cassette: {error_message(error)}"
+            ) from error
+        if inspect.isawaitable(result):
+            if inspect.iscoroutine(result):
+                result.close()
+            raise misuse_error("recording_http: save must return synchronously")
 
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
         value, key = _request(self.state, request)
@@ -93,7 +132,12 @@ class HttpRecorder:
             return response
         kind, content_type = eligible
         if kind == "stream":
-            check_stream_bytes(len(response.body))
+            try:
+                check_stream_bytes(len(response.body))
+            except InfrastructureError as error:
+                if self._close_file is not None:
+                    self._close_file.fail(error)
+                raise
         recorded: CassetteResponse | None
         try:
             text = response.body.decode("utf-8")
@@ -109,15 +153,5 @@ class HttpRecorder:
             return response
         if recorded is not None:
             self.state.add(value, key, recorded)
-            if self.save is not None:
-                try:
-                    result = self.save(self.state.cassette)
-                except Exception as error:
-                    raise InfrastructureError(
-                        f"recording_http: cannot save cassette: {error_message(error)}"
-                    ) from error
-                if inspect.isawaitable(result):
-                    if inspect.iscoroutine(result):
-                        result.close()
-                    raise misuse_error("recording_http: save must return synchronously")
+            self._save()
         return response

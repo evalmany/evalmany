@@ -102,19 +102,20 @@ function workspacePaths(root, scratch) {
 const TOOLS = [
   { name: '@jest/globals', from: 'packages/jest' },
   { name: 'expect', from: '@jest/globals' },
+  { name: 'openai', from: 'packages/replay', entry: 'openai' },
 ];
 
 /** The `paths` for `TOOLS`, as `workspacePaths` gives them: where each module is installed. */
 function toolPaths(root, scratch) {
   const paths = {};
   const missing = [];
-  const manifests = new Map();
-  for (const { name, from } of TOOLS) {
+  const entries = new Map();
+  for (const { name, from, entry = `${name}/package.json` } of TOOLS) {
     try {
-      const anchor = manifests.get(from) ?? join(root, from, 'package.json');
-      const manifest = createRequire(anchor).resolve(`${name}/package.json`);
-      manifests.set(name, manifest);
-      paths[name] = [slashes(relative(scratch, dirname(manifest)))];
+      const anchor = entries.get(from) ?? join(root, from, 'package.json');
+      const resolved = createRequire(anchor).resolve(entry);
+      entries.set(name, resolved);
+      paths[name] = [slashes(relative(scratch, dirname(resolved)))];
     } catch {
       missing.push(`${name} is not installed for ${from}: run pnpm install`);
     }
