@@ -5,8 +5,8 @@
 // types, and `await` is inside an `async def` function. A test that takes the fixtures `eval_run` and
 // `eval_score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
 // `asyncio.run`. Import app modules from `doc-code-python/`. A block that cannot type-check (the API
-// of another tool, a fragment) has `<!-- not type-checked: reason -->` above it. The check needs the
-// Python workspace (`uv sync`).
+// of another tool, a fragment) has `<!-- not type-checked: reason -->` above it. Run
+// `pnpm sync:replay-sdks` to fill the cache for the offline check.
 //
 // `doc-code-blocks.mjs` has what this check shares with the check of the TypeScript blocks, and
 // `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
@@ -50,8 +50,19 @@ const FLAGS = [
   '--show-column-numbers',
 ];
 
-/** The command that runs mypy in the environment that `uv sync` made, without installing anything. */
-const MYPY = { label: 'mypy', command: 'uv', args: ['run', '--no-sync', 'mypy'] };
+const MYPY = {
+  label: 'mypy',
+  command: 'uv',
+  args: [
+    'run',
+    '--offline',
+    '--locked',
+    '--all-packages',
+    '--group',
+    'replay-httpx2-current',
+    'mypy',
+  ],
+};
 
 /**
  * Runs mypy on `files`. It returns the errors (the `error:` lines), how mypy failed (`undefined`
@@ -92,7 +103,7 @@ function mypyFailure(mypy, result) {
     ...result,
     found: result.errors.length,
     label: mypy.label,
-    hint: ' (`uv sync` installs mypy)',
+    hint: ' (if the uv SDK cache is missing, run `pnpm sync:replay-sdks`)',
   });
 }
 

@@ -261,7 +261,7 @@ async function main() {
     ...comparisonProblems(),
     // Compile selected TypeScript examples not marked as opt-outs (needs `pnpm build`).
     ...docCodeProblems(),
-    // Type-check selected Python examples not marked as opt-outs (needs `uv sync`).
+    // Type-check selected Python examples not marked as opt-outs (needs the replay SDK cache).
     ...pythonDocCodeProblems(),
     // Each JSON and JSON Lines file of examples/ and spec/: no path of the machine that made it.
     ...localPathProblems(),

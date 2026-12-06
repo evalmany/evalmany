@@ -12,7 +12,7 @@ pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the mat
 pnpm check              # the gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
 pnpm check:api          # the public API against api/; build first. After an intended API change run pnpm api:update and commit api/
-pnpm check:docs         # check names, links and selected code blocks; build and uv sync first
+pnpm check:docs         # check names, links and selected code blocks; build and fill the replay SDK cache first
 pnpm format             # run after doc edits
 node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.
 node scripts/contract.mjs jest   # runner or workspace, e.g. jest-30; build first
@@ -111,4 +111,4 @@ Mistakes made in this repository that span areas; check new code for them. Write
 
 ## Keep the docs current
 
-Update docs in the same change as code and run `pnpm check:docs` after `pnpm build && uv sync`. See [Keeping docs current](CONTRIBUTING.md#keeping-docs-current) for the full file-to-doc checklist.
+Update docs in the same change as code and run `pnpm check:docs` after `pnpm build` and `pnpm sync:replay-sdks`. See [Keeping docs current](CONTRIBUTING.md#keeping-docs-current) for the full file-to-doc checklist.

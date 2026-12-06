@@ -5,8 +5,8 @@ import { pythonDocCodeProblems, pythonDocs } from '../check-doc-code-python.mjs'
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each rule of `check-doc-code-python.mjs` gets a doc that breaks it. A rule that stops matching
-// would otherwise show only when a real doc went wrong. The checks that need mypy run it in the
-// environment of `uv sync`, as `pnpm test` does, against the local packages.
+// would otherwise show only when a real doc went wrong. The checks that need mypy use the
+// Python workspace and the replay SDK cache, as `pnpm check:docs` does.
 
 const scratch = scratchFolders();
 
@@ -85,6 +85,18 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^docs\/a\.md:7: arg-type: /);
+  });
+
+  it('checks the current OpenAI client against the real httpx2 types', () => {
+    const code = [
+      'import httpx2',
+      'from openai import OpenAI',
+      'client = OpenAI(http_client=httpx2.Client())',
+      'wrong = OpenAI(http_client=1)',
+    ].join('\n');
+
+    const problems = problemsOf({ 'docs/a.md': doc(code) });
+    expect(problems).toEqual([expect.stringMatching(/^docs\/a\.md:7: arg-type: /)]);
   });
 
   it('checks the types of imported app names', () => {

@@ -178,7 +178,6 @@ describe('the check and the manual matrix', () => {
     for (const step of [
       command('uv run ruff check && uv run ruff format --check'),
       command('uv run mypy'),
-      command('pnpm sync:replay-sdks'),
       command('pnpm test:replay-sdks'),
       steps.find((entry) =>
         entry.run?.startsWith('node scripts/run-offline.mjs "uv run pytest -n'),
@@ -193,6 +192,12 @@ describe('the check and the manual matrix', () => {
     const build = command('pnpm build');
     expect(build).toBeDefined();
     expect(build.if).toBeUndefined();
+    const sdkCache = command('pnpm sync:replay-sdks');
+    expect(sdkCache).toBeDefined();
+    expect(sdkCache.if).toBeUndefined();
+    for (const consumer of [offline('pnpm exec vitest run'), offline('pnpm check:docs')]) {
+      expect(steps.indexOf(sdkCache)).toBeLessThan(steps.indexOf(consumer));
+    }
     for (const step of [
       offline('pnpm check:api'),
       offline('pnpm check:docs'),

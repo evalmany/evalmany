@@ -20,7 +20,7 @@ For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the rep
 
 ## Development
 
-Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync && pnpm sync:replay-sdks`. The last command fills uv's cache for every pinned SDK generation and leaves the current generation installed. Run it again when the SDK pins or Python runtime change, before `pnpm check`: the SDK matrix itself is offline and a missing cache fails with this recovery command. Bun and Deno are optional locally; CI requires them.
+Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync && pnpm sync:replay-sdks`. The last command fills uv's cache for the offline SDK matrix and Python doc-code check. Run it again when the SDK pins or Python runtime change. Bun and Deno are optional locally; CI requires them.
 
 Run the full `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. Hosted checks and secret scanning are automatic; the hosted `site.yml` workflow stays disabled.
 

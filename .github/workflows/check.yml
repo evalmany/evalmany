@@ -110,8 +110,8 @@ jobs:
         timeout-minutes: 10
       - run: uv sync --locked
         timeout-minutes: 10
+      # The offline docs check uses the current SDKs on either lane.
       - name: Cache the Python replay SDKs
-        if: steps.scope.outputs.python == 'true'
         run: pnpm sync:replay-sdks
         timeout-minutes: 10
       # The Vitest and pytest init tests require actionlint in CI. Verify the archive before
