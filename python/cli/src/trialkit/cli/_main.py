@@ -17,12 +17,13 @@ from trialkit.cli._model.compare import compare_selected
 from trialkit.cli._model.config import ConfigAmbiguityError, RunSelection, select_configs
 from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_failure
 from trialkit.cli._model.stats import FisherLimitError
-from trialkit.cli._model.summary import summarize_history
+from trialkit.cli._model.summary import summarize_history, summary_runs
 from trialkit.cli._model.types import Comparison
 from trialkit.cli._model.value import hash_value, show_apart
 from trialkit.cli._output import _write, write_output
 from trialkit.cli._rates import PassKLimitError
-from trialkit.cli._util import names_order
+from trialkit.cli._rerun import rerun_hint
+from trialkit.cli._util import names_order, start_order
 from trialkit.cli._version import VERSION
 
 _USAGE = """Usage: trialkit <command> [options]
@@ -30,10 +31,15 @@ _USAGE = """Usage: trialkit <command> [options]
 
 Commands:
   init                   Create a pytest eval and a pull-request workflow.
+  doctor                 Check the setup and say what to fix.
   report <paths...>      Show how the results change over time.
+  why <case> [paths...]  Explain the latest result of one case (default path: eval-results).
   compare <base> <head>  Show what changed between two sets of results.
 
+doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
 report: --format markdown|json (required), --by, --mark, --eval, --since, --last, --k, --out
+        --open requires HTML; use the npm CLI.
+why: --format text|json (default text), --eval <name>, --run <id>
 compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
          --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,
          --allow-removed, --min-coverage (default 0.8), --allow-dataset-change
@@ -71,13 +77,26 @@ def _report(args: Arguments) -> int:
             reason = "no runs match --since"
         _stderr(f"trialkit: {reason}\n")
         return 1
+    hint = ""
+    footer = ""
     if args.format == "json":
         text = to_json(summary)
     else:
+        from trialkit.cli._render.limits import MARKDOWN_BYTES, utf8_length
         from trialkit.cli._render.report import render_report
 
         text = render_report(summary, _warn)
-    write_output(args.out, text, [item["file"] for item in history.get("files", [])])
+        latest = max(summary_runs(summary), key=start_order, default=None)
+        hint = rerun_hint(latest["cases"]) if latest else ""
+        if hint and args.out == "-":
+            *heading, command = hint.splitlines()
+            intro = "\n\n".join(heading)
+            candidate = f"\n{intro}\n\n    {command}\n"
+            if utf8_length(text) + utf8_length(candidate) <= MARKDOWN_BYTES:
+                footer = candidate
+    write_output(args.out, text + footer, [item["file"] for item in history.get("files", [])])
+    if hint and not footer:
+        _write(sys.stderr if args.out == "-" else sys.stdout, hint)
     return 0
 
 
@@ -300,6 +319,20 @@ def _compare(args: Arguments, *, report_completion: bool = False) -> int:
     return 1 if failure else 0
 
 
+def _setup_command(arguments: list[str]) -> int | None:
+    """The exit code of `init` or `doctor`, which read their own options, and `None` for any other
+    command."""
+    if arguments[:1] == ["init"]:
+        from trialkit.cli._init import run_init
+
+        return run_init(arguments[1:])
+    if arguments[:1] == ["doctor"]:
+        from trialkit.cli._doctor import run_doctor
+
+        return run_doctor(arguments[1:])
+    return None
+
+
 def _dispatch(arguments: list[str]) -> int:
     if arguments and arguments[0] == "_write-summary":
         from trialkit.cli._summary import summary_text
@@ -316,20 +349,20 @@ def _dispatch(arguments: list[str]) -> int:
         if message:
             _stderr(message)
         return code
-    if arguments and arguments[0] == "init":
-        from trialkit.cli._init import run_init
-
-        return run_init(arguments[1:])
+    setup = _setup_command(arguments)
+    if setup is not None:
+        return setup
     workflow = bool(arguments) and arguments[0] == "_compare-workflow"
     if workflow:
         arguments[0] = "compare"
     args = parse(arguments)
-    if args.command == "help":
-        sys.stdout.write(_USAGE)
+    if args.command in ("help", "version"):
+        sys.stdout.write(_USAGE if args.command == "help" else f"{VERSION}\n")
         return 0
-    if args.command == "version":
-        sys.stdout.write(f"{VERSION}\n")
-        return 0
+    if args.command == "why":
+        from trialkit.cli._why import why
+
+        return why(args, _warn)
     return _report(args) if args.command == "report" else _compare(args, report_completion=workflow)
 
 

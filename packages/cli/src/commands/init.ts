@@ -4,7 +4,15 @@ import { ACTION_COMMIT } from './init/action-commit.js';
 import { BRAND } from './init/branding.js';
 import type { Project } from './init/detect.js';
 import { installedRunner, packageManager, project, runners, syntax } from './init/detect.js';
-import type { InitArgs, Model, PackageManager, Runner, Syntax } from './init/options.js';
+import {
+  INIT_USAGE,
+  type InitArgs,
+  type Model,
+  type PackageManager,
+  parseInit,
+  type Runner,
+  type Syntax,
+} from './init/options.js';
 import { diff, type FilePlan, filePlan, writePlan } from './init/plan.js';
 import type { Io } from './output.js';
 import { runManager } from './package-manager.js';
@@ -198,14 +206,12 @@ function printPlan(
   return 0;
 }
 
-export async function init(args: InitArgs, supplied: Io): Promise<number> {
-  if (args.runner === 'pytest')
-    throw new UsageError('pytest uses the Python CLI: run uvx trialkit init');
+/** The choices, the planned files and the install arguments: what `init` would do now. */
+export async function planInit(p: Project, args: InitArgs, supplied: Io) {
   const io: Io = { ...supplied };
   if (args.yes) delete io.prompt;
-  const p = project(args.dir);
   const choice = await selections(p, args, io);
-  const { runner, version, model, replay, pm, ci, shouldInstall, detectedSyntax } = choice;
+  const { runner, version, model, replay, pm, ci, detectedSyntax } = choice;
   const files = filePlan(p, {
     runner,
     model,
@@ -217,12 +223,30 @@ export async function init(args: InitArgs, supplied: Io): Promise<number> {
     sha: io.actionCommit ?? ACTION_COMMIT,
   });
   const commandArgs = installArgs(pm.value, dependencies(p, runner, version, model, replay));
+  return { choice, files, commandArgs };
+}
+
+async function init(args: InitArgs, io: Io): Promise<number> {
+  if (args.runner === 'pytest')
+    throw new UsageError('pytest uses the Python CLI: run uvx trialkit init');
+  const p = project(args.dir);
+  const { choice, files, commandArgs } = await planInit(p, args, io);
   const status = printPlan(io, choice, files, commandArgs, args.dryRun);
   if (status !== 0 || args.dryRun) return status;
   await writePlan(files);
   for (const file of files) {
     if (file.action === 'remove') io.stdout(`removed   ${file.display}\n`);
   }
-  if (shouldInstall) await install(io, pm.value, commandArgs, p.dir);
+  if (choice.shouldInstall) await install(io, choice.pm.value, commandArgs, p.dir);
   return 0;
+}
+
+/** Runs `init` with the arguments after its name. */
+export async function initCommand(argv: readonly string[], io: Io): Promise<number> {
+  const args = parseInit(argv);
+  if (args === 'help') {
+    io.stdout(INIT_USAGE);
+    return 0;
+  }
+  return init(args, io);
 }

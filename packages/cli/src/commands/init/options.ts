@@ -4,7 +4,8 @@ import { UsageError } from '../args.js';
 export type Runner = 'vitest' | 'jest' | 'node-test';
 export type Model = 'fake' | 'openai' | 'ai-sdk';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
-export type Syntax = 'ts' | 'mts' | 'cts' | 'js' | 'mjs' | 'cjs';
+export const SYNTAXES = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'] as const;
+export type Syntax = (typeof SYNTAXES)[number];
 
 export interface InitArgs {
   dir: string;

@@ -133,12 +133,21 @@ export const FLOORS: Record<'vitest' | 'jest', readonly (readonly [number, numbe
   ],
 };
 
-function installedManifest(p: Project, runner: Runner): string | undefined {
+/** The project folder, then each parent up to the project root. */
+export function* projectFolders(p: Project): Generator<string> {
   for (let folder = p.dir; ; folder = dirname(folder)) {
-    const file = join(folder, 'node_modules', runner, 'package.json');
-    if (existsSync(file)) return file;
-    if (folder === p.root || dirname(folder) === folder) return undefined;
+    yield folder;
+    if (folder === p.root || dirname(folder) === folder) return;
   }
+}
+
+/** The `package.json` of the nearest installed package of that name, if any. */
+export function installedManifest(p: Project, name: string): string | undefined {
+  for (const folder of projectFolders(p)) {
+    const file = join(folder, 'node_modules', name, 'package.json');
+    if (existsSync(file)) return file;
+  }
+  return undefined;
 }
 
 export function installedRunner(p: Project, runner: Runner): string | undefined {

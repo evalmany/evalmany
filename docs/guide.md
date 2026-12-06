@@ -630,6 +630,19 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
   - Cassettes refused for a merged query key: set aside and re-record from `[]` (old keys cannot distinguish invalid query octets from replacement characters).
 - See the [cassette contract](../spec/replay.md) for byte, stream, and shutdown rules, and [what a reviewer sees](#what-a-reviewer-sees-on-a-pull-request) for a replay miss beside a regression and an outage.
 
+## Diagnose a local eval result
+
+When nothing runs or no history appears, `npx trialkit doctor` (Python: `trialkit doctor`) checks the versions, the runner adapter, `eval-results/`, the `.gitignore` rule and the generated workflow, and prints a fix for each problem.
+
+Use the case id from the runner output. The command reads `eval-results/` by default.
+
+```sh
+npx trialkit why refund
+npx trialkit report eval-results --open
+```
+
+For Python, run `trialkit why refund` in your project environment. If the explanation prints a rerun command, run it from the original working directory (or the pytest root directory). A run without exact recorded test selectors has no rerun command.
+
 ## History and reports
 
 First [read the report from `eval-results/`](../README.md#reports-and-ci). For trends or comparison, save the baseline JSONL files in `eval-history/` before you run the eval again.

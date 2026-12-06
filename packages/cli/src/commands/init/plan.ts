@@ -16,7 +16,7 @@ import { BRAND } from './branding.js';
 import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
 import { evalTemplate } from './eval-template.js';
 import { updateGitignore } from './gitignore.js';
-import type { Model, PackageManager, Runner, Syntax } from './options.js';
+import { type Model, type PackageManager, type Runner, SYNTAXES, type Syntax } from './options.js';
 import { packageScripts } from './package-json.js';
 import { ownsWorkflow, workflow, workflowStatus } from './workflow.js';
 
@@ -117,7 +117,7 @@ function generatedExample(text: string, syntax: Syntax): boolean {
 
 function oldExamples(p: Project, settings: Settings): FilePlan[] {
   const rows: FilePlan[] = [];
-  for (const syntax of ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'] as const) {
+  for (const syntax of SYNTAXES) {
     if (syntax === settings.syntax) continue;
     const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
     const before = readInitText(path);

@@ -10,19 +10,22 @@ This is the command-line package.
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `trialkit init`                         | Create an example eval, scripts, an `eval-results/` ignore rule, and a PR workflow. See [Init](#init).                  |
 | `trialkit cases from-traces <paths...>` | Draft cases from trace exports (requires `@trialkit/cases`). See [Cases from trace exports](#cases-from-trace-exports). |
+| `trialkit doctor`                       | Check the setup and say what to fix. See [Doctor](#doctor).                                                             |
 | `trialkit report <paths...>`            | Summarize how eval results change over time. See [Report](#report).                                                     |
+| `trialkit report <paths...> --open`     | Write and open an HTML report.                                                                                          |
+| `trialkit why <case> [paths...]`        | Explain one case's last recorded result. See [Why](#why).                                                               |
 | `trialkit compare <base> <head>`        | Compare two sets of results and gate pull requests. See [Compare](#compare).                                            |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command for usage.
-- `init`, Markdown/JSON `report`, and `compare` work in both this npm CLI and the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md); HTML reports and `cases from-traces` require this npm `trialkit` CLI.
+- `init`, `doctor`, Markdown/JSON `report`, `why`, and `compare` work in both this npm CLI and the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md). HTML reports and `cases from-traces` require this npm CLI.
 
 **Exit codes**
 
-| Code | Meaning                                                                                                                                             |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success (for `compare`, comparison written and no active gate failed; does not prove no small regression occurred).                                 |
-| `1`  | Gate failed, conflict, nothing to report or compare, or operational error (writes `compare` output before exiting on gate failures).                |
-| `2`  | Invalid arguments, missing input path, `--out` conflict or verbatim `\\?\` path, ambiguous config hash prefix, or computation/count limit exceeded. |
+| Code | Meaning                                                                                                                                                     |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success (for `compare`, comparison written and no active gate failed; does not prove no small regression occurred).                                         |
+| `1`  | Gate failed, `doctor` check failed, conflict, nothing to report or compare, or operational error (writes `compare` output before exiting on gate failures). |
+| `2`  | Invalid arguments, missing input path, `--out` conflict or verbatim `\\?\` path, ambiguous config hash prefix, or computation/count limit exceeded.         |
 
 ## Install
 
@@ -31,7 +34,7 @@ npm install --save-dev trialkit @trialkit/core
 ```
 
 - Requires Node.js 22.23.4 or later (ESM only; TypeScript is not required).
-- `@trialkit/core` is a required peer; `@trialkit/cases` is an optional peer for `cases from-traces`.
+- `@trialkit/core` is a required peer; `@trialkit/cases` is an optional peer for `cases from-traces`, and `@trialkit/replay` for `doctor --cassettes`.
 - Verify installation with `npx trialkit --version` (exits `0`).
 - In a folder without `package.json`, run `npm init -y` first and confirm `npm prefix` matches that folder so npm does not install into an unrelated parent project.
 - Without a local install, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
@@ -137,10 +140,68 @@ await runEval(classifyEval, {
 - `labels` are string-valued (`model` and `prompt` are conventions, not requirements).
 - `config` is a plain JSON object recorded with its canonical hash for tested settings. See [the config of a run](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run).
 
+## Why
+
+After a local eval, replace `refund` with the case id shown by your runner:
+
+```sh
+npx trialkit why refund
+```
+
+`why` shows the verdict rule, trial outcomes, score and judge reasons, errors, and attachment names without their payloads. Text includes a POSIX shell rerun command when the recorded selectors can identify the failed or errored tests. Run it from the original working directory. Vitest can still rerun another test with the same full name if that test is unrecorded or if a nested project root lets a shorter path match.
+
+| Option              | Default                        | Meaning                     |
+| ------------------- | ------------------------------ | --------------------------- |
+| `[paths...]`        | `eval-results`                 | Input files or directories. |
+| `--eval <name>`     | All evals                      | Search only this eval.      |
+| `--run <id>`        | Latest run containing the case | Search only this run id.    |
+| `--format <format>` | `text`                         | `text` or `json`.           |
+
+If the case id does not match, the command exits `1` and suggests nearby ids. See the [local triage contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#local-triage) for the evidence limits and report hints.
+
+## Doctor
+
+When setup is wrong, one command says what to fix:
+
+```sh
+npx trialkit doctor
+```
+
+```text
+ok    runtime    Node.js 22.23.4 (needs >=22.23.4)
+ok    packages   4 installed, all 0.1.0
+fail  adapter    @trialkit/vitest is not installed
+                 fix: install @trialkit/vitest as a dev dependency
+warn  results    no eval-results folder here
+                 fix: run your evals, for example npm run eval
+ok    gitignore  eval-results/ is ignored by git
+```
+
+Each check prints `ok`, `warn` or `fail`, and a one-line fix for the last two. The command exits `1` when a check fails, and writes nothing. It uses no network. When a check cannot tell (no Git, a prerelease peer), it prints `warn` with the reason, never `ok`.
+
+| Check              | Looks at                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime`          | Node.js against the `engines` floor of this package.                                                                                                                                  |
+| `packages`         | Installed `@trialkit/*` packages share one version, and their peers are installed in range.                                                                                           |
+| `adapter`          | The runner that `init` detects (Vitest, Jest or `node:test`) has its `@trialkit/<runner>` adapter.                                                                                    |
+| `results`          | `eval-results/` exists and the history reader reads every file.                                                                                                                       |
+| `gitignore`        | `git check-ignore` says Git ignores the `eval-results/` folder; `warn` for any other answer.                                                                                          |
+| `cassettes`        | With `--cassettes`: every regular `*.json` file under the folder reads as a cassette (requires `@trialkit/replay`); other entries are skipped with a `warn`.                          |
+| `node-test-report` | `node:test` projects: `ok` only when the `eval` script is exactly the one `init` writes, which writes the TAP file that the pull-request workflow reads; `warn` for any other script. |
+| `workflow`         | A workflow that `init` wrote is what `trialkit init --dry-run` would write now. Other files are not checked.                                                                          |
+
+| Option              | Default        | Meaning                                         |
+| ------------------- | -------------- | ----------------------------------------------- |
+| `--dir <path>`      | Current folder | The project folder.                             |
+| `--cassettes <dir>` | None           | Also read each `*.json` file under this folder. |
+| `--format <format>` | `text`         | `text` or `json` (`{status, checks}`).          |
+
+See the [doctor contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#doctor).
+
 ## Report
 
 ```sh
-npx trialkit report eval-history
+npx trialkit report eval-results --open
 npx trialkit report eval-history --by model --last 30
 npx trialkit report eval-history --format markdown --out summary.md
 npx trialkit report eval-history --k 1,3
@@ -167,6 +228,7 @@ npx trialkit report eval-history --k 1,3
 | `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                          |
 | `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |
 | `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                               |
+| `--open`            | Off                                                 | Open the HTML file after writing it. Requires HTML file output.                                               |
 | `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                       |
 | `--version`         | —                                                   | Print the version and exit 0.                                                                                 |
 

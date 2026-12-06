@@ -10,6 +10,20 @@ After the reporter's drain deadline, JSON Lines does not dispatch queued lines o
 
 `RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run. Core omits the field when there are no such cases. Already published trial evidence stays in the file, but the open cases do not enter the summary case counts. `finish()` neither waits for those trials nor admits later work events.
 
+`CaseCompleted.test`, when present, identifies the original runner test: `runner` (`vitest`,
+`jest`, `node-test`, or `pytest`), `file` (relative to the runner's working directory or pytest
+root), and `name` (the full runner name in Jest and Vitest, the pytest node id, or the leaf test
+name in node:test). For node:test, `ancestors` lists the suite names outermost first. The adapter
+omits the target if its runner exposes only a flattened name that it cannot split reliably.
+Jest records `exact: true` only when no case-only name or unrelated test would match its filter.
+`selectorMatches`, when present, counts the tests with the same selector in the recorded file,
+including the test that produced the result.
+Programmatic runs and older files may omit these fields. They are not part of case or dataset identity.
+
+`attachmentNamesForCase` / `attachment_names_for_case` selects attachment headers for one
+nonempty case id, without retaining the attachment values. Attachments explicitly requested
+by name still retain their values. This option does not change file problems.
+
 The reader's `check` callback is synchronous. Async functions fail when the reader is created. TypeScript observes and refuses returned promises and thenables. Python refuses returned awaitables under the [disposal rule](scenarios.md#guards-late-work-and-late-reporters). An awaitable cannot be a problem reason.
 
 Path selection follows [Folders that a reader reads](#folders-that-a-reader-reads).

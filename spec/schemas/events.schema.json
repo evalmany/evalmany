@@ -223,6 +223,20 @@
           "description": "sha256 of the canonical JSON of the input of a case that started: the case input in the definition form, the input of the first run call in the test form. Absent for a case that was skipped before it ran, and for a case whose trials gave no input.",
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "test": {
+          "description": "The runner test that produced this result, when known.",
+          "type": "object",
+          "required": ["runner", "file", "name"],
+          "properties": {
+            "runner": { "enum": ["vitest", "jest", "node-test", "pytest"] },
+            "file": { "type": "string", "minLength": 1 },
+            "name": { "type": "string", "minLength": 1 },
+            "ancestors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "exact": { "type": "boolean" },
+            "selectorMatches": { "$ref": "#/$defs/count", "minimum": 1 }
+          },
+          "additionalProperties": false
         }
       }
     },

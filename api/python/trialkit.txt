@@ -25,11 +25,14 @@ class Arguments:
     head_config: list[ConfigSelector] = field(default_factory=list)
     fail_on_regression: bool = ...
     allow_missing_base: bool = ...
+    case_id: str = ...
+    run_id: str | None = ...
 
 def parse(argv: list[str]) -> Arguments: ...
 
 === cli/_history/types.pyi ===
 from _typeshed import Incomplete
+from trialkit.core.adapter import RunnerTest as RunnerTest
 from typing import Any, Literal, NotRequired, TypedDict
 
 CaseOutcome: Incomplete
@@ -71,6 +74,7 @@ class CaseRecord(TypedDict):
     reason: NotRequired[str]
     error: NotRequired[RecordedError]
     inputHash: NotRequired[str]
+    test: NotRequired[RunnerTest]
     tags: list[str]
 
 class CheckRecord(TypedDict):

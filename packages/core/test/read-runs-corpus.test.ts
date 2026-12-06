@@ -116,6 +116,32 @@ describe('the shared corpus of odd files', () => {
     }
   });
 
+  it('keeps headers for one case without discarding explicitly requested values', async () => {
+    const path = [join(folder, 'raw-payload.jsonl')];
+    const records = async (caseId: string, names?: readonly string[]) => {
+      for await (const file of readRuns(path, {
+        attachmentNamesForCase: caseId,
+        attachments: names,
+      })) {
+        expect(file.problems).toEqual([]);
+        return file.runs[0]?.attachments;
+      }
+      throw new Error('missing raw-payload fixture');
+    };
+    expect(await records('b')).toEqual([]);
+    expect(await records('a')).toEqual([
+      {
+        type: 'AttachmentAdded',
+        schemaVersion: 1,
+        runId: 'raw-payload',
+        caseId: 'a',
+        name: 'run',
+        trial: 'not a number',
+      },
+    ]);
+    expect(await records('a', ['run'])).toMatchObject([{ value: { input: 'x', output: 'y' } }]);
+  });
+
   it('keeps the attachments that the option names, and changes neither the runs nor the problems', async () => {
     const kept: Record<string, Record<string, unknown[]>> = {};
     for await (const file of readRuns([folder], { attachments: attachments.names })) {

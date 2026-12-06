@@ -1,0 +1,213 @@
+{
+  "description": "Each row writes `files` (relative path to text) in a new folder and makes it the working folder; with `git`, it runs `git init` there first. In a file text, `$run` stands for the `runStarted` event as one JSON line and `$cassette` for the `cassette` as JSON. The row runs `doctor --dir <folder>/<dir> --format json` with `args` (`dir` defaults to the folder itself), then compares each check in `expect` with [status, fragment of the message]. A name in `absent` must not be listed.",
+  "runStarted": {
+    "type": "RunStarted",
+    "schemaVersion": 1,
+    "runId": "run-1",
+    "time": "2026-01-01T00:00:00Z",
+    "evalName": "triage",
+    "labels": {},
+    "dataset": {
+      "id": "cases",
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 1
+    },
+    "policy": {
+      "trials": 1,
+      "verdict": "all",
+      "earlyStop": false,
+      "errorRetries": 0
+    },
+    "library": {
+      "name": "trialkit",
+      "version": "0.1.0"
+    }
+  },
+  "cassette": {
+    "version": 1,
+    "entries": []
+  },
+  "rows": [
+    {
+      "name": "results are read and ignored",
+      "files": {
+        ".gitignore": "node_modules\neval-results/\n",
+        "eval-results/run.jsonl": "$run\n"
+      },
+      "args": [],
+      "expect": {
+        "results": ["ok", "1 run"],
+        "gitignore": ["ok", "eval-results/"]
+      },
+      "absent": ["cassettes"],
+      "git": true
+    },
+    {
+      "name": "no results folder and no ignore rule",
+      "files": {},
+      "args": [],
+      "expect": {
+        "results": ["warn", "no eval-results folder"],
+        "gitignore": ["warn", "not ignored"]
+      },
+      "git": true
+    },
+    {
+      "name": "an unanchored root ignore rule covers a project below it",
+      "files": {
+        ".gitignore": "eval-results\n",
+        "app/placeholder": ""
+      },
+      "dir": "app",
+      "args": [],
+      "expect": {
+        "gitignore": ["ok", "eval-results/"]
+      },
+      "git": true
+    },
+    {
+      "name": "a root rule anchored to the root does not cover a project below it",
+      "git": true,
+      "files": {
+        ".gitignore": "/eval-results/\n",
+        "app/placeholder": ""
+      },
+      "dir": "app",
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "not ignored"]
+      }
+    },
+    {
+      "name": "a nearer .gitignore includes the folder again",
+      "git": true,
+      "files": {
+        ".gitignore": "eval-results/\n",
+        "app/.gitignore": "!eval-results/\n",
+        "app/placeholder": ""
+      },
+      "dir": "app",
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "not ignored"]
+      }
+    },
+    {
+      "name": "a folder that is not in a Git repository",
+      "files": {
+        ".gitignore": "eval-results/\n"
+      },
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "Git repository"]
+      }
+    },
+    {
+      "name": "a negation includes the folder again",
+      "files": {
+        ".gitignore": "eval-results/\n!eval-results/\n"
+      },
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "not ignored"]
+      },
+      "git": true
+    },
+    {
+      "name": "an empty results folder",
+      "files": {
+        "eval-results/placeholder": ""
+      },
+      "args": [],
+      "expect": {
+        "results": ["warn", "no .jsonl file"]
+      }
+    },
+    {
+      "name": "results that is a file",
+      "files": {
+        "eval-results": "text\n"
+      },
+      "args": [],
+      "expect": {
+        "results": ["fail", "not a folder"]
+      }
+    },
+    {
+      "name": "a file that is not JSON Lines",
+      "files": {
+        "eval-results/bad.jsonl": "not json\n",
+        "eval-results/run.jsonl": "$run\n"
+      },
+      "args": [],
+      "expect": {
+        "results": ["fail", "bad.jsonl"]
+      }
+    },
+    {
+      "name": "skipped lines in a usable file",
+      "files": {
+        "eval-results/run.jsonl": "$run\nnot json\n"
+      },
+      "args": [],
+      "expect": {
+        "results": ["warn", "run.jsonl: line 2"]
+      }
+    },
+    {
+      "name": "cassettes that read",
+      "files": {
+        "cassettes/a.json": "$cassette\n",
+        "cassettes/deep/b.json": "$cassette\n",
+        "cassettes/notes.txt": "x\n"
+      },
+      "args": ["--cassettes", "cassettes"],
+      "expect": {
+        "cassettes": ["ok", "2 cassettes"]
+      }
+    },
+    {
+      "name": "a cassette that does not read",
+      "files": {
+        "cassettes/a.json": "$cassette\n",
+        "cassettes/deep/b.json": "{}\n"
+      },
+      "args": ["--cassettes", "cassettes"],
+      "expect": {
+        "cassettes": ["fail", "b.json"]
+      }
+    },
+    {
+      "name": "a cassette folder without a cassette",
+      "files": {
+        "cassettes/notes.txt": "x\n"
+      },
+      "args": ["--cassettes", "cassettes"],
+      "expect": {
+        "cassettes": ["warn", "no .json file"]
+      }
+    },
+    {
+      "name": "a rule for result files leaves the folder itself unignored",
+      "git": true,
+      "files": {
+        ".gitignore": "eval-results/*.jsonl\n"
+      },
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "not ignored"]
+      }
+    },
+    {
+      "name": "a rule for one file name leaves the folder itself unignored",
+      "git": true,
+      "files": {
+        ".gitignore": "/eval-results/run.jsonl\n"
+      },
+      "args": [],
+      "expect": {
+        "gitignore": ["warn", "not ignored"]
+      }
+    }
+  ]
+}

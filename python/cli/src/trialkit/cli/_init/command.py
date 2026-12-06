@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TypeVar
+from typing import NamedTuple, TypeVar
 
 from trialkit.cli import _version
 from trialkit.cli._args import UsageError
@@ -132,10 +132,17 @@ def _print_plan(
     return 0
 
 
-def init(args: InitArgs, supplied: Io) -> int:
-    """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
+class Plan(NamedTuple):
+    """What `init` would do now: the choices, the planned files and the install command."""
+
+    choice: _Selections
+    files: list[FilePlan]
+    command: list[str]
+
+
+def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
+    """Makes the choices and plans every file, without writing."""
     io = replace(supplied, prompt=None) if args.yes else supplied
-    p = project(args.dir)
     choice = _selections(p, args, io)
     settings = Settings(
         model=choice.model,
@@ -149,8 +156,13 @@ def init(args: InitArgs, supplied: Io) -> int:
             else _version.ACTION_COMMIT
         ),
     )
-    files = file_plan(p, settings)
-    command = install_command(choice.pm.value)
+    return Plan(choice, file_plan(p, settings), install_command(choice.pm.value))
+
+
+def init(args: InitArgs, io: Io) -> int:
+    """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
+    p = project(args.dir)
+    choice, files, command = plan_init(p, args, io)
     status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
     if status != 0 or args.dry_run:
         return status

@@ -50,6 +50,7 @@ class TrialScore:
     judge: dict[str, str]
     label: str | None = None
     order_consistent: bool | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +141,7 @@ def projected_files(
     *,
     attachments: list[str] | None = None,
     run_ids: list[str] | None = None,
+    attachment_names_for_case: str | None = None,
 ) -> Iterator[tuple[FileRuns, dict[int, DecodedEvent]]]:
     """The reader decides what survives; consume projections only for the events it yields."""
     projected: dict[int, DecodedEvent] = {}
@@ -157,7 +159,13 @@ def projected_files(
             projected[identity] = decoded
         return None
 
-    for file in read_runs(paths, attachments=attachments, run_ids=run_ids, check=check):
+    for file in read_runs(
+        paths,
+        attachments=attachments,
+        run_ids=run_ids,
+        check=check,
+        attachment_names_for_case=attachment_names_for_case,
+    ):
         yield file, projected
         projected.clear()
 
@@ -255,7 +263,7 @@ def _trial_completed(event: Mapping[str, object]) -> TrialEvent:
 
 def _trial_score(item: Any) -> TrialScore:
     score = _object(item, "score")
-    _optional_text(score, "reason", "score reason")
+    reason = _optional_text(score, "reason", "score reason")
     data = score.get("data", _MISSING)
     name = _field(score, "name", _string, "score name")
     version = _field(score, "version", _string, "score version")
@@ -275,6 +283,7 @@ def _trial_score(item: Any) -> TrialScore:
         judge=judge,
         label=label if isinstance(label, str) else None,
         order_consistent=order_consistent if isinstance(order_consistent, bool) else None,
+        reason=reason,
     )
 
 
@@ -373,8 +382,34 @@ def _case_record(event: Mapping[str, object]) -> dict[str, Any]:
         record["reason"] = reason
     if input_hash is not None:
         record["inputHash"] = input_hash
+    target = _test_target(event.get("test"))
+    if target is not None:
+        record["test"] = target
     _check_case_total(record["passes"], record["failures"], record["errors"])
     return record
+
+
+def _test_target(value: object) -> dict[str, Any] | None:
+    if not isinstance(value, dict) or value.get("runner") not in (
+        "vitest",
+        "jest",
+        "node-test",
+        "pytest",
+    ):
+        return None
+    file, name = value.get("file"), value.get("name")
+    if not (isinstance(file, str) and file and isinstance(name, str) and name):
+        return None
+    target = {"runner": value["runner"], "file": file, "name": name}
+    ancestors = value.get("ancestors")
+    if isinstance(ancestors, list) and all(isinstance(part, str) for part in ancestors):
+        target["ancestors"] = ancestors
+    if isinstance(value.get("exact"), bool):
+        target["exact"] = value["exact"]
+    matches = value.get("selectorMatches")
+    if safe_count(matches) and matches > 0:
+        target["selectorMatches"] = int(matches)
+    return target
 
 
 def _check_case_total(*counts: int) -> None:

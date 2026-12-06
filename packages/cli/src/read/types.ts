@@ -1,4 +1,5 @@
 import type {
+  CaseCompleted,
   CaseOutcome,
   CheckOutcome,
   RunStarted,
@@ -42,6 +43,7 @@ export interface CaseRecord {
   errors: number;
   reason?: string;
   error?: RecordedError;
+  test?: CaseCompleted['test'];
   /**
    * `inputHash` of `CaseCompleted`: `sha256:` and the hash of the input of the case. Absent for a
    * case that did not start, for a test body that never called `run`, and in a run that an earlier

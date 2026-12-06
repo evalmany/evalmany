@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypedDict
 
+from trialkit.core.adapter import RunnerTest
+
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
 CheckOutcome = Literal["pass", "fail", "error", "skip"]
 TrialOutcome = Literal["pass", "fail", "error"]
@@ -61,6 +63,7 @@ class CaseRecord(TypedDict):
     error: NotRequired[RecordedError]
     # `sha256:` and the hash of the input, when the case ran and its writer recorded it.
     inputHash: NotRequired[str]
+    test: NotRequired[RunnerTest]
     # The tags of the case. Empty for a case that was skipped before it started.
     tags: list[str]
 

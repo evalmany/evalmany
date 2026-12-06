@@ -18,6 +18,16 @@ export interface ReportArgs {
   format: ReportFormat;
   /** A file, or `-` for stdout. */
   out: string;
+  open: boolean;
+}
+
+export interface WhyArgs {
+  command: 'why';
+  caseId: string;
+  paths: string[];
+  evalName: string | undefined;
+  runId: string | undefined;
+  format: 'text' | 'json';
 }
 
 export interface CompareArgs {
@@ -45,8 +55,10 @@ export const USAGE = `Usage: trialkit <command> [options]
 
 Commands:
   init                   Create an eval, scripts and a pull-request workflow.
+  doctor                 Check the setup and say what to fix.
   cases from-traces      Draft cases from trace exports.
   report <paths...>      Show how the results change over time.
+  why <case> [paths...]  Explain the latest result of one case.
   compare <base> <head>  Show what changed between two sets of results.
 
 trialkit report <paths...> [options]
@@ -69,8 +81,18 @@ trialkit report <paths...> [options]
   --format <format>  html (default), markdown or json.
   --out <file>       The output file, or - for stdout.
                      Default: ${DEFAULT_HTML_FILE} for html, stdout for markdown and json.
+  --open             Open the HTML file after writing it.
 
   Exit codes: 0 the report is written; 1 there are no runs to report, or an error occurred.
+
+trialkit why <case> [paths...] [options]
+
+  Show the recorded case outcome, verdict rule, trials, scores, errors, and attachment names.
+  Reads eval-results unless paths are given.
+
+  --eval <name>      Search only this eval.
+  --run <id>         Search only this run id.
+  --format <format>  text (default) or json.
 
 trialkit compare <base> <head> [options]
 
@@ -131,7 +153,7 @@ trialkit compare <base> <head> [options]
   an error occurred. The output is written before a code 1 for a failed gate or for nothing
   compared.
 
-Both commands: -h, --help shows this help. Exit code 2: the arguments are not valid.
+All commands: -h, --help shows this help. Exit code 2: the arguments are not valid.
 trialkit --version prints the version and exits with code 0.
 `;
 
@@ -148,6 +170,8 @@ interface Values {
   k?: string | undefined;
   format?: string | undefined;
   out?: string | undefined;
+  open?: boolean | undefined;
+  run?: string | undefined;
   'fail-on-regression'?: boolean | undefined;
   'gate-flips'?: string[] | undefined;
   'no-gate-rate'?: boolean | undefined;
@@ -163,7 +187,9 @@ interface Values {
 }
 
 /** The command and its options, or a request for the help or the version. Throws a `UsageError`. */
-export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' | 'version' {
+export function parse(
+  argv: readonly string[],
+): ReportArgs | CompareArgs | WhyArgs | 'help' | 'version' {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -177,6 +203,8 @@ export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help
       k: { type: 'string' },
       format: { type: 'string' },
       out: { type: 'string' },
+      open: { type: 'boolean' },
+      run: { type: 'string' },
       'fail-on-regression': { type: 'boolean' },
       'gate-flips': { type: 'string', multiple: true },
       'no-gate-rate': { type: 'boolean' },
@@ -197,6 +225,7 @@ export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help
   if (command === undefined) throw new UsageError('missing command');
   if (command === 'report') return parseReport(values, paths);
   if (command === 'compare') return parseCompare(values, paths);
+  if (command === 'why') return parseWhy(values, paths);
   throw new UsageError(`unknown command "${command}"`);
 }
 
@@ -213,16 +242,24 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     'base-config',
     'head-config',
   ]);
+  rejectOptions('report', 'why', values, ['run']);
   if (paths.length === 0) throw new UsageError('report needs at least one path');
   const format = values.format ?? 'html';
   if (!REPORT_FORMATS.includes(format)) {
     throw new UsageError(`--format must be html, markdown or json, got "${format}"`);
   }
+  const out = values.out ?? (format === 'html' ? DEFAULT_HTML_FILE : '-');
+  if (values.open && (format !== 'html' || out === '-')) {
+    throw new UsageError(
+      `--open needs an HTML file, got --format ${format} --out ${JSON.stringify(out)}; use --format html --out report.html`,
+    );
+  }
   return {
     command: 'report',
     paths,
     format: format as ReportFormat,
-    out: values.out ?? (format === 'html' ? DEFAULT_HTML_FILE : '-'),
+    out,
+    open: values.open === true,
     options: {
       ...byOption(values),
       ...(values.mark !== undefined && { mark: [...new Set(splitList(values.mark))] }),
@@ -235,7 +272,8 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
 }
 
 function parseCompare(values: Values, paths: string[]): CompareArgs {
-  rejectOptions('compare', 'report', values, ['mark', 'since', 'last']);
+  rejectOptions('compare', 'report', values, ['mark', 'since', 'last', 'open']);
+  rejectOptions('compare', 'why', values, ['run']);
   const [base, head, ...extra] = paths;
   if (base === undefined || head === undefined || extra.length > 0) {
     throw new UsageError('compare needs two paths: a base and a head');
@@ -267,6 +305,25 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
     out: values.out ?? '-',
     failOnRegression: values['fail-on-regression'] === true,
     allowMissingBase: values['allow-missing-base'] === true,
+  };
+}
+
+function parseWhy(values: Values, [caseId, ...paths]: string[]): WhyArgs {
+  const extra = Object.keys(values).find((name) => !['eval', 'run', 'format'].includes(name));
+  if (extra) throw new UsageError(`why does not take --${extra}; see trialkit why --help`);
+  if (!caseId) throw new UsageError('why needs a case id: trialkit why <case> [paths...]');
+  if (values.run === '') throw new UsageError('--run must be a non-empty run id');
+  const format = values.format ?? 'text';
+  if (format !== 'text' && format !== 'json') {
+    throw new UsageError(`--format for why must be text or json, got ${JSON.stringify(format)}`);
+  }
+  return {
+    command: 'why',
+    caseId,
+    paths: paths.length ? paths : ['eval-results'],
+    evalName: values.eval,
+    runId: values.run,
+    format,
   };
 }
 

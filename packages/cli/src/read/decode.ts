@@ -346,6 +346,7 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
   const reason = optionalText(event, 'reason');
   const inputHash = optionalHash(event, 'inputHash');
+  const test = testTarget(event['test']);
   const record = {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
@@ -354,9 +355,26 @@ function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
     errors: field(event, 'errors', safeCount),
     ...(reason !== undefined && { reason }),
     ...(inputHash !== undefined && { inputHash }),
+    ...(test !== undefined && { test }),
   };
   checkCaseTotal(record);
   return record;
+}
+
+function testTarget(value: unknown): CaseRecord['test'] {
+  if (!isPlainObject(value)) return undefined;
+  const { runner, file, name, ancestors, exact, selectorMatches } = value;
+  if (runner !== 'vitest' && runner !== 'jest' && runner !== 'node-test' && runner !== 'pytest')
+    return undefined;
+  if (typeof file !== 'string' || !file || typeof name !== 'string' || !name) return undefined;
+  return {
+    runner,
+    file,
+    name,
+    ...(isStringArray(ancestors) && { ancestors }),
+    ...(typeof exact === 'boolean' && { exact }),
+    ...(isPositiveCount(selectorMatches) && { selectorMatches }),
+  };
 }
 
 /** The reports add the counts of a case, so the sum must be exact as well. */

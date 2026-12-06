@@ -28,6 +28,7 @@ from trialkit.core.adapter import (
     Body,
     EvalSuite,
     EvalTest,
+    RunnerTest,
     Suite,
     SuiteTest,
     TestReport,
@@ -260,6 +261,14 @@ class SuiteRun:
             return self._call(test.run(body))
         return self._call(test.run())
 
+    def set_test_targets(self, items: Iterable[tuple[str, pytest.Item]]) -> None:
+        targets: dict[str, RunnerTest] = {}
+        for name, item in items:
+            file, separator, _ = item.nodeid.partition("::")
+            if file and separator:
+                targets[name] = {"runner": "pytest", "file": file, "name": item.nodeid}
+        self._suite.set_test_targets(targets)
+
     def trials_of(self, name: str) -> str | None:
         """The trial counts of the case, as `2/3 trials passed`, once it ended and ran a trial."""
         ended = self._outcomes.cases.get(name)
@@ -434,6 +443,7 @@ class Registry:
                 worker=self._worker,
                 look_ahead=look_ahead,
             )
+            run.set_test_targets(self._selected.get(declaration, ()))
         return run
 
     def close(self) -> None:

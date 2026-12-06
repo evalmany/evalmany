@@ -50,7 +50,7 @@ from trialkit.core._definitions import (
     scorer,
 )
 from trialkit.core._errors import SuiteEnded, misuse
-from trialkit.core._events import Reporter
+from trialkit.core._events import Reporter, RunnerTest
 from trialkit.core._jsontext import describe_value
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._policy import TrialPolicy, required_passes, resolve_policy
@@ -104,6 +104,7 @@ __all__ = [
     "EvalTestContext",
     "Metadata",
     "Run",
+    "RunnerTest",
     "Suite",
     "SuiteTest",
     "TestReport",
@@ -217,6 +218,7 @@ class _SuiteBase:
         self._checked = checked
         self._options = options
         self._start = functools.partial(begin_run, checked, options, in_suite=True)
+        self._test_targets: dict[str, RunnerTest] | None = None
         self._dataset = checked.cases
         self._needs = required_passes(checked.policy)
         self._token_budget = options.token_budget
@@ -230,6 +232,10 @@ class _SuiteBase:
         self._started = _Once(self._start_run)
         self._active_cases: set[asyncio.Task[CaseResult]] = set()
         self._closed = False
+
+    def set_test_targets(self, targets: Mapping[str, RunnerTest]) -> None:
+        """Record runner-provided selectors by case id. Call before the first test."""
+        self._test_targets = {case: target.copy() for case, target in targets.items()}
 
     @property
     def unskipped_case_ids(self) -> tuple[str, ...]:
@@ -293,7 +299,7 @@ class _SuiteBase:
 
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
-        self._run = await self._start()
+        self._run = await self._start(test_targets=self._test_targets)
         if self._closed:
             await self._run._finish_once()
         return self._run

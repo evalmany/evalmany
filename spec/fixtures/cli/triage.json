@@ -1,0 +1,179 @@
+{
+  "runs": [
+    {
+      "id": "earlier",
+      "eval": "legacy",
+      "time": "2026-01-01T00:00:00Z",
+      "events": [
+        {
+          "type": "CaseCompleted",
+          "caseId": "refund",
+          "outcome": "pass",
+          "passes": 1,
+          "failures": 0,
+          "errors": 0
+        }
+      ]
+    },
+    {
+      "id": "failed",
+      "eval": "triage",
+      "time": "2026-01-01T00:01:00Z",
+      "events": [
+        { "type": "CaseStarted", "caseId": "refund", "tags": [] },
+        { "type": "TrialStarted", "caseId": "refund", "trial": 1 },
+        {
+          "type": "AttachmentAdded",
+          "caseId": "refund",
+          "trial": 1,
+          "name": "response",
+          "value": "not for display"
+        },
+        {
+          "type": "TrialCompleted",
+          "caseId": "refund",
+          "trial": 1,
+          "outcome": "fail",
+          "durationMs": 0,
+          "scores": [
+            {
+              "name": "exact",
+              "version": "1",
+              "value": 0,
+              "pass": false,
+              "reason": "Expected refund"
+            },
+            {
+              "name": "rubric",
+              "version": "2",
+              "value": 0.25,
+              "pass": false,
+              "reason": "Missing policy",
+              "data": { "judge": { "model": "local:fake" } }
+            }
+          ]
+        },
+        { "type": "TrialStarted", "caseId": "refund", "trial": 2 },
+        {
+          "type": "TrialCompleted",
+          "caseId": "refund",
+          "trial": 2,
+          "outcome": "error",
+          "durationMs": 0,
+          "scores": [],
+          "error": { "name": "Timeout", "message": "Backend timed out" },
+          "errorClass": "infrastructure"
+        },
+        {
+          "type": "CaseCompleted",
+          "caseId": "refund",
+          "outcome": "fail",
+          "reason": "not enough passes",
+          "passes": 0,
+          "failures": 1,
+          "errors": 1,
+          "test": {
+            "runner": "pytest",
+            "file": "@evals/test_app.py",
+            "name": "@evals/test_app.py::test_refund[Bob's $case]"
+          }
+        },
+        {
+          "type": "CaseCompleted",
+          "caseId": "ticket-2",
+          "outcome": "error",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1,
+          "test": {
+            "runner": "pytest",
+            "file": "@evals/test_app.py",
+            "name": "@evals/test_app.py::test_ticket[2]"
+          }
+        },
+        {
+          "type": "CaseCompleted",
+          "caseId": "ticket-10",
+          "outcome": "pass",
+          "passes": 1,
+          "failures": 0,
+          "errors": 0
+        }
+      ]
+    },
+    {
+      "id": "latest",
+      "eval": "triage",
+      "time": "2026-01-01T00:02:00Z",
+      "events": [
+        { "type": "CaseStarted", "caseId": "pending", "tags": [] },
+        { "type": "TrialStarted", "caseId": "pending", "trial": 1 }
+      ]
+    }
+  ],
+  "why": {
+    "runId": "failed",
+    "evalName": "triage",
+    "caseId": "refund",
+    "outcome": "fail",
+    "reason": "not enough passes",
+    "verdict": { "atLeast": 2 },
+    "trials": [
+      {
+        "trial": 1,
+        "outcome": "fail",
+        "scores": [
+          {
+            "name": "exact",
+            "version": "1",
+            "value": 0,
+            "pass": false,
+            "reason": "Expected refund"
+          },
+          {
+            "name": "rubric",
+            "version": "2",
+            "value": 0.25,
+            "pass": false,
+            "reason": "Missing policy",
+            "judge": { "model": "local:fake" }
+          }
+        ],
+        "attachments": ["response"],
+        "omittedScores": 0,
+        "omittedAttachments": 0
+      },
+      {
+        "trial": 2,
+        "outcome": "error",
+        "scores": [],
+        "error": { "name": "Timeout", "message": "Backend timed out" },
+        "errorClass": "infrastructure",
+        "attachments": [],
+        "omittedScores": 0,
+        "omittedAttachments": 0
+      }
+    ],
+    "omittedTrials": 0
+  },
+  "hint": "pytest './@evals/test_app.py::test_refund[Bob'\"'\"'s $case]' './@evals/test_app.py::test_ticket[2]'",
+  "regexHints": [
+    [
+      "vitest",
+      "npx vitest run './evals/Bob'\"'\"'s tests.js' -t '^(?:suite case\\[1\\]\\$|suite case\\.2)$'"
+    ],
+    [
+      "jest",
+      "npx jest --runTestsByPath './evals/Bob'\"'\"'s tests.js' -t '^(?:suite case\\[1\\]\\$|suite case\\.2)$'"
+    ],
+    [
+      "node-test",
+      "node --test --test-name-pattern='^(?:suite case\\[1\\]\\$|suite case\\.2)$' './evals/Bob'\"'\"'s tests.js'"
+    ]
+  ],
+  "vitestFiles": [
+    { "file": "legacy/EVALS/Bob's tests.js", "name": "suite case[1]$", "hint": false },
+    { "file": "legacy/evals/Bob's tests.js", "name": "suite case[1]$ extra", "hint": true },
+    { "file": "legacy/other.test.js", "name": "suite case[1]$", "hint": true }
+  ]
+}

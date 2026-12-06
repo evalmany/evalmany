@@ -79,6 +79,18 @@ def test_x_stops_the_session_and_the_run_still_ends(pytester: pytest.Pytester) -
     assert run.summary["ok"] is False
 
 
+def test_recorded_node_id_reruns_only_the_failed_case(pytester: pytest.Pytester) -> None:
+    result = run_module(pytester, THREE)
+    result.assert_outcomes(failed=2, passed=2)
+    target = read_run(pytester).case("bad")["test"]
+    assert target == {
+        "runner": "pytest",
+        "file": "test_demo.py",
+        "name": "test_demo.py::test_three[bad]",
+    }
+    pytester.runpytest(target["name"]).assert_outcomes(failed=1)
+
+
 def test_a_reporter_error_fails_the_session_and_none_of_the_tests(
     pytester: pytest.Pytester,
 ) -> None:

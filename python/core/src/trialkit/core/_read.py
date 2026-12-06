@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._events import SCHEMA_VERSION
@@ -38,6 +38,8 @@ class _ReadAttachment(TypedDict):
     runId: str
     schemaVersion: int | float
     name: str
+    caseId: NotRequired[object]
+    trial: NotRequired[object]
 
 
 CUT_OFF = f"{INVALID_JSON} (the line is cut off, or the file is not JSON Lines)"
@@ -107,6 +109,7 @@ def read_runs(
     attachments: Sequence[str] | None = None,
     run_ids: Sequence[str] | None = None,
     check: Callable[[ReadEvent], str | None] | None = None,
+    attachment_names_for_case: str | None = None,
 ) -> Iterator[FileRuns]:
     """Reads the runs from JSON Lines files, such as the files that `jsonl_file` writes.
 
@@ -122,6 +125,9 @@ def read_runs(
     events appear in `ReadRun.attachments` in file order when their run started earlier in the same
     file and has no `RunCompleted` yet; others are omitted silently without checking their fields.
     Invalid values raise `TypeError` immediately.
+
+    `attachment_names_for_case` keeps attachment headers for a nonempty case id. It omits
+    values unless `attachments` explicitly requests the name.
 
     `run_ids` is a list or tuple of non-empty strings, or `None` to include all runs. An empty list
     selects none. Lines with an unselected run id, including attachments, are omitted silently.
@@ -150,11 +156,21 @@ def read_runs(
     """
     check_paths("read_runs", paths)
     _check_attachments(attachments)
+    if attachment_names_for_case is not None and (
+        not isinstance(attachment_names_for_case, str) or not attachment_names_for_case
+    ):
+        raise TypeError(
+            "read_runs: attachment_names_for_case must be a non-empty string, "
+            f"got {describe_value(attachment_names_for_case)}"
+        )
     _check_run_ids(run_ids)
     if check is not None:
         require_plain_function("read_runs: check", check)
     return _read(
-        paths, frozenset(attachments or ()), None if run_ids is None else frozenset(run_ids), check
+        paths,
+        _AttachmentFilter(frozenset(attachments or ()), attachment_names_for_case),
+        None if run_ids is None else frozenset(run_ids),
+        check,
     )
 
 
@@ -178,15 +194,21 @@ def _check_run_ids(run_ids: object) -> None:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _AttachmentFilter:
+    names: frozenset[str]
+    case_id: str | None
+
+
 def _read(
     paths: Sequence[str | os.PathLike[str]],
-    names: frozenset[str],
+    attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
 ) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
     for file in discover_jsonl_files(paths):
-        found = _read_file_runs(file, names, run_ids, check)
+        found = _read_file_runs(file, attachments, run_ids, check)
         runs, problems = found.runs, found.problems
         fresh: list[ReadRun] = []
         for run in runs:
@@ -201,7 +223,7 @@ def _read(
 
 def _read_file_runs(
     file: str,
-    names: frozenset[str],
+    attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
 ) -> FileRuns:
@@ -212,7 +234,7 @@ def _read_file_runs(
     try:
         for number, text in content_lines(file):
             last = number
-            reason = _add_line(collected, text, names, run_ids, check)
+            reason = _add_line(collected, text, attachments, run_ids, check)
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
     except Unreadable as error:
@@ -236,7 +258,7 @@ def _read_file_runs(
 def _add_line(
     runs: dict[str, _Collected],
     text: str,
-    names: frozenset[str],
+    attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
 ) -> str | None:
@@ -252,13 +274,15 @@ def _add_line(
     if isinstance(event, str):
         return event
     if event["type"] == "AttachmentAdded":
-        _keep_attachment(runs, event, names)
+        _keep_attachment(runs, event, attachments)
         return None
     reason = None if check is None else plain_result("read_runs: check", check(event))
     return reason if reason is not None else _add_event(runs, event)
 
 
-def _keep_attachment(runs: dict[str, _Collected], event: ReadEvent, names: frozenset[str]) -> None:
+def _keep_attachment(
+    runs: dict[str, _Collected], event: ReadEvent, attachments: _AttachmentFilter
+) -> None:
     """Keeps the `AttachmentAdded` event when its name is wanted and its run is open in this file.
 
     Any other `AttachmentAdded` event is omitted silently. It never starts a run, never ends one,
@@ -266,8 +290,21 @@ def _keep_attachment(runs: dict[str, _Collected], event: ReadEvent, names: froze
     """
     run = runs.get(event["runId"])
     name = event.get("name")
-    if run is not None and not run.complete and isinstance(name, str) and name in names:
+    if run is None or run.complete or not isinstance(name, str):
+        return
+    if name in attachments.names:
         run.attachments.append(cast("_ReadAttachment", event))
+    elif attachments.case_id is not None and event.get("caseId") == attachments.case_id:
+        run.attachments.append(
+            {
+                "type": "AttachmentAdded",
+                "runId": event["runId"],
+                "schemaVersion": event["schemaVersion"],
+                "name": name,
+                "caseId": attachments.case_id,
+                "trial": event.get("trial"),
+            }
+        )
 
 
 def _event_of(value: object) -> ReadEvent | str:

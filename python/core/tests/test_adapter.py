@@ -195,6 +195,7 @@ class TestModule:
             "LOG_ATTACHMENT",
             "Metadata",
             "Run",
+            "RunnerTest",
             "Suite",
             "SuiteTest",
             "TestReport",

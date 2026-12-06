@@ -394,7 +394,7 @@ export declare function readTrials(runs: readonly {
 
 === dist/esm/read/types.d.ts ===
 export {};
-import type { CaseOutcome, CheckOutcome, RunStarted, RunSummary, Span, TrialOutcome } from '@trialkit/core';
+import type { CaseCompleted, CaseOutcome, CheckOutcome, RunStarted, RunSummary, Span, TrialOutcome } from '@trialkit/core';
 import type { FileRuns } from '@trialkit/core/node';
 import type { LogEntry } from '@trialkit/core/internal';
 export interface CaseRecord {
@@ -406,6 +406,7 @@ export interface CaseRecord {
     errors: number;
     reason?: string;
     error?: RecordedError;
+    test?: CaseCompleted['test'];
     inputHash?: string;
 }
 export interface CheckRecord {

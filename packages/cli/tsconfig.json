@@ -13,7 +13,8 @@
       "@trialkit/core/internal/node": ["../core/src/node/internal.ts"],
       "@trialkit/core/node": ["../core/src/node/index.ts"],
       "@trialkit/core/otel": ["../core/src/otel.ts"],
-      "@trialkit/core/util": ["../core/src/util.ts"]
+      "@trialkit/core/util": ["../core/src/util.ts"],
+      "@trialkit/replay/node": ["../replay/src/node/index.ts"]
     }
   },
   "include": ["src", "test"],

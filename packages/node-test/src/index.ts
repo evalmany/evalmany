@@ -1,3 +1,4 @@
+import { relative, sep } from 'node:path';
 import { after, describe, type TestContext, test } from 'node:test';
 import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
 import {
@@ -9,6 +10,7 @@ import {
   type EvalOptions,
   type Suite,
   type SuiteOptions,
+  type SuiteScope,
   type SuiteTest,
   type TestReport,
 } from '@trialkit/core/adapter';
@@ -28,6 +30,11 @@ type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
 const NO_TIMEOUT = 2 ** 31 - 1;
 
 const scopeForFile = createSuiteScopes();
+interface RegisteredName {
+  identity: string;
+  count: number;
+}
+const recordedNames = new WeakMap<SuiteScope, Map<string, RegisteredName | null>>();
 
 /** Declares a node:test suite from test bodies; `declare` runs immediately. */
 export function describeEval<I, O>(
@@ -57,14 +64,16 @@ export function withDefaults(defaults: TrialPolicy): {
 function declareSuite(suite: Suite): void {
   let declarationFailure: { error: unknown } | undefined;
   // `concurrency: false` keeps the tests in order, also inside a suite that sets `concurrency`.
-  describe(suite.name, { concurrency: false }, ({ filePath }) => {
+  describe(suite.name, { concurrency: false }, (ctx) => {
+    const scope = scopeForFile(ctx.filePath);
     let tests: readonly SuiteTest[];
     try {
-      tests = suite.testsFor(scopeForFile(filePath));
+      tests = suite.testsFor(scope);
     } catch (error) {
       declarationFailure = { error };
       return;
     }
+    const target = recordTargets(ctx, suite.name, scope, tests);
     let selected = false;
     for (const { name, mode, run } of tests) {
       const options = { timeout: NO_TIMEOUT, ...(mode !== undefined && { [mode]: true }) };
@@ -75,7 +84,7 @@ function declareSuite(suite: Suite): void {
           const nameFilter = (arg: string) =>
             arg.startsWith('--test-name-pattern') || arg.startsWith('--test-skip-pattern');
           const filtered = process.execArgv.some(nameFilter);
-          suite.select(filtered ? [name] : tests.map((entry) => entry.name));
+          suite.select(filtered ? [name] : tests.map((entry) => entry.name), target);
           selected = true;
         }
         settle(await run(t.signal), t);
@@ -86,6 +95,82 @@ function declareSuite(suite: Suite): void {
   // Node calls the builder synchronously but catches its throws as suite failures. Throw from
   // the declaration itself so a child-test filter cannot turn the file into a pass.
   if (declarationFailure !== undefined) throw declarationFailure.error;
+}
+
+function recordTargets(
+  ctx: { filePath?: string | undefined },
+  suiteName: string,
+  scope: SuiteScope,
+  tests: readonly SuiteTest[],
+): Parameters<Suite['select']>[1] {
+  if (!(ctx.filePath && 'fullName' in ctx) || typeof ctx.fullName !== 'string') return undefined;
+  const file = relative(process.cwd(), ctx.filePath).split(sep).join('/');
+  const ancestors = suitePath(ctx.fullName, suiteName);
+  if (!file) return undefined;
+  let names = recordedNames.get(scope);
+  if (names === undefined) {
+    names = new Map();
+    recordedNames.set(scope, names);
+  }
+  const registered = names;
+  // An ambiguous title can block another selector but cannot supply one.
+  const parent = ancestors?.join(' ') ?? ctx.fullName.replaceAll(' > ', ' ');
+  const title = (name: string) => `${parent} ${name}`.trim();
+  if (ancestors) registerAncestors(registered, ancestors);
+  for (const { name, mode } of tests) {
+    if (mode === 'skip') continue;
+    registered.set(name, null);
+    registerName(registered, title(name), ancestors && JSON.stringify([...ancestors, name]));
+  }
+  if (!ancestors) return undefined;
+  return (name) => {
+    const match = registered.get(title(name));
+    if (!match) return undefined;
+    return {
+      runner: 'node-test',
+      file,
+      name,
+      ancestors,
+      ...(match.count > 1 && { selectorMatches: match.count }),
+    };
+  };
+}
+
+function registerAncestors(
+  names: Map<string, RegisteredName | null>,
+  ancestors: readonly string[],
+): void {
+  // Node matches each bare ancestor name and its full name, not just the leaf's full name.
+  let prefix = '';
+  for (const ancestor of ancestors) {
+    prefix = prefix ? `${prefix} ${ancestor}` : ancestor;
+    names.set(ancestor, null);
+    names.set(prefix.trim(), null);
+  }
+}
+
+function registerName(
+  names: Map<string, RegisteredName | null>,
+  title: string,
+  identity: string | undefined,
+): void {
+  const old = names.get(title);
+  if (identity === undefined || old === null || (old && old.identity !== identity))
+    names.set(title, null);
+  else if (old) old.count++;
+  else names.set(title, { identity, count: 1 });
+}
+
+function suitePath(fullName: string, suiteName: string): string[] | undefined {
+  const separator = ' > ';
+  if (suiteName.includes(separator)) return undefined;
+  if (fullName === suiteName) return [suiteName];
+  const suffix = separator + suiteName;
+  if (!fullName.endsWith(suffix)) return undefined;
+  const parent = fullName.slice(0, -suffix.length);
+  // SuiteContext only gives a flat name. Two separators may mean nesting or a literal name.
+  if (parent && !parent.includes(separator)) return [parent, suiteName];
+  return undefined;
 }
 
 /**

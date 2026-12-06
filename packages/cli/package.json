@@ -47,15 +47,20 @@
   },
   "peerDependencies": {
     "@trialkit/cases": "workspace:^",
-    "@trialkit/core": "workspace:^"
+    "@trialkit/core": "workspace:^",
+    "@trialkit/replay": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@trialkit/cases": {
+      "optional": true
+    },
+    "@trialkit/replay": {
       "optional": true
     }
   },
   "devDependencies": {
     "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*"
+    "@trialkit/core": "workspace:*",
+    "@trialkit/replay": "workspace:*"
   }
 }

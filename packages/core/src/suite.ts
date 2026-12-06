@@ -2,6 +2,7 @@
 // tests, the one run of each test, the order of the cases and the set checks, and close().
 import { misuse } from './brands.js';
 import { failureReason, SuiteEnded } from './errors.js';
+import type { CaseCompleted } from './events.js';
 import type { StartRunOptions } from './options.js';
 import type { OpenRun } from './run.js';
 import { checksReport, problems, type TestReport } from './test-report.js';
@@ -135,8 +136,8 @@ export interface Suite {
    * last when present. Use the scope returned by the adapter's `createSuiteScopes()` lookup.
    */
   testsFor(scope: SuiteScope): readonly SuiteTest[];
-  /** Supplies the selected test names before the first test runs. Unselected cases never start. */
-  select(names: readonly string[]): void;
+  /** Supplies selected names and, when known, their runner targets. Call before the first test. */
+  select(names: readonly string[], testTarget?: (caseId: string) => CaseCompleted['test']): void;
   /**
    * Ends the run and closes the reporters. Call it once from a hook that runs after the tests.
    * It aborts the `ctx.signal` of a trial that still runs, such as a test the runner abandoned.
@@ -166,7 +167,7 @@ export interface SuiteParts<I, E> {
   /** The `tokenBudget` option of the run, for the line of `close()` about a budget that counted nothing. */
   tokenBudget?: number | undefined;
   /** Starts the run. The first test that runs calls it, once. */
-  start(signal: AbortSignal): Promise<OpenRun<I, E>>;
+  start(signal: AbortSignal, testTarget: RunSpecTarget): Promise<OpenRun<I, E>>;
   /** Runs one case in the run and tells what its test does. */
   runCase(
     run: OpenRun<I, E>,
@@ -175,6 +176,8 @@ export interface SuiteParts<I, E> {
     hooks: TrialHooks | undefined,
   ): Promise<TestReport>;
 }
+
+type RunSpecTarget = ((caseId: string) => CaseCompleted['test']) | undefined;
 
 export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
   const run = suiteRun(parts);
@@ -211,7 +214,7 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
       }
       return tests;
     },
-    select: (names) => run.select(names),
+    select: (names, testTarget) => run.select(names, testTarget),
     async close() {
       closed = true;
       try {
@@ -236,7 +239,7 @@ interface SuiteRun<I, E> {
   ): Promise<TestReport>;
   /** Runs the test of the set checks, which ends the run. */
   runChecks(signal: AbortSignal | undefined): Promise<TestReport>;
-  select(names: readonly string[]): void;
+  select(names: readonly string[], testTarget: RunSpecTarget): void;
   /** Ends the run, and gives what fails the suite, one line each (`problems`). */
   end(): Promise<string[]>;
 }
@@ -252,12 +255,13 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
   let run: Promise<OpenRun<I, E>> | undefined;
   let opened: OpenRun<I, E> | undefined;
   let closing: Promise<string[]> | undefined;
+  let testTarget: RunSpecTarget;
   const started = (): Promise<OpenRun<I, E>> => {
     if (run === undefined) {
       const { promise, resolve, reject } = Promise.withResolvers<OpenRun<I, E>>();
       run = promise;
       try {
-        void parts.start(failure.signal).then((current) => {
+        void parts.start(failure.signal, testTarget).then((current) => {
           opened = current;
           resolve(current);
         }, reject);
@@ -324,8 +328,10 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       checksReported = report.status === 'fail';
       return report;
     },
-    select(names) {
-      if (run === undefined && limit !== 1) admission.select(names);
+    select(names, target) {
+      if (run !== undefined) return;
+      testTarget = target;
+      if (limit !== 1) admission.select(names);
     },
     end() {
       if (closing === undefined) {

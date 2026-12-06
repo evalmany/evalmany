@@ -13,6 +13,87 @@ Generated-workflow summaries use at most 1 MiB of UTF-8, including the final new
 Failed cost comparisons whose normally rounded operands look equal instead show shortest round-trip binary64 values, in both paired and unpaired diagnostics.
 Score histogram snapping is limited to a few binary64 ULPs near a boundary, as specified in `usage-and-rates.md`; it is not a decimal tolerance band.
 
+## Local triage
+
+`report --open` opens the HTML output file after the write succeeds. With HTML to stdout or a
+non-HTML format, it exits 2 and tells the user to choose an HTML file. The npm CLI uses `open`
+on macOS, `xdg-open` on Linux, and `System32/rundll32.exe` under `SystemRoot` on Windows. It
+resolves the file that was written and passes its absolute path as one argument without a shell. When opening
+fails, it exits 1 and names the report file; the report remains on disk. Python does not write
+HTML and rejects `--open` with exit 2 and a command to use the npm CLI.
+
+`why <case> [paths...]` reads `eval-results` if no path is given. It finds the newest run
+(by start instant, then by run id in display order on a tie) with a start or completion for the exact
+case id. `--eval <name>` and `--run <id>` restrict the search by exact name or run id. No matching
+case exits 1 and lists up to five distinct case ids from the selected runs, by edit distance and
+then [display order](#display-order). Distance compares the first 300 Unicode code points by
+Levenshtein distance and adds the difference in remaining lengths.
+
+`why --format json` writes `{runId, evalName, caseId, outcome, reason?, verdict, trials,
+omittedTrials}`. A case with no completion uses `outcome: null`. `verdict` is the recorded rule
+(`"all"`, `"majority"`, or `{"atLeast": n}`). Each trial has `{trial, outcome, scores, errorClass?,
+error?, attachments, omittedScores, omittedAttachments}`. A started trial without a completion
+has `outcome: null`. An `error` has `name` and `message`; `errorClass` is the recorded
+classification, never inferred. Each score has `{name, version, value, pass, reason?, judge?}`.
+`judge`, when recorded, identifies the judge and its reason is the score's recorded explanation.
+Attachments list names in recording order, never values. Trials sort by number; scores keep
+recording order. Show the first 20 of each list and count the rest in its `omitted…` field.
+Clip each string value after 300 Unicode code points and append `… (+N chars)`. Text is the
+default and shows the same evidence and omission counts.
+`why` prints at most ten history warnings on stderr, then the number of additional warnings.
+Each warning is one line, clipped by the same character limit.
+
+At the end of a text `why` or Markdown `report`, print one POSIX shell command for the `fail`
+and `error` cases of the selected run (`why`) or newest run in the report window (`report`).
+Append it to the human-readable output, not HTML or JSON; for a file report, print it to stdout
+so the file stays unchanged; if the command does not fit the Markdown budget, print it to stderr.
+Print no command if a failed or errored case lacks a reliable selector, the runners or test files
+differ, or the command exceeds 4,096 UTF-8 bytes. Pass a literal relative file path (`./…`) and
+anchor and escape the full test names. Vitest uses a substring file filter; omit its hint if the
+selected run records a matching full name in another file whose path contains the target path,
+ignoring path case. Tests with the same full name can still run if they are unrecorded or if a
+nested Vitest project root lets a shorter path match.
+Jest requires a recorded check for case-insensitive name collisions. node:test requires recorded
+ancestor names, no matching bare test or suite names, no ambiguous name separator, and no glob
+characters in the file path. pytest uses exact node ids, prefixed with `./` if they start with `@`
+or `-`. If an emitted command can also select recorded tests, print `also reruns: N other recorded
+test(s) with the same name` before the command, excluding cases already requested. Never execute
+the command.
+Run it from the test runner's original working directory (pytest's root directory).
+
+[`fixtures/cli/triage.json`](fixtures/cli/triage.json) pins the selection, JSON evidence and hints.
+
+## Doctor
+
+`doctor [--dir <path>] [--cassettes <folder>] [--format text|json]` checks one project and uses
+no network. `--dir` defaults to the current folder. The project root is the nearest folder at or
+above it that holds `.git`, as in [`init`](init.md). Each check has a `name`, a `status` (`ok`,
+`warn` or `fail`), a one-line `message` and, unless it is `ok`, a one-line `fix`. Text shows one
+line per check, `<status>  <name>  <message>`, and the fix on the next line after `fix: `.
+`--format json` writes `{status, checks}`; `status` is the worst status of the checks. Exit 0
+when no check fails, 1 otherwise, and 2 for invalid arguments. A `--cassettes` folder that does
+not exist, or that needs a missing optional package, is an invalid argument.
+
+The checks, in this order. A check that does not apply is not listed.
+
+| Name               | Applies          | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime`          | always           | `fail` when Node.js (Python) is below the floor in the metadata of the CLI package (`engines.node`, `Requires-Python`). A prerelease runtime is `warn` (floor not checked); it never stops the other checks.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `packages`         | always           | `fail` when no `@trialkit/*` or `trialkit` package (`trialkit`, `trialkit-*`, `pytest-trialkit`) is installed, when the installed versions differ, or when a declared peer of an installed package is missing or out of its range. npm resolves each peer from the real folder of the package that declares it, as Node does. An optional peer or extra counts only when installed. `warn` when a peer is a prerelease (`5.0.3-rc.1`, `9.0.3rc1`), or when npm finds it only in a path that ES modules do not search (`NODE_PATH`, global folders): the range is not checked. A real problem still fails. |
+| `adapter`          | always           | `fail` when the runner that `init` detects has no adapter installed (`@trialkit/<runner>`; Python: `pytest-trialkit`). `warn` when no runner is detected.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `results`          | always           | `warn` when `eval-results/` is missing, holds no `.jsonl` file or has lines that the reader skips; `fail` when it is not a folder or the history reader marks a file `unreadable` or `unusable`.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `gitignore`        | always           | Runs `git check-ignore -q -- eval-results/` in the project folder, with no shell. `ok` only when Git says that the folder itself is ignored. `warn` for any other answer, including a rule that covers only some files, and `warn` (`cannot tell`) when Git is not installed or the folder is not in a repository. The CLI has no matcher of its own.                                                                                                                                                                                                                                                     |
+| `cassettes`        | `--cassettes`    | Walks the folder at any depth and reads only regular files, after following links. `fail` when a `*.json` file fails the cassette reader or a folder cannot be read (the message names it). `warn` when another entry named `*.json` (a pipe, a device, a link to a folder) is skipped, never opened, or when there is no `*.json` file.                                                                                                                                                                                                                                                                  |
+| `node-test-report` | npm, `node:test` | `ok` only when `scripts.eval` is exactly a script that `init` writes (for any syntax), which writes the TAP report to the path `eval-results/node-test.tap` of [`init`](init.md#content). `warn` for any other script, with the flags to use, and when there is no `eval` script.                                                                                                                                                                                                                                                                                                                         |
+| `workflow`         | workflow exists  | Checked only when `init` wrote the file for this project: it has init's marker and project line. Any other file at that path is not checked. `warn` when it differs from the one that `init --dry-run --yes` plans now; the fix is `init --dry-run` to see the change and `init --force` to apply it.                                                                                                                                                                                                                                                                                                     |
+
+Each check reuses the code of its command: the history reader (`results`), the `init` detection and
+plan (`adapter`, `workflow`), the `init` ignore rule (`gitignore`) and the cassette reader
+(`cassettes`). Peer ranges and floors come from package metadata, not from a copy in the CLI.
+
+[`fixtures/cli/doctor.json`](fixtures/cli/doctor.json) pins `results`, `gitignore` and `cassettes`
+for both CLIs.
+
 ## Display order
 
 Sort display names with this order, independent of locale and operating system. Compare from left

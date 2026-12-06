@@ -31,6 +31,8 @@ class Arguments:
     head_config: list[ConfigSelector] = field(default_factory=list)
     fail_on_regression: bool = False
     allow_missing_base: bool = False
+    case_id: str = ""
+    run_id: str | None = None
 
 
 _VALUES = frozenset(
@@ -38,6 +40,7 @@ _VALUES = frozenset(
         "by",
         "mark",
         "eval",
+        "run",
         "since",
         "last",
         "k",
@@ -57,6 +60,7 @@ _FLAGS = frozenset(
         "no-gate-rate",
         "allow-missing-base",
         "allow-dataset-change",
+        "open",
         "help",
         "version",
     }
@@ -211,8 +215,12 @@ def parse(argv: list[str]) -> Arguments:
     if not positionals:
         raise UsageError("missing command")
     command, *paths = positionals
+    if command == "why":
+        return _why(paths, values)
     if command not in ("report", "compare"):
         raise UsageError(f'unknown command "{command}"')
+    if "run" in values:
+        raise UsageError(f"--run is an option of why, not of {command}")
     other = (
         (
             "fail-on-regression",
@@ -227,7 +235,7 @@ def parse(argv: list[str]) -> Arguments:
             "head-config",
         )
         if command == "report"
-        else ("mark", "since", "last")
+        else ("mark", "since", "last", "open")
     )
     for option in other:
         if option in values:
@@ -238,7 +246,30 @@ def parse(argv: list[str]) -> Arguments:
     return _compare(paths, values)
 
 
+def _why(paths: list[str], values: dict[str, Any]) -> Arguments:
+    for name in values:
+        if name not in ("eval", "run", "format"):
+            raise UsageError(f"why does not take --{name}; see trialkit why --help")
+    if not paths or not paths[0]:
+        raise UsageError("why needs a case id: trialkit why <case> [paths...]")
+    if values.get("run") == "":
+        raise UsageError("--run must be a non-empty run id")
+    fmt = values.get("format", "text")
+    if fmt not in ("text", "json"):
+        raise UsageError(f"--format for why must be text or json, got {json.dumps(fmt)}")
+    return Arguments(
+        "why",
+        paths=paths[1:] or ["eval-results"],
+        format=fmt,
+        case_id=paths[0],
+        eval_name=values.get("eval"),
+        run_id=values.get("run"),
+    )
+
+
 def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
+    if "open" in values:
+        raise UsageError("--open requires an HTML report; run npx trialkit report <path> --open")
     if not paths:
         raise UsageError("report needs at least one path")
     fmt = values.get("format")

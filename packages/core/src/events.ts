@@ -64,6 +64,15 @@ export interface CaseCompleted extends EventBase {
   errors: number;
   /** The hash of the input of a case that started, as `CaseResult.inputHash`. */
   inputHash?: string;
+  /** The runner selector for the case, absent in programmatic runs. */
+  test?: {
+    runner: 'vitest' | 'jest' | 'node-test' | 'pytest';
+    file: string;
+    name: string;
+    ancestors?: readonly string[];
+    exact?: boolean;
+    selectorMatches?: number;
+  };
 }
 
 export interface CheckCompleted extends EventBase, CheckResult {

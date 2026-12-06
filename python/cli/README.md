@@ -16,18 +16,20 @@ Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is ne
 | Command                          | Purpose                                                                |
 | -------------------------------- | ---------------------------------------------------------------------- |
 | `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).   |
+| `trialkit doctor`                | Check the setup and say what to fix. See [Doctor](#doctor).            |
 | `trialkit report <paths...>`     | Build Markdown or JSON trend reports. See [Report](#report).           |
+| `trialkit why <case> [paths...]` | Explain one case's last recorded result. See [Why](#why).              |
 | `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare). |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command.
-- For HTML reports or `cases from-traces`, use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI.
+- Use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI for `report --open`, HTML reports, and `cases from-traces`.
 
 **Exit codes**
 
 | Code | Meaning                                                                                                                                                                                                               |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                              |
-| `1`  | Conflict, failed gate, nothing to report or compare, or operational error.                                                                                                                                            |
+| `1`  | Conflict, failed gate, failed `doctor` check, nothing to report or compare, or operational error.                                                                                                                     |
 | `2`  | Invalid arguments, missing input path, `--out` conflict or verbatim `\\?\` path, multiple/unsupported `init` lockfiles (non-interactive without `--pm`), ambiguous hash prefix, or count/Fisher/`--k` limit exceeded. |
 
 ## Init
@@ -111,6 +113,63 @@ definition = EvalDefinition(
 result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-results")]))
 ```
 
+## Why
+
+After a local eval, replace `refund` with the case id shown by pytest:
+
+```sh
+trialkit why refund
+```
+
+`why` shows trial evidence, including score and judge reasons, errors, and attachment names. In text, it prints a POSIX shell rerun command when the recorded selectors can identify the failed or errored tests. Run it from the original working directory (the project root for pytest). Vitest can still rerun another test with the same full name if that test is unrecorded or if a nested project root lets a shorter path match.
+
+| Option              | Default                        | Meaning                     |
+| ------------------- | ------------------------------ | --------------------------- |
+| `[paths...]`        | `eval-results`                 | Input files or directories. |
+| `--eval <name>`     | All evals                      | Search only this eval.      |
+| `--run <id>`        | Latest run containing the case | Search only this run id.    |
+| `--format <format>` | `text`                         | `text` or `json`.           |
+
+An unknown case id exits `1` and suggests nearby ids. See the [local triage contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#local-triage) for evidence limits and report hints.
+
+## Doctor
+
+When setup is wrong, one command says what to fix:
+
+```sh
+trialkit doctor
+```
+
+```text
+ok    runtime    Python 3.12.8 (needs >=3.11)
+ok    packages   3 installed, all 0.1.0
+ok    adapter    pytest-trialkit 0.1.0 installed
+warn  results    no eval-results folder here
+                 fix: run your evals, for example pytest evals
+warn  gitignore  eval-results/ is not ignored by git
+                 fix: add eval-results/ to .gitignore
+```
+
+Each check prints `ok`, `warn` or `fail`, and a one-line fix for the last two. The command exits `1` when a check fails, and writes nothing. It uses no network. When a check cannot tell (no Git, a prerelease peer), it prints `warn` with the reason, never `ok`. It checks the Python side only; the npm CLI checks Node.js projects.
+
+| Check       | Looks at                                                                                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime`   | Python against the `Requires-Python` floor of `trialkit`.                                                                                                   |
+| `packages`  | Installed `trialkit-*` distributions share one version, and their requirements are installed in range.                                                      |
+| `adapter`   | `pytest-trialkit` is installed.                                                                                                                             |
+| `results`   | `eval-results/` exists and the history reader reads every file.                                                                                             |
+| `gitignore` | `git check-ignore` says Git ignores the `eval-results/` folder; `warn` for any other answer.                                                                |
+| `cassettes` | With `--cassettes`: every regular `*.json` file under the folder reads as a cassette (requires `trialkit-replay`); other entries are skipped with a `warn`. |
+| `workflow`  | A workflow that `init` wrote is what `trialkit init --dry-run` would write now. Other files are not checked.                                                |
+
+| Option              | Default        | Meaning                                         |
+| ------------------- | -------------- | ----------------------------------------------- |
+| `--dir <path>`      | Current folder | The project folder.                             |
+| `--cassettes <dir>` | None           | Also read each `*.json` file under this folder. |
+| `--format <format>` | `text`         | `text` or `json` (`{status, checks}`).          |
+
+See the [doctor contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#doctor).
+
 ## Report
 
 `report` requires `--format markdown` or `--format json`; use `npx trialkit report` for HTML.
@@ -129,6 +188,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 | `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                              |
 | `--format <format>` | Required                                            | `markdown` or `json`.                                                                                 |
 | `--out <file>`      | stdout                                              | Output file, or `-` for stdout.                                                                       |
+| `--open`            | Off                                                 | Requires the npm CLI and an HTML file. Not supported by this CLI.                                     |
 
 - **Output path rules:**
   - Choose a separate `--out` path. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.

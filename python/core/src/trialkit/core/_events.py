@@ -171,6 +171,15 @@ class AttachmentAdded(_EventBase):
     value: Any
 
 
+class RunnerTest(TypedDict):
+    runner: Literal["vitest", "jest", "node-test", "pytest"]
+    file: str
+    name: str
+    ancestors: NotRequired[list[str]]
+    exact: NotRequired[bool]
+    selectorMatches: NotRequired[int]
+
+
 class CaseCompleted(_EventBase):
     type: Literal["CaseCompleted"]
     caseId: str
@@ -182,6 +191,7 @@ class CaseCompleted(_EventBase):
     # `sha256:` and the SHA-256 of the canonical JSON of the input, when the case ran and its input
     # is known.
     inputHash: NotRequired[str]
+    test: NotRequired[RunnerTest]
 
 
 class CheckCompleted(_EventBase):

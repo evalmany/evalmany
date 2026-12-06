@@ -418,6 +418,14 @@ class AttachmentAdded(_EventBase):
     name: str
     value: Any
 
+class RunnerTest(TypedDict):
+    runner: Literal['vitest', 'jest', 'node-test', 'pytest']
+    file: str
+    name: str
+    ancestors: NotRequired[list[str]]
+    exact: NotRequired[bool]
+    selectorMatches: NotRequired[int]
+
 class CaseCompleted(_EventBase):
     type: Literal['CaseCompleted']
     caseId: str
@@ -427,6 +435,7 @@ class CaseCompleted(_EventBase):
     failures: int
     errors: int
     inputHash: NotRequired[str]
+    test: NotRequired[RunnerTest]
 
 class CheckCompleted(_EventBase):
     type: Literal['CheckCompleted']
@@ -651,7 +660,7 @@ import os
 from _typeshed import Incomplete
 from collections.abc import Callable as Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 class ReadEvent(TypedDict):
     type: str
@@ -663,6 +672,8 @@ class _ReadAttachment(TypedDict):
     runId: str
     schemaVersion: int | float
     name: str
+    caseId: NotRequired[object]
+    trial: NotRequired[object]
 
 CUT_OFF: Incomplete
 REQUIRED_FIELDS: Mapping[str, tuple[str, ...]]
@@ -692,7 +703,12 @@ class _Collected:
     attachments: list[_ReadAttachment] = field(default_factory=list)
     complete: bool = ...
 
-def read_runs(paths: Sequence[str | os.PathLike[str]], *, attachments: Sequence[str] | None = None, run_ids: Sequence[str] | None = None, check: Callable[[ReadEvent], str | None] | None = None) -> Iterator[FileRuns]: ...
+def read_runs(paths: Sequence[str | os.PathLike[str]], *, attachments: Sequence[str] | None = None, run_ids: Sequence[str] | None = None, check: Callable[[ReadEvent], str | None] | None = None, attachment_names_for_case: str | None = None) -> Iterator[FileRuns]: ...
+
+@dataclass(frozen=True, slots=True)
+class _AttachmentFilter:
+    names: frozenset[str]
+    case_id: str | None
 
 === core/_report.pyi ===
 from collections.abc import Sequence
@@ -845,7 +861,7 @@ def detach(value: _T) -> _T: ...
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from trialkit.core._definitions import CasePredicate as CasePredicate, EvalCase as EvalCase, EvalDefinition as EvalDefinition, ExpectedT as ExpectedT, InputT as InputT, OutputT as OutputT, PartialChecks as PartialChecks
-from trialkit.core._events import EventBus, Reporter as Reporter
+from trialkit.core._events import EventBus, Reporter as Reporter, RunnerTest as RunnerTest
 from trialkit.core._policy import TrialPolicy as TrialPolicy
 from trialkit.core._results import CaseOutcome as CaseOutcome, CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, RunResult, StoppedBy as StoppedBy, TokenUsage as TokenUsage, TrialResult as TrialResult
 from trialkit.core._trial import CaseProgram as CaseProgram, TrialEnd as TrialEnd
@@ -869,7 +885,7 @@ class Run(Generic[InputT, ExpectedT]):
     async def finish(self) -> RunResult: ...
 
 async def start_run(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Run[InputT, ExpectedT]: ...
-async def begin_run(checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False) -> Run[Any, Any]: ...
+async def begin_run(checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False, test_targets: Mapping[str, RunnerTest] | None = None) -> Run[Any, Any]: ...
 @hint_keywords
 async def run_eval(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), concurrency: int | float | None = 1, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> RunResult: ...
 
@@ -1167,7 +1183,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from trialkit.core._definitions import CasePredicate, EvalCase, EvalDefinition, Metadata as Metadata, PartialChecks, SetCheck, Task, Verdict
 from trialkit.core._errors import misuse as misuse
-from trialkit.core._events import Reporter
+from trialkit.core._events import Reporter, RunnerTest as RunnerTest
 from trialkit.core._logs import LOG_ATTACHMENT as LOG_ATTACHMENT, format_logs as format_logs, is_log_entry as is_log_entry
 from trialkit.core._policy import TrialPolicy as TrialPolicy, resolve_policy as resolve_policy
 from trialkit.core._report import TestReport as TestReport, named_cases as named_cases, trial_counts as trial_counts
@@ -1177,7 +1193,7 @@ from trialkit.core._testform import ASSERT_SCORE as ASSERT_SCORE, ASSERT_VERSION
 from trialkit.core._validate import CheckedDefinition, DEFAULT_TRIAL_TIMEOUT_MS as DEFAULT_TRIAL_TIMEOUT_MS, RunOptions, check_case_marks as check_case_marks
 from typing import Any, Generic, TypeVar
 
-__all__ = ['Metadata', 'misuse', 'LOG_ATTACHMENT', 'format_logs', 'is_log_entry', 'TrialPolicy', 'resolve_policy', 'TestReport', 'named_cases', 'trial_counts', 'Run', 'start_run', 'ASSERT_SCORE', 'ASSERT_VERSION', 'Body', 'CaseMarks', 'EvalTestContext', 'DEFAULT_TRIAL_TIMEOUT_MS', 'check_case_marks', 'CHECKS_TEST', 'SuiteTest', 'EvalTest', 'Suite', 'EvalSuite', 'create_suite', 'EvalSettings', 'eval_settings', 'create_eval_suite']
+__all__ = ['Metadata', 'misuse', 'RunnerTest', 'LOG_ATTACHMENT', 'format_logs', 'is_log_entry', 'TrialPolicy', 'resolve_policy', 'TestReport', 'named_cases', 'trial_counts', 'Run', 'start_run', 'ASSERT_SCORE', 'ASSERT_VERSION', 'Body', 'CaseMarks', 'EvalTestContext', 'DEFAULT_TRIAL_TIMEOUT_MS', 'check_case_marks', 'CHECKS_TEST', 'SuiteTest', 'EvalTest', 'Suite', 'EvalSuite', 'create_suite', 'EvalSettings', 'eval_settings', 'create_eval_suite']
 
 T = TypeVar('T')
 CHECKS_TEST: str
@@ -1199,6 +1215,7 @@ class _ChecksTest(SuiteTest):
 class _SuiteBase:
     name: Incomplete
     def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None: ...
+    def set_test_targets(self, targets: Mapping[str, RunnerTest]) -> None: ...
     @property
     def unskipped_case_ids(self) -> tuple[str, ...]: ...
     async def close(self) -> list[str]: ...

@@ -147,6 +147,26 @@ def test_generic_reader_preserves_raw_payloads() -> None:
     assert attachment.get("trial") == "not a number"
 
 
+def test_attachment_headers_omit_values_unless_requested() -> None:
+    paths = [SPEC / "fixtures" / "read-runs" / "raw-payload.jsonl"]
+    (file,) = read_runs(paths, attachment_names_for_case="a")
+    (missing,) = read_runs(paths, attachment_names_for_case="b")
+    (named,) = read_runs(paths, attachment_names_for_case="a", attachments=["run"])
+    assert file.problems == missing.problems == named.problems == []
+    assert missing.runs[0].attachments == []
+    assert file.runs[0].attachments == [
+        {
+            "type": "AttachmentAdded",
+            "schemaVersion": 1,
+            "runId": "raw-payload",
+            "caseId": "a",
+            "name": "run",
+            "trial": "not a number",
+        }
+    ]
+    assert named.runs[0].attachments[0].get("value") == {"input": "x", "output": "y"}
+
+
 async def record(directory: Path, name: str = "scripted") -> tuple[str, Path]:
     """Runs a small eval with `jsonl_file`: the file holds the events of one run, one per line.
 

@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { relative, sep } from 'node:path';
 import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
 import {
   bindSuiteDefaults,
@@ -13,7 +15,7 @@ import {
   type TrialHooks,
 } from '@trialkit/core/adapter';
 import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, describe, expect, type RunnerTask, type RunnerTestSuite, test } from 'vitest';
 
 export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
 
@@ -42,6 +44,9 @@ const NO_TIMEOUT = 0;
 
 const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
 const scopeForFile = createSuiteScopes();
+const requireHere = createRequire(import.meta.url);
+const evalTask = Symbol('Trialkit eval test');
+const fileCounts = new WeakMap<RunnerTestSuite, Map<string, number | null>>();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
@@ -88,14 +93,15 @@ export function withDefaults(defaults: TrialPolicy): {
 }
 
 function declareSuite(suite: Suite): void {
-  const tests = suite.testsFor(scopeForFile(expect.getState().testPath));
+  const path = expect.getState().testPath;
+  const tests = suite.testsFor(scopeForFile(path));
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
     let selected = false;
     for (const { name, mode, run } of tests) {
       const declareTest = mode === undefined ? test : test[mode];
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
-      declareTest(name, async (ctx) => {
+      declareTest(name, { meta: { [evalTask]: true } as RunnerTask['meta'] }, async (ctx) => {
         if (!selected) {
           // Vitest resolves `only` and name filters before the first test starts.
           const parent = ctx.task.suite as NonNullable<typeof ctx.task.suite>;
@@ -105,6 +111,7 @@ function declareSuite(suite: Suite): void {
                 (task) => task.type === 'test' && (task.mode === 'run' || task.mode === 'only'),
               )
               .map((task) => task.name),
+            testTarget(path, parent),
           );
           selected = true;
         }
@@ -114,6 +121,51 @@ function declareSuite(suite: Suite): void {
     }
     afterAll(() => suite.close(), NO_TIMEOUT);
   });
+}
+
+function testTarget(
+  path: string | undefined,
+  parent: RunnerTestSuite,
+): Parameters<Suite['select']>[1] {
+  if (!path) return undefined;
+  const file = relative(process.cwd(), path).split(sep).join('/');
+  if (!file) return undefined;
+  const { version } = requireHere('vitest/package.json') as { version: string };
+  const separator = version.startsWith('4.') ? ' ' : ' > ';
+  const prefix = groupName(parent, separator) + separator;
+  const counts = fileCounts.get(parent.file) ?? collectNames(parent.file, separator);
+  return (caseId) => {
+    const name = prefix + caseId;
+    const count = counts.get(name);
+    if (count === null) return undefined;
+    return { runner: 'vitest', file, name, ...(count && count > 1 && { selectorMatches: count }) };
+  };
+}
+
+function groupName(group: RunnerTestSuite, separator: string): string {
+  const names: string[] = [];
+  for (let suite: RunnerTestSuite | undefined = group; suite; suite = suite.suite)
+    names.unshift(suite.name);
+  return names.join(separator);
+}
+
+function collectNames(file: RunnerTestSuite, separator: string): Map<string, number | null> {
+  const counts = new Map<string, number | null>();
+  const queue = [{ suite: file, prefix: '' }];
+  for (let group = queue.pop(); group; group = queue.pop()) {
+    for (const task of group.suite.tasks) {
+      const name = group.prefix + task.name;
+      if (task.type === 'suite') {
+        queue.push({ suite: task, prefix: name + separator });
+        continue;
+      }
+      if (task.mode !== 'run' && task.mode !== 'only') continue;
+      const count = counts.get(name);
+      counts.set(name, evalTask in task.meta && count !== null ? (count ?? 0) + 1 : null);
+    }
+  }
+  fileCounts.set(file, counts);
+  return counts;
 }
 
 /** Maps the report to the test: the trial counts as an annotation, then the outcome. */

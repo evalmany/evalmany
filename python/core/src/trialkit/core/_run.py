@@ -26,6 +26,7 @@ from trialkit.core._errors import SuiteEnded, to_error_info
 from trialkit.core._events import (
     EventBus,
     Reporter,
+    RunnerTest,
     policy_event,
     summary_event,
     trial_event_fields,
@@ -101,6 +102,7 @@ class Run(Generic[InputT, ExpectedT]):
         self._budget = options.token_budget
         self._results: dict[str, CaseResult] = {}
         self._retain_exceptions = retain_exceptions
+        self._test_targets: Mapping[str, RunnerTest] | None = None
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
         self._started_ids: set[str] = set()
@@ -175,20 +177,7 @@ class Run(Generic[InputT, ExpectedT]):
             # not recorded.
             if self._guard.closed:
                 return result
-            self._results[case_id] = result
-            if self._open_case_ids is not None:
-                self._open_case_ids.pop(case_id, None)
-            completed: dict[str, Any] = {
-                "type": "CaseCompleted",
-                "caseId": result.case_id,
-                "outcome": result.outcome,
-            }
-            if result.reason is not None:
-                completed["reason"] = result.reason
-            completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
-            if result.input_hash is not None:
-                completed["inputHash"] = result.input_hash
-            self._bus.emit(completed)
+            self._record_case(result)
             return result
         except asyncio.CancelledError as error:
             # Only the explicit internal reason denotes suite close; caller messages do not.
@@ -201,6 +190,25 @@ class Run(Generic[InputT, ExpectedT]):
             # gets the error.
             self._stop("error")
             raise
+
+    def _record_case(self, result: CaseResult) -> None:
+        self._results[result.case_id] = result
+        if self._open_case_ids is not None:
+            self._open_case_ids.pop(result.case_id, None)
+        completed: dict[str, Any] = {
+            "type": "CaseCompleted",
+            "caseId": result.case_id,
+            "outcome": result.outcome,
+        }
+        if result.reason is not None:
+            completed["reason"] = result.reason
+        completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
+        if result.input_hash is not None:
+            completed["inputHash"] = result.input_hash
+        test = None if self._test_targets is None else self._test_targets.get(result.case_id)
+        if test is not None:
+            completed["test"] = test
+        self._bus.emit(completed)
 
     async def finish(self) -> RunResult:
         """Runs the set checks and closes reporters once; gives each caller its own result.
@@ -564,7 +572,11 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
 
 
 async def begin_run(
-    checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False
+    checked: CheckedDefinition,
+    options: RunOptions,
+    *,
+    in_suite: bool = False,
+    test_targets: Mapping[str, RunnerTest] | None = None,
 ) -> Run[Any, Any]:
     """Starts the run of a definition and options that passed their checks: emits `RunStarted`.
 
@@ -593,6 +605,7 @@ async def begin_run(
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
     run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus, retain_exceptions=in_suite)
+    run._test_targets = test_targets
     bus.emit(started)
     return run
 

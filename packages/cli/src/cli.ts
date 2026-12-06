@@ -2,13 +2,14 @@ import { errorMessage } from '@trialkit/core/util';
 import { parse, USAGE, UsageError } from './commands/args.js';
 import { casesCommand } from './commands/cases.js';
 import { compare } from './commands/compare.js';
-import { INIT_USAGE, parseInit } from './commands/init/options.js';
-import { init } from './commands/init.js';
+import { doctorCommand } from './commands/doctor.js';
+import { initCommand } from './commands/init.js';
 import type { Io } from './commands/output.js';
 import { replayEvals } from './commands/replay.js';
 import { checkReplay } from './commands/replay-check.js';
 import { report } from './commands/report.js';
 import { writeSummary } from './commands/summary.js';
+import { why } from './commands/why.js';
 import { ConfigAmbiguityError } from './model/config.js';
 import { UnsafeCount } from './model/counts.js';
 import { FisherLimitError } from './model/stats.js';
@@ -31,14 +32,8 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
     if (argv[0] === '_check-replay') return await checkReplay(argv.slice(1), io);
     if (argv[0] === '_replay') return await replayEvals(argv.slice(1), io);
     if (argv[0] === 'cases') return await casesCommand(argv.slice(1), io);
-    if (argv[0] === 'init') {
-      const args = parseInit(argv.slice(1));
-      if (args === 'help') {
-        io.stdout(INIT_USAGE);
-        return 0;
-      }
-      return await init(args, io);
-    }
+    if (argv[0] === 'init') return await initCommand(argv.slice(1), io);
+    if (argv[0] === 'doctor') return await doctorCommand(argv.slice(1), io);
     const workflowArgs = argv[0] === '_compare-workflow' ? argv.slice() : undefined;
     if (workflowArgs) workflowArgs[0] = 'compare';
     const args = parse(workflowArgs ?? argv);
@@ -50,9 +45,9 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
       io.stdout(`${VERSION}\n`);
       return 0;
     }
-    return await (args.command === 'report'
-      ? report(args, io)
-      : compare(args, io, workflowArgs !== undefined));
+    if (args.command === 'why') return await why(args, io);
+    if (args.command === 'report') return await report(args, io);
+    return await compare(args, io, workflowArgs !== undefined);
   } catch (error) {
     return commandError(error, argv, io);
   }

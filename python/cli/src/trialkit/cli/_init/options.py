@@ -58,7 +58,7 @@ class InitArgs:
 
 def parse_init(argv: Sequence[str]) -> InitArgs:
     """Reads the arguments that follow `init`. Raises `UsageError` for an invalid command line."""
-    values, flags, positionals = _tokenize(argv)
+    values, flags, positionals = tokenize(argv, _VALUES, _FLAGS)
     if "help" in flags:
         return InitArgs(help=True)
     if positionals:
@@ -85,7 +85,12 @@ def parse_init(argv: Sequence[str]) -> InitArgs:
     )
 
 
-def _tokenize(argv: Sequence[str]) -> tuple[dict[str, str], set[str], int]:
+def tokenize(
+    argv: Sequence[str], value_names: frozenset[str], flag_names: frozenset[str]
+) -> tuple[dict[str, str], set[str], int]:
+    """Splits the arguments of a command into `--name value` options, `--name` flags (and `-h`) and
+    the number of positional arguments. Raises `UsageError` for an unknown option or a missing
+    value. The names are those that the command takes, without the dashes."""
     values: dict[str, str] = {}
     flags: set[str] = set()
     positionals = 0
@@ -99,7 +104,7 @@ def _tokenize(argv: Sequence[str]) -> tuple[dict[str, str], set[str], int]:
         if token == "-h":
             flags.add("help")
         elif token.startswith("--"):
-            index = _long_option(token, argv, index, values, flags)
+            index = _long_option(token, argv, index, (values, flags), (value_names, flag_names))
         elif token.startswith("-") and token != "-":
             raise UsageError(f"Unknown option '{token}'")
         else:
@@ -108,16 +113,22 @@ def _tokenize(argv: Sequence[str]) -> tuple[dict[str, str], set[str], int]:
 
 
 def _long_option(
-    token: str, argv: Sequence[str], index: int, values: dict[str, str], flags: set[str]
+    token: str,
+    argv: Sequence[str],
+    index: int,
+    found: tuple[dict[str, str], set[str]],
+    names: tuple[frozenset[str], frozenset[str]],
 ) -> int:
-    """Reads `--name` or `--name=value`, and returns the index of the next argument."""
+    """Reads `--name` or `--name=value` into `found`, and returns the index of the next argument."""
+    values, flags = found
+    value_names, flag_names = names
     name, equals, value = token[2:].partition("=")
-    if name in _FLAGS:
+    if name in flag_names:
         if equals:
             raise UsageError(f"Option '--{name}' does not take an argument")
         flags.add(name)
         return index
-    if name not in _VALUES:
+    if name not in value_names:
         raise UsageError(f"Unknown option '{token}'")
     if not equals:
         value = _next_value(name, argv, index)

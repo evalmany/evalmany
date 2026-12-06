@@ -286,6 +286,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 
 - Events are dicts using camelCase fields from the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json).
 - Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent`, and `SCHEMA_VERSION`. `RunStarted.library` holds the library version.
+- A `CaseCompleted` event can include `test`, the selector supplied by the runner.
 - Event `time` uses a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so clock changes cannot reorder events.
 - `RunCompleted.openCaseIds` lists started cases that had not completed when `finish()` closed the run (omitted when empty). Earlier trial events stay in the history, and open cases do not enter terminal counts; `finish()` neither waits for them nor admits late work.
 - Error outcomes record optional `errorClass: "infrastructure" | "misuse"` on `TrialCompleted` and `CheckCompleted` before serialization strips brands and HTTP status fields.
@@ -342,13 +343,14 @@ dataset = Dataset(id="tickets", cases=cases_from_rows(rows, source="tickets tabl
 
 ## Reading JSON Lines files
 
-- `read_runs(paths, *, attachments=None, run_ids=None, check=None)` returns an iterator of `FileRuns(file, runs, problems)`.
+- `read_runs(paths, *, attachments=None, run_ids=None, check=None, attachment_names_for_case=None)` returns an iterator of `FileRuns(file, runs, problems)`.
 - `paths` is a list or tuple of files or directories; missing named paths raise `FileNotFoundError`. See the [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) for discovery, resolved paths, and event validation.
 - `ReadRun` holds `run_id`, raw `events` (starting with `RunStarted`), selected `attachments`, and `complete` (`RunCompleted` tag present, not necessarily a valid summary).
 - `run_ids` is a list of non-empty run ids (`None` selects all; empty list selects none). Unselected runs are omitted silently before checking event fields; invalid JSON or missing run ids still become line problems.
 - `ReadProblem(reason, line=None)` explains omitted content; unreadable files produce a problem without a line.
 - `ReadEvent` guarantees a string `type`, non-empty `runId`, and supported `schemaVersion`. The reader checks required-field presence (not payload types), keeps future event types, and passes only non-attachment events to synchronous `check` (returning a rejection reason or `None`).
 - Selected attachments have the `AttachmentAdded` tag and a matched string `name`.
+- `attachment_names_for_case` keeps attachment headers without their values for one case id. Explicitly named `attachments` still keep their values.
 - `FileRuns.status` defaults to `None`: `"unreadable"` (read failed), `"empty"` (no nonblank line), or `"unusable"` (nonempty rejected content with no usable run; duplicate-only files stay usable).
 
 Use `.get()` and narrow the payload before using it:
@@ -435,5 +437,6 @@ Import these from `trialkit.core.util`, not from the package root. They match th
   - Ordinary errors reading case metadata raise `TypeError` naming the case with the original error as `__cause__`. `KeyboardInterrupt` and `SystemExit` propagate unchanged.
 - **Suite lifecycle:**
   - Run all tests and `close()` of one suite on the same event loop. Keep `set checks` last, and disable runner timeouts and retries.
+  - Call `suite.set_test_targets(targets)` before the first test to record `RunnerTest` selectors by case id. Skip this step when no selectors are available.
   - `close()` reports reporter errors, stopped runs, no verdict, unexpected partial checks, and a token budget without reported usage. Selecting only `set checks` deliberately does not fail.
   - After finishing a suite, `await suite.partial_cases()` returns covered and missing case ids for genuinely partial skipped checks in dataset order, helping adapters tell worker splits from intentional runner skips without re-evaluating `where`.

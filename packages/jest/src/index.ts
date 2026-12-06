@@ -14,6 +14,7 @@ import {
   type TrialHooks,
 } from '@trialkit/core/adapter';
 import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
+import { jestSelectionActive, rememberEvalBlock, testTarget } from './selectors.js';
 
 export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
 
@@ -60,8 +61,10 @@ export function withDefaults(defaults: TrialPolicy): {
 }
 
 function declareSuite(suite: Suite): void {
-  const tests = suite.testsFor(scopeForFile(expect.getState().testPath));
+  const path = expect.getState().testPath;
+  const tests = suite.testsFor(scopeForFile(path));
   describe(suite.name, () => {
+    rememberEvalBlock();
     let selected = false;
     for (const { name, mode, run } of tests) {
       const declareTest = mode === undefined ? test : test[mode];
@@ -73,7 +76,10 @@ function declareSuite(suite: Suite): void {
           if (!selected) {
             // Jest's circus state carries CLI and config patterns in both the main process and
             // workers. When that state is unavailable, do not risk starting excluded cases.
-            suite.select(jestSelectionActive() ? [name] : tests.map((entry) => entry.name));
+            suite.select(
+              jestSelectionActive() ? [name] : tests.map((entry) => entry.name),
+              testTarget(path, expect.getState().currentTestName, name),
+            );
             selected = true;
           }
           settle(await run(undefined, trialHooks()), testName);
@@ -83,17 +89,6 @@ function declareSuite(suite: Suite): void {
     }
     afterAll(() => suite.close(), NO_TIMEOUT);
   });
-}
-
-/** Jest's circus state has a local symbol, not a Symbol.for key or an expect state field. */
-function jestSelectionActive(): boolean {
-  const symbol = Object.getOwnPropertySymbols(globalThis).find(
-    (entry) => entry.description === 'JEST_STATE_SYMBOL',
-  );
-  const state: unknown = symbol === undefined ? undefined : Reflect.get(globalThis, symbol);
-  if (typeof state !== 'object' || state === null) return true;
-  const { testNamePattern, hasFocusedTests } = state as Record<string, unknown>;
-  return testNamePattern !== null || hasFocusedTests !== false;
 }
 
 /**

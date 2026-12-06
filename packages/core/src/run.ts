@@ -1,6 +1,6 @@
 import { type CheckCoverage, type CloseCoverage, evaluateCheck } from './checks.js';
 import { toErrorInfo } from './errors.js';
-import { EventBus } from './events.js';
+import { type CaseCompleted, EventBus } from './events.js';
 import { refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
 import { datasetHash, recordedConfig, sha256Hex } from './hash.js';
@@ -108,6 +108,7 @@ export interface RunSpec<I, E> {
    * stop its time limit, the only one left (see `refusedForFakeTimers`).
    */
   inSuite?: boolean;
+  testTarget?: ((caseId: string) => CaseCompleted['test']) | undefined;
 }
 
 export async function startRun<I, O, E>(
@@ -125,6 +126,7 @@ export async function startRun<I, O, E>(
 export function startDefinitionRun<I, O, E>(
   { policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>,
   suiteSignal?: AbortSignal,
+  testTarget?: RunSpec<I, E>['testTarget'],
 ): Promise<OpenRun<I, E>> {
   const spec = {
     name,
@@ -135,6 +137,7 @@ export function startDefinitionRun<I, O, E>(
     policy,
     inSuite: suiteSignal !== undefined,
     configText,
+    testTarget,
   };
   const options = suiteSignal === undefined ? runOptions : { ...runOptions, signal: suiteSignal };
   return openRun(spec, options, {
@@ -348,8 +351,10 @@ function recordCase<I, E>(
   result: CaseResult,
 ): void {
   results.set(result.caseId, result);
+  if (!state.bus.hasReporters) return;
   const { caseId, outcome, reason, passes, failures, errors, inputHash } = result;
   state.openCaseIds?.delete(caseId);
+  const test = state.spec.testTarget?.(caseId);
   state.bus.emit({
     type: 'CaseCompleted',
     caseId,
@@ -359,6 +364,7 @@ function recordCase<I, E>(
     failures,
     errors,
     ...(inputHash !== undefined && { inputHash }),
+    ...(test !== undefined && { test }),
   });
 }
 

@@ -235,6 +235,14 @@ export interface CaseCompleted extends EventBase {
     failures: number;
     errors: number;
     inputHash?: string;
+    test?: {
+        runner: 'vitest' | 'jest' | 'node-test' | 'pytest';
+        file: string;
+        name: string;
+        ancestors?: readonly string[];
+        exact?: boolean;
+        selectorMatches?: number;
+    };
 }
 export interface CaseStarted extends EventBase {
     type: 'CaseStarted';
@@ -514,6 +522,7 @@ export interface ReadRun {
 export interface ReadRunsOptions {
     check?: ((event: ReadEvent) => string | undefined) | undefined;
     attachments?: readonly string[] | undefined;
+    attachmentNamesForCase?: string | undefined;
     runIds?: readonly string[] | undefined;
 }
 export declare class Unreadable extends Error {
@@ -641,6 +650,7 @@ export declare function jsonlSink(sink: LineSink): Reporter;
 === dist/cjs/run.d.ts ===
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
+import { type CaseCompleted } from './events.js';
 import { type CloseCoverage } from './checks.js';
 import { type ResolvedPolicy } from './policy.js';
 import { type RunOptions, type StartRunOptions } from './options.js';
@@ -682,11 +692,12 @@ export interface RunSpec<I, E> {
     policy: ResolvedPolicy;
     configText: string | undefined;
     inSuite?: boolean;
+    testTarget?: ((caseId: string) => CaseCompleted['test']) | undefined;
 }
 export declare function defineEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
 export declare function openRun<I, E>(spec: RunSpec<I, E>, options: StartRunOptions, form: RunForm<I, E>): Promise<OpenRun<I, E>>;
 export declare function runEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
-export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal): Promise<OpenRun<I, E>>;
+export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget']): Promise<OpenRun<I, E>>;
 export declare function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: StartRunOptions): Promise<Run<I, E>>;
 
 === dist/cjs/spans.d.ts ===
@@ -761,6 +772,8 @@ import type { Task, TrialContext } from './types.js';
 export declare function fromStream<I, C, O>(stream: (input: I, ctx: TrialContext) => AsyncIterable<C>, collect: (chunks: C[]) => O): Task<I, O>;
 
 === dist/cjs/suite.d.ts ===
+export {};
+import type { CaseCompleted } from './events.js';
 import type { EvalCase, Score } from './types.js';
 import type { OpenRun } from './run.js';
 import type { StartRunOptions } from './options.js';
@@ -771,10 +784,11 @@ export interface MatcherContext {
     reject(message: string): never;
 }
 export type RefusedFeature = 'expect.soft' | 'expect.assertions' | 'snapshot';
+type RunSpecTarget = ((caseId: string) => CaseCompleted['test']) | undefined;
 export interface Suite {
     readonly name: string;
     testsFor(scope: SuiteScope): readonly SuiteTest[];
-    select(names: readonly string[]): void;
+    select(names: readonly string[], testTarget?: (caseId: string) => CaseCompleted['test']): void;
     close(): Promise<void>;
 }
 export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
@@ -792,7 +806,7 @@ export interface SuiteParts<I, E> {
     hasChecks: boolean;
     declared: string;
     tokenBudget?: number | undefined;
-    start(signal: AbortSignal): Promise<OpenRun<I, E>>;
+    start(signal: AbortSignal, testTarget: RunSpecTarget): Promise<OpenRun<I, E>>;
     runCase(run: OpenRun<I, E>, evalCase: EvalCase<I, E>, signal: AbortSignal | undefined, hooks: TrialHooks | undefined): Promise<TestReport>;
 }
 export interface SuiteScope {
@@ -1482,6 +1496,14 @@ export interface CaseCompleted extends EventBase {
     failures: number;
     errors: number;
     inputHash?: string;
+    test?: {
+        runner: 'vitest' | 'jest' | 'node-test' | 'pytest';
+        file: string;
+        name: string;
+        ancestors?: readonly string[];
+        exact?: boolean;
+        selectorMatches?: number;
+    };
 }
 export interface CaseStarted extends EventBase {
     type: 'CaseStarted';
@@ -1761,6 +1783,7 @@ export interface ReadRun {
 export interface ReadRunsOptions {
     check?: ((event: ReadEvent) => string | undefined) | undefined;
     attachments?: readonly string[] | undefined;
+    attachmentNamesForCase?: string | undefined;
     runIds?: readonly string[] | undefined;
 }
 export declare class Unreadable extends Error {
@@ -1888,6 +1911,7 @@ export declare function jsonlSink(sink: LineSink): Reporter;
 === dist/esm/run.d.ts ===
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
+import { type CaseCompleted } from './events.js';
 import { type CloseCoverage } from './checks.js';
 import { type ResolvedPolicy } from './policy.js';
 import { type RunOptions, type StartRunOptions } from './options.js';
@@ -1929,11 +1953,12 @@ export interface RunSpec<I, E> {
     policy: ResolvedPolicy;
     configText: string | undefined;
     inSuite?: boolean;
+    testTarget?: ((caseId: string) => CaseCompleted['test']) | undefined;
 }
 export declare function defineEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
 export declare function openRun<I, E>(spec: RunSpec<I, E>, options: StartRunOptions, form: RunForm<I, E>): Promise<OpenRun<I, E>>;
 export declare function runEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
-export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal): Promise<OpenRun<I, E>>;
+export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget']): Promise<OpenRun<I, E>>;
 export declare function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: StartRunOptions): Promise<Run<I, E>>;
 
 === dist/esm/spans.d.ts ===
@@ -2008,6 +2033,8 @@ import type { Task, TrialContext } from './types.js';
 export declare function fromStream<I, C, O>(stream: (input: I, ctx: TrialContext) => AsyncIterable<C>, collect: (chunks: C[]) => O): Task<I, O>;
 
 === dist/esm/suite.d.ts ===
+export {};
+import type { CaseCompleted } from './events.js';
 import type { EvalCase, Score } from './types.js';
 import type { OpenRun } from './run.js';
 import type { StartRunOptions } from './options.js';
@@ -2018,10 +2045,11 @@ export interface MatcherContext {
     reject(message: string): never;
 }
 export type RefusedFeature = 'expect.soft' | 'expect.assertions' | 'snapshot';
+type RunSpecTarget = ((caseId: string) => CaseCompleted['test']) | undefined;
 export interface Suite {
     readonly name: string;
     testsFor(scope: SuiteScope): readonly SuiteTest[];
-    select(names: readonly string[]): void;
+    select(names: readonly string[], testTarget?: (caseId: string) => CaseCompleted['test']): void;
     close(): Promise<void>;
 }
 export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
@@ -2039,7 +2067,7 @@ export interface SuiteParts<I, E> {
     hasChecks: boolean;
     declared: string;
     tokenBudget?: number | undefined;
-    start(signal: AbortSignal): Promise<OpenRun<I, E>>;
+    start(signal: AbortSignal, testTarget: RunSpecTarget): Promise<OpenRun<I, E>>;
     runCase(run: OpenRun<I, E>, evalCase: EvalCase<I, E>, signal: AbortSignal | undefined, hooks: TrialHooks | undefined): Promise<TestReport>;
 }
 export interface SuiteScope {

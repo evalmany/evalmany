@@ -61,6 +61,8 @@ export interface ReadRunsOptions {
    * without this option, so the problems of a file do not depend on it.
    */
   attachments?: readonly string[] | undefined;
+  /** Keeps attachment headers (not values) for this case. Explicitly named attachments keep their values. */
+  attachmentNamesForCase?: string | undefined;
   /**
    * Run ids to include. Default: all. An empty list selects no runs. Events and attachments with an
    * unselected run id are omitted without a problem.
@@ -72,6 +74,7 @@ const READ_RUNS_OPTIONS = optionNames<ReadRunsOptions>({
   check: true,
   attachments: true,
   runIds: true,
+  attachmentNamesForCase: true,
 });
 
 const INVALID_JSON = 'invalid JSON';
@@ -150,6 +153,14 @@ export function readRuns(
   ) {
     throw new TypeError(
       `readRuns: attachments must be an array of strings, got ${describeValue(attachments)}`,
+    );
+  }
+  if (
+    options.attachmentNamesForCase !== undefined &&
+    (typeof options.attachmentNamesForCase !== 'string' || options.attachmentNamesForCase === '')
+  ) {
+    throw new TypeError(
+      `readRuns: attachmentNamesForCase must be a non-empty string, got ${describeValue(options.attachmentNamesForCase)}`,
     );
   }
   if (
@@ -286,7 +297,7 @@ export async function* contentLines(
 function addLine(
   runs: Map<string, Collected>,
   text: string,
-  { check, attachments }: ReadRunsOptions,
+  { check, attachments, attachmentNamesForCase }: ReadRunsOptions,
   runIds: ReadonlySet<string> | undefined,
 ): string | undefined {
   const parsed = parseJsonLine(text);
@@ -299,7 +310,7 @@ function addLine(
   const event = eventOf(value);
   if (typeof event === 'string') return event;
   if (event.type === 'AttachmentAdded') {
-    keepAttachment(runs, event, attachments);
+    keepAttachment(runs, event, attachments, attachmentNamesForCase);
     return undefined;
   }
   const reason = check?.(event);
@@ -316,19 +327,23 @@ function keepAttachment(
   runs: Map<string, Collected>,
   event: ReadEvent,
   names: ReadRunsOptions['attachments'],
+  caseFilter: string | undefined,
 ): void {
   const run = runs.get(event.runId);
-  if (run && !run.complete && requestedAttachment(event, names)) run.attachments.push(event);
-}
-
-function requestedAttachment(
-  event: ReadEvent,
-  names: ReadRunsOptions['attachments'],
-): event is ReadAttachment {
-  const name = event['name'];
-  return (
-    event.type === 'AttachmentAdded' && typeof name === 'string' && Boolean(names?.includes(name))
-  );
+  if (!run || run.complete) return;
+  const { name, caseId, trial } = event;
+  if (typeof name !== 'string') return;
+  if (names?.includes(name)) run.attachments.push(event as ReadAttachment);
+  else if (caseFilter !== undefined && caseId === caseFilter) {
+    run.attachments.push({
+      type: 'AttachmentAdded',
+      runId: event.runId,
+      schemaVersion: event.schemaVersion,
+      name,
+      caseId,
+      trial,
+    });
+  }
 }
 
 /** A JSON Lines value, or why the line is invalid. Shared by the run and case readers. */

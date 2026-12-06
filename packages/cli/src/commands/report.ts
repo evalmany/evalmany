@@ -3,12 +3,19 @@ import { summarizeHistory, summaryRuns } from '../model/summary.js';
 import type { HistorySummary, SummaryOptions } from '../model/types.js';
 import { readHistory, readTrials } from '../read/history.js';
 import type { HistoryRun } from '../read/types.js';
+import { MARKDOWN_BYTES } from '../render/limits.js';
 import { renderReport } from '../render/report.js';
+import { byStartTime } from '../util.js';
 import { type ReportArgs, type ReportFormat, UsageError } from './args.js';
+import { openReport } from './open-report.js';
 import { type Io, toJson, warn, writeOutput } from './output.js';
+import { rerunHint } from './rerun.js';
 
 /** `trialkit report`. Returns the exit code: 1 when no run is left to report. */
-export async function report({ paths, options, format, out }: ReportArgs, io: Io): Promise<number> {
+export async function report(
+  { paths, options, format, out, open }: ReportArgs,
+  io: Io,
+): Promise<number> {
   for (const path of paths) {
     if (!existsSync(path)) throw new UsageError(`${path}: no such file or directory`);
   }
@@ -19,13 +26,48 @@ export async function report({ paths, options, format, out }: ReportArgs, io: Io
     io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
-  await writeOutput(
+  await writeReport(
     out,
-    await reportText(summary, format, io),
+    summary,
+    format,
     io,
     files?.map(({ file }) => file),
   );
+  if (open) await openReport(out);
   return 0;
+}
+
+async function writeReport(
+  out: string,
+  summary: HistorySummary,
+  format: ReportFormat,
+  io: Io,
+  inputs: string[] | undefined,
+): Promise<void> {
+  const text = await reportText(summary, format, io);
+  const hint = format === 'markdown' ? reportHint(summary) : '';
+  const footer = hint && out === '-' ? markdownHint(hint) : '';
+  const inline =
+    footer !== '' && Buffer.byteLength(text) + Buffer.byteLength(footer) <= MARKDOWN_BYTES;
+  await writeOutput(out, inline ? text + footer : text, io, inputs);
+  if (hint && !inline) {
+    if (out === '-') io.stderr(hint);
+    else io.stdout(hint);
+  }
+}
+
+function reportHint(summary: HistorySummary): string {
+  let latest: HistoryRun | undefined;
+  for (const run of summaryRuns(summary)) {
+    if (!latest || byStartTime(run, latest) > 0) latest = run;
+  }
+  return latest ? rerunHint(latest.cases) : '';
+}
+
+function markdownHint(hint: string): string {
+  const lines = hint.trimEnd().split('\n');
+  const command = lines.pop();
+  return `\n${lines.join('\n\n')}\n\n    ${command}\n`;
 }
 
 /** The report in its format. The HTML and Markdown pages read the trials of their runs. */

@@ -150,9 +150,9 @@ export function createTestSuite<I, O>(
     hasChecks: checks.length > 0,
     declared,
     tokenBudget: runOptions.tokenBudget,
-    start: (signal) => {
+    start: (signal, testTarget) => {
       const optionsWithSignal = { ...runOptions, signal };
-      return openRun(spec, optionsWithSignal, {
+      return openRun({ ...spec, testTarget }, optionsWithSignal, {
         trial: (input) =>
           runTrial(input, (frame) =>
             runBody(frame, {

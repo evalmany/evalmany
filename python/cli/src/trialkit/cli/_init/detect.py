@@ -70,13 +70,18 @@ def project(path: str) -> Project:
     return Project(directory, root, text, manifest)
 
 
+def project_folders(p: Project) -> tuple[Path, ...]:
+    """The project folder, then each parent up to the Git root."""
+    chain = (p.dir, *p.dir.parents)
+    return chain[: chain.index(p.root) + 1]
+
+
 def package_manager(p: Project, given: PackageManager | None, launcher: str | None) -> Detected:
     """The package manager: `--pm`, then a lockfile from the project folder up to the Git root,
     then `[tool.uv]`, then the launcher (`uvx trialkit init`), then `pip`."""
     if given:
         return Detected(given, "--pm")
-    chain = (p.dir, *p.dir.parents)
-    for folder in chain[: chain.index(p.root) + 1]:
+    for folder in project_folders(p):
         found = [(file, name) for file, name in _LOCKS if (folder / file).exists()]
         if len({name for _, name in found}) > 1:
             raise UsageError(f"multiple lockfiles in {folder}; choose --pm")

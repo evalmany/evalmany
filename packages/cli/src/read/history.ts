@@ -7,13 +7,7 @@ import {
   RUN_ATTACHMENT,
   validateSpans,
 } from '@trialkit/core/internal';
-import {
-  type ReadEvent,
-  type ReadProblem,
-  type ReadRun,
-  type ReadRunsOptions,
-  readRuns,
-} from '@trialkit/core/node';
+import type { ReadEvent, ReadRun } from '@trialkit/core/node';
 import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates, stopsEarly } from '../rates.js';
@@ -22,13 +16,12 @@ import {
   CASE_OUTCOMES,
   type CompletedEvent,
   type DecodedEvent,
-  decodeEvent,
   decodeRunAttachment,
-  InvalidEvent,
   isPositiveCount,
   type StartedEvent,
   type TrialEvent,
 } from './decode.js';
+import { fileWarnings, readProjected } from './projected.js';
 import {
   type CaseRecord,
   type CheckRecord,
@@ -42,9 +35,6 @@ import {
   type TrialRecordsByRun,
   type TrialScore,
 } from './types.js';
-
-/** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
-const MAX_LINE_WARNINGS = 3;
 
 interface RunBuilder {
   /** The tags from `CaseStarted`, per case id. */
@@ -285,49 +275,6 @@ function evidenceWarnings(run: ReadRun): string[] {
         `invalid spans in case ${JSON.stringify(event['caseId'])} trial ${event['trial']}`,
       );
     }
-  }
-  return warnings;
-}
-
-/** The reader decides what survives; only consume projections of the events it yields. */
-async function* readProjected(
-  paths: readonly string[],
-  options: Omit<ReadRunsOptions, 'check'> = {},
-) {
-  let projected = new WeakMap<ReadEvent, DecodedEvent>();
-  const files = readRuns(paths, {
-    ...options,
-    check(event) {
-      try {
-        const decoded = decodeEvent(event);
-        if (decoded !== undefined) projected.set(event, decoded);
-        return undefined;
-      } catch (error) {
-        if (error instanceof InvalidEvent) return error.message;
-        throw error;
-      }
-    },
-  });
-  for await (const file of files) {
-    yield [file, projected] as const;
-    projected = new WeakMap();
-  }
-}
-
-/** One warning for each problem of the file. The invalid lines get a warning each, up to a limit. */
-function fileWarnings(file: string, problems: readonly ReadProblem[]): string[] {
-  const warnings: string[] = [];
-  let lines = 0;
-  for (const { line, reason } of problems) {
-    if (line === undefined) {
-      warnings.push(`${file}: ${reason}; skipped`);
-      continue;
-    }
-    lines++;
-    if (lines <= MAX_LINE_WARNINGS) warnings.push(`${file}: line ${line}: ${reason}; skipped`);
-  }
-  if (lines > MAX_LINE_WARNINGS) {
-    warnings.push(`${file}: ${lines - MAX_LINE_WARNINGS} more invalid lines; skipped`);
   }
   return warnings;
 }
