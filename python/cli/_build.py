@@ -1,4 +1,4 @@
-"""Embed the release commit in both the source distribution and the wheel.
+"""Embed the release commit and shared report template in the sdist and wheel.
 
 An editable source install resolves its pin from Git at runtime. A wheel built from a generated
 sdist keeps that sdist's verified pin without requiring Git on the consumer's machine.
@@ -19,6 +19,7 @@ import uv_build
 
 _ROOT = Path(__file__).resolve().parent
 _VERSION = Path("src/trialkit/cli/_version.py")
+_REPORT = Path("src/trialkit/cli/_render/report-v1.html")
 _PIN = re.compile(r'^ACTION_COMMIT = "([a-f0-9]{40}|__TRIALKIT_ACTION_COMMIT__)"$', re.MULTILINE)
 _NO_PIN = (
     "cannot embed the CLI action commit: build from a Git checkout containing action/action.yml "
@@ -85,6 +86,8 @@ def _build(
         version.write_text(
             _PIN.sub(f'ACTION_COMMIT = "{commit}"', text), encoding="utf-8", newline="\n"
         )
+        if (_ROOT.parent.parent / ".git").exists():
+            shutil.copyfile(_ROOT.parent.parent / "spec/report-v1.html", project / _REPORT)
         previous = Path.cwd()
         try:
             os.chdir(project)

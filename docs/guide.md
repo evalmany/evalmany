@@ -764,7 +764,7 @@ For intentional dataset edits, follow [Dataset changes](#dataset-changes). Read 
 
 ## Python
 
-Use the [pytest example above](#guide-unit-tests-component-evals-and-black-box-evals) after you install `pytest-trialkit`. Use the [installed Python CLI](../README.md#reports-and-ci) for Markdown and JSON; HTML needs the npm CLI.
+Use the [pytest example above](#guide-unit-tests-component-evals-and-black-box-evals) after you install `pytest-trialkit`. Run `trialkit report eval-results` with the [installed Python CLI](../README.md#reports-and-ci), then open `trialkit-report.html`. Use `--format markdown` or `--format json` for other formats.
 
 - Install `trialkit-scorers` and `trialkit-judge` separately when you need them.
 - Use `eval_suite(definition)` to share a definition between tests and scripts. Use `--dist loadfile` for a module eval or `--dist loadscope` for a class, so xdist does not split the run.
@@ -835,14 +835,14 @@ See [TypeScript `generateCases`](../packages/judge/README.md#generate-cases) and
 
 ### Draft cases from production traces
 
-Use `trialkit cases from-traces` (npm CLI only) to draft cases from OTLP/JSON, Phoenix, or Langfuse trace exports:
+Use `trialkit cases from-traces` to draft cases from OTLP/JSON, Phoenix, or Langfuse trace exports. Install `@trialkit/cases` for the npm CLI or `trialkit-cases` for the Python CLI.
 
 - Filter with `--error`, `--attribute key=value`, or `--score-below name=number` (for GenAI evaluation events; Langfuse scores are a separate export). Without filters, every trace matches up to the default limit of 50.
-- Supply `--redact <module>`, or explicitly opt out with `--no-redact`.
+- Supply `--redact <module>` (a default export in JavaScript or a `redact(content)` function in a Python file), or explicitly opt out with `--no-redact`.
 - Return plain data from your redactor. Diagnostics for invalid returns omit the rejected data and exception details.
 - Writes a case draft and a separate evidence file with observed outputs and spans (never turns observed outputs into `expected`). Pass destination cases as `existing` to skip duplicates, and review both files before committing.
 
-See the [trace contract](../spec/traces.md), [CLI flags](../packages/cli/README.md#cases-from-trace-exports), and the [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs (which also accept custom pickers and redactors).
+See the [trace contract](../spec/traces.md), the [npm CLI](../packages/cli/README.md#cases-from-trace-exports) and [Python CLI](../python/cli/README.md#cases-from-trace-exports) options, and the [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs (which also accept custom pickers and redactors).
 
 ## Agent sessions
 

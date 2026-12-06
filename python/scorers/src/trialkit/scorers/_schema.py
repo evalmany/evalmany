@@ -1,11 +1,11 @@
-"""A scorer for a callable output validator."""
+"""A scorer for a callable output validator, a Pydantic v2 model class or a `TypeAdapter`."""
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from trialkit.core import (
     EvalCase,
@@ -21,27 +21,39 @@ from trialkit.core.internal import call_in_thread, js_number
 from ._common import pick
 
 
+class _PydanticModel(Protocol):
+    """A Pydantic v2 model class, found by its method: trialkit does not import Pydantic."""
+
+    def model_validate(self, obj: Any, /) -> Any: ...
+
+
+class _PydanticAdapter(Protocol):
+    """A Pydantic v2 `TypeAdapter`, found by its method."""
+
+    def validate_python(self, value: Any, /) -> Any: ...
+
+
 def schema(
     *,
-    schema: Callable[[Any], Any],
+    schema: Callable[[Any], Any] | _PydanticModel | _PydanticAdapter,
     name: str = "schema",
     output: Callable[[Any], Any] | None = None,
 ) -> Scorer[Any, Any, Any]:
-    """Validate the selected output with a plain or async callable.
+    """Validate the selected output with a Pydantic model class, a `TypeAdapter` or a callable.
 
-    A result with `issues=None`, or a `value` and no `issues`, passes.
-    A list or tuple of valid issues in `issues` fails. Read results by mapping keys or attributes;
-    any other result is misuse. Validator exceptions use the normal infrastructure/quality rule.
+    A Pydantic `ValidationError` fails the score, with a path and a message for each error.
+    A callable is plain or async. A result with `issues=None`, or a `value` and no `issues`,
+    passes. A list or tuple of valid issues in `issues` fails. Read results by mapping keys or
+    attributes; any other result is misuse. Validator exceptions use the normal
+    infrastructure/quality rule.
     """
-    if not callable(schema):
-        raise TypeError(f"{name}: schema must be a validator callable")
-    validator = schema
+    validator = _validator(name, schema)
 
     def validate(value: Any) -> ScoreValue | Awaitable[Any]:
         result = validator(pick(value, output))
         return result if inspect.isawaitable(result) else _score(name, result)
 
-    @scorer(name=name, version="6")
+    @scorer(name=name, version="7")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))
@@ -54,6 +66,52 @@ def schema(
         return await call_in_thread(lambda: _score(name, result))
 
     return compare
+
+
+def _validator(name: str, source: Any) -> Callable[[Any], Any]:
+    """The callable that checks a value.
+
+    A class with `model_validate` (a Pydantic model) or an object that is no class with
+    `validate_python` (a `TypeAdapter`) is Pydantic. Any other callable is the validator itself.
+    """
+    method_name = "model_validate" if isinstance(source, type) else "validate_python"
+    method = getattr(source, method_name, None)
+    if callable(method):
+        return _pydantic_result(name, method_name, method)
+    if not callable(source):
+        raise TypeError(
+            f"{name}: schema must be a validator callable, a Pydantic v2 model class "
+            "or a TypeAdapter"
+        )
+    return source  # type: ignore[no-any-return]
+
+
+def _pydantic_result(
+    name: str, method_name: str, validate: Callable[[Any], Any]
+) -> Callable[[Any], Any]:
+    """Turns a Pydantic validation into a result: the value, or the issues of its error."""
+
+    def check(value: Any) -> dict[str, Any]:
+        try:
+            validated = validate(value)
+        except Exception as error:
+            errors = getattr(error, "errors", None)
+            if type(error).__name__ != "ValidationError" or not callable(errors):
+                raise
+            issues = [{"message": item["msg"], "path": list(item["loc"])} for item in errors()]
+            return {"issues": issues}
+        if inspect.isawaitable(validated):
+            if inspect.iscoroutine(validated):
+                validated.close()
+            raise misuse(
+                TypeError(
+                    f"{name}: {method_name} returned an awaitable; pass a synchronous "
+                    "Pydantic validator, or an async function that returns issues or a value"
+                )
+            )
+        return {"value": validated}
+
+    return check
 
 
 def _score(name: str, result: Any) -> ScoreValue:

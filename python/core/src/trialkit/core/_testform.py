@@ -171,6 +171,7 @@ class EvalTestContext:
       one of the event loop gets a `RuntimeError` from them.
     - `skip(reason)`: ends the case with the outcome `skip`.
     - `span(span)` records a finished span, and `spans` gives detached copies.
+    - `task` is the task of the eval, as `describe_eval` got it.
 
     After its trial ended (a timeout, a stopped run), `run` and `score` raise a `RuntimeError` and
     call nothing, and the calls that are still running are cancelled. An error of `run` or `score`
@@ -205,6 +206,11 @@ class EvalTestContext:
         self._lock = threading.Lock()
         self._blocking: set[concurrent.futures.Future[Any]] = set()
         ctx._at_end(self._end)
+
+    @property
+    def task(self) -> Task[Any, Any]:
+        """The task of the eval, as `describe_eval` got it."""
+        return self._program.task
 
     @property
     def spans(self) -> tuple[Span, ...]:

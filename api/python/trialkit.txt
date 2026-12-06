@@ -30,8 +30,88 @@ class Arguments:
 
 def parse(argv: list[str]) -> Arguments: ...
 
+=== cli/_history/decode.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Iterator, Mapping
+from dataclasses import dataclass
+from trialkit.cli._history.types import RecordedError as RecordedError, RunPolicy as RunPolicy
+from trialkit.core import FileRuns as FileRuns, ReadEvent as ReadEvent
+from typing import Any
+
+JUDGE_FIELDS: Incomplete
+
+class InvalidEvent(Exception): ...
+
+@dataclass(frozen=True, slots=True)
+class DecodedUsage:
+    input: int
+    output: int
+    cached: int | None = ...
+    reasoning: int | None = ...
+    cost: float | None = ...
+
+@dataclass(frozen=True, slots=True)
+class TrialScore:
+    name: str
+    version: str
+    value: float
+    passed: bool
+    judge: dict[str, str]
+    label: str | None = ...
+    order_consistent: bool | None = ...
+    reason: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class StartedEvent:
+    run_id: str
+    time: str
+    eval_name: str
+    dataset: dict[str, Any]
+    policy: RunPolicy
+    labels: dict[str, str]
+    config: dict[str, Any] | None
+    config_hash: str | None
+
+@dataclass(frozen=True, slots=True)
+class TrialEvent:
+    case_id: str
+    trial: int
+    outcome: str
+    duration_ms: float
+    usage: DecodedUsage | None
+    scorer_usage: DecodedUsage | None
+    metrics: dict[str, float] | None
+    scores: list[TrialScore]
+    error_detail: RecordedError | None = ...
+    error: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CaseStartedEvent:
+    case_id: str
+    tags: list[str]
+
+@dataclass(frozen=True, slots=True)
+class CaseCompletedEvent:
+    record: dict[str, Any]
+
+@dataclass(frozen=True, slots=True)
+class CheckCompletedEvent:
+    record: dict[str, Any]
+
+@dataclass(frozen=True, slots=True)
+class CompletedEvent:
+    ok: bool
+    usage: DecodedUsage | None
+    scorer_usage: DecodedUsage | None
+    stopped_by: str | None
+DecodedEvent = StartedEvent | TrialEvent | CaseStartedEvent | CaseCompletedEvent | CheckCompletedEvent | CompletedEvent
+
+def decode_event(event: Mapping[str, object]) -> DecodedEvent | None: ...
+def projected_files(paths: list[str], *, attachments: list[str] | None = None, run_ids: list[str] | None = None, attachment_names_for_case: str | None = None) -> Iterator[tuple[FileRuns, dict[int, DecodedEvent]]]: ...
+
 === cli/_history/types.pyi ===
 from _typeshed import Incomplete
+from trialkit.cli._history.decode import TrialScore as TrialScore
 from trialkit.core.adapter import RunnerTest as RunnerTest
 from typing import Any, Literal, NotRequired, TypedDict
 
@@ -190,6 +270,9 @@ class TrialRecord(TypedDict):
     outcome: NotRequired[TrialOutcome]
     spans: NotRequired[tuple[Any, ...]]
     logs: NotRequired[list[LogEntry]]
+    run: NotRequired[dict[str, Any]]
+    scores: NotRequired[list[TrialScore]]
+    error: NotRequired[str]
 TrialRecordsByRun = dict[str, dict[str, list[TrialRecord]]]
 
 === cli/_main.pyi ===
@@ -197,7 +280,7 @@ from collections.abc import Sequence
 from trialkit.cli._args import Arguments as Arguments
 from trialkit.cli._history.types import History as History, HistoryRun as HistoryRun
 from trialkit.cli._model.config import RunSelection as RunSelection
-from trialkit.cli._model.types import Comparison as Comparison
+from trialkit.cli._model.types import Comparison as Comparison, HistorySummary as HistorySummary
 
 def main(argv: Sequence[str] | None = None) -> int: ...
 

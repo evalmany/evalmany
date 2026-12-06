@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,3 +20,4 @@ const placeholder = '__TRIALKIT_ACTION_COMMIT__';
 if (source.split(placeholder).length !== 2)
   throw new Error('CLI action pin placeholder is missing or repeated');
 writeFileSync(file, source.replace(placeholder, sha));
+copyFileSync(join(dir, '../../spec/report-v1.html'), join(dir, 'dist/esm/render/report-v1.html'));

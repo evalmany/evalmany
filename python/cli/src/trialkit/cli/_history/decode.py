@@ -76,6 +76,7 @@ class TrialEvent:
     metrics: dict[str, float] | None
     scores: list[TrialScore]
     error_detail: RecordedError | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,8 +234,7 @@ def _optional_config(value: Any) -> dict[str, Any] | None:
 
 
 def _trial_completed(event: Mapping[str, object]) -> TrialEvent:
-    # The error text only has to be valid here: the reports do not show it.
-    _trial_error(event.get("error", _MISSING))
+    error = _trial_error(event.get("error", _MISSING))
     usage_by = event.get("usageBy", _MISSING)
     by = None if usage_by is _MISSING else _object(usage_by, "usageBy")
     metrics = event.get("metrics", _MISSING)
@@ -258,6 +258,7 @@ def _trial_completed(event: Mapping[str, object]) -> TrialEvent:
         metrics=None if metrics is _MISSING else dict(recorded),
         scores=scores,
         error_detail=_error_detail(event),
+        error=error,
     )
 
 

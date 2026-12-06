@@ -1,0 +1,106 @@
+"""The shared HTML and trace-to-case contracts through the Python entry point."""
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from trialkit.cli import main
+
+FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
+CLI = FIXTURES / "cli"
+TRACE_ROWS = json.loads((CLI / "cases-from-traces.json").read_bytes())
+NUMERIC_ROWS = json.loads((CLI / "report-html-numbers.json").read_bytes())
+
+
+def test_html_report_matches_shared_golden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    name = "report-html.jsonl"
+    (tmp_path / name).write_bytes((CLI / name).read_bytes())
+    monkeypatch.chdir(tmp_path)
+    args = ["report", name, "--by", "model", "--k", "1"]
+    assert main(args) == 0
+    golden = (CLI / "expected/report-html.html").read_bytes()
+    assert (tmp_path / "trialkit-report.html").read_bytes() == golden
+    assert main([*args, "--format", "html", "--out", "-"]) == 0
+    assert capsysbinary.readouterr().out == golden
+
+
+@pytest.mark.parametrize("row", NUMERIC_ROWS, ids=[row["eval"] for row in NUMERIC_ROWS])
+def test_html_numeric_evidence(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    monkeypatch.chdir(CLI)
+    assert main(["report", "report-html-numbers.jsonl", "--eval", row["eval"], "--out", "-"]) == 0
+    output = capsysbinary.readouterr()
+    assert not output.err
+    for fragment in row["fragments"]:
+        assert fragment.encode("utf-8") in output.out
+    assert hashlib.sha256(output.out).hexdigest() == row["sha256"]
+
+
+@pytest.mark.parametrize("row", TRACE_ROWS, ids=[row["name"] for row in TRACE_ROWS])
+def test_trace_cases_contract(
+    row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "draft.jsonl"
+    evidence = tmp_path / "draft.evidence.jsonl"
+    path = CLI / row["traceFile"] if "traceFile" in row else FIXTURES / "traces/otel.jsonl"
+    args = row["args"].copy()
+    if row.get("redact"):
+        redactor = tmp_path / "redact.py"
+        redactor.write_text("def redact(content):\n    return content\n", encoding="utf-8")
+        args.extend(("--redact", str(redactor)))
+    assert main(["cases", "from-traces", str(path), "--out", str(out), *args]) == row["exit"]
+    output = capsys.readouterr()
+    if "warnings" in row:
+        assert [line for line in output.err.splitlines() if "warning:" in line] == [
+            f"trialkit: warning: {path}:{warning}" for warning in row["warnings"]
+        ]
+        assert "PRIVATE_" not in output.err
+        assert "PRIVATE_" not in output.out
+    if row["exit"] != 0:
+        assert row["message"] in output.err
+        assert not out.exists()
+        assert not evidence.exists()
+        return
+    case = json.loads(out.read_bytes())
+    observed = json.loads(evidence.read_bytes())
+    assert case["input"] == row["input"]
+    assert "expected" not in case
+    assert observed["id"] == case["id"]
+    assert observed["output"] == row["output"]
+
+
+def test_trace_cases_redact_and_keep_existing_evidence(tmp_path: Path) -> None:
+    out = tmp_path / "draft.jsonl"
+    evidence = tmp_path / "draft.evidence.jsonl"
+    redactor = tmp_path / "redact.py"
+    redactor.write_text(
+        "def redact(content):\n"
+        '    return {**content, "input": "safe", "output": "safe", "spans": []}\n',
+        encoding="utf-8",
+    )
+    fixture = str(FIXTURES / "traces/otel.jsonl")
+    args = [
+        "cases",
+        "from-traces",
+        fixture,
+        "--out",
+        str(out),
+        "--redact",
+        str(redactor),
+        "--limit",
+        "1",
+    ]
+    assert main(args) == 0
+    assert json.loads(out.read_bytes())["input"] == "safe"
+    original = evidence.read_bytes()
+    assert json.loads(original)["output"] == "safe"
+    out.unlink()
+    assert main(args) == 1
+    assert not out.exists()
+    assert evidence.read_bytes() == original

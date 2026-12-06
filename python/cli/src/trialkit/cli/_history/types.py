@@ -5,9 +5,12 @@ the TypeScript command line, so the two write the same JSON.
 
 from __future__ import annotations
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from trialkit.core.adapter import RunnerTest
+
+if TYPE_CHECKING:
+    from trialkit.cli._history.decode import TrialScore
 
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
 CheckOutcome = Literal["pass", "fail", "error", "skip"]
@@ -206,13 +209,16 @@ class LogEntry(TypedDict):
 
 
 class TrialRecord(TypedDict):
-    """A trial that the Markdown report shows evidence of: recorded spans, and logs."""
+    """A trial and its evidence from the source JSONL."""
 
     trial: int
     # Absent when no trial completion was recorded.
     outcome: NotRequired[TrialOutcome]
     spans: NotRequired[tuple[Any, ...]]
     logs: NotRequired[list[LogEntry]]
+    run: NotRequired[dict[str, Any]]
+    scores: NotRequired[list[TrialScore]]
+    error: NotRequired[str]
 
 
 # The trials of the runs: per run id, then per case id, in trial order.

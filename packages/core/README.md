@@ -343,7 +343,7 @@ The decision port is separate from text generation. See [Decision models](https:
 ### Streaming
 
 - `fromStream(stream, collect)` builds a `Task` from `(input, ctx) => AsyncIterable<chunk>`. Both arguments must be functions.
-- It reads chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, calls `return()` without awaiting its result (a stuck source may never return), and calls `collect(chunks)` once at the end.
+- It reads chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, calls `return()` on every exit without awaiting its result (a stuck source may never return), and calls `collect(chunks)` once at the end.
 - A synchronous iterable, invalid iterator, or non-object `next()` result ends the trial in `error`.
 - `withUsage(task, usage)` wraps a `Task`, calls `usage(output)` to record a `UsageInput`, and returns the unchanged output.
 

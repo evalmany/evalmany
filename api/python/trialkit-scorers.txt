@@ -142,9 +142,15 @@ from ._common import pick as pick
 from collections.abc import Callable as Callable
 from dataclasses import dataclass
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
-from typing import Any
+from typing import Any, Protocol
 
-def schema(*, schema: Callable[[Any], Any], name: str = 'schema', output: Callable[[Any], Any] | None = None) -> Scorer[Any, Any, Any]: ...
+class _PydanticModel(Protocol):
+    def model_validate(self, obj: Any, /) -> Any: ...
+
+class _PydanticAdapter(Protocol):
+    def validate_python(self, value: Any, /) -> Any: ...
+
+def schema(*, schema: Callable[[Any], Any] | _PydanticModel | _PydanticAdapter, name: str = 'schema', output: Callable[[Any], Any] | None = None) -> Scorer[Any, Any, Any]: ...
 
 class _InvalidResult(Exception): ...
 

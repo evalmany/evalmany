@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { type Html, percent, plural, raw } from '@trialkit/core/internal';
 import { commitText, intervalText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
@@ -20,14 +21,42 @@ import {
   sourcePath,
   TREND_NOTE,
 } from './rows.js';
-import { CASES_STYLE, caseList } from './run-cases.js';
+import { caseList } from './run-cases.js';
 import { configDetails } from './run-config.js';
-import { TRACE_STYLE, type TraceBudget, traceBudget } from './trace.js';
+import { type TraceBudget, traceBudget } from './trace.js';
 
 const CONSISTENCY_TICKS = ['0%', '≤25%', '≤50%', '≤75%', '<100%', '100%'];
 const SCORE_TICKS = ['0', '.1', '.2', '.3', '.4', '.5', '.6', '.7', '.8', '.9', '1'];
 /** Up to this many runs, the list of runs is open when the page loads. */
 const OPEN_RUN_LIST = 30;
+
+const packaged = new URL('./report-v1.html', import.meta.url);
+const template = readFileSync(
+  existsSync(packaged) ? packaged : new URL('../../../../spec/report-v1.html', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const [page, evaluation, runPage, overflow] = template.split('\n<!-- fragment -->\n') as [
+  string,
+  string,
+  string,
+  string,
+];
+const [pageHeader, between, footer] = page.split(/{{(?:evaluations|runs)}}/g) as [
+  string,
+  string,
+  string,
+];
+
+/** Substitute once, after each fragment has escaped its history text. */
+function fill(fragment: string, view: Record<string, Html>): Html {
+  return raw(
+    fragment.replace(/{{(\w+)}}/g, (_, name: string) => {
+      const value = view[name];
+      if (!value) throw new Error(`Unknown report placeholder: ${name}`);
+      return value.text;
+    }),
+  );
+}
 
 /** The anchor of the page of each run, by run id. */
 type Anchors = ReadonlyMap<string, string>;
@@ -55,8 +84,7 @@ export function renderHtml(summary: HistorySummary, trials?: TrialRecordsByRun):
   try {
     return renderHtmlPage(summary, trials);
   } catch (error) {
-    if (error instanceof HtmlLimitError)
-      return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>trialkit report</title></head><body><h1>trialkit report</h1><p>Report exceeds 10 MiB and was omitted; use --last or --eval and see source JSONL.</p></body></html>\n';
+    if (error instanceof HtmlLimitError) return overflow;
     throw error;
   }
 }
@@ -78,28 +106,16 @@ function renderHtmlPage(summary: HistorySummary, trials?: TrialRecordsByRun): st
     if (bytes > HTML_BYTES) throw new HtmlLimitError();
     parts.push(part.text);
   };
-  append(html`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>trialkit report</title>
-<style>${raw(STYLE)}${raw(CASES_STYLE)}${raw(TRACE_STYLE)}</style>
-</head>
-<body>
-<main>
-<div class="report">
-<header>
-<h1>trialkit report</h1>
-${htmlList(overviewText(summary), (sentence) => html`<p class="muted">${sentence}</p>`)}
-${
-  summary.evals.length > 1 &&
-  html`<nav><ul>${htmlList(summary.evals, (e, index) => html`<li><a href="#eval-${index}">${e.name}</a></li>`)}</ul></nav>`
-}
-</header>
-${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
-`);
+  append(
+    fill(pageHeader, {
+      overview: htmlList(
+        overviewText(summary),
+        (sentence) => html`<p class="muted">${sentence}</p>`,
+      ),
+      navigation: html`${summary.evals.length > 1 && html`<nav><ul>${htmlList(summary.evals, (e, index) => html`<li><a href="#eval-${index}">${e.name}</a></li>`)}</ul></nav>`}`,
+      empty: html`${summary.evals.length === 0 && html`<p>No runs to report.</p>`}`,
+    }),
+  );
   const chartItems = (item: EvalSummary): ChartSeries[] =>
     item.series.map((series) => ({ series, colorIndex: colors.get(series.name) ?? 0 }));
   for (const [index, evalSummary] of summary.evals.entries()) {
@@ -110,7 +126,7 @@ ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
     };
     append(evalSection(part, index, summary.mark, context));
   }
-  append(raw('\n</div>\n'));
+  append(raw(between));
   if (trials) {
     for (const [index, evalSummary] of summary.evals.entries()) {
       append(
@@ -126,12 +142,11 @@ ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
       );
     }
   }
-  append(html`
-${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.</p>`}
-</main>
-</body>
-</html>
-`);
+  append(
+    fill(`${footer}\n`, {
+      omissions: html`${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.</p>`}`,
+    }),
+  );
   return parts.join('');
 }
 
@@ -163,51 +178,47 @@ function evalSection(
   mark: readonly string[],
   context: Context,
 ): Html {
-  return html`<section id="eval-${index}">
-<h2>${evalSummary.name}</h2>
-${datasets(items)}
-<h3>Trial pass rate over time</h3>
-${htmlList(rows.warnings, (warning) => html`<p class="flag">${warning}</p>`)}
-<figure>
-${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
-<ul class="legend">${htmlList(
-    items,
-    ({ series, colorIndex }) =>
-      html`<li>${seriesLabel(series.name, colorIndex)} <span class="muted">(${plural(series.runs.filter((run) => run.completed).length, 'run')})</span></li>`,
-  )}</ul>
-<figcaption class="muted">X: start time of the run (UTC). Y: passed / (passed + failed) trials of the run. Whisker: 95% Wilson interval. Hollow diamond, dashed line and a break in the line: the dataset or the trial policy differs from the previous run of the series, so the rates do not compare.${mark.length > 0 && ` Dotted line with a value: the run where ${mark.join(' or ')} changed to that value.`}</figcaption>
-</figure>
-<h3>Latest completed run per series</h3>
-${context.anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
+  const usage = rows.usage;
+  const metrics = rows.metrics;
+  const pairwise = rows.pairwise;
+  const flips = rows.flips;
+  const incomplete = rows.incomplete;
+  return fill(evaluation, {
+    index: html`${index}`,
+    name: html`${evalSummary.name}`,
+    datasets: datasets(items),
+    warnings: htmlList(rows.warnings, (warning) => html`<p class="flag">${warning}</p>`),
+    trend: trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`),
+    legend: htmlList(
+      items,
+      ({ series, colorIndex }) =>
+        html`<li>${seriesLabel(series.name, colorIndex)} <span class="muted">(${plural(series.runs.filter((run) => run.completed).length, 'run')})</span></li>`,
+    ),
+    marks: html`${mark.length > 0 && ` Dotted line with a value: the run where ${mark.join(' or ')} changed to that value.`}`,
+    latest: html`${context.anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
 ${tableHtml(rows.latest, context)}
-<p class="muted">${TREND_NOTE}</p>
-${runList(items, mark, context.anchors)}
+<p class="muted">${TREND_NOTE}</p>`,
+    details: html`${runList(items, mark, context.anchors)}
 ${
-  (rows.usage || rows.metrics) &&
+  (usage || metrics) &&
   html`<h3>Usage and metric means</h3>
-${rows.usage && tableHtml(rows.usage, context)}
-${rows.metrics && tableHtml(rows.metrics, context)}`
-}${rows.pairwise && html`<h3>Pairwise verdicts</h3><p class="muted">${PAIRWISE_NOTE}</p>${tableHtml(rows.pairwise, context)}`}
-<h3>Case consistency</h3>
-<p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
-${consistencyPanels(items)}
-<h3>Score distributions</h3>
-<p class="muted">Per scorer, the score values of all trials of the completed runs in the window, in 10 bins from 0 to 1.</p>
-${scorePanels(items)}
-<h3>Flips</h3>
-${
-  typeof rows.flips === 'string'
-    ? html`<p class="muted">${rows.flips}</p>`
-    : html`<p class="muted">Cases whose outcome changed from the previous completed run of the series to the latest one. The outcome shows passed / counted trials.</p>
-${tableHtml(rows.flips, context)}`
-}
-${
-  rows.incomplete &&
-  html`<h3>Incomplete runs</h3>
+${usage && tableHtml(usage, context)}
+${metrics && tableHtml(metrics, context)}`
+}${pairwise && html`<h3>Pairwise verdicts</h3><p class="muted">${PAIRWISE_NOTE}</p>${tableHtml(pairwise, context)}`}`,
+    consistency: consistencyPanels(items),
+    scores: scorePanels(items),
+    flips:
+      typeof flips === 'string'
+        ? html`<p class="muted">${flips}</p>`
+        : html`<p class="muted">Cases whose outcome changed from the previous completed run of the series to the latest one. The outcome shows passed / counted trials.</p>
+${tableHtml(flips, context)}`,
+    incomplete: html`${
+      incomplete &&
+      html`<h3>Incomplete runs</h3>
 <p class="muted">These runs have no RunCompleted event: the process stopped, or the file is cut off. They are not in the trend, the histograms or the flips.</p>
-${tableHtml(rows.incomplete, context)}`
-}
-</section>`;
+${tableHtml(incomplete, context)}`
+    }`,
+  });
 }
 
 /** A table of the rows that the Markdown report has too. A right-aligned column holds numbers. */
@@ -265,14 +276,14 @@ function runPages(
     for (const run of item.series.runs) {
       const anchor = context.anchors.get(run.runId);
       if (anchor === undefined) continue;
-      const start = html`<section class="run-page" id="${anchor}">
-<p><a href="#eval-${evalIndex}">← Back to the report</a></p>
-${runHeader(evalName, item, run, budget, context)}
-<h3>Cases</h3>
-`;
-      const end = '\n</section>';
+      const view = {
+        anchor: html`${anchor}`,
+        index: html`${evalIndex}`,
+        heading: runHeader(evalName, item, run, budget, context),
+        cases: raw(''),
+      };
       const available = htmlSpace(
-        limit - bytes - Buffer.byteLength(start.text, 'utf8') - Buffer.byteLength(end, 'utf8'),
+        limit - bytes - Buffer.byteLength(fill(runPage, view).text, 'utf8'),
       );
       const cases = caseList(
         run.cases,
@@ -281,7 +292,7 @@ ${runHeader(evalName, item, run, budget, context)}
         run.runId === latest?.runId ? item.series.passK : undefined,
         available,
       );
-      const section = `${start.text}${cases.text}${end}`;
+      const section = fill(runPage, { ...view, cases }).text;
       bytes += Buffer.byteLength(section, 'utf8');
       htmlSpace(limit - bytes);
       parts.push(section);
@@ -436,73 +447,3 @@ function scorePanels(items: readonly ChartSeries[]): Html {
 function panel(title: Html, note: string, chart: Html): Html {
   return html`<div class="panel"><div class="panel-title">${title}</div><div class="muted">${note}</div>${chart}</div>`;
 }
-
-// Series colors: Tableau 10, with lighter tones for the dark scheme.
-const STYLE = `
-:root {
-  color-scheme: light dark;
-  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --grid: #e8ebef; --panel: #f6f8fa;
-  --pass: #1a7f37; --fail: #cf222e; --warn: #9a6700;
-  --s0: #4e79a7; --s1: #f28e2b; --s2: #e15759; --s3: #76b7b2; --s4: #59a14f;
-  --s5: #edc948; --s6: #b07aa1; --s7: #ff9da7; --s8: #9c755f; --s9: #bab0ac;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --grid: #262c36; --panel: #151b23;
-    --pass: #3fb950; --fail: #f85149; --warn: #d29922;
-    --s0: #7aa6d6; --s1: #ffa654; --s2: #ff7b7d; --s3: #8fd1cb; --s4: #7cc771;
-    --s5: #f5d76e; --s6: #cf9cc2; --s7: #ffb8c0; --s8: #c49a83; --s9: #d4ccc8;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 1100px; margin: 0 auto; padding: 24px; }
-h1 { font-size: 24px; margin: 0 0 8px; }
-h2 { font-size: 20px; margin: 48px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
-h3 { font-size: 16px; margin: 28px 0 8px; }
-h4 { font-size: 14px; margin: 16px 0 8px; }
-p { margin: 4px 0; }
-nav ul { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
-a { color: var(--s0); }
-code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word; }
-figure { margin: 0; }
-figcaption { margin-top: 4px; }
-.muted { color: var(--muted); }
-.flag { color: var(--warn); font-weight: 600; }
-.scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-th { font-weight: 600; }
-.num { text-align: right; }
-td.num { white-space: nowrap; }
-.o-pass, .o-xpass { color: var(--pass); }
-.o-fail, .o-error { color: var(--fail); }
-svg { display: block; width: 100%; height: auto; }
-svg text { fill: var(--muted); font-size: 11px; }
-.grid line, .axis { stroke: var(--grid); }
-.histogram text { font-size: 10px; }
-svg.key { display: inline-block; flex: none; width: 24px; height: 8px; margin-right: 6px; }
-.series { display: inline-flex; align-items: center; min-width: 12em; overflow-wrap: break-word; }
-.c0 { --c: var(--s0); } .c1 { --c: var(--s1); } .c2 { --c: var(--s2); } .c3 { --c: var(--s3); } .c4 { --c: var(--s4); }
-.c5 { --c: var(--s5); } .c6 { --c: var(--s6); } .c7 { --c: var(--s7); } .c8 { --c: var(--s8); } .c9 { --c: var(--s9); }
-.line { fill: none; stroke: var(--c); stroke-width: 2; }
-.d1 .line { stroke-dasharray: 6 3; }
-.d2 .line { stroke-dasharray: 2 3; }
-.whisker { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: 0.6; }
-.point { fill: var(--c); stroke: var(--bg); stroke-width: 1.5; }
-.point.changed { fill: var(--bg); stroke: var(--c); stroke-width: 2; }
-.change { stroke: var(--c); stroke-dasharray: 3 3; opacity: 0.7; }
-.label-change { stroke: var(--c); stroke-dasharray: 1 3; stroke-width: 1.5; }
-.mark-labels text { fill: var(--fg); font-size: 10px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
-.bar { fill: var(--c); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; padding: 0; list-style: none; }
-.panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.panel { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-.panel-title { font-weight: 600; overflow-wrap: anywhere; }
-details { margin: 12px 0; }
-summary { cursor: pointer; color: var(--muted); }
-/* A run page is hidden until a link targets it. Then it replaces the report. */
-.run-page { display: none; }
-.run-page:target { display: block; }
-main:has(.run-page:target) > .report { display: none; }
-`;

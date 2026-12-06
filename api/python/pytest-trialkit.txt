@@ -67,12 +67,12 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: p
 import contextvars
 import pytest
 from _typeshed import Incomplete
-from collections.abc import Coroutine, Sequence
+from collections.abc import Awaitable, Callable as Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pytest_trialkit._runs import BINDING as BINDING, Binding as Binding, Declaration as Declaration, item_location as item_location, run_of as run_of, settle as settle
 from trialkit.core import Score as Score, Scorer as Scorer
 from trialkit.core.adapter import Body as Body, CaseMarks, EvalSettings as EvalSettings, EvalTestContext as EvalTestContext
-from typing import Any
+from typing import Any, Concatenate, overload
 
 EVAL_MARK: str
 CASE_MARK: str
@@ -108,9 +108,17 @@ def body_of(item: pytest.Function, binding: Binding) -> Body: ...
 
 class RunFixture:
     def __call__(self, input: Any) -> Any: ...
+    @overload
+    def typed(self, task: Callable[Concatenate[_Input, ...], Awaitable[_Output]]) -> Callable[[_Input], _Output]: ...
+    @overload
+    def typed(self, task: Callable[Concatenate[_Input, ...], _Output | Awaitable[_Output]]) -> Callable[[_Input], _Output]: ...
 
 class AsyncRunFixture:
     def __call__(self, input: Any) -> Coroutine[Any, Any, Any]: ...
+    @overload
+    def typed(self, task: Callable[Concatenate[_Input, ...], Awaitable[_Output]]) -> Callable[[_Input], Coroutine[Any, Any, _Output]]: ...
+    @overload
+    def typed(self, task: Callable[Concatenate[_Input, ...], _Output | Awaitable[_Output]]) -> Callable[[_Input], Coroutine[Any, Any, _Output]]: ...
 
 class ScoreFixture:
     def __call__(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None) -> Score: ...

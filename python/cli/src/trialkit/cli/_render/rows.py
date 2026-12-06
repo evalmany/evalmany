@@ -1,9 +1,4 @@
-"""The facts of one eval that the Markdown report shows, as tables and text.
-
-This is `render/rows.ts` without its HTML marks. A series name, a run time, an outcome and a rate
-are plain text here, which is what the TypeScript command line writes for them in Markdown. A cell
-stays a list of parts where `escape_markdown` would join the text of the parts in another way.
-"""
+"""Report facts as marked text and table rows, shared by HTML and Markdown."""
 
 from __future__ import annotations
 
@@ -21,11 +16,11 @@ from trialkit.cli._format import (
     policy_value_text,
     rate_text,
 )
-from trialkit.cli._history.types import CASE_OUTCOMES, HistoryRun
+from trialkit.cli._history.types import CASE_OUTCOMES, CaseRecord, HistoryRun
 from trialkit.cli._model.types import EvalSummary, HistorySummary, SeriesRun, SeriesSummary
 from trialkit.cli._model.usage import judge_share_text, metric_means, series_usage
 from trialkit.cli._rates import series_early_stop_warning
-from trialkit.cli._render.document import Align, Inline, Span, Table
+from trialkit.cli._render.document import Align, Inline, OutcomeMark, RateMark, RunMark, Span, Table
 from trialkit.cli._render.limits import MAX_FLIP_ROWS, short_text
 from trialkit.cli._render.pairwise import PAIRWISE_HEADERS, pairwise_cells
 from trialkit.cli._time import iso_string, parse_time, time_text
@@ -46,7 +41,7 @@ TREND_NOTE = (
 
 @dataclass(frozen=True, slots=True)
 class EvalRows:
-    """The facts of one eval, as plain text."""
+    """The facts of one eval."""
 
     # The latest completed run of each series, the runs and the trend of the series, and its
     # changes.
@@ -170,7 +165,7 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
         count += f" (+{len(runs) - len(completed)} incomplete)"
     if not completed:
         return [
-            item["name"],
+            Span(item["name"], "series"),
             *[_ABSENT] * len(mark),
             count,
             *[_ABSENT] * 3,
@@ -183,10 +178,10 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
     latest = completed[-1]
     pass_k = item.get("passK", [])
     return [
-        item["name"],
+        Span(item["name"], "series"),
         *[label(latest["labels"], name) or MISSING for name in mark],
         count,
-        _outcomes_text(latest),
+        outcomes_text(latest),
         _counted_rate(latest, "casePassRate"),
         _counted_rate(latest, "trialPassRate"),
         *[
@@ -201,14 +196,16 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
     ]
 
 
-def _counted_rate(run: HistoryRun, measure: Literal["casePassRate", "trialPassRate"]) -> str:
+def _counted_rate(run: HistoryRun, measure: Literal["casePassRate", "trialPassRate"]) -> Inline:
     rate = run[measure]
     if rate is None:
-        return rate_text(None)
+        return _ABSENT
     case_rate, trial_rate = run["casePassRate"], run["trialPassRate"]
-    return (
-        f"{rate_text(rate)} ({case_rate['n'] if case_rate else 0} cases, "
-        f"{trial_rate['n'] if trial_rate else 0} trials)"
+    cases = case_rate["n"] if case_rate else 0
+    trials = trial_rate["n"] if trial_rate else 0
+    unit: Literal["cases", "trials"] = "cases" if measure == "casePassRate" else "trials"
+    return Span(
+        f"{rate_text(rate)} ({cases} cases, {trials} trials)", RateMark(rate, unit, cases, trials)
     )
 
 
@@ -228,11 +225,16 @@ def _pass_k_cells(estimate: dict[str, Any] | None) -> list[str]:
     return [f"{percent(estimate['passAtK'])}{counts}", f"{percent(estimate['passHatK'])}{counts}"]
 
 
-def _outcomes_text(run: HistoryRun) -> str:
-    """`3 pass, 1 error`: the number of cases of each outcome, or `no cases`."""
+def outcomes_text(run: HistoryRun) -> Inline:
+    """The number of cases of each outcome, or `no cases`."""
     outcomes = run["outcomes"]
-    counts = [f"{outcomes[name]} {name}" for name in CASE_OUTCOMES if outcomes[name] > 0]
-    return ", ".join(counts) if counts else "no cases"
+    parts: list[str | Span] = []
+    for name in CASE_OUTCOMES:
+        if outcomes[name] > 0:
+            if parts:
+                parts.append(", ")
+            parts.append(Span(f"{outcomes[name]} {name}", OutcomeMark(name)))
+    return parts or "no cases"
 
 
 def _sparkline(runs: Sequence[SeriesRun]) -> str:
@@ -252,21 +254,21 @@ def _duration_text(ms: float | None) -> str:
 
 def _latest_run_text(run: SeriesRun) -> Inline:
     """The start time and commit, and why the run does not compare with the run before it."""
-    parts: list[str | Span] = [time_text(run["time"])]
+    parts: list[str | Span] = [Span(time_text(run["time"]), RunMark(run["runId"]))]
     if label(run["labels"], "commit"):
         parts.append(f" · {commit_text(run['labels'])}")
-    parts.extend(f" · ⚠ {text}" for text in _break_texts(run))
+    parts.extend(f" · ⚠ {text}" for text in break_texts(run))
     return parts
 
 
 def _changes_text(runs: Sequence[SeriesRun]) -> str:
     """`policy changed: trials 3 → 5 at 2026-10-31 14:40; prompt changed to p@2 at …`, or empty."""
     return "; ".join(
-        f"{change} at {time_text(run['time'])}" for run in runs for change in _change_texts(run)
+        f"{change} at {time_text(run['time'])}" for run in runs for change in change_texts(run)
     )
 
 
-def _break_texts(run: SeriesRun) -> list[str]:
+def break_texts(run: SeriesRun) -> list[str]:
     """Why the run does not compare: `dataset changed`, `policy changed: trials 3 → 5`."""
     policy = [
         f"{change['field']} {policy_value_text(change['previous'])} → "
@@ -279,12 +281,13 @@ def _break_texts(run: SeriesRun) -> list[str]:
     ]
 
 
-def _change_texts(run: SeriesRun) -> list[str]:
-    """The changes since the previous completed run: the breaks, then `prompt changed to p@2`."""
-    return [
-        *_break_texts(run),
-        *(f"{change['label']} changed to {change['latest']}" for change in run["labelChanges"]),
-    ]
+def label_change_text(change: dict[str, str]) -> str:
+    return f"{change['label']} changed to {change['latest']}"
+
+
+def change_texts(run: SeriesRun) -> list[str]:
+    """The changes since the previous completed run: the breaks, then label changes."""
+    return [*break_texts(run), *(label_change_text(change) for change in run["labelChanges"])]
 
 
 def _usage_values(item: SeriesSummary) -> tuple[float | str | None, ...]:
@@ -315,7 +318,7 @@ def _usage_table(series: Sequence[SeriesSummary]) -> Table | None:
     def rows() -> Iterator[Sequence[Inline]]:
         for item in series:
             values = _usage_values(item)
-            yield [item["name"], *(_usage_cell(values[index]) for index in known)]
+            yield [Span(item["name"], "series"), *(_usage_cell(values[index]) for index in known)]
 
     return Table(
         header=["Series", *(headings[index] for index in known)],
@@ -346,7 +349,10 @@ def _metric_table(series: Sequence[SeriesSummary]) -> Table | None:
             if not _has_metrics(item["runs"]):
                 continue
             means = js_items(metric_means([run for run in item["runs"] if run["completed"]]))
-            yield [item["name"], "; ".join(f"{name}: {number_text(mean)}" for name, mean in means)]
+            yield [
+                Span(item["name"], "series"),
+                "; ".join(f"{name}: {number_text(mean)}" for name, mean in means),
+            ]
 
     return Table(header=["Series", "Metric means"], align=["left", "left"], rows=_Rows(count, rows))
 
@@ -360,7 +366,7 @@ def _pairwise_table(series: Sequence[SeriesSummary]) -> Table | None:
         for item in series:
             for result in item.get("pairwise", []):
                 yield [
-                    item["name"],
+                    Span(item["name"], "series"),
                     f"{result['name']}@{result['version']}",
                     *pairwise_cells(result),
                 ]
@@ -370,6 +376,10 @@ def _pairwise_table(series: Sequence[SeriesSummary]) -> Table | None:
         align=["left", "left", *_align("right", len(PAIRWISE_HEADERS))],
         rows=_Rows(count, rows),
     )
+
+
+def _case_outcome(record: CaseRecord) -> Span:
+    return Span(case_text(record), OutcomeMark(record["outcome"]))
 
 
 def _flips_table(series: Sequence[SeriesSummary]) -> Table | str:
@@ -392,14 +402,20 @@ def _flips_table(series: Sequence[SeriesSummary]) -> Table | str:
             cases = flips["cases"]
             for flip in cases[:MAX_FLIP_ROWS]:
                 yield [
-                    item["name"],
+                    Span(item["name"], "series"),
                     flip["caseId"],
-                    case_text(flip["previous"]),
-                    case_text(flip["latest"]),
+                    _case_outcome(flip["previous"]),
+                    _case_outcome(flip["latest"]),
                     short_text(flip["latest"].get("reason", "")),
                 ]
             if len(cases) > MAX_FLIP_ROWS:
-                yield [item["name"], f"… {len(cases) - MAX_FLIP_ROWS} more", "", "", ""]
+                yield [
+                    Span(item["name"], "series"),
+                    f"… {len(cases) - MAX_FLIP_ROWS} more",
+                    "",
+                    "",
+                    "",
+                ]
 
     return Table(
         header=["Series", "Case", "Previous", "Latest", "Reason (latest)"],
@@ -418,8 +434,8 @@ def _incomplete_table(series: Sequence[SeriesSummary]) -> Table | None:
             for run in item["runs"]:
                 if not run["completed"]:
                     yield [
-                        item["name"],
-                        time_text(run["time"]),
+                        Span(item["name"], "series"),
+                        Span(time_text(run["time"]), RunMark(run["runId"])),
                         run["runId"],
                         f"{len(run['cases'])} of {run['dataset']['size']}",
                     ]

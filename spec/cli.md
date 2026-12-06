@@ -1,10 +1,8 @@
 # CLI output
 
-This contract covers output shared by `trialkit compare` and the Markdown and JSON formats of
-`trialkit report`. The TypeScript CLI also writes HTML. The Python CLI requires an explicit
-`--format markdown` or `--format json` for `report` and directs users to `npx trialkit report` for
-HTML. The CLI options, exit codes and gate rules are in the
-[CLI README](../packages/cli/README.md).
+Both CLIs share the `compare` and `report` output contracts. `report` defaults to HTML and
+writes `trialkit-report.html` unless `--out` is set. Markdown and JSON default to stdout.
+`--out -` writes any format to stdout. See the [CLI README](../packages/cli/README.md).
 
 Reports list known changed inputs in `flips.inputChanged`, separately from same-input outcome flips. Case consistency starts a new input segment when two known hashes differ; an absent hash alone does not prove a change. The shared `fixtures/cli/case-input-change.jsonl` history pins report and comparison behavior.
 Score samples keep raw names and versions separate: each run's `scores` maps name to version to values. Distribution labels normally join the original name and version with `@`. When labels collide, escape `%` as `%25` and `@` as `%40` within both components of each conflicting identity. Also escape a literal label shadowed by an escaped one, until labels are unique. Other labels keep their original characters. `fixtures/cli/scorer-identity.jsonl` and `fixtures/cli/scorer-labels.json` pin aggregation and collision-aware labels.
@@ -13,14 +11,78 @@ Generated-workflow summaries use at most 1 MiB of UTF-8, including the final new
 Failed cost comparisons whose normally rounded operands look equal instead show shortest round-trip binary64 values, in both paired and unpaired diagnostics.
 Score histogram snapping is limited to a few binary64 ULPs near a boundary, as specified in `usage-and-rates.md`; it is not a decimal tolerance band.
 
+## HTML report
+
+Both CLIs fill [report-v1.html](report-v1.html) from the same summary returned by
+`report --format json` and the trial evidence read from the selected runs' source JSONL.
+The page has inline CSS and SVG, no JavaScript, and no external assets.
+[The shared golden](fixtures/cli/expected/report-html.html) pins the bytes, including chart
+coordinates, series colors, histogram bins, run links and escaped history text.
+
+The template has four fragments, separated by `<!-- fragment -->`. Fill `{{name}}`
+slots in one pass with escaped text or markup made from escaped values.
+
+| Fragment     | Slots                                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Page         | `overview`, `navigation`, `empty`, `evaluations`, `runs`, `omissions`                                                                    |
+| Eval section | `index`, `name`, `datasets`, `warnings`, `trend`, `legend`, `marks`, `latest`, `details`, `consistency`, `scores`, `flips`, `incomplete` |
+| Run page     | `anchor`, `index` (parent eval), `heading`, `cases`                                                                                      |
+| Size notice  | None. It replaces output that would exceed 10 MiB.                                                                                       |
+
+Builds copy the template into each distribution. Keep its whitespace and the golden's
+whitespace unchanged when formatting other files.
+
+The trend plots completed runs with counted trials. The x axis is the range of their
+UTC start times; show one tick for one instant, otherwise five equally spaced ticks.
+Offset each series horizontally by its distance from the middle series times the
+smaller of 4 and 24 divided by the series count. The y axis starts one tenth below
+the lowest Wilson bound (or point if no bound), rounded down to a tenth and clamped
+at zero. Draw intervals only when present. Break the line on dataset or trial policy
+changes; draw a dotted line on marked label changes. The same series name has the
+same color throughout the page, using display order. Histograms scale bar heights by
+bin share, relative to the largest share across series for consistency or across series
+for the same scorer for scores. Round SVG coordinates to one decimal place as
+`Math.round(x * 10) / 10`.
+
+Use ECMAScript binary64 number text for recorded numbers in the HTML. A JSON value
+in trial evidence prints a nonfinite number as `null`; string values such as
+`"Infinity"` stay strings. Read an integral log sequence, including `1.0`, as an integer.
+[`report-html-numbers.json`](fixtures/cli/report-html-numbers.json) pins numeric display,
+the order of chart rounding, and the SHA-256 of each complete page.
+
+## Cases from trace exports
+
+`cases from-traces <paths...> --out <file> (--redact <module> | --no-redact)` reads trace
+exports and writes a new `.yaml`, `.yml` or `.jsonl` case file and a separate
+`<name>.evidence.jsonl` file. It does not overwrite either file. If evidence cannot be
+written, it removes the case file it just created. Use the explicit `--no-redact` option
+only when it is safe to keep the trace data as recorded. `--redact` loads a local module:
+export a default function in TypeScript/JavaScript or define `redact(content)` in a Python
+file. Both receive and return the trace content described in [the trace contract](traces.md).
+
+With `--redact`, trace reader warnings name the source file and line when known,
+and an invalid field or problem category. They omit rejected values, trace IDs, and
+raw attribute or content data. Warnings occur before the redactor can see the data.
+
+`--error`, repeated `--attribute <key=value>` and repeated `--score-below <name=number>`
+are optional, and all filters must match. Attribute values parse as JSON when possible;
+score thresholds must be finite. `--input` and `--output` default to `input.value` and
+`output.value`. `--existing <file>` excludes inputs in that case file. `--limit` defaults
+to 50 and takes a positive safe integer. The newest traces come first.
+
+The command exits 0 when it writes cases, 1 when there are no new cases or an operation
+fails, and 2 for invalid options or a missing optional cases package (`@trialkit/cases` or
+`trialkit-cases`). [The shared fixture](fixtures/cli/cases-from-traces.json) pins selection,
+output and exit codes.
+
 ## Local triage
 
 `report --open` opens the HTML output file after the write succeeds. With HTML to stdout or a
 non-HTML format, it exits 2 and tells the user to choose an HTML file. The npm CLI uses `open`
 on macOS, `xdg-open` on Linux, and `System32/rundll32.exe` under `SystemRoot` on Windows. It
 resolves the file that was written and passes its absolute path as one argument without a shell. When opening
-fails, it exits 1 and names the report file; the report remains on disk. Python does not write
-HTML and rejects `--open` with exit 2 and a command to use the npm CLI.
+fails, it exits 1 and names the report file; the report remains on disk. Python rejects
+`--open` with exit 2; open the written HTML file yourself or use the npm CLI.
 
 `why <case> [paths...]` reads `eval-results` if no path is given. It finds the newest run
 (by start instant, then by run id in display order on a tie) with a start or completion for the exact

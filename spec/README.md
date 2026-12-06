@@ -34,6 +34,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [mlflow.md](mlflow.md)                   | What the MLflow reporter and the prompt loader send                                                                   |
 | [studio-protocol.md](studio-protocol.md) | The Studio child protocol, version 1                                                                                  |
 | [steps-judge.md](steps-judge.md)         | Frozen evaluation steps, integer grades, score bands and strict mode                                                  |
+| [streams.md](streams.md)                 | Streaming tasks: `fromStream`, `from_async_stream` and `from_stream`                                                  |
 
 ## Folders
 

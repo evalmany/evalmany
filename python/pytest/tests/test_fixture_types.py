@@ -8,10 +8,13 @@ and `ScoreFixture` and gets values. An `async def` test takes `AsyncRunFixture` 
 
 from __future__ import annotations
 
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any, assert_type
 
-from trialkit.core import EvalCase, Score, ScoreValue, TrialContext, scorer
+import pytest
+
+from trialkit.core import EvalCase, Score, ScoreValue, Task, TrialContext, scorer
+from trialkit.core._errors import is_misuse
 from trialkit.pytest import (
     AsyncRunFixture,
     AsyncScoreFixture,
@@ -61,6 +64,51 @@ async def test_an_async_def_test_gets_coroutines(
     assert_type(output, Any)
     assert_type(verdict, Score)
     assert (output, verdict.passed) == ("Tokyo", True)
+
+
+def test_typed_gives_the_input_and_output_types_of_the_task(eval_run: RunFixture) -> None:
+    run = eval_run.typed(capital)
+
+    assert_type(run, Callable[[str], str])
+    output = run("France")
+    assert_type(output, str)
+    assert output == "Paris"
+
+
+async def test_typed_awaits_the_output_of_the_task(eval_run: AsyncRunFixture) -> None:
+    run = eval_run.typed(capital)
+
+    assert_type(run, Callable[[str], Coroutine[Any, Any, str]])
+    output = await run("Japan")
+    assert_type(output, str)
+    assert output == "Tokyo"
+
+
+def test_typed_refuses_a_function_that_is_not_the_task_of_the_eval(eval_run: RunFixture) -> None:
+    def other(country: str) -> int:
+        return len(country)
+
+    with pytest.raises(TypeError) as refused:
+        eval_run.typed(other)
+
+    assert is_misuse(refused.value)
+    assert "is not the task of this eval" in str(refused.value)
+
+
+def test_typed_refuses_an_object_that_only_compares_equal_to_the_task(
+    eval_run: RunFixture,
+) -> None:
+    class AlwaysEqual:
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        __hash__ = None  # type: ignore[assignment]
+
+        def __call__(self, country: str) -> int:
+            return 1
+
+    with pytest.raises(TypeError, match="is not the task of this eval"):
+        eval_run.typed(AlwaysEqual())
 
 
 def test_a_def_test_calls_the_fixtures_with_keywords(
@@ -124,3 +172,32 @@ if TYPE_CHECKING:
         assert eval_run("France") == "Paris"  # type: ignore[comparison-overlap]
         # A coroutine has no `passed` attribute.
         _ = eval_score(exact, "Paris").passed  # type: ignore[attr-defined]
+
+    def _typed_calls(eval_run: RunFixture) -> None:
+        run = eval_run.typed(capital)
+        run(1)  # type: ignore[arg-type]  # the task takes a country, not a number
+        _: int = run("France")  # type: ignore[assignment]  # the task returns text
+
+    def _typed_blocking_call_gives_the_output(
+        eval_run: RunFixture,
+        public: Task[str, int],
+        plain: Callable[[str], int],
+        asynchronous: Callable[[str], Awaitable[int]],
+        with_context: Callable[[str, TrialContext], int | Awaitable[int]],
+    ) -> None:
+        # The runner unwraps an awaitable, so a blocking call returns the output.
+        assert_type(eval_run.typed(plain)("x"), int)
+        assert_type(eval_run.typed(asynchronous)("x"), int)
+        assert_type(eval_run.typed(with_context)("x"), int)
+        assert_type(eval_run.typed(public)("x"), int)
+
+    async def _typed_awaited_call_gives_the_output(
+        async_run: AsyncRunFixture,
+        public: Task[str, int],
+        plain: Callable[[str], int],
+        asynchronous: Callable[[str, TrialContext], Awaitable[int]],
+    ) -> None:
+        assert_type(async_run.typed(plain), Callable[[str], Coroutine[Any, Any, int]])
+        assert_type(async_run.typed(asynchronous), Callable[[str], Coroutine[Any, Any, int]])
+        assert_type(async_run.typed(public), Callable[[str], Coroutine[Any, Any, int]])
+        assert_type(await async_run.typed(public)("x"), int)

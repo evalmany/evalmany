@@ -16,10 +16,11 @@ from trialkit.core._reporters import console_reporter as console_reporter, jsonl
 from trialkit.core._results import Attachment as Attachment, CaseOutcome as CaseOutcome, CaseResult as CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, ErrorInfo as ErrorInfo, RunResult as RunResult, RunSummary as RunSummary, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult as TrialResult, UsageBy as UsageBy
 from trialkit.core._run import run_eval as run_eval
 from trialkit.core._spans import ModelCall as ModelCall, Span as Span, SpanAttributes as SpanAttributes, ToolCall as ToolCall, model_calls_of as model_calls_of, tool_calls_of as tool_calls_of
+from trialkit.core._stream import from_async_stream as from_async_stream, from_stream as from_stream
 from trialkit.core._with_usage import with_usage as with_usage
 from trialkit.core.stats import Interval as Interval, PassRates as PassRates, Rate as Rate, RateDifference as RateDifference, pass_at_k as pass_at_k, pass_hat_k as pass_hat_k, pass_rates as pass_rates, rate_difference as rate_difference, wilson as wilson
 
-__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
 
 === core/_cases.pyi ===
 import os
@@ -961,6 +962,17 @@ def span_error(label: str, rule: str, value: object) -> TypeError: ...
 def tool_calls_of(spans: Sequence[Span]) -> list[ToolCall]: ...
 def model_calls_of(spans: Sequence[Span]) -> list[ModelCall]: ...
 
+=== core/_stream.pyi ===
+from collections.abc import AsyncIterable, Awaitable, Callable as Callable, Iterable
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._definitions import InputT as InputT, OutputT as OutputT
+from typing import TypeVar
+
+ChunkT = TypeVar('ChunkT')
+
+def from_async_stream(stream: Callable[[InputT], AsyncIterable[ChunkT]] | Callable[[InputT, TrialContext], AsyncIterable[ChunkT]], collect: Callable[[list[ChunkT]], OutputT]) -> Callable[[InputT, TrialContext], Awaitable[OutputT]]: ...
+def from_stream(stream: Callable[[InputT], Iterable[ChunkT]] | Callable[[InputT, TrialContext], Iterable[ChunkT]], collect: Callable[[list[ChunkT]], OutputT]) -> Callable[[InputT, TrialContext], OutputT]: ...
+
 === core/_testform.pyi ===
 import asyncio
 import types
@@ -999,6 +1011,8 @@ class BodyProgram:
 
 class EvalTestContext:
     def __init__(self, program: BodyProgram, ctx: TrialContext) -> None: ...
+    @property
+    def task(self) -> Task[Any, Any]: ...
     @property
     def spans(self) -> tuple[Span, ...]: ...
     def span(self, span: Span) -> None: ...

@@ -18,6 +18,7 @@ from python.core.tests.support import assert_wheel_license
 
 ROOT = Path(__file__).resolve().parents[3]
 PIN = re.compile(r'ACTION_COMMIT = "([a-f0-9]{40})"')
+REPORT = "trialkit/cli/_render/report-v1.html"
 
 
 def test_source_has_no_claimed_release_commit() -> None:
@@ -163,10 +164,12 @@ def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:
     subprocess.run(
         ["git", "cat-file", "-e", f"{commit}:action/action.yml"], cwd=ROOT, check=True, timeout=30
     )
+    template = (ROOT / "spec/report-v1.html").read_bytes()
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         assert "trialkit/cli/__init__.py" in names
         assert "trialkit/cli/py.typed" in names
+        assert archive.read(REPORT) == template
         assert "trialkit/__init__.py" not in names
         (metadata_name,) = [name for name in names if name.endswith(".dist-info/METADATA")]
         metadata = email.message_from_bytes(archive.read(metadata_name))
@@ -202,6 +205,7 @@ def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:
     )
     (rebuilt,) = outside.glob("*.whl")
     with zipfile.ZipFile(rebuilt) as archive:
+        assert archive.read(REPORT) == template
         match = PIN.search(archive.read("trialkit/cli/_version.py").decode())
         assert match is not None
         assert match[1] == commit

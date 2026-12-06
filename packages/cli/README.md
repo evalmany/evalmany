@@ -17,7 +17,7 @@ This is the command-line package.
 | `trialkit compare <base> <head>`        | Compare two sets of results and gate pull requests. See [Compare](#compare).                                            |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command for usage.
-- `init`, `doctor`, Markdown/JSON `report`, `why`, and `compare` work in both this npm CLI and the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md). HTML reports and `cases from-traces` require this npm CLI.
+- The [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) also writes HTML, Markdown, and JSON reports and drafts cases from traces. Use this npm CLI to open an HTML report automatically with `--open`.
 
 **Exit codes**
 

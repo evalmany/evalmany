@@ -1,15 +1,14 @@
-"""Reads the trials that the Markdown report shows evidence of, as `readTrials` of the TypeScript
-command line does (`read/history.ts`): the valid spans of each completed trial, and the logs that
-the trial attached (`trialkit.log.v1`).
+"""Read the selected trials' evidence from their source JSONL.
 
 `read_runs` of core finds and reads the files again, for the runs of the report only.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Any, cast
 
 from trialkit.cli._history.decode import DecodedEvent, TrialEvent, projected_files
 from trialkit.cli._history.read import valid_spans
@@ -40,36 +39,66 @@ class _LogGroup:
     size: int = 0
 
 
-def read_trials(runs: Sequence[HistoryRun], on_warning: Callable[[str], None]) -> TrialRecordsByRun:
-    """Reads the trials of the runs, for example the runs of the series of a summary. A trial has
-    its valid spans, and its log entries in sequence order. A trial that started and logged, but
-    did not complete, has its logs and no outcome. `on_warning` gets the text of each problem with
-    the logs."""
+def read_trials(
+    runs: Sequence[HistoryRun], on_warning: Callable[[str], None], *, details: bool = False
+) -> TrialRecordsByRun:
+    """Read spans and logs, including logs of trials that did not complete.
+
+    HTML also needs scores, errors and the recorded input and output of the task call.
+    """
     run_ids = list(dict.fromkeys(run["runId"] for run in runs))
     files = list(dict.fromkeys(run["file"] for run in runs))
     trials: TrialRecordsByRun = {}
-    for found, projected in projected_files(files, attachments=[LOG_ATTACHMENT], run_ids=run_ids):
+    attachments = [LOG_ATTACHMENT, "run"] if details else [LOG_ATTACHMENT]
+    for found, projected in projected_files(files, attachments=attachments, run_ids=run_ids):
         for run in found.runs:
             groups, warnings = _log_evidence(run)
             for warning in warnings:
                 on_warning(f"{found.file}: run {run.run_id}: {warning}")
-            trials[run.run_id] = _case_trials(run, groups, projected)
+            trials[run.run_id] = _case_trials(run, groups, projected, details=details)
     return trials
 
 
 def _case_trials(
-    run: ReadRun, groups: Sequence[_LogGroup], projected: dict[int, DecodedEvent]
+    run: ReadRun,
+    groups: Sequence[_LogGroup],
+    projected: dict[int, DecodedEvent],
+    *,
+    details: bool,
 ) -> dict[str, list[TrialRecord]]:
     """The completed trials and any started trials with logs but no completion."""
     cases: dict[str, list[TrialRecord]] = {}
     records: dict[_TrialKey, TrialRecord] = {}
     for event in run.events:
-        _add_completed_trial(event, cases, records, projected)
+        _add_completed_trial(event, cases, records, projected, details=details)
     for group in groups:
         _add_trial_logs(group, cases, records)
+    if details:
+        for attachment in run.attachments:
+            if attachment.get("name") != "run":
+                continue
+            key = _trial_key(attachment.get("caseId"), attachment.get("trial"))
+            call = attachment.get("value")
+            record = records.get(key) if key is not None else None
+            if record is not None and isinstance(call, dict) and "input" in call:
+                _normalize_call(call)
+                record["run"] = call
     for case_records in cases.values():
         case_records.sort(key=lambda record: record["trial"])
     return cases
+
+
+def _normalize_call(call: dict[str, Any]) -> None:
+    """Normalize the owned attachment for display, as JSON.stringify writes it."""
+    stack: list[Any] = [call]
+    while stack:
+        container = stack.pop()
+        entries = container.items() if isinstance(container, dict) else enumerate(container)
+        for key, value in entries:
+            if isinstance(value, float) and not math.isfinite(value):
+                container[key] = None
+            elif isinstance(value, dict | list):
+                stack.append(value)
 
 
 def _add_completed_trial(
@@ -77,6 +106,8 @@ def _add_completed_trial(
     cases: dict[str, list[TrialRecord]],
     records: dict[_TrialKey, TrialRecord],
     projected: dict[int, DecodedEvent],
+    *,
+    details: bool,
 ) -> None:
     if event["type"] != "TrialCompleted":
         return
@@ -86,6 +117,10 @@ def _add_completed_trial(
         "TrialRecord",
         {"trial": decoded.trial, "outcome": cast("TrialOutcome", decoded.outcome)},
     )
+    if details:
+        record["scores"] = decoded.scores
+        if decoded.error is not None:
+            record["error"] = decoded.error
     spans = valid_spans(event.get("spans"))
     if spans is not None:
         record["spans"] = spans
@@ -130,6 +165,8 @@ def _log_evidence(run: ReadRun) -> tuple[list[_LogGroup], list[str]]:
     groups: dict[_TrialKey, _LogGroup] = {}
     invalid = 0
     for attachment in run.attachments:
+        if attachment.get("name") != LOG_ATTACHMENT:
+            continue
         key = _trial_key(attachment.get("caseId"), attachment.get("trial"))
         raw = attachment.get("value")
         if key is None or key not in started or not is_log_entry(raw):

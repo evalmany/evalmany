@@ -18,7 +18,7 @@ from trialkit.cli._model.config import ConfigAmbiguityError, RunSelection, selec
 from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_failure
 from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history, summary_runs
-from trialkit.cli._model.types import Comparison
+from trialkit.cli._model.types import Comparison, HistorySummary
 from trialkit.cli._model.value import hash_value, show_apart
 from trialkit.cli._output import _write, write_output
 from trialkit.cli._rates import PassKLimitError
@@ -35,15 +35,16 @@ Commands:
   report <paths...>      Show how the results change over time.
   why <case> [paths...]  Explain the latest result of one case (default path: eval-results).
   compare <base> <head>  Show what changed between two sets of results.
+  cases from-traces      Draft cases from trace exports.
 
 doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
-report: --format markdown|json (required), --by, --mark, --eval, --since, --last, --k, --out
-        --open requires HTML; use the npm CLI.
+report: --format html|markdown|json (default html), --by, --mark, --eval,
+        --since, --last, --k, --out. --open requires the npm CLI.
 why: --format text|json (default text), --eval <name>, --run <id>
 compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
          --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,
          --allow-removed, --min-coverage (default 0.8), --allow-dataset-change
-Use npx trialkit report for HTML. Exit codes: 0 success, 1 failure, 2 invalid arguments.
+Exit codes: 0 success, 1 failure, 2 invalid arguments.
 """
 
 
@@ -77,10 +78,20 @@ def _report(args: Arguments) -> int:
             reason = "no runs match --since"
         _stderr(f"trialkit: {reason}\n")
         return 1
+    _write_report(args, summary, [item["file"] for item in history.get("files", [])])
+    return 0
+
+
+def _write_report(args: Arguments, summary: HistorySummary, inputs: list[str]) -> None:
     hint = ""
     footer = ""
     if args.format == "json":
         text = to_json(summary)
+    elif args.format == "html":
+        from trialkit.cli._history.trials import read_trials
+        from trialkit.cli._render._html import render_html
+
+        text = render_html(summary, read_trials(summary_runs(summary), _warn, details=True))
     else:
         from trialkit.cli._render.limits import MARKDOWN_BYTES, utf8_length
         from trialkit.cli._render.report import render_report
@@ -94,10 +105,9 @@ def _report(args: Arguments) -> int:
             candidate = f"\n{intro}\n\n    {command}\n"
             if utf8_length(text) + utf8_length(candidate) <= MARKDOWN_BYTES:
                 footer = candidate
-    write_output(args.out, text + footer, [item["file"] for item in history.get("files", [])])
+    write_output(args.out, text + footer, inputs)
     if hint and not footer:
         _write(sys.stderr if args.out == "-" else sys.stdout, hint)
-    return 0
 
 
 def _lack(
@@ -320,8 +330,7 @@ def _compare(args: Arguments, *, report_completion: bool = False) -> int:
 
 
 def _setup_command(arguments: list[str]) -> int | None:
-    """The exit code of `init` or `doctor`, which read their own options, and `None` for any other
-    command."""
+    """Dispatch commands with their own options, or return None for any other command."""
     if arguments[:1] == ["init"]:
         from trialkit.cli._init import run_init
 
@@ -330,6 +339,10 @@ def _setup_command(arguments: list[str]) -> int | None:
         from trialkit.cli._doctor import run_doctor
 
         return run_doctor(arguments[1:])
+    if arguments[:1] == ["cases"]:
+        from trialkit.cli._cases import run_cases
+
+        return run_cases(arguments[1:])
     return None
 
 

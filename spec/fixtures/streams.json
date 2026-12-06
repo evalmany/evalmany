@@ -1,0 +1,254 @@
+{
+  "description": "Streaming tasks of spec/streams.md: fromStream, from_async_stream and from_stream. The test clock stands at 0 when the task starts. `from_stream` skips the cases with a hang step.",
+  "cases": [
+    {
+      "name": "joins every chunk and records firstChunkMs once",
+      "steps": [
+        {
+          "chunk": "a",
+          "advanceMs": 10
+        },
+        {
+          "chunk": "b",
+          "advanceMs": 5
+        },
+        {
+          "chunk": "c"
+        }
+      ],
+      "collect": "join",
+      "expected": {
+        "output": "abc",
+        "error": null,
+        "metrics": {
+          "firstChunkMs": 10
+        },
+        "nextCalls": 4,
+        "closes": 1,
+        "collected": [["a", "b", "c"]]
+      }
+    },
+    {
+      "name": "an empty stream collects an empty list and records no metric",
+      "steps": [],
+      "collect": "join",
+      "expected": {
+        "output": "",
+        "error": null,
+        "metrics": {},
+        "nextCalls": 1,
+        "closes": 1,
+        "collected": [[]]
+      }
+    },
+    {
+      "name": "an error of the source passes unchanged, closes the source and collects nothing",
+      "steps": [
+        {
+          "chunk": "a"
+        },
+        {
+          "throw": "source failed"
+        }
+      ],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "message": "source failed"
+        },
+        "metrics": {
+          "firstChunkMs": 0
+        },
+        "nextCalls": 2,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an error of collect passes unchanged",
+      "steps": [
+        {
+          "chunk": "a"
+        }
+      ],
+      "collect": {
+        "throw": "collect failed"
+      },
+      "expected": {
+        "output": null,
+        "error": {
+          "message": "collect failed"
+        },
+        "metrics": {
+          "firstChunkMs": 0
+        },
+        "nextCalls": 2,
+        "closes": 1,
+        "collected": [["a"]]
+      }
+    },
+    {
+      "name": "a value that is no source is misuse",
+      "returns": 42,
+      "steps": [],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "misuse": true
+        },
+        "metrics": {},
+        "nextCalls": 0,
+        "closes": 0,
+        "collected": []
+      }
+    },
+    {
+      "name": "a trial that ended before the first read gets no next call, and the source closes",
+      "steps": [
+        {
+          "chunk": "a"
+        }
+      ],
+      "collect": "join",
+      "abort": "before",
+      "expected": {
+        "output": null,
+        "error": {
+          "abort": true
+        },
+        "metrics": {},
+        "nextCalls": 0,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an abort while the source hangs closes the source and collects nothing",
+      "steps": [
+        {
+          "chunk": "a"
+        },
+        {
+          "hang": true
+        }
+      ],
+      "collect": "join",
+      "abort": "while-hanging",
+      "expected": {
+        "output": null,
+        "error": {
+          "abort": true
+        },
+        "metrics": {
+          "firstChunkMs": 0
+        },
+        "nextCalls": 2,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an error of the close does not replace the abort",
+      "steps": [
+        {
+          "chunk": "a"
+        },
+        {
+          "hang": true
+        }
+      ],
+      "collect": "join",
+      "abort": "while-hanging",
+      "closeThrows": true,
+      "expected": {
+        "output": null,
+        "error": {
+          "abort": true
+        },
+        "metrics": {
+          "firstChunkMs": 0
+        },
+        "nextCalls": 2,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an abort as a read ends the stream wins, and the source closes",
+      "steps": [
+        {
+          "chunk": "a"
+        },
+        {
+          "abortThenEnd": true
+        }
+      ],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "abort": true
+        },
+        "metrics": {
+          "firstChunkMs": 0
+        },
+        "nextCalls": 2,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an abort as the first chunk arrives records no metric",
+      "steps": [
+        {
+          "abortThenChunk": "a"
+        }
+      ],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "abort": true
+        },
+        "metrics": {},
+        "nextCalls": 1,
+        "closes": 1,
+        "collected": []
+      }
+    },
+    {
+      "name": "an error that stream throws is the error of the task",
+      "streamThrows": "stream failed",
+      "steps": [],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "message": "stream failed"
+        },
+        "metrics": {},
+        "nextCalls": 0,
+        "closes": 0,
+        "collected": []
+      }
+    },
+    {
+      "name": "an error that the iterator factory throws is the error of the task, not misuse",
+      "iteratorThrows": "iterator failed",
+      "steps": [],
+      "collect": "join",
+      "expected": {
+        "output": null,
+        "error": {
+          "message": "iterator failed"
+        },
+        "metrics": {},
+        "nextCalls": 0,
+        "closes": 0,
+        "collected": []
+      }
+    }
+  ]
+}

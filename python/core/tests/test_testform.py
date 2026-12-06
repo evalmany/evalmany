@@ -2159,6 +2159,7 @@ def test_the_context_has_the_documented_calls() -> None:
         "skip",
         "span",
         "spans",
+        "task",
     }
     # `run` makes the coroutine of its call itself, so that it can take the input at once.
     assert not inspect.iscoroutinefunction(EvalTestContext.run)

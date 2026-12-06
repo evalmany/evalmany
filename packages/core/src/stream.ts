@@ -26,6 +26,8 @@ export function fromStream<I, C, O>(
         ctx.signal.throwIfAborted();
         // A `for await` loop cannot leave while the source is stuck in next(); this race can.
         const step = await untilAborted(source.next(), ctx.signal);
+        // The read can settle first, and the abort land before this task resumes.
+        ctx.signal.throwIfAborted();
         if ((typeof step !== 'object' && typeof step !== 'function') || step === null) {
           throw misuseError(
             `fromStream: stream next() must return an object, got ${describeValue(step)}`,
@@ -35,10 +37,10 @@ export function fromStream<I, C, O>(
         if (chunks.length === 0) ctx.metric('firstChunkMs', performance.now() - started);
         chunks.push(step.value);
       }
-    } catch (error) {
+    } finally {
       close(source);
-      throw error;
     }
+    // The end of the stream, or the close of the source, can have aborted the signal.
     ctx.signal.throwIfAborted();
     return collect(chunks);
   };
@@ -61,8 +63,8 @@ function iteratorOf<C>(iterable: AsyncIterable<C>): AsyncIterator<C> {
 }
 
 /**
- * Tells the source to stop, as `for await` does when it leaves early, so that it can close its
- * connection. It does not wait for the answer: a source that is stuck may never give one.
+ * Tells the source to stop, on every exit, so that it can close its connection. It does not wait
+ * for the answer: a source that is stuck may never give one.
  */
 function close(source: AsyncIterator<unknown>): void {
   try {

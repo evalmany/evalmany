@@ -1,0 +1,33 @@
+[
+  {
+    "eval": "histogram",
+    "sha256": "e4a1e6cd793244c806df9615490ff12d583e61bafac7a0f781207187ae9386df",
+    "fragments": [
+      "<text x=\"53.6\" y=\"60.8\" text-anchor=\"middle\">23</text>",
+      "exponent: 1e+21; huge: 1e+300; tiny: 5e-324"
+    ]
+  },
+  {
+    "eval": "finite evidence",
+    "sha256": "f7033375bd311470aea9366200edcfb8e6e705d364387194d7f1f12defed33d5",
+    "fragments": [
+      "&quot;large&quot;: 9007199254740992,\n  &quot;negativeZero&quot;: 0,\n  &quot;exponent&quot;: 1e+21,\n  &quot;tiny&quot;: 5e-324,\n  &quot;decimal&quot;: 0.000001",
+      "<dt>Output</dt><dd class=\"io\"><div class=\"text\">0</div></dd>"
+    ]
+  },
+  {
+    "eval": "overflow evidence",
+    "sha256": "d6060a64b4571ed5fcf80dfb68e42fac68689271581482fc50a3a0eb67fd117b",
+    "fragments": [
+      "&quot;numbers&quot;: [\n    null,\n    [\n      null\n    ],\n    &quot;Infinity&quot;\n  ]",
+      "<dt>Output</dt><dd class=\"io\"><div class=\"text\">null</div></dd>"
+    ]
+  },
+  {
+    "eval": "decimal log",
+    "sha256": "99e338f761fd3e7d423ca00991d8e191372bd608b4054e6cd016322da4388e9f",
+    "fragments": [
+      "<li>#1 +0 ms <span class=\"trace-value\">log evidence</span> · data: <span class=\"trace-value\">{&quot;tiny&quot;:1e-8,&quot;large&quot;:1e+25}</span></li>"
+    ]
+  }
+]

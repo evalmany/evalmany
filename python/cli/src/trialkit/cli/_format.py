@@ -55,9 +55,14 @@ def rate_text(rate: RateEstimate | None) -> str:
     if rate is None:
         return "\u2013"
     point = percent(rate["rate"])
+    interval = interval_text(rate)
+    return point if interval is None else f"{point} ({interval})"
+
+
+def interval_text(rate: RateEstimate) -> str | None:
     if "low" not in rate or "high" not in rate:
-        return point
-    return f"{point} ({to_fixed(rate['low'] * 100, 1)}\u2013{percent(rate['high'])})"
+        return None
+    return f"{to_fixed(rate['low'] * 100, 1)}\u2013{percent(rate['high'])}"
 
 
 def commit_text(labels: dict[str, str]) -> str:

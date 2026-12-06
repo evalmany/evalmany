@@ -14,9 +14,9 @@ import contextlib
 import contextvars
 import inspect
 import types
-from collections.abc import Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
-from typing import Any, NoReturn, TypeGuard, cast
+from typing import Any, Concatenate, NoReturn, TypeGuard, TypeVar, cast, overload
 from unittest import TestCase
 
 import pytest
@@ -39,6 +39,7 @@ from trialkit.core.adapter import (
     create_eval_suite,
     misuse,
 )
+from trialkit.core.util import describe_value
 
 # The marks that `describe_eval` and `eval_case` make. Marks are the way to put data on a module,
 # a class or a test in pytest, and `pytest.mark` accepts any name once the plugin registers it.
@@ -501,12 +502,16 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
 # writes the same form as the type of the parameter. `trialkit.pytest` exports the four classes.
 
 
+_Input = TypeVar("_Input")
+_Output = TypeVar("_Output")
+
+
 class RunFixture:
     """The fixture `eval_run` in a `def` test: `eval_run(input)` calls the task and blocks.
 
     It returns the output of the task as the task gives it. The type is `Any`: pytest passes the
-    fixture by its name, so no type checker knows the task of the eval. Write the type of the
-    output where you use it: `output: str = eval_run("France")`.
+    fixture by its name, so no type checker knows the task of the eval. Pass the task to `typed`
+    to get its types: `run = eval_run.typed(capital)`, then `run("France")` is a `str`.
     """
 
     __slots__ = ()
@@ -515,12 +520,32 @@ class RunFixture:
         __tracebackhide__ = True
         return _current("eval_run").run_from_thread(input)
 
+    @overload
+    def typed(
+        self, task: Callable[Concatenate[_Input, ...], Awaitable[_Output]]
+    ) -> Callable[[_Input], _Output]: ...
+
+    @overload
+    def typed(
+        self, task: Callable[Concatenate[_Input, ...], _Output | Awaitable[_Output]]
+    ) -> Callable[[_Input], _Output]: ...
+
+    def typed(self, task: Callable[..., Any]) -> Callable[[Any], Any]:
+        """This fixture with the types of `task`: the input it takes and the output it gives.
+
+        `task` must be the same object as the task of the eval (`is`). The call raises an error
+        when it is not, so the types cannot differ from what `eval_run` calls.
+        """
+        __tracebackhide__ = True
+        _require_task_of_eval("eval_run.typed", task)
+        return self
+
 
 class AsyncRunFixture:
     """The fixture `eval_run` in an `async def` test: `eval_run(input)` gives an awaitable.
 
     Await it: `output = await eval_run("France")`. A call that the test does not await ends the
-    trial in `error`.
+    trial in `error`. `typed(task)` gives it the types of the task, as for `RunFixture`.
     """
 
     __slots__ = ()
@@ -528,6 +553,22 @@ class AsyncRunFixture:
     def __call__(self, input: Any) -> Coroutine[Any, Any, Any]:
         __tracebackhide__ = True
         return _current("eval_run").run(input)
+
+    @overload
+    def typed(
+        self, task: Callable[Concatenate[_Input, ...], Awaitable[_Output]]
+    ) -> Callable[[_Input], Coroutine[Any, Any, _Output]]: ...
+
+    @overload
+    def typed(
+        self, task: Callable[Concatenate[_Input, ...], _Output | Awaitable[_Output]]
+    ) -> Callable[[_Input], Coroutine[Any, Any, _Output]]: ...
+
+    def typed(self, task: Callable[..., Any]) -> Callable[[Any], Coroutine[Any, Any, Any]]:
+        """This fixture with the types of `task`: the input it takes and the output it gives."""
+        __tracebackhide__ = True
+        _require_task_of_eval("eval_run.typed", task)
+        return self
 
 
 class ScoreFixture:
@@ -573,6 +614,17 @@ def _current(call: str) -> EvalTestContext:
             )
         )
     return context
+
+
+def _require_task_of_eval(call: str, task: object) -> None:
+    __tracebackhide__ = True
+    if task is not _current(call).task:
+        raise misuse(
+            TypeError(
+                f"{call}: {describe_value(task)} is not the task of this eval. "
+                "Pass the `task` that `describe_eval` got"
+            )
+        )
 
 
 def _refuse_awaitable(name: str, result: Any) -> NoReturn:

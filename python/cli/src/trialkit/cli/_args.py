@@ -68,7 +68,13 @@ _FLAGS = frozenset(
 _MULTIPLE = frozenset({"gate-flips", "base-config", "head-config", "allow-removed"})
 
 
-def _tokenize(argv: list[str]) -> tuple[list[str], dict[str, Any]]:
+def _tokenize(
+    argv: list[str],
+    *,
+    strings: frozenset[str] = _VALUES,
+    flags: frozenset[str] = _FLAGS,
+    multiple: frozenset[str] = _MULTIPLE,
+) -> tuple[list[str], dict[str, Any]]:
     paths: list[str] = []
     values: dict[str, Any] = {}
     index = 0
@@ -86,17 +92,17 @@ def _tokenize(argv: list[str]) -> tuple[list[str], dict[str, Any]]:
             values["help"] = True
             continue
         key, equals, value = token[2:].partition("=") if token.startswith("--") else (token, "", "")
-        if key in _FLAGS:
+        if key in flags:
             if equals:
                 raise UsageError(f"Option '--{key}' does not take an argument")
             values[key] = True
-        elif key in _VALUES:
+        elif key in strings:
             if not equals:
                 if index == len(argv) or (argv[index].startswith("-") and argv[index] != "-"):
                     raise UsageError(f"Option '--{key}' argument missing")
                 value = argv[index]
                 index += 1
-            if key in _MULTIPLE:
+            if key in multiple:
                 values.setdefault(key, []).append(value)
             else:
                 values[key] = value
@@ -172,19 +178,22 @@ def _flips(values: list[str] | None) -> Literal["all", "none"] | list[str] | Non
     return tags
 
 
-def _max_cost(value: str | None) -> float | None:
-    if value is None:
-        return None
+def _number(value: str) -> float:
     text = trim_text(value)
     try:
         if re.fullmatch(r"0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+", text):
-            amount = float(int(text, 0))
-        elif re.fullmatch(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
-            amount = float(text)
-        else:
-            amount = math.nan
+            return float(int(text, 0))
+        if re.fullmatch(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+            return float(text)
     except (ValueError, OverflowError):
-        amount = math.nan
+        pass
+    return math.nan if text else 0.0
+
+
+def _max_cost(value: str | None) -> float | None:
+    if value is None:
+        return None
+    amount = _number(value) if trim_text(value) else math.nan
     if not math.isfinite(amount) or amount < 0:
         raise UsageError(
             f"--max-cost must be finite and >= 0, got {json.dumps(value, ensure_ascii=False)}"
@@ -269,16 +278,12 @@ def _why(paths: list[str], values: dict[str, Any]) -> Arguments:
 
 def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
     if "open" in values:
-        raise UsageError("--open requires an HTML report; run npx trialkit report <path> --open")
+        raise UsageError("--open needs the npm CLI; omit --open and open the HTML file yourself")
     if not paths:
         raise UsageError("report needs at least one path")
-    fmt = values.get("format")
-    if fmt is None or fmt == "html":
-        raise UsageError(
-            "report requires --format markdown or json; use npx trialkit report for HTML"
-        )
-    if fmt not in ("markdown", "json"):
-        raise UsageError(f'--format must be markdown or json, got "{fmt}"')
+    fmt = values.get("format", "html")
+    if fmt not in ("html", "markdown", "json"):
+        raise UsageError(f'--format must be html, markdown or json, got "{fmt}"')
     since = values.get("since")
     moment = parse_time(since) if since is not None else None
     if since is not None and moment is None:
@@ -293,7 +298,8 @@ def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
         last=_integers(last, "last")[0] if last is not None else None,
         k=_integers(k, "k") if k is not None else None,
     )
-    return Arguments("report", paths=paths, format=fmt, out=values.get("out", "-"), summary=options)
+    out = values.get("out", "trialkit-report.html" if fmt == "html" else "-")
+    return Arguments("report", paths=paths, format=fmt, out=out, summary=options)
 
 
 def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:

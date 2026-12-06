@@ -416,11 +416,6 @@ def test_since_uses_local_time_for_unzoned_datetime() -> None:
     assert parse_time("2026-03-08T24:00") == parse_time("2026-03-09T00:00")
 
 
-def test_report_requires_explicit_format(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["report", "history"]) == 2
-    assert "npx trialkit report" in capsys.readouterr().err
-
-
 def test_output_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -76,6 +76,7 @@ from trialkit.core._spans import (
     model_calls_of,
     tool_calls_of,
 )
+from trialkit.core._stream import from_async_stream, from_stream
 from trialkit.core._with_usage import with_usage
 from trialkit.core.stats import (
     Interval,
@@ -155,8 +156,10 @@ __all__ = [
     "cases_from_rows",
     "console_reporter",
     "dataset_hash",
+    "from_async_stream",
     "from_decision_function",
     "from_function",
+    "from_stream",
     "is_infrastructure_error",
     "jsonl_file",
     "junit_file",

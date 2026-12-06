@@ -9,6 +9,9 @@ import { expect, it, vi } from 'vitest';
 import { rerunHint } from '../src/commands/rerun.js';
 import { cli, withTempDir } from './helpers.js';
 
+// A hang guard, not a speed bound: a cold runner start takes over 30 s under full-gate load on Windows.
+const CHILD_TIMEOUT_MS = 120_000;
+
 vi.mock('node:child_process', async (original) => ({
   ...(await original<typeof ChildProcessModule>()),
   spawn: vi.fn(),
@@ -279,7 +282,7 @@ describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n'
       const first = spawnSync(process.execPath, args(), {
         cwd: folder,
         encoding: 'utf8',
-        timeout: 30_000,
+        timeout: CHILD_TIMEOUT_MS,
       });
       expect(first.status, first.stdout + first.stderr).toBe(1);
       expect(readFileSync(join(folder, 'calls'), 'utf8')).toContain('other\n');
@@ -291,7 +294,7 @@ describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n'
       const rerun = spawnSync(process.execPath, args(pattern), {
         cwd: folder,
         encoding: 'utf8',
-        timeout: 30_000,
+        timeout: CHILD_TIMEOUT_MS,
       });
       expect(rerun.status, rerun.stdout + rerun.stderr).toBe(1);
       expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('bad\n');
@@ -317,7 +320,7 @@ describe('A B', () => describe('triage', () => test('US', () => {})));
     const run = spawnSync(process.execPath, args(), {
       cwd: folder,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: CHILD_TIMEOUT_MS,
     });
     expect(run.status, run.stdout + run.stderr).toBe(1);
     const result = await cli('why', 'US', join(folder, 'eval-results'));
@@ -347,7 +350,7 @@ describe('outer', () => {
     const run = spawnSync(process.execPath, args(), {
       cwd: folder,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: CHILD_TIMEOUT_MS,
     });
     expect(run.status, run.stdout + run.stderr).toBe(1);
     const result = await cli('why', 'eligible', join(folder, 'eval-results'));
@@ -373,7 +376,7 @@ describeEval('triage', { task: (input) => input }, it => {
     const run = spawnSync(process.execPath, args(), {
       cwd: folder,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: CHILD_TIMEOUT_MS,
     });
     expect(run.status, run.stdout + run.stderr).toBe(1);
     const result = await cli('why', 'US', join(folder, 'eval-results'));
@@ -408,7 +411,7 @@ for (const model of ['A', 'B', 'C']) describeEval('triage', { task: (input) => i
       const run = spawnSync(process.execPath, args(), {
         cwd: folder,
         encoding: 'utf8',
-        timeout: 30_000,
+        timeout: CHILD_TIMEOUT_MS,
       });
       expect(run.status, run.stdout + run.stderr).toBe(1);
       const history = await cli('report', join(folder, 'eval-results'), '--format', 'json');
@@ -436,7 +439,7 @@ for (const model of ['A', 'B', 'C']) describeEval('triage', { task: (input) => i
       const rerun = spawnSync(process.execPath, args(pattern), {
         cwd: folder,
         encoding: 'utf8',
-        timeout: 30_000,
+        timeout: CHILD_TIMEOUT_MS,
       });
       expect(rerun.status, rerun.stdout + rerun.stderr).toBe(1);
       expect(readFileSync(join(folder, 'calls'), 'utf8').trim().split('\n').sort()).toEqual([

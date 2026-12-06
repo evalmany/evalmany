@@ -1,0 +1,51 @@
+[
+  {
+    "name": "filtered trace",
+    "args": [
+      "--no-redact",
+      "--error",
+      "--attribute",
+      "deployment=prod",
+      "--score-below",
+      "quality=0.5"
+    ],
+    "exit": 0,
+    "input": {
+      "ticket": "help"
+    },
+    "output": "bad answer"
+  },
+  {
+    "name": "no matching input",
+    "args": ["--no-redact", "--input", "missing"],
+    "exit": 1,
+    "message": "no new cases"
+  },
+  {
+    "name": "redaction not selected",
+    "args": [],
+    "exit": 2,
+    "message": "give exactly one of --redact"
+  },
+  {
+    "name": "invalid limit",
+    "args": ["--no-redact", "--limit", "1e1"],
+    "exit": 2,
+    "message": "--limit must be a positive integer"
+  },
+  {
+    "name": "repeated attribute",
+    "args": ["--no-redact", "--attribute", "deployment=prod", "--attribute", "deployment=test"],
+    "exit": 2,
+    "message": "repeated key"
+  },
+  {
+    "name": "redacted warnings identify fields without private values",
+    "args": [],
+    "traceFile": "traces-private-warnings.jsonl",
+    "redact": true,
+    "exit": 1,
+    "warnings": ["1: invalid traceId", "2: invalid attribute key", "3: invalid AnyValue"],
+    "message": "no new cases"
+  }
+]

@@ -13,6 +13,22 @@ vi.mock('../../cases/src/parser.cjs', async () => {
 });
 
 const fixture = fileURLToPath(new URL('../../../spec/fixtures/traces/otel.jsonl', import.meta.url));
+const rows = JSON.parse(
+  await readFile(
+    new URL('../../../spec/fixtures/cli/cases-from-traces.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  name: string;
+  args: string[];
+  exit: number;
+  message?: string;
+  traceFile?: string;
+  redact?: boolean;
+  warnings?: string[];
+  input?: unknown;
+  output?: unknown;
+}[];
 const directories: string[] = [];
 async function scratch(): Promise<string> {
   const path = await mkdtemp(join(tmpdir(), 'trialkit-cli-traces-'));
@@ -40,40 +56,52 @@ afterEach(async () => {
   );
 });
 
-it('writes a case and its evidence with filters', async () => {
-  const out = join(await scratch(), 'cases.jsonl');
+it.each(rows)('$name (shared trace case fixture)', async (row) => {
+  const dir = await scratch();
+  const out = join(dir, 'draft.jsonl');
+  const evidencePath = out.replace('.jsonl', '.evidence.jsonl');
   const captureOutput = capture();
-  const code = await main(
-    [
-      'cases',
-      'from-traces',
-      fixture,
-      '--out',
-      out,
-      '--no-redact',
-      '--error',
-      '--attribute',
-      'deployment=prod',
-      '--score-below',
-      'quality=0.5',
-    ],
-    captureOutput.io,
-  );
-  expect(code).toBe(0);
-  expect(captureOutput.output().stdout).toContain('1 cases');
-  const row = JSON.parse(await readFile(out, 'utf8')) as {
+  const path = row.traceFile
+    ? fileURLToPath(new URL(`../../../spec/fixtures/cli/${row.traceFile}`, import.meta.url))
+    : fixture;
+  const args = [...row.args];
+  if (row.redact) {
+    const module = join(dir, 'redact.mjs');
+    await writeFile(module, 'export default (content) => content;\n');
+    args.push('--redact', module);
+  }
+  const code = await main(['cases', 'from-traces', path, '--out', out, ...args], captureOutput.io);
+  expect(code).toBe(row.exit);
+  if (row.warnings) {
+    const warnings = captureOutput
+      .output()
+      .stderr.split('\n')
+      .filter((line) => line.includes('warning:'));
+    expect(warnings).toEqual(
+      row.warnings.map((warning) => `trialkit: warning: ${path}:${warning}`),
+    );
+    expect(captureOutput.output().stderr).not.toContain('PRIVATE_');
+    expect(captureOutput.output().stdout).not.toContain('PRIVATE_');
+  }
+  if (row.exit !== 0) {
+    expect(captureOutput.output().stderr).toContain(row.message);
+    await expect(readFile(out)).rejects.toThrow();
+    await expect(readFile(evidencePath)).rejects.toThrow();
+    return;
+  }
+  const draft = JSON.parse(await readFile(out, 'utf8')) as {
     id: string;
     input: unknown;
     expected?: unknown;
   };
-  const evidence = JSON.parse(await readFile(out.replace('.jsonl', '.evidence.jsonl'), 'utf8')) as {
+  const evidence = JSON.parse(await readFile(evidencePath, 'utf8')) as {
     id: string;
     output: unknown;
   };
-  expect(row.input).toEqual({ ticket: 'help' });
-  expect(row.expected).toBeUndefined();
-  expect(evidence.id).toBe(row.id);
-  expect(evidence.output).toBe('bad answer');
+  expect(draft.input).toEqual(row.input);
+  expect(draft).not.toHaveProperty('expected');
+  expect(evidence.id).toBe(draft.id);
+  expect(evidence.output).toBe(row.output);
 });
 
 it('loads a redaction module and leaves no files when it throws', async () => {
@@ -103,21 +131,7 @@ it('loads a redaction module and leaves no files when it throws', async () => {
   await expect(readFile(join(dir, 'failed.evidence.jsonl'))).rejects.toThrow();
 });
 
-it('requires an explicit redaction decision and refuses an empty selection', async () => {
-  const out = join(await scratch(), 'cases.jsonl');
-  const captureOutput = capture();
-  expect(await main(['cases', 'from-traces', fixture, '--out', out], captureOutput.io)).toBe(2);
-  expect(captureOutput.output().stderr).toContain('--redact');
-  expect(
-    await main(
-      ['cases', 'from-traces', fixture, '--out', out, '--no-redact', '--input', 'missing'],
-      captureOutput.io,
-    ),
-  ).toBe(1);
-  await expect(readFile(out)).rejects.toThrow();
-});
-
-it.each(['1e1', '0x10', ' 5 ', ''])('rejects a non-decimal limit %j', async (limit) => {
+it.each(['0x10', ' 5 ', ''])('rejects a non-decimal limit %j', async (limit) => {
   const out = join(await scratch(), 'cases.jsonl');
   const captureOutput = capture();
   const code = await main(

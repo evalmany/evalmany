@@ -140,7 +140,7 @@ describe('fromStream', () => {
     await closed.promise;
   });
 
-  it('does not close a source that ended on its own, and passes the error of a failing source', async () => {
+  it('closes a source that ended on its own once, and passes the error of a failing source', async () => {
     let closes = 0;
     const source = (fail: boolean) => (): AsyncIterable<string> => ({
       [Symbol.asyncIterator]: () => {
@@ -164,7 +164,7 @@ describe('fromStream', () => {
     });
     const ended = await runEval(definition(fromStream(source(false), (parts) => parts.join(''))));
     expect(ended.cases[0]?.outcome).toBe('pass');
-    expect(closes).toBe(0);
+    expect(closes).toBe(1);
     const broken = await runEval(definition(fromStream(source(true), (parts) => parts.join(''))));
     expect(broken.cases[0]).toMatchObject({ outcome: 'error', reason: 'Error: stream broke' });
   });

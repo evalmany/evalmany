@@ -54,6 +54,8 @@ The reason names up to five lowest-scoring leaf, missing-member or type-mismatch
 
 Python reads each mapping key once. A plain, non-infrastructure `KeyError` means absent; any other lookup exception retains its error classification. A plain validator and its synchronous result validation share the worker thread. A validator that returns an awaitable is awaited on the event loop, but its result fields are still read off-loop.
 
+Python `schema` also takes a Pydantic v2 model class or `TypeAdapter`, found structurally: a class with `model_validate`, or an object that is no class with `validate_python`. Any other callable is a function validator. It never imports Pydantic and runs the method once. A method that returns an awaitable is misuse. A valid value passes. An exception named `ValidationError` with an `errors()` method gives one issue for each item of `errors()`, with `message` from `msg` and `path` from `loc`, then the rules above apply. Any other exception follows [the error contract](errors.md). TypeScript reaches Pydantic-like libraries through Standard Schema.
+
 ## Interpretation
 
 Pass and value are separate. Threshold checks include equality. Passing reasons for `setMatch` / `set_match`, edit-distance, ROUGE and BLEU show three decimals; failing reasons show the raw compared value so they cannot appear to meet a missed threshold.

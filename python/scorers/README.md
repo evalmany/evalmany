@@ -53,7 +53,7 @@ definition = EvalDefinition(
 
 - **Text & JSON:** `exact`, `includes`, `regex`, `edit_distance`, [JSON similarity](#json-similarity) (`json_similarity`)
 - **Numeric & sets:** `numeric`, `set_match`, [List matching](#list-matching) (`list_match`)
-- **Schema & structure:** `schema`
+- **Schema & structure:** [`schema`](#validate-with-pydantic-or-a-function)
 - **Agent tools & loops:** `tool_calls`, [Recorded tool policy](#recorded-tool-policy) (`tool_policy`), [Recorded loop checks](#recorded-loop-checks) (`loop_check`)
 - **Lexical & local audio:** [Lexical similarity and membership](#lexical-similarity-and-membership) (`rouge`, `bleu`, `membership`), [Local audio checks](#local-audio-checks) (`trialkit.scorers.audio`)
 
@@ -68,7 +68,7 @@ definition = EvalDefinition(
 | `tool_calls`    | `name="tool-calls"`, `order="exact"`, `args_match="equal"`, `results_match="ignore"`                                  | Calls are mappings with a `name` and optional `args` and `result`. `order` is `exact` (the same list), `in_order` (the expected calls in order, extras allowed) or `any` (in any order, extras allowed). `args_match` and `results_match` are `equal`, `subset` or `ignore`. Each list has at most 2,000 calls, or 256 for `any`; more raise `ValueError`. Ordered success needs one scan. Recorded spans take precedence over output. |
 | `tool_policy`   | `name="tool-policy"`, `allowed=None`, `forbidden=()`, `max_calls=None`, `allow_repeated=True`, `max_consecutive=None` | Binary restrictions on recorded tool calls. See [Recorded tool policy](#recorded-tool-policy).                                                                                                                                                                                                                                                                                                                                         |
 | `loop_check`    | `name="loop-check"`, `max_stagnant=None`, `max_recursion=None`                                                        | Pass or fail on stagnant model outputs, a repeated ancestor name, or both. See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                                                                                                                                                          |
-| `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                       |
+| `schema`        | `schema` (required), `name="schema"`                                                                                  | `schema` is a Pydantic v2 model class or `TypeAdapter`, or a plain or async function of the output. A function's result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                               |
 
 - **Floating-point noise:** `0.1 + 0.2` differs from `0.3` in binary floating point. Set a tolerance if that noise should pass.
 - **Case folding & `exact`:** Case-insensitive `exact`, `includes`, `edit_distance`, and loop stagnation use Unicode 17.0.0 lowercase. `exact` requires built-in reference types (including `list` or `tuple` for arrays) and valid Unicode in reached reference strings and keys.
@@ -208,8 +208,32 @@ def clipping_check(clips: Mapping[str, bytes]) -> Scorer[object, str, object]:
 - **Hold turns & call end:** Set both timestamps on `system` hold turns; the missing-answer check subtracts only the overlapping hold duration. Set `call_end_ms` when known, or the final exchange uses the last timeline tick.
 - **Retries & placed clips:** A silent reply remains a defect after an audible retry. Only samples inside the exchange count as audible delivery; later unrecorded follow-ups do not erase wait time.
 
+## Validate with Pydantic or a function
+
+`schema` takes a Pydantic v2 model class or `TypeAdapter`. Pydantic is your dependency: this package never imports it. It treats a class with `model_validate`, or an object that is no class with `validate_python`, as Pydantic. Any other callable is a function validator, even when it has such an attribute.
+
+```python
+from pydantic import BaseModel
+from trialkit.scorers import schema
+
+
+class Ticket(BaseModel):
+    category: str
+    priority: int
+
+
+valid_ticket = schema(schema=Ticket)
+```
+
+- The output passes when the model validates it, in Pydantic's default (lax) mode.
+- A `ValidationError` fails the score. The reason lists up to five errors, each as `path: message` from `errors()` (`priority: Input should be a valid integer`), then `and N more`.
+- The validator runs once. A Pydantic method that returns an awaitable is misuse.
+- Any other exception from the model follows the [error contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md): a plain exception fails the score, and an infrastructure error ends the trial in `error`.
+- To validate JSON text, add `output=json.loads`.
+- A function validator returns `{"issues": [...]}` or `{"value": ...}`; the table row has its result rules.
+
 ## Whole-string and JSON checks
 
 - To ignore surrounding whitespace, use `exact(trim=True)`. Keys do not change.
 - `regex` finds a match anywhere. For the whole string, compile `\A(?:p)\Z` with alternatives inside the group. `$` can match before a final newline. Use `[0-9]` or `re.ASCII` if digits must be ASCII.
-- To check JSON text, pass your validator to `schema` and select `output=json.loads`. Parse exceptions and schema rejection both fail; a malformed validator result is misuse. `json.loads` accepts `NaN`, `Infinity`, and `-Infinity` by default. A `parse_constant` callback that raises rejects those tokens. If you require finite values, check separately: even a valid JSON number like `1e400` can parse as infinity.
+- To check JSON text, pass your validator or Pydantic model to `schema` and select `output=json.loads`. Parse exceptions and schema rejection both fail; a malformed validator result is misuse. `json.loads` accepts `NaN`, `Infinity`, and `-Infinity` by default. A `parse_constant` callback that raises rejects those tokens. If you require finite values, check separately: even a valid JSON number like `1e400` can parse as infinity.

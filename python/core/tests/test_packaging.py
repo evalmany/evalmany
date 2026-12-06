@@ -37,6 +37,7 @@ _MODULES = {
     "_run.py",
     "_score.py",
     "_spans.py",
+    "_stream.py",
     "_testform.py",
     "_trial.py",
     "_usage.py",

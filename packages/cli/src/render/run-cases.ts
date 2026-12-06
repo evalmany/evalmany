@@ -152,22 +152,3 @@ export function clipped(text: string, budget?: TraceBudget): Html {
   }
   return result;
 }
-
-export const CASES_STYLE = `
-.case { margin: 24px 0; }
-.case h4 { margin: 0 0 4px; }
-.case .panels { margin-top: 8px; }
-.fields { margin: 0; }
-.fields dt { margin-top: 8px; color: var(--muted); font-size: 12px; }
-.fields dd { margin: 0; }
-.io { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.scores { margin: 0; padding: 0; list-style: none; }
-.scores li + li { margin-top: 6px; }
-.text { white-space: pre-wrap; overflow-wrap: anywhere; }
-details.clip { margin: 0; }
-.clip summary { color: inherit; list-style: none; }
-.clip summary::-webkit-details-marker { display: none; }
-.clip .preview { display: block; }
-.clip .more, .clip .less { color: var(--s0); font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.clip[open] .preview, .clip[open] .more, .clip:not([open]) .less { display: none; }
-`;

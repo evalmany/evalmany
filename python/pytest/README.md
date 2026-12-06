@@ -110,10 +110,40 @@ test_capital_cities.py::set checks PASSED
 - `eval_run(input)` calls `task` and returns its output. Input must be JSON. Each call records a `run` attachment; the first input sets the case input and must stay identical across trials (later calls can be other steps).
 - `eval_score(scorer, output, expected=None)` runs the scorer, records its named, versioned score, and returns `trialkit.core.Score`. Failing scores raise `AssertionError`; catching it passes the body while keeping the failing score recorded.
 - **Ordering:** Recorded scores follow call order even when async scorers finish out of order. A caught scorer skip leaves no score. The implicit `assert@1` score comes last (`assert` is reserved).
-- **Types and scope:** Fixtures work only inside a marked eval. Annotate with `RunFixture`/`ScoreFixture` in `def` tests and `AsyncRunFixture`/`AsyncScoreFixture` in `async def` tests (`mypy --strict` catches unawaited async calls). `eval_run` returns `Any`, so annotate the result where used (`output: str = eval_run("France")`). The `eval_` prefix prevents clashes with your own `run` or `score` fixtures.
+- **Types and scope:** Fixtures work only inside a marked eval. Annotate with `RunFixture`/`ScoreFixture` in `def` tests and `AsyncRunFixture`/`AsyncScoreFixture` in `async def` tests (`mypy --strict` catches unawaited async calls). `eval_run` returns `Any`; [`eval_run.typed(task)`](#typed-results) gives it the types of your task. The `eval_` prefix prevents clashes with your own `run` or `score` fixtures.
 - **Pass, fail, error, and skip:** Returning passes. Assertions, `pytest.fail()`, and non-infrastructure exceptions fail the trial; infrastructure exceptions end it in `error`. Catching a task error to test rejection works, but scorer infrastructure errors and trialkit misuse stay `error` even when caught. `pytest.skip()` skips the case unless the verdict is already decided. After a timeout, calls start no new work.
 - **Async and threads:** Await every `eval_run` and `eval_score` in `async def` tests (unawaited/unfinished calls and `def` tests returning awaitables end in `error`). `def` bodies run in a worker thread; `async def` bodies run on the eval's loop. Propagate context to spawned threads via `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
 - **No `asyncio.run` with blocking fixtures:** Never call blocking fixtures inside `asyncio.run`; use an `async def` test with async fixtures instead (catching the refusal still ends the trial in `error`).
+
+### Typed results
+
+`eval_run(...)` returns `Any`, because pytest passes the fixture by name and no type checker knows the task of the eval. Pass your task to `eval_run.typed` to get its input and output types, with no type arguments:
+
+```python
+from trialkit.pytest import AsyncRunFixture, RunFixture, describe_eval
+
+
+def capital(country: str) -> str:
+    return {"France": "Paris", "Japan": "Tokyo"}.get(country, "")
+
+
+pytestmark = describe_eval("typed-capitals", task=capital)
+
+
+def test_france(eval_run: RunFixture) -> None:
+    run = eval_run.typed(capital)
+    output = run("France")  # a `str`; run(1) is a type error
+    assert output == "Paris"
+
+
+async def test_japan(eval_run: AsyncRunFixture) -> None:
+    output = await eval_run.typed(capital)("Japan")  # a `str`
+    assert output == "Tokyo"
+```
+
+- `typed(task)` returns the fixture itself, typed. The task can be plain or `async`, and take `(input)` or `(input, ctx)`. The output type is what the runner gives: an `async` task's awaited result.
+- It raises a `TypeError`, marked as misuse, when `task` is not the same object (`is`) as the task that `describe_eval` got, so the types cannot differ from what `eval_run` calls. A bound method makes a new object at each lookup: keep it in a variable. Call `typed` inside the test body.
+- `typed` does not type a lambda, or a task that returns a plain value in some calls and an awaitable in others. Call `eval_run` itself there: its result is `Any`, so annotate it where you use it (`output: str = eval_run("France")`).
 
 ## The definition form: `eval_suite`
 

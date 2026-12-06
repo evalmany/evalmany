@@ -885,6 +885,60 @@ def judge_provider(api_key: str) -> OpenAICompatiblePorts:
 - **Errors:** Invalid options raise `TypeError` at creation, before any request. Messages name the option and never show a key, a header value or a rejected URL.
 - **Vision:** Pass the `vision` port as `model` to `image_metric_judge`. It sends PNG or JPEG bytes from the vision request as image data URLs to Chat Completions. Text also uses Chat Completions. Use `openai_model` to select Responses.
 
+### Gateway, auth headers and proxy
+
+Point `base_url` at a gateway, add its headers with `headers`, and send the bytes through a proxy with `transport`. These are the existing options: nothing else is needed.
+
+```python
+import urllib.error
+import urllib.request
+from typing import Any
+
+from trialkit.judge import OpenAICompatiblePorts, openai_compatible
+from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None  # a transport reports a redirect; it does not follow it
+
+
+def through_proxy(proxy: str) -> HttpTransport:
+    """Sends every request to `proxy`, a `host:port`, and never directly to the gateway."""
+    # `ProxyHandler({})` turns off the proxies that urllib finds in the environment.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+
+    def send(request: HttpRequest) -> HttpResponse:
+        outgoing = urllib.request.Request(
+            request.url, data=request.body, headers=dict(request.headers), method=request.method
+        )
+        outgoing.set_proxy(proxy, "http")  # a plain `http` proxy; `https` URLs use `CONNECT`
+        try:
+            response = opener.open(outgoing, timeout=request.timeout)
+        except urllib.error.HTTPError as error:
+            response = error  # the model client reads an error status and decides on a retry
+        with response:
+            return HttpResponse(response.status, dict(response.headers.items()), response.read())
+
+    return send
+
+
+def gateway_provider(api_key: str, team_token: str) -> OpenAICompatiblePorts:
+    return openai_compatible(
+        base_url="https://llm-gateway.example.com/openai/v1",
+        api_key=api_key,
+        headers={"X-Team-Token": team_token},
+        models={"text": "gpt-4.1-mini"},
+        transport=through_proxy("proxy.example.com:3128"),
+    )
+```
+
+- **Proxy in code:** `through_proxy` reads no environment variable and has no direct fallback. Urllib's own `ProxyHandler` would skip the proxy for a host in `NO_PROXY`; `set_proxy` does not. A proxy that needs a login is not covered by this sketch.
+- **Proxy from the environment:** Without `transport`, the default client uses `urllib`, which reads `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` from the process environment. trialkit reads none of them.
+- **Headers:** The client sets `Authorization: Bearer <api_key>` and `Content-Type`. `headers` adds fields such as a gateway token; do not put those two in it.
+- **Transport rules:** Return error statuses as responses and do not follow redirects or retry: the client does both ([rules](#app-owned-byte-transports)). This sketch reads whole bodies; `urllib_transport` limits error bodies to 64 KiB.
+- **Not covered:** The tests run an `http://` gateway through a local proxy, and check that an `https://` gateway opens a `CONNECT` tunnel through it. They do not run TLS inside the tunnel.
+
 ### Separate clients
 
 | Export                                                                                                                                     | Options and defaults                    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                 |

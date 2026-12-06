@@ -7,6 +7,8 @@
       "!**/dist",
       "!**/.venv",
       "!pnpm-lock.yaml",
+      "!spec/report-v1.html",
+      "!spec/fixtures/cli/expected/report-html.html",
       "!spec/fixtures/read-case-files/*.yaml",
       "!spec/fixtures/replay/typescript.json",
       "!spec/fixtures/replay/python.json",

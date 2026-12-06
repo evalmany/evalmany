@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isMisuse } from '../src/errors.js';
 import { fromStream } from '../src/stream.js';
 import type { TrialContext } from '../src/types.js';
+import { readSpec } from './helpers.js';
 
 // `stream-budget.test.ts` runs `fromStream` in an eval. These tests call the task themselves, with
 // a context of their own, to see each call that it makes.
@@ -128,5 +130,197 @@ describe('fromStream', () => {
     await expect(fromStream(iterable, (parts) => parts.join(''))('in', ctx)).rejects.toThrow(
       'the trial ended',
     );
+  });
+});
+
+interface StreamCase {
+  name: string;
+  steps: (
+    | { chunk: string; advanceMs?: number }
+    | { throw: string }
+    | { hang: true }
+    | { abortThenChunk: string }
+    | { abortThenEnd: true }
+  )[];
+  returns?: unknown;
+  streamThrows?: string;
+  iteratorThrows?: string;
+  collect: 'join' | { throw: string };
+  abort?: 'before' | 'while-hanging';
+  closeThrows?: boolean;
+  expected: {
+    output: string | null;
+    error: null | { message: string } | { misuse: true } | { abort: true };
+    metrics: Record<string, number>;
+    nextCalls: number;
+    closes: number;
+    collected: string[][];
+  };
+}
+
+/** A source that plays the steps of a case, and counts the calls it gets. */
+function scriptedSource(row: StreamCase, abort: () => void) {
+  const calls = { nextCalls: 0, closes: 0 };
+  const steps = [...row.steps];
+  const next = (): Promise<IteratorResult<string>> => {
+    calls.nextCalls++;
+    const step = steps.shift();
+    if (step === undefined) return Promise.resolve({ value: undefined, done: true });
+    if ('throw' in step) return Promise.reject(new Error(step.throw));
+    if ('hang' in step) {
+      queueMicrotask(abort);
+      return new Promise(() => {});
+    }
+    if ('abortThenEnd' in step) {
+      abort();
+      return Promise.resolve({ value: undefined, done: true });
+    }
+    if ('abortThenChunk' in step) {
+      abort();
+      return Promise.resolve({ value: step.abortThenChunk, done: false });
+    }
+    vi.advanceTimersByTime(step.advanceMs ?? 0);
+    return Promise.resolve({ value: step.chunk, done: false });
+  };
+  const close = (): Promise<IteratorResult<string>> => {
+    calls.closes++;
+    if (row.closeThrows) return Promise.reject(new Error('close failed'));
+    return Promise.resolve({ value: undefined, done: true });
+  };
+  const iterable = (): AsyncIterable<string> => ({
+    [Symbol.asyncIterator]: () => {
+      if (row.iteratorThrows !== undefined) throw new Error(row.iteratorThrows);
+      return { next, return: close };
+    },
+  });
+  return { iterable, calls };
+}
+
+function expectOutcome(
+  expected: StreamCase['expected'],
+  outcome: { output: string } | { error: unknown },
+  abortReason: Error,
+) {
+  if (expected.error === null) {
+    expect(outcome).toEqual({ output: expected.output });
+  } else if ('message' in expected.error) {
+    expect(outcome).toEqual({ error: new Error(expected.error.message) });
+    expect(isMisuse((outcome as { error: unknown }).error)).toBe(false);
+  } else if ('abort' in expected.error) {
+    expect(outcome).toEqual({ error: abortReason });
+  } else {
+    expect(isMisuse((outcome as { error: unknown }).error)).toBe(true);
+  }
+}
+
+describe('fromStream, as spec/streams.md fixes it', () => {
+  const { cases } = readSpec<{ cases: StreamCase[] }>('fixtures/streams.json');
+
+  it.each(cases.map((row) => [row.name, row] as const))('%s', async (_, row) => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const controller = new AbortController();
+    const abortReason = new Error('the trial ended');
+    if (row.abort === 'before') controller.abort(abortReason);
+    const { iterable, calls } = scriptedSource(row, () => controller.abort(abortReason));
+    const collected: string[][] = [];
+    const collect = (parts: string[]) => {
+      collected.push([...parts]);
+      if (typeof row.collect === 'object') throw new Error(row.collect.throw);
+      return parts.join('');
+    };
+    const { ctx, metrics } = context(controller.signal);
+    const stream = (): AsyncIterable<string> => {
+      if (row.streamThrows !== undefined) throw new Error(row.streamThrows);
+      return row.returns === undefined ? iterable() : (row.returns as never);
+    };
+
+    const outcome = await Promise.resolve(fromStream(stream, collect)('in', ctx)).then(
+      (output) => ({ output }),
+      (error: unknown) => ({ error }),
+    );
+
+    const { expected } = row;
+    expect(Object.fromEntries(metrics)).toEqual(expected.metrics);
+    expect({ ...calls, collected }).toEqual({
+      nextCalls: expected.nextCalls,
+      closes: expected.closes,
+      collected: expected.collected,
+    });
+    expectOutcome(expected, outcome, abortReason);
+  });
+});
+
+describe('fromStream, when the signal aborts as a read or a close settles', () => {
+  const reason = new Error('the trial ended');
+
+  /** A source whose answer resolves first, and aborts the signal a few turns later. */
+  function lateAbort(controller: AbortController, answer: unknown) {
+    return (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () => {
+          const reply = Promise.resolve(answer as IteratorResult<string>);
+          void reply.then(() => undefined).then(() => controller.abort(reason));
+          return reply;
+        },
+      }),
+    });
+  }
+
+  it('records no firstChunkMs and uses no chunk of a read that settled before the abort', async () => {
+    const controller = new AbortController();
+    const { ctx, metrics } = context(controller.signal);
+    const stream = lateAbort(controller, { done: false, value: 'a' });
+
+    await expect(fromStream(stream, (parts) => parts.join(''))('in', ctx)).rejects.toBe(reason);
+
+    expect(metrics).toEqual([]);
+  });
+
+  it('reports the abort, not misuse, for an invalid read result that settled before it', async () => {
+    const controller = new AbortController();
+    const { ctx } = context(controller.signal);
+    const stream = lateAbort(controller, undefined);
+
+    await expect(fromStream(stream, (parts) => parts.join(''))('in', ctx)).rejects.toBe(reason);
+  });
+
+  it('does not collect when the end of the stream aborts the signal', async () => {
+    const controller = new AbortController();
+    const collect = vi.fn((parts: string[]) => parts.join(''));
+    const iterable = (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => ({
+          get done(): true {
+            controller.abort(reason);
+            return true;
+          },
+          value: undefined,
+        }),
+      }),
+    });
+    const { ctx } = context(controller.signal);
+
+    await expect(fromStream(iterable, collect)('in', ctx)).rejects.toBe(reason);
+
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it('does not collect when closing the source aborts the signal', async () => {
+    const controller = new AbortController();
+    const collect = vi.fn((parts: string[]) => parts.join(''));
+    const iterable = (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => ({ value: undefined, done: true }),
+        return: async () => {
+          controller.abort(reason);
+          return { value: undefined, done: true };
+        },
+      }),
+    });
+    const { ctx } = context(controller.signal);
+
+    await expect(fromStream(iterable, collect)('in', ctx)).rejects.toBe(reason);
+
+    expect(collect).not.toHaveBeenCalled();
   });
 });

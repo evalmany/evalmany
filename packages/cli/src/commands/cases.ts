@@ -40,10 +40,7 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
   const api = await traceApi();
   const redact = values.redact === undefined ? null : await loadRedactor(values.redact);
   const found = await api.readTraces(positionals);
-  for (const problem of found.problems) {
-    const location = problem.line === undefined ? problem.file : `${problem.file}:${problem.line}`;
-    io.stderr(`trialkit: warning: ${location}: ${problem.reason}\n`);
-  }
+  warnTraceProblems(found.problems, redact !== null, io);
   const existing = values.existing === undefined ? [] : await readExisting(values.existing);
   const options: CasesFromTracesOptions = {
     redact,
@@ -80,6 +77,32 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
     `wrote ${result.cases.length} cases to ${out} and ${evidencePath}\n${result.matched} matched; ${result.discarded} discarded; ${result.skipped.length} skipped\n`,
   );
   return 0;
+}
+
+function warnTraceProblems(
+  problems: readonly TraceApi.TraceProblem[],
+  redact: boolean,
+  io: Io,
+): void {
+  for (const { file, line, reason } of problems) {
+    const location = line === undefined ? file : `${file}:${line}`;
+    io.stderr(`trialkit: warning: ${location}: ${redact ? safeTraceReason(reason) : reason}\n`);
+  }
+}
+
+/** Before redaction, report only recognized field labels and fixed diagnostic text. */
+function safeTraceReason(reason: string): string {
+  const field =
+    /^(traceId|spanId|parentSpanId|span end timestamp|timestamp|span name|attribute key|kvlist key|AnyValue|trace document|resourceSpans|resource span|resource|scope spans?|spans?|events?|attributes?|array values?|kvlist values?|kvlist entry)(?: |$)/.exec(
+      reason,
+    )?.[1];
+  if (field !== undefined) return `invalid ${field}`;
+  if (reason.startsWith('unknown AnyValue field ')) return 'invalid AnyValue';
+  if (reason.startsWith('missing parent ')) return 'invalid parentSpanId';
+  if (reason.startsWith('invalid JSON')) return 'invalid JSON';
+  if (reason.startsWith('cannot read the file')) return 'cannot read the file';
+  if (reason.startsWith('no .jsonl file in ')) return 'no .jsonl file in this folder';
+  return 'invalid trace record';
 }
 
 function parseInput(argv: readonly string[]) {

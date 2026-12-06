@@ -5,7 +5,7 @@ This is the command-line package.
 Run reports and gate regressions without Node.js. Install the `trialkit` Python distribution in your project environment (before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release); after release, `uvx trialkit` runs without a local install).
 
 ```sh
-trialkit report eval-results --format markdown
+trialkit report eval-results
 trialkit compare base-results eval-results --format markdown --fail-on-regression
 ```
 
@@ -13,16 +13,17 @@ Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is ne
 
 ## Commands
 
-| Command                          | Purpose                                                                |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).   |
-| `trialkit doctor`                | Check the setup and say what to fix. See [Doctor](#doctor).            |
-| `trialkit report <paths...>`     | Build Markdown or JSON trend reports. See [Report](#report).           |
-| `trialkit why <case> [paths...]` | Explain one case's last recorded result. See [Why](#why).              |
-| `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare). |
+| Command                          | Purpose                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).                       |
+| `trialkit doctor`                | Check the setup and say what to fix. See [Doctor](#doctor).                                |
+| `trialkit report <paths...>`     | Build HTML, Markdown, or JSON trend reports. See [Report](#report).                        |
+| `trialkit why <case> [paths...]` | Explain one case's last recorded result. See [Why](#why).                                  |
+| `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare).                     |
+| `trialkit cases from-traces`     | Draft cases from trace exports. See [Cases from trace exports](#cases-from-trace-exports). |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command.
-- Use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI for `report --open`, HTML reports, and `cases from-traces`.
+- Open HTML reports in a browser. Use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI to open them automatically with `report --open`.
 
 **Exit codes**
 
@@ -172,7 +173,8 @@ See the [doctor contract](https://github.com/lzehrung/trialkit/blob/main/spec/cl
 
 ## Report
 
-`report` requires `--format markdown` or `--format json`; use `npx trialkit report` for HTML.
+`trialkit report eval-results` writes `trialkit-report.html`. Open it in a browser to see
+trends and select a run to inspect its recorded cases and trials. No server or JavaScript is needed.
 
 - Markdown reports build table rows incrementally within the `64 KiB` output limit instead of formatting omitted rows.
 - Known input changes stay separate from outcome flips and are not pooled as case variability. Records without input hashes still match by case ID.
@@ -186,14 +188,45 @@ See the [doctor contract](https://github.com/lzehrung/trialkit/blob/main/spec/cl
 | `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date or date-time (date is UTC; zone-less date-time is local time). |
 | `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                  |
 | `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                              |
-| `--format <format>` | Required                                            | `markdown` or `json`.                                                                                 |
-| `--out <file>`      | stdout                                              | Output file, or `-` for stdout.                                                                       |
-| `--open`            | Off                                                 | Requires the npm CLI and an HTML file. Not supported by this CLI.                                     |
+| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                        |
+| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                       |
+| `--open`            | Off                                                 | Not supported by this CLI. Open the HTML file in your browser.                                        |
 
 - **Output path rules:**
   - Choose a separate `--out` path. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.
   - For missing inputs or dangling links, paths compare as exact resolved absolute paths after normalization without case folding.
   - On Windows, trailing separators do not distinguish missing names, and you must pass ordinary paths (never `\\?\` verbatim prefixes).
+
+## Cases from trace exports
+
+Install `trialkit-cases` for JSON Lines. Install `trialkit-cases[yaml]`
+(`pip install 'trialkit-cases[yaml]'`) to write YAML or pass a YAML file to `--existing`.
+Then draft cases from OTLP/JSON, Phoenix, or Langfuse trace exports:
+
+```sh
+trialkit cases from-traces traces/ --out evals/draft.jsonl --redact ./redact.py --error
+```
+
+Define `redact(content)` in `redact.py` to return redacted trace content. The command writes a
+new case file and a separate evidence file with observed outputs, not expected answers.
+Review both before committing.
+
+| Option                     | Default        | Meaning                                                      |
+| -------------------------- | -------------- | ------------------------------------------------------------ |
+| `--out <file>`             | Required       | New `.jsonl`, `.yaml` or `.yml` case file.                   |
+| `--redact <file.py>`       | None           | File defining a synchronous `redact(content)` function.      |
+| `--no-redact`              | Off            | Keep raw trace data. Give exactly one redaction option.      |
+| `--error`                  | Off            | Require an error span.                                       |
+| `--attribute <key=value>`  | None           | Require an attribute; parse the value as JSON when possible. |
+| `--score-below <name=num>` | None           | Require a score below a finite threshold.                    |
+| `--input <attribute>`      | `input.value`  | Attribute to use as case input.                              |
+| `--output <attribute>`     | `output.value` | Attribute to keep as output evidence.                        |
+| `--existing <file>`        | None           | Skip inputs already in this case file.                       |
+| `--limit <n>`              | `50`           | Maximum number of new cases, newest first.                   |
+
+Repeat `--attribute` or `--score-below` for different keys. All filters must match.
+The command exits `1` if there are no new cases or a write fails, and `2` for invalid
+options or a missing `trialkit-cases` package. See the [shared command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#cases-from-trace-exports).
 
 ## Compare
 

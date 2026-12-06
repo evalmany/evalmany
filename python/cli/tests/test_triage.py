@@ -187,7 +187,7 @@ def test_why_bounds_warnings_across_files(
     assert "3 more history warnings" in output.err
 
 
-def test_open_requires_npm_html(capsys: pytest.CaptureFixture[str]) -> None:
+def test_python_does_not_open_the_browser(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["report", "unused", "--format", "markdown", "--open"]) == 2
     assert "HTML" in capsys.readouterr().err
     assert main(["report", "--help"]) == 0

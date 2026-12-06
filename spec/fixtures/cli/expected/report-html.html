@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>trialkit report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --grid: #e8ebef; --panel: #f6f8fa;
+  --pass: #1a7f37; --fail: #cf222e; --warn: #9a6700;
+  --s0: #4e79a7; --s1: #f28e2b; --s2: #e15759; --s3: #76b7b2; --s4: #59a14f;
+  --s5: #edc948; --s6: #b07aa1; --s7: #ff9da7; --s8: #9c755f; --s9: #bab0ac;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --border: #3d444d; --grid: #262c36; --panel: #151b23;
+    --pass: #3fb950; --fail: #f85149; --warn: #d29922;
+    --s0: #7aa6d6; --s1: #ffa654; --s2: #ff7b7d; --s3: #8fd1cb; --s4: #7cc771;
+    --s5: #f5d76e; --s6: #cf9cc2; --s7: #ffb8c0; --s8: #c49a83; --s9: #d4ccc8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 24px; margin: 0 0 8px; }
+h2 { font-size: 20px; margin: 48px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+h3 { font-size: 16px; margin: 28px 0 8px; }
+h4 { font-size: 14px; margin: 16px 0 8px; }
+p { margin: 4px 0; }
+nav ul { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
+a { color: var(--s0); }
+code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word; }
+figure { margin: 0; }
+figcaption { margin-top: 4px; }
+.muted { color: var(--muted); }
+.flag { color: var(--warn); font-weight: 600; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { font-weight: 600; }
+.num { text-align: right; }
+td.num { white-space: nowrap; }
+.o-pass, .o-xpass { color: var(--pass); }
+.o-fail, .o-error { color: var(--fail); }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--muted); font-size: 11px; }
+.grid line, .axis { stroke: var(--grid); }
+.histogram text { font-size: 10px; }
+svg.key { display: inline-block; flex: none; width: 24px; height: 8px; margin-right: 6px; }
+.series { display: inline-flex; align-items: center; min-width: 12em; overflow-wrap: break-word; }
+.c0 { --c: var(--s0); } .c1 { --c: var(--s1); } .c2 { --c: var(--s2); } .c3 { --c: var(--s3); } .c4 { --c: var(--s4); }
+.c5 { --c: var(--s5); } .c6 { --c: var(--s6); } .c7 { --c: var(--s7); } .c8 { --c: var(--s8); } .c9 { --c: var(--s9); }
+.line { fill: none; stroke: var(--c); stroke-width: 2; }
+.d1 .line { stroke-dasharray: 6 3; }
+.d2 .line { stroke-dasharray: 2 3; }
+.whisker { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: 0.6; }
+.point { fill: var(--c); stroke: var(--bg); stroke-width: 1.5; }
+.point.changed { fill: var(--bg); stroke: var(--c); stroke-width: 2; }
+.change { stroke: var(--c); stroke-dasharray: 3 3; opacity: 0.7; }
+.label-change { stroke: var(--c); stroke-dasharray: 1 3; stroke-width: 1.5; }
+.mark-labels text { fill: var(--fg); font-size: 10px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.bar { fill: var(--c); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; padding: 0; list-style: none; }
+.panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.panel { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.panel-title { font-weight: 600; overflow-wrap: anywhere; }
+details { margin: 12px 0; }
+summary { cursor: pointer; color: var(--muted); }
+/* A run page is hidden until a link targets it. Then it replaces the report. */
+.run-page { display: none; }
+.run-page:target { display: block; }
+main:has(.run-page:target) > .report { display: none; }
+
+.case { margin: 24px 0; }
+.case h4 { margin: 0 0 4px; }
+.case .panels { margin-top: 8px; }
+.fields { margin: 0; }
+.fields dt { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.fields dd { margin: 0; }
+.io { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.scores { margin: 0; padding: 0; list-style: none; }
+.scores li + li { margin-top: 6px; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+details.clip { margin: 0; }
+.clip summary { color: inherit; list-style: none; }
+.clip summary::-webkit-details-marker { display: none; }
+.clip .preview { display: block; }
+.clip .more, .clip .less { color: var(--s0); font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.clip[open] .preview, .clip[open] .more, .clip:not([open]) .less { display: none; }
+
+.trace { margin: 8px 0; }
+.trace-step { border-left: 1px solid var(--muted); padding-left: 8px; }
+.trace-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<div class="report">
+<header>
+<h1>trialkit report</h1>
+<p class="muted">2 evals, 3 runs (1 incomplete), from 2026-11-01 10:00 to 2026-11-02 11:45 UTC.</p><p class="muted">Series by model.</p>
+<nav><ul><li><a href="#eval-0">Incomplete &amp; safe</a></li><li><a href="#eval-1">Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</a></li></ul></nav>
+</header>
+
+<section id="eval-0">
+<h2>Incomplete &amp; safe</h2>
+<p class="muted">Dataset: <code title="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">cases aaaaaaaa</code> (1 case).</p>
+<h3>Trial pass rate over time</h3>
+
+<figure>
+<p class="muted">No completed run has a counted trial.</p>
+<ul class="legend"><li><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span> <span class="muted">(0 runs)</span></li></ul>
+<figcaption class="muted">X: start time of the run (UTC). Y: passed / (passed + failed) trials of the run. Whisker: 95% Wilson interval. Hollow diamond, dashed line and a break in the line: the dataset or the trial policy differs from the previous run of the series, so the rates do not compare. Dotted line with a value: the run where prompt changed to that value.</figcaption>
+</figure>
+<h3>Latest completed run per series</h3>
+<p class="muted">Select the start time of a run to see its cases and trials.</p>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>prompt</th><th class="num">Runs</th><th>Cases</th><th class="num">Case pass rate (95% CI)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">pass@1</th><th class="num">pass^1</th><th>Trend</th><th class="num">Error trials</th><th class="num">Mean trial</th><th>Latest run (UTC)</th></tr></thead>
+<tbody><tr><td><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span></td><td>–</td><td class="num">0 (+1 incomplete)</td><td>–</td><td class="num">–</td><td class="num">–</td><td class="num">not computed: no completed run</td><td class="num">not computed: no completed run</td><td></td><td class="num">–</td><td class="num">–</td><td>no completed run</td></tr>
+</tbody>
+</table></div>
+<p class="muted">Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare.</p>
+<details open>
+<summary>All 1 run in the window</summary>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>prompt</th><th>Started (UTC)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">Case pass rate (95% CI)</th><th class="num">Error trials</th><th>Commit</th><th>Notes</th></tr></thead>
+<tbody><tr><td rowspan="1"><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span></td><td><code>-</code></td>
+<td><span title="run interrupted"><a href="#run-0">2026-11-02 11:45</a></span></td>
+<td class="num">–</td>
+<td class="num">–</td>
+<td class="num">0</td>
+<td>–</td>
+<td><span class="flag">incomplete</span><br></td>
+</tr></tbody>
+</table></div>
+</details>
+
+<h3>Case consistency</h3>
+<p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
+<div class="panels"><div class="panel"><div class="panel-title"><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span></div><div class="muted">0 cases, 0 runs</div><svg class="histogram c1" viewBox="0 0 320 150" role="img" aria-label="Case consistency, series beta">
+<g><title>0%: 0 of 0 cases (0.0%)</title><rect class="bar" x="9.5" y="128" width="47.7" height="0"/></g><g><title>(0, 25%]: 0 of 0 cases (0.0%)</title><rect class="bar" x="60.2" y="128" width="47.7" height="0"/></g><g><title>(25%, 50%]: 0 of 0 cases (0.0%)</title><rect class="bar" x="110.8" y="128" width="47.7" height="0"/></g><g><title>(50%, 75%]: 0 of 0 cases (0.0%)</title><rect class="bar" x="161.5" y="128" width="47.7" height="0"/></g><g><title>(75%, 100%): 0 of 0 cases (0.0%)</title><rect class="bar" x="212.2" y="128" width="47.7" height="0"/></g><g><title>100%: 0 of 0 cases (0.0%)</title><rect class="bar" x="262.8" y="128" width="47.7" height="0"/></g>
+<line class="axis" x1="8" x2="312" y1="128" y2="128"/>
+<g class="ticks"><text x="33.3" y="143" text-anchor="middle">0%</text><text x="84" y="143" text-anchor="middle">≤25%</text><text x="134.7" y="143" text-anchor="middle">≤50%</text><text x="185.3" y="143" text-anchor="middle">≤75%</text><text x="236" y="143" text-anchor="middle">&lt;100%</text><text x="286.7" y="143" text-anchor="middle">100%</text></g>
+</svg></div></div>
+<h3>Score distributions</h3>
+<p class="muted">Per scorer, the score values of all trials of the completed runs in the window, in 10 bins from 0 to 1.</p>
+<p class="muted">No scores.</p>
+<h3>Flips</h3>
+<p class="muted">No series has two completed runs to compare.</p>
+<h3>Incomplete runs</h3>
+<p class="muted">These runs have no RunCompleted event: the process stopped, or the file is cut off. They are not in the trend, the histograms or the flips.</p>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>Started (UTC)</th><th>Run</th><th class="num">Completed cases</th></tr></thead>
+<tbody><tr><td><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span></td><td><span title="run interrupted"><a href="#run-0">2026-11-02 11:45</a></span></td><td>interrupted</td><td class="num">0 of 1</td></tr>
+</tbody>
+</table></div>
+</section><section id="eval-1">
+<h2>Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</h2>
+<p class="muted">Dataset: <code title="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">cases aaaaaaaa</code> (1 case).</p>
+<h3>Trial pass rate over time</h3>
+
+<figure>
+<svg class="trend" viewBox="0 0 960 300" role="img" aria-label="Trial pass rate over time, eval Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}">
+<g class="grid"><line x1="64" x2="940" y1="16" y2="16"/><text x="56" y="20" text-anchor="end">100%</text><line x1="64" x2="940" y1="64.8" y2="64.8"/><text x="56" y="68.8" text-anchor="end">80%</text><line x1="64" x2="940" y1="113.6" y2="113.6"/><text x="56" y="117.6" text-anchor="end">60%</text><line x1="64" x2="940" y1="162.4" y2="162.4"/><text x="56" y="166.4" text-anchor="end">40%</text><line x1="64" x2="940" y1="211.2" y2="211.2"/><text x="56" y="215.2" text-anchor="end">20%</text><line x1="64" x2="940" y1="260" y2="260"/><text x="56" y="264" text-anchor="end">0%</text></g>
+<text class="axis-title" transform="rotate(-90 14 138)" x="14" y="138" text-anchor="middle">trial pass rate</text>
+<g class="ticks"><text x="80" y="280" text-anchor="middle">11-01 10:00</text><text x="291" y="280" text-anchor="middle">11-01 10:26</text><text x="502" y="280" text-anchor="middle">11-01 10:52</text><text x="713" y="280" text-anchor="middle">11-01 11:18</text><text x="924" y="280" text-anchor="middle">11-01 11:45</text></g>
+<g class="c0">
+<line class="label-change" x1="924" x2="924" y1="16" y2="260"/>
+<polyline class="line" points="80,16 924,260"/>
+<g><title>alpha
+2026-11-01 10:00 UTC, run v1
+trial pass rate 100.0% (20.7–100.0%), 1/1 passed; 1 cases, 1 trials</title><path class="whisker" d="M80 209.6V16M77 209.6H83M77 16H83"/><circle class="point" cx="80" cy="16" r="3.5"/></g><g><title>alpha
+2026-11-01 11:45 UTC, run v2
+trial pass rate 0.0% (0.0–79.3%), 0/1 passed; 1 cases, 1 trials
+prompt changed to v2 since the previous run</title><path class="whisker" d="M924 260V66.4M921 260H927M921 66.4H927"/><circle class="point" cx="924" cy="260" r="3.5"/></g>
+</g>
+<g class="mark-labels"><text transform="rotate(-90 936 18)" x="936" y="18" text-anchor="end">v2</text></g>
+</svg>
+<ul class="legend"><li><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span> <span class="muted">(2 runs)</span></li></ul>
+<figcaption class="muted">X: start time of the run (UTC). Y: passed / (passed + failed) trials of the run. Whisker: 95% Wilson interval. Hollow diamond, dashed line and a break in the line: the dataset or the trial policy differs from the previous run of the series, so the rates do not compare. Dotted line with a value: the run where prompt changed to that value.</figcaption>
+</figure>
+<h3>Latest completed run per series</h3>
+<p class="muted">Select the start time of a run to see its cases and trials.</p>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>prompt</th><th class="num">Runs</th><th>Cases</th><th class="num">Case pass rate (95% CI)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">pass@1</th><th class="num">pass^1</th><th>Trend</th><th class="num">Error trials</th><th class="num">Mean trial</th><th>Latest run (UTC)</th><th>Changes in the window</th></tr></thead>
+<tbody><tr><td><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></td><td>v2</td><td class="num">2</td><td><span class="o-fail">1 fail</span></td><td class="num">0.0% <span class="muted" title="0 of 1 cases passed">0/1</span><br><span class="muted">0.0–79.3%</span> (1 cases, 1 trials)</td><td class="num">0.0% <span class="muted" title="0 of 1 trials passed">0/1</span><br><span class="muted">0.0–79.3%</span> (1 cases, 1 trials)</td><td class="num">0.0% (1 cases, 1 trials; 0 left out)</td><td class="num">0.0% (1 cases, 1 trials; 0 left out)</td><td><code>█▁</code></td><td class="num">0</td><td class="num">25 ms</td><td><span title="run v2"><a href="#run-2">2026-11-01 11:45</a></span></td><td>prompt changed to v2 at 2026-11-01 11:45</td></tr>
+</tbody>
+</table></div>
+<p class="muted">Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare.</p>
+<details open>
+<summary>All 2 runs in the window</summary>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>prompt</th><th>Started (UTC)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">Case pass rate (95% CI)</th><th class="num">Error trials</th><th>Commit</th><th>Notes</th></tr></thead>
+<tbody><tr><td rowspan="2"><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></td><td><code>v1</code></td>
+<td><span title="run v1"><a href="#run-1">2026-11-01 10:00</a></span></td>
+<td class="num">100.0% <span class="muted" title="1 of 1 trials passed">1/1</span><br><span class="muted">20.7–100.0%</span> (1 cases, 1 trials)</td>
+<td class="num">100.0% <span class="muted" title="1 of 1 cases passed">1/1</span><br><span class="muted">20.7–100.0%</span> (1 cases, 1 trials)</td>
+<td class="num">0</td>
+<td>–</td>
+<td></td>
+</tr><tr><td><code>v2</code></td>
+<td><span title="run v2"><a href="#run-2">2026-11-01 11:45</a></span></td>
+<td class="num">0.0% <span class="muted" title="0 of 1 trials passed">0/1</span><br><span class="muted">0.0–79.3%</span> (1 cases, 1 trials)</td>
+<td class="num">0.0% <span class="muted" title="0 of 1 cases passed">0/1</span><br><span class="muted">0.0–79.3%</span> (1 cases, 1 trials)</td>
+<td class="num">0</td>
+<td>–</td>
+<td><span class="muted">prompt changed to v2</span><br></td>
+</tr></tbody>
+</table></div>
+</details>
+<h3>Usage and metric means</h3>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost (USD)</th></tr></thead>
+<tbody><tr><td><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></td><td class="num">24</td><td class="num">4</td><td class="num">0.004</td></tr>
+</tbody>
+</table></div>
+
+<h3>Case consistency</h3>
+<p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
+<div class="panels"><div class="panel"><div class="panel-title"><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></div><div class="muted">1 case, 2 runs</div><svg class="histogram c0" viewBox="0 0 320 150" role="img" aria-label="Case consistency, series alpha">
+<g><title>0%: 0 of 1 cases (0.0%)</title><rect class="bar" x="9.5" y="128" width="47.7" height="0"/></g><g><title>(0, 25%]: 0 of 1 cases (0.0%)</title><rect class="bar" x="60.2" y="128" width="47.7" height="0"/></g><g><title>(25%, 50%]: 1 of 1 cases (100.0%)</title><rect class="bar" x="110.8" y="18" width="47.7" height="110"/><text x="134.7" y="14" text-anchor="middle">1</text></g><g><title>(50%, 75%]: 0 of 1 cases (0.0%)</title><rect class="bar" x="161.5" y="128" width="47.7" height="0"/></g><g><title>(75%, 100%): 0 of 1 cases (0.0%)</title><rect class="bar" x="212.2" y="128" width="47.7" height="0"/></g><g><title>100%: 0 of 1 cases (0.0%)</title><rect class="bar" x="262.8" y="128" width="47.7" height="0"/></g>
+<line class="axis" x1="8" x2="312" y1="128" y2="128"/>
+<g class="ticks"><text x="33.3" y="143" text-anchor="middle">0%</text><text x="84" y="143" text-anchor="middle">≤25%</text><text x="134.7" y="143" text-anchor="middle">≤50%</text><text x="185.3" y="143" text-anchor="middle">≤75%</text><text x="236" y="143" text-anchor="middle">&lt;100%</text><text x="286.7" y="143" text-anchor="middle">100%</text></g>
+</svg></div></div>
+<h3>Score distributions</h3>
+<p class="muted">Per scorer, the score values of all trials of the completed runs in the window, in 10 bins from 0 to 1.</p>
+<h4><code>score&amp;@1</code></h4>
+<div class="panels"><div class="panel"><div class="panel-title"><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></div><div class="muted">2 scores</div><svg class="histogram c0" viewBox="0 0 320 150" role="img" aria-label="Scores of score&amp;@1, series alpha">
+<g><title>[0.0, 0.1): 0 of 2 scores (0.0%)</title><rect class="bar" x="9.5" y="128" width="27.4" height="0"/></g><g><title>[0.1, 0.2): 0 of 2 scores (0.0%)</title><rect class="bar" x="39.9" y="128" width="27.4" height="0"/></g><g><title>[0.2, 0.3): 0 of 2 scores (0.0%)</title><rect class="bar" x="70.3" y="128" width="27.4" height="0"/></g><g><title>[0.3, 0.4): 1 of 2 scores (50.0%)</title><rect class="bar" x="100.7" y="18" width="27.4" height="110"/><text x="114.4" y="14" text-anchor="middle">1</text></g><g><title>[0.4, 0.5): 0 of 2 scores (0.0%)</title><rect class="bar" x="131.1" y="128" width="27.4" height="0"/></g><g><title>[0.5, 0.6): 0 of 2 scores (0.0%)</title><rect class="bar" x="161.5" y="128" width="27.4" height="0"/></g><g><title>[0.6, 0.7): 0 of 2 scores (0.0%)</title><rect class="bar" x="191.9" y="128" width="27.4" height="0"/></g><g><title>[0.7, 0.8): 0 of 2 scores (0.0%)</title><rect class="bar" x="222.3" y="128" width="27.4" height="0"/></g><g><title>[0.8, 0.9): 0 of 2 scores (0.0%)</title><rect class="bar" x="252.7" y="128" width="27.4" height="0"/></g><g><title>[0.9, 1.0]: 1 of 2 scores (50.0%)</title><rect class="bar" x="283.1" y="18" width="27.4" height="110"/><text x="296.8" y="14" text-anchor="middle">1</text></g>
+<line class="axis" x1="8" x2="312" y1="128" y2="128"/>
+<g class="ticks"><text x="8" y="143" text-anchor="middle">0</text><text x="38.4" y="143" text-anchor="middle">.1</text><text x="68.8" y="143" text-anchor="middle">.2</text><text x="99.2" y="143" text-anchor="middle">.3</text><text x="129.6" y="143" text-anchor="middle">.4</text><text x="160" y="143" text-anchor="middle">.5</text><text x="190.4" y="143" text-anchor="middle">.6</text><text x="220.8" y="143" text-anchor="middle">.7</text><text x="251.2" y="143" text-anchor="middle">.8</text><text x="281.6" y="143" text-anchor="middle">.9</text><text x="312" y="143" text-anchor="middle">1</text></g>
+</svg></div></div>
+<h3>Flips</h3>
+<p class="muted">Cases whose outcome changed from the previous completed run of the series to the latest one. The outcome shows passed / counted trials.</p>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>Case</th><th>Previous</th><th>Latest</th><th>Reason (latest)</th></tr></thead>
+<tbody><tr><td><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></td><td>refund&lt;1&gt;</td><td><span class="o-pass">pass (1/1)</span></td><td><span class="o-fail">fail (0/1)</span></td><td></td></tr>
+</tbody>
+</table></div>
+
+</section>
+</div>
+<section class="run-page" id="run-0">
+<p><a href="#eval-0">← Back to the report</a></p>
+<h2>Incomplete &amp; safe</h2>
+<p><span class="series"><svg class="key c1" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>beta</span></span></p>
+<p class="muted">Started 2026-11-02 11:45 UTC · run <code>interrupted</code></p>
+<p class="muted">Source JSONL: <code>report-html.jsonl</code></p>
+<p>no cases</p>
+<p class="muted">Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost</p>
+<p><span class="flag">incomplete</span><br></p>
+<p class="muted">Labels: <code>model=beta</code></p>
+
+<h3>Cases</h3>
+<article class="case"><h4><code>in progress</code></h4><div class="panels"><div class="panel">
+<div class="panel-title">Trial 1 No trial completion recorded</div>
+<dl class="fields">
+<dt>Input and output</dt><dd class="muted">Not recorded.</dd>
+
+
+</dl>
+<details class="trace"><summary>Trace</summary><p>Not recorded</p></details>
+<details class="trace"><summary>Logs</summary><ol><li>#1 +1 ms <span class="trace-value">Still running</span></li></ol></details>
+</div></div></article>
+</section><section class="run-page" id="run-1">
+<p><a href="#eval-1">← Back to the report</a></p>
+<h2>Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</h2>
+<p><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></p>
+<p class="muted">Started 2026-11-01 10:00 UTC · run <code>v1</code></p>
+<p class="muted">Source JSONL: <code>report-html.jsonl</code></p>
+<p><span class="o-pass">1 pass</span></p>
+<p class="muted">Tokens in / out / cached / reasoning: 12 / 2 / unknown / unknown; cost (USD): 0.002; judge share: unknown tokens, unknown cost</p>
+
+<p class="muted">Labels: <code>model=alpha</code> <code>prompt=v1</code></p>
+
+<h3>Cases</h3>
+<article class="case">
+<h4><code>refund&lt;1&gt;</code> <span class="o-pass">pass (1/1)</span></h4>
+<p class="muted">Tags: <code>regression</code> </p>
+
+<div class="panels"><div class="panel">
+<div class="panel-title">Trial 1 <span class="o-pass">pass</span></div>
+<dl class="fields">
+<dt>Input</dt><dd class="io"><div class="text">{
+  &quot;42&quot;: &quot;numeric key&quot;,
+  &quot;query&quot;: &quot;&lt;refund&gt;&quot;
+}</div></dd>
+<dt>Output</dt><dd class="io"><div class="text">&lt;reply&gt;</div></dd>
+<dt>Scores</dt><dd><ul class="scores"><li><code>score&amp;@1</code> <span class="o-pass">pass 1.00</span>
+<div class="muted"><div class="text">&lt;not markup&gt;</div></div>
+<div class="muted">Judge: template <code title="check&lt;one&gt;@1">check&lt;one&gt;@1</code> · model <code title="fixture:model">fixture:model</code></div></li></ul></dd>
+
+</dl>
+<details class="trace"><summary>Trace</summary><details class="trace-step" id="trace-0" style="margin-left:0px"><summary>tool lookup &lt;tool&gt; · ok</summary>
+<div>Name: <span class="trace-value">lookup &lt;tool&gt;</span></div><div>Span id: <span class="trace-value">tool-1</span> · Parent: none</div><div>start +0.5 ms; end +2.25 ms; duration 1.75 ms</div>
+<div>gen_ai.tool.name: <span class="trace-value">search</span></div><div>gen_ai.tool.call.arguments: Not recorded</div><div>gen_ai.tool.call.result: Not recorded</div><div>error.type: Not recorded</div><div>error.message: Not recorded</div><div>exception.message: Not recorded</div><div>exception.stacktrace: Not recorded</div>
+<details><summary>Other attributes</summary><div><span class="trace-value">gen_ai.operation.name</span>: <span class="trace-value">execute_tool</span></div></details></details></details>
+<details class="trace"><summary>Logs</summary><ol><li>#1 +0.25 ms <span class="trace-value">Looked up &lt;refund&gt;</span> · data: <span class="trace-value">{&quot;a&quot;:1}</span></li></ol></details>
+</div></div>
+</article>
+</section><section class="run-page" id="run-2">
+<p><a href="#eval-1">← Back to the report</a></p>
+<h2>Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</h2>
+<p><span class="series"><svg class="key c0" viewBox="0 0 24 8" aria-hidden="true"><line class="line" x1="1" y1="4" x2="23" y2="4"/></svg><span>alpha</span></span></p>
+<p class="muted">Started 2026-11-01 11:45 UTC · run <code>v2</code></p>
+<p class="muted">Source JSONL: <code>report-html.jsonl</code></p>
+<p><span class="o-fail">1 fail</span></p>
+<p class="muted">Tokens in / out / cached / reasoning: 12 / 2 / unknown / unknown; cost (USD): 0.002; judge share: unknown tokens, unknown cost</p>
+<p><span class="muted">prompt changed to v2</span><br></p>
+<p class="muted">Labels: <code>model=alpha</code> <code>prompt=v2</code></p>
+<details class="config">
+<summary>Config </summary>
+<dl class="fields"><dt><code>prompt</code></dt><dd class="io"><div class="text">&lt;prompt&gt;</div></dd></dl>
+</details>
+<h3>Cases</h3>
+<article class="case">
+<h4><code>refund&lt;1&gt;</code> <span class="o-fail">fail (0/1)</span></h4><p class="muted">pass@1: 0.0% (1 case, 1 trials) · pass^1: 0.0% (1 case, 1 trials)</p>
+<p class="muted">Tags: <code>regression</code> </p>
+
+<div class="panels"><div class="panel">
+<div class="panel-title">Trial 1 <span class="o-fail">fail</span></div>
+<dl class="fields">
+<dt>Input and output</dt><dd class="muted">Not recorded.</dd>
+<dt>Scores</dt><dd><ul class="scores"><li><code>score&amp;@1</code> <span class="o-fail">fail 0.31</span>
+<div class="muted"><div class="text">&lt;not markup&gt;</div></div>
+</li></ul></dd>
+
+</dl>
+<details class="trace"><summary>Trace</summary><details class="trace-step" id="trace-1" style="margin-left:0px"><summary>tool lookup &lt;tool&gt; · ok</summary>
+<div>Name: <span class="trace-value">lookup &lt;tool&gt;</span></div><div>Span id: <span class="trace-value">tool-1</span> · Parent: none</div><div>start +0.5 ms; end +2.25 ms; duration 1.75 ms</div>
+<div>gen_ai.tool.name: <span class="trace-value">search</span></div><div>gen_ai.tool.call.arguments: Not recorded</div><div>gen_ai.tool.call.result: Not recorded</div><div>error.type: Not recorded</div><div>error.message: Not recorded</div><div>exception.message: Not recorded</div><div>exception.stacktrace: Not recorded</div>
+<details><summary>Other attributes</summary><div><span class="trace-value">gen_ai.operation.name</span>: <span class="trace-value">execute_tool</span></div></details></details></details>
+<details class="trace"><summary>Logs</summary><p>Not recorded</p></details>
+</div></div>
+</article>
+</section>
+
+</main>
+</body>
+</html>

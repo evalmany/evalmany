@@ -219,9 +219,3 @@ function logMarkdownRow(entry: LogEntry): string {
 export function markdownTraceBudget(): MarkdownTraceBudget {
   return { remaining: MARKDOWN_BYTES - 256, omittedSpans: 0, omittedLogs: 0, omittedSources: 0 };
 }
-
-export const TRACE_STYLE = `
-.trace { margin: 8px 0; }
-.trace-step { border-left: 1px solid var(--muted); padding-left: 8px; }
-.trace-value { white-space: pre-wrap; overflow-wrap: anywhere; }
-`;

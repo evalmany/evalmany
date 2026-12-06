@@ -12,6 +12,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from trialkit.cli._history.types import CaseOutcome, RateEstimate
 from trialkit.cli._util import utf16_length
 
 # The ECMAScript whitespace and line terminators (`\s`): not U+0085 or U+001C-U+001F, which Python's
@@ -29,11 +30,29 @@ Align = Literal["left", "right"]
 
 
 @dataclass(frozen=True, slots=True)
+class RateMark:
+    rate: RateEstimate
+    unit: Literal["cases", "trials"]
+    cases: int
+    trials: int
+
+
+@dataclass(frozen=True, slots=True)
+class RunMark:
+    run_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class OutcomeMark:
+    outcome: CaseOutcome
+
+
+@dataclass(frozen=True, slots=True)
 class Span:
-    """Text with a meaning that a writer shows: `strong`, `em` or `code`."""
+    """Text with a semantic mark for the output writer."""
 
     text: str
-    mark: Literal["strong", "em", "code"]
+    mark: Literal["strong", "em", "code", "series"] | RateMark | RunMark | OutcomeMark
 
 
 Inline = str | Span | Sequence[str | Span]
@@ -122,8 +141,10 @@ def _markdown_inline(text: Inline) -> str:
             parts.append(f"**{escape_markdown(part.text)}**")
         elif part.mark == "em":
             parts.append(f"_{escape_markdown(part.text)}_")
-        else:
+        elif part.mark == "code":
             parts.append(_code_span(part.text))
+        else:
+            parts.append(escape_markdown(part.text))
     return "".join(parts)
 
 

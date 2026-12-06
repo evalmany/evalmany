@@ -40,6 +40,8 @@ The automatic `run` attachment records the JSON snapshots it validated, not a se
 
 Python's blocking `eval_run` and `eval_score` fixtures are for a plain body. If the body calls one on an event loop, for example inside `asyncio.run`, it starts no work and the trial ends in `error` with class `misuse`, even if the body catches the refusal.
 
+Python's `eval_run.typed(task)` gives the fixture the input and output types of `task`. TypeScript infers them from the eval. The call raises a misuse error when `task` is not the same object as the task of the eval, so a declared type cannot differ from what `eval_run` calls.
+
 In Vitest and Jest, an awaited `.not.toPass()` refusal is sticky misuse even when caught. It calls no scorer and records an `error` trial with no score. Python and node:test have no scoring matcher.
 
 The fixture's `expected` records trial outcomes and scores, the case verdict and counts, an input hash when present, and the case-test report or error. A trial can also specify its recorded `errorClass`, with `null` for no class. Optional `runOk` pins `RunCompleted.summary.ok`. A `misuse` error comes from a bad call that core detected, such as an unawaited call, invalid input or scorer, changed first input, reused scorer name or invalid score. The test fails with the trial error's class, not `InfrastructureError`. Both `packages/core/test/spec-fixtures.test.ts` and `python/core/tests/test_spec_test_form.py` run this fixture.

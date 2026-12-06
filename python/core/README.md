@@ -6,13 +6,13 @@ Writing tests in pytest? Start with [`pytest-trialkit`](https://github.com/lzehr
 
 **Submodules**
 
-| Submodule               | Purpose                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `trialkit.core`         | Definitions, `run_eval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `read_cases`, `cases_from_rows`, and `read_runs`.  |
-| `trialkit.core.testing` | `trial_context` and `TestTrialContext` for scorer and task unit tests.                                                               |
-| `trialkit.core.otel`    | `spans_of` to convert collected OpenTelemetry spans.                                                                                 |
-| `trialkit.core.util`    | `canonical_json`, `sha256_hex`, `trim_text`, `to_fixed`, `score_interval`, `describe_value`, `error_message`, and `is_plain_object`. |
-| `trialkit.core.adapter` | `start_run`, `create_suite`, `eval_settings`, `create_eval_suite`, and helpers for runner adapters.                                  |
+| Submodule               | Purpose                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trialkit.core`         | Definitions, `run_eval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `read_cases`, `cases_from_rows`, `from_async_stream`, and `read_runs`. |
+| `trialkit.core.testing` | `trial_context` and `TestTrialContext` for scorer and task unit tests.                                                                                   |
+| `trialkit.core.otel`    | `spans_of` to convert collected OpenTelemetry spans.                                                                                                     |
+| `trialkit.core.util`    | `canonical_json`, `sha256_hex`, `trim_text`, `to_fixed`, `score_interval`, `describe_value`, `error_message`, and `is_plain_object`.                     |
+| `trialkit.core.adapter` | `start_run`, `create_suite`, `eval_settings`, `create_eval_suite`, and helpers for runner adapters.                                                      |
 
 ## Install
 
@@ -243,6 +243,52 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 - Core waits up to 0.25 seconds for cancelled async work to clean up (even if the caller cancels during cleanup), then cancels again and closes the coroutine. Cleanup errors do not end the run.
 - Python-level fakes of `time.monotonic` or `time.perf_counter` (including default `freezegun`) fail as misuse before a run starts. The guard cannot detect native-level fakes or frozen OS clocks; keep real timers enabled so asyncio deadlines fire.
 
+## Streaming tasks
+
+`from_async_stream(stream, collect)` makes a task from a function that returns an async iterable of chunks, such as an async generator over an SDK stream. It reads every chunk, records the trial metric `firstChunkMs`, and returns `collect(chunks)`.
+
+```python
+import asyncio
+from collections.abc import AsyncIterator
+
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TrialContext,
+    from_async_stream,
+    run_eval,
+    scorer,
+)
+
+
+@scorer(name="exact", version="1")
+def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+    return ScoreValue(float(output == case.expected), output == case.expected)
+
+
+async def tokens(question: str) -> AsyncIterator[str]:  # your app's own stream
+    for word in ("Paris", " is", " the", " capital"):
+        yield word
+
+
+definition = EvalDefinition(
+    name="streamed-answers",
+    dataset=Dataset(cases=[EvalCase("france", "Capital of France?", "Paris is the capital")]),
+    task=from_async_stream(tokens, "".join),
+    scorers=[exact],
+)
+result = asyncio.run(run_eval(definition))
+```
+
+- `stream(input)` or `stream(input, ctx)` is a plain function. An `async def` function without `yield` returns a coroutine, which is misuse.
+- `collect(chunks)` is a plain function of the list of chunks. `firstChunkMs` is the milliseconds from the start of the task to the first chunk; a stream with no chunk records none.
+- When the trial times out or the run stops, the runner cancels the task, and the cancellation ends a read in progress. The task checks for the end of the trial after each read, after the close and before `collect`, and does not call `collect` after the end.
+- The task closes the source (`aclose()`) on every exit, inline. It ignores an error of the close, a cancellation included, when it has another outcome; after a clean end, that error is the error of the task. A source with no close method, or `None` for it, closes as a no-op. A read or close that never settles ends with the trial timeout.
+- `from_stream(stream, collect)` is the same for a blocking iterable. Core runs it in a worker thread, and it checks for the end of the trial before each read: a source stuck in `next()` cannot be interrupted. Use `from_async_stream` when the SDK has an async API.
+- An error that `stream`, the source or `collect` raises passes unchanged to [the error contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md). The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/streams.md) is the same as `fromStream` in TypeScript.
+
 ## Outcomes and results
 
 - Trial outcomes are `pass`, `fail`, and `error`. Case outcomes add `skip`, `xfail`, and `xpass`; check outcomes add `skip`.
@@ -425,7 +471,7 @@ Import these from `trialkit.core.util`, not from the package root. They match th
 | `Suite`, `SuiteTest`, `TestReport`                                             | `suite.tests` lists cases and optional `set checks`; `suite.unskipped_case_ids` lists unskipped IDs; `select(names)` passes selection; `new_session(reporter, *, serial=False)` creates a fresh session; `await test.run()` runs once; `await suite.close()` returns failure lines. |
 | `eval_settings(name, *, task, ...)` / `EvalSettings`                           | Validates test-form settings (policy, `checks`, `run_eval` options without `name`/`concurrency`, plus `assertion_errors=(AssertionError,)`).                                                                                                                                        |
 | `create_eval_suite(settings, cases, *, reporters=(), case_paths=None)`         | Builds `EvalSuite` (`cases` of `(id, CaseMarks)`, optional `checks`, `case_paths`, `new_session(reporter)`, `close()`); `await EvalTest.run(body)` runs trials.                                                                                                                     |
-| `EvalTestContext`, `Body`, `CaseMarks`                                         | Async test-body interface (`run`, `score`, `skip`, `log`, `span`, `spans`); sync bodies use `run_from_thread` and `score_from_thread` (blocking calls on an event loop end the trial in `error` for misuse).                                                                        |
+| `EvalTestContext`, `Body`, `CaseMarks`                                         | Async test-body interface (`run`, `score`, `skip`, `log`, `span`, `spans`, `task`); sync bodies use `run_from_thread` and `score_from_thread` (blocking calls on an event loop end the trial in `error` for misuse).                                                                |
 | `Metadata`, `check_case_marks`, `misuse`                                       | Case metadata type, mark validation (naming `path` on error), and misuse exception branding.                                                                                                                                                                                        |
 | `trial_counts`, `named_cases`, `LOG_ATTACHMENT`, `is_log_entry`, `format_logs` | Output formatting and v1 trial-log helpers.                                                                                                                                                                                                                                         |
 | Constants                                                                      | `CHECKS_TEST="set checks"`, `DEFAULT_TRIAL_TIMEOUT_MS=120_000`, `ASSERT_SCORE="assert"`, `ASSERT_VERSION="1"`.                                                                                                                                                                      |
