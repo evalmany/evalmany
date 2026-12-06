@@ -217,7 +217,7 @@ export declare function toErrorInfo(value: unknown, depth?: number): ErrorInfo;
 
 === dist/cjs/events.d.ts ===
 export {};
-import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, TrialResult } from './types.js';
+import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, SampleOptions, TrialResult } from './types.js';
 import type { ResolvedPolicy } from './policy.js';
 export interface AttachmentAdded extends EventBase {
     type: 'AttachmentAdded';
@@ -229,6 +229,7 @@ export interface AttachmentAdded extends EventBase {
 export interface CaseCompleted extends EventBase {
     type: 'CaseCompleted';
     caseId: string;
+    tags?: readonly string[];
     outcome: CaseOutcome;
     reason?: string;
     passes: number;
@@ -294,6 +295,10 @@ export interface RunStarted extends EventBase {
     };
     policy: ResolvedPolicy;
     labels: Record<string, string>;
+    sample?: SampleOptions & {
+        total: number;
+        ids: readonly string[];
+    };
     config?: Record<string, unknown>;
     configHash?: string;
 }
@@ -338,7 +343,7 @@ export declare function html(strings: TemplateStringsArray, ...values: HtmlValue
 export declare function raw(text: string): Html;
 
 === dist/cjs/index.d.ts ===
-export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
+export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, SampleOptions, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
 export type { RunOptions, StartRunOptions } from './options.js';
 export { defineEval, runEval } from './run.js';
 export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, type ModelRequest, } from './model.js';
@@ -560,7 +565,7 @@ export declare function runFilePath(options: RunFileOptions, reporter: string, e
 }) => string;
 
 === dist/cjs/options.d.ts ===
-import type { CasePredicate } from './types.js';
+import type { CasePredicate, SampleOptions } from './types.js';
 import type { Reporter } from './events.js';
 export declare const DEFAULT_TRIAL_TIMEOUT_MS = 120000;
 export interface RunOptions extends StartRunOptions {
@@ -572,6 +577,7 @@ export interface StartRunOptions {
     maxErrors?: number | undefined;
     reporters?: readonly Reporter[] | undefined;
     filter?: CasePredicate | undefined;
+    sample?: SampleOptions | undefined;
     signal?: AbortSignal | undefined;
     labels?: Record<string, string> | undefined;
     config?: Record<string, unknown> | undefined;
@@ -651,6 +657,7 @@ export declare function jsonlSink(sink: LineSink): Reporter;
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
 import { type CaseCompleted } from './events.js';
+import { type CasePlan } from './sampling.js';
 import { type CloseCoverage } from './checks.js';
 import { type ResolvedPolicy } from './policy.js';
 import { type RunOptions, type StartRunOptions } from './options.js';
@@ -661,7 +668,6 @@ export interface CaseRun {
     skippedLogs?: SkippedLogs;
 }
 export interface OpenRun<I, E> extends Run<I, E> {
-    readonly cases: readonly EvalCase<I, E>[];
     readonly coverage: CloseCoverage | undefined;
     readonly clock: {
         now(): number;
@@ -674,6 +680,7 @@ export interface OpenRun<I, E> extends Run<I, E> {
 }
 export interface Run<I, E> {
     readonly id: string;
+    readonly cases: readonly EvalCase<I, E>[];
     runCase(evalCase: EvalCase<I, E>, options?: {
         signal?: AbortSignal;
     }): Promise<CaseResult>;
@@ -683,11 +690,9 @@ export interface RunForm<I, E> {
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
 }
-export interface RunSpec<I, E> {
+export interface RunSpec<I, E> extends CasePlan<I, E> {
     name: string;
     datasetId: string;
-    cases: readonly EvalCase<I, E>[];
-    caseById(id: string): EvalCase<I, E> | undefined;
     checks: readonly SetCheck[];
     policy: ResolvedPolicy;
     configText: string | undefined;
@@ -697,8 +702,17 @@ export interface RunSpec<I, E> {
 export declare function defineEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
 export declare function openRun<I, E>(spec: RunSpec<I, E>, options: StartRunOptions, form: RunForm<I, E>): Promise<OpenRun<I, E>>;
 export declare function runEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
-export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget']): Promise<OpenRun<I, E>>;
+export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget'], plan?: CasePlan<I, E>): Promise<OpenRun<I, E>>;
 export declare function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: StartRunOptions): Promise<Run<I, E>>;
+
+=== dist/cjs/sampling.d.ts ===
+import type { EvalCase, SampleOptions } from './types.js';
+export interface CasePlan<I, E> {
+    datasetCases: readonly EvalCase<I, E>[];
+    cases: readonly EvalCase<I, E>[];
+    caseById(id: string): EvalCase<I, E> | undefined;
+}
+export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
 
 === dist/cjs/spans.d.ts ===
 export {};
@@ -1072,6 +1086,10 @@ export interface RunSummary {
     usageBy?: UsageBy;
     stoppedBy?: 'tokenBudget' | 'runTimeout' | 'maxErrors' | 'signal' | 'error';
 }
+export interface SampleOptions {
+    cases: number;
+    seed: string;
+}
 export interface Score extends Readonly<ScoreValue> {
     readonly name: string;
     readonly version: string;
@@ -1223,7 +1241,7 @@ export type OptionNames<T> = {
 };
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 export declare const POLICY_FIELDS: readonly ['trials', 'verdict', 'earlyStop', 'errorRetries'];
-export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "tokenBudget" | "trialTimeoutMs")[];
+export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
 export interface RegisteredDataset<I, E> extends Dataset<I, E> {
     readonly id: string;
     readonly byId: ReadonlyMap<string, EvalCase<I, E>>;
@@ -1478,7 +1496,7 @@ export declare function toErrorInfo(value: unknown, depth?: number): ErrorInfo;
 
 === dist/esm/events.d.ts ===
 export {};
-import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, TrialResult } from './types.js';
+import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, SampleOptions, TrialResult } from './types.js';
 import type { ResolvedPolicy } from './policy.js';
 export interface AttachmentAdded extends EventBase {
     type: 'AttachmentAdded';
@@ -1490,6 +1508,7 @@ export interface AttachmentAdded extends EventBase {
 export interface CaseCompleted extends EventBase {
     type: 'CaseCompleted';
     caseId: string;
+    tags?: readonly string[];
     outcome: CaseOutcome;
     reason?: string;
     passes: number;
@@ -1555,6 +1574,10 @@ export interface RunStarted extends EventBase {
     };
     policy: ResolvedPolicy;
     labels: Record<string, string>;
+    sample?: SampleOptions & {
+        total: number;
+        ids: readonly string[];
+    };
     config?: Record<string, unknown>;
     configHash?: string;
 }
@@ -1599,7 +1622,7 @@ export declare function html(strings: TemplateStringsArray, ...values: HtmlValue
 export declare function raw(text: string): Html;
 
 === dist/esm/index.d.ts ===
-export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
+export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, SampleOptions, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
 export type { RunOptions, StartRunOptions } from './options.js';
 export { defineEval, runEval } from './run.js';
 export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, type ModelRequest, } from './model.js';
@@ -1821,7 +1844,7 @@ export declare function runFilePath(options: RunFileOptions, reporter: string, e
 }) => string;
 
 === dist/esm/options.d.ts ===
-import type { CasePredicate } from './types.js';
+import type { CasePredicate, SampleOptions } from './types.js';
 import type { Reporter } from './events.js';
 export declare const DEFAULT_TRIAL_TIMEOUT_MS = 120000;
 export interface RunOptions extends StartRunOptions {
@@ -1833,6 +1856,7 @@ export interface StartRunOptions {
     maxErrors?: number | undefined;
     reporters?: readonly Reporter[] | undefined;
     filter?: CasePredicate | undefined;
+    sample?: SampleOptions | undefined;
     signal?: AbortSignal | undefined;
     labels?: Record<string, string> | undefined;
     config?: Record<string, unknown> | undefined;
@@ -1912,6 +1936,7 @@ export declare function jsonlSink(sink: LineSink): Reporter;
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
 import { type CaseCompleted } from './events.js';
+import { type CasePlan } from './sampling.js';
 import { type CloseCoverage } from './checks.js';
 import { type ResolvedPolicy } from './policy.js';
 import { type RunOptions, type StartRunOptions } from './options.js';
@@ -1922,7 +1947,6 @@ export interface CaseRun {
     skippedLogs?: SkippedLogs;
 }
 export interface OpenRun<I, E> extends Run<I, E> {
-    readonly cases: readonly EvalCase<I, E>[];
     readonly coverage: CloseCoverage | undefined;
     readonly clock: {
         now(): number;
@@ -1935,6 +1959,7 @@ export interface OpenRun<I, E> extends Run<I, E> {
 }
 export interface Run<I, E> {
     readonly id: string;
+    readonly cases: readonly EvalCase<I, E>[];
     runCase(evalCase: EvalCase<I, E>, options?: {
         signal?: AbortSignal;
     }): Promise<CaseResult>;
@@ -1944,11 +1969,9 @@ export interface RunForm<I, E> {
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
 }
-export interface RunSpec<I, E> {
+export interface RunSpec<I, E> extends CasePlan<I, E> {
     name: string;
     datasetId: string;
-    cases: readonly EvalCase<I, E>[];
-    caseById(id: string): EvalCase<I, E> | undefined;
     checks: readonly SetCheck[];
     policy: ResolvedPolicy;
     configText: string | undefined;
@@ -1958,8 +1981,17 @@ export interface RunSpec<I, E> {
 export declare function defineEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
 export declare function openRun<I, E>(spec: RunSpec<I, E>, options: StartRunOptions, form: RunForm<I, E>): Promise<OpenRun<I, E>>;
 export declare function runEval<I, O, E = unknown>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
-export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget']): Promise<OpenRun<I, E>>;
+export declare function startDefinitionRun<I, O, E>({ policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>, suiteSignal?: AbortSignal, testTarget?: RunSpec<I, E>['testTarget'], plan?: CasePlan<I, E>): Promise<OpenRun<I, E>>;
 export declare function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: StartRunOptions): Promise<Run<I, E>>;
+
+=== dist/esm/sampling.d.ts ===
+import type { EvalCase, SampleOptions } from './types.js';
+export interface CasePlan<I, E> {
+    datasetCases: readonly EvalCase<I, E>[];
+    cases: readonly EvalCase<I, E>[];
+    caseById(id: string): EvalCase<I, E> | undefined;
+}
+export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
 
 === dist/esm/spans.d.ts ===
 export {};
@@ -2333,6 +2365,10 @@ export interface RunSummary {
     usageBy?: UsageBy;
     stoppedBy?: 'tokenBudget' | 'runTimeout' | 'maxErrors' | 'signal' | 'error';
 }
+export interface SampleOptions {
+    cases: number;
+    seed: string;
+}
 export interface Score extends Readonly<ScoreValue> {
     readonly name: string;
     readonly version: string;
@@ -2484,7 +2520,7 @@ export type OptionNames<T> = {
 };
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 export declare const POLICY_FIELDS: readonly ['trials', 'verdict', 'earlyStop', 'errorRetries'];
-export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "tokenBudget" | "trialTimeoutMs")[];
+export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
 export interface RegisteredDataset<I, E> extends Dataset<I, E> {
     readonly id: string;
     readonly byId: ReadonlyMap<string, EvalCase<I, E>>;

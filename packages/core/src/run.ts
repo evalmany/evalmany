@@ -8,6 +8,7 @@ import { canonicalText, copyInput, freezeRecorded } from './json.js';
 import { LOG_ATTACHMENT, type SkippedLogs } from './logs.js';
 import { DEFAULT_TRIAL_TIMEOUT_MS, type RunOptions, type StartRunOptions } from './options.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
+import { type CasePlan, casePlan } from './sampling.js';
 import { describeValue } from './text.js';
 import { failureDetail, runTrial, scoreTask } from './trial.js';
 import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
@@ -42,10 +43,12 @@ type CaseAccumulator = { -readonly [Key in keyof CaseResult]: CaseResult[Key] } 
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
 export interface Run<I, E> {
   readonly id: string;
+  /** The cases selected for this run, in dataset order. */
+  readonly cases: readonly EvalCase<I, E>[];
   /**
    * Runs one case. The signal in `options` aborts this case only: its running trial ends in `error`,
    * and no new trial of the case starts. The signal of the run applies as well. Throws when the
-   * run is finished, when the case id is not in the dataset, or when a call for this case id
+   * run is finished, when the id is not selected for the run, or when a call for this case id
    * started before, also when that case still runs. Throws the error of `filter` too; the run then
    * ends with `stoppedBy: 'error'`.
    */
@@ -56,8 +59,6 @@ export interface Run<I, E> {
 
 /** A run as `openRun` makes it: a `Run`, and `runCaseDetailed`, which `runEval` and the suites call. */
 export interface OpenRun<I, E> extends Run<I, E> {
-  /** Ordered membership captured before hashing; workers use the same plan as finalization. */
-  readonly cases: readonly EvalCase<I, E>[];
   readonly coverage: CloseCoverage | undefined;
   readonly clock: { now(): number };
   /** Records and returns the skip reason if a cutoff blocks a queued, unmarked case. */
@@ -94,11 +95,9 @@ export interface RunForm<I, E> {
 }
 
 /** What a run needs to know about a validated eval. */
-export interface RunSpec<I, E> {
+export interface RunSpec<I, E> extends CasePlan<I, E> {
   name: string;
   datasetId: string;
-  cases: readonly EvalCase<I, E>[];
-  caseById(id: string): EvalCase<I, E> | undefined;
   checks: readonly SetCheck[];
   policy: ResolvedPolicy;
   /** Checked config text, captured at launch or at suite declaration. */
@@ -116,8 +115,8 @@ export async function startRun<I, O, E>(
   options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
   const checked = validate(definition, validateRunOptions(captureOptions('startRun', options)));
-  const { id, runCase, finish } = await startDefinitionRun(checked);
-  return { id, runCase, finish };
+  const { id, cases, runCase, finish } = await startDefinitionRun(checked);
+  return { id, cases, runCase, finish };
 }
 
 /**
@@ -127,12 +126,12 @@ export function startDefinitionRun<I, O, E>(
   { policy, dataset, configText, runOptions, name, task, scorers, checks }: Validated<I, O, E>,
   suiteSignal?: AbortSignal,
   testTarget?: RunSpec<I, E>['testTarget'],
+  plan = casePlan(dataset.cases, (id) => dataset.byId.get(id), runOptions.sample),
 ): Promise<OpenRun<I, E>> {
   const spec = {
     name,
     datasetId: dataset.id,
-    cases: dataset.cases,
-    caseById: (id: string) => dataset.byId.get(id),
+    ...plan,
     checks,
     policy,
     inSuite: suiteSignal !== undefined,
@@ -179,7 +178,7 @@ export async function openRun<I, E>(
   form: RunForm<I, E>,
 ): Promise<OpenRun<I, E>> {
   const runId = crypto.randomUUID();
-  const hash = await datasetHash({ cases: spec.cases });
+  const hash = await datasetHash({ cases: spec.datasetCases });
   const config = spec.configText === undefined ? undefined : await recordedConfig(spec.configText);
   const usage = new UsageTotals();
   const bus = new EventBus(runId, options.reporters ?? []);
@@ -204,13 +203,18 @@ export async function openRun<I, E>(
   const results = new Map<string, CaseResult>();
   const claim = caseClaims(state);
   if (state.bus.hasReporters) {
+    const { sample } = options;
+    const total = spec.datasetCases.length;
     state.bus.emit({
       type: 'RunStarted',
       evalName: spec.name,
-      dataset: { id: spec.datasetId, hash, size: spec.cases.length },
+      dataset: { id: spec.datasetId, hash, size: total },
       library: { name: '@trialkit/core', version: VERSION },
       policy: spec.policy,
       labels: { ...options.labels },
+      ...(sample !== undefined && {
+        sample: { ...sample, total, ids: spec.cases.map(({ id }) => id) },
+      }),
       ...config,
     });
   }
@@ -278,7 +282,11 @@ function caseClaims<I, E>(state: RunState<I, E>): (evalCase: EvalCase<I, E>) => 
     const { id } = evalCase;
     const registered = state.spec.caseById(id);
     if (registered === undefined) {
-      throw new Error(`case ${describeValue(id)} is not in the dataset of run ${runId}`);
+      const list =
+        state.spec.cases === state.spec.datasetCases
+          ? `dataset of run ${runId}`
+          : `sampled case list of run ${runId}; use run.cases`;
+      throw new Error(`case ${describeValue(id)} is not in the ${list}`);
     }
     if (startedIds.has(id)) {
       throw new Error(`case ${describeValue(id)} already started in run ${runId}`);
@@ -353,7 +361,7 @@ function recordCase<I, E>(
   results.set(result.caseId, result);
   if (!state.bus.hasReporters) return;
   const { caseId, outcome, reason, passes, failures, errors, inputHash } = result;
-  state.openCaseIds?.delete(caseId);
+  const started = state.openCaseIds?.delete(caseId);
   const test = state.spec.testTarget?.(caseId);
   state.bus.emit({
     type: 'CaseCompleted',
@@ -363,6 +371,7 @@ function recordCase<I, E>(
     passes,
     failures,
     errors,
+    ...(state.options.sample && !started && result.tags.length > 0 && { tags: result.tags }),
     ...(inputHash !== undefined && { inputHash }),
     ...(test !== undefined && { test }),
   });
@@ -624,7 +633,7 @@ export function defineEval<I, O, E = unknown>(
 }
 
 /**
- * Runs every case of the eval, then its set checks. When `filter` throws, the run still finishes
+ * Runs the selected cases of the eval, then its set checks. When `filter` throws, the run still finishes
  * and closes its reporters (`ok` is `false` and `stoppedBy` is `error`), then `runEval` rethrows
  * the error. The trials that still run get an aborted `ctx.signal` first, so that they do not
  * outlive the run. Ordinary exceptions from a set check's `evaluate` fail that check; infrastructure

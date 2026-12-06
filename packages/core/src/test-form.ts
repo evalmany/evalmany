@@ -6,6 +6,7 @@ import { read } from './brands.js';
 import { eventText, isPlainObject } from './json.js';
 import { type ResolvedPolicy, requiredPasses } from './policy.js';
 import { openRun } from './run.js';
+import { casePlan } from './sampling.js';
 import {
   buildSuite,
   CHECKS_TEST,
@@ -117,16 +118,18 @@ export function createTestSuite<I, O>(
   const tests = new Map(
     declareTests(name, checks.length > 0, declare).map((test) => [test.evalCase.id, test]),
   );
-  const cases = Object.freeze([...tests.values()].map(({ evalCase }) => evalCase));
+  const plan = casePlan(
+    Object.freeze([...tests.values()].map(({ evalCase }) => evalCase)),
+    (id) => tests.get(id)?.evalCase,
+    runOptions.sample,
+  );
   const modes = new Map<string, Mode>();
   for (const { evalCase, mode } of tests.values()) if (mode) modes.set(evalCase.id, mode);
   const context = { needs: requiredPasses(policy), declared };
-  const caseById = (id: string) => tests.get(id)?.evalCase;
   const spec = {
     name,
     datasetId: name,
-    cases,
-    caseById,
+    ...plan,
     checks,
     policy,
     configText,
@@ -144,8 +147,8 @@ export function createTestSuite<I, O>(
     name: suiteName,
     evalName: name,
     labels: runOptions.labels,
-    cases,
-    caseById,
+    cases: plan.cases,
+    caseById: plan.caseById,
     modes,
     hasChecks: checks.length > 0,
     declared,

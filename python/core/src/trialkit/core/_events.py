@@ -99,6 +99,13 @@ class DatasetEvent(TypedDict):
     size: int
 
 
+class SampleEvent(TypedDict):
+    cases: int
+    seed: str
+    total: int
+    ids: list[str]
+
+
 class LibraryEvent(TypedDict):
     name: str
     version: str
@@ -128,6 +135,9 @@ class RunStarted(_EventBase):
     library: LibraryEvent
     policy: PolicyEvent
     labels: dict[str, str]
+    # The rule of `sample`, the size of the dataset and the ids of the kept cases. Present when the
+    # run was given a `sample`, also when no case was dropped.
+    sample: NotRequired[SampleEvent]
     # The config that the run was given, and `sha256:<hex>` of its canonical JSON. Both are there
     # or neither is: a run with no config has neither.
     config: NotRequired[dict[str, Any]]
@@ -188,6 +198,8 @@ class CaseCompleted(_EventBase):
     passes: int
     failures: int
     errors: int
+    # The tags of a sampled case that completed without a `CaseStarted` event.
+    tags: NotRequired[list[str]]
     # `sha256:` and the SHA-256 of the canonical JSON of the input, when the case ran and its input
     # is known.
     inputHash: NotRequired[str]

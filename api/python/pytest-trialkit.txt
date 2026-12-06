@@ -6,7 +6,7 @@ from _typeshed import Incomplete
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pytest_trialkit._form import AsyncRunFixture as AsyncRunFixture, AsyncScoreFixture as AsyncScoreFixture, RunFixture as RunFixture, ScoreFixture as ScoreFixture
-from trialkit.core import CasePredicate, EvalDefinition, PartialChecks, Reporter, SetCheck, Task, Verdict
+from trialkit.core import CasePredicate, EvalDefinition, PartialChecks, Reporter, SampleOptions, SetCheck, Task, Verdict
 from trialkit.core.adapter import Metadata
 from typing import Any
 
@@ -16,8 +16,8 @@ def eval_case(*, tags: Sequence[str] | None = None, metadata: Metadata | None = 
 
 @dataclass(frozen=True, slots=True)
 class _EvalDeclarations:
-    def describe_eval(self, name: str, *, task: Task[Any, Any], trials: int | None = None, verdict: Verdict | None = None, early_stop: bool | None = None, error_retries: int | None = None, checks: Sequence[SetCheck] | None = (), reporters: Sequence[Reporter] | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> pytest.MarkDecorator: ...
-    def eval_suite(self, definition: EvalDefinition[Any, Any, Any], *, name: str | None = None, reporters: Sequence[Reporter] | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, concurrency: int | float | None = 1, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Callable[[str, pytest.Config], None]: ...
+    def describe_eval(self, name: str, *, task: Task[Any, Any], trials: int | None = None, verdict: Verdict | None = None, early_stop: bool | None = None, error_retries: int | None = None, checks: Sequence[SetCheck] | None = (), reporters: Sequence[Reporter] | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> pytest.MarkDecorator: ...
+    def eval_suite(self, definition: EvalDefinition[Any, Any, Any], *, name: str | None = None, reporters: Sequence[Reporter] | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, concurrency: int | float | None = 1, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Callable[[str, pytest.Config], None]: ...
 
 describe_eval: Incomplete
 eval_suite: Incomplete

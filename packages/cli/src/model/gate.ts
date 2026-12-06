@@ -2,6 +2,7 @@ import { describeValue } from '@trialkit/core/util';
 import { stopsEarly } from '../rates.js';
 import type { CaseRecord, HistoryRun, RunPolicy } from '../read/types.js';
 import { compareNames } from '../util.js';
+import type { CaseScope } from './sampling.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -177,9 +178,9 @@ export function lostChecks(base: HistoryRun, head: HistoryRun): string[] {
     .sort(compareNames);
 }
 
-/** A completed run can still lack cases, for example after a runner name filter. */
-export function partialRun({ cases, dataset }: HistoryRun): GateReasons['partial'] {
-  return cases.length < dataset.size ? { ran: cases.length, size: dataset.size } : undefined;
+/** A completed run can still lack results for cases it planned to run. */
+export function partialCases(ran: number, size: number): GateReasons['partial'] {
+  return ran < size ? { ran, size } : undefined;
 }
 
 function coverageFailure(coverage: Coverage | undefined, minimum: number): GateReasons['coverage'] {
@@ -196,16 +197,14 @@ export function failureOf(
   base: HistoryRun,
   head: HistoryRun,
   { rate, maxCost, minCoverage }: GateRule,
-  removed: string[] = [],
-  missingChecks: string[] = [],
-  coverage?: Coverage,
-  partialTrials?: string,
+  removed: string[],
+  missingChecks: string[],
+  coverage: Coverage,
+  partialTrials: string | undefined,
+  scope: CaseScope,
 ): GateReasons | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
-  const errored = head.cases
-    .filter(({ outcome }) => outcome === 'error')
-    .map(({ caseId }) => caseId)
-    .sort(compareNames);
+  const errored = erroredCaseIds(scope.head);
   const checks = checkFlips
     .filter(({ kind }) => kind === 'regression')
     .map(({ name }) => name)
@@ -214,11 +213,10 @@ export function failureOf(
   const lowCoverage = coverageFailure(coverage, minCoverage);
   const stoppedEarly = head.stoppedBy !== undefined;
   const baseStoppedBy = base.stoppedBy;
-  const partial = partialRun(head);
-  const cost =
-    maxCost !== undefined && failsCostLimit(head.cost, maxCost)
-      ? { limit: maxCost, actual: head.cost ?? null }
-      : undefined;
+  const partial = partialCases(scope.head.size, scope.headSize ?? head.dataset.size);
+  const basePartial =
+    scope.baseSize === undefined ? undefined : partialCases(scope.base.size, scope.baseSize);
+  const cost = costFailure(maxCost, head.cost);
   const regressed =
     cases.length > 0 ||
     errored.length > 0 ||
@@ -229,6 +227,7 @@ export function failureOf(
     trialPassRate ||
     stoppedEarly ||
     baseStoppedBy !== undefined ||
+    basePartial !== undefined ||
     partial !== undefined ||
     partialTrials !== undefined ||
     lowCoverage !== undefined ||
@@ -241,6 +240,7 @@ export function failureOf(
         trialPassRate,
         stoppedEarly,
         ...(baseStoppedBy !== undefined && { baseStoppedBy }),
+        ...(basePartial !== undefined && { basePartial }),
         ...(missingChecks.length > 0 && { missingChecks }),
         ...(lowCoverage && { coverage: lowCoverage }),
         ...(removed.length > 0 && { removed }),
@@ -249,4 +249,16 @@ export function failureOf(
         ...(cost !== undefined && { cost }),
       }
     : null;
+}
+
+function erroredCaseIds(cases: CaseScope['head']): string[] {
+  const ids: string[] = [];
+  for (const [id, { outcome }] of cases) if (outcome === 'error') ids.push(id);
+  return ids.sort(compareNames);
+}
+
+function costFailure(limit: number | undefined, actual: HistoryRun['cost']): GateReasons['cost'] {
+  return limit !== undefined && failsCostLimit(actual, limit)
+    ? { limit, actual: actual ?? null }
+    : undefined;
 }

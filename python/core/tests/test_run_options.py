@@ -177,6 +177,12 @@ def check_failed(played: Played) -> None:
     assert [check["outcome"] for check in played.checks()] == ["fail"]
 
 
+def kept_one_case(played: Played) -> None:
+    (kept,) = played.events[0]["sample"]["ids"]
+    assert played.events[0]["sample"]["total"] == len(CASES)
+    assert [e["caseId"] for e in played.events if e["type"] == "CaseCompleted"] == [kept]
+
+
 # The rows that time out wait for a real timer of 20 ms: the limit is what the row tests.
 ROWS: dict[str, Row] = {
     "reporters": Row({}, started),
@@ -188,6 +194,7 @@ ROWS: dict[str, Row] = {
     "labels": Row({"labels": {"model": "m"}}, started_with("labels", {"model": "m"})),
     "config": Row({"config": {"effort": "low"}}, started_with("config", {"effort": "low"})),
     "filter": Row({"filter": lambda case: case.id == "a"}, second_case("skip", "filtered out")),
+    "sample": Row({"sample": {"cases": 1, "seed": "pr"}}, kept_one_case),
     "partial_checks": Row(
         {"partial_checks": "fail"},
         check_failed,
@@ -220,7 +227,7 @@ def body_of(case_id: str) -> Body:
 async def through_start_run(row: Row, reporter: MemoryReporter) -> None:
     definition = definition_of(row)
     run = await start_run(definition, reporters=[reporter], **row.options)
-    for case in definition.dataset.cases:
+    for case in run.cases:
         await run.run_case(case)
     await run.finish()
 

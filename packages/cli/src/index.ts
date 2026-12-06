@@ -10,7 +10,7 @@ export type {
   PassRateChanges,
   SummaryOptions,
 } from './model/types.js';
-export { readHistory, readTrials } from './read/history.js';
+export { readComparisonHistory, readHistory, readTrials } from './read/history.js';
 export type {
   History,
   HistoryRun,

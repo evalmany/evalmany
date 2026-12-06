@@ -35,6 +35,7 @@ _MODULES = {
     "_reporters.py",
     "_results.py",
     "_run.py",
+    "_sampling.py",
     "_score.py",
     "_spans.py",
     "_stream.py",

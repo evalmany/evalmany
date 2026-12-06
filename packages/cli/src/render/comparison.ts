@@ -59,9 +59,14 @@ function comparisonBlocks(
     { type: 'paragraph', text: `Total coverage: ${coverageText(coverage)}.` },
     {
       type: 'list',
-      items: [...evals, ...notCompared].map(
-        ({ name, key, coverage: item }) => `${evalText(name, key)}: ${coverageText(item)}.`,
-      ),
+      items: [...evals, ...notCompared].map((row) => {
+        const { name, key, coverage: item } = row;
+        const sample = row.sample ?? ('comparison' in row ? row.comparison?.sample : undefined);
+        const note = sample
+          ? ` sample of ${sample.ids.length} of ${sample.total} cases (seed ${JSON.stringify(sample.seed)}); ${item.compared} compared.`
+          : '';
+        return `${evalText(name, key)}: ${coverageText(item)}.${note}`;
+      }),
     },
     { type: 'paragraph', text: summaryText(evals, notCompared, by) },
     ...evals.flatMap((comparison) => evalBlocks(comparison, gate, pooled)),
@@ -133,7 +138,22 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule, pooled: boolean)
     ...pairwiseBlocks(comparison.pairwise),
     ...valueBlocks('Usage', comparison.usage),
     ...valueBlocks('Trial metric means', comparison.metrics),
+    ...unattributedMetricBlocks(comparison.unattributedMetrics),
   ];
+}
+
+function unattributedMetricBlocks(metrics: EvalComparison['unattributedMetrics']): Block[] {
+  if (!metrics) return [];
+  return (['base', 'head'] as const).flatMap((side) =>
+    metrics[side].length === 0
+      ? []
+      : [
+          {
+            type: 'paragraph',
+            text: `${side} trial metrics without case IDs: ${idsText(metrics[side].map((name) => JSON.stringify(name)))}.`,
+          },
+        ],
+  );
 }
 
 function rateGateBlocks({ rateGateDiagnostic }: EvalComparison): Block[] {
@@ -381,6 +401,9 @@ export function failureText(
       ? [`the head run stopped early${head.stoppedBy ? ` (${head.stoppedBy})` : ''}`]
       : []),
     ...(partial ? [`${partial.ran} of ${partial.size} cases ran in head`] : []),
+    ...(regression.basePartial
+      ? [`${regression.basePartial.ran} of ${regression.basePartial.size} cases ran in base`]
+      : []),
     ...(regression.cost
       ? [
           regression.cost.actual === null

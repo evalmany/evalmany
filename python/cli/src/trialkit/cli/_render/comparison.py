@@ -109,6 +109,7 @@ def _comparison_blocks(model: Comparison, *, pooled: bool) -> list[Block]:
         Bullets(
             [
                 f"{eval_text(item['name'], item['key'])}: {_coverage_text(item['coverage'])}."
+                f"{_sample_note(item)}"
                 for item in [*model["evals"], *model["notCompared"]]
             ]
         ),
@@ -192,6 +193,7 @@ def _eval_blocks(evaluation: EvalComparison, gate: GateRule, *, pooled: bool) ->
         *_pairwise_blocks(evaluation.get("pairwise")),
         *_value_blocks("Usage", evaluation.get("usage")),
         *_value_blocks("Trial metric means", evaluation.get("metrics")),
+        *_unattributed_metric_blocks(evaluation.get("unattributedMetrics")),
     ]
 
 
@@ -408,6 +410,31 @@ def _coverage_text(coverage: Mapping[str, Any]) -> str:
     )
 
 
+def _sample_note(series: Mapping[str, Any]) -> str:
+    """` sample of S of T cases (seed "SEED"); N compared.` for a sampled series, else nothing."""
+    comparison = series.get("comparison")
+    sample = series.get("sample") or (comparison.get("sample") if comparison else None)
+    if sample is None:
+        return ""
+    return (
+        f" sample of {len(sample['ids'])} of {sample['total']} cases "
+        f"(seed {json_text(sample['seed'])}); {series['coverage']['compared']} compared."
+    )
+
+
+def _unattributed_metric_blocks(metrics: Mapping[str, Sequence[str]] | None) -> list[Block]:
+    """Name the metrics that no case id scoped to the compared cases."""
+    if metrics is None:
+        return []
+    return [
+        Paragraph(
+            f"{side} trial metrics without case IDs: {ids_text([json_text(n) for n in names])}."
+        )
+        for side, names in metrics.items()
+        if names
+    ]
+
+
 def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
     """Descriptive low-p flips outside gate coverage, conditional on exchangeable trials."""
     ids = [
@@ -527,6 +554,9 @@ def _stop_reasons(regression: GateReasons, head: RunRef) -> list[str]:
     partial = regression.get("partial")
     if partial is not None:
         reasons.append(f"{partial['ran']} of {partial['size']} cases ran in head")
+    base_partial = regression.get("basePartial")
+    if base_partial is not None:
+        reasons.append(f"{base_partial['ran']} of {base_partial['size']} cases ran in base")
     return reasons
 
 

@@ -9,7 +9,7 @@ exports:
 export type { CaseFlip, CompareOptions, Comparison, EvalComparison, GateRule, HistorySummary, PassRateChanges, SummaryOptions, } from './model/types.js';
 export type { History, HistoryRun, RateEstimate, TrialRecord, TrialRecordsByRun, } from './read/types.js';
 export { compareRuns } from './model/compare.js';
-export { readHistory, readTrials } from './read/history.js';
+export { readComparisonHistory, readHistory, readTrials } from './read/history.js';
 export { renderComparison } from './render/comparison.js';
 export { renderReport } from './render/report.js';
 export { summarizeHistory } from './model/summary.js';
@@ -133,6 +133,7 @@ export interface EvalComparison {
     name: string;
     key: string[];
     coverage: Coverage;
+    sample?: NonNullable<HistoryRun['sample']>;
     failureCategories: FailureCategory[];
     errors: ErrorEvidence[];
     base: RunRef;
@@ -159,6 +160,10 @@ export interface EvalComparison {
         head: number | null;
         change: number | null;
     }>;
+    unattributedMetrics?: {
+        base: string[];
+        head: string[];
+    };
     tags: TagRates[];
     flips: CaseFlip[];
     checkFlips: CheckFlip[];
@@ -188,6 +193,10 @@ export interface GateReasons {
     errored: string[];
     removed?: string[];
     partial?: {
+        ran: number;
+        size: number;
+    };
+    basePartial?: {
         ran: number;
         size: number;
     };
@@ -234,6 +243,7 @@ export interface NotCompared {
     name: string;
     key: string[];
     coverage: Coverage;
+    sample?: HistoryRun['sample'];
     failureCategories: FailureCategory[];
     errors: ErrorEvidence[];
     base: SideState;
@@ -355,7 +365,7 @@ export interface ScoreDistribution {
     scorer: string;
     bins: HistogramBin[];
 }
-export interface SeriesRun extends HistoryRun {
+export interface SeriesRun extends Omit<HistoryRun, 'metricCaseIds'> {
     datasetChanged: boolean;
     policyChanges: PolicyChange[];
     labelChanges: LabelChange[];
@@ -385,6 +395,7 @@ export interface TagRates extends PassRateChanges {
 
 === dist/esm/read/history.d.ts ===
 import { type History, type TrialRecordsByRun } from './types.js';
+export declare function readComparisonHistory(paths: readonly string[]): Promise<History>;
 export declare function readHistory(paths: readonly string[]): Promise<History>;
 export declare function readReplayHistory(path: string): Promise<History>;
 export declare function readTrials(runs: readonly {
@@ -432,6 +443,7 @@ export interface HistoryRun {
         hash: string;
         size: number;
     };
+    sample?: NonNullable<RunStarted['sample']>;
     policy: RunPolicy;
     completed: boolean;
     ok: boolean | null;
@@ -454,6 +466,7 @@ export interface HistoryRun {
     scorerTokens?: number | null;
     scorerCost?: number | null;
     metrics?: Record<string, number[]>;
+    metricCaseIds?: Readonly<Record<string, readonly string[]>>;
     meanTrialMs: number | null;
     scores: Record<string, Record<string, number[]>>;
     scorers: ScorerRecord[];

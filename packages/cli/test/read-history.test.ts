@@ -149,7 +149,7 @@ describe('readHistory', () => {
     ]);
   });
 
-  it('ignores score data that is not a judge record, and gives a skipped case no tags', async () => {
+  it('ignores non-judge score data and gives cases without a start no tags', async () => {
     const scorer = (name: string, data: unknown): Scorer<string, string, unknown> => ({
       name,
       version: '1',

@@ -234,6 +234,10 @@ const rows: Record<RunOption, Row> = {
     options: { filter: (evalCase) => evalCase.id === 'a' },
     check: ({ cases }) => expect(cases.get('b')?.reason).toBe('filtered out'),
   },
+  sample: {
+    options: { sample: { cases: 1, seed: 'pr' } },
+    check: ({ cases }) => expect([...cases.keys()]).toEqual(['a']),
+  },
   partialChecks: {
     options: { partialChecks: 'fail' },
     checks: [rate({ name: 'pass rate' }).atLeast(0.5)],

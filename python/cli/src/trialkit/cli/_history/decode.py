@@ -12,7 +12,8 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from trialkit.cli._history.types import CASE_OUTCOMES, RecordedError, RunPolicy
+from trialkit.cli._history.sample import InvalidSample, recorded_sample
+from trialkit.cli._history.types import CASE_OUTCOMES, RecordedError, RunPolicy, SampleRecord
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, safe_count
 from trialkit.cli._time import parse_time
 from trialkit.core import FileRuns, ReadEvent, read_runs
@@ -63,6 +64,7 @@ class StartedEvent:
     labels: dict[str, str]
     config: dict[str, Any] | None
     config_hash: str | None
+    sample: SampleRecord | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,11 +119,12 @@ def decode_event(event: Mapping[str, object]) -> DecodedEvent | None:
     """Checks the fields that the reports use. Returns `None` for the types that they do not use,
     also for a type that a later schema version adds. Raises `InvalidEvent`."""
     kind = event["type"]
+    sample = _sample_of(event) if kind == "RunStarted" else None
     try:
         if "time" in event:
             _field(event, "time", _time)
         if kind == "RunStarted":
-            return _run_started(event)
+            return _run_started(event, sample)
         if kind == "TrialCompleted":
             return _trial_completed(event)
         if kind == "CaseStarted":
@@ -143,14 +146,23 @@ def projected_files(
     attachments: list[str] | None = None,
     run_ids: list[str] | None = None,
     attachment_names_for_case: str | None = None,
+    reject_invalid_sample: bool = False,
 ) -> Iterator[tuple[FileRuns, dict[int, DecodedEvent]]]:
-    """The reader decides what survives; consume projections only for the events it yields."""
+    """The reader decides what survives; consume projections only for the events it yields.
+
+    A run with an invalid sample is a problem of its file. With `reject_invalid_sample`, it raises
+    `InvalidSample` instead, for a comparison that must not use an older run in its place.
+    """
     projected: dict[int, DecodedEvent] = {}
 
     def check(event: ReadEvent) -> str | None:
         try:
             decoded = decode_event(event)
         except InvalidEvent as error:
+            return str(error)
+        except InvalidSample as error:
+            if reject_invalid_sample:
+                raise
             return str(error)
         identity = id(event)
         if decoded is None:
@@ -171,7 +183,15 @@ def projected_files(
         projected.clear()
 
 
-def _run_started(event: Mapping[str, object]) -> StartedEvent:
+def _sample_of(event: Mapping[str, object]) -> SampleRecord | None:
+    if "sample" not in event:
+        return None
+    dataset = event.get("dataset")
+    size = dataset.get("size") if is_plain_object(dataset) else None
+    return recorded_sample(event["sample"], size, str(event["runId"]))
+
+
+def _run_started(event: Mapping[str, object], sample: SampleRecord | None) -> StartedEvent:
     dataset = _object(event.get("dataset", _MISSING), "dataset")
     config = _optional_config(event.get("config", _MISSING))
     config_hash = _optional_hash(event, "configHash")
@@ -191,6 +211,7 @@ def _run_started(event: Mapping[str, object]) -> StartedEvent:
         labels=_labels(event.get("labels", _MISSING)),
         config=config,
         config_hash=config_hash,
+        sample=sample,
     )
 
 
@@ -386,6 +407,8 @@ def _case_record(event: Mapping[str, object]) -> dict[str, Any]:
     target = _test_target(event.get("test"))
     if target is not None:
         record["test"] = target
+    if "tags" in event:
+        record["tags"] = _field(event, "tags", _string_array)
     _check_case_total(record["passes"], record["failures"], record["errors"])
     return record
 

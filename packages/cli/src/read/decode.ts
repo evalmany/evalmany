@@ -3,9 +3,11 @@ import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
 import { isIsoTime } from '../util.js';
+import { validateRecordedSample } from './sample.js';
 import {
   type CaseRecord,
   type CheckRecord,
+  type HistoryRun,
   JUDGE_FIELDS,
   type JudgeFields,
   type RecordedError,
@@ -42,6 +44,7 @@ export interface StartedEvent {
   time: string;
   evalName: string;
   dataset: { id: string; hash: string; size: number };
+  sample?: NonNullable<HistoryRun['sample']>;
   policy: RunPolicy;
   labels: Record<string, string>;
   /** `config`, when the run has one. */
@@ -98,7 +101,7 @@ export type DecodedEvent =
   | StartedEvent
   | TrialEvent
   | { type: 'CaseStarted'; runId: string; caseId: string; tags: string[] }
-  | { type: 'CaseCompleted'; runId: string; record: Omit<CaseRecord, 'tags'> }
+  | { type: 'CaseCompleted'; runId: string; record: Omit<CaseRecord, 'tags'> & { tags?: string[] } }
   | { type: 'CheckCompleted'; runId: string; record: CheckRecord }
   | CompletedEvent;
 
@@ -116,9 +119,11 @@ export function decodeEvent(event: ReadEvent & { type: 'RunStarted' }): StartedE
 export function decodeEvent(event: ReadEvent): DecodedEvent | undefined;
 export function decodeEvent(json: ReadEvent): DecodedEvent | undefined {
   const { type, runId } = json;
+  const sample = type === 'RunStarted' ? sampleOf(json) : undefined;
   try {
     if (Object.hasOwn(json, 'time')) field(json, 'time', isIsoTime);
-    if (type === 'RunStarted') return { type, runId, ...runStarted(json) };
+    if (type === 'RunStarted')
+      return { type, runId, ...runStarted(json), ...(sample && { sample }) };
     if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(json) };
     if (type === 'CaseStarted') return { type, runId, ...caseStarted(json) };
     if (type === 'CaseCompleted') return { type, runId, record: caseRecord(json) };
@@ -154,7 +159,7 @@ export function decodeRunAttachment(event: {
   };
 }
 
-function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
+function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId' | 'sample'> {
   const {
     dataset: datasetValue,
     config: configValue,
@@ -164,19 +169,27 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
   const dataset = object(datasetValue, 'dataset');
   const config = optionalConfig(configValue);
   const configHash = optionalHash(event, 'configHash');
+  const size = field(dataset, 'size', safeCount, 'dataset.size');
   return {
     time: field(event, 'time', isIsoTime),
     evalName: field(event, 'evalName', isString),
     dataset: {
       id: field(dataset, 'id', isString, 'dataset.id'),
       hash: field(dataset, 'hash', isString, 'dataset.hash'),
-      size: field(dataset, 'size', safeCount, 'dataset.size'),
+      size,
     },
     policy: policy(policyValue),
     labels: labels(labelsValue),
     ...(config !== undefined && { config }),
     ...(configHash !== undefined && { configHash }),
   };
+}
+
+function sampleOf({ sample, dataset, runId }: ReadEvent): StartedEvent['sample'] {
+  if (sample === undefined) return;
+  validateRecordedSample(sample, isPlainObject(dataset) ? dataset['size'] : undefined, runId);
+  const { cases, seed, ids, total } = sample;
+  return { cases, seed, total, ids };
 }
 
 function policy(value: unknown): RunPolicy {
@@ -343,10 +356,11 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
   };
 }
 
-function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
+function caseRecord(event: Json): Omit<CaseRecord, 'tags'> & { tags?: string[] } {
   const reason = optionalText(event, 'reason');
   const inputHash = optionalHash(event, 'inputHash');
   const test = testTarget(event['test']);
+  const tags = event['tags'] === undefined ? undefined : field(event, 'tags', isStringArray);
   const record = {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
@@ -356,6 +370,7 @@ function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
     ...(reason !== undefined && { reason }),
     ...(inputHash !== undefined && { inputHash }),
     ...(test !== undefined && { test }),
+    ...(tags !== undefined && { tags }),
   };
   checkCaseTotal(record);
   return record;

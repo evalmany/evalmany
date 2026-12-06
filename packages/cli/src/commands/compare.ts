@@ -6,7 +6,7 @@ import { type ConfigSelector, type RunSelection, selectConfigs } from '../model/
 import { gateFailure, headStopped, unpairedFailure } from '../model/gate.js';
 import type { CompareOptions, Comparison } from '../model/types.js';
 import { hashValue, showApart } from '../model/value.js';
-import { readHistory } from '../read/history.js';
+import { readComparisonHistory } from '../read/history.js';
 import type { History, HistoryRun } from '../read/types.js';
 import {
   categoryText,
@@ -109,7 +109,7 @@ function regularFileKey(path: string): string | undefined {
 
 async function readBase(path: string): Promise<History> {
   try {
-    return await readHistory([path]);
+    return await readComparisonHistory([path]);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === undefined) throw cause;
     throw new Error(`${path}: input is unreadable; fix the result file and run compare again`, {
@@ -119,7 +119,7 @@ async function readBase(path: string): Promise<History> {
 }
 
 async function readHead(base: string, head: string, baseRead?: Promise<History>): Promise<History> {
-  if (baseRead === undefined) return readHistory([head]);
+  if (baseRead === undefined) return readComparisonHistory([head]);
   if (base === head) return baseRead;
   const identity = regularFileKey(base);
   if (identity !== undefined && identity === regularFileKey(head)) {
@@ -133,7 +133,7 @@ async function readHead(base: string, head: string, baseRead?: Promise<History>)
     )
       return history;
   }
-  return readHistory([head]);
+  return readComparisonHistory([head]);
 }
 
 /** Warn once for identical paths or two proven aliases of a successfully read file. */

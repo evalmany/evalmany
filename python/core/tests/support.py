@@ -246,6 +246,7 @@ class Schema:
             "pattern": self._pattern,
             "maxLength": self._max_length,
             "maxItems": self._max_items,
+            "minItems": self._min_items,
             "format": self._format,
         }
 
@@ -364,7 +365,7 @@ class Schema:
     ) -> list[str]:
         if not enabled or not isinstance(instance, list | tuple):
             return []
-        if schema.get("items") != {"type": "string"}:
+        if schema.get("items", {}).get("type") != "string":
             raise NotImplementedError("the test validator checks uniqueItems for strings only")
         seen: set[str] = set()
         for item in instance:
@@ -373,6 +374,11 @@ class Schema:
                     return [f"{path} must have unique items"]
                 seen.add(item)
         return []
+
+    def _min_items(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
+        if not isinstance(instance, list | tuple) or len(instance) >= rule:
+            return []
+        return [f"{path} must have at least {rule} items"]
 
     def _max_items(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
         if not isinstance(instance, list | tuple) or len(instance) <= rule:

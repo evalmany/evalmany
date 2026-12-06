@@ -64,6 +64,7 @@ from trialkit.core._report import (
 )
 from trialkit.core._results import CaseResult
 from trialkit.core._run import Run, begin_run, start_run
+from trialkit.core._sampling import SampleOptions
 from trialkit.core._testform import (
     ASSERT_SCORE,
     ASSERT_VERSION,
@@ -88,6 +89,7 @@ from trialkit.core._validate import (
     resolve_options,
     snapshot_config,
     snapshot_labels,
+    snapshot_sample,
 )
 
 __all__ = [
@@ -219,7 +221,7 @@ class _SuiteBase:
         self._options = options
         self._start = functools.partial(begin_run, checked, options, in_suite=True)
         self._test_targets: dict[str, RunnerTest] | None = None
-        self._dataset = checked.cases
+        self._dataset = checked.selected
         self._needs = required_passes(checked.policy)
         self._token_budget = options.token_budget
         self._run: Run[Any, Any] | None = None
@@ -369,7 +371,7 @@ class Suite(_SuiteBase):
         self._limit = concurrency
         self._slots = asyncio.Semaphore(int(min(concurrency, len(self._dataset))))
         self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
-        self._by_id = checked.by_id
+        self._by_id = checked.selected_by_id
         self._pending: dict[str, _ScheduledCase] = {}
         self._scheduled = 0
         self._next = 0
@@ -564,6 +566,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
+    sample: SampleOptions | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> Suite:
@@ -572,6 +575,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     of `suite.tests`, and a hook that calls `suite.close()` after them.
 
     The options are those of `start_run`, `name` and `concurrency` (default 1, as in `run_eval`).
+    With `sample`, `suite.tests` has a test for each kept case and none for the others.
     The runner supplies its selected test names before the first test starts look-ahead.
     There is no `signal`: cancelling a test cancels the cases that are in flight.
     Pass `policy_defaults` from `resolve_policy` to fill missing definition policy fields.
@@ -605,10 +609,11 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
         labels=labels,
         config=config,
         filter=filter,
+        sample=sample,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    checked = check_definition(definition, policy_defaults=policy_defaults)
+    checked = check_definition(definition, policy_defaults=policy_defaults, sample=options.sample)
     _reject_checks_test_id(checked)
     return Suite(checked.name if name is None else name, checked, options, limit)
 
@@ -648,6 +653,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
+    sample: SampleOptions | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
     assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = (
@@ -683,6 +689,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
         labels=labels,
         config=config,
         filter=filter,
+        sample=sample,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
@@ -776,15 +783,17 @@ def create_eval_suite(
         error_retries=settings.policy.error_retries,
         checks=settings.checks,
     )
-    checked = check_definition(definition, case_paths=case_paths)
+    options = settings.options
+    sample = snapshot_sample(options.sample)
+    checked = check_definition(definition, case_paths=case_paths, sample=sample)
     _reject_checks_test_id(checked, case_paths)
     require_real_timers()
-    options = settings.options
     config = options.config
     options = replace(
         options,
         config=snapshot_config(None if config is None else config[0]),
         labels=snapshot_labels(options.labels),
+        sample=sample,
     )
     return EvalSuite(settings, checked, _with_reporters(options, reporters))
 

@@ -5,6 +5,7 @@
 import { canonicalCases } from './hash.js';
 import { type ResolvedPolicy, requiredPasses, resolvePolicy } from './policy.js';
 import { startDefinitionRun } from './run.js';
+import { casePlan } from './sampling.js';
 import {
   buildSuite,
   CHECKS_TEST,
@@ -167,19 +168,20 @@ export function createSuite<I, O, E>(
       `dataset "${datasetId}" has a case with id "${CHECKS_TEST}", the name of the test for the set checks; rename the case`,
     );
   }
+  const plan = casePlan(cases, (id) => dataset.byId.get(id), checkedOptions.runOptions.sample);
   const context = { needs: requiredPasses(policy), declared };
   return buildSuite({
     name: suiteName ?? name,
     evalName: name,
     labels,
-    cases,
-    caseById: (id) => dataset.byId.get(id),
+    cases: plan.cases,
+    caseById: plan.caseById,
     concurrency: limit,
     hasChecks,
     declared,
     tokenBudget,
     async start(signal, testTarget) {
-      return startDefinitionRun(checked, signal, testTarget);
+      return startDefinitionRun(checked, signal, testTarget, plan);
     },
     runCase: async (run, evalCase, signal) => {
       const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });

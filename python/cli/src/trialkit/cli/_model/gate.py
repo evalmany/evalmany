@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from trialkit.cli._history.types import CaseRecord, HistoryRun, RunPolicy
+from trialkit.cli._model.sampling import CaseScope
 from trialkit.cli._model.types import (
     CaseFlip,
     CheckFlip,
@@ -146,18 +147,18 @@ def lost_checks(base: HistoryRun, head: HistoryRun) -> list[str]:
     return lost
 
 
-def partial_run(run: Mapping[str, Any]) -> dict[str, int] | None:
-    """A completed run can still lack cases, for example after a runner name filter."""
-    ran, size = len(run["cases"]), run["dataset"]["size"]
+def partial_cases(ran: int, size: int) -> dict[str, int] | None:
+    """A completed run can still lack results for cases that it planned to run."""
     return {"ran": ran, "size": size} if ran < size else None
 
 
-def failure_of(
+def failure_of(  # noqa: PLR0913 - the evidence of one series: each argument is a distinct input
     evaluation: Mapping[str, Any],
     runs: tuple[HistoryRun, HistoryRun],
     rule: GateRule,
     removed: list[str],
-    partial_trials: str | None = None,
+    partial_trials: str | None,
+    scope: CaseScope,
 ) -> GateReasons | None:
     """Detailed reasons for a failed series; errors are not quality regressions."""
     base, head = runs
@@ -166,7 +167,7 @@ def failure_of(
     missing_checks = lost_checks(base, head)
     cases = [item["caseId"] for item in flips if item["kind"] == "regression"]
     errored = sorted(
-        (item["caseId"] for item in head["cases"] if item["outcome"] == "error"),
+        (item["caseId"] for item in scope.head.values() if item["outcome"] == "error"),
         key=names_order,
     )
     checks = sorted(
@@ -183,7 +184,12 @@ def failure_of(
     )
     stopped_early = "stoppedBy" in head
     base_stopped_by = base.get("stoppedBy")
-    partial = partial_run(head)
+    partial = partial_cases(
+        len(scope.head), head["dataset"]["size"] if scope.head_size is None else scope.head_size
+    )
+    base_partial = (
+        None if scope.base_size is None else partial_cases(len(scope.base), scope.base_size)
+    )
     max_cost = rule.get("maxCost")
     cost = (
         {"limit": max_cost, "actual": head["cost"]}
@@ -200,6 +206,7 @@ def failure_of(
         or rate_fell
         or stopped_early
         or base_stopped_by is not None
+        or base_partial
         or partial
         or partial_trials is not None
         or cost
@@ -216,6 +223,8 @@ def failure_of(
     }
     if base_stopped_by is not None:
         result["baseStoppedBy"] = base_stopped_by
+    if base_partial is not None:
+        result["basePartial"] = base_partial
     if missing_checks:
         result["missingChecks"] = missing_checks
     if low_coverage is not None:

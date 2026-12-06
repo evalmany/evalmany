@@ -302,21 +302,25 @@ def bind_cases(
         return declarations
     admitted = set(items)
     incomplete: set[pytest.Collector] = set()
+    sampled_out: list[pytest.Item] = []
     for owner in scopes:
         members = _owned_cases(owner, failed_nodes)
-        declaration = None if members is None else _bind_owner(owner, members, admitted)
-        if declaration is None:
+        bound = None if members is None else _bind_owner(owner, members, admitted)
+        if bound is None:
             incomplete.add(owner)
         else:
-            declarations.append((str(owner.path), declaration))
+            declarations.append((str(owner.path), bound[0]))
+            sampled_out.extend(bound[1])
     if incomplete:
         _deselect_incomplete(items, incomplete)
+    _deselect(items, sampled_out)
     return declarations
 
 
 def _bind_owner(
     owner: pytest.Collector, members: Sequence[pytest.Function], admitted: set[pytest.Item]
-) -> Declaration | None:
+) -> tuple[Declaration, list[pytest.Function]] | None:
+    """Bind the tests of one eval. Also return the admitted tests that `sample` took out."""
     if not members:
         _report_bad_inventory(
             owner,
@@ -342,12 +346,18 @@ def _bind_owner(
         location=declared.location,
         make_suite=suite.new_session,
     )
+    kept = {test.name for test in suite.cases}
+    sampled_out: list[pytest.Function] = []
     for member in members:
-        if member in admitted:
+        if member not in admitted:
+            continue
+        if member.stash[CASE].case_id in kept:
             _bind(member, declaration, member.stash[CASE].case_id)
+        else:
+            sampled_out.append(member)
     if checks is not None and checks in admitted:
         _bind(checks, declaration, CHECKS_TEST)
-    return declaration
+    return declaration, sampled_out
 
 
 def _report_bad_inventory(owner: pytest.Collector, problem: str) -> None:
@@ -392,7 +402,6 @@ def _owned_cases(owner: pytest.Collector, failed_nodes: set[str]) -> list[pytest
 
 def _deselect_incomplete(items: list[pytest.Item], incomplete: set[pytest.Collector]) -> None:
     """Even with --continue-on-collection-errors, do not run a truncated eval."""
-    kept: list[pytest.Item] = []
     dropped: list[pytest.Item] = []
     for item in items:
         case = item.stash.get(CASE, None)
@@ -403,10 +412,14 @@ def _deselect_incomplete(items: list[pytest.Item], incomplete: set[pytest.Collec
             and (case is not None or item is owner.stash[OWNER][1])
         ):
             dropped.append(item)
-        else:
-            kept.append(item)
+    _deselect(items, dropped)
+
+
+def _deselect(items: list[pytest.Item], dropped: Sequence[pytest.Item]) -> None:
+    """Remove the tests from the session and report them as deselected, as `-k` does."""
     if dropped:
-        items[:] = kept
+        gone = set(dropped)
+        items[:] = [item for item in items if item not in gone]
         dropped[0].config.hook.pytest_deselected(items=dropped)
 
 

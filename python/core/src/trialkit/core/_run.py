@@ -48,6 +48,7 @@ from trialkit.core._results import (
     UsageBy,
     detach,
 )
+from trialkit.core._sampling import SampleOptions
 from trialkit.core._trial import CaseProgram, DefinitionProgram, TrialEnd, _RunGuard, run_trial
 from trialkit.core._usage import UsageCounter
 from trialkit.core._util import call_in_thread, hint_keywords, plain_result, require_real_timers
@@ -100,6 +101,7 @@ class Run(Generic[InputT, ExpectedT]):
         self._filter = options.filter
         self._partial_checks = options.partial_checks
         self._budget = options.token_budget
+        self._sampled = options.sample is not None
         self._results: dict[str, CaseResult] = {}
         self._retain_exceptions = retain_exceptions
         self._test_targets: Mapping[str, RunnerTest] | None = None
@@ -109,7 +111,7 @@ class Run(Generic[InputT, ExpectedT]):
         self._open_case_ids: dict[str, None] | None = {} if bus.has_reporters else None
         self._clock = time.perf_counter
         self._started = self._clock()
-        self._dataset_cases = checked.by_id
+        self._selected_by_id = checked.selected_by_id
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
@@ -133,12 +135,20 @@ class Run(Generic[InputT, ExpectedT]):
     def id(self) -> str:
         return self._id
 
+    @property
+    def cases(self) -> Sequence[EvalCase[InputT, ExpectedT]]:
+        """The cases that this run keeps, in dataset order. Without `sample`, all of them.
+
+        Pass these cases to `run_case`: a case that `sample` took out is not in the run.
+        """
+        return self._checked.selected
+
     async def run_case(
         self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
     ) -> CaseResult:
         """Runs one case, emits its events, and returns a detached view of its evidence.
 
-        Raises a `RuntimeError` when the run is finished, the case id is outside its dataset,
+        Raises a `RuntimeError` when the run is finished, the case id is not in `cases`,
         or a call for this case id started before, also when that case still runs. Raises the
         error of `filter` too: the run then ends with `stopped_by` set to `"error"`. When the
         task that awaits `run_case` is cancelled, the cancellation propagates, and the case has no
@@ -155,11 +165,14 @@ class Run(Generic[InputT, ExpectedT]):
         if self._guard.closed:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
         case_id = case.id
-        registered = self._dataset_cases.get(case_id) if type(case_id) is str else None
+        registered = self._selected_by_id.get(case_id) if type(case_id) is str else None
         if registered is None:
-            raise RuntimeError(
-                f"case {describe_value(case_id)} is not in the dataset of run {self._id}"
+            where = (
+                f"dataset of run {self._id}"
+                if self._selected_by_id is self._checked.by_id
+                else f"sampled case list of run {self._id}; use run.cases"
             )
+            raise RuntimeError(f"case {describe_value(case_id)} is not in the {where}")
         # The id is taken when the call starts, not when the case ends: a second call for the same
         # case can start while the first one still runs, and the results do not have the case yet.
         if case_id in self._started_ids:
@@ -193,7 +206,9 @@ class Run(Generic[InputT, ExpectedT]):
 
     def _record_case(self, result: CaseResult) -> None:
         self._results[result.case_id] = result
+        started = False
         if self._open_case_ids is not None:
+            started = result.case_id in self._open_case_ids
             self._open_case_ids.pop(result.case_id, None)
         completed: dict[str, Any] = {
             "type": "CaseCompleted",
@@ -203,6 +218,9 @@ class Run(Generic[InputT, ExpectedT]):
         if result.reason is not None:
             completed["reason"] = result.reason
         completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
+        # A reader needs the tags of a selected case that skipped before `CaseStarted` for its gate.
+        if self._sampled and not started and result.tags:
+            completed["tags"] = list(result.tags)
         if result.input_hash is not None:
             completed["inputHash"] = result.input_hash
         test = None if self._test_targets is None else self._test_targets.get(result.case_id)
@@ -409,7 +427,7 @@ class Run(Generic[InputT, ExpectedT]):
         return accepted
 
     async def _finish(self) -> RunResult:
-        registered = self._checked.cases
+        registered = self._checked.selected
         coverage = CheckCoverage(self._partial_checks, self._policy.trials)
         # A check runs user code (`where`, `evaluate`), so it runs in a worker thread: a check that
         # blocks does not block the event loop, and so not the reporters.
@@ -522,6 +540,7 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
+    sample: SampleOptions | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> Run[InputT, ExpectedT]:
@@ -547,6 +566,11 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     - `filter`: a function of a case. A case that does not match gets the outcome `skip`. When
       `filter` raises, the case does not run, `run_case` raises the error, and the run ends with
       `stopped_by` set to `"error"` (`ok` is false).
+    - `sample`: `{"cases": n, "seed": s}` keeps at most `n` cases and drops the others before they
+      run. `s` is a non-empty string. The same seed keeps the same cases of the same dataset, in
+      Python and in TypeScript, spread over the tag sets of the cases. A dropped case has no events
+      and no result, and `filter` and the set checks never see it. `RunStarted` records the rule,
+      the size of the dataset and the kept ids. `run.cases` lists the kept cases. Default: none.
     - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
       (default) or `"fail"`.
     - `token_budget`: stops the run when its trials have used this many tokens. A positive integer.
@@ -565,10 +589,11 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
         labels=labels,
         config=config,
         filter=filter,
+        sample=sample,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    return await begin_run(check_definition(definition), options)
+    return await begin_run(check_definition(definition, sample=options.sample), options)
 
 
 async def begin_run(
@@ -600,6 +625,12 @@ async def begin_run(
         "policy": policy_event(checked.policy),
         "labels": dict(options.labels),
     }
+    if options.sample is not None:
+        started["sample"] = {
+            **options.sample,
+            "total": len(checked.cases),
+            "ids": [case.id for case in checked.selected],
+        }
     if options.config is not None:
         started["config"], started["configHash"] = options.config
     run_id = str(uuid.uuid4())
@@ -622,10 +653,11 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
+    sample: SampleOptions | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> RunResult:
-    """Runs every case of the eval, then its set checks.
+    """Runs every case of the eval, or the cases that `sample` keeps, then its set checks.
 
     `concurrency` is the number of cases that run at the same time: an integer >= 1, or `math.inf`.
     Default: 1. The trials of one case always run in sequence. A task that is a plain function runs
@@ -652,10 +684,11 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
         labels=labels,
         config=config,
         filter=filter,
+        sample=sample,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    cases = run._checked.cases
+    cases = run.cases
     remaining = iter(cases)
 
     async def worker() -> None:

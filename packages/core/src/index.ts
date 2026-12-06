@@ -67,6 +67,7 @@ export type {
   Metadata,
   RunResult,
   RunSummary,
+  SampleOptions,
   Score,
   ScoreArgs,
   Scorer,

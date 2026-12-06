@@ -35,7 +35,7 @@ export interface RecordedError {
 /** One case of a run, from its `CaseStarted` and `CaseCompleted` events. */
 export interface CaseRecord {
   caseId: string;
-  /** The tags of the case. Empty for a case that was skipped before it started. */
+  /** Tags recorded at case start or, for a case that did not start, at completion. */
   tags: string[];
   outcome: CaseOutcome;
   passes: number;
@@ -192,6 +192,8 @@ export interface HistoryRun {
   /** The `configHash` of `RunStarted`: `sha256:` and the hash of the canonical JSON of `config`. Absent when the run recorded none. */
   configHash?: string;
   dataset: { id: string; hash: string; size: number };
+  /** The planned sample, including a plan that selected the full dataset. */
+  sample?: NonNullable<RunStarted['sample']>;
   policy: RunPolicy;
   /** True when the run has `RunCompleted`. A run without it stopped before the end. */
   completed: boolean;
@@ -227,6 +229,8 @@ export interface HistoryRun {
   scorerCost?: number | null;
   /** Recorded trial metric values, grouped by their unit-less names. */
   metrics?: Record<string, number[]>;
+  /** Case ids at the same positions as each metric's values. Absent when not known. */
+  metricCaseIds?: Readonly<Record<string, readonly string[]>>;
   /** The mean trial duration in ms. Null when the run has no trials. */
   meanTrialMs: number | null;
   /** Recorded score values nested by raw scorer name, then raw version. */

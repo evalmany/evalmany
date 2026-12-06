@@ -20,6 +20,7 @@ import type {
   EvalCase,
   EvalDefinition,
   Metadata,
+  SampleOptions,
   Scorer,
   SetCheck,
   Task,
@@ -33,7 +34,7 @@ export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 
 /**
  * The check of each option of a run, in the order in which they run: the first option that is not
- * valid gives the error. A value that is `undefined` or `null` is not given. TypeScript refuses a
+ * valid gives the error. `undefined` is not given; legacy options also accept `null`. TypeScript refuses a
  * field of `StartRunOptions` without a check here, and a check without a field.
  */
 const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown) => void } = {
@@ -46,6 +47,7 @@ const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown)
   filter: (value) => {
     if (value != null) requirePlainFunction('filter', value);
   },
+  sample: snapshotSample,
   signal: validateSignal,
   partialChecks: validatePartialChecks,
   tokenBudget: (value) => validatePositiveInteger('tokenBudget', value),
@@ -374,12 +376,38 @@ export function validateRunOptions(options: StartRunOptions, suite = false): Val
       runOptions[name] = snapshotLabels(value);
       continue;
     }
+    if (name === 'sample') {
+      runOptions[name] = snapshotSample(value);
+      continue;
+    }
     // Own the container that supplies reporter membership, not the reporters.
     if (name === 'reporters' && Array.isArray(value)) value = [...value];
     RUN_CHECKS[name](value);
     runOptions[name] = value;
   }
   return { configText: checkedConfig, runOptions: runOptions as Omit<StartRunOptions, 'config'> };
+}
+
+function snapshotSample(value: unknown): SampleOptions | undefined {
+  if (value === undefined) return;
+  if (!isPlainObject(value)) {
+    throw new TypeError(
+      `sample must be an object with cases and seed, got ${describeValue(value)}`,
+    );
+  }
+  rejectUnknownKeys('sample', value, ['cases', 'seed']);
+  const { cases, seed } = value;
+  if (!(typeof cases === 'number' && Number.isSafeInteger(cases) && cases >= 1)) {
+    throw new RangeError(
+      `sample.cases must be a positive safe integer, got ${describeValue(cases)}`,
+    );
+  }
+  if (!(typeof seed === 'string' && seed.length > 0 && seed.isWellFormed())) {
+    throw new TypeError(
+      `sample.seed must be a non-empty string without unpaired surrogates, got ${describeValue(seed)}`,
+    );
+  }
+  return { cases, seed };
 }
 
 function validateTimeoutMs(name: string, value: unknown): void {

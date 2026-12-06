@@ -17,7 +17,7 @@ Other tools already offer repeated trials, local results and in-runner integrati
 
 - **A verdict rule** for each case, with early stop.
 - **The `error` outcome:** a timeout or a 5xx is never a wrong answer, and never a pass.
-- **Coverage separate from quality:** A filtered core run can pass when at least one case has a verdict and no case or set check ends in `fail` or `error`. A run stop or a set check made partial by a runtime skip or missing counted trials still prevents a pass. The [comparison gate](../spec/cli.md#comparison-gate) rejects a head with fewer case records than its dataset size and checks baseline verdict coverage separately.
+- **Coverage separate from quality:** A filtered core run can pass when at least one case has a verdict and no case or set check ends in `fail` or `error`. A run stop or a set check made partial by a runtime skip or missing counted trials still prevents a pass. The [comparison gate](../spec/cli.md#comparison-gate) rejects a head with fewer case records than its plan and checks baseline verdict coverage separately.
 - **An offline record:** one JSON Lines format for TypeScript and Python, which a CLI turns into trends with intervals and into pull request gates.
 
 ## 2. Prior art
@@ -261,7 +261,7 @@ Core owns trials, verdicts and records; each adapter maps runner selection, resu
 
 ### Selection and ordering
 
-Keep case selection in the runner, with a separate coverage check for a set-check slice. A name filter or shard runs less work; it does not redefine the dataset. See the [runner contract](../spec/test-form.md#real-runner-contracts).
+Keep ad hoc case selection in the runner, with a separate coverage check for a set-check slice. A name filter or shard runs less work; it does not redefine the dataset. The [sample option](../spec/sampling.md) sets the run's case plan before runner selection and records its rule for matching the base. See the [runner contract](../spec/test-form.md#real-runner-contracts).
 
 ### Trial features and matchers
 
@@ -279,16 +279,16 @@ JSON Lines is the canonical history; reporters and backends derive other views f
 
 Every event has `type`, `schemaVersion`, `runId` and an ISO 8601 `time`. The [event schema](../spec/schemas/events.schema.json) lists every field and the order of events in a run.
 
-| Event             | Marks                                                                      |
-| ----------------- | -------------------------------------------------------------------------- |
-| `RunStarted`      | The eval, dataset, policy, labels and optional config                      |
-| `CaseStarted`     | A case begins                                                              |
-| `TrialStarted`    | A trial begins                                                             |
-| `TrialCompleted`  | A trial's outcome, scores, usage, error, optional `errorClass`, and spans  |
-| `AttachmentAdded` | A value that a trial attached: the `run` call, logs                        |
-| `CaseCompleted`   | A case's outcome, counts, reason, input hash, and optional runner selector |
-| `CheckCompleted`  | A set check's outcome, reason and optional `errorClass`                    |
-| `RunCompleted`    | The summary, first `stoppedBy` cause and any case ids open at cutoff       |
+| Event             | Marks                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `RunStarted`      | The eval, full dataset, policy, labels, optional config and sample plan                                       |
+| `CaseStarted`     | A case begins                                                                                                 |
+| `TrialStarted`    | A trial begins                                                                                                |
+| `TrialCompleted`  | A trial's outcome, scores, usage, error, optional `errorClass`, and spans                                     |
+| `AttachmentAdded` | A value that a trial attached: the `run` call, logs                                                           |
+| `CaseCompleted`   | Outcome, counts, reason, input hash, optional runner selector, and tags for a sampled case that did not start |
+| `CheckCompleted`  | A set check's outcome, reason and optional `errorClass`                                                       |
+| `RunCompleted`    | The summary, first `stoppedBy` cause and any case ids open at cutoff                                          |
 
 Record the error class while the original exception is still available. History consumers cannot recover a brand or HTTP status from message text. The [event error contract](../spec/errors.md#recorded-error-class) and [comparison gate](../spec/cli.md#failure-categories-and-error-evidence) keep quality, infrastructure, misuse and coverage apart.
 

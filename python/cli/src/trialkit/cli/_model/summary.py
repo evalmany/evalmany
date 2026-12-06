@@ -144,7 +144,8 @@ def _mark_changes(runs: Sequence[HistoryRun], mark: Sequence[str]) -> list[Serie
                 "policyChanges": policy_changes(before["policy"], run["policy"]),
                 "labelChanges": label_changes(before["labels"], run["labels"], mark),
             }
-        marked.append(cast("SeriesRun", {**run, **changes}))
+        reported = {key: value for key, value in run.items() if key != "metricCaseIds"}
+        marked.append(cast("SeriesRun", {**reported, **changes}))
     return marked
 
 

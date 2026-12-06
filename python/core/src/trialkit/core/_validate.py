@@ -40,6 +40,7 @@ from trialkit.core._jsontext import (
     whole_number,
 )
 from trialkit.core._policy import TrialPolicy, resolve_policy
+from trialkit.core._sampling import MAX_SAMPLE_CASES, SampleOptions, select_cases
 from trialkit.core._util import (
     canonical_json,
     error_message,
@@ -73,6 +74,7 @@ RUN_OPTIONS: Mapping[str, object] = MappingProxyType(
         "labels": None,
         "config": None,
         "filter": None,
+        "sample": None,
         "partial_checks": "skip",
         "token_budget": None,
     }
@@ -92,6 +94,7 @@ class RunOptions:
     # The owned wire config and its canonical digest, or `None` when no config was given.
     config: tuple[dict[str, Any], str] | None
     filter: CasePredicate | None
+    sample: SampleOptions | None
     partial_checks: PartialChecks
     token_budget: int | None
 
@@ -115,6 +118,10 @@ class CheckedDefinition:
     dataset_id: str
     # `True` when the task takes `(input, ctx)`, `False` when it takes `(input)`.
     task_takes_context: bool
+    # The cases that the run keeps: `sample` has taken out the others. They are the cases of the
+    # dataset when no `sample` is set.
+    selected: Sequence[EvalCase[Any, Any]]
+    selected_by_id: Mapping[str, EvalCase[Any, Any]]
 
     @property
     def cases(self) -> Sequence[EvalCase[Any, Any]]:
@@ -143,6 +150,7 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     labels: object,
     config: object,
     filter: object,
+    sample: object,
     partial_checks: object,
     token_budget: object,
 ) -> RunOptions:
@@ -166,6 +174,7 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
         labels=snapshot_labels(labels),
         config=snapshot_config(config),
         filter=_filter(filter),
+        sample=snapshot_sample(sample),
         partial_checks=_partial_checks(partial_checks),
         token_budget=_token_budget(token_budget),
     )
@@ -191,8 +200,12 @@ def check_definition(
     *,
     case_paths: Sequence[str] | None = None,
     policy_defaults: TrialPolicy | None = None,
+    sample: SampleOptions | None = None,
 ) -> CheckedDefinition:
     """Checks the whole definition, hashes its dataset, and gives back what the run needs.
+
+    `sample` is the checked option of the run (`resolve_options`): the result keeps the cases that
+    it selects in `selected`, and the dataset and its hash stay whole.
 
     Raises a `TypeError` for a part of the wrong kind (a name that is not text, a task that is
     not callable, `scorers` that are not a list, a case that is not an `EvalCase`, an input that is
@@ -220,6 +233,8 @@ def check_definition(
     require_fixed_trials(checks, policy)
     dataset_type = InputlessDataset if isinstance(dataset, InputlessDataset) else Dataset
     registered = dataset_type(cases=tuple(by_id.values()))
+    digest = dataset_digest(registered, case_paths)
+    selected = select_cases(registered.cases, sample)
     return CheckedDefinition(
         name,
         task,
@@ -229,9 +244,11 @@ def check_definition(
         by_id,
         case_types,
         policy,
-        dataset_digest(registered, case_paths),
+        digest,
         dataset_id,
         task_takes_context,
+        selected,
+        by_id if selected is registered.cases else {case.id: case for case in selected},
     )
 
 
@@ -461,6 +478,41 @@ def snapshot_config(value: object) -> tuple[dict[str, Any], str] | None:
     except ValueError as error:
         raise TypeError(f"config must be JSON: {error}") from None
     return config, config_hash(config)
+
+
+def snapshot_sample(value: object) -> SampleOptions | None:
+    """The checked copy of the option `sample`, or `None` when it is not given."""
+    __tracebackhide__ = True
+    if value is None:
+        return None
+    if not is_plain_object(value):
+        raise TypeError(f"sample must be a dict with cases and seed, got {describe_value(value)}")
+    for key in value:
+        if key not in ("cases", "seed"):
+            raise TypeError(f'sample has no option {describe_value(key)}; use "cases" and "seed"')
+    given = value.get("cases", _MISSING)
+    cases = whole_number(given)
+    if cases is None or not 1 <= cases <= MAX_SAMPLE_CASES:
+        raise ValueError(
+            f"sample.cases must be an integer from 1 to {MAX_SAMPLE_CASES}, got {_shown(given)}"
+        )
+    given = value.get("seed", _MISSING)
+    seed = _paired_text(given) if type(given) is str else None
+    if not seed:
+        raise TypeError(
+            "sample.seed must be a non-empty string without unpaired surrogates, "
+            f"got {_shown(given)}"
+        )
+    return {"cases": cases, "seed": seed}
+
+
+def _paired_text(text: str) -> str | None:
+    """The text with each surrogate pair joined as JavaScript reads it, or `None` when it has an
+    unpaired surrogate, which has no UTF-8 bytes."""
+    try:
+        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+    except UnicodeDecodeError:
+        return None
 
 
 def _filter(value: object) -> CasePredicate | None:

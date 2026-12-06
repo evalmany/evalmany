@@ -12,6 +12,7 @@ import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates, stopsEarly } from '../rates.js';
 import { compareNames } from '../util.js';
+import { InvalidCaseEvidence, validateCaseEvidence } from './case-evidence.js';
 import {
   CASE_OUTCOMES,
   type CompletedEvent,
@@ -57,7 +58,7 @@ interface RunBuilder {
   scorerSeen: boolean;
   missingScorerCost: boolean;
   missingScorer: boolean;
-  metrics: Map<string, number[]>;
+  metrics: Map<string, { values: number[]; ids: string[] }>;
   scores: Map<string, Map<string, number[]>>;
   scorers: Map<string, ScorerRecord>;
   pairwise?: Map<string, { name: string; version: string; cases: Map<string, PairwiseCase> }>;
@@ -70,34 +71,45 @@ interface RunBuilder {
  * the first file only. A path that does not exist throws.
  */
 export function readHistory(paths: readonly string[]): Promise<History> {
-  return loadHistory(paths, false);
+  return loadHistory(paths, 'report');
 }
 
 export function readReplayHistory(path: string): Promise<History> {
-  return loadHistory([path], true);
+  return loadHistory([path], 'replay');
 }
 
-async function loadHistory(paths: readonly string[], replay: boolean): Promise<History> {
+/** Reads histories for a gate. Malformed sample or case evidence aborts instead of skipping the run. */
+export function readComparisonHistory(paths: readonly string[]): Promise<History> {
+  return loadHistory(paths, 'compare');
+}
+
+async function loadHistory(
+  paths: readonly string[],
+  mode: 'report' | 'replay' | 'compare',
+): Promise<History> {
   const warnings: string[] = [];
   const runs: HistoryRun[] = [];
   const files: NonNullable<History['files']> = [];
-  for await (const [{ file, runs: read, problems, status }, projected] of readProjected(paths)) {
+  const replay = mode === 'replay';
+  const results = readProjected(paths, { rejectInvalidSample: mode === 'compare' });
+  for await (const [{ file, runs: read, problems, status: fileStatus }, projected] of results) {
     if (replay && problems.length > 0)
       throw new Error('eval recording contains unreadable files or invalid records');
-    files.push({ file, ...(status !== undefined && { status }) });
     warnings.push(...fileWarnings(file, problems));
+    const before = runs.length;
     for (const run of read) {
       warnings.push(
         ...evidenceWarnings(run).map(
           (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
         ),
       );
-      runs.push(
-        inContext(`${file}: run ${run.runId}`, () =>
-          readRun(run, file, warnings, replay, projected),
-        ),
+      const history = inContext(`${file}: run ${run.runId}`, () =>
+        readRun(run, file, warnings, mode, projected),
       );
+      if (history !== undefined) runs.push(history);
     }
+    const status = read.length > 0 && runs.length === before ? 'unusable' : fileStatus;
+    files.push({ file, ...(status !== undefined && { status }) });
   }
   return { runs, warnings, files };
 }
@@ -283,9 +295,9 @@ function readRun(
   { events }: ReadRun,
   file: string,
   warnings: string[],
-  replay: boolean,
+  mode: 'report' | 'replay' | 'compare',
   projected: WeakMap<ReadEvent, DecodedEvent>,
-): HistoryRun {
+): HistoryRun | undefined {
   const first = events[0];
   const started = projected.get(first);
   if (started?.type !== 'RunStarted') throw new Error('the validated run has no start projection');
@@ -317,14 +329,17 @@ function readRun(
     const decoded = projected.get(event);
     if (decoded) addEvent(builder, decoded);
   }
-  const cases = new Map(builder.cases.map((item) => [item.caseId, item]));
+  try {
+    validateCaseEvidence(started.runId, builder.cases, started.sample);
+  } catch (error) {
+    if (mode !== 'report' || !(error instanceof InvalidCaseEvidence)) throw error;
+    warnings.push(`${file}: ${error.message}; skipped`);
+    return undefined;
+  }
   const checks = new Map(builder.checks.map((item) => [item.name, item]));
-  if (cases.size !== builder.cases.length || checks.size !== builder.checks.length) {
-    if (replay) throw new Error('eval recording contains duplicate case or set-check results');
-    warnings.push(
-      `${file}: run ${first.runId}: duplicate case id or set check name; last result kept`,
-    );
-    builder.cases = [...cases.values()];
+  if (checks.size !== builder.checks.length) {
+    if (mode === 'replay') throw new Error('eval recording contains duplicate set-check results');
+    warnings.push(`${file}: run ${first.runId}: duplicate set check name; last result kept`);
     builder.checks = [...checks.values()];
   }
   return buildRun(started, builder, file);
@@ -340,7 +355,7 @@ function addEvent(run: RunBuilder, event: DecodedEvent): void {
       event.record.outcome === 'error' ? run.trialErrors?.get(event.record.caseId) : undefined;
     run.cases.push({
       ...event.record,
-      tags: run.tags.get(event.record.caseId) ?? [],
+      tags: run.tags.get(event.record.caseId) ?? event.record.tags ?? [],
       ...(error !== undefined && { error }),
     });
   }
@@ -361,9 +376,10 @@ function addTrial(
   run.durationMs += durationMs;
   addTrialUsage(run, usage, scorerUsage);
   for (const [name, value] of Object.entries(metrics ?? {})) {
-    const values = run.metrics.get(name) ?? [];
-    values.push(value);
-    run.metrics.set(name, values);
+    const metric = run.metrics.get(name) ?? { values: [], ids: [] };
+    metric.values.push(value);
+    metric.ids.push(caseId);
+    run.metrics.set(name, metric);
   }
   for (const score of scores) {
     let versions = run.scores.get(score.name);
@@ -486,6 +502,7 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     ...(started.config !== undefined && { config: started.config }),
     ...(started.configHash !== undefined && { configHash: started.configHash }),
     dataset: started.dataset,
+    ...(started.sample !== undefined && { sample: started.sample }),
     policy: started.policy,
     completed: completion !== undefined,
     ok: completion?.ok ?? null,
@@ -499,7 +516,14 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     errors: sumCounts('errors', cases, (c) => c.errors),
     trials: builder.trials,
     ...usage,
-    metrics: Object.fromEntries(builder.metrics),
+    metrics: Object.fromEntries(
+      Array.from(builder.metrics, ([name, metric]) => [name, metric.values]),
+    ),
+    ...(builder.metrics.size > 0 && {
+      metricCaseIds: Object.fromEntries(
+        Array.from(builder.metrics, ([name, metric]) => [name, metric.ids]),
+      ),
+    }),
     meanTrialMs: builder.trials === 0 ? null : builder.durationMs / builder.trials,
     scores: Object.fromEntries(
       Array.from(builder.scores, ([name, versions]) => [name, Object.fromEntries(versions)]),

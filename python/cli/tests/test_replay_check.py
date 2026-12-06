@@ -49,7 +49,7 @@ _JUNIT_PASS = '<testcase name="ordinary" />'
     [
         ("failed.jsonl", "", 0),
         ("dropped-case.jsonl", "; skipped", 1),
-        ("duplicate-case.jsonl", "; last result kept", 1),
+        ("duplicate-case.jsonl", "duplicate case result", 1),
         ("optional-spans.jsonl", "; spans omitted", 0),
     ],
 )
@@ -58,9 +58,12 @@ def test_pytest_history_must_not_drop_records(
 ) -> None:
     path = str(FIXTURES / history)
     result = read_history([path])
-    assert len(result["runs"]) == 1
-    assert result["runs"][0]["completed"]
-    assert [case["caseId"] for case in result["runs"][0]["cases"]] == ["A"]
+    if history == "duplicate-case.jsonl":
+        assert result["runs"] == []
+    else:
+        assert len(result["runs"]) == 1
+        assert result["runs"][0]["completed"]
+        assert [case["caseId"] for case in result["runs"][0]["cases"]] == ["A"]
     if warning:
         assert warning in "\n".join(result["warnings"])
     else:

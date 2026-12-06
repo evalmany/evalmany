@@ -16,6 +16,7 @@ from trialkit.cli._history.types import (
     PairwiseSummary,
     RateEstimate,
     RunPolicy,
+    SampleRecord,
 )
 from trialkit.core.util import describe_value
 
@@ -195,6 +196,7 @@ class GateReasons(TypedDict):
     trialPassRate: bool
     stoppedEarly: bool
     baseStoppedBy: NotRequired[str]
+    basePartial: NotRequired[dict[str, int]]
     partialTrials: NotRequired[str]
     removed: NotRequired[list[str]]
     coverage: NotRequired[dict[str, float]]
@@ -233,6 +235,7 @@ class Coverage(TypedDict):
 
 class NotCompared(TypedDict):
     coverage: Coverage
+    sample: NotRequired[SampleRecord]
     failureCategories: list[FailureCategory]
     errors: list[ErrorEvidence]
     name: str
@@ -257,6 +260,7 @@ class NotCompared(TypedDict):
 
 class EvalComparison(TypedDict):
     coverage: Coverage
+    sample: NotRequired[SampleRecord]
     failureCategories: list[FailureCategory]
     errors: list[ErrorEvidence]
     name: str
@@ -271,6 +275,8 @@ class EvalComparison(TypedDict):
     pairwise: NotRequired[list[dict[str, Any]]]
     usage: NotRequired[dict[str, dict[str, float | None]]]
     metrics: NotRequired[dict[str, dict[str, float | None]]]
+    # Metrics that the compared cases cannot scope, by side: their values have no case ids.
+    unattributedMetrics: NotRequired[dict[str, list[str]]]
     tags: list[dict[str, Any]]
     flips: list[CaseFlip]
     checkFlips: list[CheckFlip]

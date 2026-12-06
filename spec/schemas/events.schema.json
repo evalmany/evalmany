@@ -138,6 +138,22 @@
             "errorRetries": { "$ref": "#/$defs/count" }
           }
         },
+        "sample": {
+          "description": "The run's case selection rule, dataset size and selected ids. Present when sample is set, even when no case is dropped.",
+          "type": "object",
+          "required": ["cases", "seed", "total", "ids"],
+          "properties": {
+            "cases": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "seed": { "type": "string", "minLength": 1 },
+            "total": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "ids": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
         "labels": { "type": "object", "additionalProperties": { "type": "string" } },
         "config": {
           "description": "The LLM configuration that the run was given (the option config): for example the model, the effort, the prompts and a response schema. A JSON object, in the key order of the caller. Absent when the run was given none.",
@@ -214,6 +230,11 @@
       "properties": {
         "type": { "const": "CaseCompleted" },
         "caseId": { "type": "string" },
+        "tags": {
+          "description": "The tags of a sampled case that completed without a CaseStarted event.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "outcome": { "$ref": "#/$defs/caseOutcome" },
         "reason": { "type": "string" },
         "passes": { "$ref": "#/$defs/count" },

@@ -2,6 +2,12 @@ import type { Span } from './spans.js';
 
 export type Metadata = Record<string, string | number | boolean>;
 
+/** The maximum number of cases and a seed for stable case selection. */
+export interface SampleOptions {
+  cases: number;
+  seed: string;
+}
+
 /**
  * One case of a dataset. A `tags`, `metadata`, `skip` or `xfail` that is `undefined` or `null`
  * (from JavaScript or JSON) is not given.

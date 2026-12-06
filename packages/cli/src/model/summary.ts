@@ -145,9 +145,10 @@ function markChanges(runs: readonly HistoryRun[], mark: readonly string[]): Seri
   return runs.map((run) => {
     const before = run.completed ? previous : undefined;
     if (run.completed) previous = run;
-    if (!before) return { ...run, datasetChanged: false, policyChanges: [], labelChanges: [] };
+    const { metricCaseIds: _, ...reported } = run;
+    if (!before) return { ...reported, datasetChanged: false, policyChanges: [], labelChanges: [] };
     return {
-      ...run,
+      ...reported,
       datasetChanged: run.dataset.hash !== before.dataset.hash,
       policyChanges: policyChanges(before.policy, run.policy),
       labelChanges: labelChanges(before.labels, run.labels, mark),

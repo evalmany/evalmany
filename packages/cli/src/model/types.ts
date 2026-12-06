@@ -84,7 +84,7 @@ export interface SeriesSummary {
   pairwise?: PairwiseSummary[];
 }
 
-export interface SeriesRun extends HistoryRun {
+export interface SeriesRun extends Omit<HistoryRun, 'metricCaseIds'> {
   /**
    * True when the dataset hash differs from the previous completed run of the series, also when
    * that run is outside the window. Always false for an incomplete run.
@@ -384,8 +384,10 @@ export interface GateReasons {
   errored: string[];
   /** Gated base verdicts absent or replaced by skip, xfail or xpass in head, sorted. */
   removed?: string[];
-  /** Fewer case results than RunStarted.dataset.size. Absent when every case has a result. */
+  /** Fewer case results than the run planned, after sampling. */
   partial?: { ran: number; size: number };
+  /** Missing baseline results for a sampled case list. */
+  basePartial?: { ran: number; size: number };
   /** Set checks that changed from pass to fail, sorted. */
   checks: string[];
   missingChecks?: string[];
@@ -436,6 +438,8 @@ export interface EvalComparison {
   /** The values of the `by` names that the two runs share, in order, as in `SeriesSummary`; `-` for a missing value. Empty when `by` is empty. */
   key: string[];
   coverage: Coverage;
+  /** Case sample used for this comparison, when either run recorded one. */
+  sample?: NonNullable<HistoryRun['sample']>;
   failureCategories: FailureCategory[];
   errors: ErrorEvidence[];
   base: RunRef;
@@ -475,6 +479,8 @@ export interface EvalComparison {
   pairwise?: PairwiseComparison[];
   usage?: Record<string, { base: number | null; head: number | null; change: number | null }>;
   metrics?: Record<string, { base: number | null; head: number | null; change: number | null }>;
+  /** Metrics that could not be scoped to the compared cases because their case ids are unknown. */
+  unattributedMetrics?: { base: string[]; head: string[] };
   /** The same pass rates per tag, sorted by tag. */
   tags: TagRates[];
   /** The cases in both runs whose outcome differs: regressions first, then errored cases, then flipped cases, then improvements, then other changes. Each group is sorted by case id. */
@@ -498,6 +504,8 @@ export interface NotCompared {
   /** As in `EvalComparison`. */
   key: string[];
   coverage: Coverage;
+  /** The recorded sample when the series could not be paired. */
+  sample?: HistoryRun['sample'];
   failureCategories: FailureCategory[];
   errors: ErrorEvidence[];
   base: SideState;

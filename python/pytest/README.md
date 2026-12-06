@@ -88,6 +88,7 @@ test_capital_cities.py::set checks PASSED
 | `labels`           | `None`    | String-valued run labels.                                                                                                                                   |
 | `config`           | `None`    | JSON configuration snapshot and hash.                                                                                                                       |
 | `filter`           | `None`    | Predicate receiving a case with `id` and marks, and no input.                                                                                               |
+| `sample`           | `None`    | `{"cases": n, "seed": s}` keeps at most `n` cases; pytest does not collect the others.                                                                      |
 | `partial_checks`   | `"skip"`  | Outcome for partial checks: `"skip"` or `"fail"`.                                                                                                           |
 | `token_budget`     | `None`    | Positive input-plus-output token limit.                                                                                                                     |
 
@@ -101,6 +102,7 @@ test_capital_cities.py::set checks PASSED
 - **Collection errors:** Fix collection errors even when the failing test is unselected. Use `--continue-on-collection-errors` to run unrelated tests (`pytest.exit()` still stops the session; see [inventory rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md)).
 - **`EvalCase` parameters:** An `EvalCase` parameter supplies `id`, `tags`, `metadata`, `skip`, and `xfail`; read `input` and `expected` in the body. Explicit `ids=` or `pytest.param(..., id=...)` wins, and pytest escapes ids by its own rules.
 - **`eval_case` marks:** `eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class, or module (`tags`: list/tuple of strings; `metadata`: string keys to strings, finite numbers, or booleans; `skip`/`xfail`: non-empty strings). The closest mark replaces outer marks without merging.
+- **Sampling:** With `sample`, the plugin deselects the cases that the sample drops, so pytest counts them as deselected, as it does for `-k`. Set checks cover only the kept cases, and `RunStarted.sample` records the kept ids. `eval_suite` declares a test for each kept case only. See the [`sample` option](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running).
 - **Mark validation:** Do not combine `eval_case` with an `EvalCase` parameter or use two `EvalCase` parameters. `eval_case` checks `tags` and reasons on creation, and checks `metadata` at collection (naming the test).
 - **`xfail` and `skip`:** Mark known failures with `eval_case(xfail="reason")` (an expected failure skips; an unexpected pass passes with `pytest.PytestWarning`, failing under `-W error`). Native `pytest.mark.xfail` fails selected cases and `set checks` tests, even if added in a fixture or teardown (native errors keep their tracebacks). Native `skip` and `skipif` work normally.
 - **Fixture scope:** Function-scoped fixtures and mocks run once per case, not per trial. Create per-trial state in the test body.
@@ -172,7 +174,7 @@ definition = EvalDefinition(
 test_capital_cities = eval_suite(definition)
 ```
 
-`eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function.
+`eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, sample=None, partial_checks="skip", token_budget=None)` returns a pytest test function.
 
 - **Options:** Each keyword accepts `None` for its default and matches `describe_eval` above, plus `name` (suite name in adapter messages; default: eval name) and `concurrency` (concurrent cases; integer `>= 1` or `math.inf`).
 - **Collection and invocation:** pytest collects one test per case id and, when checks exist, a final `set checks` test. Do not call the returned function or add fixtures or parametrization (pytest marks work).

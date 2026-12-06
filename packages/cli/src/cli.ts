@@ -12,6 +12,7 @@ import { writeSummary } from './commands/summary.js';
 import { why } from './commands/why.js';
 import { ConfigAmbiguityError } from './model/config.js';
 import { UnsafeCount } from './model/counts.js';
+import { CaseSampleError } from './model/sampling.js';
 import { FisherLimitError } from './model/stats.js';
 import { PassKLimitError } from './rates.js';
 import { VERSION } from './version.js';
@@ -66,6 +67,7 @@ function commandError(error: unknown, argv: readonly string[], io: Io): number {
   if (
     error instanceof UsageError ||
     error instanceof ConfigAmbiguityError ||
+    error instanceof CaseSampleError ||
     isParseArgsError(error)
   ) {
     io.stderr(

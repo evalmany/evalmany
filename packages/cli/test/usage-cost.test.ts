@@ -22,7 +22,13 @@ async function history(
   id: string,
   costs: (number | undefined)[],
   metric: number,
-  options: { time?: string; model?: string; evalName?: string; completed?: boolean } = {},
+  options: {
+    time?: string;
+    model?: string;
+    evalName?: string;
+    completed?: boolean;
+    metrics?: Record<string, number>;
+  } = {},
 ): Promise<string> {
   const file = join(dir, `${id}.jsonl`);
   const event = {
@@ -69,7 +75,7 @@ async function history(
               ...(cost !== undefined && { cost: cost / 2 }),
             },
           },
-          metrics: { latency: metric + index },
+          metrics: options.metrics ?? { latency: metric + index },
         },
         {
           ...event,
@@ -189,12 +195,11 @@ describe('usage reports and cost gate', () => {
   });
 
   it('uses the same natural order for metrics in reports and comparisons', async () => {
-    const file = await history('metric-order', [0.01], 1);
-    const [source] = (await readHistory([file])).runs;
-    if (!source) throw new Error('run not found');
-    const metrics = { Latency: [1], cost: [2], m10: [3], m2: [4] };
-    const before = { ...source, runId: 'metric-before', metrics };
-    const after = { ...source, runId: 'metric-after', metrics };
+    const metrics = { Latency: 1, cost: 2, m10: 3, m2: 4 };
+    const base = await history('metric-before', [0.01], 1, { metrics });
+    const head = await history('metric-after', [0.01], 1, { metrics });
+    const [before, after] = (await readHistory([base, head])).runs;
+    if (!(before && after)) throw new Error('run not found');
     const report = renderReport(summarizeHistory([after]), 'markdown');
     const comparison = compareRuns([before], [after]);
     expect(Object.keys(comparison.evals[0]?.metrics ?? {})).toEqual([

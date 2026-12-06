@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
-from trialkit.cli._history.types import CaseRecord, CheckRecord, HistoryRun
+from trialkit.cli._history.types import CaseRecord, CheckRecord
 from trialkit.cli._model.types import (
     ErrorEvidence,
     EvalComparison,
@@ -65,12 +65,12 @@ def check_for_flip(record: CheckRecord) -> CheckRecord:
     return {**record, "reason": _short_error_message(reason)}
 
 
-def error_evidence(head: HistoryRun | None) -> list[ErrorEvidence]:
+def error_evidence(
+    cases: Iterable[CaseRecord], checks: Sequence[CheckRecord]
+) -> list[ErrorEvidence]:
     """Use recorded classes only; old histories remain unclassified."""
-    if head is None:
-        return []
     errors: list[ErrorEvidence] = []
-    for record in sorted(head["cases"], key=lambda item: names_order(item["caseId"])):
+    for record in sorted(cases, key=lambda item: names_order(item["caseId"])):
         if record["outcome"] != "error":
             continue
         detail = record.get("error", {})
@@ -82,7 +82,7 @@ def error_evidence(head: HistoryRun | None) -> list[ErrorEvidence]:
                 "message": _short_error_message(detail.get("message", record.get("reason"))),
             }
         )
-    for check in sorted(head["checks"], key=lambda item: names_order(item["name"])):
+    for check in sorted(checks, key=lambda item: names_order(item["name"])):
         if check["outcome"] != "error":
             continue
         errors.append(
@@ -111,6 +111,7 @@ def failure_categories(
             or "baseStoppedBy" in failure
             or "partialTrials" in failure
             or failure.get("partial")
+            or failure.get("basePartial")
         ):
             categories.add("coverage")
         if failure.get("cost"):

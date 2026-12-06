@@ -153,6 +153,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 | `labels`                           | `None`    | String-to-string run labels.                                                                                                                 |
 | `config`                           | `None`    | JSON object copied to `RunStarted` with its canonical `configHash`. Keep secrets out.                                                        |
 | `filter`                           | `None`    | Synchronous case predicate; non-matching cases skip with `filtered out`. Async functions and awaitable results are misuse.                   |
+| `sample`                           | `None`    | `{"cases": n, "seed": s}`: keep at most `n` cases, spread over tag sets and chosen by `seed`, before `filter`.                               |
 | `partial_checks` / `PartialChecks` | `"skip"`  | `"skip"` or `"fail"` for checks with cases that did not run.                                                                                 |
 | `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                |
 
@@ -165,10 +166,12 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
   - Settled work keeps its result. A run with no case verdict, or a check made partial by a covered runtime skip, is also not `ok`.
   - A trial returning in response to its own deadline still records a timeout with no scores.
   - `filter` is synchronous; async functions and returned awaitables are refused before truthiness conversion. When `filter` raises, `run_eval` finishes the run and reraises.
+  - `sample` takes `cases` (an integer from 1 to 2^53 − 1) and `seed` (a non-empty string), and refuses unknown keys. The same seed keeps the same cases of the same dataset in Python and TypeScript. A dropped case has no events or result, and neither `filter` nor set checks see it. `RunStarted.sample` records the rule, the dataset size and the kept ids.
+  - The library reads no environment variable. Your app chooses the rule, for example `sample={"cases": 20, "seed": "pr"} if os.environ.get("CI_EVENT") == "pull_request" else None` ([guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#sample-cases-on-pull-requests)).
   - Caller cancellation that cuts work makes the run not `ok`, including trial one with no retries or a decided case. It records `stopped_by="signal"` unless an earlier cause stopped work; aborts after all work settled add no stop flag.
 - **Adapter `Run` and snapshots:**
   - Adapter interface: `Run.id`, `await Run.run_case(case)`, and `await Run.finish()`.
-  - A case id must belong to the dataset and can start only once.
+  - A case must be in `run.cases`, the kept cases in dataset order, and can start only once. `run_case` raises a `RuntimeError` for a case that `sample` dropped.
   - `finish()` is idempotent: it evaluates checks and closes reporters even if a caller cancels its wait. Cases still running at `finish()` start no new trial and record no result; guards that already cut an unsettled trial still count in `summary.stopped_by`.
   - Cancelling `run_eval` or `run_case` propagates cancellation and leaves no completion events for interrupted cases or trials.
   - Core keeps the validated task and ordered lists of scorers and set checks at launch (or at declaration for a definition suite); later list edits do not alter the run.
@@ -332,7 +335,7 @@ result = asyncio.run(run_eval(definition))
 
 - Events are dicts using camelCase fields from the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json).
 - Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent`, and `SCHEMA_VERSION`. `RunStarted.library` holds the library version.
-- A `CaseCompleted` event can include `test`, the selector supplied by the runner.
+- A `CaseCompleted` event can include `test`, the selector supplied by the runner, and `tags` for a sampled case that skipped before `CaseStarted`.
 - Event `time` uses a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so clock changes cannot reorder events.
 - `RunCompleted.openCaseIds` lists started cases that had not completed when `finish()` closed the run (omitted when empty). Earlier trial events stay in the history, and open cases do not enter terminal counts; `finish()` neither waits for them nor admits late work.
 - Error outcomes record optional `errorClass: "infrastructure" | "misuse"` on `TrialCompleted` and `CheckCompleted` before serialization strips brands and HTTP status fields.

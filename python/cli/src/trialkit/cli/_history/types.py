@@ -49,6 +49,15 @@ class DatasetRef(TypedDict):
     size: int
 
 
+class SampleRecord(TypedDict):
+    """The case sample of a run, as `RunStarted.sample` records it."""
+
+    cases: int
+    seed: str
+    total: int
+    ids: list[str]
+
+
 class RecordedError(TypedDict):
     errorClass: NotRequired[Literal["infrastructure", "misuse"]]
     message: NotRequired[str]
@@ -67,7 +76,8 @@ class CaseRecord(TypedDict):
     # `sha256:` and the hash of the input, when the case ran and its writer recorded it.
     inputHash: NotRequired[str]
     test: NotRequired[RunnerTest]
-    # The tags of the case. Empty for a case that was skipped before it started.
+    # The tags of the case, from `CaseStarted` or, for a sampled case that never started, from
+    # `CaseCompleted`. Empty when neither recorded any.
     tags: list[str]
 
 
@@ -161,6 +171,8 @@ class HistoryRun(TypedDict):
     config: NotRequired[dict[str, Any]]
     configHash: NotRequired[str]
     dataset: DatasetRef
+    # The case sample that the run planned, also when it dropped no case.
+    sample: NotRequired[SampleRecord]
     policy: RunPolicy
     # True when the run has `RunCompleted`.
     completed: bool
@@ -181,6 +193,8 @@ class HistoryRun(TypedDict):
     scorerTokens: float | None
     scorerCost: float | None
     metrics: dict[str, list[float]]
+    # The case id of each value of `metrics`, in the same order. Absent when not known.
+    metricCaseIds: NotRequired[dict[str, list[str]]]
     meanTrialMs: float | None
     scores: dict[str, dict[str, list[float]]]
     pairwise: NotRequired[list[PairwiseSummary]]

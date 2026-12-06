@@ -5,13 +5,19 @@ import {
   readRuns,
 } from '@trialkit/core/node';
 import { type DecodedEvent, decodeEvent, InvalidEvent } from './decode.js';
+import { InvalidSample } from './sample.js';
 
 const MAX_LINE_WARNINGS = 3;
 
 /** The reader decides what survives; only consume projections of the events it yields. */
 export async function* readProjected(
   paths: readonly string[],
-  options: Omit<ReadRunsOptions, 'check'> = {},
+  {
+    rejectInvalidSample,
+    ...options
+  }: Omit<ReadRunsOptions, 'check'> & {
+    rejectInvalidSample?: boolean;
+  } = {},
 ) {
   let projected = new WeakMap<ReadEvent, DecodedEvent>();
   const files = readRuns(paths, {
@@ -23,6 +29,7 @@ export async function* readProjected(
         return undefined;
       } catch (error) {
         if (error instanceof InvalidEvent) return error.message;
+        if (error instanceof InvalidSample && !rejectInvalidSample) return error.message;
         throw error;
       }
     },

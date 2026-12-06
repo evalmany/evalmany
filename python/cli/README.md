@@ -237,6 +237,7 @@ options or a missing `trialkit-cases` package. See the [shared command contract]
   - A selected baseline with `stoppedBy` fails coverage even when every observed verdict compares (`baseStoppedBy` names the cause; dataset-change and missing-base flags cannot waive it).
   - Choose a separate `--out` path. The [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) also protect a missing base allowed by `--allow-missing-base`.
   - Per-tag rates use comparable cases tagged on both sides (known input changes contribute no tags). JSON keeps tags found only on removed, added, or uncounted cases with unavailable rates instead of zeros; text and Markdown omit empty tag cohorts.
+  - A sampled run records its case ids, and `compare` uses them for coverage, with no flag. If both runs dropped cases, their case lists must match. For a small PR sample, use `--fail-on-regression --gate-flips all` to fail on every pass-to-fail flip. See the [sampling gate rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#compare-sampled-runs).
 
 | Option                      | Default       | Meaning                                                                                             |
 | --------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
@@ -273,4 +274,11 @@ options or a missing `trialkit-cases` package. See the [shared command contract]
 - **Error redaction and limits:**
   - Error messages in JSON flip records apply first-line and path redaction on both sides (matching error evidence); URL previews omit userinfo and end at Unicode whitespace. Other outcome reasons stay unchanged.
   - Counts above `2^53 - 1` become invalid lines; count sums above `2^53 - 1`, Fisher tests above `10,000,000` terms, and `--k` above `1,000,000` product iterations exit `2`.
-  - This distribution has no public comparison library API; the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines comparison-model rules.
+
+### Read histories for a gate
+
+`trialkit.cli.read_comparison_history(paths)` reads JSON Lines files or folders and
+returns the runs, warnings, and `files` statuses. Malformed sample or case evidence
+raises `ValueError`. Before evaluating a gate, reject required files with status
+`unreadable` or `unusable`. See the [comparison gate](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate)
+for which files are required and when an absent baseline is allowed.

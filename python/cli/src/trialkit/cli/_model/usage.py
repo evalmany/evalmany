@@ -4,7 +4,7 @@ unknown stays unknown: it is not shown as zero."""
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from trialkit.cli._format import eval_text, number_text
@@ -125,6 +125,37 @@ def metric_means(runs: Sequence[HistoryRun]) -> dict[str, float]:
         for name, samples in sorted(values.items(), key=lambda item: names_order(item[0]))
         if samples
     }
+
+
+def scoped_metrics(run: HistoryRun, cohort: Collection[str]) -> tuple[dict[str, float], list[str]]:
+    """The mean of each metric over the cases of `cohort`, and the sorted names of the metrics
+    that cannot be scoped because their values lack case ids."""
+    means: dict[str, float] = {}
+    unattributed: list[str] = []
+    case_ids = run.get("metricCaseIds", {})
+    for name, values in run["metrics"].items():
+        if not values:
+            continue
+        scoped = _metric_values(values, case_ids.get(name), cohort)
+        if scoped is None:
+            unattributed.append(name)
+        elif scoped:
+            means[name] = _mean(scoped)
+    return means, sorted(unattributed, key=names_order)
+
+
+def _metric_values(
+    values: Sequence[float], ids: Sequence[str] | None, cohort: Collection[str]
+) -> list[float] | None:
+    if ids is None or len(ids) != len(values):
+        return None
+    scoped: list[float] = []
+    for value, case_id in zip(values, ids, strict=True):
+        if not isinstance(case_id, str) or case_id == "":
+            return None
+        if case_id in cohort:
+            scoped.append(value)
+    return scoped
 
 
 def changes(

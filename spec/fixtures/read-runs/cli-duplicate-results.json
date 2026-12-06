@@ -4,6 +4,5 @@
     { "caseId": "a", "outcome": "fail", "passes": 0, "failures": 1, "errors": 0 }
   ],
   "checks": [{ "name": "quality", "outcome": "pass" }, { "name": "quality", "outcome": "fail" }],
-  "expectedCase": "fail",
   "expectedCheck": "fail"
 }

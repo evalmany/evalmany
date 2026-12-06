@@ -1,4 +1,4 @@
-import type { CaseRecord, CheckRecord, HistoryRun } from '../read/types.js';
+import type { CaseRecord, CheckRecord } from '../read/types.js';
 import { compareNames } from '../util.js';
 import type { ErrorEvidence, FailureCategory, GateReasons, NotCompared } from './types.js';
 
@@ -12,20 +12,22 @@ export const FAILURE_CATEGORIES: readonly FailureCategory[] = [
 ];
 
 /** Keep recorded evidence, not an inference from an SDK name or message. */
-export function errorEvidence(head: HistoryRun | undefined): ErrorEvidence[] {
+export function errorEvidence(
+  head: { cases: Iterable<CaseRecord>; checks: readonly CheckRecord[] } | undefined,
+): ErrorEvidence[] {
   if (!head) return [];
+  const caseErrors: ErrorEvidence[] = [];
+  for (const record of head.cases) {
+    if (record.outcome !== 'error') continue;
+    caseErrors.push({
+      kind: 'case',
+      name: record.caseId,
+      errorClass: record.error?.errorClass ?? 'unclassified',
+      message: shortErrorMessage(record.error?.message ?? record.reason),
+    });
+  }
   return [
-    ...head.cases
-      .filter(({ outcome }) => outcome === 'error')
-      .sort((a, b) => compareNames(a.caseId, b.caseId))
-      .map(
-        (record): ErrorEvidence => ({
-          kind: 'case',
-          name: record.caseId,
-          errorClass: record.error?.errorClass ?? 'unclassified',
-          message: shortErrorMessage(record.error?.message ?? record.reason),
-        }),
-      ),
+    ...caseErrors.sort((a, b) => compareNames(a.name, b.name)),
     ...head.checks
       .filter(({ outcome }) => outcome === 'error')
       .sort((a, b) => compareNames(a.name, b.name))
@@ -98,7 +100,8 @@ export function failureCategories(
       failure.stoppedEarly ||
       failure.baseStoppedBy !== undefined ||
       failure.partialTrials !== undefined ||
-      failure.partial
+      failure.partial ||
+      failure.basePartial
     )
       categories.add('coverage');
     if (failure.cost) categories.add('cost');

@@ -1,7 +1,14 @@
 import { toErrorInfo } from './errors.js';
 import { copyInput } from './json.js';
 import type { ResolvedPolicy } from './policy.js';
-import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, TrialResult } from './types.js';
+import type {
+  CaseOutcome,
+  CheckResult,
+  ErrorInfo,
+  RunSummary,
+  SampleOptions,
+  TrialResult,
+} from './types.js';
 
 /** Bump on a breaking change to an event shape. Adding an optional field is not breaking. */
 export const SCHEMA_VERSION = 1;
@@ -20,6 +27,8 @@ export interface RunStarted extends EventBase {
   library: { name: string; version: string };
   policy: ResolvedPolicy;
   labels: Record<string, string>;
+  /** The planned case sample, present when configured, even if no case was dropped. */
+  sample?: SampleOptions & { total: number; ids: readonly string[] };
   /**
    * The `config` option of the run, as JSON: a copy with the keys in the order of the caller.
    * Absent when the run was given none.
@@ -57,6 +66,8 @@ export interface AttachmentAdded extends EventBase {
 export interface CaseCompleted extends EventBase {
   type: 'CaseCompleted';
   caseId: string;
+  /** Tags of a sampled case when it completed without a `CaseStarted` event. */
+  tags?: readonly string[];
   outcome: CaseOutcome;
   reason?: string;
   passes: number;

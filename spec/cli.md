@@ -11,6 +11,53 @@ Generated-workflow summaries use at most 1 MiB of UTF-8, including the final new
 Failed cost comparisons whose normally rounded operands look equal instead show shortest round-trip binary64 values, in both paired and unpaired diagnostics.
 Score histogram snapping is limited to a few binary64 ULPs near a boundary, as specified in `usage-and-rates.md`; it is not a decimal tolerance band.
 
+## Compare sampled runs
+
+Compare over the recorded ids of a sample that dropped cases. A plan that kept
+every case pairs as a full run. If both completed runs dropped cases, their id
+lists must match in order; different seeds or limits do not matter. If those
+lists differ, exit 2 without a verdict and ask for matching lists or a full run.
+
+For a reduced sample, ignore results outside its list and use its length as the
+coverage baseline. If neither side dropped cases, compare additions and removals
+as usual and require results for any full case list the run recorded. Coverage
+for a full baseline counts only `pass` and `fail` verdicts, whether or not it
+recorded a no-drop plan. An explicit skip satisfies plan completeness, but adds
+no verdict.
+Count distinct case ids, not result rows. A missing planned result fails the
+coverage gate even when the ratio meets its floor. A result without a verdict
+does not count as compared. The must-pass tag rule applies to selected cases
+that skip, including a tag recorded only on the head's case completion. A paired
+series with a reduced cohort and zero comparable verdicts fails the coverage
+gate even if another series compares. Older full histories need no tag evidence
+to select the comparison scope.
+
+If the base has never recorded a series, its sampled head is not compared. Report
+the sample with a baseline and compared count of zero and a null coverage ratio.
+Missing selected head results, stops, errors and cost limits still use the normal
+unpaired gate rules. When nothing compares, `--allow-missing-base` is still
+required unless another explicit exception applies.
+
+Invalid `RunStarted.sample` makes the run unreadable. `report` warns and reports
+other readable runs. `compare` reports `RunStarted: invalid sample` with the run id
+and stops without a verdict; it does not use an older run instead. Use
+`readComparisonHistory` or `read_comparison_history` for the same strict read in
+code. The comparison model also refuses invalid metadata supplied directly. See
+the [run-file contract](run-files.md).
+
+Case flips and errors, case and trial rates, tag rates, pass@k and paired verdicts
+use the scoped cases. Compare trial metric means only over the cases that supplied
+counted verdicts on both sides and have matching inputs. The history associates each
+trial metric value with its case id. When a metric has values but no case ids, do not
+use those values for a comparison; name the affected metric and side. Set checks and
+usage still describe the recorded runs.
+JSON includes `sample: {cases, seed, total, ids}`. Take the effective reduced sample
+if either run dropped cases; prefer the head when both did. Otherwise take the
+head's recorded plan if present and the base's if not. Text and Markdown show `sample of S of T cases
+(seed "SEED"); N compared`, with `S` the number of ids, the seed as a JSON string,
+and `N` the comparable verdict count. [Shared comparison cases](fixtures/cli/sampling.json)
+pin the outcomes.
+
 ## HTML report
 
 Both CLIs fill [report-v1.html](report-v1.html) from the same summary returned by
@@ -350,9 +397,12 @@ When a non-attachment event has a `time` field, it follows the same accepted dat
 forms and calendar validation as `--since`. A malformed time is a file problem and the event is
 skipped. The shared `fixtures/read-runs/cli-times.json` rows pin the accepted forms.
 
-When a run contains more than one `CaseCompleted` with the same case id or `CheckCompleted` with
-the same check name, the CLI keeps the last result for that id or name. It emits one warning for
-the run. The `fixtures/read-runs/cli-duplicate-results.json` rows pin this rule.
+A run with two `CaseCompleted` results for the same case id is malformed. A
+no-drop plan is also malformed if a `CaseCompleted` id is outside its list.
+The comparison reader and the comparison model refuse the run and name the
+case. `report` warns and skips the run. Repeated `CheckCompleted` names still
+use the last result and warn. `fixtures/read-runs/cli-duplicate-results.json`
+pins the duplicate rules.
 
 ## Comparison gate
 
@@ -367,8 +417,10 @@ completed, its cost is unknown. An incomplete newest head still fails for covera
 
 Every comparison starts with numeric coverage, in total and for each selected eval series.
 `coverage.baseline` counts cases with a `pass` or `fail` verdict in the selected base run.
-`compared` counts those with the same input and a head verdict. The remaining baseline cases
-partition into `inputChanged`, `removed` (base only), and `uncounted` (no head verdict).
+For a sampled comparison it is the number of [selected ids](#compare-sampled-runs).
+`compared` counts those with the same input and a verdict on both sides. The remaining baseline cases
+partition into `inputChanged`, `removed` (base verdict with no head result), and `uncounted`
+(no comparable verdict, including a missing base verdict in a sample).
 `added` counts head-only cases and is not part of the denominator. `ratio` is
 `compared / baseline`, or null with no baseline verdicts. Counts refer to unique case ids, not
 trials. Missing or incomplete sides still report coverage; an incomplete head compares zero cases.

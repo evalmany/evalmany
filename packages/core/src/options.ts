@@ -3,7 +3,7 @@
 // or a check without a field, does not compile. Every call that takes the options of a run reads
 // their names from there.
 import type { Reporter } from './events.js';
-import type { CasePredicate } from './types.js';
+import type { CasePredicate, SampleOptions } from './types.js';
 
 /** The time limit of a trial when `trialTimeoutMs` is not given: 2 minutes. */
 export const DEFAULT_TRIAL_TIMEOUT_MS = 120_000;
@@ -26,6 +26,8 @@ export interface StartRunOptions {
    * `runCase` throws the error, and the run is not `ok`: `summary.stoppedBy` is `error`.
    */
   filter?: CasePredicate | undefined;
+  /** Keep at most `cases` cases, grouped by tag set and ranked by `seed`. Default: off. */
+  sample?: SampleOptions | undefined;
   /**
    * Aborts the run: running trials end in `error`, and cases that did not start are skipped. When the
    * signal kept a case or a trial from starting, the run is not `ok` and `summary.stoppedBy` is `signal`.

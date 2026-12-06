@@ -9,13 +9,14 @@ from pathlib import Path
 
 from trialkit.cli._args import Arguments, UsageError, parse
 from trialkit.cli._format import eval_text, plural
-from trialkit.cli._history.read import read_history
+from trialkit.cli._history.read import read_comparison_history, read_history
 from trialkit.cli._history.types import History, HistoryRun
 from trialkit.cli._json import to_json
 from trialkit.cli._model._counts import UnsafeCountError
 from trialkit.cli._model.compare import compare_selected
 from trialkit.cli._model.config import ConfigAmbiguityError, RunSelection, select_configs
 from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_failure
+from trialkit.cli._model.sampling import CaseSampleError
 from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history, summary_runs
 from trialkit.cli._model.types import Comparison, HistorySummary
@@ -153,7 +154,7 @@ def _regular_file_key(path: str) -> tuple[int, int] | None:
 
 def _read_base(path: str) -> History:
     try:
-        return read_history([path])
+        return read_comparison_history([path])
     except OSError as cause:
         raise OSError(
             f"{path}: input is unreadable; fix the result file and run compare again"
@@ -162,7 +163,7 @@ def _read_base(path: str) -> History:
 
 def _read_histories(base: str, head: str, *, exists: bool) -> tuple[History, History]:
     if not exists:
-        return {"runs": [], "warnings": []}, read_history([head])
+        return {"runs": [], "warnings": []}, read_comparison_history([head])
     if base == head:
         first = _read_base(base)
         return first, first
@@ -178,7 +179,7 @@ def _read_histories(base: str, head: str, *, exists: bool) -> tuple[History, His
         and key == _regular_file_key(head)
     ):
         return first, first
-    return first, read_history([head])
+    return first, read_comparison_history([head])
 
 
 def _read_sides(
@@ -388,7 +389,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         context = f"{error.context}: " if error.context else ""
         _stderr(f"trialkit {arguments[0]}: {context}{error}\n")
         return 2
-    except (UsageError, ConfigAmbiguityError) as error:
+    except (UsageError, ConfigAmbiguityError, CaseSampleError) as error:
         _stderr(f"trialkit: {error}\n")
         _stderr(f"\n{_USAGE}" if not arguments else 'Run "trialkit --help" for usage.\n')
         return 2

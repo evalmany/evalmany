@@ -671,6 +671,43 @@ When you use another CI system, follow the tested [Vitest workflow](../packages/
 - **Runner visibility limits:** Native reports and history checks cannot detect evals the runner never loaded. Pytest checks suite totals, not a 1:1 match per test, so an ordinary failure alongside a recorded eval failure can go undetected.
 - **PR comments:** The GitHub comment posts a verdict only after the comparison artifact downloads. Reruns of superseded commits leave the current PR comment untouched.
 
+### Sample cases on pull requests
+
+Set `sample` on a pull request. Leave it off on `main` to run every case. Set `CI_EVENT` to
+`pull_request` in the PR job that runs the head eval.
+
+```ts
+import { defineEval, runEval } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { exact } from '@trialkit/scorers';
+
+const evaluation = defineEval({
+  name: 'routing',
+  dataset: {
+    cases: ['billing', 'shipping', 'returns'].map((id) => ({ id, input: id, expected: id })),
+  },
+  task: (input: string) => input,
+  scorers: [exact()],
+});
+await runEval(evaluation, {
+  sample: process.env['CI_EVENT'] === 'pull_request' ? { cases: 2, seed: 'pr' } : undefined,
+  reporters: [jsonlFile({ dir: 'eval-results' })],
+});
+```
+
+Use the same option on `evalSuite` or `describeEval` when you use a test runner. In Python, pass
+`sample={"cases": 2, "seed": "pr"}` to `run_eval`, `eval_suite` or `describe_eval`.
+Keep the seed fixed. Copy the recorded main and PR runs to `main-results/` and
+`pr-results/`, then gate the PR on every sampled pass-to-fail change (the Python CLI takes the same
+flags without `npx`):
+
+```sh
+npx trialkit compare main-results pr-results --fail-on-regression --gate-flips all
+```
+
+`compare` uses the case ids recorded by the sampled run. A selected case still needs
+evidence from both runs.
+
 ### Dataset changes
 
 Read the coverage line before accepting an intentional input edit or case removal. In the generated workflow, add the PR label `dataset-change`; this supplies `--allow-dataset-change` and reruns the comparison. The [regression rule](../packages/cli/README.md#the-regression-rule) defines what this option accepts.

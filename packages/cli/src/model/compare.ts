@@ -11,6 +11,8 @@ import {
   passKs,
   stopsEarly,
 } from '../rates.js';
+import { validateCaseEvidence } from '../read/case-evidence.js';
+import { validateRecordedSample } from '../read/sample.js';
 import {
   type CaseRecord,
   type HistoryRun,
@@ -45,11 +47,12 @@ import {
   failureOf,
   inputDiffers,
   lostChecks,
-  partialRun,
+  partialCases,
   resolveGate,
   trialRatesApart,
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
+import { type CaseScope, sampleScope } from './sampling.js';
 import { groupSeries } from './series.js';
 import { FisherBudget, FisherLimitError, fallPValue, pairedChange } from './stats.js';
 import type {
@@ -69,7 +72,7 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
-import { changes, metricMeans, usageValues } from './usage.js';
+import { changes, scopedMetrics, usageValues } from './usage.js';
 import { ABSENT, difference, type Value } from './value.js';
 
 /** The runs of one eval that are in one series (see `groupSeries`), on each side. */
@@ -192,6 +195,12 @@ export function compareRuns(
     );
   }
   rejectUnknownKeys('compareRuns', options, OPTIONS);
+  for (const runs of [base, head]) {
+    for (const { sample, dataset, runId, cases } of runs) {
+      validateRecordedSample(sample, dataset.size, runId);
+      validateCaseEvidence(runId, cases, sample);
+    }
+  }
   return compareSelected(
     selectConfigs(base, configSelectors('compareRuns: baseConfig', options.baseConfig)),
     selectConfigs(head, configSelectors('compareRuns: headConfig', options.headConfig)),
@@ -429,23 +438,25 @@ function unpairedSeries(
   gate: GateRule,
   k: readonly number[] | undefined,
 ): NotCompared {
-  const newestHead = head.reduce<HistoryRun | undefined>(
-    (latest, run) => (!latest || byStartTime(latest, run) < 0 ? run : latest),
-    undefined,
-  );
+  const newestHead = newestRun(head);
   const completedHead = headLatest ?? latestCompleted(head);
   const cost = unpairedCost(head, completedHead, gate.maxCost);
-  const headPartial = headLatest && partialRun(headLatest.run);
+  const { headPartial, coverage, errors, sample } = unpairedEvidence(
+    baseLatest?.run,
+    newestHead,
+    evalText(name, key),
+    gate,
+  );
   const policy = (baseLatest ?? headLatest)?.run.policy;
   const reason =
     policy && stopsEarly(policy) ? EARLY_STOP : 'a completed run is missing on one side';
-  const coverage = partitionCases(baseLatest?.run, newestHead, gate);
   return {
     name,
     key,
     coverage,
+    ...(sample !== undefined && { sample }),
     failureCategories: [],
-    errors: errorEvidence(newestHead),
+    errors,
     base: sideState(base, baseLatest),
     head: sideState(head, headLatest),
     ...(baseLatest &&
@@ -469,6 +480,20 @@ function unpairedSeries(
     ...runStops(baseLatest, headLatest),
     ...(headPartial && { headPartial }),
   };
+}
+
+function unpairedEvidence(
+  base: HistoryRun | undefined,
+  head: HistoryRun | undefined,
+  series: string,
+  gate: GateRule,
+) {
+  const scope = sampleScope(base, head, series);
+  const headPartial =
+    head?.completed && partialCases(scope.head.size, scope.headSize ?? head.dataset.size);
+  const errors = errorEvidence(head && { cases: scope.head.values(), checks: head.checks });
+  const coverage = partitionCases(scope, head?.completed === true, gate);
+  return { coverage, errors, headPartial, sample: scope.sample };
 }
 
 /** A pass@k row that has no estimate, with the reason. */
@@ -512,11 +537,16 @@ function latestCompleted(runs: readonly HistoryRun[]): Latest | undefined {
 
 /** A newer incomplete head must not be replaced by an older completed run. */
 function latestHead(runs: readonly HistoryRun[]): Latest | undefined {
+  const latest = newestRun(runs);
+  return latest?.completed ? { run: latest, runs: runs.length } : undefined;
+}
+
+function newestRun(runs: readonly HistoryRun[]): HistoryRun | undefined {
   let latest: HistoryRun | undefined;
   for (const candidate of runs) {
     if (latest === undefined || byStartTime(candidate, latest) > 0) latest = candidate;
   }
-  return latest?.completed ? { run: latest, runs: runs.length } : undefined;
+  return latest;
 }
 
 function sideState(runs: readonly HistoryRun[], latest: Latest | undefined): SideState {
@@ -524,16 +554,10 @@ function sideState(runs: readonly HistoryRun[], latest: Latest | undefined): Sid
   return runs.length > 0 ? 'incomplete' : 'none';
 }
 
-function indexCases(run: HistoryRun | undefined): Map<string, CaseRecord> {
-  const index = new Map<string, CaseRecord>();
-  if (run) for (const record of run.cases) index.set(record.caseId, record);
-  return index;
-}
-
 /** Classify IDs once; only a paired series needs case lists and sampling evidence. */
 function partitionCases(
-  base: HistoryRun | undefined,
-  head: HistoryRun | undefined,
+  { base: before, head: after, baseSize, headSize, sample }: CaseScope,
+  completed: boolean,
   gate: GateRule,
   cases?: CasePairs,
 ): Coverage {
@@ -547,9 +571,6 @@ function partitionCases(
     ratio: null,
     accepted: false,
   };
-  const before = indexCases(base);
-  const after = indexCases(head);
-  const completed = head?.completed === true;
   for (const [id, record] of before)
     partitionBaseCase(record, after.get(id), coverage, completed, gate.flips, cases);
   for (const id of after.keys()) {
@@ -567,8 +588,15 @@ function partitionCases(
     ])
       ids.sort(compareNames);
   }
+  if (baseSize !== undefined && sample !== undefined && sample.ids.length < sample.total) {
+    coverage.uncounted += baseSize - coverage.baseline;
+    coverage.baseline = baseSize;
+  }
   coverage.ratio = coverage.baseline ? coverage.compared / coverage.baseline : null;
-  coverage.accepted = acceptsDatasetChange(coverage, gate);
+  coverage.accepted =
+    (baseSize === undefined || before.size === baseSize) &&
+    (headSize === undefined || after.size === headSize) &&
+    acceptsDatasetChange(coverage, gate);
   return coverage;
 }
 
@@ -678,15 +706,15 @@ function compareEval(
       completeFlips: new Set(),
     },
   };
-  const coverage = partitionCases(base.run, head.run, gate, cases);
+  const scope = sampleScope(base.run, head.run, evalText(name, key));
+  const coverage = partitionCases(scope, true, gate, cases);
   const { pairs, counted, uncounted, inputChanged, onlyBase, onlyHead, evidence, removed } = cases;
   const reason = sampleReason(counted, evidence);
   const partialTrials = evidence.policyReason === undefined ? reason : undefined;
   const flips = caseFlips(pairs, gate, evidence.completeFlips, fisher);
   const rates = rateChanges(counted, reason, evidence.policyReason === undefined);
   const checkFlips = setCheckFlips(base.run, head.run);
-  const baseMetrics = metricMeans([base.run]);
-  const headMetrics = metricMeans([head.run]);
+  const metricComparison = comparedMetrics(base.run, head.run, counted);
   const baseChecks = new Set(base.run.checks.map(({ name: checkName }) => checkName));
   const headChecks = new Set(head.run.checks.map(({ name: checkName }) => checkName));
   const checksOnlyBase = [...baseChecks]
@@ -695,7 +723,7 @@ function compareEval(
   const checksOnlyHead = [...headChecks]
     .filter((checkName) => !baseChecks.has(checkName))
     .sort(compareNames);
-  const errors = errorEvidence(head.run);
+  const errors = errorEvidence({ cases: scope.head.values(), checks: head.run.checks });
   const failure = failureOf(
     flips,
     checkFlips,
@@ -707,11 +735,13 @@ function compareEval(
     lostChecks(base.run, head.run),
     coverage,
     partialTrials,
+    scope,
   );
   return {
     name,
     key,
     coverage,
+    ...(scope.sample !== undefined && { sample: scope.sample }),
     failureCategories: failureCategories(failure, errors),
     errors,
     base: runRef(base),
@@ -735,15 +765,28 @@ function compareEval(
     ...((base.run.tokens || head.run.tokens || base.run.cost != null || head.run.cost != null) && {
       usage: changes(usageValues(base.run), usageValues(head.run)),
     }),
-    ...((Object.keys(baseMetrics).length > 0 || Object.keys(headMetrics).length > 0) && {
-      metrics: changes(baseMetrics, headMetrics),
-    }),
-    tags: tagRates(counted, evidence, base.run, head.run, inputChanged),
+    ...metricComparison,
+    tags: tagRates(counted, evidence, scope, inputChanged),
     flips,
     checkFlips,
     ...(checksOnlyBase.length > 0 && { checksOnlyBase }),
     ...(checksOnlyHead.length > 0 && { checksOnlyHead }),
     failure,
+  };
+}
+
+function comparedMetrics(base: HistoryRun, head: HistoryRun, counted: readonly Pair[]) {
+  if (counted.length === 0) return;
+  if (Object.keys(base.metrics ?? {}).length + Object.keys(head.metrics ?? {}).length === 0) return;
+  const ids = new Set(counted.map(({ base: record }) => record.caseId));
+  const before = scopedMetrics(base, ids);
+  const after = scopedMetrics(head, ids);
+  const metrics = changes(before.means, after.means);
+  return {
+    ...(Object.keys(metrics).length > 0 && { metrics }),
+    ...(before.unattributed.length + after.unattributed.length > 0 && {
+      unattributedMetrics: { base: before.unattributed, head: after.unattributed },
+    }),
   };
 }
 
@@ -787,14 +830,13 @@ function rateChanges(
 }
 
 function tagGroups(
-  base: HistoryRun,
-  head: HistoryRun,
+  { base, head }: CaseScope,
   inputChanged: readonly string[],
 ): Map<string, Pair[]> {
   const excluded = new Set(inputChanged);
   const groups = new Map<string, Pair[]>();
-  for (const cases of [base.cases, head.cases])
-    for (const record of cases) {
+  for (const cases of [base, head])
+    for (const record of cases.values()) {
       if (excluded.has(record.caseId)) continue;
       for (const tag of record.tags) if (!groups.has(tag)) groups.set(tag, []);
     }
@@ -805,11 +847,10 @@ function tagGroups(
 function tagRates(
   pairs: readonly Pair[],
   evidence: TrialEvidence,
-  base: HistoryRun,
-  head: HistoryRun,
+  scope: CaseScope,
   inputChanged: readonly string[],
 ): TagRates[] {
-  const groups = tagGroups(base, head, inputChanged);
+  const groups = tagGroups(scope, inputChanged);
   for (const pair of pairs) {
     const before = new Set(pair.base.tags);
     const after = new Set(pair.head.tags);

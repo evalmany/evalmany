@@ -68,6 +68,7 @@ from trialkit.core._results import (
     UsageBy,
 )
 from trialkit.core._run import run_eval
+from trialkit.core._sampling import SampleOptions
 from trialkit.core._spans import (
     ModelCall,
     Span,
@@ -136,6 +137,7 @@ __all__ = [
     "RunResult",
     "RunStarted",
     "RunSummary",
+    "SampleOptions",
     "Score",
     "ScoreEvent",
     "ScoreValue",

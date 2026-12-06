@@ -455,6 +455,7 @@ describe('an option that is undefined', () => {
     maxErrors: undefined,
     reporters: undefined,
     filter: undefined,
+    sample: undefined,
     signal: undefined,
     labels: undefined,
     config: undefined,

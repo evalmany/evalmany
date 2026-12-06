@@ -10,6 +10,17 @@ After the reporter's drain deadline, JSON Lines does not dispatch queued lines o
 
 `RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run. Core omits the field when there are no such cases. Already published trial evidence stays in the file, but the open cases do not enter the summary case counts. `finish()` neither waits for those trials nor admits later work events.
 
+`RunStarted.sample`, when present, records `{cases, seed, total, ids}` from the
+[case sampling rule](sampling.md). `total` equals `dataset.size`. `ids` lists
+the selected case ids in dataset order and contains exactly the smaller of `cases`
+and `total` distinct non-empty strings. The dataset size and hash still identify
+the full dataset. `ids` is a plan, not evidence that every selected case ran.
+Sampled-out cases have no events. Without the option, the events do not change.
+
+For a sampled case that completes without `CaseStarted`, `CaseCompleted.tags`
+records any tags for the gate. A reader uses completion tags when it has no
+`CaseStarted` tags. Unsampled runs do not add this field.
+
 `CaseCompleted.test`, when present, identifies the original runner test: `runner` (`vitest`,
 `jest`, `node-test`, or `pytest`), `file` (relative to the runner's working directory or pytest
 root), and `name` (the full runner name in Jest and Vitest, the pytest node id, or the leaf test

@@ -137,7 +137,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 
 ### Running and options
 
-- `runEval(definition, options?)` runs every case, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential.
+- `runEval(definition, options?)` runs the selected cases, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential.
 - `RunOptions` is `StartRunOptions` plus `concurrency` (`runEval` only). Adapter authors use `startRun` and `Run` from [`@trialkit/core/adapter`](#runner-adapters).
 
 | `StartRunOptions` / `RunOptions` field | Default   | Meaning                                                                                                                                             |
@@ -147,6 +147,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `maxErrors`                            | Off       | Stop after this positive number of error trials, retries included.                                                                                  |
 | `reporters`                            | None      | `readonly Reporter[]` that receive events.                                                                                                          |
 | `filter`                               | All cases | `CasePredicate`; non-matching cases are `skip`. A throw stops the run, and `runEval` rethrows it. In `describeEval`, the case input is `undefined`. |
+| `sample`                               | Off       | `SampleOptions` (`{ cases, seed }`): limit the number of cases before `filter`, grouped by tag set.                                                 |
 | `signal`                               | None      | `AbortSignal` for the run. Running trials error; unstarted work makes the run incomplete.                                                           |
 | `labels`                               | `{}`      | String-valued run labels recorded by `RunStarted`.                                                                                                  |
 | `config`                               | None      | Plain JSON object recorded with a hash; see [The config of a run](#the-config-of-a-run).                                                            |
@@ -155,16 +156,17 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                                                         |
 
 - **Options and registration:**
-  - `undefined` and `null` mean "not supplied". Core validates all options before work starts and throws with a hint on unknown keys.
+  - `undefined` means "not supplied". `null` also means "not supplied" for options other than `sample`. Core validates options before work starts and gives a hint on unknown keys.
   - Pass `controller.signal` (not an `AbortController`) for `signal`. Pass reporters in an array, such as `[reporter]`.
   - Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)` instead of a score dictionary. Unknown-keyword errors suggest close spellings.
   - On direct core calls, core checks option keys first, then reads each supported property once before validating values.
-  - Shared read order: `reporters`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `signal` (omitted in suites), `partialChecks`, `tokenBudget`.
+  - Shared read order: `reporters`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (omitted in suites), `partialChecks`, `tokenBudget`.
   - Then core reads `concurrency` (`runEval`), `name` and `concurrency` (`createSuite`), or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name` (`createTestSuite`). Getters that mutate another option are unsupported.
   - Registration snapshots ordered case rows, IDs, and declared marks before hashing. For `evalSuite`, registration happens at declaration.
   - Core also keeps the validated task and ordered lists of scorers and set checks. Later edits to caller rows, lists, or definitions do not change the registered run.
   - Python definitions require a built-in `str` for the dataset ID, not a subclass.
   - Tags and metadata are copied before validation; metadata values must be strings, finite numbers, or booleans. Validation rejects own enumerable `toJSON` methods and omits non-enumerable ones without calling either.
+- **`sample`:** Use `sample: { cases: 20, seed: 'pr' }` in `runEval`, `evalSuite` or `describeEval`. Set `cases` to a positive safe integer and `seed` to a non-empty string. Cases outside the sample do not run or enter checks. For the PR/main split, see [the guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#sample-cases-on-pull-requests).
 - **`filter`:**
   - `filter` is synchronous. Async functions fail at creation; returned promises or thenables are refused before truthiness conversion and have their rejection observed.
   - A throwing filter emits no events for its case and sets `stoppedBy: 'error'` unless an earlier cause won.
@@ -296,12 +298,12 @@ Checks run after all cases of their eval. Core decides these outcomes before cal
 
 | Export            | Event or contract                                                                                                                                                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RunStarted`      | Eval, dataset id, hash and size, library version, resolved policy, labels, optional config, and config hash.                                                                                                                                                |
+| `RunStarted`      | Eval, full dataset id, hash and size, library version, resolved policy, labels, optional config and config hash, and optional `sample` with the selected ids.                                                                                               |
 | `CaseStarted`     | Case id and tags.                                                                                                                                                                                                                                           |
 | `TrialStarted`    | Case id and trial number.                                                                                                                                                                                                                                   |
 | `TrialCompleted`  | `TrialResult` without attachments, plus the case id; optional `errorClass` for error outcomes.                                                                                                                                                              |
 | `AttachmentAdded` | Case id, trial, name, and value.                                                                                                                                                                                                                            |
-| `CaseCompleted`   | Case outcome, counts, optional reason and input hash, and optional `test` runner selector.                                                                                                                                                                  |
+| `CaseCompleted`   | Case outcome, counts, optional reason, input hash, `test` runner selector, and tags for a sampled case that did not start.                                                                                                                                  |
 | `CheckCompleted`  | A `CheckResult`, including optional `errorClass` for an error outcome.                                                                                                                                                                                      |
 | `RunCompleted`    | The `RunSummary` and optional `openCaseIds` for cases that started but did not complete when `finish()` closed the run.                                                                                                                                     |
 | `Reporter`        | `onEvent(event, signal?)` and optional `close()`. The run-scoped signal aborts when delivery times out. `close()` runs once per run after its last event, unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
@@ -597,7 +599,7 @@ console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
   - Create one `createSuiteScopes()` lookup per collecting context. Pass the file path (or `undefined` for fileless runners) to get its scope for `suite.testsFor(scope)`. See [registration contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports) for duplicate identities.
   - Call `select()` before tests run when selection is known, await each `run()`, map `TestReport`, and call `close()` in an unbounded after-tests hook (`close()` aborts abandoned trials).
   - Disable runner retries, timeouts, and test reordering: trialkit owns repeats, per-trial timeouts, and the final `set checks` test.
-  - `startRun(definition, options?)` is the low-level entry for adapters managing cases directly. Its `Run<I, E>` exposes `id`, `runCase`, and idempotent `finish`.
+  - `startRun(definition, options?)` is the low-level entry for adapters managing cases directly. Its `Run<I, E>` exposes `id`, the selected `cases` in dataset order, `runCase`, and idempotent `finish`. Pass a case from `run.cases` to `runCase`.
   - `runCase` looks up the registered case by id (ignoring replacement inputs, expected answers, or marks) and takes an optional case-only signal. Duplicate or unknown ids, and calls after `finish()`, fail without marking the run.
 
 ### Suites

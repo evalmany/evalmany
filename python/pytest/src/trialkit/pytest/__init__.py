@@ -37,6 +37,7 @@ from trialkit.core import (
     EvalDefinition,
     PartialChecks,
     Reporter,
+    SampleOptions,
     SetCheck,
     Task,
     Verdict,
@@ -139,6 +140,7 @@ class _EvalDeclarations:
         labels: Mapping[str, str] | None = None,
         config: Mapping[str, Any] | None = None,
         filter: CasePredicate | None = None,
+        sample: SampleOptions | None = None,
         partial_checks: PartialChecks | None = "skip",
         token_budget: int | None = None,
     ) -> pytest.MarkDecorator:
@@ -151,6 +153,7 @@ class _EvalDeclarations:
         Policy fields use the bound defaults, or one trial, verdict `"all"`, early stop and no
         retries. `checks` adds a last test, `set checks`. `reporters=None` writes a JSON Lines file
         to `eval-results/`; `[]` records nothing. The other options are those of `start_run`.
+        With `sample`, pytest collects only the kept cases, and the run records the rule.
 
         Options are checked at declaration. The plugin validates the tests at collection and
         builds fresh run state for each session.
@@ -174,6 +177,7 @@ class _EvalDeclarations:
             labels=labels,
             config=config,
             filter=filter,
+            sample=sample,
             partial_checks=partial_checks,
             token_budget=token_budget,
             # `pytest.fail()` is a failed test: an assertion, not an infrastructure problem.
@@ -194,6 +198,7 @@ class _EvalDeclarations:
         labels: Mapping[str, str] | None = None,
         config: Mapping[str, Any] | None = None,
         filter: CasePredicate | None = None,
+        sample: SampleOptions | None = None,
         partial_checks: PartialChecks | None = "skip",
         token_budget: int | None = None,
     ) -> Callable[[str, pytest.Config], None]:
@@ -205,7 +210,8 @@ class _EvalDeclarations:
 
         The options are those of `create_suite`; `reporters=None` writes a JSON Lines file to
         `eval-results/`, and `[]` records nothing. Definition policy fields set to `None` use
-        the bound defaults. Validation happens at declaration.
+        the bound defaults. With `sample`, pytest collects only the kept cases. Validation happens
+        at declaration.
         """
         __tracebackhide__ = True
         # The file and line of this call: the location that pytest reports for each test.
@@ -228,6 +234,7 @@ class _EvalDeclarations:
             labels=labels,
             config=config,
             filter=filter,
+            sample=sample,
             partial_checks=partial_checks,
             token_budget=token_budget,
         )

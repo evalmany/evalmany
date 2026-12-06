@@ -1,0 +1,64 @@
+{
+  "dataset": [
+    { "id": "g", "tags": ["short"] },
+    { "id": "b", "tags": ["long", "text"] },
+    { "id": "é", "tags": ["unicode"] },
+    { "id": "i" },
+    { "id": "a", "tags": ["text", "long", "text"] },
+    { "id": "j", "tags": [] },
+    { "id": "k", "tags": ["code"] },
+    { "id": "d", "tags": ["long", "text"] },
+    { "id": "e", "tags": ["text", "long"] },
+    { "id": "h", "tags": ["short"] },
+    { "id": "😀", "tags": ["unicode"] },
+    { "id": "l", "tags": ["code"] },
+    { "id": "c", "tags": ["long", "text"] },
+    { "id": "f", "tags": ["short"] },
+    { "id": "x", "tags": ["unicode"] }
+  ],
+  "cases": [
+    {
+      "name": "too few slots for every group",
+      "sample": { "cases": 3, "seed": "pr" },
+      "selected": ["i", "a", "k"]
+    },
+    {
+      "name": "one per group",
+      "sample": { "cases": 5, "seed": "pr" },
+      "selected": ["i", "a", "k", "😀", "f"]
+    },
+    {
+      "name": "priority tie goes to the group with the first hash",
+      "sample": { "cases": 7, "seed": "pr" },
+      "selected": ["i", "a", "k", "e", "😀", "f", "x"]
+    },
+    {
+      "name": "proportional extras",
+      "sample": { "cases": 10, "seed": "pr" },
+      "selected": ["i", "a", "k", "e", "h", "😀", "l", "c", "f", "x"]
+    },
+    {
+      "name": "different seed",
+      "sample": { "cases": 3, "seed": "nightly" },
+      "selected": ["i", "l", "c"]
+    },
+    {
+      "name": "Unicode seed and ids",
+      "sample": { "cases": 8, "seed": "grün🌱" },
+      "selected": ["é", "i", "a", "k", "d", "h", "f", "x"]
+    },
+    {
+      "name": "multi-block seed",
+      "sample": {
+        "cases": 3,
+        "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "selected": ["b", "j", "x"]
+    },
+    {
+      "name": "limit exceeds size",
+      "sample": { "cases": 20, "seed": "pr" },
+      "selected": ["g", "b", "é", "i", "a", "j", "k", "d", "e", "h", "😀", "l", "c", "f", "x"]
+    }
+  ]
+}

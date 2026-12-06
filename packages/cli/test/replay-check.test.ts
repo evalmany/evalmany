@@ -57,7 +57,7 @@ it.each(rows)('checks $runner@$version $kind before accepting replay', async (ro
 it.each([
   { history: 'failed.jsonl', warning: '', code: 0 },
   { history: 'dropped-case.jsonl', warning: '; skipped', code: 1 },
-  { history: 'duplicate-case.jsonl', warning: '; last result kept', code: 1 },
+  { history: 'duplicate-case.jsonl', warning: 'duplicate case result', code: 1 },
   { history: 'optional-spans.jsonl', warning: '; spans omitted', code: 0 },
 ])('checks the replay history for lost records: $history', async ({ history, warning, code }) => {
   const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
@@ -66,9 +66,12 @@ it.each([
   writeFileSync(output, 'Comparison first.\n');
   const path = fileURLToPath(new URL(history, fixtures));
   const result = await readHistory([path]);
-  expect(result.runs).toHaveLength(1);
-  expect(result.runs[0]?.completed).toBe(true);
-  expect(result.runs[0]?.cases.map((item) => item.caseId)).toEqual(['A']);
+  if (history === 'duplicate-case.jsonl') expect(result.runs).toEqual([]);
+  else {
+    expect(result.runs).toHaveLength(1);
+    expect(result.runs[0]?.completed).toBe(true);
+    expect(result.runs[0]?.cases.map((item) => item.caseId)).toEqual(['A']);
+  }
   if (warning) expect(result.warnings.join('\n')).toContain(warning);
   else expect(result.warnings).toEqual([]);
   const report = fileURLToPath(new URL('node-test-22.23.4-ordinary-failure.tap', fixtures));

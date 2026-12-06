@@ -19,7 +19,9 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from trialkit.cli._format import eval_text, plural, policy_value_text
-from trialkit.cli._history.types import CaseRecord, HistoryRun, ScorerRecord
+from trialkit.cli._history.case_evidence import validate_case_evidence
+from trialkit.cli._history.sample import recorded_sample
+from trialkit.cli._history.types import CaseRecord, HistoryRun, SampleRecord, ScorerRecord
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, in_context
 from trialkit.cli._model.changes import label_changes, policy_changes
 from trialkit.cli._model.config import (
@@ -45,11 +47,12 @@ from trialkit.cli._model.gate import (
     fails_cost_limit,
     failure_of,
     input_differs,
-    partial_run,
+    partial_cases,
     resolve_gate,
     trial_rates_apart,
 )
 from trialkit.cli._model.pairwise import compare_pairwise
+from trialkit.cli._model.sampling import CaseScope, sample_scope
 from trialkit.cli._model.series import group_series
 from trialkit.cli._model.stats import FisherBudget, FisherLimitError, fall_p_value, paired_change
 from trialkit.cli._model.types import (
@@ -59,13 +62,14 @@ from trialkit.cli._model.types import (
     ComparisonSettings,
     Coverage,
     Difference,
+    ErrorEvidence,
     EvalComparison,
     GateRule,
     NotCompared,
     PassRateChanges,
     RunRef,
 )
-from trialkit.cli._model.usage import changes, metric_means, usage_values
+from trialkit.cli._model.usage import changes, scoped_metrics, usage_values
 from trialkit.cli._model.value import ABSENT, Value, difference
 from trialkit.cli._rates import (
     EARLY_STOP,
@@ -151,8 +155,12 @@ def compare_runs(
     histories. It raises too when both sides choose the same run id: a run compared with itself
     proves no change. Supply complete histories and use `base_config` / `head_config` to select
     configs. Removal eligibility checks head before selection. Runs discarded by the caller
-    are unknowable."""
+    are unknowable. Raises `InvalidSample` for a run whose recorded sample is not valid."""
     options = options or CompareOptions()
+    for run in (*base, *head):
+        if "sample" in run:
+            recorded_sample(run["sample"], run["dataset"]["size"], run["runId"])
+        validate_case_evidence(run["runId"], run["cases"], run.get("sample"))
     return compare_selected(
         select_configs(base, config_selectors("compare_runs: base_config", options.base_config)),
         select_configs(head, config_selectors("compare_runs: head_config", options.head_config)),
@@ -372,7 +380,6 @@ def _unpaired_series(
     stop still count."""
     completed_head = head_latest or (_latest_completed(pairing.head) if pairing.head else None)
     cost = _unpaired_cost(pairing.head, completed_head, rule.get("maxCost"))
-    head_partial = partial_run(head_latest.run) if head_latest else None
     latest = base_latest or head_latest
     reason = (
         EARLY_STOP
@@ -380,13 +387,19 @@ def _unpaired_series(
         else "a completed run is missing on one side"
     )
     newest_head = max(pairing.head, key=start_order) if pairing.head else None
-    coverage = _partition_cases(base_latest.run if base_latest else None, newest_head, rule)
+    head_partial, coverage, errors, sample = _unpaired_evidence(
+        base_latest.run if base_latest else None,
+        newest_head,
+        eval_text(pairing.name, pairing.key),
+        rule,
+    )
     series: dict[str, Any] = {
         "name": pairing.name,
         "key": pairing.key,
         "coverage": coverage,
+        **({"sample": sample} if sample is not None else {}),
         "failureCategories": [],
-        "errors": error_evidence(newest_head),
+        "errors": errors,
         "base": _side_state(pairing.base, base_latest),
         "head": _side_state(pairing.head, head_latest),
     }
@@ -413,6 +426,22 @@ def _unpaired_series(
     if head_partial is not None:
         series["headPartial"] = head_partial
     return series
+
+
+def _unpaired_evidence(
+    base: HistoryRun | None, head: HistoryRun | None, series: str, rule: GateRule
+) -> tuple[dict[str, int] | None, Coverage, list[ErrorEvidence], SampleRecord | None]:
+    """The partial count, coverage, errors and sample of a series that one side lacks."""
+    scope = sample_scope(base, head, series)
+    completed = head is not None and head["completed"]
+    size = head["dataset"]["size"] if head is not None else 0
+    head_partial = (
+        partial_cases(len(scope.head), size if scope.head_size is None else scope.head_size)
+        if completed
+        else None
+    )
+    errors = error_evidence(scope.head.values(), head["checks"] if head is not None else [])
+    return head_partial, _partition_cases(scope, rule, completed=completed), errors, scope.sample
 
 
 def _unpaired_cost(
@@ -505,7 +534,8 @@ def _compare_eval(
             set(),
         )
     )
-    coverage = _partition_cases(base.run, head.run, rule, cases)
+    scope = sample_scope(base.run, head.run, eval_text(pairing.name, pairing.key))
+    coverage = _partition_cases(scope, rule, cases, completed=True)
     reason = _sample_reason(cases.counted, cases.evidence)
     partial_trials = reason if cases.evidence.policy_reason is None else None
     flips = _case_flips(cases.pairs, rule, cases.evidence.complete_flips, fisher)
@@ -513,8 +543,7 @@ def _compare_eval(
         cases.counted, reason, trial_interval=cases.evidence.policy_reason is None
     )
     check_flips = _set_check_flips(base.run, head.run)
-    base_metrics = metric_means([base.run])
-    head_metrics = metric_means([head.run])
+    metrics = _compared_metrics(base.run, head.run, cases.counted)
     base_checks = {check["name"] for check in base.run["checks"]}
     head_checks = {check["name"] for check in head.run["checks"]}
     checks_only_base = sorted(base_checks - head_checks, key=names_order)
@@ -555,22 +584,20 @@ def _compare_eval(
         or head.run["cost"] is not None
     ):
         result["usage"] = changes(usage_values(base.run), usage_values(head.run))
-    if base_metrics or head_metrics:
-        result["metrics"] = changes(base_metrics, head_metrics)
-    result["tags"] = _tag_rates(
-        cases.counted, cases.evidence, base.run, head.run, cases.input_changed
-    )
+    result.update(metrics)
+    result["tags"] = _tag_rates(cases.counted, cases.evidence, scope, cases.input_changed)
     result["flips"] = flips
     result["checkFlips"] = check_flips
     if checks_only_base:
         result["checksOnlyBase"] = checks_only_base
     if checks_only_head:
         result["checksOnlyHead"] = checks_only_head
-    failure = failure_of(result, (base.run, head.run), rule, cases.removed, partial_trials)
-    errors = error_evidence(head.run)
+    failure = failure_of(result, (base.run, head.run), rule, cases.removed, partial_trials, scope)
+    errors = error_evidence(scope.head.values(), head.run["checks"])
     # Put category evidence next to coverage, in the same key order as TypeScript.
     result = {
         **{name: result[name] for name in ("name", "key", "coverage")},
+        **({"sample": scope.sample} if scope.sample is not None else {}),
         "failureCategories": failure_categories(failure, errors),
         "errors": errors,
         **{
@@ -578,6 +605,25 @@ def _compare_eval(
         },
         "failure": failure,
     }
+    return result
+
+
+def _compared_metrics(
+    base: HistoryRun, head: HistoryRun, counted: Sequence[tuple[CaseRecord, CaseRecord]]
+) -> dict[str, Any]:
+    """The metric means over the cases that both runs counted, and the metrics that have no case
+    ids to scope them."""
+    if not counted or not (base["metrics"] or head["metrics"]):
+        return {}
+    cohort = {record["caseId"] for record, _ in counted}
+    before, base_unattributed = scoped_metrics(base, cohort)
+    after, head_unattributed = scoped_metrics(head, cohort)
+    result: dict[str, Any] = {}
+    metrics = changes(before, after)
+    if metrics:
+        result["metrics"] = metrics
+    if base_unattributed or head_unattributed:
+        result["unattributedMetrics"] = {"base": base_unattributed, "head": head_unattributed}
     return result
 
 
@@ -637,16 +683,15 @@ def _rate_changes(
 def _tag_rates(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]],
     evidence: _TrialEvidence,
-    base_run: HistoryRun,
-    head_run: HistoryRun,
+    scope: CaseScope,
     input_changed: Sequence[str],
 ) -> list[dict[str, Any]]:
     """A tag compares only the cases tagged on both sides."""
     excluded = set(input_changed)
     groups: dict[str, list[tuple[CaseRecord, CaseRecord]]] = {
         tag: []
-        for run in (base_run, head_run)
-        for case in run["cases"]
+        for records in (scope.base, scope.head)
+        for case in records.values()
         if case["caseId"] not in excluded
         for tag in case["tags"]
     }
@@ -807,10 +852,7 @@ def _list_value(items: Sequence[str]) -> Value:
 
 
 def _partition_cases(
-    base: HistoryRun | None,
-    head: HistoryRun | None,
-    rule: GateRule,
-    cases: _CasePairs | None = None,
+    scope: CaseScope, rule: GateRule, cases: _CasePairs | None = None, *, completed: bool
 ) -> Coverage:
     """Classify IDs once; only a paired series needs case lists and sampling evidence."""
     coverage: Coverage = {
@@ -823,9 +865,7 @@ def _partition_cases(
         "ratio": None,
         "accepted": False,
     }
-    before = {record["caseId"]: record for record in base["cases"]} if base else {}
-    after = {record["caseId"]: record for record in head["cases"]} if head else {}
-    completed = head is not None and head["completed"]
+    before, after = scope.base, scope.head
 
     def record_base(record: CaseRecord, other: CaseRecord | None) -> None:
         case_id = record["caseId"]
@@ -877,13 +917,22 @@ def _partition_cases(
             cases.removed,
         ):
             ids.sort(key=names_order)
+    if (
+        scope.base_size is not None
+        and scope.sample is not None
+        and len(scope.sample["ids"]) < scope.sample["total"]
+    ):
+        coverage["uncounted"] += scope.base_size - coverage["baseline"]
+        coverage["baseline"] = scope.base_size
     ratio = coverage["compared"] / coverage["baseline"] if coverage["baseline"] else None
     coverage["ratio"] = ratio
     # Acceptance removes only intentional dataset edits from the denominator. A retained case that
     # lost its verdict (uncounted) is never an intended edit, so its series is never accepted.
     retained = coverage["baseline"] - coverage["inputChanged"] - coverage["removed"]
     coverage["accepted"] = (
-        rule["allowDatasetChange"]
+        (scope.base_size is None or len(before) == scope.base_size)
+        and (scope.head_size is None or len(after) == scope.head_size)
+        and rule["allowDatasetChange"]
         and coverage["compared"] > 0
         and coverage["uncounted"] == 0
         and ratio is not None

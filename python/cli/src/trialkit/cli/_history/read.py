@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, Literal, cast
 
+from trialkit.cli._history.case_evidence import InvalidCaseEvidence, validate_case_evidence
 from trialkit.cli._history.decode import (
     JUDGE_FIELDS,
     CaseCompletedEvent,
@@ -55,6 +56,14 @@ class _Pairwise:
 
 
 @dataclass(slots=True)
+class _Metric:
+    """The values of one metric, and the case id of each value."""
+
+    values: list[float] = field(default_factory=list)
+    case_ids: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class _Builder:
     """What the events of one run add up to, until `RunCompleted`."""
 
@@ -76,7 +85,7 @@ class _Builder:
     scorer_seen: bool = False
     missing_scorer_cost: bool = False
     missing_scorer: bool = False
-    metrics: dict[str, list[float]] = field(default_factory=dict)
+    metrics: dict[str, _Metric] = field(default_factory=dict)
     scores: dict[str, dict[str, list[float]]] = field(default_factory=dict)
     scorers: dict[str, ScorerRecord] = field(default_factory=dict)
     pairwise: dict[tuple[str, str], _Pairwise] | None = None
@@ -87,29 +96,40 @@ def read_history(paths: Sequence[str]) -> History:
     """Reads the runs from JSON Lines files: each path that is a file, and the `.jsonl` files under
     each directory, recursively. It skips invalid lines and files with a warning. A run that is in
     two files (a copy) is read from the first file only. A path that does not exist raises."""
-    return _load_history(paths, replay=False)
+    return _load_history(paths, "report")
 
 
 def read_replay_history(path: str) -> History:
-    return _load_history([path], replay=True)
+    return _load_history([path], "replay")
 
 
-def _load_history(paths: Sequence[str], *, replay: bool) -> History:
+def read_comparison_history(paths: Sequence[str]) -> History:
+    """Read histories for a gate. Malformed sample or case evidence raises `ValueError` instead of
+    skipping the run."""
+    return _load_history(paths, "compare")
+
+
+def _load_history(paths: Sequence[str], mode: Literal["report", "replay", "compare"]) -> History:
     warnings: list[str] = []
     runs: list[HistoryRun] = []
     files: list[HistoryFile] = []
-    for found, projected in projected_files(list(paths)):
+    replay = mode == "replay"
+    for found, projected in projected_files(list(paths), reject_invalid_sample=mode == "compare"):
         if replay and found.problems:
             raise ValueError("eval recording contains unreadable files or invalid records")
-        files.append({"file": found.file, "status": found.status})
         warnings.extend(_file_warnings(found.file, found.problems))
+        before = len(runs)
         for run in found.runs:
             warnings.extend(
                 f"{found.file}: run {run.run_id}: {warning}; spans omitted"
                 for warning in _evidence_warnings(run)
             )
             with in_context(f"{found.file}: run {run.run_id}"):
-                runs.append(_read_run(run, found.file, warnings, projected, replay=replay))
+                history = _read_run(run, found.file, warnings, projected, mode=mode)
+                if history is not None:
+                    runs.append(history)
+        status = "unusable" if found.runs and len(runs) == before else found.status
+        files.append({"file": found.file, "status": status})
     return {"runs": runs, "warnings": warnings, "files": files}
 
 
@@ -159,8 +179,8 @@ def _read_run(
     warnings: list[str],
     projected: dict[int, DecodedEvent],
     *,
-    replay: bool,
-) -> HistoryRun:
+    mode: Literal["report", "replay", "compare"],
+) -> HistoryRun | None:
     first = run.events[0]
     builder = _Builder()
     for event in run.events:
@@ -171,18 +191,21 @@ def _read_run(
         decoded = projected.get(id(event))
         if decoded is not None:
             _add_event(builder, decoded)
-    cases = {item["caseId"]: item for item in builder.cases}
-    checks = {item["name"]: item for item in builder.checks}
-    if len(cases) != len(builder.cases) or len(checks) != len(builder.checks):
-        if replay:
-            raise ValueError("eval recording contains duplicate case or set-check results")
-        warnings.append(
-            f"{file}: run {run.run_id}: duplicate case id or set check name; last result kept"
-        )
-        builder.cases = list(cases.values())
-        builder.checks = list(checks.values())
     started = projected[id(first)]
     assert isinstance(started, StartedEvent)
+    try:
+        validate_case_evidence(run.run_id, builder.cases, started.sample)
+    except InvalidCaseEvidence as error:
+        if mode != "report":
+            raise
+        warnings.append(f"{file}: {error}; skipped")
+        return None
+    checks = {item["name"]: item for item in builder.checks}
+    if len(checks) != len(builder.checks):
+        if mode == "replay":
+            raise ValueError("eval recording contains duplicate set-check results")
+        warnings.append(f"{file}: run {run.run_id}: duplicate set check name; last result kept")
+        builder.checks = list(checks.values())
     return _build_run(started, builder, file)
 
 
@@ -191,7 +214,8 @@ def _add_event(run: _Builder, event: DecodedEvent) -> None:
         run.tags[event.case_id] = event.tags
         run.trial_errors.pop(event.case_id, None)
     elif isinstance(event, CaseCompletedEvent):
-        tags = run.tags.get(event.record["caseId"], [])
+        case_id = event.record["caseId"]
+        tags = run.tags[case_id] if case_id in run.tags else event.record.get("tags", [])
         record = cast("CaseRecord", {**event.record, "tags": tags})
         error = run.trial_errors.get(record["caseId"])
         if record["outcome"] == "error" and error is not None:
@@ -212,7 +236,9 @@ def _add_trial(run: _Builder, event: TrialEvent) -> None:
     run.duration_ms += event.duration_ms
     _add_trial_usage(run, event.usage, event.scorer_usage)
     for name, value in (event.metrics or {}).items():
-        run.metrics.setdefault(name, []).append(value)
+        metric = run.metrics.setdefault(name, _Metric())
+        metric.values.append(value)
+        metric.case_ids.append(event.case_id)
     for score in event.scores:
         run.scores.setdefault(score.name, {}).setdefault(score.version, []).append(score.value)
         _add_pairwise(run, event.case_id, score)
@@ -328,6 +354,8 @@ def _build_run(started: StartedEvent, builder: _Builder, file: str) -> HistoryRu
     if started.config_hash is not None:
         run["configHash"] = started.config_hash
     run["dataset"] = started.dataset
+    if started.sample is not None:
+        run["sample"] = started.sample
     run["policy"] = started.policy
     run["completed"] = completion is not None
     run["ok"] = completion.ok if completion is not None else None
@@ -342,7 +370,9 @@ def _build_run(started: StartedEvent, builder: _Builder, file: str) -> HistoryRu
     run["errors"] = sum_counts("errors", (record["errors"] for record in cases))
     run["trials"] = builder.trials
     run.update(_run_usage(builder))
-    run["metrics"] = builder.metrics
+    run["metrics"] = {name: metric.values for name, metric in builder.metrics.items()}
+    if builder.metrics:
+        run["metricCaseIds"] = {name: metric.case_ids for name, metric in builder.metrics.items()}
     run["meanTrialMs"] = None if builder.trials == 0 else builder.duration_ms / builder.trials
     run["scores"] = builder.scores
     if builder.pairwise is not None:

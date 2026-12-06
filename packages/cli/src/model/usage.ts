@@ -120,7 +120,7 @@ function finiteChange(name: string, base: number | null, head: number | null): n
   return change;
 }
 
-/** Mean of each named metric across all trials that recorded that metric. */
+/** Mean of each named metric across the recorded trials. */
 export function metricMeans(runs: readonly HistoryRun[]): Record<string, number> {
   const values = new Map<string, number[]>();
   for (const run of runs) {
@@ -136,6 +136,34 @@ export function metricMeans(runs: readonly HistoryRun[]): Record<string, number>
       .filter(([, samples]) => samples.length > 0)
       .map(([name, samples]) => [name, mean(samples)]),
   );
+}
+
+/** Metric means over one comparison cohort, with any evidence that cannot be attributed. */
+export function scopedMetrics(run: HistoryRun, cohort: ReadonlySet<string>) {
+  const means: [string, number][] = [];
+  const unattributed: string[] = [];
+  for (const [name, values] of Object.entries(run.metrics ?? {})) {
+    if (values.length === 0) continue;
+    const scoped = metricValues(values, run.metricCaseIds?.[name], cohort);
+    if (scoped === undefined) unattributed.push(name);
+    else if (scoped.length > 0) means.push([name, mean(scoped)]);
+  }
+  return { means: Object.fromEntries(means), unattributed: unattributed.sort(compareNames) };
+}
+
+function metricValues(
+  values: readonly number[],
+  ids: readonly string[] | undefined,
+  cohort: ReadonlySet<string>,
+): readonly number[] | undefined {
+  if (ids?.length !== values.length) return undefined;
+  const scoped: number[] = [];
+  for (const [i, value] of values.entries()) {
+    const id = ids[i];
+    if (typeof id !== 'string' || id === '') return undefined;
+    if (cohort.has(id)) scoped.push(value);
+  }
+  return scoped;
 }
 
 /** Head minus base, retaining unknown values rather than substituting zero. */

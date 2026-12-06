@@ -14,7 +14,7 @@
 
 In a validation group's `checks`, `{"$rateCheck": {"name": "...", "over": "trials", "threshold": 0.5}}` constructs a real rate check. Replace `threshold` with `baseline: {"passes": 1, "n": 1}` to construct its baseline-comparison form. These rows validate the policy guard in both languages.
 
-`createSuite` throws when called; `startRun` and `runEval` reject. `createSuite` makes the run checks and also checks the suite name and reserved set-check test id. It checks a supplied suite name before the definition, not after it. The first encountered error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given; required fields and members such as `labels.a` remain required.
+`createSuite` throws when called; `startRun` and `runEval` reject. `createSuite` makes the run checks and also checks the suite name and reserved set-check test id. It checks a supplied suite name before the definition, not after it. The first encountered error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given, except that TypeScript's [sample](sampling.md) option treats `null` as invalid. Required fields and members such as `labels.a` remain required.
 
 Policy counts (`trials`, error retries and the required pass count) must fit a finite double so `RunStarted.policy` is writable. Python refuses an oversized integer before any reporter or task starts; the largest finite double remains accepted.
 

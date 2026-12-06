@@ -1,0 +1,244 @@
+{
+  "dataset": [
+    { "id": "a", "tags": ["regression"] },
+    { "id": "b", "tags": ["regression"] },
+    { "id": "c", "tags": [] },
+    { "id": "d", "tags": [] },
+    { "id": "e", "tags": [] },
+    { "id": "f", "tags": [] }
+  ],
+  "cases": [
+    {
+      "name": "full base, sampled head uses the recorded ids rather than re-ranking",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "d"] },
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "a regression inside the sample still fails",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headFail": ["a"],
+      "baseline": 2,
+      "compared": 2,
+      "failed": true
+    },
+    {
+      "name": "substitution cannot hide a missing selected case at the coverage floor",
+      "headSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "e"] },
+      "headIds": ["a", "b", "c", "d", "f"],
+      "baseline": 5,
+      "compared": 4,
+      "failed": true
+    },
+    {
+      "name": "sampled base, full head ignores an out-of-sample error",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headError": "b",
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "equal lists match even when their rules differ",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headSample": { "cases": 2, "seed": "nightly", "ids": ["a", "c"] },
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "a sampled base cannot omit a selected case",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "baseIds": ["a"],
+      "baseline": 2,
+      "compared": 1,
+      "failed": true
+    },
+    {
+      "name": "extra recorded cases are ignored",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headIds": ["a", "c", "d"],
+      "headError": "d",
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "the same rule cannot hide different selected ids",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["b", "c"] },
+      "error": "different sampled case ids"
+    },
+    {
+      "name": "case order is part of the recorded list",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["c", "a"] },
+      "error": "different sampled case ids"
+    },
+    {
+      "name": "a no-drop base pairs with a reduced head",
+      "baseSample": { "cases": 8, "seed": "nightly", "ids": ["a", "b", "c", "d", "e", "f"] },
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "a no-drop head pairs with a reduced base",
+      "baseSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "headSample": { "cases": 8, "seed": "nightly", "ids": ["a", "b", "c", "d", "e", "f"] },
+      "headError": "b",
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "two no-drop samples with different case orders pair as full runs",
+      "baseSample": { "cases": 6, "seed": "pr", "ids": ["a", "b", "c", "d", "e", "f"] },
+      "headSample": { "cases": 8, "seed": "nightly", "ids": ["f", "e", "d", "c", "b", "a"] },
+      "baseline": 6,
+      "compared": 6,
+      "failed": false
+    },
+    {
+      "name": "two no-drop plans preserve ordinary additions and removals",
+      "datasetSize": 5,
+      "baseSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "e"] },
+      "headSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "f"] },
+      "baseline": 5,
+      "compared": 4,
+      "coverageChanges": { "added": 1, "removed": 1 },
+      "failed": false
+    },
+    {
+      "name": "a no-drop baseline still needs all case results",
+      "baseSample": { "cases": 6, "seed": "pr", "ids": ["a", "b", "c", "d", "e", "f"] },
+      "baseIds": ["a", "b", "c", "d", "e"],
+      "headFail": ["f"],
+      "baseline": 5,
+      "compared": 5,
+      "failed": true
+    },
+    {
+      "name": "explicit skips in a no-drop baseline have the same coverage as full runs",
+      "baseSample": { "cases": 6, "seed": "pr", "ids": ["a", "b", "c", "d", "e", "f"] },
+      "baseSkip": ["b", "e"],
+      "headSkip": ["b", "e"],
+      "checkWithoutSample": true,
+      "baseline": 4,
+      "compared": 4,
+      "failed": false
+    },
+    {
+      "name": "an older base skip outside the sample needs no tags",
+      "baseSkip": ["b"],
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "a selected base skip counts against coverage",
+      "baseSkip": ["a"],
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "baseline": 2,
+      "compared": 1,
+      "failed": true
+    },
+    {
+      "name": "an unrecorded base case outside the sample does not block comparison",
+      "baseIds": ["a", "c"],
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "baseline": 2,
+      "compared": 2,
+      "failed": false
+    },
+    {
+      "name": "a selected case with a head-only must-pass tag cannot skip at the coverage floor",
+      "headSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "e"] },
+      "headSkip": ["e"],
+      "headTags": { "e": ["regression"] },
+      "removed": ["e"],
+      "baseline": 5,
+      "compared": 4,
+      "failed": true
+    },
+    {
+      "name": "a sampled head without a base series is informational",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["c", "d"] },
+      "headSkip": ["c", "d"],
+      "otherSeries": true,
+      "absentBase": true,
+      "baseline": 0,
+      "compared": 0,
+      "failed": false
+    },
+    {
+      "name": "zero comparable verdicts fail even when another series compares",
+      "baseSkip": ["a", "c"],
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "otherSeries": true,
+      "baseline": 2,
+      "compared": 0,
+      "failed": true
+    },
+    {
+      "name": "metric means omit unselected cases and changed inputs",
+      "headSample": { "cases": 3, "seed": "pr", "ids": ["a", "c", "d"] },
+      "headInputChanged": "d",
+      "baseMetrics": { "a": 1, "b": 100, "c": 3, "d": 200 },
+      "headMetrics": { "a": 2, "c": 4, "d": 800 },
+      "metrics": { "m": { "base": 2, "head": 3, "change": 1 } },
+      "baseline": 3,
+      "compared": 2,
+      "failed": true
+    },
+    {
+      "name": "the guide gates both regressions even though neither case has tags",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["c", "d"] },
+      "headFail": ["c", "d"],
+      "guide": true,
+      "baseline": 2,
+      "compared": 2,
+      "failed": true
+    }
+  ],
+  "duplicateCases": [
+    {
+      "name": "a duplicate cannot replace a missing selected head result",
+      "headSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "e"] },
+      "headIds": ["a", "b", "c", "d"],
+      "duplicateSide": "head"
+    },
+    {
+      "name": "a duplicate cannot replace a missing selected base result",
+      "baseIds": ["a", "b", "c", "d"],
+      "headSample": { "cases": 5, "seed": "pr", "ids": ["a", "b", "c", "d", "e"] },
+      "duplicateSide": "base"
+    }
+  ],
+  "invalidResults": [
+    {
+      "name": "a passing duplicate cannot cover an earlier error",
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["a", "c"] },
+      "repeatCase": "a",
+      "message": "duplicate case result \"a\""
+    },
+    {
+      "name": "a result outside a no-drop plan cannot satisfy a reduced plan",
+      "datasetSize": 2,
+      "baseSample": { "cases": 1, "seed": "pr", "ids": ["a"] },
+      "headSample": { "cases": 2, "seed": "pr", "ids": ["b", "c"] },
+      "headIds": ["a", "b"],
+      "message": "case result \"a\" is outside the no-drop sample"
+    }
+  ],
+  "invalidNewest": [
+    {
+      "name": "a boolean dataset size does not match a numeric total",
+      "datasetSize": true,
+      "sample": { "cases": 1, "seed": "pr", "total": 1, "ids": ["a"] }
+    }
+  ]
+}
