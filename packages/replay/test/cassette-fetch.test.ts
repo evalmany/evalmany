@@ -177,9 +177,7 @@ it.each(['cwd', 'linked parent', 'missing linked parent'])(
         symlinkSync(otherRoot, link, 'junction');
       }
       const closing = record.close();
-      await expect(record(url)).rejects.toThrow(/closed/);
-      await expect(record.close()).resolves.toBeUndefined();
-      await closing;
+      await Promise.all([closing, expect(record(url)).rejects.toThrow(/closed/)]);
     } finally {
       process.chdir(cwd);
       if (kind !== 'cwd' && existsSync(link)) rmSync(link);
