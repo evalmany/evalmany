@@ -692,16 +692,24 @@ describe.each(forms)('%s span recording', (form) => {
     },
   );
 
-  it('ignores the task that resumes after its timeout', async () => {
+  it('ignores the task that resumes after its timeout', { timeout: 5_000 }, async () => {
     const reporter = memoryReporter();
     const release = Promise.withResolvers<void>();
-    const late = Promise.withResolvers<void>();
+    const timeoutMs = 1;
+    let resumed = false;
     let reads = 0;
-    // The real trial timer is the behavior under test. The task waits on a latch, not a sleep.
+    // Hold the clock until the task starts. The test form requires a real wake timer.
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => {
+      // Let an outstanding trial expire even if it never entered the task.
+      vi.advanceTimersByTime(timeoutMs + 1);
+      vi.useRealTimers();
+    });
     await record(
       form,
       async (_input, ctx) => {
         ctx.span(span());
+        vi.advanceTimersByTime(timeoutMs + 1);
         await release.promise;
         ctx.span({
           get name() {
@@ -709,14 +717,16 @@ describe.each(forms)('%s span recording', (form) => {
             return '';
           },
         } as Span);
-        late.resolve();
+        resumed = true;
         return 'answer';
       },
       [reporter],
-      1,
+      timeoutMs,
     );
     release.resolve();
-    await late.promise;
+    // The task awaited the latch first, so its continuation runs before this one.
+    await release.promise;
+    expect(resumed, 'task did not finish its late span call').toBe(true);
     expect(reads).toBe(0);
     const trial = reporter.events.find((event) => event.type === 'TrialCompleted');
     expect(trial?.outcome).toBe('error');
