@@ -179,6 +179,8 @@ class HistoryRun(TypedDict):
     # `summary.ok` of `RunCompleted`, or `None` for a run without it.
     ok: bool | None
     stoppedBy: NotRequired[str]
+    # The class of `summary.error` in `RunCompleted`: the run itself failed.
+    errorClass: NotRequired[Literal["infrastructure", "misuse"]]
     # The file that holds the run.
     file: str
     cases: list[CaseRecord]

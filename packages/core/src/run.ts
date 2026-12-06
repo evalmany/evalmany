@@ -1,18 +1,20 @@
 import { type CheckCoverage, type CloseCoverage, evaluateCheck } from './checks.js';
-import { toErrorInfo } from './errors.js';
-import { type CaseCompleted, EventBus } from './events.js';
+import { errorFrom, isInfrastructureError, isMisuse, toErrorInfo } from './errors.js';
+import { type CaseCompleted, EventBus, type EventInput } from './events.js';
 import { refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
-import { datasetHash, recordedConfig, sha256Hex } from './hash.js';
+import { canonicalCases, recordedConfig, sha256Hex } from './hash.js';
 import { canonicalText, copyInput, freezeRecorded } from './json.js';
 import { LOG_ATTACHMENT, type SkippedLogs } from './logs.js';
 import { DEFAULT_TRIAL_TIMEOUT_MS, type RunOptions, type StartRunOptions } from './options.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
+import { type CaseContext, REDACTION_MARKER, RunRedaction } from './redaction.js';
 import { type CasePlan, casePlan } from './sampling.js';
 import { describeValue } from './text.js';
 import { failureDetail, runTrial, scoreTask } from './trial.js';
 import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
 import type {
+  Attachment,
   CaseOutcome,
   CaseResult,
   CheckOutcome,
@@ -60,13 +62,15 @@ export interface Run<I, E> {
 /** A run as `openRun` makes it: a `Run`, and `runCaseDetailed`, which `runEval` and the suites call. */
 export interface OpenRun<I, E> extends Run<I, E> {
   readonly coverage: CloseCoverage | undefined;
+  /** Redacted check and reporter diagnostics for the runner, when redaction is enabled. */
+  readonly diagnostics: RunDiagnostics | undefined;
   readonly clock: { now(): number };
-  /** Records and returns the skip reason if a cutoff blocks a queued, unmarked case. */
+  /** Records a blocked queued case and returns its reporter-facing result. */
   skipBlockedCase(
     evalCase: EvalCase<I, E>,
     caseSignal?: AbortSignal,
     now?: number,
-  ): string | undefined;
+  ): CaseResult | undefined;
   /** Cuts sibling trials when a case throws. */
   abort(reason: unknown): void;
   /** `runCase`, with what the test report of the case needs besides its result. */
@@ -76,12 +80,23 @@ export interface OpenRun<I, E> extends Run<I, E> {
 /** What `runCaseDetailed` gives: the result of the case, and the logs that no trial result holds. */
 export interface CaseRun {
   result: CaseResult;
+  /** Redacted result for the adapter. Programmatic callers still receive `result`. */
+  display?: CaseResult;
   /**
    * The logs of a trial that called `ctx.skip` after the counted trials decided that the case
    * failed or ended in `error`. The trial has no result, so the test report shows them from here.
    */
   skippedLogs?: SkippedLogs;
 }
+
+interface CaseEnd {
+  result: CaseResult;
+  skippedTrial?: TrialResult;
+  /** A cutoff before a verdict, separate from the detail of the last trial error. */
+  cut?: string;
+}
+
+type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
 
 /**
  * What the form of an eval decides in a run: how one trial runs, and the input of a case. The
@@ -159,6 +174,10 @@ interface RunState<I, E> {
   readonly form: RunForm<I, E>;
   readonly bus: EventBus;
   readonly guards: Guards;
+  readonly redact: RunRedaction | undefined;
+  readonly expected: ReadonlyMap<string, unknown> | undefined;
+  readonly recordedTrials: WeakMap<TrialResult, TrialResult> | undefined;
+  readonly recordedCases: Map<string, CaseResult> | undefined;
   readonly usage: UsageTotals;
   readonly openCaseIds: Set<string> | undefined;
   /** The time limit of each trial. */
@@ -167,6 +186,7 @@ interface RunState<I, E> {
   readonly clock: { now(): number };
   readonly started: number;
   coverage?: CloseCoverage;
+  diagnostics?: RunDiagnostics;
   /** True once `finish()` was called. */
   finished(): boolean;
 }
@@ -178,12 +198,31 @@ export async function openRun<I, E>(
   form: RunForm<I, E>,
 ): Promise<OpenRun<I, E>> {
   const runId = crypto.randomUUID();
-  const hash = await datasetHash({ cases: spec.datasetCases });
+  const casesText = canonicalCases({ cases: spec.datasetCases });
+  const hash = `sha256:${await sha256Hex(casesText)}`;
   const config = spec.configText === undefined ? undefined : await recordedConfig(spec.configText);
   const usage = new UsageTotals();
   const bus = new EventBus(runId, options.reporters ?? []);
   const { clock } = bus;
   const started = clock.now();
+  const hook = bus.hasReporters || spec.inSuite ? options.redact : undefined;
+  const redact = hook == null ? undefined : new RunRedaction(hook);
+  if (bus.hasReporters || redact !== undefined) {
+    const { sample } = options;
+    const event = {
+      type: 'RunStarted',
+      evalName: spec.name,
+      dataset: { id: spec.datasetId, hash, size: spec.datasetCases.length },
+      library: { name: '@trialkit/core', version: VERSION },
+      policy: spec.policy,
+      labels: { ...options.labels },
+      ...(sample !== undefined && {
+        sample: { ...sample, total: spec.datasetCases.length, ids: spec.cases.map(({ id }) => id) },
+      }),
+      ...config,
+    } satisfies EventInput;
+    bus.emit(redact?.record(event) ?? event);
+  }
   let finished: Promise<RunResult> | undefined;
   const state: RunState<I, E> = {
     runId,
@@ -192,6 +231,10 @@ export async function openRun<I, E>(
     options,
     form,
     bus,
+    redact,
+    expected: redact === undefined ? undefined : snapshotExpected(spec.datasetCases, casesText),
+    recordedTrials: redact === undefined ? undefined : new WeakMap(),
+    recordedCases: redact !== undefined && spec.inSuite ? new Map() : undefined,
     guards: startGuards(options, usage.all, clock, started),
     usage,
     openCaseIds: bus.hasReporters ? new Set() : undefined,
@@ -202,22 +245,6 @@ export async function openRun<I, E>(
   };
   const results = new Map<string, CaseResult>();
   const claim = caseClaims(state);
-  if (state.bus.hasReporters) {
-    const { sample } = options;
-    const total = spec.datasetCases.length;
-    state.bus.emit({
-      type: 'RunStarted',
-      evalName: spec.name,
-      dataset: { id: spec.datasetId, hash, size: total },
-      library: { name: '@trialkit/core', version: VERSION },
-      policy: spec.policy,
-      labels: { ...options.labels },
-      ...(sample !== undefined && {
-        sample: { ...sample, total, ids: spec.cases.map(({ id }) => id) },
-      }),
-      ...config,
-    });
-  }
 
   async function runCaseDetailed(
     evalCase: EvalCase<I, E>,
@@ -227,13 +254,16 @@ export async function openRun<I, E>(
     const registered = claim(evalCase);
     try {
       const ran = await runClaimedCase(state, registered, caseSignal);
-      // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
-      if (finished === undefined) recordCase(state, results, ran.result);
-      return ran;
+      return recordCase(state, results, registered, ran);
     } catch (error) {
       // A callback (`filter`) threw, so the case has no result: the run did not run everything.
       // A trial never gets here, because its errors end in its result. The caller gets the error.
       state.guards.stop('error');
+      if (state.redact !== undefined && state.spec.inSuite) {
+        const classification = classificationOf(error);
+        const diagnostic = state.redact.record({ type: 'Diagnostic', error: toErrorInfo(error) });
+        throw errorFrom(diagnostic.error, classification);
+      }
       throw error;
     }
   }
@@ -245,15 +275,17 @@ export async function openRun<I, E>(
     get coverage() {
       return state.coverage;
     },
+    get diagnostics() {
+      return state.diagnostics;
+    },
     skipBlockedCase(evalCase, caseSignal, now) {
       if (evalCase.skip != null) return;
       const reason = state.guards.blocked(caseSignal, now);
       if (reason === undefined) return;
-      const result = emptyResult(claim(evalCase));
-      result.outcome = 'skip';
-      result.reason = reason;
-      recordCase(state, results, sealCase(result));
-      return reason;
+      const row = claim(evalCase);
+      const result = sealCase({ ...emptyResult(row), outcome: 'skip', reason });
+      const ran = recordCase(state, results, row, { result });
+      return ran.display ?? ran.result;
     },
     abort: state.guards.abort,
     runCase: async (evalCase, caseOptions) => (await runCaseDetailed(evalCase, caseOptions)).result,
@@ -266,6 +298,40 @@ export async function openRun<I, E>(
       }
       return finished;
     },
+  };
+}
+
+function classificationOf(error: unknown): 'misuse' | 'infrastructure' | 'failure' {
+  if (isMisuse(error)) return 'misuse';
+  return isInfrastructureError(error) ? 'infrastructure' : 'failure';
+}
+
+/** Reuse the dataset's hash snapshot, not caller-owned values with accessors or toJSON. */
+function snapshotExpected(
+  cases: readonly EvalCase<unknown>[],
+  text: string,
+): ReadonlyMap<string, unknown> | undefined {
+  if (!cases.some(({ expected }) => typeof expected === 'object' && expected !== null)) return;
+  const rows = JSON.parse(text) as { id: string; expected?: unknown }[];
+  return new Map(
+    rows.flatMap(({ id, expected }) =>
+      expected === undefined ? [] : [[id, freezeRecorded(expected)] as const],
+    ),
+  );
+}
+
+function caseContext(
+  row: EvalCase<unknown>,
+  expected: ReadonlyMap<string, unknown> | undefined,
+): CaseContext {
+  const { expected: original } = row;
+  const value =
+    typeof original === 'object' && original !== null ? expected?.get(row.id) : original;
+  return {
+    ...(value !== undefined &&
+      typeof value !== 'function' &&
+      typeof value !== 'symbol' && { expected: value }),
+    ...(row.metadata !== undefined && { metadata: row.metadata }),
   };
 }
 
@@ -301,7 +367,7 @@ async function runClaimedCase<I, E>(
   state: RunState<I, E>,
   evalCase: EvalCase<I, E>,
   caseSignal: AbortSignal | undefined,
-): Promise<CaseRun> {
+): Promise<CaseEnd> {
   const skipReason = skipReasonFor(state, evalCase, caseSignal);
   // A serial suite can finish inside its filter. The admitted case must fail its runner test,
   // but its result must not enter the finished run.
@@ -352,18 +418,60 @@ async function hashOfText(text: string | undefined): Promise<string | undefined>
   return text === undefined ? undefined : `sha256:${await sha256Hex(text)}`;
 }
 
-/** Stores a completed case and emits its summary once. */
+/** Commits a case and publishes the same evidence that its runner test can see. */
 function recordCase<I, E>(
   state: RunState<I, E>,
   results: Map<string, CaseResult>,
-  result: CaseResult,
-): void {
-  results.set(result.caseId, result);
-  if (!state.bus.hasReporters) return;
+  row: EvalCase<I, E>,
+  ending: CaseEnd,
+): CaseRun {
+  const { redact, bus } = state;
+  const { result, skippedTrial } = ending;
+  if (redact === undefined) {
+    if (!state.finished()) {
+      results.set(result.caseId, result);
+      if (bus.hasReporters) bus.emit(caseEvent(state, result));
+      state.openCaseIds?.delete(result.caseId);
+    }
+    return { result, ...logExcerpt(skippedTrial) };
+  }
+  const display = caseDisplay(state, row, ending);
+  if (state.finished()) return { result, display };
+  return commitRedactedCase(state, results, row, ending, display, redact);
+}
+
+function commitRedactedCase(
+  state: RunState<unknown, unknown>,
+  results: Map<string, CaseResult>,
+  row: EvalCase<unknown>,
+  { result, skippedTrial }: CaseEnd,
+  display: CaseResult,
+  redact: RunRedaction,
+): CaseRun {
+  const recorded = redact.record(caseEvent(state, display), caseContext(row, state.expected));
+  const { reason: _, ...counts } = display;
+  const shown = sealCase({
+    ...counts,
+    ...(recorded.reason !== undefined && { reason: recorded.reason }),
+  });
+  if (!state.finished()) {
+    results.set(result.caseId, result);
+    if (shown.outcome === 'skip') state.recordedCases?.set(result.caseId, shown);
+    state.openCaseIds?.delete(result.caseId);
+    state.bus.emit(recorded);
+  }
+  const skippedDisplay =
+    skippedTrial === undefined ? undefined : state.recordedTrials?.get(skippedTrial);
+  return { result, display: shown, ...logExcerpt(skippedDisplay) };
+}
+
+type CaseCompletedInput = Extract<EventInput, { type: 'CaseCompleted' }>;
+
+function caseEvent(state: RunState<unknown, unknown>, result: CaseResult): CaseCompletedInput {
   const { caseId, outcome, reason, passes, failures, errors, inputHash } = result;
-  const started = state.openCaseIds?.delete(caseId);
+  const started = state.openCaseIds?.has(caseId);
   const test = state.spec.testTarget?.(caseId);
-  state.bus.emit({
+  return {
     type: 'CaseCompleted',
     caseId,
     outcome,
@@ -374,7 +482,32 @@ function recordCase<I, E>(
     ...(state.options.sample && !started && result.tags.length > 0 && { tags: result.tags }),
     ...(inputHash !== undefined && { inputHash }),
     ...(test !== undefined && { test }),
-  });
+  };
+}
+
+function caseDisplay(
+  state: RunState<unknown, unknown>,
+  row: EvalCase<unknown>,
+  { result, cut }: CaseEnd,
+): CaseResult {
+  const { reason, ...counts } = result;
+  const trials = result.trials.flatMap((trial) => state.recordedTrials?.get(trial) ?? []);
+  const display = { ...counts, trials };
+  if (result.outcome === 'fail')
+    return { ...display, ...caseVerdict(row, display, 'fail', state.spec.policy) };
+  if (result.outcome === 'error') return erroredCase(display, cut);
+  return {
+    ...display,
+    ...(reason !== undefined && {
+      reason: state.finished() ? 'run finished before recording the case' : reason,
+    }),
+  };
+}
+
+function logExcerpt(trial: TrialResult | undefined): { skippedLogs?: SkippedLogs } {
+  if (trial === undefined) return {};
+  const attachments = trial.attachments.filter((item) => item.name === LOG_ATTACHMENT);
+  return attachments.length === 0 ? {} : { skippedLogs: { trial: trial.trial, attachments } };
 }
 
 /** Runs the trials of a case while its policy wants another one and nothing stops the run. */
@@ -382,7 +515,7 @@ async function runTrials<I, E>(
   state: RunState<I, E>,
   evalCase: EvalCase<I, E>,
   caseSignal: AbortSignal | undefined,
-): Promise<CaseRun> {
+): Promise<CaseEnd> {
   const { bus, guards } = state;
   const caseStop = caseSignal ? AbortSignal.any([caseSignal]) : undefined;
   if (!state.finished()) state.openCaseIds?.add(evalCase.id);
@@ -408,13 +541,13 @@ async function runTrials<I, E>(
     } finally {
       guards.leaveTrial();
     }
-    if (!recordTrial(state, evalCase, result, end, origin.started) || end.refused) {
-      return { result: erroredCase(result) };
-    }
-    if (end.skip !== undefined) return skipped(state, evalCase, result, end.result, end.skip);
-    if (end.caseAborted) return { result: settle(state, evalCase, result, caseSignal, true) };
+    const recorded = recordTrial(state, evalCase, result, end, origin.started);
+    if (recorded === 'stop' || end.refused) return { result: erroredCase(result) };
+    if (typeof recorded === 'object')
+      return skipped(state, evalCase, result, end.result, recorded.skip);
+    if (end.caseAborted) return settle(state, evalCase, result, caseSignal, true);
   }
-  return { result: settle(state, evalCase, result, caseSignal) };
+  return settle(state, evalCase, result, caseSignal);
 }
 
 /** Runs one trial. In a suite of a runner adapter, fake timers would stop its time limit. */
@@ -437,6 +570,7 @@ function startTrial<I, E>(
       caseSignal,
       timeoutMs,
       bus,
+      redact: state.redact,
       origin,
       onCut,
       observeCaller: guards.observeCaller,
@@ -450,39 +584,91 @@ function recordTrial<I, E>(
   state: RunState<I, E>,
   evalCase: EvalCase<I, E>,
   result: CaseAccumulator,
-  { result: trial, usage, skip }: TrialEnd,
+  { result: trial, usage, skip, settleAttachments }: TrialEnd,
   started: number,
-): boolean {
-  let accepted = true;
-  try {
-    if (usage !== undefined && !state.finished()) state.usage.addTrial(usage);
-  } catch (error) {
-    accepted = false;
-    trial.outcome = 'error';
-    trial.errorClass = 'misuse';
-    trial.error = toErrorInfo(error);
-    trial.scores = [];
-    if (skip !== undefined) trial.durationMs = Math.max(0, state.bus.clock.now() - started);
-    state.guards.usageOverflow();
-  }
-  if (accepted && skip !== undefined) return true;
-  if (accepted && usage !== undefined) recordTrialUsage(trial, usage);
+): 'counted' | 'stop' | { skip: string } {
+  const accepted = acceptTrialUsage(state, trial, usage, skip, started);
+  const skipReason = accepted ? skip : undefined;
+  publishTrial(state, evalCase.id, trial, skipReason !== undefined, settleAttachments);
+  if (skipReason !== undefined) return { skip: skipReason };
   freezeRecorded(trial);
   result.trials.push(trial);
   result.passes += Number(trial.outcome === 'pass');
   result.failures += Number(trial.outcome === 'fail');
   result.errors += Number(trial.outcome === 'error');
-  if (state.finished()) return accepted;
-  if (state.bus.hasReporters) {
-    const { attachments: _, ...event } = trial;
-    state.bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
-  }
+  if (state.finished()) return accepted ? 'counted' : 'stop';
   if (trial.outcome === 'error') state.guards.countError();
-  if (accepted || !shouldContinue(result, state.spec.policy)) return accepted;
+  if (accepted) return 'counted';
+  if (!shouldContinue(result, state.spec.policy)) return 'stop';
   const cause = state.guards.stopCause();
   if (cause !== undefined) state.guards.stop(cause);
-  return false;
+  return 'stop';
 }
+
+function acceptTrialUsage(
+  state: RunState<unknown, unknown>,
+  trial: PendingTrialResult,
+  usage: TrialUsage | undefined,
+  skipReason: string | undefined,
+  started: number,
+): boolean {
+  if (usage === undefined) return true;
+  try {
+    if (!state.finished()) state.usage.addTrial(usage);
+  } catch (error) {
+    trial.outcome = 'error';
+    trial.errorClass = 'misuse';
+    trial.error = toErrorInfo(error);
+    trial.scores = [];
+    if (skipReason !== undefined) trial.durationMs = Math.max(0, state.bus.clock.now() - started);
+    state.guards.usageOverflow();
+    return false;
+  }
+  recordTrialUsage(trial, usage);
+  return true;
+}
+
+function completedTrial(
+  caseId: string,
+  trial: TrialResult,
+): Extract<EventInput, { type: 'TrialCompleted' }> {
+  const { attachments: _, ...event } = trial;
+  return { type: 'TrialCompleted', caseId, ...event };
+}
+
+/** Prepare each recorded view without changing the trial results that the eval uses. */
+function publishTrial(
+  state: RunState<unknown, unknown>,
+  caseId: string,
+  trial: TrialResult,
+  didSkip: boolean,
+  settleAttachments: TrialEnd['settleAttachments'],
+): void {
+  const { bus, redact, recordedTrials } = state;
+  if (state.finished() || (!bus.hasReporters && redact === undefined)) return;
+  const completed = didSkip ? undefined : completedTrial(caseId, trial);
+  if (redact === undefined) {
+    if (completed !== undefined) bus.emit(completed);
+    return;
+  }
+  const attachments = settleAttachments?.(didSkip ? 'skip' : trial.outcome) ?? [];
+  const event = completed === undefined ? undefined : redact.record(completed);
+  if (event !== undefined) bus.emit(event);
+  const shown = shownTrial(trial, event, attachments);
+  recordedTrials?.set(trial, shown);
+}
+
+function shownTrial(
+  trial: TrialResult,
+  event: TrialCompletedInput | undefined,
+  attachments: readonly Attachment[],
+): TrialResult {
+  if (event === undefined) return { ...trial, attachments };
+  const { caseId: _, type: __, ...fields } = event;
+  return { ...fields, attachments };
+}
+
+type TrialCompletedInput = Extract<EventInput, { type: 'TrialCompleted' }>;
 
 function recordTrialUsage(trial: PendingTrialResult, usage: TrialUsage): void {
   if (usage.visible) trial.usage = tokenUsage(usage.total);
@@ -506,16 +692,14 @@ function skipped<I, E>(
   result: CaseResult,
   trial: TrialResult,
   reason: string,
-): CaseRun {
+): CaseEnd {
   const { policy } = state.spec;
   const verdict = decide(result.passes, result.passes + result.failures, policy);
   const ended: CaseResult =
     verdict === undefined
       ? { ...result, outcome: 'skip', reason }
       : { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
-  if (ended.outcome !== 'fail' && ended.outcome !== 'error') return { result: ended };
-  const attachments = trial.attachments.filter((attachment) => attachment.name === LOG_ATTACHMENT);
-  return { result: ended, skippedLogs: { trial: trial.trial, attachments } };
+  return { result: ended, skippedTrial: trial };
 }
 
 /**
@@ -530,7 +714,7 @@ function settle<I, E>(
   result: CaseResult,
   caseSignal: AbortSignal | undefined,
   caseAborted = false,
-): CaseResult {
+): CaseEnd {
   const { policy } = state.spec;
   const { guards } = state;
   const wanted = shouldContinue(result, policy);
@@ -538,18 +722,20 @@ function settle<I, E>(
   if (stop !== undefined) guards.stop(stop);
   const verdict = decide(result.passes, result.passes + result.failures, policy);
   if (verdict !== undefined) {
-    return { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
+    return { result: { ...result, ...caseVerdict(evalCase, result, verdict, policy) } };
   }
   // A guard can leave a case without a verdict, like the token budget. (A wanted trial means that
   // the errors did not use up the retries.)
   if (stop !== undefined && stop !== 'signal') {
-    return { ...result, outcome: 'skip', reason: `${guards.reasonOf(stop)} before the verdict` };
+    return {
+      result: { ...result, outcome: 'skip', reason: `${guards.reasonOf(stop)} before the verdict` },
+    };
   }
   // The errors used up the retries: the error of the last trial is the reason.
-  if (!wanted) return erroredCase(result);
+  if (!wanted) return { result: erroredCase(result) };
   // The policy wanted another trial, and an abort or `finish()` kept it from starting.
-  if (caseAborted) return erroredCase(result, 'case aborted before the verdict');
-  return erroredCase(result, cutShort(guards.signal, caseSignal));
+  const cut = caseAborted ? 'case aborted before the verdict' : cutShort(guards.signal, caseSignal);
+  return { result: erroredCase(result, cut), cut };
 }
 
 /**
@@ -568,7 +754,7 @@ async function finishRun<I, E>(
   state: RunState<I, E>,
   results: ReadonlyMap<string, CaseResult>,
 ): Promise<RunResult> {
-  const { spec, bus, guards, usage } = state;
+  const { spec, bus, guards, usage, redact } = state;
   bus.finishWork();
   guards.end();
   const covered: CheckCoverage = { skippedIds: new Set(), trials: [] };
@@ -590,10 +776,11 @@ async function finishRun<I, E>(
     if (result === undefined) continue;
     cases.push(result);
     if (row.skip == null) counted++;
-    if (covered.skippedIds.has(row.id)) runtimeSkips.push(result);
+    if (covered.skippedIds.has(row.id))
+      runtimeSkips.push(state.recordedCases?.get(row.id) ?? result);
   }
   state.coverage = { counted, skipped: runtimeSkips, trials: covered.trials };
-  for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
+  const shownChecks = recordChecks(bus, redact, checks);
   const durationMs = Math.max(0, state.clock.now() - state.started);
   const usageBy = usage.by();
   const { stoppedBy } = guards;
@@ -602,6 +789,7 @@ async function finishRun<I, E>(
     usage: usage.all.snapshot(),
     ...(usageBy !== undefined && { usageBy }),
     ...(stoppedBy !== undefined && { stoppedBy }),
+    ...(redact?.failed && { error: { errorClass: 'misuse', message: REDACTION_MARKER } }),
   });
   if (bus.hasReporters) {
     const openCaseIds = state.openCaseIds;
@@ -611,8 +799,7 @@ async function finishRun<I, E>(
       ...(openCaseIds?.size && { openCaseIds: [...openCaseIds] }),
     });
   }
-  // A short trial limit says nothing about how long a file or network reporter needs to flush.
-  const reporterErrors = await bus.close(Math.max(state.timeoutMs, DEFAULT_TRIAL_TIMEOUT_MS));
+  const reporterErrors = await closeReporters(state, shownChecks);
   return {
     runId: state.runId,
     evalName: spec.name,
@@ -623,6 +810,42 @@ async function finishRun<I, E>(
     summary,
     reporterErrors,
   };
+}
+
+async function closeReporters(
+  state: RunState<unknown, unknown>,
+  checks: CheckResult[],
+): Promise<RunResult['reporterErrors']> {
+  // A short trial limit says nothing about how long a file or network reporter needs to flush.
+  const reporterErrors = await state.bus.close(Math.max(state.timeoutMs, DEFAULT_TRIAL_TIMEOUT_MS));
+  if (state.redact !== undefined && state.spec.inSuite) {
+    state.diagnostics = {
+      checks,
+      reporterErrors: reporterErrors.map(() => ({
+        name: 'Error',
+        message: 'reporter delivery failed',
+      })),
+    };
+  }
+  return reporterErrors;
+}
+
+function recordChecks(
+  bus: EventBus,
+  redact: RunRedaction | undefined,
+  checks: CheckResult[],
+): CheckResult[] {
+  if (redact === undefined) {
+    if (bus.hasReporters)
+      for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
+    return checks;
+  }
+  return checks.map((check) => {
+    const event = redact.record({ type: 'CheckCompleted', ...check });
+    bus.emit(event);
+    const { type: _, ...shown } = event;
+    return shown;
+  });
 }
 
 /** Returns the definition unchanged; it exists so TypeScript infers the input and output types. */
@@ -736,7 +959,7 @@ function summarize(
   checks: CheckResult[],
   partial: boolean,
   durationMs: number,
-  extra: Pick<RunSummary, 'usage' | 'usageBy' | 'stoppedBy'>,
+  extra: Pick<RunSummary, 'usage' | 'usageBy' | 'stoppedBy' | 'error'>,
 ): RunSummary {
   const caseCounts: Record<CaseOutcome, number> = {
     pass: 0,
@@ -751,6 +974,11 @@ function summarize(
   for (const { outcome } of checks) checkCounts[outcome]++;
   const failed = caseCounts.fail + caseCounts.error + checkCounts.fail + checkCounts.error;
   const verdicts = caseCounts.pass + caseCounts.fail + caseCounts.xfail + caseCounts.xpass;
-  const ok = failed === 0 && extra.stoppedBy === undefined && !partial && verdicts > 0;
+  const ok =
+    failed === 0 &&
+    extra.error === undefined &&
+    extra.stoppedBy === undefined &&
+    !partial &&
+    verdicts > 0;
   return { cases: caseCounts, checks: checkCounts, ok, durationMs, ...extra };
 }

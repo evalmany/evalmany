@@ -199,6 +199,7 @@ export declare function fromDecisionFunction(id: string, decide: (request: Decis
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
 }
+export declare function errorFrom({ name, message, stack, cause }: ErrorInfo, classification?: 'failure' | 'infrastructure' | 'misuse'): Error;
 export declare function failureReason(value: unknown): string;
 export declare function infrastructureError(message: string, options?: {
     cause?: unknown;
@@ -350,6 +351,7 @@ export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, typ
 export { fromStream } from './stream.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
 export { jsonlSink, type LineSink } from './reporters/jsonl.js';
+export { omitPassingOutputs, type Redact, type RedactionRecord } from './redaction.js';
 export { type AttachmentAdded, type CaseCompleted, type CaseStarted, type CheckCompleted, type Reporter, type RunCompleted, type RunStarted, SCHEMA_VERSION, type TrialCompleted, type TrialkitEvent, type TrialStarted, } from './events.js';
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
@@ -397,6 +399,7 @@ export declare function isObject(value: unknown): value is Record<string, unknow
 export declare function isPlainObject(value: unknown): value is Record<string, unknown>;
 export declare function jsonLevels(value: unknown): number;
 export declare function nestsTooDeep(text: string): boolean;
+export declare function plainEventText(value: unknown): string;
 export declare function plainJsonContainerKind(value: unknown): 'array' | 'object' | undefined;
 
 === dist/cjs/logs.d.ts ===
@@ -566,6 +569,7 @@ export declare function runFilePath(options: RunFileOptions, reporter: string, e
 
 === dist/cjs/options.d.ts ===
 import type { CasePredicate, SampleOptions } from './types.js';
+import type { Redact } from './redaction.js';
 import type { Reporter } from './events.js';
 export declare const DEFAULT_TRIAL_TIMEOUT_MS = 120000;
 export interface RunOptions extends StartRunOptions {
@@ -576,6 +580,7 @@ export interface StartRunOptions {
     runTimeoutMs?: number | undefined;
     maxErrors?: number | undefined;
     reporters?: readonly Reporter[] | undefined;
+    redact?: Redact | undefined;
     filter?: CasePredicate | undefined;
     sample?: SampleOptions | undefined;
     signal?: AbortSignal | undefined;
@@ -621,7 +626,7 @@ export declare const trialRateChecks: unique symbol;
 
 === dist/cjs/recorder.d.ts ===
 import type { Attachment, TrialContext } from './types.js';
-import type { PendingTrialResult, TrialInput } from './trial-types.js';
+import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
 import { UsageTotals } from './usage.js';
 export declare const RUN_ATTACHMENT = "run";
 export interface TrialRecorder {
@@ -629,13 +634,68 @@ export interface TrialRecorder {
     readonly scorerCtx: TrialContext;
     readonly attachments: Attachment[];
     readonly ended: boolean;
+    readonly settleAttachments: TrialEnd['settleAttachments'];
     attach(name: string, value: unknown): void;
     end(): void;
     readonly usage: UsageTotals;
     readonly metrics: Readonly<Record<string, number>>;
     fill(result: PendingTrialResult): void;
 }
-export declare function startRecorder<I, E>({ evalCase, trial, bus, origin }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin'>, signal: AbortSignal): TrialRecorder;
+export declare function startRecorder<I, E>({ evalCase, trial, bus, origin, redact, }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin' | 'redact'>, signal: AbortSignal): TrialRecorder;
+
+=== dist/cjs/redaction.d.ts ===
+export {};
+import type { ErrorInfo, Metadata, Score, TrialOutcome } from './types.js';
+import type { EventInput } from './events.js';
+type Attachment = Extract<EventInput, {
+    type: 'AttachmentAdded';
+}>;
+type Case = Extract<EventInput, {
+    type: 'CaseCompleted';
+}>;
+export type CaseContext = {
+    readonly expected?: unknown;
+    readonly metadata?: Readonly<Metadata>;
+};
+type Check = Extract<EventInput, {
+    type: 'CheckCompleted';
+}>;
+type Diagnostic = {
+    type: 'Diagnostic';
+    error: ErrorInfo;
+};
+export declare const REDACTION_MARKER = "[redaction failed]";
+export type Redact = (record: RedactionRecord) => RedactionRecord;
+type Redactable = Start | Attachment | Trial | Case | Check | Diagnostic;
+export type RedactionRecord = Pick<Start, 'type' | 'labels' | 'config'> | (Pick<Attachment, 'type' | 'value'> & {
+    readonly name: string;
+    readonly outcome?: TrialOutcome | 'skip';
+}) | (Pick<Trial, 'type' | 'outcome'> & {
+    readonly scores: readonly WritableScore[];
+    spans?: Trial['spans'];
+    metrics?: Trial['metrics'];
+    error?: ErrorInfo;
+    traceId?: string;
+}) | (Pick<Case, 'type' | 'reason'> & CaseContext) | Pick<Check, 'type' | 'reason' | 'data'> | Diagnostic;
+export declare class RunRedaction {
+    #private;
+    constructor(redact: Redact);
+    get failed(): boolean;
+    record<T extends Redactable>(event: T, context?: CaseContext | TrialOutcome | 'skip'): T;
+}
+type Start = Extract<EventInput, {
+    type: 'RunStarted';
+}>;
+type Trial = Extract<EventInput, {
+    type: 'TrialCompleted';
+}>;
+type WritableScore = Omit<Score, 'reason' | 'data'> & {
+    reason?: string;
+    data?: unknown;
+};
+export declare function omitPassingOutputs(options?: {
+    maxChars?: number | undefined;
+}): Redact;
 
 === dist/cjs/reporters/console.d.ts ===
 import type { Reporter } from '../events.js';
@@ -654,6 +714,7 @@ export interface LineSink {
 export declare function jsonlSink(sink: LineSink): Reporter;
 
 === dist/cjs/run.d.ts ===
+export {};
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
 import { type CaseCompleted } from './events.js';
@@ -665,14 +726,16 @@ import { type SkippedLogs } from './logs.js';
 import { type Validated } from './validate.js';
 export interface CaseRun {
     result: CaseResult;
+    display?: CaseResult;
     skippedLogs?: SkippedLogs;
 }
 export interface OpenRun<I, E> extends Run<I, E> {
     readonly coverage: CloseCoverage | undefined;
+    readonly diagnostics: RunDiagnostics | undefined;
     readonly clock: {
         now(): number;
     };
-    skipBlockedCase(evalCase: EvalCase<I, E>, caseSignal?: AbortSignal, now?: number): string | undefined;
+    skipBlockedCase(evalCase: EvalCase<I, E>, caseSignal?: AbortSignal, now?: number): CaseResult | undefined;
     abort(reason: unknown): void;
     runCaseDetailed(evalCase: EvalCase<I, E>, options?: {
         signal?: AbortSignal;
@@ -686,6 +749,7 @@ export interface Run<I, E> {
     }): Promise<CaseResult>;
     finish(): Promise<RunResult>;
 }
+type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
 export interface RunForm<I, E> {
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
@@ -813,6 +877,7 @@ export interface SuiteParts<I, E> {
     name: string;
     evalName: string;
     labels?: Readonly<Record<string, string>> | undefined;
+    privateLabels?: boolean;
     cases: readonly EvalCase<I, E>[];
     caseById(id: string): EvalCase<I, E> | undefined;
     modes?: ReadonlyMap<string, 'only' | 'skip'>;
@@ -824,7 +889,7 @@ export interface SuiteParts<I, E> {
     runCase(run: OpenRun<I, E>, evalCase: EvalCase<I, E>, signal: AbortSignal | undefined, hooks: TrialHooks | undefined): Promise<TestReport>;
 }
 export interface SuiteScope {
-    reserve(name: string, labels: Readonly<Record<string, string>> | undefined): () => void;
+    reserve(name: string, labels: Readonly<Record<string, string>> | undefined, privateLabels?: boolean): () => void;
 }
 export interface SuiteTest {
     readonly name: string;
@@ -950,14 +1015,16 @@ export declare function plural(count: number, noun: string): string;
 export declare function trimText(value: string): string;
 
 === dist/cjs/trial-types.d.ts ===
-import type { EvalCase, TrialResult } from './types.js';
+import type { Attachment, EvalCase, TrialOutcome, TrialResult } from './types.js';
 import type { EventBus } from './events.js';
+import type { RunRedaction } from './redaction.js';
 import type { TrialUsage } from './usage.js';
 export type PendingTrialResult = {
     -readonly [Field in keyof TrialResult]: TrialResult[Field];
 };
 export interface TrialEnd {
     readonly result: PendingTrialResult;
+    readonly settleAttachments?: ((outcome: TrialOutcome | 'skip') => readonly Attachment[]) | undefined;
     readonly usage?: TrialUsage | undefined;
     readonly skip?: string | undefined;
     readonly caseAborted?: boolean;
@@ -970,6 +1037,7 @@ export interface TrialInput<I, E> {
     caseSignal?: AbortSignal | undefined;
     timeoutMs: number;
     bus: EventBus;
+    redact?: RunRedaction | undefined;
     origin: {
         clock: {
             now(): number;
@@ -1078,6 +1146,10 @@ export interface RunSummary {
     cases: Record<CaseOutcome, number>;
     checks: Record<CheckOutcome, number>;
     ok: boolean;
+    error?: {
+        errorClass: 'misuse';
+        message: string;
+    };
     durationMs: number;
     usage: TokenUsage & {
         inputTokens: number;
@@ -1241,7 +1313,7 @@ export type OptionNames<T> = {
 };
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 export declare const POLICY_FIELDS: readonly ['trials', 'verdict', 'earlyStop', 'errorRetries'];
-export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
+export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "redact" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
 export interface RegisteredDataset<I, E> extends Dataset<I, E> {
     readonly id: string;
     readonly byId: ReadonlyMap<string, EvalCase<I, E>>;
@@ -1478,6 +1550,7 @@ export declare function fromDecisionFunction(id: string, decide: (request: Decis
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
 }
+export declare function errorFrom({ name, message, stack, cause }: ErrorInfo, classification?: 'failure' | 'infrastructure' | 'misuse'): Error;
 export declare function failureReason(value: unknown): string;
 export declare function infrastructureError(message: string, options?: {
     cause?: unknown;
@@ -1629,6 +1702,7 @@ export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, typ
 export { fromStream } from './stream.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
 export { jsonlSink, type LineSink } from './reporters/jsonl.js';
+export { omitPassingOutputs, type Redact, type RedactionRecord } from './redaction.js';
 export { type AttachmentAdded, type CaseCompleted, type CaseStarted, type CheckCompleted, type Reporter, type RunCompleted, type RunStarted, SCHEMA_VERSION, type TrialCompleted, type TrialkitEvent, type TrialStarted, } from './events.js';
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
@@ -1676,6 +1750,7 @@ export declare function isObject(value: unknown): value is Record<string, unknow
 export declare function isPlainObject(value: unknown): value is Record<string, unknown>;
 export declare function jsonLevels(value: unknown): number;
 export declare function nestsTooDeep(text: string): boolean;
+export declare function plainEventText(value: unknown): string;
 export declare function plainJsonContainerKind(value: unknown): 'array' | 'object' | undefined;
 
 === dist/esm/logs.d.ts ===
@@ -1845,6 +1920,7 @@ export declare function runFilePath(options: RunFileOptions, reporter: string, e
 
 === dist/esm/options.d.ts ===
 import type { CasePredicate, SampleOptions } from './types.js';
+import type { Redact } from './redaction.js';
 import type { Reporter } from './events.js';
 export declare const DEFAULT_TRIAL_TIMEOUT_MS = 120000;
 export interface RunOptions extends StartRunOptions {
@@ -1855,6 +1931,7 @@ export interface StartRunOptions {
     runTimeoutMs?: number | undefined;
     maxErrors?: number | undefined;
     reporters?: readonly Reporter[] | undefined;
+    redact?: Redact | undefined;
     filter?: CasePredicate | undefined;
     sample?: SampleOptions | undefined;
     signal?: AbortSignal | undefined;
@@ -1900,7 +1977,7 @@ export declare const trialRateChecks: unique symbol;
 
 === dist/esm/recorder.d.ts ===
 import type { Attachment, TrialContext } from './types.js';
-import type { PendingTrialResult, TrialInput } from './trial-types.js';
+import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
 import { UsageTotals } from './usage.js';
 export declare const RUN_ATTACHMENT = "run";
 export interface TrialRecorder {
@@ -1908,13 +1985,68 @@ export interface TrialRecorder {
     readonly scorerCtx: TrialContext;
     readonly attachments: Attachment[];
     readonly ended: boolean;
+    readonly settleAttachments: TrialEnd['settleAttachments'];
     attach(name: string, value: unknown): void;
     end(): void;
     readonly usage: UsageTotals;
     readonly metrics: Readonly<Record<string, number>>;
     fill(result: PendingTrialResult): void;
 }
-export declare function startRecorder<I, E>({ evalCase, trial, bus, origin }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin'>, signal: AbortSignal): TrialRecorder;
+export declare function startRecorder<I, E>({ evalCase, trial, bus, origin, redact, }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin' | 'redact'>, signal: AbortSignal): TrialRecorder;
+
+=== dist/esm/redaction.d.ts ===
+export {};
+import type { ErrorInfo, Metadata, Score, TrialOutcome } from './types.js';
+import type { EventInput } from './events.js';
+type Attachment = Extract<EventInput, {
+    type: 'AttachmentAdded';
+}>;
+type Case = Extract<EventInput, {
+    type: 'CaseCompleted';
+}>;
+export type CaseContext = {
+    readonly expected?: unknown;
+    readonly metadata?: Readonly<Metadata>;
+};
+type Check = Extract<EventInput, {
+    type: 'CheckCompleted';
+}>;
+type Diagnostic = {
+    type: 'Diagnostic';
+    error: ErrorInfo;
+};
+export declare const REDACTION_MARKER = "[redaction failed]";
+export type Redact = (record: RedactionRecord) => RedactionRecord;
+type Redactable = Start | Attachment | Trial | Case | Check | Diagnostic;
+export type RedactionRecord = Pick<Start, 'type' | 'labels' | 'config'> | (Pick<Attachment, 'type' | 'value'> & {
+    readonly name: string;
+    readonly outcome?: TrialOutcome | 'skip';
+}) | (Pick<Trial, 'type' | 'outcome'> & {
+    readonly scores: readonly WritableScore[];
+    spans?: Trial['spans'];
+    metrics?: Trial['metrics'];
+    error?: ErrorInfo;
+    traceId?: string;
+}) | (Pick<Case, 'type' | 'reason'> & CaseContext) | Pick<Check, 'type' | 'reason' | 'data'> | Diagnostic;
+export declare class RunRedaction {
+    #private;
+    constructor(redact: Redact);
+    get failed(): boolean;
+    record<T extends Redactable>(event: T, context?: CaseContext | TrialOutcome | 'skip'): T;
+}
+type Start = Extract<EventInput, {
+    type: 'RunStarted';
+}>;
+type Trial = Extract<EventInput, {
+    type: 'TrialCompleted';
+}>;
+type WritableScore = Omit<Score, 'reason' | 'data'> & {
+    reason?: string;
+    data?: unknown;
+};
+export declare function omitPassingOutputs(options?: {
+    maxChars?: number | undefined;
+}): Redact;
 
 === dist/esm/reporters/console.d.ts ===
 import type { Reporter } from '../events.js';
@@ -1933,6 +2065,7 @@ export interface LineSink {
 export declare function jsonlSink(sink: LineSink): Reporter;
 
 === dist/esm/run.d.ts ===
+export {};
 import type { CaseResult, EvalCase, EvalDefinition, RunResult, SetCheck } from './types.js';
 import type { TrialEnd, TrialInput } from './trial-types.js';
 import { type CaseCompleted } from './events.js';
@@ -1944,14 +2077,16 @@ import { type SkippedLogs } from './logs.js';
 import { type Validated } from './validate.js';
 export interface CaseRun {
     result: CaseResult;
+    display?: CaseResult;
     skippedLogs?: SkippedLogs;
 }
 export interface OpenRun<I, E> extends Run<I, E> {
     readonly coverage: CloseCoverage | undefined;
+    readonly diagnostics: RunDiagnostics | undefined;
     readonly clock: {
         now(): number;
     };
-    skipBlockedCase(evalCase: EvalCase<I, E>, caseSignal?: AbortSignal, now?: number): string | undefined;
+    skipBlockedCase(evalCase: EvalCase<I, E>, caseSignal?: AbortSignal, now?: number): CaseResult | undefined;
     abort(reason: unknown): void;
     runCaseDetailed(evalCase: EvalCase<I, E>, options?: {
         signal?: AbortSignal;
@@ -1965,6 +2100,7 @@ export interface Run<I, E> {
     }): Promise<CaseResult>;
     finish(): Promise<RunResult>;
 }
+type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
 export interface RunForm<I, E> {
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
@@ -2092,6 +2228,7 @@ export interface SuiteParts<I, E> {
     name: string;
     evalName: string;
     labels?: Readonly<Record<string, string>> | undefined;
+    privateLabels?: boolean;
     cases: readonly EvalCase<I, E>[];
     caseById(id: string): EvalCase<I, E> | undefined;
     modes?: ReadonlyMap<string, 'only' | 'skip'>;
@@ -2103,7 +2240,7 @@ export interface SuiteParts<I, E> {
     runCase(run: OpenRun<I, E>, evalCase: EvalCase<I, E>, signal: AbortSignal | undefined, hooks: TrialHooks | undefined): Promise<TestReport>;
 }
 export interface SuiteScope {
-    reserve(name: string, labels: Readonly<Record<string, string>> | undefined): () => void;
+    reserve(name: string, labels: Readonly<Record<string, string>> | undefined, privateLabels?: boolean): () => void;
 }
 export interface SuiteTest {
     readonly name: string;
@@ -2229,14 +2366,16 @@ export declare function plural(count: number, noun: string): string;
 export declare function trimText(value: string): string;
 
 === dist/esm/trial-types.d.ts ===
-import type { EvalCase, TrialResult } from './types.js';
+import type { Attachment, EvalCase, TrialOutcome, TrialResult } from './types.js';
 import type { EventBus } from './events.js';
+import type { RunRedaction } from './redaction.js';
 import type { TrialUsage } from './usage.js';
 export type PendingTrialResult = {
     -readonly [Field in keyof TrialResult]: TrialResult[Field];
 };
 export interface TrialEnd {
     readonly result: PendingTrialResult;
+    readonly settleAttachments?: ((outcome: TrialOutcome | 'skip') => readonly Attachment[]) | undefined;
     readonly usage?: TrialUsage | undefined;
     readonly skip?: string | undefined;
     readonly caseAborted?: boolean;
@@ -2249,6 +2388,7 @@ export interface TrialInput<I, E> {
     caseSignal?: AbortSignal | undefined;
     timeoutMs: number;
     bus: EventBus;
+    redact?: RunRedaction | undefined;
     origin: {
         clock: {
             now(): number;
@@ -2357,6 +2497,10 @@ export interface RunSummary {
     cases: Record<CaseOutcome, number>;
     checks: Record<CheckOutcome, number>;
     ok: boolean;
+    error?: {
+        errorClass: 'misuse';
+        message: string;
+    };
     durationMs: number;
     usage: TokenUsage & {
         inputTokens: number;
@@ -2520,7 +2664,7 @@ export type OptionNames<T> = {
 };
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 export declare const POLICY_FIELDS: readonly ['trials', 'verdict', 'earlyStop', 'errorRetries'];
-export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
+export declare const RUN_OPTIONS: ("config" | "filter" | "labels" | "maxErrors" | "partialChecks" | "redact" | "reporters" | "runTimeoutMs" | "sample" | "tokenBudget" | "trialTimeoutMs")[];
 export interface RegisteredDataset<I, E> extends Dataset<I, E> {
     readonly id: string;
     readonly byId: ReadonlyMap<string, EvalCase<I, E>>;

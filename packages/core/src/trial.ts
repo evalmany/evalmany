@@ -238,6 +238,7 @@ export async function runTrial<I, E>(
   recorder.fill(result);
   return {
     result,
+    settleAttachments: recorder.settleAttachments,
     usage: recorder.usage.trial(),
     skip,
     refused,

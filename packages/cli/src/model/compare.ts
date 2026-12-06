@@ -182,6 +182,7 @@ const MAX_LISTED_RUNS = 5;
  * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
  * for all of them. An empty `by` accepts unlabeled histories. Throws too when both sides choose
  * the same run id: a run compared with itself proves no change.
+ * A selected run with a run-level error is unusable as evidence and also throws.
  */
 export function compareRuns(
   base: readonly HistoryRun[],
@@ -208,12 +209,22 @@ export function compareRuns(
   );
 }
 
+function rejectRunErrors(runs: readonly HistoryRun[], side: 'base' | 'head'): void {
+  const unusable = runs.find(({ errorClass }) => errorClass !== undefined);
+  if (unusable !== undefined)
+    throw new Error(
+      `${side} run ${JSON.stringify(unusable.runId)} is unusable (${unusable.errorClass}); fix the policy, rerun, and compare paths that leave out the failed run`,
+    );
+}
+
 /** CLI and public model share pairing over prepared sides; not a package export. */
 export function compareSelected(
   base: RunSelection,
   head: RunSelection,
   options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>,
 ): Comparison {
+  rejectRunErrors(base.selected, 'base');
+  rejectRunErrors(head.selected, 'head');
   const requested = options.by ?? DEFAULT_BY;
   const by =
     base.selectors.length + head.selectors.length === 0

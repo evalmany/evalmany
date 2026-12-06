@@ -1,0 +1,15 @@
+{
+  "error": { "errorClass": "misuse", "message": "[redaction failed]" },
+  "cases": [
+    {
+      "side": "base",
+      "args": ["--allow-missing-base"],
+      "diagnostic": "base run \"base-id\" is unusable (misuse); fix the policy, rerun, and compare paths that leave out the failed run"
+    },
+    {
+      "side": "head",
+      "args": ["--fail-on-regression"],
+      "diagnostic": "head run \"head-id\" is unusable (misuse); fix the policy, rerun, and compare paths that leave out the failed run"
+    }
+  ]
+}

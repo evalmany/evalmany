@@ -7,7 +7,7 @@ import functools
 import math
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Generic
 
@@ -27,19 +27,31 @@ from trialkit.core._events import (
     EventBus,
     Reporter,
     RunnerTest,
+    error_event,
     policy_event,
     summary_event,
     trial_event_fields,
 )
-from trialkit.core._hashing import dataset_hash
+from trialkit.core._hashing import dataset_digest
 from trialkit.core._jsontext import describe_value, js_number
 from trialkit.core._policy import TrialPolicy, decide, required_passes
+from trialkit.core._redaction import (
+    REDACTION_MARKER,
+    Redact,
+    RunRedaction,
+    classification_of,
+    error_from,
+    error_info,
+    shown_trial,
+)
 from trialkit.core._results import (
+    Attachment,
     CaseOutcome,
     CaseResult,
     CheckOutcome,
     CheckResult,
     ErrorInfo,
+    RunError,
     RunResult,
     RunSummary,
     StoppedBy,
@@ -73,6 +85,40 @@ class _CaseState:
     errors: int = 0
     # The number of trials that started, also the ones that ended in `ctx.skip`.
     started: int = 0
+    # The trials as the recorded events show them, in the order of `trials`. Only a run with
+    # `redact` fills it.
+    shown: list[TrialResult] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class _Ending:
+    """How a case ended: its result and the state that holds the trials of the result."""
+
+    result: CaseResult
+    state: _CaseState
+    # The policy wanted another trial, and a stop kept it from starting.
+    wanted: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _Ran:
+    """A case that ran: its result, and the result as the recorded events show it.
+
+    Without `redact` both are the same object.
+    """
+
+    result: CaseResult
+    shown: CaseResult
+
+
+@dataclass(frozen=True, slots=True)
+class _Diagnostics:
+    """What a runner adapter reports at the end of a run that redacts: the set checks and the
+    reporter errors, as the recorded events show them.
+    """
+
+    checks: tuple[CheckResult, ...]
+    reporter_errors: tuple[ErrorInfo, ...]
 
 
 class Run(Generic[InputT, ExpectedT]):
@@ -84,14 +130,16 @@ class Run(Generic[InputT, ExpectedT]):
     cut the trial.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - what `begin_run` hands over: one keyword for each
         self,
         checked: CheckedDefinition,
         options: RunOptions,
         *,
         run_id: str,
         bus: EventBus,
-        retain_exceptions: bool = False,
+        in_suite: bool = False,
+        redact: RunRedaction | None = None,
+        case_context: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         self._checked = checked
         self._id = run_id
@@ -103,7 +151,13 @@ class Run(Generic[InputT, ExpectedT]):
         self._budget = options.token_budget
         self._sampled = options.sample is not None
         self._results: dict[str, CaseResult] = {}
-        self._retain_exceptions = retain_exceptions
+        self._in_suite = in_suite
+        self._redact = redact
+        # The read-only `expected` and `metadata` that the hook gets with each case record.
+        self._case_context = case_context or {}
+        # The cases that skipped, as the recorded events show them.
+        self._shown_skips: dict[str, CaseResult] = {}
+        self._diagnostics: _Diagnostics | None = None
         self._test_targets: Mapping[str, RunnerTest] | None = None
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
@@ -157,11 +211,21 @@ class Run(Generic[InputT, ExpectedT]):
         `program` is what each trial of the case runs. Default: the task on the input of the case,
         then the scorers. Only the test form of `trialkit.core.adapter` gives another one.
         """
-        return detach(await self._run_case(case, program=program))
+        return detach((await self._run_case(case, program=program)).result)
+
+    async def _run_reported_case(
+        self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
+    ) -> CaseResult:
+        """`run_case` for a runner adapter: the result that the recorded events show.
+
+        With `redact` that is the result with the replaced evidence, so no test report holds the
+        original data. Without it, it is the result of `run_case`.
+        """
+        return (await self._run_case(case, program=program)).shown
 
     async def _run_case(
         self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
-    ) -> CaseResult:
+    ) -> _Ran:
         if self._guard.closed:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
         case_id = case.id
@@ -183,33 +247,63 @@ class Run(Generic[InputT, ExpectedT]):
             skip_reason = self._skip_reason_for(case)
             if skip_reason is None:
                 program = program or DefinitionProgram(self._checked, case)
-                result = await self._run_trials(case, program)
+                ending = await self._run_trials(case, program)
             else:
-                result = _case_result(case, _CaseState(), "skip", skip_reason)
-            # A case that ends after finish() (for example, when run_eval stopped on an error) is
-            # not recorded.
-            if self._guard.closed:
-                return result
-            self._record_case(result)
-            return result
+                state = _CaseState()
+                ending = _Ending(_case_result(case, state, "skip", skip_reason), state)
+            return self._record_case(case, ending)
         except asyncio.CancelledError as error:
             # Only the explicit internal reason denotes suite close; caller messages do not.
             if not (error.args and isinstance(error.args[0], SuiteEnded)):
                 self._stop("signal")
             raise
-        except Exception:
+        except Exception as error:
             # A callback (`filter`) raised, so the case has no result: the run did not run
             # everything. A trial never gets here, because its errors end in its result. The caller
             # gets the error.
             self._stop("error")
-            raise
+            if self._redact is None or not self._in_suite:
+                raise
+            shown = self._redacted_error(error)
+        raise shown from None
 
-    def _record_case(self, result: CaseResult) -> None:
+    def _redacted_error(self, error: Exception) -> BaseException:
+        """The error of `filter` as a runner may see it: its text after the hook, with its class."""
+        assert self._redact is not None
+        diagnostic = self._redact.record(
+            {"type": "Diagnostic", "error": error_event(to_error_info(error))}
+        )
+        return error_from(error_info(diagnostic["error"]), classification_of(error))
+
+    def _record_case(self, case: EvalCase[Any, Any], ending: _Ending) -> _Ran:
+        """Records a case that ended, and emits its event.
+
+        A case that ends after finish() (for example, when run_eval stopped on an error) is not
+        recorded.
+        """
+        result, redact = ending.result, self._redact
+        if redact is None:
+            if not self._guard.closed:
+                self._commit_case(result, self._case_event(result))
+            return _Ran(result, result)
+        shown = self._display_case(case, ending)
+        if self._guard.closed:
+            return _Ran(result, shown)
+        event = redact.record(self._case_event(shown), context=self._case_context.get(case.id))
+        shown = replace(shown, reason=event.get("reason"))
+        if shown.outcome == "skip":
+            self._shown_skips[case.id] = shown
+        self._commit_case(result, event)
+        return _Ran(result, shown)
+
+    def _commit_case(self, result: CaseResult, event: Mapping[str, Any]) -> None:
         self._results[result.case_id] = result
-        started = False
         if self._open_case_ids is not None:
-            started = result.case_id in self._open_case_ids
             self._open_case_ids.pop(result.case_id, None)
+        self._bus.emit(event)
+
+    def _case_event(self, result: CaseResult) -> dict[str, Any]:
+        started = self._open_case_ids is not None and result.case_id in self._open_case_ids
         completed: dict[str, Any] = {
             "type": "CaseCompleted",
             "caseId": result.case_id,
@@ -226,7 +320,24 @@ class Run(Generic[InputT, ExpectedT]):
         test = None if self._test_targets is None else self._test_targets.get(result.case_id)
         if test is not None:
             completed["test"] = test
-        self._bus.emit(completed)
+        return completed
+
+    def _display_case(self, case: EvalCase[Any, Any], ending: _Ending) -> CaseResult:
+        """The case with the trials as the events show them, and the reason that follows from them.
+
+        A reason that comes from a mark or from `ctx.skip` is not a trial's evidence: the hook of
+        the case event replaces it.
+        """
+        result = ending.result
+        shown = replace(ending.state, trials=ending.state.shown)
+        reason = result.reason
+        if result.outcome == "fail":
+            reason = _verdict(case, shown, self._policy, wanted=False)[1]
+        elif result.outcome == "error":
+            reason = _reason_without_verdict(shown, wanted=ending.wanted)
+        elif reason is not None and self._guard.closed:
+            reason = "run finished before recording the case"
+        return replace(result, trials=tuple(shown.trials), reason=reason)
 
     async def finish(self) -> RunResult:
         """Runs the set checks and closes reporters once; gives each caller its own result.
@@ -235,6 +346,20 @@ class Run(Generic[InputT, ExpectedT]):
         not affect the run, and no new trial starts.
         """
         return detach(await self._finish_once())
+
+    async def _finish_reported(self) -> RunResult:
+        """`finish` for a runner adapter: the checks and reporter errors as the events show them.
+
+        With `redact` in a suite, the checks hold the replaced evidence, and a reporter error has
+        a fixed message. Otherwise it is the result of `finish`, before `detach`.
+        """
+        result = await self._finish_once()
+        diagnostics = self._diagnostics
+        if diagnostics is None:
+            return result
+        return replace(
+            result, checks=diagnostics.checks, reporter_errors=diagnostics.reporter_errors
+        )
 
     async def _finish_once(self) -> RunResult:
         if self._finished is None:
@@ -291,9 +416,7 @@ class Run(Generic[InputT, ExpectedT]):
         self._stop("tokenBudget")
         return self._budget_reason()
 
-    async def _run_trials(
-        self, case: EvalCase[InputT, ExpectedT], program: CaseProgram
-    ) -> CaseResult:
+    async def _run_trials(self, case: EvalCase[InputT, ExpectedT], program: CaseProgram) -> _Ending:
         if self._open_case_ids is not None and not self._guard.closed:
             self._open_case_ids[case.id] = None
         self._bus.emit({"type": "CaseStarted", "caseId": case.id, "tags": list(case.tags)})
@@ -323,20 +446,22 @@ class Run(Generic[InputT, ExpectedT]):
                 guard=self._guard,
                 on_stop=self._guard_cut,
                 origin=origin,
-                retain_exception=self._retain_exceptions,
+                retain_exception=self._in_suite,
+                redact=self._redact,
                 clock=self._clock,
             )
             if not self._record_trial(case, state, end, origin):
-                return _case_result(
+                result = _case_result(
                     case, state, "error", _reason_without_verdict(state, wanted=False), program
                 )
+                return _Ending(result, state)
             if end.skip is not None:
-                return _skipped(case, state, end.skip, self._policy, program)
+                return _Ending(_skipped(case, state, end.skip, self._policy, program), state)
         return self._settle(case, state, program)
 
     def _settle(
         self, case: EvalCase[InputT, ExpectedT], state: _CaseState, program: CaseProgram
-    ) -> CaseResult:
+    ) -> _Ending:
         """The case result once no more trials start.
 
         When the policy wanted another trial but the budget did not let it start, that is why the
@@ -358,8 +483,8 @@ class Run(Generic[InputT, ExpectedT]):
         if outcome == "error" and stopped is not None:
             cause = self._budget_reason() if guard_cut is None else guard_cut[1].message
             reason = f"{cause} before the verdict"
-            return _case_result(case, state, "skip", reason, program)
-        return _case_result(case, state, outcome, reason, program)
+            return _Ending(_case_result(case, state, "skip", reason, program), state)
+        return _Ending(_case_result(case, state, outcome, reason, program), state, wanted)
 
     def _should_continue(self, state: _CaseState) -> bool:
         """A decided verdict stops trials only with early stop; count and retry limits apply."""
@@ -395,7 +520,7 @@ class Run(Generic[InputT, ExpectedT]):
         except ValueError as error:
             accepted = False
             info = to_error_info(error)
-            recorded = ErrorInfo(info.name, info.message) if self._retain_exceptions else None
+            recorded = ErrorInfo(info.name, info.message) if self._in_suite else None
             duration = trial.duration_ms
             if end.skip is not None:
                 duration = max(0.0, (self._clock() - origin) * 1000)
@@ -409,16 +534,16 @@ class Run(Generic[InputT, ExpectedT]):
                 usage=None,
                 usage_by=None,
                 exception=recorded,
-                _original_exception=error if self._retain_exceptions else None,
+                _original_exception=error if self._in_suite else None,
             )
             self._guard.halt("error", "run stopped after usage overflow")
-        if accepted and end.skip is not None:
+        skipped = accepted and end.skip is not None
+        shown = self._publish_trial(case.id, trial, end.settle_attachments, skipped=skipped)
+        if skipped:
             return True
-        if self._bus.has_reporters:
-            self._bus.emit(
-                {"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)}
-            )
         _collect_trial(state, trial)
+        if shown is not None:
+            state.shown.append(shown)
         self._error_trials += trial.outcome == "error"
         if self._max_errors is not None and self._error_trials >= self._max_errors:
             self._guard.halt("maxErrors", f"error limit of {self._max_errors} reached")
@@ -426,7 +551,37 @@ class Run(Generic[InputT, ExpectedT]):
             self._guard_cut()
         return accepted
 
+    def _publish_trial(
+        self,
+        case_id: str,
+        trial: TrialResult,
+        settle_attachments: Callable[[str], Sequence[Attachment]] | None,
+        *,
+        skipped: bool,
+    ) -> TrialResult | None:
+        """Emits the task-call attachments, then the trial completion unless it skipped."""
+        redact = self._redact
+        if redact is None:
+            if self._bus.has_reporters and not skipped:
+                self._bus.emit(
+                    {"type": "TrialCompleted", "caseId": case_id, **trial_event_fields(trial)}
+                )
+            return None
+        attachments = (
+            ()
+            if settle_attachments is None
+            else settle_attachments("skip" if skipped else trial.outcome)
+        )
+        if skipped:
+            return None
+        completed = redact.record(
+            {"type": "TrialCompleted", "caseId": case_id, **trial_event_fields(trial)}
+        )
+        self._bus.emit(completed)
+        return shown_trial(trial, completed, attachments)
+
     async def _finish(self) -> RunResult:
+        self._bus.flush_pending()
         registered = self._checked.selected
         coverage = CheckCoverage(self._partial_checks, self._policy.trials)
         # A check runs user code (`where`, `evaluate`), so it runs in a worker thread: a check that
@@ -444,21 +599,9 @@ class Run(Generic[InputT, ExpectedT]):
             results.append(await call_in_thread(evaluate))
         checks = tuple(results)
         cases, self._coverage = coverage.in_dataset_order(registered, self._results)
-        for check in checks:
-            completed: dict[str, Any] = {
-                "type": "CheckCompleted",
-                "name": check.name,
-                "outcome": check.outcome,
-            }
-            if check.value is not None:
-                completed["value"] = check.value
-            if check.reason is not None:
-                completed["reason"] = check.reason
-            if check.error_class is not None:
-                completed["errorClass"] = check.error_class
-            if check.data is not None:
-                completed["data"] = check.data
-            self._bus.emit(completed)
+        if self._redact is not None:
+            self._coverage = self._with_shown_skips(self._coverage)
+        shown_checks = self._record_checks(checks)
         partial = bool(self._coverage.skipped or self._coverage.trials)
         summary = self._summarize(cases, checks, partial=partial)
         terminal: dict[str, Any] = {"type": "RunCompleted", "summary": summary_event(summary)}
@@ -466,6 +609,11 @@ class Run(Generic[InputT, ExpectedT]):
             terminal["openCaseIds"] = list(self._open_case_ids)
         self._bus.emit(terminal)
         reporter_errors = await self._bus.close(max(self._timeout_ms, 120_000))
+        if self._redact is not None and self._in_suite:
+            self._diagnostics = _Diagnostics(
+                shown_checks,
+                tuple(ErrorInfo("Error", "reporter delivery failed") for _ in reporter_errors),
+            )
         return RunResult(
             run_id=self._id,
             eval_name=self._checked.name,
@@ -477,6 +625,38 @@ class Run(Generic[InputT, ExpectedT]):
             reporter_errors=reporter_errors,
         )
 
+    def _with_shown_skips(self, coverage: CloseCoverage) -> CloseCoverage:
+        """The coverage with the reasons of the skipped cases as the events show them."""
+        skipped = []
+        for case_id, reason in coverage.skipped:
+            shown = self._shown_skips.get(case_id)
+            skipped.append((case_id, reason if shown is None else shown.reason))
+        return replace(coverage, skipped=tuple(skipped))
+
+    def _record_checks(self, checks: Sequence[CheckResult]) -> tuple[CheckResult, ...]:
+        """Emits the set checks, through the hook with `redact`. Returns them as the events show."""
+        shown: list[CheckResult] = []
+        for check in checks:
+            event: dict[str, Any] = {
+                "type": "CheckCompleted",
+                "name": check.name,
+                "outcome": check.outcome,
+            }
+            if check.value is not None:
+                event["value"] = check.value
+            if check.reason is not None:
+                event["reason"] = check.reason
+            if check.error_class is not None:
+                event["errorClass"] = check.error_class
+            if check.data is not None:
+                event["data"] = check.data
+            if self._redact is not None:
+                event = self._redact.record(event)
+                check = replace(check, reason=event.get("reason"), data=event.get("data"))
+            self._bus.emit(event)
+            shown.append(check)
+        return tuple(shown)
+
     def _summarize(
         self, cases: Sequence[CaseResult], checks: Sequence[CheckResult], *, partial: bool
     ) -> RunSummary:
@@ -487,7 +667,8 @@ class Run(Generic[InputT, ExpectedT]):
         - no case came to a verdict (`pass`, `fail`, `xfail` or `xpass`), even if
           set checks ran, or
         - `partial` is true: a set check skipped because a case skipped while it ran, so the check
-          covered only some of the cases.
+          covered only some of the cases, or
+        - a `redact` hook failed (`error`). That changes no case or check outcome.
 
         An unselected case alone does not stop a run that has a verdict.
         """
@@ -514,10 +695,15 @@ class Run(Generic[InputT, ExpectedT]):
             case_counts["pass"] + case_counts["fail"] + case_counts["xfail"] + case_counts["xpass"]
         )
         stopped_by = self._stopped_by
+        redaction_failed = self._redact is not None and self._redact.failed
         return RunSummary(
             cases=case_counts,
             checks=check_counts,
-            ok=failed == 0 and stopped_by is None and verdicts > 0 and not partial,
+            ok=failed == 0
+            and stopped_by is None
+            and verdicts > 0
+            and not partial
+            and not redaction_failed,
             duration_ms=(time.perf_counter() - self._started) * 1000,
             usage=self._usage.snapshot(),
             usage_by=UsageBy(
@@ -527,6 +713,7 @@ class Run(Generic[InputT, ExpectedT]):
             if self._scorer_usage.recorded
             else None,
             stopped_by=stopped_by,
+            error=RunError("misuse", REDACTION_MARKER) if redaction_failed else None,
         )
 
 
@@ -534,6 +721,7 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
     reporters: Sequence[Reporter] | None = (),
+    redact: Redact | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     run_timeout_ms: int | None = None,
     max_errors: int | None = None,
@@ -550,6 +738,10 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     such as `60.0 * 1000` counts as the `int`.
 
     - `reporters`: a list or tuple of reporters. They receive the events. Default: none.
+    - `redact`: a synchronous function that replaces the private data of each recorded event before
+      any reporter sees it: `redact(record) -> record`. Tasks, scorers and set checks still see the
+      original data, and the result of the run holds it. `omit_passing_outputs()` is a ready-made
+      hook. Default: off. See `spec/redaction.md` for the records and what a bad hook does.
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `run_timeout_ms`: a deadline for the whole run, in milliseconds: an integer from 1 to
@@ -583,6 +775,7 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     __tracebackhide__ = True
     options = resolve_options(
         reporters=reporters,
+        redact=redact,
         trial_timeout_ms=trial_timeout_ms,
         run_timeout_ms=run_timeout_ms,
         max_errors=max_errors,
@@ -593,7 +786,12 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    return await begin_run(check_definition(definition, sample=options.sample), options)
+    checked = check_definition(
+        definition,
+        sample=options.sample,
+        snapshot_expected=options.redact is not None and bool(options.reporters),
+    )
+    return await begin_run(checked, options)
 
 
 async def begin_run(
@@ -612,7 +810,9 @@ async def begin_run(
     require_real_timers()
     # Suite declarations validate once. Their live payloads may change before a session starts.
     if in_suite and not isinstance(checked.dataset, InputlessDataset):
-        checked = replace(checked, digest=dataset_hash(checked.dataset))
+        expected: dict[str, Any] | None = {} if options.redact is not None else None
+        digest = dataset_digest(checked.dataset, expected_snapshot=expected)
+        checked = replace(checked, digest=digest, expected_snapshot=expected)
     started: dict[str, Any] = {
         "type": "RunStarted",
         "evalName": checked.name,
@@ -635,10 +835,42 @@ async def begin_run(
         started["config"], started["configHash"] = options.config
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
-    run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus, retain_exceptions=in_suite)
+    # A suite redacts for its runner even when no reporter listens; a bare run only for reporters.
+    redact = (
+        RunRedaction(options.redact)
+        if options.redact is not None and (bus.has_reporters or in_suite)
+        else None
+    )
+    run: Run[Any, Any] = Run(
+        checked,
+        options,
+        run_id=run_id,
+        bus=bus,
+        in_suite=in_suite,
+        redact=redact,
+        case_context=None if redact is None else _case_contexts(checked),
+    )
     run._test_targets = test_targets
-    bus.emit(started)
+    bus.emit(started if redact is None else redact.record(started))
     return run
+
+
+def _case_contexts(checked: CheckedDefinition) -> dict[str, dict[str, Any]]:
+    """The `expected` and `metadata` of each case, as the hook reads them next to its case record.
+
+    They are copies of the registered cases. The hook never gets a caller's object.
+    """
+    contexts: dict[str, dict[str, Any]] = {}
+    expected = checked.expected_snapshot or {}
+    for case in checked.cases:
+        context: dict[str, Any] = {}
+        if case.id in expected:
+            context["expected"] = expected[case.id]
+        if case.metadata:
+            context["metadata"] = dict(case.metadata)
+        if context:
+            contexts[case.id] = context
+    return contexts
 
 
 @hint_keywords
@@ -646,6 +878,7 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
     reporters: Sequence[Reporter] | None = (),
+    redact: Redact | None = None,
     concurrency: int | float | None = 1,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     run_timeout_ms: int | None = None,
@@ -678,6 +911,7 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
     run = await start_run(
         definition,
         reporters=reporters,
+        redact=redact,
         trial_timeout_ms=trial_timeout_ms,
         run_timeout_ms=run_timeout_ms,
         max_errors=max_errors,

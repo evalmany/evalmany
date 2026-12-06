@@ -507,6 +507,7 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     completed: completion !== undefined,
     ok: completion?.ok ?? null,
     ...(completion?.stoppedBy !== undefined && { stoppedBy: completion.stoppedBy }),
+    ...(completion?.errorClass !== undefined && { errorClass: completion.errorClass }),
     file,
     cases,
     checks: builder.checks,

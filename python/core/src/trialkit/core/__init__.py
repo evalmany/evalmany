@@ -51,6 +51,7 @@ from trialkit.core._model import (
     from_function,
 )
 from trialkit.core._read import FileRuns, ReadEvent, ReadProblem, ReadRun, read_runs
+from trialkit.core._redaction import Redact, RedactionRecord, omit_passing_outputs
 from trialkit.core._reporters import console_reporter, jsonl_file
 from trialkit.core._results import (
     Attachment,
@@ -59,6 +60,7 @@ from trialkit.core._results import (
     CheckOutcome,
     CheckResult,
     ErrorInfo,
+    RunError,
     RunResult,
     RunSummary,
     Score,
@@ -132,8 +134,11 @@ __all__ = [
     "ReadEvent",
     "ReadProblem",
     "ReadRun",
+    "Redact",
+    "RedactionRecord",
     "Reporter",
     "RunCompleted",
+    "RunError",
     "RunResult",
     "RunStarted",
     "RunSummary",
@@ -166,6 +171,7 @@ __all__ = [
     "jsonl_file",
     "junit_file",
     "model_calls_of",
+    "omit_passing_outputs",
     "pass_at_k",
     "pass_hat_k",
     "pass_rates",

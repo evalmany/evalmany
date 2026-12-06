@@ -345,6 +345,7 @@ def _bind_owner(
         labels=settings.options.labels,
         location=declared.location,
         make_suite=suite.new_session,
+        redact_labels=suite.diagnostic_labels if settings.options.redact is not None else None,
     )
     kept = {test.name for test in suite.cases}
     sampled_out: list[pytest.Function] = []

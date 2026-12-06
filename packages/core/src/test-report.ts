@@ -2,16 +2,15 @@
 // fail the suite when it closes. `createSuite` and `createTestSuite` use them; the engine does not.
 // They are in their own module so that a shared fixture can test them without a run. They use only
 // ECMAScript.
-import { hidden, read } from './brands.js';
+import { read } from './brands.js';
 import { type CloseCoverage, trialSampleReason } from './checks.js';
-import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
+import { errorFrom, failureReason, quietInfrastructureError } from './errors.js';
 import { formatLogs, type SkippedLogs } from './logs.js';
 import { failureDetail } from './trial.js';
 import type {
   CaseOutcome,
   CaseResult,
   CheckResult,
-  ErrorInfo,
   RunResult,
   RunSummary,
   TrialResult,
@@ -216,6 +215,8 @@ export function problems(
   { coverage, tokenBudget, checksReported = true }: CloseContext,
 ): string[] {
   const lines = reporterErrors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
+  if (summary.error !== undefined)
+    lines.push(`run error (${summary.error.errorClass}): ${summary.error.message}`);
   if (summary.stoppedBy !== undefined) {
     lines.push(`run stopped early by ${summary.stoppedBy}: not every case ran to a verdict`);
   }
@@ -316,8 +317,8 @@ function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext
   const info = last?.outcome === 'error' ? last.error : undefined;
   const frames = info?.stack === undefined ? '' : framesOf(info.stack);
   const error =
-    info !== undefined && isMisuse(info)
-      ? misuseError(info.name, message)
+    last?.errorClass === 'misuse'
+      ? misuseError(info?.name ?? 'Error', message)
       : quietInfrastructureError(message, info?.cause && errorFrom(info.cause));
   error.stack = withFrames(`${error.name}: ${message}`, frames || declared);
   return error;
@@ -334,14 +335,6 @@ function misuseError(name: string, message: string): Error {
 function declaredError(message: string, declared: string): Error {
   const error = new Error(message);
   if (declared !== '') error.stack = withFrames(`Error: ${message}`, declared);
-  return error;
-}
-
-/** A native error from what a trial recorded about an error, with its stack and its causes. */
-function errorFrom({ name, message, stack, cause }: ErrorInfo): Error {
-  const error = new Error(message, cause && { cause: errorFrom(cause) });
-  if (name !== 'Error') Object.defineProperty(error, 'name', hidden(name));
-  error.stack = stack ?? `${name}: ${message}`;
   return error;
 }
 

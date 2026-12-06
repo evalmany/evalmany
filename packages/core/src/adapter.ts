@@ -174,6 +174,7 @@ export function createSuite<I, O, E>(
     name: suiteName ?? name,
     evalName: name,
     labels,
+    privateLabels: checkedOptions.runOptions.redact != null,
     cases: plan.cases,
     caseById: plan.caseById,
     concurrency: limit,
@@ -184,8 +185,11 @@ export function createSuite<I, O, E>(
       return startDefinitionRun(checked, signal, testTarget, plan);
     },
     runCase: async (run, evalCase, signal) => {
-      const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });
-      return caseReport(result, context, { skippedLogs });
+      const { result, display, skippedLogs } = await run.runCaseDetailed(
+        evalCase,
+        signal && { signal },
+      );
+      return caseReport(display ?? result, context, { skippedLogs });
     },
   });
 }

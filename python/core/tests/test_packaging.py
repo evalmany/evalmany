@@ -31,6 +31,7 @@ _MODULES = {
     "_model.py",
     "_policy.py",
     "_read.py",
+    "_redaction.py",
     "_report.py",
     "_reporters.py",
     "_results.py",

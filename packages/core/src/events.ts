@@ -30,11 +30,10 @@ export interface RunStarted extends EventBase {
   /** The planned case sample, present when configured, even if no case was dropped. */
   sample?: SampleOptions & { total: number; ids: readonly string[] };
   /**
-   * The `config` option of the run, as JSON: a copy with the keys in the order of the caller.
-   * Absent when the run was given none.
+   * The `config` option of the run, as JSON, after any redaction. Absent when the run was given none.
    */
   config?: Record<string, unknown>;
-  /** `sha256:` and the SHA-256 of the canonical JSON of `config`. Present when `config` is. */
+  /** `sha256:` and the SHA-256 of the canonical JSON of the original config. Present when `config` is. */
   configHash?: string;
 }
 

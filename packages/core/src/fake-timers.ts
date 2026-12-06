@@ -17,7 +17,15 @@ export function refusedForFakeTimers(trial: number): TrialEnd | undefined {
   const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
   return {
     refused: true,
-    result: { trial, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
+    result: {
+      trial,
+      outcome: 'error',
+      errorClass: 'misuse',
+      scores: [],
+      durationMs: 0,
+      error,
+      attachments: [],
+    },
   };
 }
 

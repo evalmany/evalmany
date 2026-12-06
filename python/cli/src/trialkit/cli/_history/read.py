@@ -361,6 +361,8 @@ def _build_run(started: StartedEvent, builder: _Builder, file: str) -> HistoryRu
     run["ok"] = completion.ok if completion is not None else None
     if completion is not None and completion.stopped_by is not None:
         run["stoppedBy"] = completion.stopped_by
+    if completion is not None and completion.error_class is not None:
+        run["errorClass"] = completion.error_class
     run["file"] = file
     run["cases"] = cases
     run["checks"] = builder.checks

@@ -31,6 +31,7 @@ export {
   type ModelRequest,
 } from './model.js';
 export type { RunOptions, StartRunOptions } from './options.js';
+export { omitPassingOutputs, type Redact, type RedactionRecord } from './redaction.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { jsonlSink, type LineSink } from './reporters/jsonl.js';
 export { defineEval, runEval } from './run.js';

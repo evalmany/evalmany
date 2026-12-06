@@ -4,6 +4,7 @@
 import { misuse, read } from './brands.js';
 import { failureReason, isFailure, isSkipSignal } from './errors.js';
 import { canonicalAt, NotJson, RUN_LEVELS } from './json.js';
+import { observePromiseRejection } from './promises.js';
 import type { MatcherContext, RefusedFeature, TrialHooks } from './suite.js';
 import { callerFrames } from './test-report.js';
 import { describeValue, errorMessage } from './text.js';
@@ -340,10 +341,15 @@ function bodyVerdict<I, O>(
   const { error: bodyError } = thrown;
   if (!isFailure(bodyError)) throw bodyError;
   state.failures.set(frame.ctx.trial, bodyError);
-  const reason = failureReason(bodyError);
   return {
     outcome: 'fail',
-    scores: calls.finishScores({ name: ASSERT, version: '1', value: 0, pass: false, reason }),
+    scores: calls.finishScores({
+      name: ASSERT,
+      version: '1',
+      value: 0,
+      pass: false,
+      reason: failureReason(bodyError),
+    }),
   };
 }
 
@@ -399,7 +405,7 @@ function track<T>(work: Promise<T>, call: Call): Promise<T> {
   });
   promise.call = call;
   // The method of `Promise`, not the one of the class: this handler does not await the call.
-  void Promise.prototype.then.call(promise, undefined, () => undefined);
+  observePromiseRejection(promise);
   return promise;
 }
 

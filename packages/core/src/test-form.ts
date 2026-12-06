@@ -147,6 +147,7 @@ export function createTestSuite<I, O>(
     name: suiteName,
     evalName: name,
     labels: runOptions.labels,
+    privateLabels: runOptions.redact != null,
     cases: plan.cases,
     caseById: plan.caseById,
     modes,
@@ -171,7 +172,11 @@ export function createTestSuite<I, O>(
     },
     async runCase(run, evalCase, signal, trialHooks) {
       hooks.set(evalCase.id, trialHooks);
-      const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });
+      const { result, display, skippedLogs } = await run.runCaseDetailed(
+        evalCase,
+        signal && { signal },
+      );
+      if (display !== undefined) return caseReport(display, context, { skippedLogs });
       const last = result.trials.findLast((trial) => trial.outcome === 'fail');
       const failed = last && stateOf(evalCase.id).failures.get(last.trial);
       const failure =

@@ -72,6 +72,7 @@ class Declaration:
     # xdist may assign only part of this suite to a worker, so it must not look ahead.
     make_worker_suite: Callable[[Reporter], Suite | EvalSuite] | None = None
     look_ahead: bool = False
+    redact_labels: Callable[[], Mapping[str, str]] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -117,19 +118,22 @@ def test_of(item: pytest.Item) -> tuple[Declaration, str] | None:
 def check_declarations(entries: Iterable[tuple[str, Declaration]]) -> None:
     """Refuses two suites of one test file that history would merge. A suite counts once."""
     checked: set[tuple[str, Declaration]] = set()
-    identities: set[tuple[str, str, str]] = set()
+    identities: dict[tuple[str, str, str], Declaration] = {}
     for file, declaration in entries:
         if (file, declaration) in checked:
             continue
         checked.add((file, declaration))
         labels = json.dumps(dict(declaration.labels), sort_keys=True, separators=(",", ":"))
         identity = (file, declaration.eval_name, labels)
-        if identity in identities:
+        if (first := identities.get(identity)) is not None:
+            redact_labels = declaration.redact_labels or first.redact_labels
+            if redact_labels is not None:
+                labels = json.dumps(dict(redact_labels()), sort_keys=True, separators=(",", ":"))
             raise pytest.UsageError(
                 f"eval {describe_value(declaration.eval_name)} has two suites with the same "
                 f"labels {labels} in {file}; give each eval a unique name or labels"
             )
-        identities.add(identity)
+        identities[identity] = declaration
 
 
 @dataclass(frozen=True, slots=True)

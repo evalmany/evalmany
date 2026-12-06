@@ -54,6 +54,7 @@ from trialkit.core._events import Reporter, RunnerTest
 from trialkit.core._jsontext import describe_value
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._policy import TrialPolicy, required_passes, resolve_policy
+from trialkit.core._redaction import Redact, RunRedaction
 from trialkit.core._report import (
     TestReport,
     case_report,
@@ -235,6 +236,17 @@ class _SuiteBase:
         self._active_cases: set[asyncio.Task[CaseResult]] = set()
         self._closed = False
 
+    def diagnostic_labels(self) -> Mapping[str, str]:
+        """The labels for an adapter's collection diagnostic, not for suite identity."""
+        options = self._options
+        if options.redact is None:
+            return options.labels
+        record: dict[str, Any] = {"type": "RunStarted", "labels": options.labels}
+        if options.config is not None:
+            record["config"] = options.config[0]
+        labels: dict[str, str] = RunRedaction(options.redact).record(record)["labels"]
+        return labels
+
     def set_test_targets(self, targets: Mapping[str, RunnerTest]) -> None:
         """Record runner-provided selectors by case id. Call before the first test."""
         self._test_targets = {case: target.copy() for case, target in targets.items()}
@@ -252,6 +264,7 @@ class _SuiteBase:
         this order:
 
         - `reporter error: <name>: <message>` for each error that a reporter raised.
+        - `run error (<class>): <message>`, when `summary.error` is set: a `redact` hook failed.
         - `run stopped early by <cause>: not every case ran to a verdict`, when `summary.stopped_by`
           is set. The cases that did not run skipped, and no skipped test fails.
         - `no case ran to a verdict`, when no case and no set check ended in `fail` or `error`, the
@@ -286,7 +299,7 @@ class _SuiteBase:
         if self._run is None:
             return []
         return problems(
-            await self._run._finish_once(),
+            await self._run._finish_reported(),
             self._token_budget,
             coverage=self._run._coverage,
             checks_reported=self._checks_reported,
@@ -309,7 +322,7 @@ class _SuiteBase:
     def _case_task(
         self, run: Run[Any, Any], case: EvalCase[Any, Any], program: CaseProgram | None = None
     ) -> asyncio.Task[CaseResult]:
-        task = asyncio.create_task(run._run_case(case, program=program))
+        task = asyncio.create_task(run._run_reported_case(case, program=program))
         self._active_cases.add(task)
         task.add_done_callback(self._active_cases.discard)
         return task
@@ -322,7 +335,7 @@ class _SuiteBase:
         if self._closed:
             return TestReport("skip", "run aborted")
         self._checks_started = True
-        checks = (await run._finish_once()).checks
+        checks = (await run._finish_reported()).checks
         try:
             return checks_report(checks)
         except AssertionError as error:
@@ -434,7 +447,7 @@ class Suite(_SuiteBase):
             assert task is not None
             self._active_cases.add(task)
             try:
-                return await run._run_case(case)
+                return await run._run_reported_case(case)
             except BaseException:
                 if self._limit != 1 and not self._aborted:
                     self._cancel_pending()
@@ -559,6 +572,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     *,
     name: str | None = None,
     reporters: Sequence[Reporter] | None = (),
+    redact: Redact | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     run_timeout_ms: int | None = None,
     max_errors: int | None = None,
@@ -603,6 +617,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     limit = resolve_concurrency(concurrency)
     options = resolve_options(
         reporters=reporters,
+        redact=redact,
         trial_timeout_ms=trial_timeout_ms,
         run_timeout_ms=run_timeout_ms,
         max_errors=max_errors,
@@ -647,6 +662,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     error_retries: int | None = None,
     checks: Sequence[SetCheck] | None = (),
     reporters: Sequence[Reporter] | None = (),
+    redact: Redact | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     run_timeout_ms: int | None = None,
     max_errors: int | None = None,
@@ -683,6 +699,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     require_fixed_trials(registered_checks, policy)
     options = resolve_options(
         reporters=reporters,
+        redact=redact,
         trial_timeout_ms=trial_timeout_ms,
         run_timeout_ms=run_timeout_ms,
         max_errors=max_errors,

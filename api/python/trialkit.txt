@@ -37,7 +37,7 @@ from collections.abc import Callable as Callable, Iterator, Mapping
 from dataclasses import dataclass
 from trialkit.cli._history.types import RecordedError as RecordedError, RunPolicy as RunPolicy, SampleRecord as SampleRecord
 from trialkit.core import FileRuns as FileRuns, ReadEvent as ReadEvent
-from typing import Any
+from typing import Any, Literal
 
 JUDGE_FIELDS: Incomplete
 
@@ -106,6 +106,7 @@ class CompletedEvent:
     usage: DecodedUsage | None
     scorer_usage: DecodedUsage | None
     stopped_by: str | None
+    error_class: Literal['infrastructure', 'misuse'] | None
 DecodedEvent = StartedEvent | TrialEvent | CaseStartedEvent | CaseCompletedEvent | CheckCompletedEvent | CompletedEvent
 
 def decode_event(event: Mapping[str, object]) -> DecodedEvent | None: ...
@@ -290,6 +291,7 @@ class HistoryRun(TypedDict):
     completed: bool
     ok: bool | None
     stoppedBy: NotRequired[str]
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
     file: str
     cases: list[CaseRecord]
     checks: list[CheckRecord]

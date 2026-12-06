@@ -288,8 +288,11 @@ export interface RunSummary {
    * (`stoppedBy`), when cases ran and none ran to a verdict (`pass`, `fail`, `xfail` or `xpass`),
    * for example because every case skipped, or when a set check skipped and a case without a skip
    * mark skipped while it ran (`ctx.skip`, `filter`): a gate over part of the cases is not a pass.
+   * A run-level `error` also makes `ok` false without changing the case or check counts.
    */
   ok: boolean;
+  /** A redaction policy failure. It does not change any original verdict. */
+  error?: { errorClass: 'misuse'; message: string };
   durationMs: number;
   /** Tokens of all trials of the run, also the tokens that a task added before it called `ctx.skip`. */
   usage: TokenUsage & { inputTokens: number; outputTokens: number };

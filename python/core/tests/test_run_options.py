@@ -177,6 +177,10 @@ def check_failed(played: Played) -> None:
     assert [check["outcome"] for check in played.checks()] == ["fail"]
 
 
+def hide_the_labels(record: dict[str, Any]) -> dict[str, Any]:
+    return {**record, "labels": {"model": "hidden"}} if record["type"] == "RunStarted" else record
+
+
 def kept_one_case(played: Played) -> None:
     (kept,) = played.events[0]["sample"]["ids"]
     assert played.events[0]["sample"]["total"] == len(CASES)
@@ -186,6 +190,10 @@ def kept_one_case(played: Played) -> None:
 # The rows that time out wait for a real timer of 20 ms: the limit is what the row tests.
 ROWS: dict[str, Row] = {
     "reporters": Row({}, started),
+    "redact": Row(
+        {"redact": hide_the_labels, "labels": {"model": "m"}},
+        started_with("labels", {"model": "hidden"}),
+    ),
     "trial_timeout_ms": Row({"trial_timeout_ms": 20}, timed_out, task=hang),
     "run_timeout_ms": Row({"run_timeout_ms": 20}, stopped_by_the_run_limit, task=hang),
     "max_errors": Row(

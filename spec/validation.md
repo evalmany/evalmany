@@ -24,6 +24,8 @@ A reporter's optional close callback must be callable when present and not null.
 
 `filter` and check `where` must be synchronous functions. Refuse a known async function when options are created. Refuse any returned promise, thenable or Python awaitable before converting it to truthiness; observe rejected promises and close coroutines. An invalid run filter starts no task. An invalid check selector ends the check in `error` with `errorClass: "misuse"`. Ordinary synchronous truthiness is unchanged. `fixtures/sync-predicates.json` pins these boundaries.
 
+[`redact`](redaction.md) must be a synchronous function. A known async function fails at creation.
+
 An `AbortController` supplied as `signal` is refused with `got an AbortController; pass controller.signal`. A non-array `reporters` value includes `pass an array, such as [reporter]` (Python: `pass a list or tuple`). These messages explain the replacement even when the value's JSON text is `{}`.
 
 Python `EvalDefinition` and `run_eval` refuse unknown keywords. CamelCase spellings and nearby typos name the snake_case replacement, without accepting an alias. Invalid score dictionaries name `ScoreValue(value, passed)` and explain that `pass` is the event field, not the constructor argument.

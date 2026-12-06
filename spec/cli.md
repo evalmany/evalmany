@@ -406,6 +406,12 @@ pins the duplicate rules.
 
 ## Comparison gate
 
+A selected run with a `RunCompleted.summary.error` cannot be comparison evidence. Before pairing,
+`compare` refuses that side with exit code 1 and names the side, run id and error class. It does
+not print the recorded error message. The same rule applies to `compareRuns` /
+`compare_runs` after selection. `--allow-missing-base` does not waive this refusal.
+[run-errors.json](fixtures/cli/run-errors.json) pins the diagnostic for each side.
+
 For each series, the base uses its latest completed run. If it has base runs but none completed,
 the series is not compared and fails the gate for coverage. A genuinely absent base series remains
 informational. The head uses its newest run by start time: when that run is incomplete, the series

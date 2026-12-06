@@ -44,7 +44,7 @@ npx trialkit report eval-results --out eval-results/report.html
 # Or Markdown: npx trialkit report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval name>.<run id>.jsonl` with every input and output: add `eval-results/` to `.gitignore`, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval name>.<run id>.jsonl`. Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **CommonJS and exports:** CommonJS files can use `require('@trialkit/jest')`. Exports: `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
 
 ## Reference
@@ -66,6 +66,8 @@ export const { describeEval, evalSuite } = withDefaults({
 ```
 
 `withDefaults` validates only the trial policy (`trials`, `verdict`, `earlyStop`, `errorRetries`). Non-null values on the call or definition override individual fields. Missing, `undefined` or `null` values keep the shared value, or the usual default (`1`, `'all'`, `true`, `0`) if none was shared.
+
+In `describeEval` and `evalSuite`, `redact` is off by default. Use it to [replace private evidence before reporters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#redact-recorded-evidence).
 
 ### Optional `toPass` matcher
 

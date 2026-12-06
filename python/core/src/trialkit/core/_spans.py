@@ -141,6 +141,11 @@ def validate_spans(value: object, label: str = "ctx.span") -> tuple[Span, ...]:
     A message starts with `label`, the call that the caller made: `ctx.span` by default,
     `spans_of` for the converter.
     """
+    return tuple(validated_span_list(value, label))
+
+
+def validated_span_list(value: object, label: str) -> list[Span]:
+    """The owned span list in the shape used by events."""
     if not _is_array(value):
         _invalid(label, "spans must be an array", value)
     spans: list[Span] = []
@@ -150,7 +155,7 @@ def validate_spans(value: object, label: str = "ctx.span") -> tuple[Span, ...]:
         span, bytes_after = validate_span(item, ids, bytes_after, label)
         spans.append(span)
         ids.add(span["spanId"])
-    return tuple(spans)
+    return spans
 
 
 def span_error(label: str, rule: str, value: object) -> TypeError:

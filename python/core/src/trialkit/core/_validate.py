@@ -40,6 +40,7 @@ from trialkit.core._jsontext import (
     whole_number,
 )
 from trialkit.core._policy import TrialPolicy, resolve_policy
+from trialkit.core._redaction import Redact
 from trialkit.core._sampling import MAX_SAMPLE_CASES, SampleOptions, select_cases
 from trialkit.core._util import (
     canonical_json,
@@ -68,6 +69,7 @@ _CASE_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
 RUN_OPTIONS: Mapping[str, object] = MappingProxyType(
     {
         "reporters": (),
+        "redact": None,
         "trial_timeout_ms": DEFAULT_TRIAL_TIMEOUT_MS,
         "run_timeout_ms": None,
         "max_errors": None,
@@ -87,6 +89,7 @@ class RunOptions:
     such as `60000.0` has become an `int`."""
 
     reporters: tuple[Reporter, ...]
+    redact: Redact | None
     trial_timeout_ms: int
     run_timeout_ms: int | None
     max_errors: int | None
@@ -122,6 +125,7 @@ class CheckedDefinition:
     # dataset when no `sample` is set.
     selected: Sequence[EvalCase[Any, Any]]
     selected_by_id: Mapping[str, EvalCase[Any, Any]]
+    expected_snapshot: dict[str, Any] | None = None
 
     @property
     def cases(self) -> Sequence[EvalCase[Any, Any]]:
@@ -144,6 +148,7 @@ class CheckedDefinition:
 def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_run`, so no caller can forget one
     *,
     reporters: object,
+    redact: object,
     trial_timeout_ms: object,
     run_timeout_ms: object,
     max_errors: object,
@@ -164,6 +169,7 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     require_real_timers()
     return RunOptions(
         reporters=check_reporters(reporters),
+        redact=_redact(redact),
         trial_timeout_ms=_timeout_ms(trial_timeout_ms, "trial_timeout_ms")
         if trial_timeout_ms is not None
         else DEFAULT_TRIAL_TIMEOUT_MS,
@@ -201,6 +207,7 @@ def check_definition(
     case_paths: Sequence[str] | None = None,
     policy_defaults: TrialPolicy | None = None,
     sample: SampleOptions | None = None,
+    snapshot_expected: bool = False,
 ) -> CheckedDefinition:
     """Checks the whole definition, hashes its dataset, and gives back what the run needs.
 
@@ -233,7 +240,8 @@ def check_definition(
     require_fixed_trials(checks, policy)
     dataset_type = InputlessDataset if isinstance(dataset, InputlessDataset) else Dataset
     registered = dataset_type(cases=tuple(by_id.values()))
-    digest = dataset_digest(registered, case_paths)
+    expected_snapshot: dict[str, Any] | None = {} if snapshot_expected else None
+    digest = dataset_digest(registered, case_paths, expected_snapshot=expected_snapshot)
     selected = select_cases(registered.cases, sample)
     return CheckedDefinition(
         name,
@@ -249,6 +257,7 @@ def check_definition(
         task_takes_context,
         selected,
         by_id if selected is registered.cases else {case.id: case for case in selected},
+        expected_snapshot,
     )
 
 
@@ -513,6 +522,13 @@ def _paired_text(text: str) -> str | None:
         return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
     except UnicodeDecodeError:
         return None
+
+
+def _redact(value: object) -> Redact | None:
+    __tracebackhide__ = True
+    if value is not None:
+        require_plain_function("redact", value)
+    return cast("Redact | None", value)
 
 
 def _filter(value: object) -> CasePredicate | None:

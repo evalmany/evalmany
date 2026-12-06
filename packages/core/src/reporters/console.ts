@@ -53,10 +53,16 @@ export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
       if (event.type === 'CheckCompleted') run.lines.push(line(event));
       if (event.type === 'RunCompleted') {
         runs.delete(event.runId);
-        print([header(run.title, event), ...run.lines].join('\n'));
+        print(runText(run, event));
       }
     },
   };
+}
+
+function runText(run: ConsoleRun, event: RunCompleted): string {
+  const { error } = event.summary;
+  if (error !== undefined) run.lines.push(`  ! run error (${error.errorClass}): ${error.message}`);
+  return [header(run.title, event), ...run.lines].join('\n');
 }
 
 function addLog(run: ConsoleRun, event: AttachmentAdded): void {

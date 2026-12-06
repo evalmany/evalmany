@@ -143,6 +143,8 @@ def problems(
     """
     lines = [f"reporter error: {error.name}: {error.message}" for error in result.reporter_errors]
     summary = result.summary
+    if summary.error is not None:
+        lines.append(f"run error ({summary.error.error_class}): {summary.error.message}")
     if summary.stopped_by is not None:
         lines.append(f"run stopped early by {summary.stopped_by}: not every case ran to a verdict")
     failed = (

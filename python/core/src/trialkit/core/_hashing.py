@@ -4,7 +4,13 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from trialkit.core._definitions import InputlessDataset
-from trialkit.core._jsontext import CONFIG_LEVELS, RUN_VALUE_LEVELS, json_problem
+from trialkit.core._jsontext import (
+    CONFIG_LEVELS,
+    RUN_VALUE_LEVELS,
+    InvalidJson,
+    json_problem,
+    snapshot_json,
+)
 from trialkit.core._util import canonical_json, sha256_hex
 
 if TYPE_CHECKING:
@@ -25,9 +31,16 @@ def dataset_hash(dataset: Dataset[Any, Any]) -> str:
     return dataset_digest(dataset)
 
 
-def dataset_digest(dataset: Dataset[Any, Any], case_paths: Sequence[str] | None = None) -> str:
+def dataset_digest(
+    dataset: Dataset[Any, Any],
+    case_paths: Sequence[str] | None = None,
+    *,
+    expected_snapshot: dict[str, Any] | None = None,
+) -> str:
     __tracebackhide__ = True
-    return "sha256:" + sha256_hex(canonical_cases(dataset, case_paths=case_paths))
+    return "sha256:" + sha256_hex(
+        canonical_cases(dataset, case_paths=case_paths, expected_snapshot=expected_snapshot)
+    )
 
 
 def case_json_problem(value: object) -> str | None:
@@ -40,6 +53,7 @@ def canonical_cases(
     first_index: int = 0,
     *,
     case_paths: Sequence[str] | None = None,
+    expected_snapshot: dict[str, Any] | None = None,
 ) -> str:
     """The canonical JSON of `hashed_cases`, which `dataset_hash` hashes.
 
@@ -50,9 +64,18 @@ def canonical_cases(
     try:
         rows = hashed_cases(dataset)
         for row in rows:
-            for field in ("input", "expected"):
-                if field in row and (problem := case_json_problem(row[field])):
+            if "input" in row and (problem := case_json_problem(row["input"])):
+                raise TypeError(f"canonical_json: {problem}")
+            if "expected" in row:
+                try:
+                    expected = snapshot_json(row["expected"], RUN_VALUE_LEVELS)
+                except InvalidJson as error:
+                    raise TypeError(f"canonical_json: {error}") from None
+                if problem := case_json_problem(expected):
                     raise TypeError(f"canonical_json: {problem}")
+                row["expected"] = expected
+                if expected_snapshot is not None:
+                    expected_snapshot[row["id"]] = expected
         return canonical_json(rows)
     except TypeError as error:
         raise TypeError(_where(dataset, error, first_index, case_paths)) from None
@@ -106,8 +129,11 @@ def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[
     if with_input:
         content["input"] = case.input
     for field in ("expected", "skip", "xfail"):
-        if getattr(case, field) is not None and (with_input or field != "expected"):
-            content[field] = getattr(case, field)
+        if field == "expected" and not with_input:
+            continue
+        value = getattr(case, field)
+        if value is not None:
+            content[field] = value
     for field in ("tags", "metadata"):
         value = getattr(case, field)
         if value is not None and not (

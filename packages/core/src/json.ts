@@ -220,6 +220,11 @@ export function eventText(value: unknown, inside: number, preserveOrder = false)
   return write(value, inside, false, new Set(), false, preserveOrder);
 }
 
+/** Event JSON that refuses conversion hooks, accessors and omitted members. */
+export function plainEventText(value: unknown): string {
+  return write(value, 0, false, new Set(), true, true, true);
+}
+
 /**
  * Why a reporter cannot write the value in an event, or `undefined` when it can. The rules are the
  * ones of `canonicalText`, except for a lone surrogate: `JSON.stringify` writes it as an escape, so
@@ -276,26 +281,27 @@ function write(
   active: Set<object>,
   rejectOmitted = false,
   preserveOrder = false,
+  plain = false,
 ): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'string') return jsonString(value, strict);
   if (typeof value === 'number') return jsonNumber(value);
-  if (typeof value === 'object') {
-    if (active.has(value)) throw new NotJson('a value contains a cycle');
-    active.add(value);
-    try {
-      if (Array.isArray(value)) {
-        return writeArray(value, depth, strict, active, rejectOmitted, preserveOrder);
-      }
-      if ('toJSON' in value && typeof value.toJSON === 'function') {
-        return write(value.toJSON(), depth, strict, active, rejectOmitted, preserveOrder);
-      }
-      if (isPlainObject(value)) {
-        return writeObject(value, depth, strict, active, rejectOmitted, preserveOrder);
-      }
-    } finally {
-      active.delete(value);
+  if (typeof value !== 'object') throw new NotJson(`${kindOf(value)} is not a JSON value`);
+  if (active.has(value)) throw new NotJson('a value contains a cycle');
+  active.add(value);
+  try {
+    if (plain) return writePlainContainer(value, depth, active);
+    if (Array.isArray(value)) {
+      return writeArray(value, depth, strict, active, rejectOmitted, preserveOrder);
     }
+    if ('toJSON' in value && typeof value.toJSON === 'function') {
+      return write(value.toJSON(), depth, strict, active, rejectOmitted, preserveOrder);
+    }
+    if (isPlainObject(value)) {
+      return writeObject(value, depth, strict, active, rejectOmitted, preserveOrder);
+    }
+  } finally {
+    active.delete(value);
   }
   throw new NotJson(`${kindOf(value)} is not a JSON value`);
 }
@@ -315,6 +321,31 @@ function writeArray(
     return write(item, inner, strict, active, rejectOmitted, preserveOrder);
   });
   return `[${members.join(',')}]`;
+}
+
+function writePlainContainer(value: object, depth: number, active: Set<object>): string {
+  const inner = enter(depth);
+  const kind = plainJsonContainerKind(value);
+  if (kind === 'array') {
+    const length: unknown = Object.getOwnPropertyDescriptor(value, 'length')?.value;
+    if (typeof length !== 'number' || Reflect.ownKeys(value).length !== length + 1)
+      throw new NotJson('an array must have only its own dense elements');
+    const members = Array.from({ length }, (_, index) =>
+      write(jsonMember(value, String(index)), inner, false, active, true, true, true),
+    );
+    return `[${members.join(',')}]`;
+  }
+  if (kind === 'object') {
+    const keys = Object.keys(value);
+    if (Reflect.ownKeys(value).length !== keys.length)
+      throw new NotJson('an object must have only enumerable string keys');
+    const members = keys.map(
+      (key) =>
+        `${JSON.stringify(key)}:${write(jsonMember(value, key), inner, false, active, true, true, true)}`,
+    );
+    return `{${members.join(',')}}`;
+  }
+  throw new NotJson('a container must be a plain object or array');
 }
 
 function writeObject(
@@ -353,6 +384,13 @@ function writeObject(
     }
   }
   return `{${members.join(',')}}`;
+}
+
+function jsonMember(object: object, key: string): unknown {
+  const field = Object.getOwnPropertyDescriptor(object, key);
+  if (!(field?.enumerable && Object.hasOwn(field, 'value')))
+    throw new NotJson('a member must be an own enumerable data property');
+  return field.value;
 }
 
 /** The depth of what an array or an object holds. Throws when that is deeper than the limit. */

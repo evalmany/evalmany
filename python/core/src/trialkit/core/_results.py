@@ -133,13 +133,23 @@ class CheckResult:
 
 
 @dataclass(frozen=True, slots=True)
+class RunError:
+    """A failure of the run itself, not of one case: a `redact` hook that raised or returned
+    invalid evidence. It makes `ok` false and changes no verdict.
+    """
+
+    error_class: Literal["misuse"]
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
 class RunSummary:
     cases: Mapping[CaseOutcome, int]
     checks: Mapping[CheckOutcome, int]
     # False when a case or a check ended in `fail` or `error`, the run stopped early
-    # (`stopped_by`), cases ran and none came to a verdict (every case skipped), or a set check
-    # skipped because a case that has no `skip` mark skipped while it ran: a run that checked
-    # nothing, or only some of its cases, is not `ok`.
+    # (`stopped_by`), cases ran and none came to a verdict (every case skipped), a set check
+    # skipped because a case that has no `skip` mark skipped while it ran, or the run has an
+    # `error`: a run that checked nothing, or only some of its cases, is not `ok`.
     ok: bool
     duration_ms: float
     # Tokens of all trials of the run, also the tokens that a task added before it called
@@ -147,6 +157,7 @@ class RunSummary:
     usage: TokenUsage
     stopped_by: StoppedBy | None = None
     usage_by: UsageBy | None = None
+    error: RunError | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +186,7 @@ _RECORD_FIELDS: dict[type, tuple[str, ...]] = {
         CaseResult,
         CheckResult,
         RunSummary,
+        RunError,
         RunResult,
     )
 }

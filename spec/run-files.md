@@ -2,6 +2,8 @@
 
 The JSON Lines files that a reporter writes, and the readers that take them back: `readRuns` in TypeScript and `read_runs` in Python.
 
+Set [`redact`](redaction.md) to replace private evidence before it reaches any reporter. The dataset, case input and config hashes still identify the original values.
+
 For a generated filename, the eval-name slug keeps letters and numbers of any script plus `_`, `.` and `-`, and replaces other runs of characters with `-`. The slug stops at a whole character within 200 UTF-8 bytes. Python also stops at 100 characters, so long ASCII slugs need not match TypeScript. The run id and extension follow the slug. `fixtures/run-file-slugs.json` pins both limits.
 
 File reporters finish each UTF-8 event line before starting the next one. A short byte write is continued; a later write failure disables and closes that run's file and is reported as a reporter error.

@@ -44,7 +44,7 @@ npx trialkit report eval-results --out eval-results/report.html
 # Or Markdown: npx trialkit report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl` with every input and output. Add `eval-results/` to `.gitignore`, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl`. Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **Task context and errors:** `task` gets `(input, ctx)`. Pass `ctx.signal` to your model call and report token usage to `ctx.addUsage`. For manual HTTP calls, throw `infrastructureError(message)` on non-2xx replies (a plain `Error` counts as `fail`).
 
 To type-check with `tsc`, this `tsconfig.json` is enough:
@@ -73,25 +73,26 @@ Give each eval in a collecting file a different name or full set of labels, even
 
 `describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@trialkit/vitest`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
 
-| Option           | Default                       | Meaning                                                                                                                                             |
-| ---------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task`           | Required                      | Async or synchronous `(input, ctx) => output` called by `run`.                                                                                      |
-| `trials`         | `1`                           | Maximum counted trials; integer >= 1.                                                                                                               |
-| `verdict`        | `'all'`                       | `'all'`, `'majority'`, or `{ atLeast: n }`.                                                                                                         |
-| `earlyStop`      | `true`                        | Stop when remaining trials cannot change the verdict.                                                                                               |
-| `errorRetries`   | `0`                           | Extra attempts for errors; non-negative integer.                                                                                                    |
-| `checks`         | None                          | Uniquely named set checks, run in `set checks`.                                                                                                     |
-| `name`           | Eval name                     | Runner suite name.                                                                                                                                  |
-| `reporters`      | JSONL file in `eval-results/` | Replace default reporters; `[]` disables them.                                                                                                      |
-| `trialTimeoutMs` | `120000`                      | Per-trial limit; integer 1–2147483647 ms.                                                                                                           |
-| `runTimeoutMs`   | Off                           | Whole-run limit; integer 1–2147483647 ms.                                                                                                           |
-| `maxErrors`      | Off                           | Positive error-trial limit, including retries.                                                                                                      |
-| `labels`         | `{}`                          | String-valued run labels.                                                                                                                           |
-| `config`         | None                          | JSON configuration snapshot and hash; see [run config](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run). |
-| `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                   |
-| `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                  |
-| `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                              |
-| `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                         |
+| Option           | Default                       | Meaning                                                                                                                                                           |
+| ---------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task`           | Required                      | Async or synchronous `(input, ctx) => output` called by `run`.                                                                                                    |
+| `trials`         | `1`                           | Maximum counted trials; integer >= 1.                                                                                                                             |
+| `verdict`        | `'all'`                       | `'all'`, `'majority'`, or `{ atLeast: n }`.                                                                                                                       |
+| `earlyStop`      | `true`                        | Stop when remaining trials cannot change the verdict.                                                                                                             |
+| `errorRetries`   | `0`                           | Extra attempts for errors; non-negative integer.                                                                                                                  |
+| `checks`         | None                          | Uniquely named set checks, run in `set checks`.                                                                                                                   |
+| `name`           | Eval name                     | Runner suite name.                                                                                                                                                |
+| `reporters`      | JSONL file in `eval-results/` | Replace default reporters; `[]` disables them.                                                                                                                    |
+| `redact`         | Off                           | Replace recorded evidence before reporters. See [run redaction](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#redact-recorded-evidence). |
+| `trialTimeoutMs` | `120000`                      | Per-trial limit; integer 1–2147483647 ms.                                                                                                                         |
+| `runTimeoutMs`   | Off                           | Whole-run limit; integer 1–2147483647 ms.                                                                                                                         |
+| `maxErrors`      | Off                           | Positive error-trial limit, including retries.                                                                                                                    |
+| `labels`         | `{}`                          | String-valued run labels.                                                                                                                                         |
+| `config`         | None                          | JSON configuration snapshot and hash; see [run config](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run).               |
+| `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                                 |
+| `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                                |
+| `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                                            |
+| `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                                       |
 
 In `describeEval`, `filter` receives a case with its id and marks, but its input is `undefined`.
 

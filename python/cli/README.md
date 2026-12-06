@@ -236,6 +236,7 @@ options or a missing `trialkit-cases` package. See the [shared command contract]
   - A series with base runs but no completed base fails coverage, as does a newest incomplete head.
   - A selected baseline with `stoppedBy` fails coverage even when every observed verdict compares (`baseStoppedBy` names the cause; dataset-change and missing-base flags cannot waive it).
   - Choose a separate `--out` path. The [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) also protect a missing base allowed by `--allow-missing-base`.
+  - A selected base or head run with a run-level error (`summary.error`, for example a failed `redact` hook) is not gate evidence. `compare` exits `1` and names the run and its error class, also with `--allow-missing-base`.
   - Per-tag rates use comparable cases tagged on both sides (known input changes contribute no tags). JSON keeps tags found only on removed, added, or uncounted cases with unavailable rates instead of zeros; text and Markdown omit empty tag cohorts.
   - A sampled run records its case ids, and `compare` uses them for coverage, with no flag. If both runs dropped cases, their case lists must match. For a small PR sample, use `--fail-on-regression --gate-flips all` to fail on every pass-to-fail flip. See the [sampling gate rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#compare-sampled-runs).
 

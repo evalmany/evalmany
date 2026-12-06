@@ -8,7 +8,7 @@ describe('fake timer detection', () => {
     try {
       expect(refusedForFakeTimers(1)).toMatchObject({
         refused: true,
-        result: { outcome: 'error' },
+        result: { outcome: 'error', errorClass: 'misuse' },
       });
     } finally {
       spy.mockRestore();
@@ -28,7 +28,7 @@ describe('fake timer detection', () => {
       expect('clock' in globalThis.setTimeout).toBe(false);
       expect(refusedForFakeTimers(1)).toMatchObject({
         refused: true,
-        result: { outcome: 'error' },
+        result: { outcome: 'error', errorClass: 'misuse' },
       });
     } finally {
       globalThis.setTimeout = fake;

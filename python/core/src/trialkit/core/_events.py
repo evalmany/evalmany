@@ -111,6 +111,11 @@ class LibraryEvent(TypedDict):
     version: str
 
 
+class RunErrorEvent(TypedDict):
+    errorClass: Literal["misuse"]
+    message: str
+
+
 class SummaryEvent(TypedDict):
     cases: dict[str, int]
     checks: dict[str, int]
@@ -119,6 +124,7 @@ class SummaryEvent(TypedDict):
     usage: NotRequired[UsageEvent]
     usageBy: NotRequired[UsageByEvent]
     stoppedBy: NotRequired[StoppedBy]
+    error: NotRequired[RunErrorEvent]
 
 
 class _EventBase(TypedDict):
@@ -339,6 +345,8 @@ def summary_event(summary: RunSummary) -> SummaryEvent:
         event["usageBy"] = usage_by_event(summary.usage_by)
     if summary.stopped_by is not None:
         event["stoppedBy"] = summary.stopped_by
+    if summary.error is not None:
+        event["error"] = {"errorClass": summary.error.error_class, "message": summary.error.message}
     return event
 
 
@@ -376,7 +384,7 @@ class EventBus:
         # The lock keeps "take or drop" and "put in line" in one step, so that no event gets in line
         # after `RunCompleted`. Only the thread of the loop takes events out.
         self._lock = threading.Lock()
-        self._pending: deque[Event] = deque()
+        self._pending: deque[Event | tuple[Event, Callable[[Event], Event]]] = deque()
 
     @property
     def has_reporters(self) -> bool:
@@ -387,11 +395,18 @@ class EventBus:
         with self._lock:
             self._finishing = True
 
-    def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None:
+    def emit(
+        self,
+        fields: Mapping[str, Any],
+        *,
+        origin: float | None = None,
+        transform: Callable[[Event], Event] | None = None,
+    ) -> None:
         """Sends the event to every reporter. After `RunCompleted` or `close()`, events are dropped.
 
         From another thread, the event goes to the reporters as soon as the loop is free. An event
         that the loop thread emits right after goes after it, never before.
+        A transform runs on the loop before delivery, never inline in an attachment recorder.
         """
         kind = fields["type"]
         work = kind not in ("CheckCompleted", "RunCompleted")
@@ -409,22 +424,22 @@ class EventBus:
         with self._lock:
             if self._closed or (work and self._finishing):
                 return
-            self._pending.append(event)
+            self._pending.append(event if transform is None else (event, transform))
             if kind == "RunCompleted":
                 self._closed = True
-        if self._on_loop():
-            self._flush()
+        if transform is None and self._on_loop():
+            self.flush_pending()
         else:
             # A closed loop raises: the run is over, and nobody reads the event.
             with contextlib.suppress(RuntimeError):
-                self._loop.call_soon_threadsafe(self._flush)
+                self._loop.call_soon_threadsafe(self.flush_pending)
 
     async def close(self, timeout_ms: int = 120_000) -> tuple[ErrorInfo, ...]:
         """Close each reporter within its timeout and return the errors they raised."""
         with self._lock:
             self._closed = True
         # The events that a thread emitted before this point are in line: hand them over first.
-        self._flush()
+        self.flush_pending()
         try:
             await asyncio.gather(
                 *(self._close_bounded(delivery, timeout_ms) for delivery in self._deliveries)
@@ -440,10 +455,15 @@ class EventBus:
         except RuntimeError:
             return False
 
-    def _flush(self) -> None:
-        """Hands the pending events to the reporters. It runs on the thread of the loop only."""
+    def flush_pending(self) -> None:
+        """Hands the pending events to reporters on the loop thread, outside recording locks."""
         while self._pending:
-            event = self._pending.popleft()
+            queued = self._pending.popleft()
+            if isinstance(queued, tuple):
+                original, transform = queued
+                event = transform(original)
+            else:
+                event = queued
             for delivery in self._deliveries:
                 task = asyncio.create_task(self._deliver(delivery, delivery.tail, event))
                 delivery.tail = task

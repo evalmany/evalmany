@@ -143,19 +143,20 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 - Each definition-form trial gets fresh copies of exact built-in `dict`, `list`, and `tuple` containers in its case `input`. Container subclasses stay shared and untraversed; mutating one changes the dataset for later trials.
 - Non-`dict` mappings are refused in inputs and expected values; `metadata` accepts mappings.
 
-| Keyword option                     | Default   | Meaning                                                                                                                                      |
-| ---------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reporters`                        | `()`      | Reporters for the events. Core alone writes no file.                                                                                         |
-| `concurrency`                      | `1`       | `run_eval` only: concurrent cases, an integer ≥ 1 or `math.inf`. A case's trials stay sequential.                                            |
-| `trial_timeout_ms`                 | `120_000` | Trial deadline in milliseconds, 1–2,147,483,647. A timeout is an `error`.                                                                    |
-| `run_timeout_ms`                   | `None`    | Whole-run case-execution deadline in milliseconds, 1–2,147,483,647. Stops in-flight trials and new work, not set checks or reporter closing. |
-| `max_errors`                       | `None`    | Positive limit on error trials, retries included; stops in-flight and new work.                                                              |
-| `labels`                           | `None`    | String-to-string run labels.                                                                                                                 |
-| `config`                           | `None`    | JSON object copied to `RunStarted` with its canonical `configHash`. Keep secrets out.                                                        |
-| `filter`                           | `None`    | Synchronous case predicate; non-matching cases skip with `filtered out`. Async functions and awaitable results are misuse.                   |
-| `sample`                           | `None`    | `{"cases": n, "seed": s}`: keep at most `n` cases, spread over tag sets and chosen by `seed`, before `filter`.                               |
-| `partial_checks` / `PartialChecks` | `"skip"`  | `"skip"` or `"fail"` for checks with cases that did not run.                                                                                 |
-| `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                |
+| Keyword option                     | Default   | Meaning                                                                                                                                                         |
+| ---------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reporters`                        | `()`      | Reporters for the events. Core alone writes no file.                                                                                                            |
+| `redact`                           | `None`    | Synchronous `redact(record) -> record` that replaces private evidence before every reporter sees it. See [Redact recorded evidence](#redact-recorded-evidence). |
+| `concurrency`                      | `1`       | `run_eval` only: concurrent cases, an integer ≥ 1 or `math.inf`. A case's trials stay sequential.                                                               |
+| `trial_timeout_ms`                 | `120_000` | Trial deadline in milliseconds, 1–2,147,483,647. A timeout is an `error`.                                                                                       |
+| `run_timeout_ms`                   | `None`    | Whole-run case-execution deadline in milliseconds, 1–2,147,483,647. Stops in-flight trials and new work, not set checks or reporter closing.                    |
+| `max_errors`                       | `None`    | Positive limit on error trials, retries included; stops in-flight and new work.                                                                                 |
+| `labels`                           | `None`    | String-to-string run labels.                                                                                                                                    |
+| `config`                           | `None`    | JSON object copied to `RunStarted` with its canonical `configHash`. Keep secrets out.                                                                           |
+| `filter`                           | `None`    | Synchronous case predicate; non-matching cases skip with `filtered out`. Async functions and awaitable results are misuse.                                      |
+| `sample`                           | `None`    | `{"cases": n, "seed": s}`: keep at most `n` cases, spread over tag sets and chosen by `seed`, before `filter`.                                                  |
+| `partial_checks` / `PartialChecks` | `"skip"`  | `"skip"` or `"fail"` for checks with cases that did not run.                                                                                                    |
+| `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                                   |
 
 - **Options and stop causes:**
   - Every optional keyword accepts `None` as its default. Pass reporters in a list or tuple, such as `[reporter]`.
@@ -175,6 +176,26 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
   - `finish()` is idempotent: it evaluates checks and closes reporters even if a caller cancels its wait. Cases still running at `finish()` start no new trial and record no result; guards that already cut an unsettled trial still count in `summary.stopped_by`.
   - Cancelling `run_eval` or `run_case` propagates cancellation and leaves no completion events for interrupted cases or trials.
   - Core keeps the validated task and ordered lists of scorers and set checks at launch (or at declaration for a definition suite); later list edits do not alter the run.
+
+### Redact recorded evidence
+
+To keep passing outputs out of your history, use `omit_passing_outputs()` as `redact`:
+
+```python
+import asyncio
+
+from triage_eval import definition  # your EvalDefinition
+
+from trialkit.core import jsonl_file, omit_passing_outputs, run_eval
+
+result = asyncio.run(
+    run_eval(definition, reporters=[jsonl_file(dir="eval-results")], redact=omit_passing_outputs())
+)
+```
+
+- Pass `redact` to `run_eval`, `start_run`, `create_suite`, `eval_settings`, and in pytest to `describe_eval` or `eval_suite`. `omit_passing_outputs(max_chars=...)` also clips long non-passing outputs. The default is no cap.
+- A custom hook takes a record (a `dict`) and returns its replacement synchronously. Compose policies with `redact=lambda record: omit(scrub(record))`, where `omit = omit_passing_outputs()` and `scrub` is your hook.
+- Tasks, scorers, judges and set checks see the original data, and `RunResult` holds it. Reporters and core's runner diagnostics use the replacement. A hook that raises, returns an awaitable or returns invalid data replaces the affected evidence with `[redaction failed]` and makes the run not `ok` (`summary.error`), without changing a verdict. See the [redaction contract](https://github.com/lzehrung/trialkit/blob/main/spec/redaction.md) for the records and limits.
 
 ### The config of a run
 
@@ -214,7 +235,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 - A trial-to-run overflow ends the case in `error`, even after a verdict or `ctx.skip()`, and stops other work.
 - Misuse trials keep attachments, logs, metrics, trace id, and finished spans. Duration clamps to zero if the clock moves backwards.
 - The runner creates real trial contexts (`TrialContext` constructor parameters are private). For unit tests, call `trial_context(*, case_id="case", trial=1)` from `trialkit.core.testing` to create a `TestTrialContext` (exposing `attachments`, `usage`, `metrics`, `spans`, `case_id`, and `trial`; unseen by runs or reporters).
-- `ctx.log("Retrieved documents", data={"count": 3})` records a `trialkit.log.v1` attachment with a one-based sequence and trial-relative microsecond offset. Limits: 8 KiB per entry, 1,000 entries and 256 KiB total per trial; invalid or excess input is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Redact sensitive log data first.
+- `ctx.log("Retrieved documents", data={"count": 3})` records a `trialkit.log.v1` attachment with a one-based sequence and trial-relative microsecond offset. Limits: 8 KiB per entry, 1,000 entries and 256 KiB total per trial; invalid or excess input is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Use [run redaction](#redact-recorded-evidence) to remove private data from logs before reporters see them.
 
 ## Agent spans
 
@@ -299,7 +320,7 @@ result = asyncio.run(run_eval(definition))
 - Case and trial results are frozen dataclasses; score data, attachments, metric maps, and finished spans use ordinary Python containers.
 - Each reporter, check, body score call, and result caller gets its own evidence, including on repeat `Run.finish()` calls.
 - Validation and recording share one bounded snapshot, reading each member once and preserving source key order. A `run` attachment snapshot does not replace the task's output.
-- Custom checks in adapter runs receive the name and message of `TrialResult.exception` (the adapter keeps its traceback for the runner). This field is `None` for `run_eval` and `start_run`, and events never record it.
+- Custom checks in adapter runs receive the name and message of `TrialResult.exception`. This field is `None` for `run_eval` and `start_run`, and events never record it. With `redact`, the runner does not receive the original traceback.
 - Skipped cases keep earlier trial counts; skipped trials emit no `TrialCompleted`.
 
 | Result type   | Constructor fields and defaults                                                                                                                                                                        |
@@ -487,5 +508,6 @@ Import these from `trialkit.core.util`, not from the package root. They match th
 - **Suite lifecycle:**
   - Run all tests and `close()` of one suite on the same event loop. Keep `set checks` last, and disable runner timeouts and retries.
   - Call `suite.set_test_targets(targets)` before the first test to record `RunnerTest` selectors by case id. Skip this step when no selectors are available.
+  - Use `suite.diagnostic_labels()` for collection diagnostics only. It applies `redact` when set. Use the original labels for suite identity.
   - `close()` reports reporter errors, stopped runs, no verdict, unexpected partial checks, and a token budget without reported usage. Selecting only `set checks` deliberately does not fail.
   - After finishing a suite, `await suite.partial_cases()` returns covered and missing case ids for genuinely partial skipped checks in dataset order, helping adapters tell worker splits from intentional runner skips without re-evaluating `where`.

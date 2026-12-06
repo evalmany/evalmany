@@ -13,6 +13,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [test-form.md](test-form.md)             | Trial outcomes of the test form, and what a runner adapter reports                                                    |
 | [sampling.md](sampling.md)               | Seeded case selection by tag set and the sample recorded in a run                                                     |
 | [run-files.md](run-files.md)             | How `readRuns` and `read_runs` read JSON Lines files and folders                                                      |
+| [redaction.md](redaction.md)             | Run evidence replacement before reporters, failed policies, and the output omission policy                            |
 | [cli.md](cli.md)                         | CLI output order, formatting, coverage, gate categories, error evidence and shared fixtures                           |
 | [init.md](init.md)                       | `trialkit init` of both CLIs: options, plan states, exit codes, writes, workflow marker                               |
 | [cases.md](cases.md)                     | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                                                |

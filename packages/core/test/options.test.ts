@@ -202,6 +202,19 @@ const hang = () => new Promise<never>(() => {});
 /** One row for each option of a run, so that an option that a suite drops fails its row. */
 const rows: Record<RunOption, Row> = {
   reporters: { options: {}, check: ({ events }) => expect(events[0]?.type).toBe('RunStarted') },
+  redact: {
+    options: {
+      redact: (record) =>
+        record.type === 'AttachmentAdded' && record.name === 'run'
+          ? { ...record, value: { output: 'redacted' } }
+          : record,
+    },
+    check: ({ events }) =>
+      expect(events.filter((event) => event.type === 'AttachmentAdded')).toMatchObject([
+        { caseId: 'a', value: { output: 'redacted' } },
+        { caseId: 'b', value: { output: 'redacted' } },
+      ]),
+  },
   trialTimeoutMs: {
     options: { trialTimeoutMs: 20 },
     task: hang,

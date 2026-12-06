@@ -36,6 +36,7 @@ from trialkit.core import (
     CasePredicate,
     EvalDefinition,
     PartialChecks,
+    Redact,
     Reporter,
     SampleOptions,
     SetCheck,
@@ -134,6 +135,7 @@ class _EvalDeclarations:
         error_retries: int | None = None,
         checks: Sequence[SetCheck] | None = (),
         reporters: Sequence[Reporter] | None = None,
+        redact: Redact | None = None,
         trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
         run_timeout_ms: int | None = None,
         max_errors: int | None = None,
@@ -152,7 +154,9 @@ class _EvalDeclarations:
 
         Policy fields use the bound defaults, or one trial, verdict `"all"`, early stop and no
         retries. `checks` adds a last test, `set checks`. `reporters=None` writes a JSON Lines file
-        to `eval-results/`; `[]` records nothing. The other options are those of `start_run`.
+        to `eval-results/`; `[]` records nothing. `redact` replaces private data before any
+        reporter or the test report sees it (`omit_passing_outputs()` is ready to use); see
+        `trialkit.core.start_run`. The other options are those of `start_run`.
         With `sample`, pytest collects only the kept cases, and the run records the rule.
 
         Options are checked at declaration. The plugin validates the tests at collection and
@@ -171,6 +175,7 @@ class _EvalDeclarations:
             error_retries=error_retries,
             checks=checks,
             reporters=_recorded(reporters),
+            redact=redact,
             trial_timeout_ms=trial_timeout_ms,
             run_timeout_ms=run_timeout_ms,
             max_errors=max_errors,
@@ -191,6 +196,7 @@ class _EvalDeclarations:
         *,
         name: str | None = None,
         reporters: Sequence[Reporter] | None = None,
+        redact: Redact | None = None,
         trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
         run_timeout_ms: int | None = None,
         max_errors: int | None = None,
@@ -209,9 +215,10 @@ class _EvalDeclarations:
         location of the generated tests.
 
         The options are those of `create_suite`; `reporters=None` writes a JSON Lines file to
-        `eval-results/`, and `[]` records nothing. Definition policy fields set to `None` use
-        the bound defaults. With `sample`, pytest collects only the kept cases. Validation happens
-        at declaration.
+        `eval-results/`, and `[]` records nothing. `redact` replaces private data before any
+        reporter or the test report sees it (`omit_passing_outputs()` is ready to use). Definition
+        policy fields set to `None` use the bound defaults. With `sample`, pytest collects only the
+        kept cases. Validation happens at declaration.
         """
         __tracebackhide__ = True
         # The file and line of this call: the location that pytest reports for each test.
@@ -227,6 +234,7 @@ class _EvalDeclarations:
             self._policy,
             name=name,
             reporters=recording,
+            redact=redact,
             trial_timeout_ms=trial_timeout_ms,
             run_timeout_ms=run_timeout_ms,
             max_errors=max_errors,
@@ -254,6 +262,7 @@ class _EvalDeclarations:
             make_suite=make_suite,
             make_worker_suite=make_worker_suite,
             look_ahead=concurrency is not None and concurrency != 1,
+            redact_labels=names.diagnostic_labels if redact is not None else None,
         )
 
         def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:

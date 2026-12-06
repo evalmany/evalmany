@@ -119,7 +119,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 - A misuse trial keeps its attachments, logs, metrics, trace id, and finished spans. Its duration clamps to zero if the clock moves backwards.
 - A `ctx.log` entry (`trialkit.log.v1` attachment) has a one-based sequence and trial-relative offset rounded to the nearest microsecond.
 - Log limits: 8 KiB per entry, 1,000 entries per trial, and 256 KiB total per trial. Invalid or excess entries are misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)).
-- Redact sensitive log data before calling `ctx.log`.
+- Use [run redaction](#redact-recorded-evidence) to remove private data from reports and core's runner diagnostics.
 
 #### `TrialPolicy`
 
@@ -146,6 +146,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `runTimeoutMs`                         | Off       | Whole-run case-execution limit in milliseconds, 1 through 2147483647.                                                                               |
 | `maxErrors`                            | Off       | Stop after this positive number of error trials, retries included.                                                                                  |
 | `reporters`                            | None      | `readonly Reporter[]` that receive events.                                                                                                          |
+| `redact`                               | Off       | `Redact` function that replaces recorded evidence before every reporter. See [Redact recorded evidence](#redact-recorded-evidence).                 |
 | `filter`                               | All cases | `CasePredicate`; non-matching cases are `skip`. A throw stops the run, and `runEval` rethrows it. In `describeEval`, the case input is `undefined`. |
 | `sample`                               | Off       | `SampleOptions` (`{ cases, seed }`): limit the number of cases before `filter`, grouped by tag set.                                                 |
 | `signal`                               | None      | `AbortSignal` for the run. Running trials error; unstarted work makes the run incomplete.                                                           |
@@ -160,7 +161,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
   - Pass `controller.signal` (not an `AbortController`) for `signal`. Pass reporters in an array, such as `[reporter]`.
   - Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)` instead of a score dictionary. Unknown-keyword errors suggest close spellings.
   - On direct core calls, core checks option keys first, then reads each supported property once before validating values.
-  - Shared read order: `reporters`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (omitted in suites), `partialChecks`, `tokenBudget`.
+  - Shared read order: `reporters`, `redact`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (omitted in suites), `partialChecks`, `tokenBudget`.
   - Then core reads `concurrency` (`runEval`), `name` and `concurrency` (`createSuite`), or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name` (`createTestSuite`). Getters that mutate another option are unsupported.
   - Registration snapshots ordered case rows, IDs, and declared marks before hashing. For `evalSuite`, registration happens at declaration.
   - Core also keeps the validated task and ordered lists of scorers and set checks. Later edits to caller rows, lists, or definitions do not change the registered run.
@@ -189,9 +190,27 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
   - Concurrent or reentrant calls to the same suite test join one in-flight execution and get the same report. Later calls replay it.
   - `evalSuite` captures its trial policy at declaration and uses it on lazy start to validate checks, run trials, and report results. Custom `atLeast` values are read once and validated before use.
 
+#### Redact recorded evidence
+
+To keep passing outputs out of your history, use `omitPassingOutputs()` as `redact`:
+
+```ts
+import { omitPassingOutputs, type RunOptions } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+
+export const options: RunOptions = {
+  reporters: [jsonlFile({ dir: 'eval-results' })],
+  redact: omitPassingOutputs(),
+};
+```
+
+- Pass `redact` to `runEval`, `startRun`, `evalSuite` or `describeEval`. `omitPassingOutputs({ maxChars })` also clips long non-passing outputs. The default is no cap.
+- A custom `Redact` takes a `RedactionRecord` and returns its replacement synchronously. Compose policies with `redact: (record) => omitOutputs(scrub(record))`, where `omitOutputs = omitPassingOutputs()` and `scrub` is your hook.
+- Tasks, scorers and judges see the original data. Reporters and core's runner diagnostics use the replacement. An invalid policy replaces the affected evidence with a safe marker and fails the run without changing its verdicts. See the [redaction contract](https://github.com/lzehrung/trialkit/blob/main/spec/redaction.md) for the exact fields and limits.
+
 #### The config of a run
 
-- `config` records settings under test; core does not apply them. Keep secrets out of `config`.
+- `config` records settings under test; core does not apply them. Keep secrets out of `config` or replace them with [run redaction](#redact-recorded-evidence).
 - Core refuses members that JSON drops (`undefined`, functions, symbols). The materialized root must be a plain object; nested hooks like `Date` keep their JSON values.
 - Core serializes `config` once: at launch for `runEval` and `startRun`, and at declaration for suites.
 - That snapshot sets `RunStarted.config` and `configHash` (`sha256:` plus canonical JSON hash). The CLI groups and compares runs by `configHash`.

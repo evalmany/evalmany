@@ -13,7 +13,11 @@ import { labelMapKey } from './validate.js';
 /** The identity scope of a collecting context. An adapter gets one from `createSuiteScopes`. */
 export interface SuiteScope {
   /** @internal */
-  reserve(name: string, labels: Readonly<Record<string, string>> | undefined): () => void;
+  reserve(
+    name: string,
+    labels: Readonly<Record<string, string>> | undefined,
+    privateLabels?: boolean,
+  ): () => void;
 }
 
 interface ScopedSuites {
@@ -29,7 +33,7 @@ export function createSuiteScopes(): (file: string | undefined) => SuiteScope {
     const current = scopes.get(file);
     if (current !== undefined) return current.scope;
     const scope: SuiteScope = {
-      reserve(name, labels) {
+      reserve(name, labels, privateLabels) {
         // A retained scope value can be used again after the old file's last suite closed.
         const active = scopes.get(file) ?? created;
         const labelText = labelMapKey(labels);
@@ -37,7 +41,7 @@ export function createSuiteScopes(): (file: string | undefined) => SuiteScope {
         if (active.identities.has(identity)) {
           throw misuse(
             new TypeError(
-              `eval ${describeValue(name)} has two suites with the same labels ${labelText} in ${file ?? 'the fileless runner scope'}; give each eval a unique name or labels`,
+              `eval ${describeValue(name)} has two suites with the same labels${privateLabels ? '' : ` ${labelText}`} in ${file ?? 'the fileless runner scope'}; give each eval a unique name or labels`,
             ),
           );
         }
@@ -157,6 +161,7 @@ export interface SuiteParts<I, E> {
   name: string;
   evalName: string;
   labels?: Readonly<Record<string, string>> | undefined;
+  privateLabels?: boolean;
   cases: readonly EvalCase<I, E>[];
   caseById(id: string): EvalCase<I, E> | undefined;
   modes?: ReadonlyMap<string, 'only' | 'skip'>;
@@ -203,7 +208,7 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
         );
       }
       if (bound === undefined) {
-        if (!closed) release = scope.reserve(parts.evalName, parts.labels);
+        if (!closed) release = scope.reserve(parts.evalName, parts.labels, parts.privateLabels);
         bound = scope;
       } else if (bound !== scope) {
         throw misuse(
@@ -285,7 +290,11 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     const lines: string[] = [];
     if (limit !== 1) await admission.settled(lines);
     if (current !== undefined) {
-      for (const line of problems(await current.finish(), {
+      const result = await current.finish();
+      const diagnostics = current.diagnostics;
+      const reported =
+        diagnostics === undefined ? result : { summary: result.summary, ...diagnostics };
+      for (const line of problems(reported, {
         coverage: current.coverage,
         tokenBudget: parts.tokenBudget,
         checksReported,
@@ -322,9 +331,9 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
       const current = await started();
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
-      const { checks } = await current.finish();
+      const result = await current.finish();
       if (interrupted()) return { status: 'skip', message: 'run aborted' };
-      const report = checksReport(checks, parts.declared);
+      const report = checksReport(current.diagnostics?.checks ?? result.checks, parts.declared);
       checksReported = report.status === 'fail';
       return report;
     },
@@ -413,9 +422,9 @@ function caseAdmission<I, E>(
     } else {
       const waiter: Waiter = {
         resume(now) {
-          const reason = current.skipBlockedCase(evalCase, signal, now);
-          if (reason === undefined && !closed()) void dispatch();
-          else resolve({ status: 'skip', message: reason ?? 'run aborted' });
+          const blocked = current.skipBlockedCase(evalCase, signal, now);
+          if (blocked === undefined && !closed()) void dispatch();
+          else resolve({ status: 'skip', message: blocked?.reason ?? 'run aborted' });
         },
       };
       if (tail === undefined) head = waiter;

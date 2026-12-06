@@ -204,6 +204,8 @@ export interface HistoryRun {
   ok: boolean | null;
   /** `summary.stoppedBy` of `RunCompleted`. Absent when the run did not stop early, and for a run without `RunCompleted`. */
   stoppedBy?: StoppedBy;
+  /** Classification of `summary.error` in `RunCompleted`, when present. */
+  errorClass?: NonNullable<RecordedError['errorClass']>;
   /** The file that holds the run. */
   file: string;
   /** The completed cases, in event order. */

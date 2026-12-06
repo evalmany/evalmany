@@ -8,14 +8,22 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
-from trialkit.core._context import TrialContext
+from trialkit.core._context import RUN_ATTACHMENT, TrialContext
 from trialkit.core._definitions import EvalCase, Scorer
 from trialkit.core._errors import SkipSignal, error_class, is_misuse, to_error_info
-from trialkit.core._events import EventBus
+from trialkit.core._events import Event, EventBus
 from trialkit.core._hashing import input_hash
-from trialkit.core._results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
+from trialkit.core._redaction import RunRedaction
+from trialkit.core._results import (
+    Attachment,
+    ErrorInfo,
+    Score,
+    TokenUsage,
+    TrialOutcome,
+    TrialResult,
+)
 from trialkit.core._score import Scored, ThrownScore, execute_scorer, scorer_outcome
 from trialkit.core._util import (
     _post,
@@ -35,6 +43,7 @@ class TrialEnd:
     result: TrialResult
     usage: TokenUsage | None
     skip: str | None
+    settle_attachments: Callable[[str], Sequence[Attachment]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +207,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     on_stop: Callable[[], None] | None = None,
     origin: float | None = None,
     retain_exception: bool = False,
+    redact: RunRedaction | None = None,
     clock: Callable[[], float] | None = None,
 ) -> TrialEnd:
     """Runs the program of a case once, within the time limit of the trial.
@@ -208,24 +218,54 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     waits up to 0.25 seconds after cancellation for cleanup, then cancels again and closes a
     still-pending coroutine. When the asyncio task that awaits `run_trial` is cancelled, the trial
     task is cancelled too, its cleanup is awaited, and the cancellation propagates.
-    """
 
-    def attach(name: str, value: Any) -> None:
-        if not bus.has_reporters:
-            return
-        bus.emit(
-            {
-                "type": "AttachmentAdded",
-                "caseId": case_id,
-                "trial": trial,
-                "name": name,
-                "value": value,
-            }
-        )
+    With redaction, only task-call attachments need to wait for the trial outcome.
+    """
 
     require_real_timers()
     clock = time.perf_counter if clock is None else clock
+    now = clock
     started = clock() if origin is None else origin
+    publication: (
+        tuple[RunRedaction, list[Attachment], list[tuple[dict[str, Any], float, int]]] | None
+    ) = None if redact is None else (redact, [], [])
+
+    def attach(name: str, value: Any) -> None:
+        if redact is None and not bus.has_reporters:
+            return
+        event = {
+            "type": "AttachmentAdded",
+            "caseId": case_id,
+            "trial": trial,
+            "name": name,
+            "value": value,
+        }
+        if publication is not None:
+            policy, shown, deferred = publication
+            index = len(shown)
+            shown.append(Attachment(name, value))
+            if name == RUN_ATTACHMENT:
+                deferred.append((event, now(), index))
+                return
+
+            def replace_attachment(queued: Event) -> Event:
+                recorded = policy.record(queued)
+                shown[index] = Attachment(name, recorded["value"])
+                return cast("Event", recorded)
+
+            bus.emit(event, transform=replace_attachment)
+        else:
+            bus.emit(event)
+
+    def settle_attachments(outcome: str) -> Sequence[Attachment]:
+        assert publication is not None
+        policy, shown, deferred = publication
+        for event, at, index in deferred:
+            recorded = policy.record(event, outcome=outcome)
+            shown[index] = Attachment(recorded["name"], recorded["value"])
+            bus.emit(recorded, origin=at)
+        return shown
+
     ctx = TrialContext(case_id, trial, attach, _origin=started)
     deadline = _TrialDeadline(clock, started, timeout_ms, guard, on_stop)
     ctx._dispatch_open = deadline.allows_dispatch
@@ -256,6 +296,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         ctx._end()
         ctx._cancel_work(task)
         await ctx._wait_for_cleanup()
+    if publication is not None:
+        bus.flush_pending()
     # A sibling's later loop turn or cleanup cannot extend work that already settled.
     duration_ms = (ended - started) * 1000
 
@@ -308,7 +350,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         ),
         _original_exception=exception if retain_exception else None,
     )
-    return TrialEnd(result, usage, skip)
+    return TrialEnd(result, usage, skip, settle_attachments if redact is not None else None)
 
 
 class DefinitionProgram:

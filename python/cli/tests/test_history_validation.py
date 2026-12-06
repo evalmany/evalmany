@@ -115,6 +115,16 @@ _SCORE = {"name": "exact", "version": "1", "value": 1, "pass": True}
         ("CheckCompleted", {"reason": 5}, "invalid reason"),
         ("RunCompleted", {"summary": {"ok": "yes"}}, "invalid summary.ok"),
         ("RunCompleted", {"summary": {"ok": True, "stoppedBy": ""}}, "invalid summary.stoppedBy"),
+        (
+            "RunCompleted",
+            {"summary": {"ok": True, "error": {"errorClass": "other", "message": "x"}}},
+            "invalid errorClass",
+        ),
+        (
+            "RunCompleted",
+            {"summary": {"ok": True, "error": {"errorClass": "misuse"}}},
+            "invalid summary.error",
+        ),
     ],
 )
 def test_invalid_consumed_fields_are_skipped_without_losing_other_runs(

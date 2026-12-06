@@ -448,6 +448,7 @@ export interface HistoryRun {
     completed: boolean;
     ok: boolean | null;
     stoppedBy?: StoppedBy;
+    errorClass?: NonNullable<RecordedError['errorClass']>;
     file: string;
     cases: CaseRecord[];
     checks: CheckRecord[];

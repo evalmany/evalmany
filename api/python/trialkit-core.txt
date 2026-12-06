@@ -12,8 +12,9 @@ from trialkit.core._hashing import dataset_hash as dataset_hash
 from trialkit.core._junit import junit_file as junit_file
 from trialkit.core._model import JsonSchema as JsonSchema, ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest, from_function as from_function
 from trialkit.core._read import FileRuns as FileRuns, ReadEvent as ReadEvent, ReadProblem as ReadProblem, ReadRun as ReadRun, read_runs as read_runs
+from trialkit.core._redaction import Redact as Redact, RedactionRecord as RedactionRecord, omit_passing_outputs as omit_passing_outputs
 from trialkit.core._reporters import console_reporter as console_reporter, jsonl_file as jsonl_file
-from trialkit.core._results import Attachment as Attachment, CaseOutcome as CaseOutcome, CaseResult as CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, ErrorInfo as ErrorInfo, RunResult as RunResult, RunSummary as RunSummary, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult as TrialResult, UsageBy as UsageBy
+from trialkit.core._results import Attachment as Attachment, CaseOutcome as CaseOutcome, CaseResult as CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, ErrorInfo as ErrorInfo, RunError as RunError, RunResult as RunResult, RunSummary as RunSummary, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult as TrialResult, UsageBy as UsageBy
 from trialkit.core._run import run_eval as run_eval
 from trialkit.core._sampling import SampleOptions as SampleOptions
 from trialkit.core._spans import ModelCall as ModelCall, Span as Span, SpanAttributes as SpanAttributes, ToolCall as ToolCall, model_calls_of as model_calls_of, tool_calls_of as tool_calls_of
@@ -21,7 +22,7 @@ from trialkit.core._stream import from_async_stream as from_async_stream, from_s
 from trialkit.core._with_usage import with_usage as with_usage
 from trialkit.core.stats import Interval as Interval, PassRates as PassRates, Rate as Rate, RateDifference as RateDifference, pass_at_k as pass_at_k, pass_hat_k as pass_hat_k, pass_rates as pass_rates, rate_difference as rate_difference, wilson as wilson
 
-__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'Redact', 'RedactionRecord', 'omit_passing_outputs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunError', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
 
 === core/_cases.pyi ===
 import os
@@ -370,6 +371,10 @@ class LibraryEvent(TypedDict):
     name: str
     version: str
 
+class RunErrorEvent(TypedDict):
+    errorClass: Literal['misuse']
+    message: str
+
 class SummaryEvent(TypedDict):
     cases: dict[str, int]
     checks: dict[str, int]
@@ -378,6 +383,7 @@ class SummaryEvent(TypedDict):
     usage: NotRequired[UsageEvent]
     usageBy: NotRequired[UsageByEvent]
     stoppedBy: NotRequired[StoppedBy]
+    error: NotRequired[RunErrorEvent]
 
 class _EventBase(TypedDict):
     schemaVersion: int
@@ -485,8 +491,9 @@ class EventBus:
     @property
     def has_reporters(self) -> bool: ...
     def finish_work(self) -> None: ...
-    def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None: ...
+    def emit(self, fields: Mapping[str, Any], *, origin: float | None = None, transform: Callable[[Event], Event] | None = None) -> None: ...
     async def close(self, timeout_ms: int = 120000) -> tuple[ErrorInfo, ...]: ...
+    def flush_pending(self) -> None: ...
 
 === core/_hashing.pyi ===
 from collections.abc import Mapping, Sequence
@@ -494,9 +501,9 @@ from trialkit.core._definitions import Dataset as Dataset, EvalCase as EvalCase
 from typing import Any
 
 def dataset_hash(dataset: Dataset[Any, Any]) -> str: ...
-def dataset_digest(dataset: Dataset[Any, Any], case_paths: Sequence[str] | None = None) -> str: ...
+def dataset_digest(dataset: Dataset[Any, Any], case_paths: Sequence[str] | None = None, *, expected_snapshot: dict[str, Any] | None = None) -> str: ...
 def case_json_problem(value: object) -> str | None: ...
-def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0, *, case_paths: Sequence[str] | None = None) -> str: ...
+def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0, *, case_paths: Sequence[str] | None = None, expected_snapshot: dict[str, Any] | None = None) -> str: ...
 def input_hash(value: Any) -> str: ...
 def config_hash(config: Mapping[str, Any]) -> str: ...
 def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]: ...
@@ -720,6 +727,23 @@ class _AttachmentFilter:
     names: frozenset[str]
     case_id: str | None
 
+=== core/_redaction.pyi ===
+from collections.abc import Callable, Mapping
+from typing import Any
+
+__all__ = ['RedactionRecord', 'Redact', 'REDACTION_MARKER', 'omit_passing_outputs']
+
+RedactionRecord = dict[str, Any]
+Redact = Callable[[RedactionRecord], RedactionRecord]
+REDACTION_MARKER: str
+
+class RunRedaction:
+    failed: bool
+    def __init__(self, redact: Redact) -> None: ...
+    def record(self, event: Mapping[str, Any], *, outcome: str | None = None, context: Mapping[str, Any] | None = None) -> dict[str, Any]: ...
+
+def omit_passing_outputs(max_chars: int | None = None) -> Redact: ...
+
 === core/_report.pyi ===
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -845,6 +869,11 @@ class CheckResult:
     error_class: Literal['infrastructure', 'misuse'] | None = ...
 
 @dataclass(frozen=True, slots=True)
+class RunError:
+    error_class: Literal['misuse']
+    message: str
+
+@dataclass(frozen=True, slots=True)
 class RunSummary:
     cases: Mapping[CaseOutcome, int]
     checks: Mapping[CheckOutcome, int]
@@ -853,6 +882,7 @@ class RunSummary:
     usage: TokenUsage
     stopped_by: StoppedBy | None = ...
     usage_by: UsageBy | None = ...
+    error: RunError | None = ...
 
 @dataclass(frozen=True, slots=True)
 class RunResult:
@@ -868,12 +898,13 @@ class RunResult:
 def detach(value: _T) -> _T: ...
 
 === core/_run.pyi ===
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable as Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from trialkit.core._definitions import CasePredicate as CasePredicate, EvalCase as EvalCase, EvalDefinition as EvalDefinition, ExpectedT as ExpectedT, InputT as InputT, OutputT as OutputT, PartialChecks as PartialChecks
 from trialkit.core._events import EventBus, Reporter as Reporter, RunnerTest as RunnerTest
 from trialkit.core._policy import TrialPolicy as TrialPolicy
-from trialkit.core._results import CaseOutcome as CaseOutcome, CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, RunResult, StoppedBy as StoppedBy, TokenUsage as TokenUsage, TrialResult as TrialResult
+from trialkit.core._redaction import Redact as Redact, RunRedaction
+from trialkit.core._results import Attachment as Attachment, CaseOutcome as CaseOutcome, CaseResult, CheckOutcome as CheckOutcome, CheckResult as CheckResult, ErrorInfo, RunResult, StoppedBy as StoppedBy, TokenUsage as TokenUsage, TrialResult as TrialResult
 from trialkit.core._sampling import SampleOptions as SampleOptions
 from trialkit.core._trial import CaseProgram as CaseProgram, TrialEnd as TrialEnd
 from trialkit.core._util import hint_keywords
@@ -887,9 +918,26 @@ class _CaseState:
     failures: int = ...
     errors: int = ...
     started: int = ...
+    shown: list[TrialResult] = field(default_factory=list)
+
+@dataclass(frozen=True, slots=True)
+class _Ending:
+    result: CaseResult
+    state: _CaseState
+    wanted: bool = ...
+
+@dataclass(frozen=True, slots=True)
+class _Ran:
+    result: CaseResult
+    shown: CaseResult
+
+@dataclass(frozen=True, slots=True)
+class _Diagnostics:
+    checks: tuple[CheckResult, ...]
+    reporter_errors: tuple[ErrorInfo, ...]
 
 class Run(Generic[InputT, ExpectedT]):
-    def __init__(self, checked: CheckedDefinition, options: RunOptions, *, run_id: str, bus: EventBus, retain_exceptions: bool = False) -> None: ...
+    def __init__(self, checked: CheckedDefinition, options: RunOptions, *, run_id: str, bus: EventBus, in_suite: bool = False, redact: RunRedaction | None = None, case_context: Mapping[str, Mapping[str, Any]] | None = None) -> None: ...
     @property
     def id(self) -> str: ...
     @property
@@ -897,10 +945,10 @@ class Run(Generic[InputT, ExpectedT]):
     async def run_case(self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None) -> CaseResult: ...
     async def finish(self) -> RunResult: ...
 
-async def start_run(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Run[InputT, ExpectedT]: ...
+async def start_run(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), redact: Redact | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Run[InputT, ExpectedT]: ...
 async def begin_run(checked: CheckedDefinition, options: RunOptions, *, in_suite: bool = False, test_targets: Mapping[str, RunnerTest] | None = None) -> Run[Any, Any]: ...
 @hint_keywords
-async def run_eval(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), concurrency: int | float | None = 1, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> RunResult: ...
+async def run_eval(definition: EvalDefinition[InputT, OutputT, ExpectedT], *, reporters: Sequence[Reporter] | None = (), redact: Redact | None = None, concurrency: int | float | None = 1, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> RunResult: ...
 
 === core/_sampling.pyi ===
 from _typeshed import Incomplete
@@ -984,6 +1032,7 @@ class _SpanInput(NamedTuple):
 
 def validate_span(value: object, prior: Set[str], prior_bytes: int, label: str = 'ctx.span') -> tuple[Span, int]: ...
 def validate_spans(value: object, label: str = 'ctx.span') -> tuple[Span, ...]: ...
+def validated_span_list(value: object, label: str) -> list[Span]: ...
 def span_error(label: str, rule: str, value: object) -> TypeError: ...
 def tool_calls_of(spans: Sequence[Span]) -> list[ToolCall]: ...
 def model_calls_of(spans: Sequence[Span]) -> list[ModelCall]: ...
@@ -1068,8 +1117,9 @@ from collections.abc import Callable as Callable, Sequence
 from dataclasses import dataclass
 from trialkit.core._context import TrialContext
 from trialkit.core._definitions import EvalCase as EvalCase, Scorer as Scorer
-from trialkit.core._events import EventBus as EventBus
-from trialkit.core._results import ErrorInfo, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult
+from trialkit.core._events import Event as Event, EventBus as EventBus
+from trialkit.core._redaction import RunRedaction as RunRedaction
+from trialkit.core._results import Attachment, ErrorInfo, Score as Score, TokenUsage as TokenUsage, TrialOutcome as TrialOutcome, TrialResult
 from trialkit.core._score import Scored as Scored
 from trialkit.core._validate import CheckedDefinition as CheckedDefinition
 from typing import Any, Literal, Protocol
@@ -1079,6 +1129,7 @@ class TrialEnd:
     result: TrialResult
     usage: TokenUsage | None
     skip: str | None
+    settle_attachments: Callable[[str], Sequence[Attachment]] | None = ...
 
 @dataclass(frozen=True, slots=True)
 class Executed:
@@ -1110,7 +1161,7 @@ class _TrialDeadline:
     def wait_seconds(self) -> float | None: ...
     def seal(self, *, cancelling: bool = False) -> float: ...
 
-async def run_trial(*, case_id: str, program: CaseProgram, trial: int, timeout_ms: int, bus: EventBus, guard: _RunGuard | None = None, on_stop: Callable[[], None] | None = None, origin: float | None = None, retain_exception: bool = False, clock: Callable[[], float] | None = None) -> TrialEnd: ...
+async def run_trial(*, case_id: str, program: CaseProgram, trial: int, timeout_ms: int, bus: EventBus, guard: _RunGuard | None = None, on_stop: Callable[[], None] | None = None, origin: float | None = None, retain_exception: bool = False, redact: RunRedaction | None = None, clock: Callable[[], float] | None = None) -> TrialEnd: ...
 
 class DefinitionProgram:
     def __init__(self, checked: CheckedDefinition, case: EvalCase[Any, Any]) -> None: ...
@@ -1161,6 +1212,7 @@ from dataclasses import dataclass
 from trialkit.core._definitions import CasePredicate as CasePredicate, Dataset, EvalCase, PartialChecks as PartialChecks, Scorer as Scorer, SetCheck as SetCheck, Task as Task
 from trialkit.core._events import Reporter as Reporter
 from trialkit.core._policy import TrialPolicy as TrialPolicy
+from trialkit.core._redaction import Redact as Redact
 from trialkit.core._sampling import SampleOptions as SampleOptions
 from typing import Any
 
@@ -1171,6 +1223,7 @@ RUN_OPTIONS: Mapping[str, object]
 @dataclass(frozen=True, slots=True)
 class RunOptions:
     reporters: tuple[Reporter, ...]
+    redact: Redact | None
     trial_timeout_ms: int
     run_timeout_ms: int | None
     max_errors: int | None
@@ -1196,13 +1249,14 @@ class CheckedDefinition:
     task_takes_context: bool
     selected: Sequence[EvalCase[Any, Any]]
     selected_by_id: Mapping[str, EvalCase[Any, Any]]
+    expected_snapshot: dict[str, Any] | None = ...
     @property
     def cases(self) -> Sequence[EvalCase[Any, Any]]: ...
     def case_view(self, case: EvalCase[Any, Any], *, input: Any = ...) -> EvalCase[Any, Any]: ...
 
-def resolve_options(*, reporters: object, trial_timeout_ms: object, run_timeout_ms: object, max_errors: object, labels: object, config: object, filter: object, sample: object, partial_checks: object, token_budget: object) -> RunOptions: ...
+def resolve_options(*, reporters: object, redact: object, trial_timeout_ms: object, run_timeout_ms: object, max_errors: object, labels: object, config: object, filter: object, sample: object, partial_checks: object, token_budget: object) -> RunOptions: ...
 def resolve_concurrency(concurrency: object) -> int | float: ...
-def check_definition(definition: object, *, case_paths: Sequence[str] | None = None, policy_defaults: TrialPolicy | None = None, sample: SampleOptions | None = None) -> CheckedDefinition: ...
+def check_definition(definition: object, *, case_paths: Sequence[str] | None = None, policy_defaults: TrialPolicy | None = None, sample: SampleOptions | None = None, snapshot_expected: bool = False) -> CheckedDefinition: ...
 def check_eval(name: object, task: object, checks: object) -> tuple[bool, tuple[SetCheck, ...]]: ...
 def require_fixed_trials(checks: Sequence[object] | None, policy: TrialPolicy) -> None: ...
 def check_case_marks(tags: object, metadata: object, skip: object, xfail: object, path: str) -> None: ...
@@ -1231,6 +1285,7 @@ from trialkit.core._errors import misuse as misuse
 from trialkit.core._events import Reporter, RunnerTest as RunnerTest
 from trialkit.core._logs import LOG_ATTACHMENT as LOG_ATTACHMENT, format_logs as format_logs, is_log_entry as is_log_entry
 from trialkit.core._policy import TrialPolicy as TrialPolicy, resolve_policy as resolve_policy
+from trialkit.core._redaction import Redact
 from trialkit.core._report import TestReport as TestReport, named_cases as named_cases, trial_counts as trial_counts
 from trialkit.core._results import CaseResult
 from trialkit.core._run import Run as Run, start_run as start_run
@@ -1261,6 +1316,7 @@ class _ChecksTest(SuiteTest):
 class _SuiteBase:
     name: Incomplete
     def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None: ...
+    def diagnostic_labels(self) -> Mapping[str, str]: ...
     def set_test_targets(self, targets: Mapping[str, RunnerTest]) -> None: ...
     @property
     def unskipped_case_ids(self) -> tuple[str, ...]: ...
@@ -1290,7 +1346,7 @@ class EvalSuite(_SuiteBase):
     def __init__(self, settings: EvalSettings, checked: CheckedDefinition, options: RunOptions) -> None: ...
     def new_session(self, reporter: Reporter) -> EvalSuite: ...
 
-def create_suite(definition: EvalDefinition[Any, Any, Any], policy_defaults: TrialPolicy | None = None, *, name: str | None = None, reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, concurrency: int | float | None = 1, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Suite: ...
+def create_suite(definition: EvalDefinition[Any, Any, Any], policy_defaults: TrialPolicy | None = None, *, name: str | None = None, reporters: Sequence[Reporter] | None = (), redact: Redact | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, concurrency: int | float | None = 1, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None) -> Suite: ...
 
 @dataclass(frozen=True, slots=True)
 class EvalSettings:
@@ -1302,7 +1358,7 @@ class EvalSettings:
     options: RunOptions
     assertion_errors: tuple[type[BaseException], ...]
 
-def eval_settings(name: str, policy_defaults: TrialPolicy | None = None, *, task: Task[Any, Any], trials: int | None = None, verdict: Verdict | None = None, early_stop: bool | None = None, error_retries: int | None = None, checks: Sequence[SetCheck] | None = (), reporters: Sequence[Reporter] | None = (), trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None, assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = ...) -> EvalSettings: ...
+def eval_settings(name: str, policy_defaults: TrialPolicy | None = None, *, task: Task[Any, Any], trials: int | None = None, verdict: Verdict | None = None, early_stop: bool | None = None, error_retries: int | None = None, checks: Sequence[SetCheck] | None = (), reporters: Sequence[Reporter] | None = (), redact: Redact | None = None, trial_timeout_ms: int | None = ..., run_timeout_ms: int | None = None, max_errors: int | None = None, labels: Mapping[str, str] | None = None, config: Mapping[str, Any] | None = None, filter: CasePredicate | None = None, sample: SampleOptions | None = None, partial_checks: PartialChecks | None = 'skip', token_budget: int | None = None, assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = ...) -> EvalSettings: ...
 def create_eval_suite(settings: EvalSettings, cases: Sequence[tuple[str, CaseMarks]], *, reporters: Sequence[Reporter] | None = (), case_paths: Sequence[str] | None = None) -> EvalSuite: ...
 
 class _Once(Generic[T]):

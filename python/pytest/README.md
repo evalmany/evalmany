@@ -73,28 +73,31 @@ test_capital_cities.py::set checks PASSED
 - pytest counts `set checks` as a test (in the example: `collected 3 items`, `3 passed`). See [Differences from TypeScript](#differences-from-typescript).
 - For reports, install the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) (`trialkit report eval-results --format markdown`); HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
 
-| Option             | Default   | Meaning                                                                                                                                                     |
-| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task`             | Required  | Plain or async function `(input)` or `(input, ctx)`.                                                                                                        |
-| `trials`           | `1`       | Maximum counted trials; integer >= 1.                                                                                                                       |
-| `verdict`          | `"all"`   | `"all"`, `"majority"`, or `AtLeast(n)` from `trialkit.core`.                                                                                                |
-| `early_stop`       | `True`    | Stop when remaining trials cannot change the verdict.                                                                                                       |
-| `error_retries`    | `0`       | Extra attempts for errors; non-negative integer.                                                                                                            |
-| `checks`           | `()`      | Uniquely named set checks; adds a `set checks` test ([`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions)). |
-| `reporters`        | `None`    | Default writes JSON Lines to `eval-results/`. A sequence replaces it; `[]` records nothing.                                                                 |
-| `trial_timeout_ms` | `120_000` | Per-trial limit in ms ([`run_eval`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running)).                                         |
-| `run_timeout_ms`   | `None`    | Whole-run limit in ms.                                                                                                                                      |
-| `max_errors`       | `None`    | Positive error-trial limit, including retries.                                                                                                              |
-| `labels`           | `None`    | String-valued run labels.                                                                                                                                   |
-| `config`           | `None`    | JSON configuration snapshot and hash.                                                                                                                       |
-| `filter`           | `None`    | Predicate receiving a case with `id` and marks, and no input.                                                                                               |
-| `sample`           | `None`    | `{"cases": n, "seed": s}` keeps at most `n` cases; pytest does not collect the others.                                                                      |
-| `partial_checks`   | `"skip"`  | Outcome for partial checks: `"skip"` or `"fail"`.                                                                                                           |
-| `token_budget`     | `None`    | Positive input-plus-output token limit.                                                                                                                     |
+| Option             | Default   | Meaning                                                                                                                                                                                                                                                         |
+| ------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task`             | Required  | Plain or async function `(input)` or `(input, ctx)`.                                                                                                                                                                                                            |
+| `trials`           | `1`       | Maximum counted trials; integer >= 1.                                                                                                                                                                                                                           |
+| `verdict`          | `"all"`   | `"all"`, `"majority"`, or `AtLeast(n)` from `trialkit.core`.                                                                                                                                                                                                    |
+| `early_stop`       | `True`    | Stop when remaining trials cannot change the verdict.                                                                                                                                                                                                           |
+| `error_retries`    | `0`       | Extra attempts for errors; non-negative integer.                                                                                                                                                                                                                |
+| `checks`           | `()`      | Uniquely named set checks; adds a `set checks` test ([`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions)).                                                                                                     |
+| `reporters`        | `None`    | Default writes JSON Lines to `eval-results/`. A sequence replaces it; `[]` records nothing.                                                                                                                                                                     |
+| `redact`           | `None`    | Synchronous `redact(record) -> record` that replaces private data before any reporter or test report sees it; `omit_passing_outputs()` is ready to use ([core](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#redact-recorded-evidence)). |
+| `trial_timeout_ms` | `120_000` | Per-trial limit in ms ([`run_eval`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running)).                                                                                                                                             |
+| `run_timeout_ms`   | `None`    | Whole-run limit in ms.                                                                                                                                                                                                                                          |
+| `max_errors`       | `None`    | Positive error-trial limit, including retries.                                                                                                                                                                                                                  |
+| `labels`           | `None`    | String-valued run labels.                                                                                                                                                                                                                                       |
+| `config`           | `None`    | JSON configuration snapshot and hash.                                                                                                                                                                                                                           |
+| `filter`           | `None`    | Predicate receiving a case with `id` and marks, and no input.                                                                                                                                                                                                   |
+| `sample`           | `None`    | `{"cases": n, "seed": s}` keeps at most `n` cases; pytest does not collect the others.                                                                                                                                                                          |
+| `partial_checks`   | `"skip"`  | Outcome for partial checks: `"skip"` or `"fail"`.                                                                                                                                                                                                               |
+| `token_budget`     | `None`    | Positive input-plus-output token limit.                                                                                                                                                                                                                         |
 
 - `name` is the eval name, dataset id, and only positional parameter.
 - Every keyword option after `task` accepts `None` for its default.
 - Invalid options fail at module import. Mark another class or module for a different policy (`concurrency` exists only in `eval_suite`).
+- With `redact`, a native `assert run(text) == label` still prints its own values, outside core. Score through `eval_score` or a set check to send them through the hook.
+- Core's reported failures omit task frames and exception chains when `redact` is on. Duplicate-suite diagnostics display redacted label values, but the original labels still determine suite identity.
 
 ### Cases
 
@@ -174,7 +177,7 @@ definition = EvalDefinition(
 test_capital_cities = eval_suite(definition)
 ```
 
-`eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, sample=None, partial_checks="skip", token_budget=None)` returns a pytest test function.
+`eval_suite(definition, *, name=None, reporters=None, redact=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, sample=None, partial_checks="skip", token_budget=None)` returns a pytest test function.
 
 - **Options:** Each keyword accepts `None` for its default and matches `describe_eval` above, plus `name` (suite name in adapter messages; default: eval name) and `concurrency` (concurrent cases; integer `>= 1` or `math.inf`).
 - **Collection and invocation:** pytest collects one test per case id and, when checks exist, a final `set checks` test. Do not call the returned function or add fixtures or parametrization (pytest marks work).

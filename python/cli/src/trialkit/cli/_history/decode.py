@@ -103,6 +103,8 @@ class CompletedEvent:
     usage: DecodedUsage | None
     scorer_usage: DecodedUsage | None
     stopped_by: str | None
+    # The class of `summary.error`: the run itself failed, as a redaction hook can make it.
+    error_class: Literal["infrastructure", "misuse"] | None
 
 
 DecodedEvent = (
@@ -485,6 +487,7 @@ def _run_completed(event: Mapping[str, object]) -> CompletedEvent:
     stopped_by = summary.get("stoppedBy", _MISSING)
     if stopped_by is not _MISSING and not (isinstance(stopped_by, str) and stopped_by != ""):
         raise InvalidEvent("invalid summary.stoppedBy")
+    run_error = summary.get("error", _MISSING)
     usage_by = summary.get("usageBy", _MISSING)
     by = None if usage_by is _MISSING else _object(usage_by, "summary.usageBy")
     summary_usage = summary.get("usage", _MISSING)
@@ -495,7 +498,16 @@ def _run_completed(event: Mapping[str, object]) -> CompletedEvent:
         usage=usage,
         scorer_usage=scorer_usage,
         stopped_by=None if stopped_by is _MISSING else stopped_by,
+        error_class=None if run_error is _MISSING else _run_error_class(run_error),
     )
+
+
+def _run_error_class(value: object) -> Literal["infrastructure", "misuse"]:
+    error = _object(value, "summary.error")
+    classification = _recorded_error_class(error)
+    if classification is None or not isinstance(error.get("message"), str):
+        raise InvalidEvent("invalid summary.error")
+    return classification
 
 
 def _field(

@@ -14,6 +14,7 @@ line has the regression rule.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
@@ -98,8 +99,8 @@ _JUDGE_NAMES = {
 
 
 class CompareError(Exception):
-    """The runs cannot be compared: a side has runs that nothing tells apart, or both sides chose
-    one run."""
+    """The runs cannot be compared: a side has runs that nothing tells apart, both sides chose
+    one run, or a selected run recorded a run-level error."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +145,17 @@ class _CasePairs:
     removed: list[str] = field(default_factory=list)
 
 
+def _reject_run_errors(runs: Sequence[HistoryRun], side: Literal["base", "head"]) -> None:
+    """A run that recorded a run-level error is no evidence for a comparison."""
+    for run in runs:
+        if "errorClass" in run:
+            raise CompareError(
+                f"{side} run {json.dumps(run['runId'], ensure_ascii=False)} is unusable "
+                f"({run['errorClass']}); fix the policy, rerun, and compare paths "
+                "that leave out the failed run"
+            )
+
+
 def compare_runs(
     base: Sequence[HistoryRun],
     head: Sequence[HistoryRun],
@@ -155,7 +167,8 @@ def compare_runs(
     histories. It raises too when both sides choose the same run id: a run compared with itself
     proves no change. Supply complete histories and use `base_config` / `head_config` to select
     configs. Removal eligibility checks head before selection. Runs discarded by the caller
-    are unknowable. Raises `InvalidSample` for a run whose recorded sample is not valid."""
+    are unknowable. Raises `InvalidSample` for a run whose recorded sample is not valid. Raises a
+    `CompareError` too for a selected run with a run-level error (`summary.error`)."""
     options = options or CompareOptions()
     for run in (*base, *head):
         if "sample" in run:
@@ -172,6 +185,8 @@ def compare_selected(
     base: RunSelection, head: RunSelection, options: ComparisonSettings
 ) -> Comparison:
     """CLI and model share pairing over prepared sides."""
+    _reject_run_errors(base.selected, "base")
+    _reject_run_errors(head.selected, "head")
     by = _DEFAULT_BY if options.by is None else options.by
     if base.selectors or head.selectors:
         by = [name for name in by if name != CONFIG]

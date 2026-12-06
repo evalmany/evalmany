@@ -1,10 +1,11 @@
 import { misuse } from './brands.js';
 import { skipSignal } from './errors.js';
+import type { EventInput } from './events.js';
 import { ATTACHMENT_LEVELS, eventText, freezeRecorded, NotJson } from './json.js';
 import { createLog, LOG_ATTACHMENT } from './logs.js';
 import { type Span, validateSpan } from './spans.js';
 import { describeValue, errorMessage } from './text.js';
-import type { PendingTrialResult, TrialInput } from './trial-types.js';
+import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
 import type { Attachment, TokenUsage, TrialContext } from './types.js';
 import { UsageTotals } from './usage.js';
 
@@ -19,6 +20,7 @@ export interface TrialRecorder {
   readonly attachments: Attachment[];
   /** True after `end()`. A task that ignores the signal can still call `ctx`; those calls do nothing. */
   readonly ended: boolean;
+  readonly settleAttachments: TrialEnd['settleAttachments'];
   /** Records an attachment that core made and emits its event. */
   attach(name: string, value: unknown): void;
   end(): void;
@@ -30,11 +32,29 @@ export interface TrialRecorder {
 
 /** Starts what one trial records. `trialContext` of `@trialkit/core/testing` uses it outside a run. */
 export function startRecorder<I, E>(
-  { evalCase, trial, bus, origin }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin'>,
+  {
+    evalCase,
+    trial,
+    bus,
+    origin,
+    redact,
+  }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin' | 'redact'>,
   signal: AbortSignal,
 ): TrialRecorder {
   let ended = false;
   const attachments: Attachment[] = [];
+  const publication =
+    redact === undefined
+      ? undefined
+      : {
+          redact,
+          shown: [] as Attachment[],
+          deferred: [] as {
+            event: Extract<EventInput, { type: 'AttachmentAdded' }>;
+            time: number;
+            index: number;
+          }[],
+        };
   const spans: Span[] = [];
   const spanIds = new Set<string>();
   let spanBytes = 2;
@@ -52,8 +72,18 @@ export function startRecorder<I, E>(
   const metrics: Record<string, number> = Object.create(null);
   let traceId: string | undefined;
   const attach = (name: string, value: unknown) => {
-    attachments.push(Object.freeze({ name, value: freezeRecorded(value) }));
-    bus.emit({ type: 'AttachmentAdded', caseId: evalCase.id, trial, name, value });
+    const attachment = Object.freeze({ name, value: freezeRecorded(value) });
+    attachments.push(attachment);
+    const event = { type: 'AttachmentAdded', caseId: evalCase.id, trial, name, value } as const;
+    if (publication === undefined) bus.emit(event);
+    else if (name === RUN_ATTACHMENT) {
+      publication.deferred.push({ event, time: bus.clock.now(), index: publication.shown.length });
+      publication.shown.push(attachment);
+    } else {
+      const recorded = publication.redact.record(event);
+      publication.shown.push({ name, value: recorded.value });
+      bus.emit(recorded);
+    }
   };
   const ctx: TrialContext = {
     caseId: evalCase.id,
@@ -123,6 +153,18 @@ export function startRecorder<I, E>(
     ctx,
     scorerCtx,
     attachments,
+    settleAttachments:
+      publication === undefined
+        ? undefined
+        : (outcome) => {
+            const { deferred, redact: policy, shown } = publication;
+            for (const { event, time, index } of deferred) {
+              const recorded = policy.record(event, outcome);
+              shown[index] = { name: recorded.name, value: recorded.value };
+              bus.emit(recorded, time);
+            }
+            return shown;
+          },
     get ended() {
       return ended;
     },

@@ -1,0 +1,244 @@
+{
+  "description": "Record the supplied task evidence for each case. The scorer records expected and metadata in data for the wrong case, and throws an infrastructure error with the supplied error and cause for the outage case. The set check covers the wrong case and fails with the supplied evidence. The hook replaces every occurrence of from with to in each record.",
+  "replace": { "from": "private-sentinel", "to": "redacted" },
+  "cases": [
+    {
+      "id": "wrong",
+      "input": { "text": "private-sentinel input" },
+      "expected": "private-sentinel expected",
+      "metadata": { "note": "private-sentinel metadata" }
+    },
+    { "id": "outage", "input": { "text": "private-sentinel input" } }
+  ],
+  "caseContext": [
+    {
+      "expected": "private-sentinel expected",
+      "metadata": { "note": "private-sentinel metadata" }
+    },
+    {}
+  ],
+  "labels": { "model": "private-sentinel label" },
+  "config": { "prompt": "private-sentinel config" },
+  "task": {
+    "output": "private-sentinel output",
+    "traceId": "private-sentinel trace",
+    "metrics": { "private-sentinel metric": 19 },
+    "attachment": { "text": "private-sentinel attachment" },
+    "log": { "message": "private-sentinel log", "data": { "text": "private-sentinel log data" } },
+    "span": {
+      "name": "private-sentinel span",
+      "spanId": "model-call",
+      "status": "error",
+      "attributes": {
+        "input": "private-sentinel attribute",
+        "otel.events": [
+          {
+            "name": "private-sentinel event",
+            "attributes": { "note": "private-sentinel event data" }
+          }
+        ]
+      }
+    }
+  },
+  "score": { "value": 0, "pass": false, "reason": "private-sentinel score" },
+  "error": {
+    "name": "private-sentinel error name",
+    "message": "private-sentinel error",
+    "stack": "private-sentinel stack",
+    "cause": {
+      "name": "Cause",
+      "message": "private-sentinel cause",
+      "stack": "private-sentinel cause stack"
+    }
+  },
+  "check": {
+    "value": 0,
+    "pass": false,
+    "reason": "private-sentinel check",
+    "data": "private-sentinel check data"
+  },
+  "events": [
+    {
+      "type": "RunStarted",
+      "labels": { "model": "redacted label" },
+      "config": { "prompt": "redacted config" }
+    },
+    { "type": "CaseStarted", "caseId": "wrong" },
+    { "type": "TrialStarted", "caseId": "wrong", "trial": 1 },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "wrong",
+      "trial": 1,
+      "name": "notes",
+      "value": { "text": "redacted attachment" }
+    },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "wrong",
+      "trial": 1,
+      "name": "trialkit.log.v1",
+      "value": { "sequence": 1, "message": "redacted log", "data": { "text": "redacted log data" } }
+    },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "wrong",
+      "trial": 1,
+      "name": "run",
+      "value": { "input": { "text": "redacted input" }, "output": "redacted output" }
+    },
+    {
+      "type": "TrialCompleted",
+      "caseId": "wrong",
+      "trial": 1,
+      "outcome": "fail",
+      "metrics": { "redacted metric": 19 },
+      "scores": [
+        {
+          "name": "answer",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "redacted score",
+          "data": { "expected": "redacted expected", "metadata": { "note": "redacted metadata" } }
+        }
+      ],
+      "spans": [
+        {
+          "name": "redacted span",
+          "spanId": "model-call",
+          "status": "error",
+          "attributes": {
+            "input": "redacted attribute",
+            "otel.events": [
+              { "name": "redacted event", "attributes": { "note": "redacted event data" } }
+            ]
+          }
+        }
+      ],
+      "traceId": "redacted trace"
+    },
+    {
+      "type": "CaseCompleted",
+      "caseId": "wrong",
+      "outcome": "fail",
+      "reason": "0 of 1 trials passed, needs 1; answer: redacted score"
+    },
+    { "type": "CaseStarted", "caseId": "outage" },
+    { "type": "TrialStarted", "caseId": "outage", "trial": 1 },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "outage",
+      "trial": 1,
+      "name": "notes",
+      "value": { "text": "redacted attachment" }
+    },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "outage",
+      "trial": 1,
+      "name": "trialkit.log.v1",
+      "value": { "sequence": 1, "message": "redacted log", "data": { "text": "redacted log data" } }
+    },
+    {
+      "type": "AttachmentAdded",
+      "caseId": "outage",
+      "trial": 1,
+      "name": "run",
+      "value": { "input": { "text": "redacted input" }, "output": "redacted output" }
+    },
+    {
+      "type": "TrialCompleted",
+      "caseId": "outage",
+      "trial": 1,
+      "outcome": "error",
+      "metrics": { "redacted metric": 19 },
+      "scores": [],
+      "errorClass": "infrastructure",
+      "spans": [
+        {
+          "name": "redacted span",
+          "spanId": "model-call",
+          "status": "error",
+          "attributes": {
+            "input": "redacted attribute",
+            "otel.events": [
+              { "name": "redacted event", "attributes": { "note": "redacted event data" } }
+            ]
+          }
+        }
+      ],
+      "error": {
+        "name": "redacted error name",
+        "message": "redacted error",
+        "stack": "redacted stack",
+        "cause": { "name": "Cause", "message": "redacted cause", "stack": "redacted cause stack" }
+      },
+      "traceId": "redacted trace"
+    },
+    {
+      "type": "CaseCompleted",
+      "caseId": "outage",
+      "outcome": "error",
+      "reason": "redacted error name: redacted error"
+    },
+    {
+      "type": "CheckCompleted",
+      "name": "coverage",
+      "outcome": "fail",
+      "value": 0,
+      "reason": "redacted check",
+      "data": "redacted check data"
+    },
+    { "type": "RunCompleted" }
+  ],
+  "capCases": [
+    {
+      "outcome": "pass",
+      "value": { "input": "real", "output": "ok" },
+      "expected": { "input": "real", "output": "[output omitted]" }
+    },
+    {
+      "outcome": "pass",
+      "maxChars": 0,
+      "value": { "output": "ok" },
+      "expected": { "output": "[output omitted]" }
+    },
+    { "outcome": "fail", "value": { "output": { "a": 1 } }, "expected": { "output": { "a": 1 } } },
+    {
+      "outcome": "fail",
+      "maxChars": 2,
+      "value": { "input": "uncapped", "output": "a😀é" },
+      "expected": { "input": "uncapped", "output": "a😀… [original length: 3]" }
+    },
+    {
+      "outcome": "error",
+      "maxChars": 2,
+      "value": { "output": "a😀" },
+      "expected": { "output": "a😀" }
+    },
+    {
+      "outcome": "error",
+      "maxChars": 3,
+      "value": { "output": { "a": 1 } },
+      "expected": { "output": "{\"a… [original length: 7]" }
+    },
+    {
+      "outcome": "error",
+      "maxChars": 0,
+      "value": { "output": null },
+      "expected": { "output": "… [original length: 4]" }
+    },
+    {
+      "outcome": "skip",
+      "maxChars": 1,
+      "value": { "output": "ok" },
+      "expected": { "output": "o… [original length: 2]" }
+    },
+    {
+      "outcome": "fail",
+      "maxChars": 0,
+      "value": { "input": "real" },
+      "expected": { "input": "real" }
+    }
+  ]
+}

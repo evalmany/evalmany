@@ -1,5 +1,6 @@
 import type { EventBus } from './events.js';
-import type { EvalCase, TrialResult } from './types.js';
+import type { RunRedaction } from './redaction.js';
+import type { Attachment, EvalCase, TrialOutcome, TrialResult } from './types.js';
 import type { TrialUsage } from './usage.js';
 
 /** Mutable until the run accepts and publishes the trial. */
@@ -14,6 +15,7 @@ export interface TrialInput<I, E> {
   caseSignal?: AbortSignal | undefined;
   timeoutMs: number;
   bus: EventBus;
+  redact?: RunRedaction | undefined;
   origin: { clock: { now(): number }; started: number };
   /** Called when the run signal cuts unsettled trial work before any other cutoff. */
   onCut?: () => void;
@@ -26,6 +28,9 @@ export interface TrialInput<I, E> {
 /** Private handoff: one set of diagnostics, including for a skip later refused at usage commit. */
 export interface TrialEnd {
   readonly result: PendingTrialResult;
+  readonly settleAttachments?:
+    | ((outcome: TrialOutcome | 'skip') => readonly Attachment[])
+    | undefined;
   readonly usage?: TrialUsage | undefined;
   readonly skip?: string | undefined;
   /** A case abort won this trial. A later run stop did not prevent its next trial. */

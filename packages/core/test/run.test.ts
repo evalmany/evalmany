@@ -454,6 +454,7 @@ describe('an option that is undefined', () => {
     runTimeoutMs: undefined,
     maxErrors: undefined,
     reporters: undefined,
+    redact: undefined,
     filter: undefined,
     sample: undefined,
     signal: undefined,

@@ -39,6 +39,10 @@ export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
  */
 const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown) => void } = {
   reporters: validateReporters,
+  redact: (value) => {
+    if (value != null)
+      requirePlainFunction('redact', value, 'use a synchronous redaction function');
+  },
   trialTimeoutMs: (value) => validateTimeoutMs('trialTimeoutMs', value),
   runTimeoutMs: (value) => validateTimeoutMs('runTimeoutMs', value),
   maxErrors: (value) => validatePositiveInteger('maxErrors', value),

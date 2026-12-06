@@ -8,6 +8,7 @@ export class SuiteEnded extends Error {}
 const MAX_CAUSE_DEPTH = 3;
 const MAX_ERROR_VALUES = 64;
 const USAGE_READ_CAUSE = Symbol.for('trialkit:usage-read-cause');
+const REPORTED_ERROR_CLASS = Symbol('trialkit:reported-error-class');
 /** Names used by fetch and common SDKs for timeouts, aborts and connection failures. */
 const INFRASTRUCTURE_NAMES: readonly string[] = [
   'AbortError',
@@ -87,6 +88,8 @@ type ErrorLink = { value: unknown; depth: number };
  */
 export function isInfrastructureError(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
+  const reported = read(value, REPORTED_ERROR_CLASS);
+  if (reported !== undefined) return reported === 'infrastructure';
   if (infrastructureShape(value)) return true;
   const pending: ErrorLink[] = [{ value, depth: 0 }];
   const seen = new Set<object>();
@@ -202,6 +205,7 @@ export function quietInfrastructureError(message: string, cause?: unknown): Erro
 
 /** True for an error that `misuse` marked, and for the `ErrorInfo` that `toErrorInfo` made of one. */
 export function isMisuse(value: unknown): boolean {
+  if (read(value, REPORTED_ERROR_CLASS) === 'misuse') return true;
   return read(value, QUIET_BRAND) === 'misuse';
 }
 
@@ -265,6 +269,19 @@ export function toErrorInfo(value: unknown, depth = 0): ErrorInfo {
   };
   if (misused) Object.defineProperty(info, QUIET_BRAND, hidden('misuse'));
   return info;
+}
+
+/** A native error from what a trial recorded about an error, with its stack and its causes. */
+export function errorFrom(
+  { name, message, stack, cause }: ErrorInfo,
+  classification?: 'failure' | 'infrastructure' | 'misuse',
+): Error {
+  const error = new Error(message, cause && { cause: errorFrom(cause) });
+  if (name !== 'Error') Object.defineProperty(error, 'name', hidden(name));
+  error.stack = stack ?? `${name}: ${message}`;
+  if (classification !== undefined)
+    Object.defineProperty(error, REPORTED_ERROR_CLASS, hidden(classification));
+  return error;
 }
 
 /** The whole text of a value, unclipped: a message should not lose the end of a thrown object. */

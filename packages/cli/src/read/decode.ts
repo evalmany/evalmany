@@ -86,6 +86,7 @@ export interface CompletedEvent {
   scorerUsage?: DecodedUsage | null;
   /** `summary.stoppedBy`, when the run stopped early. */
   stoppedBy?: StoppedBy;
+  errorClass?: NonNullable<RecordedError['errorClass']>;
 }
 
 /** What a `run` attachment records: the input of a task call and, when it returned, its output. */
@@ -442,14 +443,25 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { stoppedBy, usage: summaryUsage, usageBy } = summary;
   if (stoppedBy !== undefined && !isStoppedBy(stoppedBy))
     throw new InvalidEvent('invalid summary.stoppedBy');
+  const runError = summary['error'];
+  const errorClass = runError === undefined ? undefined : decodeRunError(runError);
   const by = usageBy === undefined ? undefined : object(usageBy, 'summary.usageBy');
   const { scorers } = by ?? {};
   return {
     ok,
     ...(stoppedBy !== undefined && { stoppedBy: stoppedBy as StoppedBy }),
+    ...(errorClass !== undefined && { errorClass }),
     ...(summaryUsage !== undefined && { usage: usage(summaryUsage) }),
     ...(by !== undefined && { scorerUsage: usage(scorers) }),
   };
+}
+
+function decodeRunError(value: unknown): NonNullable<RecordedError['errorClass']> {
+  const error = object(value, 'summary.error');
+  const errorClass = recordedErrorClass(error);
+  if (errorClass === undefined || typeof error['message'] !== 'string')
+    throw new InvalidEvent('invalid summary.error');
+  return errorClass;
 }
 
 function field<T>(json: Json, name: string, check: (value: unknown) => value is T, path = name): T {

@@ -659,6 +659,12 @@ npx trialkit compare eval-history eval-results --format markdown --out compariso
 - **Reading comparisons:** Read the coverage line before rates. The summary separates quality regressions, errors, coverage, and cost (an outage or replay miss is an error, not a regression). See the [regression rule](../packages/cli/README.md#the-regression-rule) and [An example report](#an-example-report).
 - **Must-pass cases:** Tag regression cases with `it(name, { tags: ['regression'] }, body)` or `@eval_case(tags=["regression"])`. See the [offline history example](../examples/history).
 
+## Keep private data out of recorded runs
+
+Set `redact` on the eval run to replace private evidence before reporters or core's runner diagnostics receive it. It does not change what tasks, judges or scorers see.
+
+Use `redact: omitPassingOutputs()` (Python: `redact=omit_passing_outputs()`) to keep passing task outputs out of history, or supply a synchronous function to replace private evidence. Native runner assertion reports, such as an `expect(output)` diff or a pytest `assert` rewrite, are outside core; assert through `ctx.score` (Python: `eval_score`) or set checks to send the values through the hook. See the [TypeScript](../packages/core/README.md#redact-recorded-evidence) and [Python](../python/core/README.md#redact-recorded-evidence) examples and the [redaction contract](../spec/redaction.md).
+
 ## Gate a pull request
 
 Run `npx trialkit init` in a TypeScript project or `trialkit init` in the Python environment with the CLI installed. Inspect `--dry-run` before you replace a workflow. Use a published release before running the generated CI unchanged. If your tests are not under `evals/`, include them in its test command.
@@ -904,7 +910,7 @@ async function answer(question: string, ctx: TrialContext) {
 
 - Record parents before children. Add usage with `ctx.addUsage`; spans do not count tokens.
 - Capture tool arguments, results and messages only when they are safe to send or store, and redact them before a trajectory judge sees them.
-- `ctx.log` writes opt-in trial logs, with a sequence and a time offset (Python: `ctx.log("Looking up an order", data={"source": "orders"})`). Redact before you log: a collapsed report value is not redaction.
+- `ctx.log` writes opt-in trial logs with a sequence and a time offset (Python: `ctx.log("Looking up an order", data={"source": "orders"})`). Use [run redaction](#keep-private-data-out-of-recorded-runs) to remove private data from these logs before core reports them.
 - `npx trialkit report eval-results` shows the trace tree and the log list (HTML, or `--format markdown` for bounded text). A failed or errored case also shows bounded logs in the runner output.
 
 The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCallsOf`, `modelCallsOf`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.

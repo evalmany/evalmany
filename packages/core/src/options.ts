@@ -3,6 +3,7 @@
 // or a check without a field, does not compile. Every call that takes the options of a run reads
 // their names from there.
 import type { Reporter } from './events.js';
+import type { Redact } from './redaction.js';
 import type { CasePredicate, SampleOptions } from './types.js';
 
 /** The time limit of a trial when `trialTimeoutMs` is not given: 2 minutes. */
@@ -21,6 +22,8 @@ export interface StartRunOptions {
   maxErrors?: number | undefined;
   /** Reporters that receive run events. Default: none. */
   reporters?: readonly Reporter[] | undefined;
+  /** Replaces recorded evidence before any reporter sees it. Default: off. */
+  redact?: Redact | undefined;
   /**
    * Cases that do not match get the outcome `skip`. When `filter` throws, the case does not run,
    * `runCase` throws the error, and the run is not `ok`: `summary.stoppedBy` is `error`.

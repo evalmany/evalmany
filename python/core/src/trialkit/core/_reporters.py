@@ -217,6 +217,8 @@ class _Console:
             lines.append(_line(event))
         if event["type"] == "RunCompleted":
             del self._runs[run_id]
+            if (error := event["summary"].get("error")) is not None:
+                lines.append(f"  ! run error ({error['errorClass']}): {error['message']}")
             self._write("\n".join([_header(title, event), *lines]))
 
 
