@@ -33,19 +33,62 @@ export function laneFor(path) {
   return 'both';
 }
 
-const git = (...args) =>
-  execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...args) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+const commit = (cwd, ref) =>
+  git(cwd, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`).trim();
+
+const gitPaths = (cwd, ...args) =>
+  git(cwd, ...args)
+    .split('\0')
+    .filter(Boolean);
+
+// The status, not path existence, distinguishes a rename from a modification on Windows.
+const diffStatus = (cwd, ...args) =>
+  gitPaths(cwd, 'diff', '--name-status', '-z', '--no-renames', ...args, '--');
+
+export function worktreeChanges(ref, cwd) {
+  let base;
+  let committed;
+  try {
+    base = commit(cwd, ref);
+    committed = diffStatus(cwd, `${base}...HEAD`);
+  } catch {
+    throw new Error(
+      `No Git range from ${JSON.stringify(ref)} to HEAD. Run git fetch or give a valid base.`,
+    );
+  }
+  const statusByPath = new Map();
+  for (const fields of [committed, diffStatus(cwd, '--cached'), diffStatus(cwd)]) {
+    for (let index = 0; index < fields.length; index += 2) {
+      const status = fields[index];
+      const path = fields[index + 1];
+      if (status !== 'M' || !statusByPath.has(path)) statusByPath.set(path, status);
+    }
+  }
+  const untracked = gitPaths(
+    cwd,
+    '-c',
+    'core.ignorecase=false',
+    'ls-files',
+    '-z',
+    '--others',
+    '--exclude-standard',
+  );
+  for (const path of untracked) statusByPath.set(path, 'A');
+  const changes = [...statusByPath.keys()]
+    .sort()
+    .map((path) => ({ path, status: statusByPath.get(path) }));
+  return { base, changes };
+}
 
 function changedPaths(base, head, push) {
   if (!(base && head)) return null;
   try {
-    const commit = (ref) =>
-      git('rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`).trim();
-    const range = `${commit(base)}${push ? '..' : '...'}${commit(head)}`;
+    const range = `${commit(undefined, base)}${push ? '..' : '...'}${commit(undefined, head)}`;
     // Without rename detection the deleted source and added destination both count.
-    return git('diff', '--name-only', '-z', '--no-renames', range, '--')
-      .split('\0')
-      .filter(Boolean);
+    return gitPaths(undefined, 'diff', '--name-only', '-z', '--no-renames', range, '--');
   } catch {
     return null;
   }

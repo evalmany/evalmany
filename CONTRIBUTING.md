@@ -24,15 +24,26 @@ Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.j
 
 Run the full `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. Hosted checks and secret scanning are automatic; the hosted `site.yml` workflow stays disabled.
 
-The `check` status runs on every push to `main` (not on pull requests, to save runner minutes), on Linux at the current runtime versions. It runs the checks for the languages that the changed paths select. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script runs both lanes. Build, docs and parity run on either lane.
+Run `pnpm check:affected` for a local pre-check. It prints its plan and lints changed files. It uses changes since the merge base with `origin/main`, including staged, unstaged and new files. To use another base, run `pnpm check:affected <base>`.
 
-`check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtime versions. It runs only when started by hand (`gh workflow run check-matrix.yml`), to save runner minutes. It does not run on pull requests. GitHub cannot require a status on this private repository's plan, so `check` does not block a merge: run `pnpm check` locally before every merge, docs-only changes included.
+If you only modify source or test files in one package under `packages/` or `python/`, it typechecks that package and narrows its test run. All other changes, including adds, deletes and renames, use the full typecheck and test commands for the affected language lanes. Changes to shared contracts, docs inputs or possible exports build the affected packages before the docs, parity and API snapshot checks. Changes under `spec/` also run the runner contract suite. This pre-check does not replace `pnpm check` before merging.
 
-On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract driver uses Python to stop workers before it unlocks their workspaces. Linux needs `/proc` and permission to signal those workers. Windows must allow the runner to join a Job Object. Installed adapters do not need Python.
+### Platform coverage
+
+Hosted [`check`](.github/workflows/check.yml) runs only on pushes to `main`, on Linux with current runtimes. It selects language checks from the changed paths. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script selects both lanes. Build, docs and parity run on either lane.
+
+[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows. Hosted `check` does not block merges on this repository's plan.
+
+Platform regressions to check:
+
+- Paths, symlinks and junctions: [CLI history tests](packages/cli/test/history-safety.test.ts) and [packed-consumer tests](scripts/test/install-test.test.mjs).
+- Case-insensitive file systems: the [TypeScript](packages/cli/test/output-safety.test.ts) and [Python](python/cli/tests/test_output_safety.py) CLI output tests.
+- Windows 8.3 short names: the [packed Jest scratch test](scripts/test/verify-scratch.test.mjs) uses a real short name.
+- Process signals and worker cleanup: [contract interrupt tests](scripts/test/contract-interrupt.test.mjs). On Linux the contract driver needs `/proc` and permission to signal workers. On Windows the runner must be able to join a Job Object. The driver uses Python from the development setup above; installed adapters do not need Python.
 
 ## Pull-request eval gate
 
-On every PR, `check` verifies the two checkout SHAs before replay, even for a Python-only change. Support-triage records the commit and branch in its history. The job compares the runs with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
+The hosted `check` workflow retains the pull-request eval gate, but it does not run unless the `pull_request` trigger is enabled. When enabled, `check` verifies both checkout SHAs before replay, even for a Python-only change. Support-triage records the commit and branch in its history. The job compares the runs with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
 Both checkouts need fresh example `eval-results` directories. Move any existing history outside those directories before replay.
 
 A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. Fork pull requests do not run this job.
@@ -60,7 +71,7 @@ This repository's job is not the generated workflow. The [init contract](spec/in
 | check:docs       | `pnpm check:docs`       | Both             | Names, links, selected code blocks, generated blocks, local paths and AGENTS.md files.                                                                                                                                                                                                                             |
 | check:changed    | `pnpm check:changed`    | TypeScript       | The expected `vitest run --changed` selection for changes to support-triage.                                                                                                                                                                                                                                       |
 
-The commands in the table are for the local gate. Hosted `check` splits lint, typecheck and tests by language. It also runs example replay on both revisions of every PR, regardless of lane.
+The commands in the table are for the local gate. Hosted `check` splits lint, typecheck and tests by language.
 
 The root gate and the baseline replay run one example workspace at a time so their worker caps do not multiply.
 All lanes of the root `pnpm check` and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.

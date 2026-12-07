@@ -10,15 +10,18 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
+from python.core.tests.growth import LIMIT, growth
 from trialkit.cli import main
 from trialkit.cli._history.types import TrialRecord
 from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import SummaryOptions
+from trialkit.cli._render._html_evidence import HtmlEvidence, _trace
 from trialkit.cli._render.limits import bounded, short_text, utf8_length
 from trialkit.cli._render.report import _source_path, render_report
 from trialkit.cli._render.trace import TraceBudget, trace_markdown
@@ -157,6 +160,47 @@ def _span(span_id: str, name: str, parent: str | None = None, **fields: Any) -> 
     if parent is not None:
         span["parentSpanId"] = parent
     return span
+
+
+@pytest.mark.parametrize("format", ["markdown", "html"])
+def test_trace_rendering_scales_with_the_number_of_tool_calls(
+    format: Literal["markdown", "html"],
+) -> None:
+    def trace_of(size: int) -> Callable[[], None]:
+        trial: TrialRecord = {
+            "trial": 1,
+            "outcome": "pass",
+            "scores": [],
+            "spans": (
+                _span("root", "root"),
+                *(
+                    _span(
+                        f"s-{index}",
+                        f"tool {index}",
+                        "root",
+                        attributes={
+                            "gen_ai.operation.name": "execute_tool",
+                        },
+                    )
+                    for index in range(size)
+                ),
+            ),
+        }
+
+        def render_markdown() -> None:
+            assert "tool 1" in trace_markdown(trial, TraceBudget())[2]
+
+        def render_html() -> None:
+            html = _trace(trial, HtmlEvidence())
+            assert "<summary>Trace</summary>" in html
+            assert "tool 1" in html
+
+        return render_markdown if format == "markdown" else render_html
+
+    # The bounded HTML output has a fixed rendering cost. Use enough spans to measure the
+    # work that happens before it builds the output.
+    small = 2_000 if format == "html" else 500
+    assert growth(trace_of, small=small, large=8 * small) < LIMIT
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: row["name"])

@@ -79,4 +79,4 @@ def test_reader_costs_the_same_for_a_row_in_a_large_file_as_in_a_small_one(tmp_p
 
         return read
 
-    assert growth(reader_of, small=2_500, large=20_000, total=40_000) < LIMIT
+    assert growth(reader_of, small=500, large=4_000) < LIMIT

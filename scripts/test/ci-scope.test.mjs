@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import ts from 'typescript-5.4';
 import { describe, expect, it } from 'vitest';
-import { laneFor } from '../ci-scope.mjs';
+import { planAffected } from '../check-affected.mjs';
+import { laneFor, worktreeChanges } from '../ci-scope.mjs';
 import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 import { readWorkflows } from './workflows.mjs';
 
@@ -207,6 +208,220 @@ describe('CI scope by changed path', () => {
     const repo = repository({ 'python/obsolete.py': 'deleted' });
     repo.git('rm', 'python/obsolete.py');
     expect(repo.scope(repo.base, repo.commit())).toBe(python);
+  });
+});
+
+describe('local affected check', () => {
+  const plan = (repo) => planAffected(worktreeChanges(repo.base, repo.dir), repo.dir);
+  const sharedChecks = ['check:docs', 'parity', 'check:api'].map((name) => ['pnpm', name]);
+  const coreBuild = ['pnpm', '--filter', './packages/core', '--workspace-concurrency=1', 'build'];
+
+  function runPlan(repo) {
+    writeFiles(repo.dir, {
+      '.git/fake-pnpm.cjs':
+        'require("node:fs").writeSync(1, "child output\\n"); process.exitCode = 9;',
+    });
+    const checker = join(import.meta.dirname, '..', 'check-affected.mjs');
+    return spawnSync(process.execPath, [checker, repo.base], {
+      cwd: repo.dir,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(scratchGit(repo.dir).env).filter(
+            ([key]) => key.toLowerCase() !== 'npm_execpath',
+          ),
+        ),
+        npm_execpath: join(repo.dir, '.git', 'fake-pnpm.cjs'),
+      },
+      encoding: 'utf8',
+    });
+  }
+
+  it('narrows committed, staged and unstaged modifications in one TypeScript package', () => {
+    const repo = repository({
+      'packages/core/package.json': '{}',
+      'packages/core/src/index.ts': '',
+      'packages/core/src/helper.ts': '',
+      'packages/core/test/suite.test.ts': '',
+    });
+    writeFiles(repo.dir, { 'packages/core/src/index.ts': 'export {};' });
+    repo.commit();
+    writeFiles(repo.dir, { 'packages/core/src/helper.ts': 'export {};' });
+    repo.git('add', 'packages/core/src/helper.ts');
+    writeFiles(repo.dir, { 'packages/core/test/suite.test.ts': '// edited' });
+
+    expect(worktreeChanges(repo.base, repo.dir).changes).toEqual([
+      { path: 'packages/core/src/helper.ts', status: 'M' },
+      { path: 'packages/core/src/index.ts', status: 'M' },
+      { path: 'packages/core/test/suite.test.ts', status: 'M' },
+    ]);
+    expect(plan(repo)).toEqual([
+      [
+        'pnpm',
+        'exec',
+        'biome',
+        'check',
+        '--error-on-warnings',
+        '--no-errors-on-unmatched',
+        './packages/core/src/helper.ts',
+        './packages/core/src/index.ts',
+        './packages/core/test/suite.test.ts',
+      ],
+      coreBuild,
+      ['pnpm', '--dir', 'packages/core', 'run', 'typecheck'],
+      ['pnpm', 'exec', 'vitest', 'run', `--changed=${repo.base}`, '--passWithNoTests'],
+      ...sharedChecks,
+    ]);
+  });
+
+  it('narrows Python test modifications to that package', () => {
+    const path = 'python/cli/tests/test_compare.py';
+    const repo = repository({ 'python/cli/pyproject.toml': '', [path]: '' });
+    writeFiles(repo.dir, { [path]: '# edited' });
+    expect(plan(repo)).toEqual([
+      ['uv', 'run', '--no-sync', 'ruff', 'check', `./${path}`],
+      ['uv', 'run', '--no-sync', 'ruff', 'format', '--check', `./${path}`],
+      ['uv', 'run', '--no-sync', 'mypy', 'python/cli/tests'],
+      ['uv', 'run', '--no-sync', 'pytest', '-p', 'no:xdist', 'python/cli/tests'],
+    ]);
+  });
+
+  it('runs the normal lanes and all event-schema checks for a spec change', () => {
+    const path = 'spec/schemas/events.schema.json';
+    const repo = repository({ [path]: '{}' });
+    writeFiles(repo.dir, { [path]: '{"type":"object"}' });
+    expect(plan(repo).slice(1)).toEqual([
+      ['pnpm', 'build'],
+      ['pnpm', 'typecheck'],
+      ['pnpm', 'test'],
+      ...sharedChecks,
+      ['pnpm', 'test:contract'],
+    ]);
+  });
+
+  it.each([
+    ['docs/comparison.json', 'test'],
+    ['examples/support-triage/history/saved.jsonl', 'test:typescript'],
+    ['package.json', 'test:typescript'],
+    ['scripts/doc-code-app/fake.ts', 'test:typescript'],
+    ['scripts/doc-code-python/fake.py', 'test:python'],
+    ['site/scripts/links.mjs', 'test:typescript'],
+  ])('uses the normal lane and shared checks for %s', (path, lane) => {
+    const repo = repository({ [path]: '' });
+    writeFiles(repo.dir, { [path]: 'edited' });
+    const steps = plan(repo);
+    expect(steps).toContainEqual(['pnpm', lane]);
+    expect(steps.slice(-3)).toEqual(sharedChecks);
+  });
+
+  it.each(['untracked', 'staged', 'committed'])(
+    'runs the normal lane for an %s addition',
+    (stage) => {
+      const path = 'packages/core/test/added.test.ts';
+      const repo = repository({ 'packages/core/package.json': '{}' });
+      writeFiles(repo.dir, { [path]: '' });
+      if (stage === 'staged') repo.git('add', path);
+      if (stage === 'committed') repo.commit();
+      expect(plan(repo).slice(1)).toEqual([
+        ['pnpm', 'typecheck:typescript'],
+        ['pnpm', 'test:typescript'],
+      ]);
+    },
+  );
+
+  it('runs the normal lane for a case-only rename', () => {
+    const before = 'packages/core/src/index.ts';
+    const after = 'packages/core/src/INDEX.ts';
+    const repo = repository({ 'packages/core/package.json': '{}', [before]: 'export {};' });
+    repo.git('config', 'core.ignorecase', 'true');
+    repo.git('mv', before, 'packages/core/src/temp.ts');
+    repo.git('mv', 'packages/core/src/temp.ts', after);
+    expect(worktreeChanges(repo.base, repo.dir).changes).toEqual([
+      { path: after, status: 'A' },
+      { path: before, status: 'D' },
+    ]);
+    expect(plan(repo).slice(1)).toEqual([
+      coreBuild,
+      ['pnpm', 'typecheck:typescript'],
+      ['pnpm', 'test:typescript'],
+      ...sharedChecks,
+    ]);
+  });
+
+  it('runs the normal lane for an unstaged case-only rename', () => {
+    const before = 'packages/core/src/index.ts';
+    const after = 'packages/core/src/INDEX.ts';
+    const repo = repository({ 'packages/core/package.json': '{}', [before]: 'export {};' });
+    repo.git('config', 'core.ignorecase', 'true');
+    const temporary = join(repo.dir, 'packages/core/src/temp.ts');
+    renameSync(join(repo.dir, before), temporary);
+    renameSync(temporary, join(repo.dir, after));
+    expect(worktreeChanges(repo.base, repo.dir).changes).toContainEqual({
+      path: after,
+      status: 'A',
+    });
+    expect(plan(repo)).toContainEqual(['pnpm', 'test:typescript']);
+  });
+
+  it.each([
+    ['action/comment.mjs', 'typescript'],
+    ['python/core/tests/test_read.py', 'python'],
+  ])('runs the whole lane after deleting %s (%s)', (path, lane) => {
+    const repo = repository({ [path]: '' });
+    unlinkSync(join(repo.dir, path));
+    expect(plan(repo)).toEqual([
+      ['pnpm', `typecheck:${lane}`],
+      ['pnpm', `test:${lane}`],
+    ]);
+  });
+
+  it('prints the separate site test command when a site module is deleted', () => {
+    const path = 'site/scripts/navigation.mjs';
+    const repo = repository({ [path]: '' });
+    repo.git('rm', path);
+    const result = runPlan(repo);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(9);
+    expect(result.stdout).toMatch(/pnpm test:typescript[\s\S]*child output/);
+    expect(result.stdout).toMatch(/pnpm --filter site test[\s\S]*child output/);
+  });
+
+  it('builds the changed workspaces before checking the combined API', () => {
+    const core = 'packages/core/src/index.ts';
+    const cli = 'packages/cli/src/index.ts';
+    const repo = repository({
+      [core]: '',
+      [cli]: '',
+      'packages/core/package.json': '{}',
+      'packages/cli/package.json': '{}',
+    });
+    writeFiles(repo.dir, { [core]: 'export type Core = true;', [cli]: 'export type Cli = true;' });
+    const steps = plan(repo);
+    const build = steps.findIndex((step) => step.includes('build'));
+    const api = steps.findIndex((step) => step.includes('check:api'));
+    expect(build).toBeLessThan(api);
+    expect(steps[build]).toEqual([
+      'pnpm',
+      '--filter',
+      './packages/cli',
+      '--filter',
+      './packages/core',
+      '--workspace-concurrency=1',
+      'build',
+    ]);
+  });
+
+  it('does no work on an empty diff and rejects a missing base', () => {
+    const repo = repository();
+    expect(plan(repo)).toEqual([]);
+    expect(() => worktreeChanges('missing-ref', repo.dir)).toThrow(/missing-ref.*git fetch/);
+  });
+
+  it('prints the plan before running it and stops at the first failed check', () => {
+    const repo = repository();
+    writeFiles(repo.dir, { 'test-change.ts': '' });
+    const result = runPlan(repo);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(9);
+    expect(result.stdout).toMatch(/biome check[\s\S]*pnpm test[\s\S]*child output/);
+    expect(result.stdout.match(/child output/g)).toHaveLength(1);
   });
 });
 

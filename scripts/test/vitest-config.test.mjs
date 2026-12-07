@@ -10,7 +10,9 @@ const root = join(import.meta.dirname, '..', '..');
 const scriptsAt = (file) => JSON.parse(readFileSync(join(root, file), 'utf8')).scripts;
 const scripts = scriptsAt('package.json');
 const commandsOf = (pipeline) => pipeline.split(' && ').map((part) => part.trim().split(/\s+/));
-const testCommands = commandsOf(scripts.test.slice(scripts.test.indexOf('"') + 1, -1));
+const testCommands = [scripts['test:typescript'], scripts['test:python']].flatMap((script) =>
+  commandsOf(script.slice(script.indexOf('"') + 1, -1)),
+);
 const isPytest = (args) => args[0] === 'uv' && args[1] === 'run' && args.includes('pytest');
 const pytestCommands = testCommands.filter(isPytest);
 

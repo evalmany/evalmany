@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
+from python.core.tests.growth import growth
 from trialkit.cli._history.read import read_history
 from trialkit.cli._history.types import CaseRecord, HistoryRun
 from trialkit.cli._model.compare import compare_runs
@@ -150,31 +150,22 @@ def test_only_shared_tag_cases_need_complete_trial_counts() -> None:
 
 
 def test_tag_membership_work_is_linear() -> None:
-    for count in (100, 200):
+    for count in (50, 400):
         meter = {"operations": 0}
         base, head = tagged(count, meter)
         assert len(compare_runs([base], [head])["evals"][0]["tags"]) == count
         assert meter["operations"] <= 20 * count
 
 
-def best_cpu(count: int) -> float:
+def comparison_of(count: int) -> Callable[[], None]:
     base, head = tagged(count)
-    compare_runs([base], [head])
-    samples = []
-    for _ in range(3):
-        start = time.process_time()
-        repetitions = 0
-        while True:
-            assert len(compare_runs([base], [head])["evals"][0]["tags"]) == count
-            repetitions += 1
-            elapsed = time.process_time() - start
-            if elapsed >= 0.1 or repetitions >= 1000:
-                break
-        samples.append(elapsed / repetitions)
-    return min(samples)
+
+    def compare() -> None:
+        assert len(compare_runs([base], [head])["evals"][0]["tags"]) == count
+
+    return compare
 
 
 def test_tag_rate_cpu_growth() -> None:
-    small, large = best_cpu(600), best_cpu(2400)
-    print(f"tag rates CPU: 600={small * 1000:.2f} ms, 2400={large * 1000:.2f} ms")
-    assert large / small < 8
+    # Tag sorting adds n log n work. A scan of all pairs for each tag costs quadratic work.
+    assert growth(comparison_of, small=500, large=4_000) < 2

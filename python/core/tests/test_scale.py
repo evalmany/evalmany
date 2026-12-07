@@ -1,16 +1,14 @@
 """A large dataset takes time in proportion to its size.
 
-The TypeScript core had two quadratic loops (`runEval` took each case with `shift()`, and `it.for`
-looked for a duplicate name in every test), and `packages/core/test/scale.test.ts` keeps them out.
-The Python core has no such loop today, and a loop over `dataset.cases` for each case would pass
-every other test. Each test here runs the same number of cases twice: in many small datasets, and
-in a few large ones. It compares the CPU time of the two (see `growth.py`).
+These tests mirror `packages/core/test/scale.test.ts`: executing and skipping cases, and
+registering the tests of a suite. Compare CPU time per case (see `growth.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 import pytest
@@ -22,6 +20,7 @@ from trialkit.core import (
     EvalDefinition,
     ScoreValue,
     TrialContext,
+    _run,
     run_eval,
     scorer,
 )
@@ -71,18 +70,53 @@ def run_of(size: int, *, skip: str | None) -> Callable[[], None]:
 
 
 def test_run_eval_costs_the_same_for_a_case_that_runs_in_a_large_dataset() -> None:
-    ratio = growth(lambda size: run_of(size, skip=None), small=1_000, large=8_000, total=8_000)
+    ratio = growth(lambda size: run_of(size, skip=None), small=400, large=3_200)
 
-    assert ratio < LIMIT
+    assert ratio < 1.75
 
 
 # A skipped case costs so little that the loop over the cases is most of the work.
 def test_run_eval_costs_the_same_for_a_case_that_is_skipped_in_a_large_dataset() -> None:
-    ratio = growth(
-        lambda size: run_of(size, skip="on purpose"), small=2_500, large=20_000, total=40_000
-    )
+    ratio = growth(lambda size: run_of(size, skip="on purpose"), small=750, large=6_000)
 
     assert ratio < LIMIT
+
+
+@dataclass(slots=True)
+class _SkippedDispatch:
+    cases: tuple[EvalCase[int, int], ...]
+    dispatched: int = 0
+
+    async def _run_case(self, case: EvalCase[int, int]) -> None:
+        assert case is self.cases[self.dispatched]
+        self.dispatched += 1
+
+    async def finish(self) -> None:
+        assert self.dispatched == len(self.cases)
+
+
+def test_dispatching_skipped_cases_does_not_use_a_quadratic_queue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def queue_of(size: int) -> Callable[[], None]:
+        definition = definition_of(size, skip="on purpose")
+        queue = _SkippedDispatch(tuple(definition.dataset.cases))
+
+        async def start(*_args: object, **_kwargs: object) -> _SkippedDispatch:
+            queue.dispatched = 0
+            return queue
+
+        def dispatch() -> None:
+            # Keep the real run_eval worker loop. Registration and case reporting can hide
+            # a front-pop queue, so time this loop with an already registered run.
+            with monkeypatch.context() as patch:
+                patch.setattr(_run, "start_run", start)
+                asyncio.run(run_eval(definition))
+            assert queue.dispatched == size
+
+        return dispatch
+
+    assert growth(queue_of, small=2_500, large=20_000) < LIMIT
 
 
 def test_create_suite_costs_the_same_for_a_case_in_a_large_dataset() -> None:
@@ -94,4 +128,4 @@ def test_create_suite_costs_the_same_for_a_case_in_a_large_dataset() -> None:
 
         return create
 
-    assert growth(suite_of, small=2_500, large=20_000, total=40_000) < LIMIT
+    assert growth(suite_of, small=750, large=6_000) < 1.75

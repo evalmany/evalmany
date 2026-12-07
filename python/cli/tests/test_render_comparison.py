@@ -13,11 +13,13 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
 import pytest
 
+from python.core.tests.growth import LIMIT, growth
 from trialkit.cli._history.read import read_history
 from trialkit.cli._model.compare import compare_runs
 from trialkit.cli._model.types import (
@@ -70,6 +72,35 @@ def test_regression_text_names_each_reason(
     evaluation: EvalComparison, gate: GateRule, expected: str
 ) -> None:
     assert failure_text(evaluation, gate) == expected
+
+
+def test_coverage_reasons_partition_cases_in_linear_work_without_reordering() -> None:
+    row = next(row for row in CASES["regressionTexts"] if row["name"] == "removed-and-lost")
+    evaluation: EvalComparison = row["evaluation"]
+    gate: GateRule = row["gate"]
+    failure = evaluation["failure"]
+    assert failure is not None
+
+    def comparison_of(size: int) -> Callable[[], None]:
+        absent = [f"removed-{index}" for index in range(size, 0, -1)]
+        lost = [f"lost-{index}" for index in range(size, 0, -1)]
+        removed = [case_id for pair in zip(absent, lost, strict=True) for case_id in pair]
+        comparison: EvalComparison = {
+            **evaluation,
+            "failure": {**failure, "removed": removed},
+            "cases": {**evaluation["cases"], "onlyBase": absent[::-1]},
+        }
+        expected = (
+            f"{size} cases tagged regression removed ({ids_text(absent)}); "
+            f"{size} cases tagged regression lost their verdict ({ids_text(lost)})"
+        )
+
+        def render() -> None:
+            assert failure_text(comparison, gate) == expected
+
+        return render
+
+    assert growth(comparison_of, small=500, large=4_000) < LIMIT
 
 
 @pytest.mark.parametrize(("series", "expected"), NOT_COMPARED)
