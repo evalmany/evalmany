@@ -8,7 +8,7 @@
 //   node scripts/actionlint.mjs [workflow file...]   (no file: the workflows of this repository)
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { inCi } from './smoke-runtimes.mjs';
+import { inCi } from './child-process.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 

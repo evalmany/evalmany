@@ -1,8 +1,4 @@
-// What the two checks of the code blocks of the docs share: the docs that they read, how a block is
-// found and left out, which blocks they keep, and the doc and line that a diagnostic is about.
-// `check-doc-code.mjs` compiles the TypeScript blocks and `check-doc-code-python.mjs` type-checks the
-// Python blocks; `check-docs.mjs` runs both. `test/doc-code-blocks.test.mjs` feeds each rule a bad doc.
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from '../site/scripts/markdown.mjs';
 
@@ -69,21 +65,16 @@ export function listDocs(root, { files, markdown = [], readmes = [] }) {
   return [...files, ...specs, ...packages];
 }
 
-/**
- * The docs of `docs` that teach no code: the contracts of `spec/` and the READMEs of `examples/` show
- * data and commands, and a block of the language that they have is still checked. Pass them as
- * `optional` to `keptBlocks`.
- */
-export const referenceDocs = (docs) =>
-  docs.filter((doc) => doc.startsWith('spec/') || doc.startsWith('examples/'));
+export function readDocs(root, docs) {
+  return Object.fromEntries(docs.map((doc) => [doc, readFileSync(join(root, doc), 'utf8')]));
+}
 
 /**
  * The blocks that a check keeps, as `{ name, doc, fence, code }` (`name` is the file that the check
  * writes, `fence` the line of the opening fence), with the problems of the docs. `sources` is
  * `{ file: text }`. A doc with no block to check is a problem, also when it has blocks and all are
- * left out: the check never passes on nothing, and opting out cannot empty it. Only a doc of
- * `optional` may have none: it does not teach in this language, and the blocks that it has are
- * checked.
+ * left out. Contracts and example READMEs can show data or commands only. Other documents need
+ * a block unless the caller lists them in `optional`.
  */
 export function keptBlocks({ sources, languages, label, optional, fileName }) {
   const kept = [];
@@ -94,7 +85,12 @@ export function keptBlocks({ sources, languages, label, optional, fileName }) {
       if (reason !== undefined) continue;
       kept.push({ name: fileName(kept.length + 1), doc, fence: line, code });
     }
-    if (kept.length === before && !optional.includes(doc)) {
+    if (
+      kept.length === before &&
+      !optional.includes(doc) &&
+      !doc.startsWith('spec/') &&
+      !doc.startsWith('examples/')
+    ) {
       problems.push(`${doc}: found no ${label} block to check`);
     }
   }

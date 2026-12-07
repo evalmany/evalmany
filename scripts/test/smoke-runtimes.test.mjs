@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bunInstallOutsideRepo, inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
+import { bunInstallOutsideRepo, runInOtherRuntimes } from '../smoke-runtimes.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // The real smoke script, so a fake spawn records the arguments of a real run.
@@ -227,19 +228,6 @@ describe('runInOtherRuntimes', () => {
   });
 });
 
-describe('inCi', () => {
-  it.each([
-    [{ CI: 'true' }, true],
-    [{ CI: '1' }, true],
-    [{}, false],
-    [{ CI: '' }, false],
-    [{ CI: '0' }, false],
-    [{ CI: 'false' }, false],
-  ])('for %j is %s', (env, expected) => {
-    expect(inCi(env)).toBe(expected);
-  });
-});
-
 it('copies root SDK fixtures, subpath peers, their dependencies and installed peers into Bun scratch', () => {
   const root = scratch('trialkit-smoke-peers-');
   const manifest = JSON.stringify({
@@ -247,11 +235,18 @@ it('copies root SDK fixtures, subpath peers, their dependencies and installed pe
     main: './dist/index.js',
     peerDependencies: { 'fixture-peer': '^1.0.0' },
   });
-  const entry = "require('@trialkit/neutral'); require('fixture-sdk/test');";
+  const entry = `
+    import './smoke-runtimes.mjs';
+    import '@trialkit/neutral';
+    import sdk from 'fixture-sdk/test.js';
+    console.log(sdk);
+  `;
   const neutral = "require('fixture-peer/subpath');";
   writeFiles(root, {
     'package.json': JSON.stringify({ devDependencies: { 'fixture-sdk': '1.0.0' } }),
     'scripts/smoke.mjs': entry,
+    'scripts/smoke-runtimes.mjs': readFileSync(join(dirname(FILE), 'smoke-runtimes.mjs'), 'utf8'),
+    'scripts/child-process.mjs': readFileSync(join(dirname(FILE), 'child-process.mjs'), 'utf8'),
     'packages/neutral/package.json': manifest,
     'packages/neutral/dist/index.js': neutral,
     'node_modules/@trialkit/neutral/package.json': manifest,
@@ -291,6 +286,13 @@ it('copies root SDK fixtures, subpath peers, their dependencies and installed pe
       expect(readFileSync(join(copied, 'package.json'), 'utf8')).toContain(`"${name}"`);
     }
     expect(existsSync(join(installed.dir, 'node_modules', 'fixture-absent'))).toBe(false);
+    expect(
+      execFileSync(process.execPath, [installed.script], {
+        cwd: installed.dir,
+        encoding: 'utf8',
+        timeout: 30_000,
+      }).trim(),
+    ).toBe('2');
   } finally {
     rmSync(installed.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

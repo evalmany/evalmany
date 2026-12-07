@@ -2,10 +2,6 @@
 // path. When a pattern cannot distinguish paths, use a file in `doc-code-app/` instead.
 // Do not declare globals: each block imports or defines the names it uses.
 
-declare module '*/classify.ts' {
-  export function classify(text: string, options?: { signal?: AbortSignal }): Promise<string>;
-}
-
 declare module '*/classify.eval' {
   export const classifyEval: import('@trialkit/core').EvalDefinition<string, string>;
 }

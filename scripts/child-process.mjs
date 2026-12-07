@@ -1,10 +1,10 @@
-// The child processes of `verify-packages.mjs` and `install-test.mjs` (npm, pnpm, tsc, attw, tar, the
-// runners of the packed consumers) have a time limit. A call that hangs (a package manager that
-// waits for the network, a runner that does not exit) would otherwise keep a CI slot until the
-// limit of the whole job. A call that times out throws, with `code: 'ETIMEDOUT'` and a message that
-// names the command and the limit, so a log shows which step hung.
-// Run a child synchronously with the default timeout. An explicit `options.timeout` overrides it.
+// Bound tool invocations so a hung package manager or compiler cannot hold a CI job open.
 import { execFileSync, execSync } from 'node:child_process';
+
+/** CI requires tools that developers can omit locally. */
+export function inCi(env = process.env) {
+  return !['', '0', 'false'].includes(env.CI ?? '');
+}
 
 /** pnpm sets npm_execpath to either a native executable or a JavaScript entry point. */
 export function pnpmCommand() {

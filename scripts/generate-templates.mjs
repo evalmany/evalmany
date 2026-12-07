@@ -1,29 +1,7 @@
-// Generates everything that is derived from the shared templates of spec/judge-templates and
-// spec/generation-templates:
-//
-//   - the metric templates of spec/judge-templates, assembled from parts.yaml and metrics/*.yaml
-//     (see assemble-templates.mjs);
-//   - packages/judge/src/templates.ts, metrics.ts, metric-decisions.ts, hybrid-recipes.ts,
-//     vision-recipes.ts, and generation-templates.ts: frozen template, decision-set, hybrid, and
-//     vision constants shipped inside the package (`preference` goes to templates.ts);
-//   - python/judge/src/trialkit/judge/*.json (templates plus hybrid-recipes.v1.json and
-//     vision-recipes.v1.json), metrics.py, and _metric_decisions.py;
-//   - spec/fixtures/judge-template-hashes.json, spec/fixtures/decisions/metric-sets.json,
-//     spec/fixtures/judge-prompts/cases.json, and spec/fixtures/judge-prompts/metric-recipes.json
-//     (see prompt-rows.mjs).
-//
-// Everything is made and checked in memory first: each template goes through `loadTemplate`, and a
-// file name that both template folders use is refused. A problem stops the run before it writes
-// any file, so a broken part never overwrites a template. Each file is then written through a
-// temporary file and renamed, so a failed write leaves the old file; a run that stops between two
-// files leaves some new and some old, and the next run, or `--check`, finds the rest.
-//
-//   node scripts/generate-templates.mjs           # write what is out of date (pnpm generate:templates)
-//   node scripts/generate-templates.mjs --check   # list it, and exit with code 1 when there is some
-//
-// Run `pnpm build` first (the checks and the prompts are those of the built @trialkit/judge), and
-// `pnpm format` afterwards. `scripts/test/generate-templates.test.mjs`, part of `pnpm test`, fails
-// for a file that is out of date.
+// Regenerate both judge packages and the shared fixtures from the templates in spec/.
+// Validate template data and render prompt fixtures before writing. Replacements are atomic.
+// `--check` lists stale files without writing.
+// Run `pnpm build` first: validation and prompt rendering use the built judge.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';

@@ -1,17 +1,5 @@
-// Type-checks the Python code blocks of the docs with `mypy --strict`, against the packages of this
-// repository, so that an example that a reader copies type-checks. The docs are the guide, the
-// migration notes, the contracts of `spec/`, and the README of each Python package and each example
-// (`pythonDocs`). Each ```python block is one module in a scratch folder, checked as `pnpm
-// typecheck` checks the library: every function has types, and `await` is inside an `async def`
-// function. A test that takes the fixtures `eval_run` and `eval_score` annotates them with the
-// types of `trialkit.pytest`, and a script runs its coroutine with `asyncio.run`. Import app
-// modules from `doc-code-python/`. A block that cannot type-check (the API of another tool, a
-// fragment) has `<!-- not type-checked: reason -->` above it. Run `pnpm sync:replay-sdks` to fill the
-// cache for the offline check.
-//
-// `doc-code-blocks.mjs` has what this check shares with the check of the TypeScript blocks, and
-// `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+// Use the locked Python workspace offline. Run `pnpm sync:replay-sdks` to fill the uv cache.
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { basename, delimiter, join, relative, resolve } from 'node:path';
 import { execFile } from './child-process.mjs';
 import { describeToolFailure, toolExit } from './compilers.mjs';
@@ -19,7 +7,7 @@ import {
   keptBlocks,
   listDocs,
   placeOf,
-  referenceDocs,
+  readDocs,
   slashes,
   writeBlocks,
 } from './doc-code-blocks.mjs';
@@ -38,11 +26,7 @@ export const pythonDocs = (root = repoRoot) =>
     readmes: ['python', 'examples'],
   });
 
-/**
- * A doc that may have no Python block, and whose blocks the check still type-checks: the migration
- * notes are about TypeScript, and `referenceDocs` show data and commands. Every other doc must have
- * a block that the check keeps.
- */
+// The migration notes do not teach Python.
 const OPTIONAL = ['docs/migrating.md'];
 
 const LANGUAGES = ['python', 'py'];
@@ -154,9 +138,7 @@ function mypyProblems({ kept, docs, ...settings }) {
  */
 export function pythonDocCodeProblems({
   root = repoRoot,
-  sources = Object.fromEntries(
-    pythonDocs(root).map((doc) => [doc, readFileSync(join(root, doc), 'utf8')]),
-  ),
+  sources = readDocs(root, pythonDocs(root)),
   app = join(root, APP),
   mypy = MYPY,
   timeoutMs,
@@ -165,7 +147,7 @@ export function pythonDocCodeProblems({
     sources,
     languages: LANGUAGES,
     label: 'Python',
-    optional: [...OPTIONAL, ...referenceDocs(Object.keys(sources))],
+    optional: OPTIONAL,
     fileName: (number) => `block_${number}.py`,
   });
   // Mypy has nothing to read without a block, and the problems say why.
@@ -183,8 +165,6 @@ export function pythonDocCodeProblems({
 }
 
 if (import.meta.main) {
-  const problems = pythonDocCodeProblems();
-  for (const text of problems) console.log(`✗ ${text}`);
-  if (problems.length === 0) console.log('✓ every Python block of the docs type-checks');
-  process.exitCode = problems.length > 0 ? 1 : 0;
+  console.error('Run node scripts/check-docs.mjs');
+  process.exitCode = 1;
 }

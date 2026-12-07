@@ -2,6 +2,16 @@
 
 Pitfalls of the build, packaging, typecheck, contract and docs scripts, and of the CI workflows in `.github/`. The rules of [AGENTS.md](../AGENTS.md) apply too.
 
+## Entry points
+
+- Gates: `check.mjs` (`pnpm check`, `pnpm check:merge`), `check-affected.mjs` (`pnpm check:affected`), and `changed-check.mjs` (`pnpm check:changed`).
+- Docs: `check-docs.mjs` (`pnpm check:docs`), `comparison.mjs` (`pnpm docs:comparison`), and `reports.mjs` (`pnpm docs:reports`).
+- Generators: `generate-templates.mjs` (`pnpm generate:templates`) and `node scripts/generate-init.mjs`.
+- Packaging: `verify-packages.mjs` (`pnpm verify:packages`), `smoke.mjs` (`pnpm smoke`), and `api-surface.mjs` (`pnpm check:api`, `pnpm api:update`).
+- Contracts: `contract.mjs` (`pnpm test:contract`; pass a runner or a workspace name to select it).
+- Parity: `parity.mjs` (`pnpm parity`; pass part of a property name to select it).
+- CI helpers: `ci-scope.mjs` selects the hosted lanes, `run-offline.mjs` wraps test commands, and `typecheck-paths.mjs` runs in `pnpm typecheck:typescript`.
+
 ## Known pitfalls
 
 - **Pitfall:** Deleting live settings lets a dotenv load set them again. Node preloads can also restore them: pnpm copies `npm_config_node_options` or `PNPM_CONFIG_NODE_OPTIONS` back into `NODE_OPTIONS`. **Do this:** `scripts/run-offline.mjs` removes all spellings of these settings, sets `npm_config_node_options` to empty, blanks credentials, and pins replay and `TRIALKIT_OFFLINE=1`. Guard real live and record paths in the examples. Test both `pnpm exec` and a lifecycle script.

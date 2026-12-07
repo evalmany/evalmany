@@ -1,13 +1,4 @@
-// Type-checks the TypeScript code blocks of the docs against the built packages, so that an
-// example that a reader copies compiles. The docs are the README, the guide, the migration notes,
-// the design, the contracts of `spec/`, and the README of each package and each example
-// (`typeScriptDocs`). Each ```ts block is one module in a scratch project. Import app modules from
-// `doc-code-app/`, or use an import pattern declared in `doc-code-prelude.d.ts`. A block that
-// cannot compile (the API of another tool, a fragment) has `<!-- not type-checked: reason -->`
-// above it. The check reads `dist`: run `pnpm build` first. It runs the lowest TypeScript that
-// trialkit supports and the one that the repository builds with (`findCompilers` of
-// `compilers.mjs`). `doc-code-blocks.mjs` has what this check shares with the check of the Python
-// blocks, and `test/check-doc-code.test.mjs` feeds each rule a bad doc.
+// Compile examples against built declarations, not workspace source. Run `pnpm build` first.
 import {
   existsSync,
   mkdirSync,
@@ -24,7 +15,7 @@ import {
   keptBlocks,
   listDocs,
   placeOf,
-  referenceDocs,
+  readDocs,
   slashes,
   writeBlocks,
 } from './doc-code-blocks.mjs';
@@ -43,11 +34,7 @@ export const typeScriptDocs = (root = repoRoot) =>
     readmes: ['packages', 'examples'],
   });
 
-/**
- * A doc that may have no TypeScript block, and whose blocks the check still compiles: the design
- * explains and shows no code, and `referenceDocs` show data and commands. Every other doc must have
- * a block that the check keeps.
- */
+// The design explains TypeScript decisions without requiring a code example.
 const OPTIONAL = ['docs/design.md'];
 
 const PRELUDE = 'scripts/doc-code-prelude.d.ts';
@@ -189,9 +176,7 @@ function compileProblems({ compilers, scratch, blocks, docs, timeoutMs }) {
  */
 export function docCodeProblems({
   root = repoRoot,
-  sources = Object.fromEntries(
-    typeScriptDocs(root).map((doc) => [doc, readFileSync(join(root, doc), 'utf8')]),
-  ),
+  sources = readDocs(root, typeScriptDocs(root)),
   compilers = findCompilers(),
   timeoutMs,
 } = {}) {
@@ -203,7 +188,7 @@ export function docCodeProblems({
       sources,
       languages: LANGUAGES,
       label: 'TypeScript',
-      optional: [...OPTIONAL, ...referenceDocs(Object.keys(sources))],
+      optional: OPTIONAL,
       fileName: (number) => `block-${number}.ts`,
     });
     // `export {}` makes each block a module, so that two blocks can declare the same name.
@@ -228,8 +213,6 @@ export function docCodeProblems({
 }
 
 if (import.meta.main) {
-  const problems = docCodeProblems();
-  for (const text of problems) console.log(`✗ ${text}`);
-  if (problems.length === 0) console.log('✓ every TypeScript block of the docs type-checks');
-  process.exitCode = problems.length > 0 ? 1 : 0;
+  console.error('Run node scripts/check-docs.mjs');
+  process.exitCode = 1;
 }

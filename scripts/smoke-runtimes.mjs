@@ -1,5 +1,3 @@
-// The part of smoke.mjs that runs the same file in Bun and in Deno, so that a test can call it with
-// a fake `spawn`.
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -15,15 +13,11 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { inCi } from './child-process.mjs';
 
 // A healthy run takes about a second. Bun 1.3 does not exit while a top-level await waits for a
 // timer that does not keep the process alive: it hangs until this timeout.
 const CHILD_TIMEOUT_MS = 30_000;
-
-/** True in CI: the variable `CI` is set, and not to `0` or `false`. */
-export function inCi(env = process.env) {
-  return !['', '0', 'false'].includes(env.CI ?? '');
-}
 
 /** The Bun binary. `BUN_BIN` points at a version other than the one on `PATH`. */
 function bunBinary(env) {
@@ -115,10 +109,10 @@ function followFile(file, peers, used, seenFiles) {
   return next;
 }
 
-function resolvedWorkspaceSpecs(entryFile) {
+function resolvedWorkspaceSpecs(entryFile, source) {
   const pending = [];
   const fromEntry = createRequire(entryFile);
-  for (const match of readFileSync(entryFile, 'utf8').matchAll(/@trialkit\/[A-Za-z0-9_./-]+/g)) {
+  for (const match of source.matchAll(/@trialkit\/[A-Za-z0-9_./-]+/g)) {
     try {
       pending.push(fromEntry.resolve(match[0]));
     } catch {
@@ -130,8 +124,9 @@ function resolvedWorkspaceSpecs(entryFile) {
 
 /** Peers the smoke file and its relative imports name; unused SDK and runner peers stay out. */
 function peersUsedBy(entryFile, peers) {
-  const used = peerLiterals(readFileSync(entryFile, 'utf8'), peers);
-  const pending = resolvedWorkspaceSpecs(entryFile);
+  const source = readFileSync(entryFile, 'utf8');
+  const used = peerLiterals(source, peers);
+  const pending = resolvedWorkspaceSpecs(entryFile, source);
   const seenFiles = new Set();
   while (pending.length > 0) pending.push(...followFile(pending.pop(), peers, used, seenFiles));
   return used;
@@ -237,8 +232,10 @@ export function bunInstallOutsideRepo(repoRoot, entryFile) {
   linkDependencies(join(repoRoot, 'node_modules'), modules, ownNames);
   const script = join(dir, basename(entryFile));
   cpSync(entryFile, script);
-  const sibling = join(dirname(entryFile), 'smoke-runtimes.mjs');
-  if (existsSync(sibling) && sibling !== script) cpSync(sibling, join(dir, basename(sibling)));
+  for (const name of ['smoke-runtimes.mjs', 'child-process.mjs']) {
+    const sibling = join(dirname(entryFile), name);
+    if (existsSync(sibling)) cpSync(sibling, join(dir, name));
+  }
   return { dir, script };
 }
 

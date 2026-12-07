@@ -1,17 +1,4 @@
-// Loads the built @trialkit/core, @trialkit/core/node, @trialkit/core/util, @trialkit/core/adapter
-// and @trialkit/core/otel through `import` and through `require`. With each, it runs an eval that
-// writes JSON Lines with jsonlFile and reads the file back with readRuns, calls the util functions,
-// runs the tests and the closing call of a suite from createSuite (the part of a runner adapter
-// that does not depend on the runner), and runs an eval whose task never answers, which
-// trialTimeoutMs must end in `error`. It does the same with the other packages that run in every
-// runtime: it runs the scorers and the judges in an eval, a model adapter, a record and a replay
-// of a call, and loads the MLflow reporter. It also reads a case file (YAML and TOML), a template
-// file and a prompt file from a temp folder with @trialkit/cases/yaml, @trialkit/cases/toml and
-// @trialkit/judge/yaml, and runs an eval with the judge that the prompt file makes: the parsers
-// `yaml` and `smol-toml` must resolve in each runtime as they do in an app. `pnpm smoke` runs this
-// file in Node.js, and also in Bun and Deno, each as a plain script with no test runner that keeps
-// the process alive. A runtime that is not installed is skipped, except in CI (the variable `CI`),
-// where it fails the check.
+// Run against built packages without a test runner that could keep a broken timer alive.
 import {
   existsSync,
   mkdtempSync,
@@ -27,77 +14,49 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInOtherRuntimes } from './smoke-runtimes.mjs';
 
-const requireModule = createRequire(import.meta.url);
 const loaders = {
-  import: async () => ({
-    ...(await import('@trialkit/core')),
-    ...(await import('@trialkit/core/node')),
-    ...(await import('@trialkit/core/util')),
-    ...(await import('@trialkit/core/adapter')),
-    ...(await import('@trialkit/core/otel')),
-  }),
-  require: () => ({
-    ...requireModule('@trialkit/core'),
-    ...requireModule('@trialkit/core/node'),
-    ...requireModule('@trialkit/core/util'),
-    ...requireModule('@trialkit/core/adapter'),
-    ...requireModule('@trialkit/core/otel'),
-  }),
+  import: (name) => import(name),
+  require: createRequire(import.meta.url),
 };
-// The runtime-neutral packages and their installed SDK peers. Runner adapters and Node-only
-// reporters stay outside this smoke. The file readers resolve their parsers as in an app.
-const packageLoaders = {
-  import: async () => ({
-    scorers: await import('@trialkit/scorers'),
-    judge: await import('@trialkit/judge'),
-    metrics: await import('@trialkit/judge/metrics'),
-    openai: await import('@trialkit/judge/openai'),
-    anthropic: await import('@trialkit/judge/anthropic'),
-    coreAiSdk: await import('@trialkit/core/ai-sdk'),
-    aiSdk: await import('@trialkit/judge/ai-sdk'),
-    aiTesting: await import('ai/test'),
-    typesafe: await import('@trialkit/judge/typesafe'),
-    otel: await import('@trialkit/report-otel'),
-    otelSdk: await import('@opentelemetry/sdk-trace-base'),
-    testing: await import('@trialkit/core/testing'),
-    generate: await import('@trialkit/judge/generate'),
-    replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
+
+async function loadCore(load) {
+  return {
+    ...(await load('@trialkit/core')),
+    ...(await load('@trialkit/core/node')),
+    ...(await load('@trialkit/core/util')),
+    ...(await load('@trialkit/core/adapter')),
+    ...(await load('@trialkit/core/otel')),
+  };
+}
+
+// Keep module names literal so Bun staging can find the peers used by these entries.
+async function loadPackages(load) {
+  return {
+    scorers: await load('@trialkit/scorers'),
+    judge: await load('@trialkit/judge'),
+    metrics: await load('@trialkit/judge/metrics'),
+    openai: await load('@trialkit/judge/openai'),
+    anthropic: await load('@trialkit/judge/anthropic'),
+    coreAiSdk: await load('@trialkit/core/ai-sdk'),
+    aiSdk: await load('@trialkit/judge/ai-sdk'),
+    aiTesting: await load('ai/test'),
+    typesafe: await load('@trialkit/judge/typesafe'),
+    otel: await load('@trialkit/report-otel'),
+    otelSdk: await load('@opentelemetry/sdk-trace-base'),
+    testing: await load('@trialkit/core/testing'),
+    generate: await load('@trialkit/judge/generate'),
+    replay: { ...(await load('@trialkit/replay')), ...(await load('@trialkit/replay/node')) },
     mlflow: {
-      ...(await import('@trialkit/report-mlflow')),
-      ...(await import('@trialkit/report-mlflow/node')),
+      ...(await load('@trialkit/report-mlflow')),
+      ...(await load('@trialkit/report-mlflow/node')),
     },
     cases: {
-      yaml: await import('@trialkit/cases/yaml'),
-      toml: await import('@trialkit/cases/toml'),
+      yaml: await load('@trialkit/cases/yaml'),
+      toml: await load('@trialkit/cases/toml'),
     },
-    judgeYaml: await import('@trialkit/judge/yaml'),
-  }),
-  require: () => ({
-    scorers: requireModule('@trialkit/scorers'),
-    judge: requireModule('@trialkit/judge'),
-    metrics: requireModule('@trialkit/judge/metrics'),
-    openai: requireModule('@trialkit/judge/openai'),
-    anthropic: requireModule('@trialkit/judge/anthropic'),
-    coreAiSdk: requireModule('@trialkit/core/ai-sdk'),
-    aiSdk: requireModule('@trialkit/judge/ai-sdk'),
-    aiTesting: requireModule('ai/test'),
-    typesafe: requireModule('@trialkit/judge/typesafe'),
-    otel: requireModule('@trialkit/report-otel'),
-    otelSdk: requireModule('@opentelemetry/sdk-trace-base'),
-    testing: requireModule('@trialkit/core/testing'),
-    generate: requireModule('@trialkit/judge/generate'),
-    replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
-    mlflow: {
-      ...requireModule('@trialkit/report-mlflow'),
-      ...requireModule('@trialkit/report-mlflow/node'),
-    },
-    cases: {
-      yaml: requireModule('@trialkit/cases/yaml'),
-      toml: requireModule('@trialkit/cases/toml'),
-    },
-    judgeYaml: requireModule('@trialkit/judge/yaml'),
-  }),
-};
+    judgeYaml: await load('@trialkit/judge/yaml'),
+  };
+}
 const CASES_YAML =
   'cases:\n  - id: refund\n    input: Where is my refund?\n    expected: It takes 5 days.\n';
 const CASES_TOML =
@@ -186,8 +145,8 @@ async function main() {
   });
   if (runtime === 'bun') checkBunInstall();
   for (const [how, load] of Object.entries(loaders)) {
-    const trialkit = await load();
-    const packages = await packageLoaders[how]();
+    const trialkit = await loadCore(load);
+    const packages = await loadPackages(load);
     running = `${runtime} ${how}`;
     await writesJsonLines(trialkit, running);
     await usesUtil(trialkit, running);

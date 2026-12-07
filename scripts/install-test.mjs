@@ -1,23 +1,6 @@
-// Installs the tarballs that `pnpm pack` makes into scratch projects, as an app would, and checks
-// that an app can use them. scripts/verify-packages.mjs runs it.
-//
-// The flat npm install deliberately skips peer resolution: it is a layout for the declaration
-// matrix, not a consumer compatibility check. The packages have no dependencies and their
-// declarations import no peer, so it needs no registry. A second project links all packages except
-// @trialkit/core, as pnpm does: core is a peer, so the app cannot import it, and TypeScript has to
-// name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
-//
-// In the flat project, `tsc` checks every entry and the types of `describeEval` with
-// each TypeScript version and module resolution below. Node.js loads the entries, starts the CLIs,
-// generates and writes cases, and reads a template file and a prompt file (a copy of the `yaml`
-// parser stands in for the one that an app installs). Separate npm
-// and pnpm consumer projects then install packed adapters with strict peer resolution and run real
-// node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
-// offline, in scratch node_modules that do not link back into the workspace.
-// Packed-peer resolution may use the registry; each pnpm consumer starts with an empty metadata cache.
-// A separate scratch app follows the README's npm commands without using the locked consumers.
-// Each child process has a time limit (`child-process.mjs`), and a `tsc` that fails without naming an
-// error fails its cell. `test/install-test.test.mjs` feeds each rule a bad input.
+// Verify two consumer layouts. The flat install omits peers to isolate declaration checks.
+// Strict npm and pnpm apps install packed adapters and run real evals. Each pnpm app uses a
+// fresh metadata cache so a warm cache cannot hide a peer-resolution error.
 import {
   copyFileSync,
   cpSync,

@@ -1,12 +1,5 @@
-// Checks each built, published TypeScript package against the dependency policy (docs/design.md, section 5):
-// its metadata (including the root Node.js floor), its `exports` and `typesVersions`, the modules
-// that its `dist` imports, and the links of its README. It checks that each package, example and
-// the site has a typecheck script. It runs publint and @arethetypeswrong/cli on each tarball,
-// checks the Anthropic peer matrix and the packed CLI action pin, and checks each Python
-// distribution against the same policy. All packages have one version. Last, it installs the
-// tarballs into scratch projects and compiles and loads an app against them
-// (scripts/install-test.mjs). Run after `pnpm build`. Each child process has a time limit
-// (`child-process.mjs`); tests feed each rule a bad package.
+// Check publishing policy and the files a consumer receives, not only the workspace metadata.
+// Run `pnpm build` before verifying or installing the tarballs.
 import {
   existsSync,
   mkdirSync,

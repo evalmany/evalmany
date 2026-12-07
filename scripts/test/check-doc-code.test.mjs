@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { docCodeProblems, typeScriptDocs } from '../check-doc-code.mjs';
@@ -104,9 +104,9 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
 
   it('lets a doc import a module of the app that the prelude declares, and no other', () => {
     const code = [
-      "import { classify } from './classify.ts';",
+      "import { classifyEval } from './classify.eval';",
       "import { nothing } from './nothing.ts';",
-      'export const a = [classify, nothing];',
+      'export const a = [classifyEval, nothing];',
     ].join('\n');
 
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([
@@ -248,29 +248,44 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
   });
 
-  it('tells ./src/classify.ts, which takes the client, from ../src/classify.ts, which takes the text', () => {
+  it('uses the app fixture when a relative import also matches the prelude wildcard', () => {
+    const root = scratch('check-doc-code-precedence-');
+    const repository = join(import.meta.dirname, '../..');
+    mkdirSync(join(root, 'packages'));
+    mkdirSync(join(root, 'node_modules/@jest'), { recursive: true });
+    const dependencies = {
+      '@jest/globals': 'packages/jest/node_modules/@jest/globals',
+      '@types': 'node_modules/@types',
+      openai: 'packages/replay/node_modules/openai',
+    };
+    for (const [name, path] of Object.entries(dependencies)) {
+      symlinkSync(
+        realpathSync.native(join(repository, path)),
+        join(root, 'node_modules', name),
+        'junction',
+      );
+    }
+    writeFiles(root, {
+      'scripts/doc-code-app/shop.d.ts': 'export function price(id: number): number;\n',
+      'scripts/doc-code-prelude.d.ts':
+        "declare module '*/shop.ts' { export function price(sku: string): number; }\n",
+    });
     const imports = [
-      "import { client } from './client.js';",
-      "import { classify as withClient } from './src/classify.ts';",
-      "import { classify as withText } from '../src/classify.ts';",
-      '',
+      "import { price as localPrice } from './shop.ts';",
+      "import { price as fallbackPrice } from '../shop.ts';",
     ];
-    const right = [
-      ...imports,
-      "export const a = withClient(client, 'model', 'ticket');",
-      "export const b = withText('ticket');",
-    ];
+    const right = [...imports, 'const local = localPrice(1);', "const other = fallbackPrice('a');"];
     const swapped = [
       ...imports,
-      "export const a = withClient('ticket');",
-      "export const b = withText(client, 'model', 'ticket');",
+      "const local = localPrice('a');",
+      'const other = fallbackPrice(1);',
     ];
 
-    expect(problemsOf({ 'docs/a.md': doc(right.join('\n')) })).toEqual([]);
-    const problems = problemsOf({ 'docs/a.md': doc(swapped.join('\n')) });
-    expect(problems).toHaveLength(2);
-    expect(problems[0]).toMatch(/^docs\/a\.md:8: TS2554: /);
-    expect(problems[1]).toMatch(/^docs\/a\.md:9: TS2554: /);
+    expect(problemsOf({ 'docs/a.md': doc(right.join('\n')) }, { root })).toEqual([]);
+    expect(problemsOf({ 'docs/a.md': doc(swapped.join('\n')) }, { root })).toEqual([
+      expect.stringMatching(/^docs\/a\.md:6: TS2345: .*'string'.*'number'/),
+      expect.stringMatching(/^docs\/a\.md:7: TS2345: .*'number'.*'string'/),
+    ]);
   });
 
   it('checks that the cases of a dataset and the task of an eval agree', () => {

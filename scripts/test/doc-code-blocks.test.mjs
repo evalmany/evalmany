@@ -1,14 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  codeBlocks,
-  keptBlocks,
-  listDocs,
-  placeOf,
-  referenceDocs,
-  writeBlocks,
-} from '../doc-code-blocks.mjs';
+import { codeBlocks, keptBlocks, listDocs, placeOf, writeBlocks } from '../doc-code-blocks.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // The rules that the check of the TypeScript blocks and the check of the Python blocks share. Each
@@ -128,14 +121,6 @@ describe('listDocs', () => {
   });
 });
 
-describe('referenceDocs', () => {
-  it('picks the contracts of spec/ and the READMEs of the examples', () => {
-    const docs = ['README.md', 'docs/design.md', 'spec/a.md', 'examples/demo/README.md'];
-
-    expect(referenceDocs(docs)).toEqual(['spec/a.md', 'examples/demo/README.md']);
-  });
-});
-
 describe('keptBlocks', () => {
   /** A block, then a blank line; `reason` puts the comment that leaves it out above it. */
   const fence = (language, code, reason) =>
@@ -176,17 +161,19 @@ describe('keptBlocks', () => {
     ]);
   });
 
-  it('lets only an optional doc have no block, and keeps the blocks that it has', () => {
+  it('keeps blocks from reference and optional docs without requiring a block in each', () => {
     const sources = {
       'docs/design.md': '# Design\n\nNo code.\n',
       'docs/guide.md': '# Guide\n\nNo code.\n',
-      'docs/notes.md': `# Notes\n\n${fence('lang', 'one')}`,
+      'docs/migrating.md': `# Migration\n\n${fence('lang', 'one')}`,
+      'examples/demo/README.md': `# Demo\n\n${fence('lang', 'two')}`,
+      'spec/a.md': '# A\n\nNo code.\n',
     };
 
-    const { kept, problems } = keep(sources, ['docs/design.md', 'docs/notes.md']);
+    const { kept, problems } = keep(sources, ['docs/design.md', 'docs/migrating.md']);
 
     expect(problems).toEqual(['docs/guide.md: found no Lang block to check']);
-    expect(kept.map(({ doc }) => doc)).toEqual(['docs/notes.md']);
+    expect(kept.map(({ doc }) => doc)).toEqual(['docs/migrating.md', 'examples/demo/README.md']);
   });
 
   it('lets an optional doc leave all its blocks out', () => {

@@ -1,12 +1,5 @@
-// Assembles the metric templates of spec/judge-templates from the shared parts (parts.yaml) and one
-// definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. Until the first
-// publish, the file of the newest version of a metric is derived data: it is written again when its
-// sources change, and a check finds a file that differs from its assembly. This script does not
-// read or write older files. From the first publish on, a released file must not change.
-// generate-templates.mjs plans the assembly in memory and writes the files itself, after it has
-// checked them; scripts/test/assemble-templates.test.mjs runs the check.
-// The sources are YAML so that a person can edit the text; the output stays JSON, the one format
-// that both languages load.
+// Read editable metric YAML and plan the JSON that both languages load. Only the current
+// version can change; historical versions are inputs, not assembly outputs.
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -100,22 +93,6 @@ export function planAssembly(specDir) {
   const problems = results.flatMap(({ problem }) => (problem === undefined ? [] : [problem]));
   if (problems.length > 0) throw new Error(problems.join('\n'));
   return results;
-}
-
-/**
- * Assembles each metric of `specDir`. Returns the names of the files that are missing or differ
- * from their assembly: it writes each of them, or with `check` writes nothing. It throws the
- * problems of `planAssembly`, and then writes nothing. `generate-templates.mjs` does not call it:
- * it needs the templates in memory, to check them before it writes any file.
- */
-export function assembleTemplates(specDir, { check = false } = {}) {
-  const pending = planAssembly(specDir).filter(({ changed }) => changed);
-  if (!check) {
-    for (const { file, template } of pending) {
-      writeFileAtomic(new URL(file, specDir), jsonText(template));
-    }
-  }
-  return pending.map(({ file }) => file);
 }
 
 /** The current assembly for one definition, or its problem. */

@@ -4,8 +4,22 @@ import {
   exec,
   execFile,
   formatChildFailure,
+  inCi,
   withTimeout,
 } from '../child-process.mjs';
+
+describe('inCi', () => {
+  it.each([
+    [{ CI: 'true' }, true],
+    [{ CI: '1' }, true],
+    [{}, false],
+    [{ CI: '' }, false],
+    [{ CI: '0' }, false],
+    [{ CI: 'false' }, false],
+  ])('for %j is %s', (env, expected) => {
+    expect(inCi(env)).toBe(expected);
+  });
+});
 
 describe('the limit of a child process', () => {
   it('is in the options of each call, unless the call sets another one', () => {

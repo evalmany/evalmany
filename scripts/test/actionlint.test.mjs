@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lintWorkflows } from '../actionlint.mjs';
-import { inCi } from '../smoke-runtimes.mjs';
+import { inCi } from '../child-process.mjs';
 import { scratchFolders } from './helpers.mjs';
 
 // `lintWorkflows` with a fake `spawn` shows the rule: a missing actionlint fails in CI and skips on a

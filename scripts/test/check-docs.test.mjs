@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { planCheck } from '../check.mjs';
 import {
@@ -12,6 +14,20 @@ import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 // would otherwise show only when a real violation landed.
 
 const scratch = scratchFolders();
+
+it.each(['check-doc-code.mjs', 'check-doc-code-python.mjs'])(
+  '%s rejects direct invocation and names the combined check',
+  (name) => {
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, '..', name)], {
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    expect({ status: result.status, stderr: result.stderr?.trim() }).toEqual({
+      status: 1,
+      stderr: 'Run node scripts/check-docs.mjs',
+    });
+  },
+);
 
 /** A new folder that is a Git repository with these files. Nothing is committed or added. */
 function repository(files) {

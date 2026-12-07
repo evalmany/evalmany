@@ -1,18 +1,5 @@
-// Checks which test files `vitest run --changed` selects in examples/support-triage, for the changes
-// that the example's guide talks about. A selection that is too wide reruns evals for nothing. One
-// that is too narrow lets a regression through unrun: a prompt change that skips the eval is the
-// worst case.
-//
-//   node scripts/changed-check.mjs
-//
-// Vitest finds the changed files with Git, so the script never touches this working tree (its
-// uncommitted work would count as changes). It copies the example into a temporary Git repository
-// with the same layout, commits the copy, and then edits one file at a time. After each edit it
-// compares what `vitest list --changed HEAD` prints with the lists below. The copy links the
-// `node_modules` of the example, so Vitest resolves the same packages. The script needs Git and the
-// installed dependencies of the example, nothing else. A shallow clone is fine: it reads no history.
-//
-// When you add a test file, or an import that changes which tests reach a file, update the lists.
+// Run Vitest in a scratch Git repository so changes in the contributor's worktree do not count.
+// Update the expected selections when a test or import in support-triage changes.
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -38,7 +25,7 @@ const exampleDir = join(root, EXAMPLE);
 /** A healthy `vitest list` takes about a second. Vite and Vitest run in it, so allow some slack. */
 const VITEST_TIMEOUT_MS = 60_000;
 /** Generated, or not part of the module graph: the copy leaves them out. */
-const NOT_COPIED = new Set([
+const NOT_COPIED = [
   'node_modules',
   'eval-results',
   'history-sample',
@@ -47,12 +34,12 @@ const NOT_COPIED = new Set([
   // `vitest list` never reads them. The change rows below still edit a cassette, so
   // `createRepository` writes an empty file where the copy skipped one.
   'evals/cassettes',
-]);
+];
 
 /** Whether the copy of the example leaves out the path `relativePath` (either separator). */
 export const notCopied = (relativePath) => {
   const path = relativePath.split(sep).join('/');
-  return [...NOT_COPIED].some((name) => path === name || path.startsWith(`${name}/`));
+  return NOT_COPIED.some((name) => path === name || path.startsWith(`${name}/`));
 };
 
 // A test file is `[<project>] <path>`, as `vitest list --filesOnly` shows it. The lists cover the
@@ -66,38 +53,23 @@ const everything = [
   '[unit] test/server.test.ts',
   '[unit] test/triage.test.ts',
 ];
+const evalAndWiring = [
+  '[replay] evals/summary-judge.calibration.test.ts',
+  '[replay] evals/triage.blackbox.test.ts',
+  '[replay] evals/triage.eval.test.ts',
+  '[unit] test/blackbox.test.ts',
+  '[unit] test/eval.test.ts',
+];
 
 /** Each change edits `file`, and then `vitest run --changed` must run `selects`. */
 export const changes = [
   { name: 'a documentation change', file: 'README.md', selects: [] },
-  // The step imports the prompt, so every test that reaches the step reruns: the unit tests and
-  // all the evals. This is what `--changed` is for.
   { name: 'a prompt change', file: 'src/triage.ts', selects: everything },
-  // The eval imports the dataset, it does not read it from disk. So both evals, the calibration and
-  // the tests of the eval wiring rerun. The unit tests of the step, the cassette and the service do not.
-  {
-    name: 'a dataset change',
-    file: 'evals/tickets.json',
-    selects: [
-      '[replay] evals/summary-judge.calibration.test.ts',
-      '[replay] evals/triage.blackbox.test.ts',
-      '[replay] evals/triage.eval.test.ts',
-      '[unit] test/blackbox.test.ts',
-      '[unit] test/eval.test.ts',
-    ],
-  },
-  // The eval definition is imported by both evals, the calibration and the tests of the eval wiring.
-  // The unit tests of the step, the cassette and the service do not reach it.
+  { name: 'a dataset change', file: 'evals/tickets.json', selects: evalAndWiring },
   {
     name: 'a change to the eval definition',
     file: 'evals/triage.eval.ts',
-    selects: [
-      '[replay] evals/summary-judge.calibration.test.ts',
-      '[replay] evals/triage.blackbox.test.ts',
-      '[replay] evals/triage.eval.test.ts',
-      '[unit] test/blackbox.test.ts',
-      '[unit] test/eval.test.ts',
-    ],
+    selects: evalAndWiring,
   },
   // Eval setup and unit tests import model code. The service imports only types.
   {
@@ -135,7 +107,6 @@ export const changes = [
   // A test reads a recording from disk when it runs. Vitest sees imports only, so a new recording
   // selects nothing: run `pnpm test` after `pnpm record`.
   { name: 'a new recording', file: 'evals/cassettes/calibration.json', selects: [] },
-  // Vitest reruns everything when its configuration changes.
   { name: 'a change to the Vitest configuration', file: 'vitest.config.ts', selects: everything },
 ];
 

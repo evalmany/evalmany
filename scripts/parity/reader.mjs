@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import fc from 'fast-check';
 import { readRuns } from '../../packages/core/dist/esm/node/index.js';
-import { inCi } from '../smoke-runtimes.mjs';
+import { inCi } from '../child-process.mjs';
 import { expectSame, firstDifference, okOf } from './check.mjs';
 import { numberWire, text } from './wire.mjs';
 

@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
+import { inCi } from '../child-process.mjs';
 import { runConsumer } from '../install-test.mjs';
-import { inCi } from '../smoke-runtimes.mjs';
 import { withVerificationScratch } from '../verify-packages.mjs';
 
 vi.mock('node:fs', async (original) => {

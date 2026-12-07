@@ -1,14 +1,6 @@
-// Runs the adapter contract suite (fixtures/contract) in each fixture workspace, with the runner
-// and the runner version of the workspace, and compares the results with
-// fixtures/contract/expected.mjs. Each workspace runs the suite in these ways: all tests; each name
-// filter of expected.mjs (`-t`, whatever the runner calls it); the extra runs of its runner
-// (Vitest: shuffled, concurrent and with runner retries, and in a vm context with `vmThreads`;
-// Jest: with `jest.retryTimes` and without globals); the abort run, when the runner can abort a
-// test; the run of the focused test (`it.only`); Jest's worker name-filter run; and two shards.
-// Each line of JSON Lines that the runs write must match spec/schemas/events.schema.json.
-// The fixtures load the built packages: run `pnpm build` first.
-//
-//   node scripts/contract.mjs [runner or workspace ...]    (default: every runner)
+// Test each runner against the same expected verdicts and event schema. Run `pnpm build` first:
+// the fixture workspaces use copies of the built packages, not workspace source.
+// Pass runner or workspace names to `pnpm test:contract` to select them.
 //
 // A runner has a harness, fixtures/contract/<runner>/harness.mjs. Its default export has:
 //   name           the runner's name, the key of `capabilities` in expected.mjs
