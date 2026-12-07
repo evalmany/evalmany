@@ -6,6 +6,13 @@
 // Run a child synchronously with the default timeout. An explicit `options.timeout` overrides it.
 import { execFileSync, execSync } from 'node:child_process';
 
+/** pnpm sets npm_execpath to either a native executable or a JavaScript entry point. */
+export function pnpmCommand() {
+  const entry = process.env.npm_execpath;
+  if (!entry) throw new Error('No npm_execpath. Run this command with pnpm.');
+  return /\.[cm]?js$/i.test(entry) ? [process.execPath, entry] : [entry];
+}
+
 /** Default timeout for a packaging command. A caller can override it. */
 export const CHILD_TIMEOUT_MS = 300_000;
 

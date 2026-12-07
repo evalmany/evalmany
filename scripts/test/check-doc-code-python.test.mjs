@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { pythonDocCodeProblems, pythonDocs } from '../check-doc-code-python.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
@@ -22,8 +22,9 @@ function appFolder() {
   return dir;
 }
 
+const workspaceMypy = { label: 'mypy', command: 'uv', args: ['run', '--no-sync', 'mypy'] };
 const problemsOf = (sources, options = {}) =>
-  pythonDocCodeProblems({ sources, app: appFolder(), ...options });
+  pythonDocCodeProblems({ sources, app: appFolder(), mypy: workspaceMypy, ...options });
 
 describe('pythonDocs', () => {
   it('lists the guide and the migration notes, then the contracts of spec/, then the README of each Python package and each example', () => {
@@ -98,7 +99,7 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
     expect(problems[0]).toMatch(/^docs\/a\.md:7: arg-type: /);
   });
 
-  it('checks the current OpenAI client against the real httpx2 types', () => {
+  it('checks the real OpenAI and httpx2 types without syncing the project environment', () => {
     const code = [
       'import httpx2',
       'from openai import OpenAI',
@@ -106,8 +107,15 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
       'wrong = OpenAI(http_client=1)',
     ].join('\n');
 
-    const problems = problemsOf({ 'docs/a.md': doc(code) });
-    expect(problems).toEqual([expect.stringMatching(/^docs\/a\.md:7: arg-type: /)]);
+    const workspaceEnv = join(scratch('trialkit-doc-project-'), '.venv');
+    vi.stubEnv('UV_PROJECT_ENVIRONMENT', workspaceEnv);
+    try {
+      const problems = problemsOf({ 'docs/a.md': doc(code) }, { mypy: undefined });
+      expect(problems).toEqual([expect.stringMatching(/^docs\/a\.md:7: arg-type: /)]);
+      expect(existsSync(workspaceEnv)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('checks the types of imported app names', () => {

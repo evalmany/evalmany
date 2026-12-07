@@ -659,6 +659,20 @@ describe('relative links in a README', () => {
 });
 
 describe('the rules for a Python distribution', () => {
+  it('reads package metadata without syncing the shared environment', () => {
+    const run = vi.spyOn(child, 'execFile').mockReturnValueOnce('[]');
+    try {
+      readPythonProjects();
+      expect(run).toHaveBeenCalledWith(
+        'uv',
+        expect.arrayContaining(['run', '--no-sync']),
+        expect.anything(),
+      );
+    } finally {
+      run.mockRestore();
+    }
+  });
+
   const names = ['trialkit-core', 'trialkit-thing'];
   const project = (change = {}) => ({
     name: 'trialkit-thing',

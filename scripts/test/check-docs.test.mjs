@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planCheck } from '../check.mjs';
 import {
   agentsProblems,
   nameProblems,
@@ -52,11 +53,11 @@ const NAMED = {
     '',
     '| Step | Command     | What  |',
     '| ---- | ----------- | ----- |',
-    '| lint | `pnpm lint` | Lint  |',
-    '| test | `pnpm test` | Tests |',
+    ...planCheck()
+      .phases.flat()
+      .flatMap(({ steps }) => steps.map((step) => `| ${step} | \`pnpm ${step}\` | Check |`)),
     '',
   ].join('\n'),
-  'package.json': JSON.stringify({ scripts: { check: 'pnpm lint && pnpm test' } }),
   'docs/design.md': DESIGN,
   'spec/README.md': 'The schema is events.schema.json.\n',
   'spec/schemas/events.schema.json':
@@ -194,7 +195,7 @@ describe('the names that the docs must have', () => {
   it('include each step of pnpm check in the check table of CONTRIBUTING.md', () => {
     const root = repository({
       ...NAMED,
-      'package.json': JSON.stringify({ scripts: { check: 'pnpm lint && pnpm smoke' } }),
+      'CONTRIBUTING.md': NAMED['CONTRIBUTING.md'].replace(/^\| smoke .*$/m, ''),
     });
 
     expect(nameProblems(root)).toEqual(['CONTRIBUTING.md: check table has no smoke step']);

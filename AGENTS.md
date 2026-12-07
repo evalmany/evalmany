@@ -4,12 +4,13 @@ Instructions for coding agents and contributors in this repository. Layout, requ
 
 ## Commands
 
-Run the full `pnpm check` before you commit. The [hosted PR check](CONTRIBUTING.md#development) runs the affected language checks.
+Run `pnpm check:merge` before you commit and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
 
 ```sh
 pnpm install && uv sync
 pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the matrix itself is offline
-pnpm check              # the gate; CONTRIBUTING.md lists its steps
+pnpm check:merge        # local merge gate; skips packaging and runner contracts when no release input changed
+pnpm check              # full release gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
 pnpm check:api          # the public API against api/; build first. After an intended API change run pnpm api:update and commit api/
 pnpm check:docs         # check names, links and selected code blocks; build and fill the replay SDK cache first

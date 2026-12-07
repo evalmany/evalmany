@@ -1,7 +1,7 @@
 name: check
 
 # The check runs the affected lanes (a private repository on the free plan cannot require it). check-matrix.yml runs the full compatibility matrix.
-# Push to main only, to save runner minutes; run `pnpm check` locally before merging a PR.
+# Push to main only, to save runner minutes; run `pnpm check:merge` locally before merging a PR.
 # The pull-request replay and comment steps run only if a pull_request trigger is added back.
 on:
   push:
@@ -248,6 +248,7 @@ jobs:
               exit 1
             fi
           done
+          uv sync --locked
           node "$GITHUB_WORKSPACE/scripts/run-offline.mjs" "pnpm --filter=./examples/* --workspace-concurrency=1 test"
 
       # Baseline preparation must succeed, and baseline runs must exist. New head series without

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { pnpmCommand } from './child-process.mjs';
 import { laneFor, worktreeChanges } from './ci-scope.mjs';
 
 const pythonFile = /\.pyi?$/;
@@ -103,9 +104,12 @@ function showArgument(arg) {
 }
 
 function runStep([command, ...args]) {
-  // pnpm exposes its JS entry point in scripts. Using Node also works on Windows without a shell.
-  const bin = command === 'uv' ? 'uv' : process.execPath;
-  if (command === 'pnpm') args.unshift(process.env.npm_execpath);
+  let bin = command === 'uv' ? 'uv' : process.execPath;
+  if (command === 'pnpm') {
+    const [executable, script] = pnpmCommand();
+    bin = executable;
+    if (script) args.unshift(script);
+  }
   const result = spawnSync(bin, args, { stdio: 'inherit', windowsHide: true });
   if (result.error) throw result.error;
   return result.status ?? 1;
@@ -116,7 +120,7 @@ function main() {
   if (ref.startsWith('-') || extra.length > 0) throw new Error('Usage: pnpm check:affected [base]');
   const worktree = worktreeChanges(ref);
   const steps = planAffected(worktree);
-  console.log('Affected pre-check. Run the full pnpm check before merging.');
+  console.log('Affected pre-check. Run pnpm check:merge before merging.');
   if (worktree.changes.some(({ path }) => path.startsWith('site/'))) {
     console.log('Site tests are not part of pnpm test. Run pnpm --filter site test separately.');
   }

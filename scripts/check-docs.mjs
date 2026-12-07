@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
+import { planCheck } from './check.mjs';
 import { docCodeProblems } from './check-doc-code.mjs';
 import { pythonDocCodeProblems } from './check-doc-code-python.mjs';
 import { comparisonProblems } from './comparison.mjs';
@@ -158,14 +159,17 @@ function layoutProblems({ root, files, contributing }) {
 }
 
 /** Each step of `pnpm check` is in the check table of CONTRIBUTING.md. */
-function stepProblems({ read, contributing }) {
-  const { scripts } = JSON.parse(read('package.json'));
-  return [...scripts.check.matchAll(/pnpm ([\w:-]+)/g)].flatMap(([, step]) =>
-    problem(
-      contributing.includes(`| ${step} `),
-      `CONTRIBUTING.md: check table has no ${step} step`,
-    ),
-  );
+function stepProblems({ contributing }) {
+  return planCheck()
+    .phases.flat()
+    .flatMap(({ steps }) =>
+      steps.flatMap((step) =>
+        problem(
+          contributing.includes(`| ${step} `),
+          `CONTRIBUTING.md: check table has no ${step} step`,
+        ),
+      ),
+    );
 }
 
 /**

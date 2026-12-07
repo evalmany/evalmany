@@ -156,7 +156,8 @@ describe('the check and the manual matrix', () => {
   it('runs the full unscoped matrix only when requested', () => {
     expect(matrixFile.workflow.on).toEqual({ workflow_dispatch: null });
     expect(matrixJob.strategy.matrix.os).toEqual(['ubuntu-latest', 'windows-latest']);
-    expect(matrixJob.steps.find((step) => step.run === 'pnpm check')).toBeDefined();
+    const gates = matrixJob.steps.filter(({ run }) => /^pnpm check(?::merge)?$/.test(run));
+    expect(gates.map(({ run }) => run)).toEqual(['pnpm check']);
     expect(matrixJob.steps.some((step) => step.if?.includes('steps.scope'))).toBe(false);
   });
 

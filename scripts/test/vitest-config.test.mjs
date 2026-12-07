@@ -59,6 +59,21 @@ it('makes Biome warnings fail instead of passing the check', () => {
 });
 
 describe('the pytest worker cap', () => {
+  it('prepares Python before standalone tests and only reads it during the prepared tests', () => {
+    expect(scripts.test).toContain('pnpm sync:python && pnpm test:prepared');
+    expect(commandsOf(scripts['sync:python'])).toEqual([
+      ['uv', 'sync', '--locked', '--all-packages', '--group', 'replay-httpx2-current'],
+    ]);
+    const pythonCommands = [
+      ...pytestCommands,
+      ...['metric-recipes', 'quickstart-pytest'].flatMap((example) =>
+        commandsOf(scriptsAt(`examples/${example}/package.json`).test).filter(isPytest),
+      ),
+    ];
+    expect(pythonCommands).toHaveLength(4);
+    for (const args of pythonCommands) expect(args).toContain('--no-sync');
+  });
+
   function expectXdistCap(args) {
     expect([...values(args, '-n'), ...values(args, '--numprocesses')]).toEqual(['auto']);
     expect(values(args, '--maxprocesses')).toEqual(['8']);
@@ -86,10 +101,10 @@ describe('the pytest worker cap', () => {
 });
 
 describe('example runner limits', () => {
-  it('runs examples serially so their worker caps do not multiply', () => {
+  it('runs at most two local example workspaces at once', () => {
     const args = testCommands.find((command) => command[0] === 'pnpm' && command.includes('test'));
     expect(values(args, '--filter')).toEqual(['./examples/*']);
-    expect(values(args, '--workspace-concurrency')).toEqual(['1']);
+    expect(values(args, '--workspace-concurrency')).toEqual(['2']);
   });
 
   it('caps every example Vitest test command', () => {

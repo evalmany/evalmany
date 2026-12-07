@@ -11,7 +11,7 @@ const REQUEST_TIMEOUT_MS = 120_000;
 
 /** Starts the oracle in the Python environment of the workspace (`uv sync` made it). */
 export function startOracle() {
-  const child = spawn('uv', ['run', '--frozen', 'python', ORACLE], {
+  const child = spawn('uv', ['run', '--no-sync', 'python', ORACLE], {
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
   });

@@ -105,6 +105,8 @@ export function runReplaySdks({
         '-q',
         '-p',
         'no:xdist',
+        '-p',
+        'no:cacheprovider',
         'python/replay/tests/test_sdks.py',
         'python/replay/tests/test_adapters.py',
         'python/replay/tests/test_cassette_setup.py',

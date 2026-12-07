@@ -87,6 +87,8 @@ describe('the offline replay SDK gate', () => {
           '-q',
           '-p',
           'no:xdist',
+          '-p',
+          'no:cacheprovider',
           ...contractFiles,
         ],
         options: {

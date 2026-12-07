@@ -715,7 +715,7 @@ function attwCommand() {
 /** Read project metadata and normalized PEP 508 requirements through the synced uv environment. */
 export function readPythonProjects(root = '.') {
   const script = fileURLToPath(new URL('python-projects.py', import.meta.url));
-  const stdout = execFile('uv', ['run', '--frozen', 'python', script, root], { encoding: 'utf8' });
+  const stdout = execFile('uv', ['run', '--no-sync', 'python', script, root], { encoding: 'utf8' });
   return JSON.parse(stdout);
 }
 

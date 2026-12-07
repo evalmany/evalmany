@@ -216,10 +216,11 @@ describe('local affected check', () => {
   const sharedChecks = ['check:docs', 'parity', 'check:api'].map((name) => ['pnpm', name]);
   const coreBuild = ['pnpm', '--filter', './packages/core', '--workspace-concurrency=1', 'build'];
 
-  function runPlan(repo) {
+  function runPlan(repo, native = false) {
     writeFiles(repo.dir, {
       '.git/fake-pnpm.cjs':
         'require("node:fs").writeSync(1, "child output\\n"); process.exitCode = 9;',
+      ...(native ? { exec: 'require("./.git/fake-pnpm.cjs");\n' } : {}),
     });
     const checker = join(import.meta.dirname, '..', 'check-affected.mjs');
     return spawnSync(process.execPath, [checker, repo.base], {
@@ -230,7 +231,7 @@ describe('local affected check', () => {
             ([key]) => key.toLowerCase() !== 'npm_execpath',
           ),
         ),
-        npm_execpath: join(repo.dir, '.git', 'fake-pnpm.cjs'),
+        npm_execpath: native ? process.execPath : join(repo.dir, '.git', 'fake-pnpm.cjs'),
       },
       encoding: 'utf8',
     });
@@ -415,14 +416,17 @@ describe('local affected check', () => {
     expect(() => worktreeChanges('missing-ref', repo.dir)).toThrow(/missing-ref.*git fetch/);
   });
 
-  it('prints the plan before running it and stops at the first failed check', () => {
-    const repo = repository();
-    writeFiles(repo.dir, { 'test-change.ts': '' });
-    const result = runPlan(repo);
-    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(9);
-    expect(result.stdout).toMatch(/biome check[\s\S]*pnpm test[\s\S]*child output/);
-    expect(result.stdout.match(/child output/g)).toHaveLength(1);
-  });
+  it.each(['JavaScript', 'native'])(
+    'prints the plan and stops at the first failed check with %s pnpm',
+    (launcher) => {
+      const repo = repository();
+      writeFiles(repo.dir, { 'test-change.ts': '' });
+      const result = runPlan(repo, launcher === 'native');
+      expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(9);
+      expect(result.stdout).toMatch(/biome check[\s\S]*pnpm test[\s\S]*child output/);
+      expect(result.stdout.match(/child output/g)).toHaveLength(1);
+    },
+  );
 });
 
 it('uses the merge base on a PR and the two endpoints on a push', () => {

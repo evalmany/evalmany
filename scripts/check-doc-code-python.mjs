@@ -70,6 +70,7 @@ const MYPY = {
   args: [
     'run',
     '--offline',
+    '--isolated',
     '--locked',
     '--all-packages',
     '--group',

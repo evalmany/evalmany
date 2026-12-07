@@ -48,42 +48,45 @@ function launch(launcher, command, cwd, env, args = []) {
   return result;
 }
 
-it.each(['check', 'test'])('cleans the %s pipeline before it starts', (script) => {
-  const launcher = launcherFor(script);
-  const dir = scratch('trialkit-gate-env-');
-  const keep = 'API_KEY_HELP';
-  writeFiles(dir, {
-    'probe.cjs': [
-      `const names = ${JSON.stringify([...Object.keys(paidEnv), keep, 'TRIALKIT_OFFLINE', 'TRIALKIT_CASSETTES'])};`,
-      'const values = Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]));',
-      'console.log(JSON.stringify(values));',
-      'process.exitCode = Number(process.argv[2]);',
-    ].join('\n'),
-  });
-  const probe = `"${process.execPath}" probe.cjs`;
-  const result = launch(launcher, `${probe} 0 && ${probe} 7 && ${probe} 0`, dir, {
-    ...process.env,
-    ...paidEnv,
-    [keep]: 'keep',
-  });
-  expect(result.status, result.stderr).toBe(7);
-  const safe = {
-    TRIALKIT_RECORD: '0',
-    TRIALKIT_LIVE: '0',
-    TRIALKIT_OTHER_MODE: null,
-    tRiAlKiT_future: null,
-    ANTHROPIC_API_KEY: '',
-    oPeNrOuTeR_aPi_KeY: '',
-    EXAMPLE_TOKEN: '',
-    EXAMPLE_SECRET: '',
-    AUTH_TOKEN: '',
-    EXAMPLEAPI_KEY: '',
-    API_KEY_HELP: 'keep',
-    TRIALKIT_OFFLINE: '1',
-    TRIALKIT_CASSETTES: 'replay',
-  };
-  expect(result.stdout.trim().split(/\r?\n/).map(JSON.parse)).toEqual([safe, safe]);
-});
+it.each(['check', 'check:merge', 'test', 'test:prepared'])(
+  'cleans the %s pipeline before it starts',
+  (script) => {
+    const launcher = launcherFor(script);
+    const dir = scratch('trialkit-gate-env-');
+    const keep = 'API_KEY_HELP';
+    writeFiles(dir, {
+      'probe.cjs': [
+        `const names = ${JSON.stringify([...Object.keys(paidEnv), keep, 'TRIALKIT_OFFLINE', 'TRIALKIT_CASSETTES'])};`,
+        'const values = Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]));',
+        'console.log(JSON.stringify(values));',
+        'process.exitCode = Number(process.argv[2]);',
+      ].join('\n'),
+    });
+    const probe = `"${process.execPath}" probe.cjs`;
+    const result = launch(launcher, `${probe} 0 && ${probe} 7 && ${probe} 0`, dir, {
+      ...process.env,
+      ...paidEnv,
+      [keep]: 'keep',
+    });
+    expect(result.status, result.stderr).toBe(7);
+    const safe = {
+      TRIALKIT_RECORD: '0',
+      TRIALKIT_LIVE: '0',
+      TRIALKIT_OTHER_MODE: null,
+      tRiAlKiT_future: null,
+      ANTHROPIC_API_KEY: '',
+      oPeNrOuTeR_aPi_KeY: '',
+      EXAMPLE_TOKEN: '',
+      EXAMPLE_SECRET: '',
+      AUTH_TOKEN: '',
+      EXAMPLEAPI_KEY: '',
+      API_KEY_HELP: 'keep',
+      TRIALKIT_OFFLINE: '1',
+      TRIALKIT_CASSETTES: 'replay',
+    };
+    expect(result.stdout.trim().split(/\r?\n/).map(JSON.parse)).toEqual([safe, safe]);
+  },
+);
 
 it('forwards extra arguments verbatim to the last command in the pipeline', () => {
   const dir = scratch('trialkit-gate-args-');

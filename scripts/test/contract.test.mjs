@@ -490,16 +490,21 @@ describe('workspace execution', () => {
 
   it('refuses a second driver before it can use a locked workspace', () => {
     const root = join(import.meta.dirname, '../..');
-    const release = acquireWorkspaceLocks([join(root, 'fixtures/node-test')]);
+    const fixtureRoot = scratch('trialkit-contract-lock-');
+    const workspace = join(fixtureRoot, 'node-test');
+    mkdirSync(workspace);
+    const release = acquireWorkspaceLocks([workspace]);
     try {
       const child = spawnSync(process.execPath, [join(root, 'scripts/contract.mjs'), 'node-test'], {
         cwd: root,
         encoding: 'utf8',
+        env: { ...process.env, TRIALKIT_CONTRACT_FIXTURES_ROOT: fixtureRoot },
         timeout: 60_000,
       });
       expect(child.error).toBeUndefined();
       expect(child.status).toBe(1);
       expect(child.stderr).toContain('another contract run uses');
+      expect(child.stderr).toContain(join(workspace, '.contract-lock'));
     } finally {
       release();
     }

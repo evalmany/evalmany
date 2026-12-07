@@ -8,7 +8,7 @@ From the repository root, after `uv sync`:
 uv run pytest examples/quickstart-pytest -v
 ```
 
-From this directory, `pnpm test -v` runs the same tests with the root Python environment (`uv run --project ../.. pytest -c pyproject.toml -v`). `pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The router tests print:
+After `uv sync`, run `pnpm test -v` from this directory to use the root Python environment without syncing it again. `pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The router tests print:
 
 ```text
 test_router.py::test_password_reset PASSED (3/3 trials passed)           [ 60%]
