@@ -1,7 +1,6 @@
-// A judge's type names `Scorer` from core, which is a peer, `ToolDecision` names `Span` and
-// `CalibrationReport` names `Interval`. The re-export lets an app that does not list core still
-// emit declarations for a judge, a decision or a report that it exports (otherwise TS2883).
-export type { Interval, Scorer, Span } from '@trialkit/core';
+// Re-export peer types so apps can emit declarations for judges, reports, projections and
+// simulation tasks without a direct link to core (otherwise TS2883).
+export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export {
   type CalibrateOptions,
   type CalibrationError,
@@ -68,6 +67,7 @@ export {
   type ToolDecision,
   toolDecisions,
 } from './projection.js';
+export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 export {
   type ConversationStepsJudgeOptions,
   conversationStepsJudge,

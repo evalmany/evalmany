@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { formatMarkdown } from './format-markdown.mjs';
+import { formatWithBiome } from './format-with-biome.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
@@ -264,7 +264,7 @@ export function renderBlock(name, depth, file, markdown = runReport(name)) {
     '',
     shiftHeadings(comparison ? markdown : withoutSourceLines(markdown), depth - 1),
   ].join('\n');
-  return formatMarkdown(text, file);
+  return formatWithBiome(text, file);
 }
 
 /**

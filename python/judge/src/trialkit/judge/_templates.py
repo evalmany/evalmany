@@ -436,6 +436,7 @@ def _generation(name: str) -> GenerationTemplate:
 
 
 cases_v1 = _generation("cases.v1")
+simulate_user_v1 = _generation("simulate-user.v1")
 
 
 def check_label(subject: str, label: object) -> None:

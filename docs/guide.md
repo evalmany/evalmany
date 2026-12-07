@@ -420,6 +420,25 @@ export const summary = rubricJudge({
 
 The [judge reference](../packages/judge/README.md) documents rubric, classifier and trajectory judges, model clients, templates and defaults.
 
+### Simulate a user
+
+Use `simulateUser` to run your app against a model-played user. Import your app, two model clients, and a `persona` such as `'A shopper'` from your setup.
+
+```ts
+import { defineEval } from '@trialkit/core';
+import { conversationStepsJudge, simulateUser } from '@trialkit/judge';
+import { app, gradeModel, model, persona } from './simulation-setup.js';
+
+const returns = defineEval({
+  name: 'Returns',
+  dataset: { cases: [{ id: 'returns', input: { goal: 'Learn the return window' } }] },
+  task: simulateUser({ model, persona, goal: (input) => input.goal, respond: (chat) => app(chat) }),
+  scorers: [conversationStepsJudge({ model: gradeModel, steps: ['State the return window.'] })],
+});
+```
+
+The simulator stops when the user model signals done or after five exchanges by default. Its calls count toward the run's token budget. See the [TypeScript](../packages/judge/README.md#simulate-a-user) and [Python](../python/judge/README.md#simulate-a-user) options.
+
 ### Pilot hybrid metric judges
 
 Experimental: uncalibrated; its API may change before 1.0.

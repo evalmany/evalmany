@@ -25,10 +25,13 @@ from trialkit.core._logs import MAX_LOG_BYTES
 from trialkit.core._spans import validate_spans
 from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
+    call_function,
     call_in_thread,
     case_row,
     case_row_too_deep,
     check_paths,
+    plain_result,
+    require_plain_function,
     retrieve_exception,
 )
 from trialkit.core.stats import _PassRateCounts as PassRateCounts
@@ -43,6 +46,7 @@ __all__ = [
     "MAX_CASE_FILE_DEPTH",
     "MAX_LOG_BYTES",
     "PassRateCounts",
+    "call_function",
     "call_in_thread",
     "case_row",
     "case_row_too_deep",
@@ -54,7 +58,9 @@ __all__ = [
     "json_problem",
     "json_text",
     "nests_too_deep",
+    "plain_result",
     "read_json_int",
+    "require_plain_function",
     "retrieve_exception",
     "utf16_order",
     "valid_json_syntax",

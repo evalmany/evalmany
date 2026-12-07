@@ -3315,33 +3315,36 @@
           "verified": true
         },
         "trialkit": {
-          "value": "None of these. The generator sends the sources whole in one prompt, and a prompt over 64 KiB is refused. It has no multi-turn goldens. The design lists as not built: evolutions, critic loops, embeddings or chunking, PDF parsing and conversation simulation",
+          "value": "The generator sends the sources whole in one prompt and refuses a prompt over 64 KiB. It does not evolve inputs, chunk or embed documents, parse PDFs, filter drafts with a critic, or generate multi-turn goldens",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#case-generation",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of docs/design.md and packages/judge/README.md; documented design, not a live run",
+          "retrieved": "2026-12-07",
+          "method": "Read the cited sections of docs/design.md and packages/judge/README.md; documented behavior, not a live run",
           "verified": true
         }
       },
       "conversationSimulation": {
-        "feature": "Conversation simulation",
+        "feature": "Basic text user simulation",
         "group": "Cases and simulation",
-        "status": "out of scope",
+        "status": "parity",
         "tool": {
-          "value": "Python: `ConversationSimulator` plays a fake user against your chatbot callback until `max_user_simulations` or a stopping controller ends the conversation, and returns conversational test cases. Confident AI adds hosted chat simulations from its Starter plan",
+          "value": "Python: `ConversationSimulator` uses a model to play the user against your chatbot and returns conversational test cases. It also supports initial turns, custom stopping callbacks, simulation graphs, custom prompts, completion hooks, and voice mode",
           "source": "https://deepeval.com/docs/conversation-simulator",
-          "also": ["https://www.confident-ai.com/pricing"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation and the pricing page; the simulator page shows Python code only; feature description, not a live integration test",
+          "retrieved": "2026-12-07",
+          "method": "Read the cited simulator documentation, including existing turns, stopping, and advanced usage; feature descriptions, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No user simulator. The task under test is a plain async function that gets the input of a case",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
-          "retrieved": "2026-11-09",
-          "method": "Read the goals and non-goals of docs/design.md and searched the repository documentation for simulation; found none",
+          "value": "TypeScript `simulateUser` and Python `simulate_user` run text exchanges with the app starting from an empty conversation. The model's done reply or the exchange limit ends the task. It returns a conversation for scoring. No initial turns, custom stopping callback, simulation graph, prompt override, completion hook, or voice mode. Offline-tested and uncalibrated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/simulate-user.md",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#simulate-a-user",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#simulate-a-user"
+          ],
+          "retrieved": "2026-12-07",
+          "method": "Read the cited contract. Ran shared scripted-model tests in TypeScript and Python and a TypeScript replay test with synthetic HTTP replies; no live model calls",
           "verified": true
         }
       },

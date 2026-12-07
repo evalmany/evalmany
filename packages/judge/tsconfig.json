@@ -9,7 +9,8 @@
       "@trialkit/core/internal": ["../core/src/internal.ts"],
       "@trialkit/core/internal/node": ["../core/src/node/internal.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"],
-      "@trialkit/judge": ["./src/index.ts"]
+      "@trialkit/judge": ["./src/index.ts"],
+      "@trialkit/replay": ["../replay/src/index.ts"]
     }
   },
   "include": ["src", "test"]

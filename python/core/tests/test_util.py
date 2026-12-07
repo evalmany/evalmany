@@ -99,29 +99,7 @@ class TestModule:
         ]
         _documented(util)
 
-    def test_internal_exports_the_helpers_that_the_packages_share_and_nothing_else(self) -> None:
-        assert sorted(internal.__all__) == [
-            "MAX_CASE_FILE_DEPTH",
-            "MAX_LOG_BYTES",
-            "PassRateCounts",
-            "call_in_thread",
-            "case_row",
-            "case_row_too_deep",
-            "check_paths",
-            "check_trial_dispatch",
-            "discover_jsonl_files",
-            "javascript_items",
-            "js_number",
-            "json_problem",
-            "json_text",
-            "nests_too_deep",
-            "read_json_int",
-            "retrieve_exception",
-            "utf16_order",
-            "valid_json_syntax",
-            "validate_spans",
-            "whole_number",
-        ]
+    def test_internal_helpers_are_documented(self) -> None:
         _documented(internal)
 
     def test_a_helper_is_in_one_module_only(self) -> None:

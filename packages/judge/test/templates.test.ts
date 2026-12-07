@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import * as generationTemplates from '../src/generation-templates.js';
 import { casesV1 } from '../src/generation-templates.js';
 import {
@@ -291,24 +292,19 @@ describe('renderTemplate', () => {
 
 describe('the generation template in the package', () => {
   const generationDir = new URL('../../../spec/generation-templates/', import.meta.url);
-  const generationFiles = readdirSync(generationDir).filter((file) => file.endsWith('.json'));
+  const yamlDir = new URL('generation/', specDir);
 
-  it('is the file in spec/generation-templates, unchanged', () => {
-    expect(generationFiles.sort()).toEqual(
-      Object.values(generationTemplates)
-        .map((item) => `${item.id}.v${item.version}.json`)
-        .sort(),
-    );
-    for (const item of Object.values(generationTemplates)) {
-      expect(
-        item,
-        'run `pnpm generate:templates` to copy spec/generation-templates into src/generation-templates.ts',
-      ).toEqual(
-        JSON.parse(
-          readFileSync(new URL(`${item.id}.v${item.version}.json`, generationDir), 'utf8'),
-        ),
-      );
-    }
+  it('matches the JSON and YAML generation sources', () => {
+    const sources = [
+      ...readdirSync(generationDir)
+        .filter((file) => file.endsWith('.json'))
+        .map((file) => JSON.parse(readFileSync(new URL(file, generationDir), 'utf8'))),
+      ...readdirSync(yamlDir)
+        .filter((file) => file.endsWith('.yaml'))
+        .map((file) => parse(readFileSync(new URL(file, yamlDir), 'utf8'))),
+    ];
+    expect(Object.values(generationTemplates)).toHaveLength(sources.length);
+    expect(Object.values(generationTemplates)).toEqual(expect.arrayContaining(sources));
   });
 
   it('is named <id>.v<version>.json', () => {

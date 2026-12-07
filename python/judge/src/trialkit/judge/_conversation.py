@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, NamedTuple, NoReturn, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NoReturn, NotRequired, TypedDict, cast
 
 from trialkit.core.util import canonical_json, trim_text
 
@@ -66,6 +66,11 @@ def _conversation_snapshot(value: object, reader: JsonSnapshot) -> object:
             reason = str(problem)
         _invalid(reason)
     _invalid("conversation must be an object")
+
+
+def snapshot_conversation(value: Conversation) -> Conversation:
+    """Copy a simulator history, which can end with a user turn."""
+    return cast("Conversation", _conversation_snapshot(value, JsonSnapshot()))
 
 
 def _object(value: object, keys: set[str], label: str) -> dict[str, Any]:

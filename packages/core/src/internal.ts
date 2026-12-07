@@ -2,6 +2,7 @@
 // `@trialkit/core/internal` for them alone: it has no compatibility promise, and a package that
 // imports it needs the same version of core, which its peer range already asks for. It uses only
 // ECMAScript and web APIs, so it runs in every runtime.
+export { checkTrialDispatch } from './deadline.js';
 export { canonicalCases } from './hash.js';
 export { Html, html, raw } from './html.js';
 export {
@@ -12,6 +13,7 @@ export {
   plainJsonContainerKind,
 } from './json.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
+export { observePromiseRejection } from './promises.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { validateSpans } from './spans.js';
 export { addPassRateCase } from './stats.js';
@@ -22,6 +24,7 @@ export {
   MAX_TIMER_MS,
   optionNames,
   rejectUnknownKeys,
+  requirePlainFunction,
   requireText,
   snapshotLabels,
   validateSignal,

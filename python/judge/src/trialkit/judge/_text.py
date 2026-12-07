@@ -9,8 +9,12 @@ from trialkit.core.util import describe_value
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
+def is_well_formed(text: str) -> bool:
+    return _SURROGATE.search(text) is None
+
+
 def check_well_formed(option: str, text: str) -> None:
-    if _SURROGATE.search(text):
+    if not is_well_formed(text):
         raise misuse(
             TypeError(
                 f"{option} must be a string without a lone surrogate, got {describe_value(text)}"

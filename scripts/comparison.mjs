@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE_URL, siteUrl } from '../site/scripts/repo.mjs';
-import { formatMarkdown } from './format-markdown.mjs';
+import { formatWithBiome } from './format-with-biome.mjs';
 
 const root = join(import.meta.dirname, '..');
 const dataFile = join(root, 'docs/comparison.json');
@@ -286,7 +286,7 @@ export function renderComparison(data) {
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
-  return formatMarkdown(
+  return formatWithBiome(
     [
       `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',

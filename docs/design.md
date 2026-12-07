@@ -42,7 +42,7 @@ Integrations use the app's SDK and test runner. Runtime-neutral packages add no 
 - A hosted store, accounts or a service: reporters write to tools that already have one.
 - A web UI beyond the opt-in local [studio](#15-studio-alpha-parked), an annotation tool, and storage for prompts and datasets.
 - Red-team input generators (a possible plugin later).
-- Conversation simulation and generation pipelines beyond one reviewed draft (evolutions, critic loops, embeddings, chunking and PDF parsing).
+- Case generation pipelines beyond one reviewed draft (evolutions, critic loops, embeddings, chunking, PDF parsing and multi-turn goldens).
 - Choosing which evals to run for a change: the runner does that, and evals import the production code so that its change selection finds them.
 
 ## 4. Concepts

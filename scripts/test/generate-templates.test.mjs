@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
+import { formatWithBiome } from '../format-with-biome.mjs';
 import { generateTemplates, repoRoot } from '../generate-templates.mjs';
 import { scratchFolders } from './helpers.mjs';
 
@@ -307,7 +308,12 @@ describe('generateTemplates', () => {
   it('runs generation when the CLI path traverses a junction or symlink', () => {
     const root = copyOfRepository();
     mkdirSync(join(root, 'scripts'));
-    for (const file of ['generate-templates.mjs', 'assemble-templates.mjs', 'prompt-rows.mjs']) {
+    for (const file of [
+      'generate-templates.mjs',
+      'assemble-templates.mjs',
+      'format-with-biome.mjs',
+      'prompt-rows.mjs',
+    ]) {
       cpSync(join(repoRoot, 'scripts', file), join(root, 'scripts', file));
     }
     // Run Node by file only: no package manager may write through these dependency links.
@@ -642,6 +648,27 @@ describe('generateTemplates', () => {
       'spec/generation-templates/cases.v1.json: "system" must have no placeholder, got {{count}}',
     ]);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('reports an invalid generation prompt against its YAML source', async () => {
+    const root = copyOfRepository();
+    const file = 'spec/judge-templates/generation/simulate-user.v1.yaml';
+    const template = parse(read(root, file));
+    write(root, file, stringify({ ...template, system: '{{scenario}}' }));
+    expect(await problemsOf(generateTemplates({ root, check: true }))).toEqual([
+      `${file}: "system" must have no placeholder, got {{scenario}}`,
+    ]);
+  });
+
+  it('writes the Biome format for a Python template generated from YAML', async () => {
+    const root = copyOfRepository();
+    const file = `${PYTHON}/simulate-user.v1.json`;
+    rmSync(join(root, file));
+
+    expect(await generateTemplates({ root })).toEqual([file]);
+    const generated = read(root, file);
+    expect(generated).toBe(formatWithBiome(generated, file));
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
   });
 
   it('finds a Python copy that spec no longer has, and removes it', async () => {

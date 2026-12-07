@@ -1390,10 +1390,10 @@ from trialkit.core._jsonl import read_json_int as read_json_int
 from trialkit.core._jsontext import javascript_items as javascript_items, js_number as js_number, json_problem as json_problem, json_text as json_text, nests_too_deep as nests_too_deep, utf16_order as utf16_order, whole_number as whole_number
 from trialkit.core._logs import MAX_LOG_BYTES as MAX_LOG_BYTES
 from trialkit.core._spans import validate_spans as validate_spans
-from trialkit.core._util import MAX_CASE_FILE_DEPTH as MAX_CASE_FILE_DEPTH, call_in_thread as call_in_thread, case_row as case_row, case_row_too_deep as case_row_too_deep, check_paths as check_paths, retrieve_exception as retrieve_exception
+from trialkit.core._util import MAX_CASE_FILE_DEPTH as MAX_CASE_FILE_DEPTH, call_function as call_function, call_in_thread as call_in_thread, case_row as case_row, case_row_too_deep as case_row_too_deep, check_paths as check_paths, plain_result as plain_result, require_plain_function as require_plain_function, retrieve_exception as retrieve_exception
 from trialkit.core.stats import _PassRateCounts as PassRateCounts
 
-__all__ = ['discover_jsonl_files', 'valid_json_syntax', 'read_json_int', 'javascript_items', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'validate_spans', 'MAX_CASE_FILE_DEPTH', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
+__all__ = ['discover_jsonl_files', 'valid_json_syntax', 'read_json_int', 'javascript_items', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'validate_spans', 'MAX_CASE_FILE_DEPTH', 'call_function', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'plain_result', 'require_plain_function', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
 
 def check_trial_dispatch(ctx: TrialContext) -> None: ...
 

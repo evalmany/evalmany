@@ -172,6 +172,60 @@ weighted_dialogue = conversation_steps_judge(decisions=decisions, steps=steps)
 - **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data["grade"]`, `data["probabilities"]`, and `data["confidence"]`. The band check allows for the accepted probability-sum tolerance before strict scoring. Scorer versions are `steps@1:decision2` and `conversation-steps@1:decision2`.
 - **Identity and errors:** Decision identity adds `replyModel` and `questionsHash` (also `promptHash`). Invalid replies or failed calls raise `InfrastructureError` (valid usage still counts), and async cancellation propagates. Calibrate with boolean human labels. See the [steps-judge contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md).
 
+## Simulate a user
+
+Use `simulate_user` as the task for a chat eval. Your app answers the user model; `conversation_steps_judge` scores the returned `Conversation`. This example uses fake models and does not call a provider.
+
+```python
+import asyncio
+import json
+
+from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
+from trialkit.judge import (
+    ModelReply,
+    ModelRequest,
+    conversation_steps_judge,
+    from_function,
+    simulate_user,
+)
+
+
+def play_user(request: ModelRequest) -> ModelReply:
+    first = '"dialogue":[]' in request.messages[1].content
+    reply = {"done": not first, "message": "Can I return my coat?" if first else ""}
+    return ModelReply(json.dumps(reply), "fake")
+
+
+def grade(request: ModelRequest) -> ModelReply:
+    grade = 10 if "30 days" in request.messages[1].content else 1
+    return ModelReply(
+        json.dumps({"grade": grade, "reason": "Checks for the return window."}), "fake"
+    )
+
+
+returns = EvalDefinition(
+    name="Returns",
+    dataset=Dataset(cases=[EvalCase("returns", {"goal": "Learn the return window"})]),
+    task=simulate_user(
+        model=from_function("fake:user", play_user),
+        persona="A shopper",
+        goal=lambda case: case["goal"],
+        respond=lambda chat: "You can return it within 30 days.",  # Replace with your app.
+    ),
+    scorers=[
+        conversation_steps_judge(
+            model=from_function("fake:grader", grade), steps=["State the return window."]
+        )
+    ],
+)
+
+asyncio.run(run_eval(returns))
+```
+
+- `model` (required) plays the user. Its usage counts toward the run's token budget. A failed call or unreadable reply raises `InfrastructureError`.
+- `persona` and `goal` (required) take a nonblank string or a synchronous picker from the case input. `respond` (required) takes a conversation snapshot and returns text or a full assistant `ConversationTurn`, directly or as an awaitable. App errors pass through unchanged.
+- `max_turns` defaults to `5` and accepts integers from `1` to `20`. Each exchange adds one user and one assistant message. An explicit done reply ends the task without adding a message. See the [simulation contract](https://github.com/lzehrung/trialkit/blob/main/spec/simulate-user.md).
+
 ## Metric judges
 
 `metric_judge(metric, ...)` grades one built-in property, such as faithfulness. The metric fixes the evidence fields, prompt layout, and reply schema, so you write no prompt or picker—just supply the evidence.

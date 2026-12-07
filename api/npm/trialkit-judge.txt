@@ -491,7 +491,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 === dist/cjs/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
 export type { HybridOptions } from './metric-hybrid.js';
-export type { Interval, Scorer, Span } from '@trialkit/core';
+export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
@@ -505,6 +505,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
 === dist/cjs/judge.d.ts ===
 import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
@@ -1004,6 +1005,18 @@ export declare function readObject(text: string, json: unknown, subject: string)
 export declare function readTextEnvelope(reply: ModelReply, subject: string): ModelReply;
 export declare function readTextField<K extends keyof ModelReply>(reply: ModelReply, field: K, subject: string): ModelReply[K];
 export declare function replyUnreadable(subject: string, detail: string, cause?: unknown): Error;
+
+=== dist/cjs/simulate-user.d.ts ===
+import type { ModelClient, TrialContext } from '@trialkit/core';
+import { type Conversation, type ConversationTurn } from './conversation.js';
+export interface SimulateUserOptions<I = unknown> {
+    model: ModelClient;
+    persona: string | ((input: I) => string);
+    goal: string | ((input: I) => string);
+    respond: (conversation: Conversation) => string | ConversationTurn | Promise<string | ConversationTurn>;
+    maxTurns?: number | undefined;
+}
+export declare function simulateUser<I = unknown>(options: SimulateUserOptions<I>): (input: I, ctx: TrialContext) => Promise<Conversation>;
 
 === dist/cjs/snapshot.d.ts ===
 export {};
@@ -1764,7 +1777,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 === dist/esm/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
 export type { HybridOptions } from './metric-hybrid.js';
-export type { Interval, Scorer, Span } from '@trialkit/core';
+export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
@@ -1778,6 +1791,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
 === dist/esm/judge.d.ts ===
 import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
@@ -2277,6 +2291,18 @@ export declare function readObject(text: string, json: unknown, subject: string)
 export declare function readTextEnvelope(reply: ModelReply, subject: string): ModelReply;
 export declare function readTextField<K extends keyof ModelReply>(reply: ModelReply, field: K, subject: string): ModelReply[K];
 export declare function replyUnreadable(subject: string, detail: string, cause?: unknown): Error;
+
+=== dist/esm/simulate-user.d.ts ===
+import type { ModelClient, TrialContext } from '@trialkit/core';
+import { type Conversation, type ConversationTurn } from './conversation.js';
+export interface SimulateUserOptions<I = unknown> {
+    model: ModelClient;
+    persona: string | ((input: I) => string);
+    goal: string | ((input: I) => string);
+    respond: (conversation: Conversation) => string | ConversationTurn | Promise<string | ConversationTurn>;
+    maxTurns?: number | undefined;
+}
+export declare function simulateUser<I = unknown>(options: SimulateUserOptions<I>): (input: I, ctx: TrialContext) => Promise<Conversation>;
 
 === dist/esm/snapshot.d.ts ===
 export {};

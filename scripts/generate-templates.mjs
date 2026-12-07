@@ -33,6 +33,7 @@ import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import { decisionJudge, loadTemplate } from '@trialkit/judge';
 import { parse } from 'yaml';
 import { jsonText, planAssembly, writeFileAtomic } from './assemble-templates.mjs';
+import { formatWithBiome } from './format-with-biome.mjs';
 import {
   compareVersions,
   genericPromptRows,
@@ -47,6 +48,7 @@ export const repoRoot = join(import.meta.dirname, '..');
 function layout(root) {
   return {
     judgeSpec: join(root, 'spec', 'judge-templates'),
+    generationYamlSpec: join(root, 'spec', 'judge-templates', 'generation'),
     hybridSpec: join(root, 'spec', 'judge-templates', 'hybrid', 'recipes.v1.json'),
     visionSpec: join(root, 'spec', 'judge-templates', 'vision', 'recipes.v1.json'),
     generationSpec: join(root, 'spec', 'generation-templates'),
@@ -117,7 +119,10 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
   const assemblies = planAssembly(pathToFileURL(`${where.judgeSpec}/`));
   const made = assemblies.filter((assembly) => assembly.changed);
   const judge = readTemplates(where.judgeSpec, made);
-  const generation = readTemplates(where.generationSpec);
+  const generation = [
+    ...readTemplates(where.generationSpec),
+    ...readTemplates(where.generationYamlSpec, [], '.yaml'),
+  ].sort(byFilename);
   checkTemplates(judge, generation);
   const definitions = new Map(assemblies.map((assembly) => [assembly.template.id, assembly]));
   const decisions = decisionSets(where, judge.filter(isMetric), definitions);
@@ -142,7 +147,14 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
   if (!check) {
     for (const output of changed) {
       if (output.remove) rmSync(output.path);
-      else writeFileAtomic(output.path, output.json ? jsonText(output.json) : output.text);
+      else if (output.json === undefined) writeFileAtomic(output.path, output.text);
+      else {
+        const text = jsonText(output.json);
+        writeFileAtomic(
+          output.path,
+          output.format ? formatWithBiome(text, displayed(root, output.path)) : text,
+        );
+      }
     }
   }
   return changed.map(({ path }) => displayed(root, path));
@@ -150,23 +162,29 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
 
 const displayed = (root, path) => relative(root, path).replaceAll('\\', '/');
 
+const byFilename = (left, right) => (left.file < right.file ? -1 : 1);
+
 /**
- * The template files of a folder: each name, text and data, in the order of the names. `made` are
- * metric templates that are not written yet: each takes the place of the file of its name.
+ * The template files of a folder: each name, data, and the original text of JSON sources. `made`
+ * are metric templates that are not written yet: each takes the place of the file of its name.
  */
-function readTemplates(directory, made = []) {
+function readTemplates(directory, made = [], extension = '.json') {
   const files = new Map(
     readdirSync(directory)
-      .filter((file) => file.endsWith('.json'))
+      .filter((file) => file.endsWith(extension))
       .map((file) => {
         const text = readFileSync(join(directory, file), 'utf8');
-        return [file, { file, text, data: JSON.parse(text) }];
+        if (extension === '.json') return [file, { file, text, data: JSON.parse(text) }];
+        const output = `${file.slice(0, -extension.length)}.json`;
+        const data = parse(text);
+        if (!isPlainObject(data)) throw new TypeError(`${file}: template must be a YAML mapping`);
+        return [output, { file: output, data, source: file }];
       }),
   );
   for (const { file, template } of made) {
     files.set(file, { file, text: jsonText(template), data: template });
   }
-  return [...files.values()].sort((left, right) => (left.file < right.file ? -1 : 1));
+  return [...files.values()].sort(byFilename);
 }
 
 /**
@@ -177,10 +195,11 @@ function readTemplates(directory, made = []) {
 function checkTemplates(judge, generation) {
   const problems = [];
   const check = (folder, templates, problemOf) => {
-    for (const { file, data } of templates) {
+    for (const { file, data, source } of templates) {
+      const path = source ? `judge-templates/generation/${source}` : `${folder}/${file}`;
       const expected = `${data.id}.v${data.version}.json`;
       const problem = file === expected ? problemOf(data) : `must be named ${expected}`;
-      if (problem !== undefined) problems.push(`spec/${folder}/${file}: ${problem}`);
+      if (problem !== undefined) problems.push(`spec/${path}: ${problem}`);
     }
   };
   check('judge-templates', judge, judgeProblem);
@@ -191,6 +210,11 @@ function checkTemplates(judge, generation) {
         `${file} is in spec/judge-templates and in spec/generation-templates: the Python package has one folder for both`,
       );
     }
+  }
+  const generationFiles = new Set();
+  for (const { file } of generation) {
+    if (generationFiles.has(file)) problems.push(`${file} has more than one generation source`);
+    generationFiles.add(file);
   }
   if (problems.length > 0) throw new Error(problems.join('\n'));
 }
@@ -242,12 +266,19 @@ function sourceOutputs({ source }, judge, generation) {
   return [
     {
       path: join(source, 'templates.ts'),
-      text: sourceFile('judge-templates', 'JudgeTemplate', others),
+      text: sourceFile('spec/judge-templates/*.json', 'JudgeTemplate', others),
     },
-    { path: join(source, 'metrics.ts'), text: sourceFile('judge-templates', 'Metric', metrics) },
+    {
+      path: join(source, 'metrics.ts'),
+      text: sourceFile('spec/judge-templates/*.json', 'Metric', metrics),
+    },
     {
       path: join(source, 'generation-templates.ts'),
-      text: sourceFile('generation-templates', 'GenerationTemplate', generation),
+      text: sourceFile(
+        'spec/generation-templates/*.json and spec/judge-templates/generation/*.yaml',
+        'GenerationTemplate',
+        generation,
+      ),
     },
   ];
 }
@@ -521,7 +552,7 @@ ${chunks.map((part) => `    ${JSON.stringify(part)}`).join('\n')}
 }
 
 /** One TypeScript file of constants. `type` is `Metric` for the metric templates. */
-function sourceFile(folder, type, templates) {
+function sourceFile(sources, type, templates) {
   const data = templates.map((template) => template.data);
   // Biome sorts the names of an import without regard to case, and `type` does not count.
   const imports = ['freezeTemplate', `type ${type}`];
@@ -533,7 +564,7 @@ function sourceFile(folder, type, templates) {
     ? "import type { McpEvidence } from './mcp.js';\n"
     : '';
   const header = `// biome-ignore-all format: generated file
-// Generated by scripts/generate-templates.mjs from spec/${folder}/*.json. Do not edit it.
+// Generated by scripts/generate-templates.mjs from ${sources}. Do not edit it.
 // After you change a template there, run: pnpm generate:templates
 ${conversation}${mcp}import { ${imports.join(', ')} } from './template.js';
 `;
@@ -577,9 +608,10 @@ function exportName({ id, version }) {
 // --- The wheel: the same JSON files, and metrics.py ---------------------------------------------
 
 function pythonOutputs({ python }, judge, generation) {
-  const copies = [...judge, ...generation].map(({ file, text }) => ({
+  // Copy JSON sources verbatim; format the JSON made from YAML when it changes.
+  const copies = [...judge, ...generation].map(({ file, text, data, source }) => ({
     path: join(python, file),
-    text,
+    ...(source === undefined ? { text } : { json: data, format: true }),
   }));
   const metrics = judge.filter(isMetric);
   return [...copies, { path: join(python, 'metrics.py'), text: pythonMetrics(metrics) }];

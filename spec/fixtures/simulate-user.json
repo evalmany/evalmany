@@ -1,0 +1,58 @@
+{
+  "persona": "A shopper who bought a coat",
+  "goal": "Learn whether I can return a coat",
+  "exchanges": [
+    {
+      "reply": { "text": "```json\n{\"done\":false,\"message\":\"Can I return my coat?\"}\n```" },
+      "user": { "id": "user-1", "role": "user", "content": "Can I return my coat?" },
+      "response": {
+        "id": "user-2",
+        "role": "assistant",
+        "content": "When did you buy it?",
+        "retrievedContexts": ["Internal return policy"]
+      },
+      "assistant": {
+        "id": "user-2",
+        "role": "assistant",
+        "content": "When did you buy it?",
+        "retrievedContexts": ["Internal return policy"]
+      }
+    },
+    {
+      "reply": { "text": "", "json": { "done": false, "message": "Last week." } },
+      "user": { "id": "user-2-", "role": "user", "content": "Last week." },
+      "response": "Yes, you have 30 days from purchase.",
+      "assistant": {
+        "id": "assistant-2",
+        "role": "assistant",
+        "content": "Yes, you have 30 days from purchase."
+      }
+    }
+  ],
+  "done": { "text": "{\"done\":true,\"message\":\"\"}", "json": { "done": true, "message": "" } },
+  "invalidReplies": [
+    { "name": "non-JSON", "reply": { "text": "I am done." } },
+    { "name": "missing field", "reply": { "text": "{\"done\":true}" } },
+    {
+      "name": "additional field",
+      "reply": { "text": "{\"done\":true,\"message\":\"\",\"reason\":\"done\"}" }
+    },
+    { "name": "non-boolean done", "reply": { "text": "{\"done\":1,\"message\":\"\"}" } },
+    { "name": "non-string message", "reply": { "text": "{\"done\":false,\"message\":null}" } },
+    { "name": "blank message", "reply": { "text": "{\"done\":false,\"message\":\" \\ufeff\"}" } },
+    { "name": "message when done", "reply": { "text": "{\"done\":true,\"message\":\"bye\"}" } },
+    { "name": "invalid Unicode", "reply": { "text": "{\"done\":false,\"message\":\"\\ud800\"}" } },
+    {
+      "name": "disagreement",
+      "reply": {
+        "text": "{\"done\":true,\"message\":\"\"}",
+        "json": { "done": false, "message": "Continue." }
+      }
+    },
+    {
+      "name": "done on first call",
+      "firstCall": true,
+      "reply": { "text": "{\"done\":true,\"message\":\"\"}" }
+    }
+  ]
+}

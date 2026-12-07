@@ -190,7 +190,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-07. **?**
 | Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service               | — / —                     |
 | Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option | 4 / 153 (excl. runner)    |
 
-- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 6. It leaves 6 out of scope.
+- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 7. It leaves 5 out of scope.
 - [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 75 metrics with sources. trialkit is ahead on 2 and at parity on 67. It is behind on 4, each with a plan. It leaves 2 out of scope.
 
 <!-- comparison:end -->

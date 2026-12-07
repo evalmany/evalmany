@@ -81,11 +81,12 @@ Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` fo
 | Root              | Decision judges         | `decisionJudge`                                                                                                                                                         | `DecisionJudgeOptions`, `DecisionJudgeQuestion`                                                                                                                                                                               |
 | Root              | Decision graphs         | `dagJudge`, `conversationDagJudge`                                                                                                                                      | `DagJudgeOptions`, `ConversationDagJudgeOptions`, `DagNode`, `DagTaskNode`, `DagJudgmentNode`, `DagVerdictNode`, `DagPathEntry`, `DagTurnWindow`                                                                              |
 | Root              | Frozen steps            | `generateSteps`, `stepsJudge`, `conversationStepsJudge`                                                                                                                 | `GenerateStepsOptions`, `StepsOptions`, `StepsJudgeOptions`, `ConversationStepsJudgeOptions`, `ScoreBand`                                                                                                                     |
+| Root              | User simulation         | `simulateUser`                                                                                                                                                          | `SimulateUserOptions`                                                                                                                                                                                                         |
 | Root              | Calibration             | `calibrate`                                                                                                                                                             | `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`, `Stability`, `StabilityError`, `UnstableCase`                                             |
 | Root              | Templates               | `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`, `preferenceV1`, `stepsV1`, `conversationStepsV1`, `dagChoiceV1`, `dagVerdictV1` | `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`                                                                                                                                                             |
 | Root              | Conversation projection | `retrievalTurns`, `toolDecisions`                                                                                                                                       | `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`                                                                                                                  |
 | Root              | MCP evidence            | `mcpEvidence`, `mcpEvidenceOf`                                                                                                                                          | `McpEvidence`, `McpServer`, `McpCall`, `McpResource`, `McpPrompt`, `McpPromptArgument`, `McpSpanValues`                                                                                                                       |
-| Root              | Core type re-exports    | —                                                                                                                                                                       | `Scorer`, `Span`, `Interval`                                                                                                                                                                                                  |
+| Root              | Core type re-exports    | —                                                                                                                                                                       | `Scorer`, `Span`, `Interval`, `TrialContext`                                                                                                                                                                                  |
 | `/metrics`        | Built-in metrics        | [Metric constants](#metric-judges), the first argument of `metricJudge`                                                                                                 | —                                                                                                                                                                                                                             |
 | `/vision`         | Image metrics           | `imageMetricJudge`, `imageCoherenceV1`, `imageHelpfulnessV1`, `imageReferenceV1`, `textToImageV1`, `imageEditingV1`, `MeteredResponseError`                             | `ImageMetric`, `VisionModelClient`, `VisionRequest`, `VisionPart`, `TextPart`, `ImagePart`, `ContextualImageEvidence`, `TextToImageEvidence`, `ImageEditingEvidence`, `Scorer`                                                |
 | `/embedding`      | Embedding similarity    | `embeddingSimilarity`, `openaiEmbedding`, `MeteredResponseError`                                                                                                        | `EmbeddingSimilarityOptions`, `OpenAIEmbeddingOptions`, `EmbeddingClient`, `EmbeddingReply`, `Scorer`                                                                                                                         |
@@ -195,6 +196,47 @@ const weightedDialogue = conversationStepsJudge({ decisions, steps });
 - **With `decisions`:** Sends one `score` question named `grade` offering permitted integer grades in ascending order (at least two grades when bands are set) as a fresh deep copy over JSON state `{ input, output, expected, context }` (or `{ output }` for conversations).
 - **Decision scoring:** Scores the probability-weighted expected grade normalized to `[0, 1]` and records `data.grade`, `data.probabilities`, and `data.confidence`. The band check allows for the accepted probability-sum tolerance before strict scoring. Scorer versions are `steps@1:decision2` and `conversation-steps@1:decision2`.
 - **Identity and errors:** Decision identity adds `replyModel` and `questionsHash` (also `promptHash`). Invalid replies or failed calls are infrastructure `error` (valid usage still counts), and abort signals forward. Calibrate with boolean human labels. See the [steps-judge contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md).
+
+## Simulate a user
+
+Use `simulateUser` as the task for a chat eval. Your app answers the user model; `conversationStepsJudge` scores the returned `Conversation`. This example uses fake models and does not call a provider.
+
+```ts
+import { defineEval, fromFunction, runEval } from '@trialkit/core';
+import { conversationStepsJudge, simulateUser } from '@trialkit/judge';
+
+const userModel = fromFunction('fake:user', (request) => {
+  const first = request.messages[1]?.content.includes('"dialogue":[]');
+  const reply = first
+    ? { done: false, message: 'Can I return my coat?' }
+    : { done: true, message: '' };
+  return { text: JSON.stringify(reply), model: 'fake' };
+});
+const gradeModel = fromFunction('fake:grader', (request) => ({
+  text: JSON.stringify({
+    grade: request.messages[1]?.content.includes('30 days') ? 10 : 1,
+    reason: 'Checks for the return window.',
+  }),
+  model: 'fake',
+}));
+const returns = defineEval({
+  name: 'Returns',
+  dataset: { cases: [{ id: 'returns', input: { goal: 'Learn the return window' } }] },
+  task: simulateUser({
+    model: userModel,
+    persona: 'A shopper',
+    goal: (input) => input.goal,
+    respond: () => 'You can return it within 30 days.', // Replace with your app.
+  }),
+  scorers: [conversationStepsJudge({ model: gradeModel, steps: ['State the return window.'] })],
+});
+
+await runEval(returns);
+```
+
+- `model` (required) plays the user. Its usage counts toward the run's token budget. A failed call or unreadable reply is an infrastructure error.
+- `persona` and `goal` (required) take a nonblank string or a synchronous picker from the case input. `respond` (required) takes a conversation snapshot and returns text or a full assistant `ConversationTurn`, directly or in a promise. App errors pass through unchanged.
+- `maxTurns` defaults to `5` and accepts integers from `1` to `20`. Each exchange adds one user and one assistant message. An explicit done reply ends the task without adding a message. See the [simulation contract](https://github.com/lzehrung/trialkit/blob/main/spec/simulate-user.md).
 
 ## Metric judges
 
