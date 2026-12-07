@@ -69,7 +69,7 @@ jobs:
       # The version of uv must be one that `uv_build` in each pyproject.toml allows, or every uv
       # command warns (`ci-pins.test.mjs` checks it). The caches of uv and Bun are off: only the store
       # of pnpm depends on the Actions cache, so an outage of the cache stalls one step, not three.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         timeout-minutes: 10
         with:
           version: "0.13.6"
