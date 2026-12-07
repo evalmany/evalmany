@@ -30,6 +30,7 @@ h3 { font-size: 16px; margin: 28px 0 8px; }
 h4 { font-size: 14px; margin: 16px 0 8px; }
 p { margin: 4px 0; }
 nav ul { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
+.attention ul { display: block; padding-inline-start: 1.5em; list-style: disc; }
 a { color: var(--s0); }
 code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word; }
 figure { margin: 0; }
@@ -68,12 +69,13 @@ svg.key { display: inline-block; flex: none; width: 24px; height: 8px; margin-ri
 .panel-title { font-weight: 600; overflow-wrap: anywhere; }
 details { margin: 12px 0; }
 summary { cursor: pointer; color: var(--muted); }
-/* A run page is hidden until a link targets it. Then it replaces the report. */
+/* A link to a run or its evidence replaces the report with that run page. */
 .run-page { display: none; }
-.run-page:target { display: block; }
-main:has(.run-page:target) > .report { display: none; }
+.run-page:target, .run-page:has(:target) { display: block; }
+main:has(.run-page:target, .run-page :target) > .report { display: none; }
 
 .case { margin: 24px 0; }
+.case:target, .check:target { outline: 2px solid var(--s0); outline-offset: 4px; }
 .case h4 { margin: 0 0 4px; }
 .case .panels { margin-top: 8px; }
 .fields { margin: 0; }
@@ -103,6 +105,10 @@ details.clip { margin: 0; }
 <p class="muted">2 evals, 3 runs (1 incomplete), from 2026-11-01 10:00 to 2026-11-02 11:45 UTC.</p><p class="muted">Series by model.</p>
 <nav><ul><li><a href="#eval-0">Incomplete &amp; safe</a></li><li><a href="#eval-1">Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</a></li></ul></nav>
 </header>
+<nav class="attention" aria-labelledby="needs-attention">
+<h2 id="needs-attention">Needs attention</h2>
+<ul><li><a href="#eval-0">Incomplete &amp; safe</a></li><li><a href="#run-0">Incomplete &amp; safe · run interrupted (interrupted)</a></li><li><a href="#eval-1">Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}</a></li><li><a href="#run-2-case-0">refund&lt;1&gt; (regression) · Triage &lt;em&gt;&amp;&quot;&#39; {{overview}} · run v2</a></li></ul>
+</nav>
 
 <section id="eval-0">
 <h2>Incomplete &amp; safe</h2>
@@ -254,7 +260,8 @@ prompt changed to v2 since the previous run</title><path class="whisker" d="M924
 <p class="muted">Labels: <code>model=beta</code></p>
 
 <h3>Cases</h3>
-<article class="case"><h4><code>in progress</code></h4><div class="panels"><div class="panel">
+<article class="case" id="run-0-unfinished-0">
+<h4><code>in progress</code></h4><div class="panels"><div class="panel">
 <div class="panel-title">Trial 1 No trial completion recorded</div>
 <dl class="fields">
 <dt>Input and output</dt><dd class="muted">Not recorded.</dd>
@@ -276,7 +283,7 @@ prompt changed to v2 since the previous run</title><path class="whisker" d="M924
 <p class="muted">Labels: <code>model=alpha</code> <code>prompt=v1</code></p>
 
 <h3>Cases</h3>
-<article class="case">
+<article class="case" id="run-1-case-0">
 <h4><code>refund&lt;1&gt;</code> <span class="o-pass">pass (1/1)</span></h4>
 <p class="muted">Tags: <code>regression</code> </p>
 
@@ -315,7 +322,7 @@ prompt changed to v2 since the previous run</title><path class="whisker" d="M924
 <dl class="fields"><dt><code>prompt</code></dt><dd class="io"><div class="text">&lt;prompt&gt;</div></dd></dl>
 </details>
 <h3>Cases</h3>
-<article class="case">
+<article class="case" id="run-2-case-0">
 <h4><code>refund&lt;1&gt;</code> <span class="o-fail">fail (0/1)</span></h4><p class="muted">pass@1: 0.0% (1 case, 1 trials) · pass^1: 0.0% (1 case, 1 trials)</p>
 <p class="muted">Tags: <code>regression</code> </p>
 

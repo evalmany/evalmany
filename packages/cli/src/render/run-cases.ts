@@ -14,23 +14,42 @@ import { HtmlLimitError, html, htmlList } from './html-budget.js';
 import { clip, HTML_BYTES } from './limits.js';
 import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
 
+export function caseAnchor(runAnchor: string, index: number): string {
+  return `${runAnchor}-case-${index}`;
+}
+
+export function unfinishedAnchor(runAnchor: string, index: number): string {
+  return `${runAnchor}-unfinished-${index}`;
+}
+
+export function* unfinishedCases(
+  cases: readonly CaseRecord[],
+  trials: ReadonlyMap<string, readonly TrialRecord[]> | undefined,
+): IterableIterator<[string, readonly TrialRecord[]]> {
+  if (!trials?.size) return;
+  const completed = new Set(cases.map((record) => record.caseId));
+  for (const entry of trials) if (!completed.has(entry[0])) yield entry;
+}
+
 /**
  * The cases of a run, by case id, each with its trials: the input and output of the task call, the
  * scores with their reasons and judges, and the error. Each text from the history goes through
  * `clipped`, so the markup escapes it and a long one does not fill the page.
  */
 export function caseList(
+  runAnchor: string,
   cases: readonly CaseRecord[],
   trials: ReadonlyMap<string, readonly TrialRecord[]> | undefined,
   budget: TraceBudget = traceBudget(),
   passK?: readonly PassKSummary[],
   limit = HTML_BYTES,
 ): Html {
-  if (cases.length * '<article class="case">\n<h4><code></code></h4></article>'.length > limit)
+  if (
+    cases.length * '<article class="case" id="">\n<h4><code></code></h4></article>'.length >
+    limit
+  )
     throw new HtmlLimitError();
-  const sorted = [...cases].sort((a, b) => compareNames(a.caseId, b.caseId));
-  const completed = new Set(cases.map((record) => record.caseId));
-  const incomplete = [...(trials ?? [])].filter(([id]) => !completed.has(id));
+  const sorted = [...cases.entries()].sort(([, a], [, b]) => compareNames(a.caseId, b.caseId));
   let estimates: Map<string, { k: number; value: PassKCase }[]> | undefined;
   if (passK) {
     estimates = new Map();
@@ -42,31 +61,38 @@ export function caseList(
       }
     }
   }
-  if (sorted.length === 0 && incomplete.length === 0)
-    return html`<p class="muted">No case completed.</p>`;
+  if (sorted.length === 0 && !trials?.size) return html`<p class="muted">No case completed.</p>`;
   const complete = htmlList(
     sorted,
-    (record) =>
-      caseSection(record, trials?.get(record.caseId) ?? [], budget, estimates?.get(record.caseId)),
+    ([index, record]) =>
+      caseSection(
+        caseAnchor(runAnchor, index),
+        record,
+        trials?.get(record.caseId) ?? [],
+        budget,
+        estimates?.get(record.caseId),
+      ),
     limit,
   );
   const remaining = limit - Buffer.byteLength(complete.text, 'utf8');
   const unfinished = htmlList(
-    incomplete,
-    ([id, records]) =>
-      html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${htmlList(records, (record) => trialPanel(record, budget), remaining)}</div></article>`,
+    unfinishedCases(cases, trials),
+    ([id, records], index) =>
+      html`<article class="case" id="${unfinishedAnchor(runAnchor, index)}">
+<h4><code>${id}</code></h4><div class="panels">${htmlList(records, (record) => trialPanel(record, budget), remaining)}</div></article>`,
     remaining,
   );
   return html`${complete}${unfinished}`;
 }
 
 function caseSection(
+  anchor: string,
   record: CaseRecord,
   trials: readonly TrialRecord[],
   budget: TraceBudget,
   passK?: readonly { k: number; value: PassKCase }[],
 ): Html {
-  return html`<article class="case">
+  return html`<article class="case" id="${anchor}">
 <h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK && htmlList(passK, ({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : `${percent(value.passAtK)} (1 case, ${value.trials} trials)`} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : `${percent(value.passHatK)} (1 case, ${value.trials} trials)`}</p>`)}
 ${record.tags.length > 0 && html`<p class="muted">Tags: ${htmlList(record.tags, (tag) => html`<code>${tag}</code> `)}</p>`}
 ${record.reason !== undefined && html`<div class="muted">${clipped(record.reason, budget)}</div>`}

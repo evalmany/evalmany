@@ -1,0 +1,15 @@
+{"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"check","type":"RunStarted","evalName":"Check only","dataset":{"id":"cases","hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"check","type":"CheckCompleted","name":"availability","outcome":"error","errorClass":"infrastructure","reason":"Offline"}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"RunStarted","evalName":"Many failures","dataset":{"id":"cases","hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":12},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-11","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"expected failure","outcome":"xfail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-9","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-8","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-7","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-6","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-5","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-4","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-3","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-2","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"item-1","outcome":"fail","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"time":"2026-11-02T10:00:00Z","runId":"many","type":"CaseCompleted","caseId":"access & 🔒","outcome":"error","passes":0,"failures":0,"errors":1}

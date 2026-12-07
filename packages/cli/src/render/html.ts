@@ -6,6 +6,7 @@ import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
 import { usageText } from '../model/usage.js';
 import type { RateEstimate, TrialRecordsByRun } from '../read/types.js';
 import { compareNames, label } from '../util.js';
+import { attention, checkList } from './attention.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
 import { type Inline, type Span, spans, type Table } from './document.js';
 import { HtmlLimitError, html, htmlList } from './html-budget.js';
@@ -113,6 +114,7 @@ function renderHtmlPage(summary: HistorySummary, trials?: TrialRecordsByRun): st
         (sentence) => html`<p class="muted">${sentence}</p>`,
       ),
       navigation: html`${summary.evals.length > 1 && html`<nav><ul>${htmlList(summary.evals, (e, index) => html`<li><a href="#eval-${index}">${e.name}</a></li>`)}</ul></nav>`}`,
+      attention: attention(summary, anchors, trials),
       empty: html`${summary.evals.length === 0 && html`<p>No runs to report.</p>`}`,
     }),
   );
@@ -280,12 +282,14 @@ function runPages(
         anchor: html`${anchor}`,
         index: html`${evalIndex}`,
         heading: runHeader(evalName, item, run, budget, context),
+        checks: checkList(run, anchor, budget),
         cases: raw(''),
       };
       const available = htmlSpace(
         limit - bytes - Buffer.byteLength(fill(runPage, view).text, 'utf8'),
       );
       const cases = caseList(
+        anchor,
         run.cases,
         trials.get(run.runId),
         budget,

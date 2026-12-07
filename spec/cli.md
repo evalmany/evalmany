@@ -71,9 +71,9 @@ slots in one pass with escaped text or markup made from escaped values.
 
 | Fragment     | Slots                                                                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Page         | `overview`, `navigation`, `empty`, `evaluations`, `runs`, `omissions`                                                                    |
+| Page         | `overview`, `navigation`, `attention`, `empty`, `evaluations`, `runs`, `omissions`                                                       |
 | Eval section | `index`, `name`, `datasets`, `warnings`, `trend`, `legend`, `marks`, `latest`, `details`, `consistency`, `scores`, `flips`, `incomplete` |
-| Run page     | `anchor`, `index` (parent eval), `heading`, `cases`                                                                                      |
+| Run page     | `anchor`, `index` (parent eval), `heading`, `checks`, `cases`                                                                            |
 | Size notice  | None. It replaces output that would exceed 10 MiB.                                                                                       |
 
 Builds copy the template into each distribution. Keep its whitespace and the golden's
@@ -96,6 +96,35 @@ in trial evidence prints a nonfinite number as `null`; string values such as
 `"Infinity"` stay strings. Read an integral log sequence, including `1.0`, as an integer.
 [`report-html-numbers.json`](fixtures/cli/report-html-numbers.json) pins numeric display,
 the order of chart rounding, and the SHA-256 of each complete page.
+
+### Needs attention
+
+Under the report header, **Needs attention** links to evals with an unsuccessful or
+interrupted run, or a failed or errored case or set check. It links directly to
+interrupted runs and to failed or errored set checks. A set-check link names the
+check and its outcome and reason. The run page shows that evidence at the link's target.
+
+Link directly to each case with a recorded `fail` or `error` verdict. Label a case
+`regression` instead of `fail` when the series' flips record a change from pass to fail.
+A changed input and an error are not regressions. For an interrupted run, also show
+cases with recorded `fail` or `error` trials. Label those trial outcomes separately
+from the case verdict. Do not infer a verdict when no case completion was recorded.
+Never link to a case with an `xfail` verdict. Each case link names the eval, case,
+outcome and run id.
+
+Show up to five links to evals, interrupted runs and set checks. Use the remaining
+slots for case links, up to 10 links in total. Put case or trial errors first,
+then interrupted cases with a failed trial, then other failures, then regressions.
+Within each priority, use eval and series order, newest run first in a series,
+and event order within the run. Put eval links before their run and check links.
+If links remain, show `and k more`, where `k` counts links not shown. Omit the
+section when there are no links.
+
+An eval uses `eval-N` and a run uses `run-N`. Use `run-N-check-M`, `run-N-case-M`,
+and `run-N-unfinished-M` for set checks, completed cases, and cases without a verdict,
+respectively. `M` is the zero-based index in check completion, case completion, or
+trial evidence order within that group. These ids contain no history text. CSS
+shows the parent run page when a link targets its evidence.
 
 ## Cases from trace exports
 

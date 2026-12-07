@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 CLI = FIXTURES / "cli"
 TRACE_ROWS = json.loads((CLI / "cases-from-traces.json").read_bytes())
 NUMERIC_ROWS = json.loads((CLI / "report-html-numbers.json").read_bytes())
+ATTENTION_ROWS = json.loads((CLI / "report-html-attention.json").read_bytes())
 
 
 def test_html_report_matches_shared_golden(
@@ -40,6 +42,34 @@ def test_html_numeric_evidence(
     for fragment in row["fragments"]:
         assert fragment.encode("utf-8") in output.out
     assert hashlib.sha256(output.out).hexdigest() == row["sha256"]
+
+
+@pytest.mark.parametrize("row", ATTENTION_ROWS, ids=[row["name"] for row in ATTENTION_ROWS])
+def test_html_attention(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    monkeypatch.chdir(CLI)
+    assert main(["report", *row["args"], "--out", "-"]) == 0
+    captured = capsysbinary.readouterr()
+    assert captured.err == b""
+    page = captured.out.decode("utf-8")
+    attention = re.search(r'<nav class="attention"[^>]*>(.*?)</nav>', page, re.DOTALL)
+    if not row["links"]:
+        assert attention is None
+        return
+    assert attention is not None
+    assert "Needs attention" in attention[1]
+    shown = re.findall(r'<a href="#([^"]+)">([^<]*)</a>', attention[1])
+    assert shown == [(link[0], link[1]) for link in row["links"]]
+    for anchor, _, *evidence in row["links"]:
+        target = f'id="{anchor}"'
+        assert page.count(target) == 1
+        if evidence:
+            assert f"{target}{evidence[0]}" in page
+    more = re.search(r"and \d+ more", attention[1])
+    assert (more[0] if more else "") == (f"and {row['more']} more" if row["more"] else "")
+    if "sha256" in row:
+        assert hashlib.sha256(captured.out).hexdigest() == row["sha256"]
 
 
 @pytest.mark.parametrize("row", TRACE_ROWS, ids=[row["name"] for row in TRACE_ROWS])

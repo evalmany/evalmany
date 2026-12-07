@@ -144,7 +144,7 @@ it('bounds recorded input and output in the HTML report', () => {
   ]);
   const page = renderReport(summarizeHistory([run]), 'html', trials);
   expect(new TextEncoder().encode(page).byteLength).toBeLessThanOrEqual(10 * 1024 * 1024);
-  expect(page).toContain('<article class="case">');
+  expect(page).toContain('<article class="case" id="run-0-case-0">');
   expect(page).toContain('<h4><code>large-0</code>');
   expect(page).toContain('<dt>Input</dt><dd class="io"><details class="clip">');
   expect(page).toContain('<dt>Output</dt><dd class="io"><details class="clip">');
@@ -637,7 +637,7 @@ function trialWith(output: unknown, extra: Partial<TrialRecord> = {}): TrialReco
 
 /** The markup of one case with one trial. */
 function listOf(output: unknown, extra: Partial<TrialRecord> = {}): string {
-  return caseList([caseOf('c')], new Map([['c', [trialWith(output, extra)]]])).text;
+  return caseList('run-0', [caseOf('c')], new Map([['c', [trialWith(output, extra)]]])).text;
 }
 
 describe('escaping', () => {
@@ -646,6 +646,7 @@ describe('escaping', () => {
 
   it('escapes each text from the history, in a text and in an attribute', () => {
     const markup = caseList(
+      'run-0',
       [caseOf(NASTY, { tags: [NASTY], reason: NASTY, outcome: 'fail' })],
       new Map([
         [
@@ -756,6 +757,7 @@ describe('long texts', () => {
     const long = 'x'.repeat(LIMIT + 1);
 
     const markup = caseList(
+      'run-0',
       [caseOf('c', { reason: long })],
       new Map([['c', [trialWith('ok', { outcome: 'error', error: long })]]]),
     ).text;
@@ -776,6 +778,7 @@ describe('long texts', () => {
 describe('the order of the cases', () => {
   it('lists the cases by id, with numbers in order, whatever the order of the events', () => {
     const markup = caseList(
+      'run-0',
       ['case-10', 'case-2', 'case-1'].map((id) => caseOf(id)),
       new Map(),
     ).text;
@@ -785,6 +788,6 @@ describe('the order of the cases', () => {
   });
 
   it('says so when no case completed', () => {
-    expect(visibleText(caseList([], new Map()).text)).toBe('No case completed.');
+    expect(visibleText(caseList('run-0', [], new Map()).text)).toBe('No case completed.');
   });
 });

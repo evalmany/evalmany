@@ -175,6 +175,8 @@ See the [doctor contract](https://github.com/lzehrung/trialkit/blob/main/spec/cl
 
 `trialkit report eval-results` writes `trialkit-report.html`. Open it in a browser to see
 trends and select a run to inspect its recorded cases and trials. No server or JavaScript is needed.
+Choose a link under **Needs attention** to jump to a failed eval, an interrupted run,
+or the evidence for a failed set check or case.
 
 - Markdown reports build table rows incrementally within the `64 KiB` output limit instead of formatting omitted rows.
 - Known input changes stay separate from outcome flips and are not pooled as case variability. Records without input hashes still match by case ID.

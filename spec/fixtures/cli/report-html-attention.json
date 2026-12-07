@@ -1,0 +1,119 @@
+[
+  {
+    "name": "links to escaped failure evidence",
+    "args": ["report-html.jsonl", "--by", "model"],
+    "links": [
+      ["eval-0", "Incomplete &amp; safe"],
+      ["run-0", "Incomplete &amp; safe · run interrupted (interrupted)"],
+      ["eval-1", "Triage &lt;em&gt;&amp;&quot;&#39; {{overview}}"],
+      [
+        "run-2-case-0",
+        "refund&lt;1&gt; (regression) · Triage &lt;em&gt;&amp;&quot;&#39; {{overview}} · run v2",
+        ">\n<h4><code>refund&lt;1&gt;</code>"
+      ]
+    ],
+    "more": 0
+  },
+  {
+    "name": "omits the list after a clean run",
+    "args": ["report-html-numbers.jsonl", "--eval", "decimal log"],
+    "links": [],
+    "more": 0
+  },
+  {
+    "name": "links to the set check and its recorded reason",
+    "args": ["report-html-attention.jsonl", "--eval", "Check only"],
+    "links": [
+      ["eval-0", "Check only", ">\n<h2>Check only</h2>"],
+      ["run-0", "Check only · run check (interrupted)"],
+      [
+        "run-0-check-0",
+        "availability (error): Offline · Check only · run check",
+        "><code>availability</code> <span class=\"o-error\">error</span><div class=\"text\">Offline</div>"
+      ]
+    ],
+    "more": 0,
+    "sha256": "b3075fff2c2ee6f656b82751f08c7f445743a8c12ebb6c8d49ef08f97c6c2f7b"
+  },
+  {
+    "name": "keeps recorded trials from distinct interrupted runs in the same minute",
+    "args": ["report-html-attention-review.jsonl", "--eval", "Interrupted twice"],
+    "links": [
+      ["eval-0", "Interrupted twice"],
+      ["run-1", "Interrupted twice · run later (interrupted)"],
+      ["run-0", "Interrupted twice · run earlier (interrupted)"],
+      [
+        "run-1-unfinished-1",
+        "other (trial error) · Interrupted twice · run later",
+        ">\n<h4><code>other</code></h4><div class=\"panels\"><div class=\"panel\">\n<div class=\"panel-title\">Trial 1 <span class=\"o-error\">error</span>"
+      ],
+      [
+        "run-1-unfinished-0",
+        "repeat (trial fail) · Interrupted twice · run later",
+        ">\n<h4><code>repeat</code></h4><div class=\"panels\"><div class=\"panel\">\n<div class=\"panel-title\">Trial 1 <span class=\"o-fail\">fail</span>"
+      ],
+      ["run-0-unfinished-0", "repeat (trial fail) · Interrupted twice · run earlier"]
+    ],
+    "more": 0,
+    "sha256": "2ffc5ce79338f84a527171aca3f5e9dd6c2747d1f6dc47aaf8c8eb0b1b86f6fe"
+  },
+  {
+    "name": "reserves case slots when twelve evals each fail",
+    "args": ["report-html-attention-review.jsonl", "--since", "2026-11-05T00:00:00Z"],
+    "links": [
+      ["eval-0", "Eval 01"],
+      ["eval-1", "Eval 02"],
+      ["eval-2", "Eval 03"],
+      ["eval-3", "Eval 04"],
+      ["eval-4", "Eval 05"],
+      ["run-0-case-0", "bad (fail) · Eval 01 · run id-01"],
+      ["run-1-case-0", "bad (fail) · Eval 02 · run id-02"],
+      ["run-2-case-0", "bad (fail) · Eval 03 · run id-03"],
+      ["run-3-case-0", "bad (fail) · Eval 04 · run id-04"],
+      ["run-4-case-0", "bad (fail) · Eval 05 · run id-05"]
+    ],
+    "more": 14,
+    "sha256": "b8898bbc811b092bb5d8d40caaa13e7ea5f2efb2eb1b63da5915b8c75faea62d"
+  },
+  {
+    "name": "uses the unused overview slots for cases and keeps a late error visible",
+    "args": ["report-html-attention.jsonl", "--eval", "Many failures"],
+    "links": [
+      ["eval-0", "Many failures"],
+      ["run-0", "Many failures · run many (interrupted)"],
+      ["run-0-case-11", "access &amp; 🔒 (error) · Many failures · run many"],
+      ["run-0-case-0", "item-11 (fail) · Many failures · run many"],
+      ["run-0-case-2", "item-9 (fail) · Many failures · run many"],
+      ["run-0-case-3", "item-8 (fail) · Many failures · run many"],
+      ["run-0-case-4", "item-7 (fail) · Many failures · run many"],
+      ["run-0-case-5", "item-6 (fail) · Many failures · run many"],
+      ["run-0-case-6", "item-5 (fail) · Many failures · run many"],
+      ["run-0-case-7", "item-4 (fail) · Many failures · run many"]
+    ],
+    "more": 3,
+    "sha256": "b8f89ff261c3990af9114380a4c26200dfe4478b4680a8c99aad7f10e74d5198"
+  },
+  {
+    "name": "excludes a recorded xfail even when its trial failed",
+    "args": ["report-html-attention-review.jsonl", "--eval", "Expected failure"],
+    "links": [
+      ["eval-0", "Expected failure"],
+      ["run-0", "Expected failure · run known (interrupted)"],
+      ["run-0-case-1", "outage (error) · Expected failure · run known"]
+    ],
+    "more": 0,
+    "sha256": "1e49ba2a6cfe9a699961cbabd3c9bdc597acaf7be819451a95a30c5168793b26"
+  },
+  {
+    "name": "orders errors before failures and failures before regressions",
+    "args": ["report-html-attention-review.jsonl", "--eval", "Priority"],
+    "links": [
+      ["eval-0", "Priority"],
+      ["run-1-case-2", "offline (error) · Priority · run head"],
+      ["run-1-case-1", "plain (fail) · Priority · run head"],
+      ["run-1-case-0", "changed (regression) · Priority · run head"]
+    ],
+    "more": 0,
+    "sha256": "5753f3586ea604bdb1cf1903896ba1453e5f9fd6e32677bdfeafbb82270030bb"
+  }
+]

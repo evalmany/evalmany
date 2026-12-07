@@ -209,6 +209,9 @@ npx trialkit report eval-history --k 1,3
 
 `report` groups runs by eval and series. HTML and Markdown share one data model: latest completed run per series, usage totals (hiding all-unknown columns), metric means, flips, and incomplete runs.
 
+In the HTML report, choose a link under **Needs attention** to jump to a failed eval,
+an interrupted run, or the evidence for a failed set check or case.
+
 - **Report details and limits:**
   - HTML adds trend charts, a run index, and per-run pages with trial judge metadata (template, model, prompt hash, settings hash; prompt overrides show `<template> · override <12-hex hash>`).
   - Unknown values display as `unknown` (never zero). Incomplete runs appear in tables without entering trends, distributions, or flips.

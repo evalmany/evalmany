@@ -13,6 +13,7 @@ from trialkit.cli._history.types import DatasetRef, RateEstimate, TrialRecordsBy
 from trialkit.cli._model.summary import summary_runs
 from trialkit.cli._model.types import EvalSummary, HistorySummary, SeriesRun
 from trialkit.cli._model.usage import judge_share_text, usage_values
+from trialkit.cli._render._html_attention import attention, check_list
 from trialkit.cli._render._html_charts import (
     ChartSeries,
     consistency_panels,
@@ -93,6 +94,7 @@ def _view(summary: HistorySummary, trials: TrialRecordsByRun) -> Iterator[str]:
             f'<p class="muted">{escaped(sentence)}</p>' for sentence in overview_text(summary)
         ),
         navigation=navigation,
+        attention=attention(summary, context.anchors, trials),
         empty="" if evals else "<p>No runs to report.</p>",
     )
     mark = summary["mark"]
@@ -358,10 +360,15 @@ def _run_pages(
             heading = _run_heading(
                 item["name"], run, series_label(series["name"], color), context, evidence
             )
-            view = {"anchor": anchor, "index": str(index), "heading": heading}
+            view = {
+                "anchor": anchor,
+                "index": str(index),
+                "heading": heading,
+                "checks": check_list(run, anchor, evidence),
+            }
             available = HTML_BYTES - utf8_length(_fill(_RUN, **view, cases=""))
             cases = case_list(
-                run["cases"],
+                (anchor, run["cases"]),
                 trials[run["runId"]],
                 evidence,
                 series.get("passK", []) if run is latest else [],

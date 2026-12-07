@@ -30,6 +30,7 @@ h3 { font-size: 16px; margin: 28px 0 8px; }
 h4 { font-size: 14px; margin: 16px 0 8px; }
 p { margin: 4px 0; }
 nav ul { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
+.attention ul { display: block; padding-inline-start: 1.5em; list-style: disc; }
 a { color: var(--s0); }
 code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word; }
 figure { margin: 0; }
@@ -68,12 +69,13 @@ svg.key { display: inline-block; flex: none; width: 24px; height: 8px; margin-ri
 .panel-title { font-weight: 600; overflow-wrap: anywhere; }
 details { margin: 12px 0; }
 summary { cursor: pointer; color: var(--muted); }
-/* A run page is hidden until a link targets it. Then it replaces the report. */
+/* A link to a run or its evidence replaces the report with that run page. */
 .run-page { display: none; }
-.run-page:target { display: block; }
-main:has(.run-page:target) > .report { display: none; }
+.run-page:target, .run-page:has(:target) { display: block; }
+main:has(.run-page:target, .run-page :target) > .report { display: none; }
 
 .case { margin: 24px 0; }
+.case:target, .check:target { outline: 2px solid var(--s0); outline-offset: 4px; }
 .case h4 { margin: 0 0 4px; }
 .case .panels { margin-top: 8px; }
 .fields { margin: 0; }
@@ -103,7 +105,7 @@ details.clip { margin: 0; }
 {{overview}}
 {{navigation}}
 </header>
-{{empty}}
+{{attention}}{{empty}}
 {{evaluations}}
 </div>
 {{runs}}
@@ -139,7 +141,7 @@ details.clip { margin: 0; }
 <section class="run-page" id="{{anchor}}">
 <p><a href="#eval-{{index}}">← Back to the report</a></p>
 {{heading}}
-<h3>Cases</h3>
+{{checks}}<h3>Cases</h3>
 {{cases}}
 </section>
 <!-- fragment -->

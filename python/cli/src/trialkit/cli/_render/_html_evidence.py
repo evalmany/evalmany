@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,7 +19,7 @@ from trialkit.core.util import to_fixed
 
 _TRIAL_BYTES = 256 * 1024
 _VALUE_BYTES = 4096
-_CASE_MIN = len('<article class="case">\n<h4><code></code></h4></article>')
+_CASE_MIN = len('<article class="case" id="">\n<h4><code></code></h4></article>')
 _OMIT_VALUE = "<span>Value omitted; see source JSONL.</span>"
 
 
@@ -104,39 +104,61 @@ def config_details(run: HistoryRun, evidence: HtmlEvidence) -> str:
     return f'<details class="config">\n<summary>Config {hash_code}</summary>\n{body}\n</details>'
 
 
+def case_anchor(run_anchor: str, index: int) -> str:
+    return f"{run_anchor}-case-{index}"
+
+
+def unfinished_anchor(run_anchor: str, index: int) -> str:
+    return f"{run_anchor}-unfinished-{index}"
+
+
+def unfinished_cases(
+    cases: Sequence[CaseRecord], trials: Mapping[str, Sequence[TrialRecord]]
+) -> Iterator[tuple[str, Sequence[TrialRecord]]]:
+    if trials:
+        completed = {case["caseId"] for case in cases}
+        for name, records in trials.items():
+            if name not in completed:
+                yield name, records
+
+
 def case_list(
-    cases: Sequence[CaseRecord],
+    run_cases: tuple[str, Sequence[CaseRecord]],
     trials: Mapping[str, list[TrialRecord]],
     evidence: HtmlEvidence,
     pass_k: Sequence[dict[str, Any]],
     limit: int,
 ) -> str:
+    run_anchor, cases = run_cases
     if len(cases) * _CASE_MIN > limit:
         raise HtmlLimitError
-    completed = {case["caseId"] for case in cases}
-    unfinished = [(name, records) for name, records in trials.items() if name not in completed]
-    if not cases and not unfinished:
+    if not cases and not trials:
         return '<p class="muted">No case completed.</p>'
     estimates: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     for estimate in pass_k:
         for value in estimate["cases"]:
             estimates.setdefault(value["caseId"], []).append((estimate["k"], value))
-    ordered = sorted(cases, key=lambda case: names_order(case["caseId"]))
+    ordered = sorted(enumerate(cases), key=lambda item: names_order(item[1]["caseId"]))
     done = joined(
         (
             _case_section(
-                case, trials.get(case["caseId"], []), evidence, estimates.get(case["caseId"], [])
+                case_anchor(run_anchor, index),
+                case,
+                trials.get(case["caseId"], []),
+                evidence,
+                estimates.get(case["caseId"], []),
             )
-            for case in ordered
+            for index, case in ordered
         ),
         limit,
     )
     remaining = limit - utf8_length(done)
     rest = joined(
         (
-            f'<article class="case"><h4><code>{escaped(name)}</code></h4>'
+            f'<article class="case" id="{unfinished_anchor(run_anchor, index)}">\n'
+            f"<h4><code>{escaped(name)}</code></h4>"
             f"{_trial_panels(records, evidence, remaining)}</article>"
-            for name, records in unfinished
+            for index, (name, records) in enumerate(unfinished_cases(cases, trials))
         ),
         remaining,
     )
@@ -144,6 +166,7 @@ def case_list(
 
 
 def _case_section(
+    anchor: str,
     case: CaseRecord,
     trials: Sequence[TrialRecord],
     evidence: HtmlEvidence,
@@ -161,7 +184,8 @@ def _case_section(
     )
     panels = _trial_panels(trials, evidence) if trials else '<p class="muted">No trial ran.</p>'
     return (
-        f'<article class="case">\n<h4><code>{escaped(case["caseId"])}</code> '
+        f'<article class="case" id="{escaped(anchor)}">\n'
+        f"<h4><code>{escaped(case['caseId'])}</code> "
         f'<span class="o-{case["outcome"]}">{case_text(case)}</span></h4>{rates}\n'
         f"{tag_line}\n{reason}\n{panels}\n</article>"
     )
