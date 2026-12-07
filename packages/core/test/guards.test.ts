@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defineEval, infrastructureError, rate, runEval } from '../src/index.js';
 import { equals, memoryReporter } from './helpers.js';
 
@@ -72,10 +72,19 @@ describe('run guards', () => {
     expect(result.cases[2]).toMatchObject({ outcome: 'skip', reason: 'run aborted' });
   });
 
-  it('aborts concurrent hung trials at the whole-run deadline and closes events', async () => {
+  it('aborts concurrent hung trials at the whole-run deadline and closes events', {
+    timeout: 5_000,
+  }, async () => {
     const reporter = memoryReporter();
     const signals: AbortSignal[] = [];
-    // A real timer is the behavior under test; no wall-clock duration is asserted.
+    const runTimeoutMs = 20;
+    // Hold the clock until both tasks start. The deadline still needs a real wake timer.
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => {
+      // Let the run expire if it never started both tasks.
+      vi.advanceTimersByTime(runTimeoutMs + 1);
+      vi.useRealTimers();
+    });
     const result = await runEval(
       defineEval({
         name: 'deadline',
@@ -83,18 +92,19 @@ describe('run guards', () => {
         errorRetries: 5,
         task: (_input, ctx) => {
           signals.push(ctx.signal);
+          if (signals.length === 2) vi.advanceTimersByTime(runTimeoutMs + 1);
           return new Promise<string>(() => {});
         },
         scorers: [equals],
         checks: [rate({ name: 'all' }).atLeast(1)],
       }),
-      { runTimeoutMs: 20, concurrency: 2, reporters: [reporter] },
+      { runTimeoutMs, concurrency: 2, reporters: [reporter] },
     );
     expect(signals).toHaveLength(2);
     expect(signals.every((signal) => signal.aborted)).toBe(true);
     expect(result.summary.stoppedBy).toBe('runTimeout');
     expect(result.summary.ok).toBe(false);
-    expect(result.cases[2]?.reason).toBe('run timed out after 20 ms');
+    expect(result.cases[2]?.reason).toBe(`run timed out after ${runTimeoutMs} ms`);
     expect(result.checks[0]?.outcome).toBe('skip');
     expect(reporter.events.at(-1)?.type).toBe('RunCompleted');
     expect(result.reporterErrors).toEqual([]);
