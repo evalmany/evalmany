@@ -151,6 +151,41 @@ fails, and 2 for invalid options or a missing optional cases package (`@trialkit
 `trialkit-cases`). [The shared fixture](fixtures/cli/cases-from-traces.json) pins selection,
 output and exit codes.
 
+## Generate case drafts
+
+`cases generate <paths...> --base-url <url> --model <id> --out <file> (--redact <module> | --no-redact) [--count <number>] [--existing <file>] [--api-key-env <NAME>]`
+uses an OpenAI-compatible chat endpoint. Give an explicit `http://` or `https://` URL with a host
+and optional API path. Use visible ASCII characters and no credentials, query, fragment or
+backslash. Use a host name, four decimal octets for IPv4, or a bracketed IPv6 address.
+Invalid URLs are option errors before the command reads sources or sends a request.
+`--api-key-env` defaults to `OPENAI_API_KEY` and takes a variable name matching
+`[A-Za-z_][A-Za-z0-9_]*`; the command does not show invalid values. An unset or blank key
+is an option error. Diagnostics, including option parsing errors, omit the selected key in
+its raw, JSON-escaped and Python `repr` body spellings. A diagnostic never shows the userinfo
+of a rejected `--base-url`.
+
+Supply one or more nonempty paths to UTF-8 files or folders. An explicit file can have any
+extension. A folder contributes only its direct regular `.md` and `.txt` files, in file name
+order (UTF-16 code units).
+The request uses numbered document IDs, not paths or file names. `--redact` loads a local
+JavaScript module with a default function or a Python file with a `redact(text)` function.
+Each call receives the text of one document and must return non-blank text. Redaction must finish
+before any source text is sent. Use `--no-redact` only if it is safe to send the source unchanged.
+
+`--count` defaults to 5 and accepts an integer from 1 to 100. `--existing` defaults to none.
+It reads a JSON Lines, YAML or TOML case file to exclude inputs already in that dataset. The
+existing file is not sent to the model. The draft can contain fewer cases than requested.
+The command writes one new `.yaml`, `.yml` or `.jsonl` file and never overwrites a file.
+If a draft case contains the selected key, the command identifies the case without the key,
+exits 1, and writes nothing. For YAML output, the command checks that `yaml` (npm) or
+`trialkit-cases[yaml]` (Python) is available before reading sources or sending a request.
+Review the draft before adding it to a dataset; the generated references are not ground truth.
+
+The command exits 0 when it writes cases, 1 when no new cases remain or an operation fails, and
+2 for invalid options or missing optional packages (`@trialkit/cases` and `@trialkit/judge` for
+npm, `trialkit-cases` and `trialkit-judge` for Python). The [shared fake reply fixture](fixtures/cli/cases-generate.json)
+pins generation, redaction, option errors and duplicate filtering.
+
 ## Local triage
 
 `report --open` opens the HTML output file after the write succeeds. With HTML to stdout or a

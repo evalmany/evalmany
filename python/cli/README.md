@@ -13,14 +13,15 @@ Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is ne
 
 ## Commands
 
-| Command                          | Purpose                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).                       |
-| `trialkit doctor`                | Check the setup and say what to fix. See [Doctor](#doctor).                                |
-| `trialkit report <paths...>`     | Build HTML, Markdown, or JSON trend reports. See [Report](#report).                        |
-| `trialkit why <case> [paths...]` | Explain one case's last recorded result. See [Why](#why).                                  |
-| `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare).                     |
-| `trialkit cases from-traces`     | Draft cases from trace exports. See [Cases from trace exports](#cases-from-trace-exports). |
+| Command                          | Purpose                                                                                            |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `trialkit init`                  | Create a pytest eval and a pull-request workflow. See [Init](#init).                               |
+| `trialkit doctor`                | Check the setup and say what to fix. See [Doctor](#doctor).                                        |
+| `trialkit report <paths...>`     | Build HTML, Markdown, or JSON trend reports. See [Report](#report).                                |
+| `trialkit why <case> [paths...]` | Explain one case's last recorded result. See [Why](#why).                                          |
+| `trialkit compare <base> <head>` | Compare two histories and gate pull requests. See [Compare](#compare).                             |
+| `trialkit cases from-traces`     | Draft cases from trace exports. See [Cases from trace exports](#cases-from-trace-exports).         |
+| `trialkit cases generate`        | Draft cases from source documents with a model. See [Generate case drafts](#generate-case-drafts). |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command.
 - Open HTML reports in a browser. Use the npm [`trialkit`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) CLI to open them automatically with `report --open`.
@@ -229,6 +230,20 @@ Review both before committing.
 Repeat `--attribute` or `--score-below` for different keys. All filters must match.
 The command exits `1` if there are no new cases or a write fails, and `2` for invalid
 options or a missing `trialkit-cases` package. See the [shared command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#cases-from-trace-exports).
+
+## Generate case drafts
+
+Install `trialkit-cases` and `trialkit-judge`, and set `OPENROUTER_API_KEY` in your environment.
+With a UTF-8 `handbook.txt` that you can share with the provider, run:
+
+```sh
+trialkit cases generate handbook.txt --base-url https://openrouter.ai/api/v1 \
+  --model anthropic/claude-haiku-5.5 --api-key-env OPENROUTER_API_KEY --out draft.jsonl --no-redact
+```
+
+- For OpenAI, set `OPENAI_API_KEY`, use `--base-url https://api.openai.com/v1 --model gpt-4.1-mini`, and omit `--api-key-env` (default: `OPENAI_API_KEY`). The command can incur provider charges. It exits `2` if the selected key is missing or blank. It hides the key in errors and rejects drafts that contain it.
+- Pass UTF-8 files or folders of `.md` and `.txt` files. Use `--redact ./redact.py` instead of `--no-redact` to filter text before sending it. Define a synchronous `redact(text)` that returns non-blank text. Neither redaction option is on by default.
+- `--count` defaults to `5` (range: `1` to `100`). Use `--existing <file>` to exclude inputs in a dataset (default: none). `--out` must name a new `.jsonl`, `.yaml` or `.yml` file. For YAML, the command requires `trialkit-cases[yaml]` before it reads the sources. Review generated references before use. See the [command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#generate-case-drafts) for exit codes and input rules.
 
 ## Compare
 

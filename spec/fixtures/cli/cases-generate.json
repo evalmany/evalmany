@@ -1,0 +1,138 @@
+{
+  "documents": {
+    "source.data": "PRIVATE_ Warranty lasts one year.\r\n",
+    "folder/a.md": "PRIVATE_ Orders ship on Mondays.",
+    "folder/b.txt": "PRIVATE_ Returns take five days.",
+    "folder/ignored.json": "PRIVATE_ This file is not a source.",
+    "folder/nested/ignored.md": "PRIVATE_ Do not recurse."
+  },
+  "sentText": [
+    "Warranty lasts one year.\r\n",
+    "Orders ship on Mondays.",
+    "Returns take five days."
+  ],
+  "existing": { "id": "existing", "input": "When do orders ship?", "expected": "PRIVATE_DATASET" },
+  "reply": {
+    "cases": [
+      { "input": "When do orders ship?", "expected": "Mondays" },
+      { "input": "How long is the warranty?", "expected": "One year" },
+      { "input": "How long do returns take?", "expected": "Five days" },
+      { "input": "How long is the warranty?", "expected": "One year" },
+      { "input": "Can I order on Saturdays?", "expected": null }
+    ]
+  },
+  "draft": [
+    { "input": "How long is the warranty?", "expected": "One year" },
+    { "input": "How long do returns take?", "expected": "Five days" },
+    { "input": "Can I order on Saturdays?" }
+  ],
+  "invalidOptions": [
+    { "name": "empty source", "source": "", "args": [], "message": "source path" },
+    {
+      "name": "URL with no authority delimiter",
+      "args": ["--base-url=https:example.invalid"],
+      "message": "--base-url"
+    },
+    {
+      "name": "URL with empty authority",
+      "args": ["--base-url=https:///example.invalid"],
+      "message": "--base-url"
+    },
+    {
+      "name": "URL with a space in the authority",
+      "args": ["--base-url=https://example .invalid"],
+      "message": "--base-url"
+    },
+    {
+      "name": "URL with empty credentials",
+      "args": ["--base-url=https://@example.invalid"],
+      "message": "--base-url"
+    },
+    {
+      "name": "URL with a forbidden authority character",
+      "args": ["--base-url=https://exam|ple.invalid"],
+      "message": "--base-url"
+    },
+    {
+      "name": "URL with an abbreviated IPv4 address",
+      "args": ["--base-url=https://127.1"],
+      "message": "--base-url"
+    },
+    {
+      "name": "invalid key variable name",
+      "args": ["--api-key-env=not-a-variable"],
+      "message": "--api-key-env must name an environment variable",
+      "hidden": "not-a-variable"
+    },
+    {
+      "name": "unset key variable named constructor",
+      "args": ["--api-key-env=constructor"],
+      "message": "constructor is unset or blank"
+    },
+    {
+      "name": "invalid count equal to the selected key",
+      "args": ["--count=generation-test-key"],
+      "message": "--count",
+      "hidden": "generation-test-key"
+    },
+    {
+      "name": "key supplied as an unknown option value before key selection",
+      "args": [
+        "--api-key=generation-custom-test-key",
+        "--api-key-env",
+        "TRIALKIT_GENERATE_TEST_KEY"
+      ],
+      "message": "--api-key",
+      "hidden": "generation-custom-test-key"
+    },
+    {
+      "name": "key contained in an unknown option name before key selection",
+      "args": ["--typo-generation-custom-test-key", "--api-key-env=TRIALKIT_GENERATE_TEST_KEY"],
+      "message": "--typo-",
+      "hidden": "generation-custom-test-key"
+    },
+    {
+      "name": "userinfo in an unknown base URL option",
+      "args": ["--base-url-typo=https://private-user:private-password@example.invalid"],
+      "message": "--base-url-typo",
+      "hidden": "private-password"
+    }
+  ],
+  "credential": "generation-test\"\\key",
+  "credentialReplies": [
+    {
+      "name": "HTTP error message",
+      "status": 401,
+      "error": {
+        "message": "Provider rejected generation-test\"\\key twice: generation-test\"\\key"
+      },
+      "message": "401",
+      "detail": "Provider rejected [redacted] twice: [redacted]"
+    },
+    {
+      "name": "HTTP error with a Python repr-quoted key",
+      "status": 401,
+      "credential": "generation-test\"'\\key",
+      "hidden": "generation-test\"\\'\\\\key",
+      "error": { "message": "Provider rejected 'generation-test\"\\'\\\\key'." },
+      "message": "401",
+      "detail": "Provider rejected '[redacted]'."
+    },
+    {
+      "name": "reply model metadata",
+      "model": "model-generation-test\"\\key",
+      "cases": [{ "input": "Is parking free?", "expected": "Yes" }],
+      "message": "generated case 1"
+    },
+    {
+      "name": "nested draft data",
+      "cases": [
+        {
+          "input": "Is parking free?",
+          "expected": { "details": ["Yes", "generation-test\"\\key"] }
+        }
+      ],
+      "message": "generated case 1"
+    }
+  ]
+}

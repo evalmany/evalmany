@@ -14,6 +14,8 @@
       "@trialkit/core/node": ["../core/src/node/index.ts"],
       "@trialkit/core/otel": ["../core/src/otel.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"],
+      "@trialkit/judge/generate": ["../judge/src/generate.ts"],
+      "@trialkit/judge/openai": ["../judge/src/openai.ts"],
       "@trialkit/replay/node": ["../replay/src/node/index.ts"]
     }
   },

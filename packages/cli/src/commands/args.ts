@@ -57,6 +57,7 @@ Commands:
   init                   Create an eval, scripts and a pull-request workflow.
   doctor                 Check the setup and say what to fix.
   cases from-traces      Draft cases from trace exports.
+  cases generate         Draft cases from source documents with a model.
   report <paths...>      Show how the results change over time.
   why <case> [paths...]  Explain the latest result of one case.
   compare <base> <head>  Show what changed between two sets of results.

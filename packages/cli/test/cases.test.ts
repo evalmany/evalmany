@@ -175,7 +175,12 @@ it('keeps other commands usable when the optional peer is missing', async () => 
   );
   const bin = join(cli, 'dist', 'esm', 'bin.js');
   const invoke = (...args: string[]) =>
-    spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8', timeout: 120_000 });
+    spawnSync(process.execPath, [bin, ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, OPENAI_API_KEY: 'generation-test-key' },
+      timeout: 120_000,
+    });
   expect(invoke('--version').status).toBe(0);
   expect(invoke('init', '--help').status).toBe(0);
   const missing = invoke(
@@ -188,4 +193,19 @@ it('keeps other commands usable when the optional peer is missing', async () => 
   );
   expect(missing.status).toBe(2);
   expect(missing.stderr).toContain('npm i @trialkit/cases');
+  expect(invoke('cases', 'generate', '--help').stdout).toContain('--api-key-env');
+  const missingJudge = invoke(
+    'cases',
+    'generate',
+    fixture,
+    '--base-url',
+    'http://127.0.0.1:1/v1',
+    '--model',
+    'drafter',
+    '--out',
+    join(dir, 'cases.jsonl'),
+    '--no-redact',
+  );
+  expect(missingJudge.status).toBe(2);
+  expect(missingJudge.stderr).toContain('npm i @trialkit/judge');
 });

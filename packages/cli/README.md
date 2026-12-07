@@ -10,6 +10,7 @@ This is the command-line package.
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `trialkit init`                         | Create an example eval, scripts, an `eval-results/` ignore rule, and a PR workflow. See [Init](#init).                  |
 | `trialkit cases from-traces <paths...>` | Draft cases from trace exports (requires `@trialkit/cases`). See [Cases from trace exports](#cases-from-trace-exports). |
+| `trialkit cases generate <paths...>`    | Draft cases from source documents with a model. See [Generate case drafts](#generate-case-drafts).                      |
 | `trialkit doctor`                       | Check the setup and say what to fix. See [Doctor](#doctor).                                                             |
 | `trialkit report <paths...>`            | Summarize how eval results change over time. See [Report](#report).                                                     |
 | `trialkit report <paths...> --open`     | Write and open an HTML report.                                                                                          |
@@ -34,7 +35,7 @@ npm install --save-dev trialkit @trialkit/core
 ```
 
 - Requires Node.js 22.23.4 or later (ESM only; TypeScript is not required).
-- `@trialkit/core` is a required peer; `@trialkit/cases` is an optional peer for `cases from-traces`, and `@trialkit/replay` for `doctor --cassettes`.
+- `@trialkit/core` is required. The `cases` commands need `@trialkit/cases`, and `cases generate` also needs `@trialkit/judge`. The `doctor --cassettes` option needs `@trialkit/replay`.
 - Verify installation with `npx trialkit --version` (exits `0`).
 - In a folder without `package.json`, run `npm init -y` first and confirm `npm prefix` matches that folder so npm does not install into an unrelated parent project.
 - Without a local install, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
@@ -93,7 +94,7 @@ npm run eval:report
 
 ## Cases from trace exports
 
-Install `@trialkit/cases` first (`npm install --save-dev @trialkit/cases`); add `yaml` when writing YAML. Other commands do not need `@trialkit/cases`.
+Install `@trialkit/cases` first (`npm install --save-dev @trialkit/cases`); add `yaml` when writing YAML.
 
 ```sh
 trialkit cases from-traces traces/ --out evals/draft.jsonl --redact ./redact.mjs --error
@@ -108,7 +109,21 @@ trialkit cases from-traces traces/ --out evals/draft.jsonl --redact ./redact.mjs
 - **Filters and exits:**
   - `--attribute key=value` (values parsed as JSON when possible) and `--score-below name=number` are repeatable; all filters, including `--error`, must match.
   - `--input` and `--output` select attribute names (defaults: `input.value` and `output.value`). `--existing` skips inputs already in a case file; `--limit` caps new cases (default: `50`, newest first).
-  - Run `trialkit cases --help` for all options. Reports malformed input, duplicates, and skipped traces; exits `1` when writing zero cases, and `2` for invalid arguments or a missing `@trialkit/cases` peer.
+  - Run `trialkit cases from-traces --help` for all options. Reports malformed input, duplicates, and skipped traces; exits `1` when writing zero cases, and `2` for invalid arguments or a missing `@trialkit/cases` peer.
+
+## Generate case drafts
+
+Install `@trialkit/cases` and `@trialkit/judge`, and set `OPENROUTER_API_KEY` in your environment.
+With a UTF-8 `handbook.txt` that you can share with the provider, run:
+
+```sh
+trialkit cases generate handbook.txt --base-url https://openrouter.ai/api/v1 \
+  --model anthropic/claude-haiku-5.5 --api-key-env OPENROUTER_API_KEY --out draft.jsonl --no-redact
+```
+
+- For OpenAI, set `OPENAI_API_KEY`, use `--base-url https://api.openai.com/v1 --model gpt-4.1-mini`, and omit `--api-key-env` (default: `OPENAI_API_KEY`). The command can incur provider charges. It exits `2` if the selected key is missing or blank. It hides the key in errors and rejects drafts that contain it.
+- Pass UTF-8 files or folders of `.md` and `.txt` files. Use `--redact ./redact.mjs` instead of `--no-redact` to filter text before sending it. The module's default function takes document text and returns non-blank text. Neither redaction option is on by default.
+- `--count` defaults to `5` (range: `1` to `100`). Use `--existing <file>` to exclude inputs in a dataset (default: none). `--out` must name a new `.jsonl`, `.yaml` or `.yml` file. For YAML, the command requires `yaml` before it reads the sources. Review generated references before use. See the [command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#generate-case-drafts) for exit codes and input rules.
 
 ## Example
 

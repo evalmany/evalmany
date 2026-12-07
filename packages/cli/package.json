@@ -48,10 +48,14 @@
   "peerDependencies": {
     "@trialkit/cases": "workspace:^",
     "@trialkit/core": "workspace:^",
+    "@trialkit/judge": "workspace:^",
     "@trialkit/replay": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@trialkit/cases": {
+      "optional": true
+    },
+    "@trialkit/judge": {
       "optional": true
     },
     "@trialkit/replay": {
@@ -61,6 +65,7 @@
   "devDependencies": {
     "@trialkit/cases": "workspace:*",
     "@trialkit/core": "workspace:*",
+    "@trialkit/judge": "workspace:*",
     "@trialkit/replay": "workspace:*"
   }
 }

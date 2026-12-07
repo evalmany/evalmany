@@ -1,25 +1,33 @@
-"""The optional cases command: select, redact and save trace inputs with their evidence."""
+"""Draft cases from trace exports or source documents."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
+import os
 import re
 import runpy
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from importlib import import_module
+from ipaddress import AddressValueError, IPv4Address
 from pathlib import Path
+from stat import S_ISDIR, S_ISREG
 from typing import TYPE_CHECKING, Any, cast
 
 from trialkit.cli._args import UsageError, _number, _tokenize
 from trialkit.cli._json import loads_strict
 from trialkit.cli._output import _write
-from trialkit.core import EvalCase, read_cases
+from trialkit.core import EvalCase, ModelClient, read_cases
+from trialkit.core.internal import case_row, plain_result, require_plain_function
+from trialkit.core.util import canonical_json, describe_value, error_message, trim_text
 
 if TYPE_CHECKING:
     from trialkit.cases import TraceContent, TraceProblem, TraceWhere
 
-_USAGE = """trialkit cases from-traces <paths...> --out <file> (--redact <file.py> | --no-redact)
+_TRACE_USAGE = """\
+trialkit cases from-traces <paths...> --out <file> (--redact <file.py> | --no-redact)
 
   --redact <file.py>          Python file with a redact(content) function.
   --no-redact                 Explicitly keep production data unchanged.
@@ -32,10 +40,23 @@ _USAGE = """trialkit cases from-traces <paths...> --out <file> (--redact <file.p
   --limit <number>            Maximum cases (default: 50).
   --out <file>                New YAML or JSON Lines case file.
 """
-_STRINGS = frozenset(
-    {"out", "redact", "attribute", "score-below", "input", "output", "existing", "limit"}
-)
-_FLAGS = frozenset({"help", "no-redact", "error"})
+_GENERATE_USAGE = """\
+trialkit cases generate <paths...> --base-url <url> --model <id> --out <file>
+  (--redact <file.py> | --no-redact)
+
+  --base-url <url>            OpenAI-compatible API base URL (required).
+  --model <id>                Model ID at that URL (required).
+  --api-key-env <name>        Key variable (default: OPENAI_API_KEY).
+  --redact <file.py>          Python file with a redact(text) function.
+  --no-redact                 Explicitly send document text unchanged.
+  --count <number>            Number of candidates, 1 to 100 (default: 5).
+  --existing <file>           Drop inputs already in this dataset (default: none).
+  --out <file>                New YAML or JSON Lines case file (required).
+"""
+_DRAFT_STRINGS = frozenset({"out", "redact", "existing"})
+_DRAFT_FLAGS = frozenset({"help", "no-redact"})
+_STRINGS = _DRAFT_STRINGS | {"attribute", "score-below", "input", "output", "limit"}
+_FLAGS = _DRAFT_FLAGS | {"error"}
 _MULTIPLE = frozenset({"attribute", "score-below"})
 _TRACE_FIELD = re.compile(
     r"^(traceId|spanId|parentSpanId|span end timestamp|timestamp|span name|attribute key|"
@@ -46,30 +67,24 @@ _TRACE_FIELD = re.compile(
 
 def run_cases(arguments: list[str]) -> int:
     if not arguments or arguments[0] in ("-h", "--help"):
-        _write(sys.stdout, _USAGE)
+        _write(sys.stdout, f"{_TRACE_USAGE}\n{_GENERATE_USAGE}")
         return 0
     command, *argv = arguments
+    if command == "generate":
+        return _generate_draft(argv)
     if command != "from-traces":
         raise UsageError(f"unknown cases command {_quoted(command)}")
     paths, values = _tokenize(argv, strings=_STRINGS, flags=_FLAGS, multiple=_MULTIPLE)
     if values.get("help"):
-        _write(sys.stdout, _USAGE)
+        _write(sys.stdout, _TRACE_USAGE)
         return 0
     out, limit, where = _options(paths, values)
     return _draft(paths, out, values, where, limit)
 
 
 def _options(paths: list[str], values: dict[str, Any]) -> tuple[str, int, TraceWhere]:
-    if not paths:
-        raise UsageError("cases from-traces needs at least one path")
-    out: str = values.get("out", "")
-    if Path(out).suffix not in (".yaml", ".yml", ".jsonl"):
-        raise UsageError("--out must name a .yaml, .yml or .jsonl file")
-    if ("redact" in values) == bool(values.get("no-redact")):
-        raise UsageError("give exactly one of --redact <file.py> or --no-redact")
-    for option in ("redact", "input", "output", "existing"):
-        if values.get(option) == "":
-            raise UsageError(f'--{option} must not be empty, got ""')
+    out = _draft_path("from-traces", paths, values)
+    _reject_empty(values, "input", "output")
     text = values.get("limit", "50")
     digits = text.lstrip("0")
     if not re.fullmatch(r"[0-9]+", text) or not 1 <= len(digits) <= 16 or int(digits) > 2**53 - 1:
@@ -86,6 +101,256 @@ def _options(paths: list[str], values: dict[str, Any]) -> tuple[str, int, TraceW
 
 def _quoted(text: str) -> str:
     return json.dumps(text, ensure_ascii=False)
+
+
+def _draft_path(command: str, paths: list[str], values: dict[str, Any]) -> str:
+    if not paths:
+        raise UsageError(f"cases {command} needs at least one path")
+    out: str = values.get("out", "")
+    if Path(out).suffix not in (".yaml", ".yml", ".jsonl"):
+        raise UsageError(f"--out must name a .yaml, .yml or .jsonl file, got {_quoted(out)}")
+    if ("redact" in values) == bool(values.get("no-redact")):
+        raise UsageError("give exactly one of --redact <file.py> or --no-redact")
+    _reject_empty(values, "redact", "existing")
+    return out
+
+
+def _reject_empty(values: dict[str, Any], *names: str) -> None:
+    for name in names:
+        if values.get(name) == "":
+            raise UsageError(f'--{name} must not be empty, got ""')
+
+
+def _generate_draft(argv: list[str]) -> int:
+    strings = _DRAFT_STRINGS | {"base-url", "model", "api-key-env", "count"}
+    # Keep the first parse error but find the key variable before reporting it.
+    errors: list[str] = []
+    paths, values = _tokenize(
+        argv, strings=strings, flags=_DRAFT_FLAGS, multiple=frozenset(), errors=errors
+    )
+    if values.get("help") and not errors:
+        _write(sys.stdout, _GENERATE_USAGE)
+        return 0
+    key_env: str = values.get("api-key-env", "OPENAI_API_KEY")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env):
+        raise UsageError("--api-key-env must name an environment variable")
+    api_key = os.environ.get(key_env, "")
+    try:
+        if errors:
+            raise UsageError(errors[0])
+        if "" in paths:
+            raise UsageError("cases generate source paths must not be empty")
+        out = _draft_path("generate", paths, values)
+        count = _candidate_count(values.get("count", "5"))
+        _check_draft_key(key_env, api_key)
+        return _write_generated_draft(paths, values, out, count, api_key)
+    except Exception as error:
+        clean = _hide_key(error, api_key)
+        if clean is error:
+            raise
+        raise clean from None
+
+
+def _write_generated_draft(
+    paths: list[str], values: dict[str, Any], out: str, count: int, api_key: str
+) -> int:
+    model = _draft_model(values, api_key)
+    try:
+        from trialkit.cases import write_cases
+    except ModuleNotFoundError as error:
+        if error.name != "trialkit.cases":
+            raise
+        raise _cases_required("generate") from error
+    from trialkit.judge.generate import generate_cases
+
+    _check_new_draft(out)
+    if Path(out).suffix in (".yaml", ".yml"):
+        _require_yaml_writer()
+    existing = _existing(values.get("existing"))
+    documents = _source_documents(paths, values.get("redact"))
+    result = asyncio.run(
+        generate_cases(model=model, source={"documents": documents}, count=count, existing=existing)
+    )
+    for number, row in enumerate(result.rows, 1):
+        if _contains_credential(case_row(row), api_key):
+            raise ValueError(f"generated case {number} contains the API key; no draft was written")
+    write_cases(out, result.rows)
+    _write(sys.stdout, f"wrote {len(result.rows)} cases to {out}; {result.discarded} discarded\n")
+    return 0
+
+
+def _require_yaml_writer() -> None:
+    try:
+        import_module("ruamel.yaml")
+    except ModuleNotFoundError as error:
+        if error.name not in {"ruamel", "ruamel.yaml"}:
+            raise
+        raise UsageError(
+            "YAML output requires ruamel.yaml; pip install 'trialkit-cases[yaml]'"
+        ) from error
+
+
+def _check_draft_key(name: str, key: str) -> None:
+    if not trim_text(key):
+        raise UsageError(
+            f"{name} is unset or blank; set it or choose another variable with --api-key-env"
+        )
+    if re.search(r"[^!-~]", key):
+        raise UsageError(f"{name} is not a visible ASCII key; correct it or use --api-key-env")
+
+
+def _hide_key(error: Exception, key: str) -> Exception:
+    if not key:
+        return error
+    message = error_message(error)
+    spellings = sorted(
+        (json.dumps(key, ensure_ascii=False)[1:-1], repr(key)[1:-1], key), key=len, reverse=True
+    )
+
+    def redact(marker: str) -> str:
+        result = message
+        for spelling in spellings:
+            result = result.replace(spelling, marker)
+        return result
+
+    clean = redact("[redacted]")
+    if any(spelling in clean for spelling in spellings):
+        clean = redact("…")
+    if clean == message:
+        return error
+    return UsageError(clean) if isinstance(error, UsageError) else ValueError(clean)
+
+
+def _contains_credential(row: dict[str, Any], key: str) -> bool:
+    """Check the parsed row before the writer escapes text or field names."""
+    pending: list[object] = [row]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, Mapping):
+            if any(key in field for field in value):
+                return True
+            pending.extend(value.values())
+        elif isinstance(value, list | tuple):
+            pending.extend(value)
+        elif key in (value if isinstance(value, str) else canonical_json(value)):
+            return True
+    return False
+
+
+def _candidate_count(text: str) -> int:
+    digits = text.lstrip("0")
+    if not re.fullmatch(r"[0-9]+", text) or not 1 <= len(digits) <= 3 or int(digits) > 100:
+        raise UsageError(f"--count must be an integer from 1 to 100, got {describe_value(text)}")
+    return int(digits)
+
+
+def _has_explicit_http_authority(url: str) -> bool:
+    if re.search(r"[^!-~]", url):
+        return False
+    match = re.fullmatch(
+        r"https?://([a-z0-9._-]+|\[[a-f0-9:.]+\])(?::[0-9]{1,5})?(?:/[^?#\\]*)?",
+        url,
+        re.IGNORECASE | re.ASCII,
+    )
+    if match is None:
+        return False
+    # WHATWG can reinterpret numeric host shorthands that urllib passes through.
+    host = match[1].removesuffix(".")
+    if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", host.rsplit(".", 1)[-1], re.IGNORECASE):
+        try:
+            IPv4Address(host)
+        except AddressValueError:
+            return False
+    return True
+
+
+def _draft_model(values: dict[str, Any], api_key: str) -> ModelClient:
+    base_url: str = values.get("base-url", "")
+    model: str = values.get("model", "")
+    if not trim_text(base_url):
+        raise UsageError("--base-url is required; give the provider API base URL")
+    if not _has_explicit_http_authority(base_url):
+        raise UsageError(
+            "--base-url must be an explicit HTTP(S) URL with a host "
+            "and no credentials, query or fragment"
+        )
+    if not trim_text(model):
+        raise UsageError("--model is required; give the model ID at --base-url")
+    try:
+        from trialkit.judge import openai_compatible
+    except ModuleNotFoundError as error:
+        if error.name != "trialkit.judge":
+            raise
+        raise UsageError(
+            "cases generate needs trialkit-judge; install it with pip install trialkit-judge"
+        ) from error
+    try:
+        ports = openai_compatible(base_url=base_url, api_key=api_key, models={"text": model})
+        return ports["model"]
+    except TypeError as error:
+        raise UsageError(f"invalid --base-url: {error}") from error
+
+
+def _check_new_draft(out: str) -> None:
+    path = Path(out)
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        if not path.parent.is_dir():
+            raise OSError(f"--out {_quoted(out)} needs an existing parent folder") from None
+    else:
+        raise FileExistsError(f"--out {_quoted(out)} already exists; choose a new file")
+
+
+def _source_files(path: Path) -> list[Path]:
+    mode = path.stat().st_mode
+    if S_ISREG(mode):
+        return [path]
+    if not S_ISDIR(mode):
+        raise OSError(f"{path}: expected a source file or folder")
+    with os.scandir(path) as entries:
+        names = sorted(
+            (
+                entry.name
+                for entry in entries
+                if entry.is_file(follow_symlinks=False)
+                and Path(entry.name).suffix in (".md", ".txt")
+            ),
+            key=lambda name: name.encode("utf-16-be", "surrogatepass"),
+        )
+    return [path / name for name in names]
+
+
+def _document_text(file: Path, redact: Callable[[str], object] | None) -> str:
+    try:
+        raw = file.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{file}: source must be UTF-8 text") from error
+    text: object = raw
+    if redact is not None:
+        try:
+            text = plain_result("--redact", redact(raw))
+        except Exception as error:
+            raise ValueError(f"--redact failed for {file}; check the redaction function") from error
+    if not isinstance(text, str) or not trim_text(text):
+        kind = "source" if redact is None else "--redact result"
+        raise ValueError(f"{file}: {kind} must be non-blank text")
+    return text
+
+
+def _source_documents(paths: list[str], module: str | None) -> list[dict[str, str]]:
+    redact = _redactor(module, "text") if module is not None else None
+    if redact is not None:
+        require_plain_function("--redact", redact)
+    documents: list[dict[str, str]] = []
+    for path in paths:
+        for file in _source_files(Path(path)):
+            documents.append(
+                {"id": f"source-{len(documents) + 1}", "text": _document_text(file, redact)}
+            )
+    if not documents:
+        raise ValueError("no source documents; give a file or a folder with .md or .txt files")
+    return documents
 
 
 def _pairs(values: list[str], *, numeric: bool) -> dict[str, Any]:
@@ -109,11 +374,11 @@ def _pairs(values: list[str], *, numeric: bool) -> dict[str, Any]:
     return result
 
 
-def _redactor(path: str) -> Callable[[TraceContent], TraceContent]:
+def _redactor(path: str, argument: str) -> Callable[[Any], object]:
     function = runpy.run_path(path).get("redact")
     if not callable(function):
-        raise UsageError(f"--redact {_quoted(path)} must define a redact(content) function")
-    return cast("Callable[[TraceContent], TraceContent]", function)
+        raise UsageError(f"--redact {_quoted(path)} must define a redact({argument}) function")
+    return cast("Callable[[Any], object]", function)
 
 
 def _existing(path: str | None) -> list[EvalCase[Any, Any]]:
@@ -152,6 +417,12 @@ def _safe_trace_reason(reason: str) -> str:
     return "invalid trace record"
 
 
+def _cases_required(command: str) -> UsageError:
+    return UsageError(
+        f"cases {command} needs trialkit-cases; install it with pip install trialkit-cases"
+    )
+
+
 def _draft(
     paths: list[str], out: str, values: dict[str, Any], where: TraceWhere, limit: int
 ) -> int:
@@ -160,10 +431,11 @@ def _draft(
     except ModuleNotFoundError as error:
         if error.name != "trialkit.cases":
             raise
-        raise UsageError(
-            "cases from-traces needs trialkit-cases; install it with pip install trialkit-cases"
-        ) from error
-    redact = _redactor(values["redact"]) if "redact" in values else None
+        raise _cases_required("from-traces") from error
+    redact = cast(
+        "Callable[[TraceContent], TraceContent] | None",
+        _redactor(values["redact"], "content") if "redact" in values else None,
+    )
     found = read_traces(paths)
     _warn_trace_problems(found.problems, redact=redact is not None)
     result = cases_from_traces(

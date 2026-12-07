@@ -38,6 +38,15 @@ export async function writeCases(
   await createWith(path, draftText(rows, formatOf(path)), WHO);
 }
 
+/** Checks the draft extension and loads the optional YAML writer without opening the draft. */
+export function requireCaseWriter(path: string): void {
+  if (formatOf(path) === 'yaml') requireYaml();
+}
+
+function requireYaml(): YamlModule {
+  return optionalParser<YamlModule>(WHO, 'yaml', 'npm i yaml');
+}
+
 function formatOf(path: string): Format {
   if (typeof path !== 'string' || path === '') {
     throw new TypeError(`${WHO}: path must be a non-empty string, got ${describeValue(path)}`);
@@ -106,7 +115,7 @@ function plainRow(evalCase: EvalCase<unknown, unknown>): Record<string, unknown>
  * writes an integer that a double holds exactly as an integer; both readers recover the same value.
  */
 function yamlDocument(cases: readonly Record<string, unknown>[]): string {
-  const yaml = optionalParser<YamlModule>(WHO, 'yaml', 'npm i yaml');
+  const yaml = requireYaml();
   const document = new yaml.Document({ cases }, { aliasDuplicateObjects: false });
   yaml.visit(document, {
     Scalar(_key, node) {

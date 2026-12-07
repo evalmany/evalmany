@@ -472,7 +472,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@packages+replay)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -514,7 +514,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -552,7 +552,7 @@ importers:
         version: file:packages/scorers(@trialkit/core@file:packages/core)
       '@trialkit/studio':
         specifier: workspace:*
-        version: file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))
+        version: file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))
       '@trialkit/vitest':
         specifier: workspace:*
         version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
@@ -561,7 +561,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -620,7 +620,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@packages+replay)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -685,7 +685,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -761,7 +761,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -946,6 +946,9 @@ importers:
       '@trialkit/core':
         specifier: workspace:*
         version: link:../core
+      '@trialkit/judge':
+        specifier: workspace:*
+        version: link:../judge
       '@trialkit/replay':
         specifier: workspace:*
         version: link:../replay
@@ -6312,9 +6315,12 @@ packages:
     peerDependencies:
       '@trialkit/cases': workspace:^
       '@trialkit/core': workspace:^
+      '@trialkit/judge': workspace:^
       '@trialkit/replay': workspace:^
     peerDependenciesMeta:
       '@trialkit/cases':
+        optional: true
+      '@trialkit/judge':
         optional: true
       '@trialkit/replay':
         optional: true
@@ -8887,10 +8893,10 @@ snapshots:
     dependencies:
       '@trialkit/core': file:packages/core
 
-  '@trialkit/studio@file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))':
+  '@trialkit/studio@file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))':
     dependencies:
       '@trialkit/core': file:packages/core
-      trialkit: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+      trialkit: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
 
   '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@4.1.12)':
     dependencies:
@@ -13657,18 +13663,28 @@ snapshots:
     dependencies:
       punycode: 2.3.1
 
-  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
+  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
     dependencies:
       '@trialkit/core': file:packages/core
     optionalDependencies:
       '@trialkit/cases': link:packages/cases
+      '@trialkit/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@trialkit/replay': file:packages/replay(@trialkit/core@file:packages/core)
 
-  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/replay@packages+replay):
+  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
     dependencies:
       '@trialkit/core': file:packages/core
     optionalDependencies:
       '@trialkit/cases': link:packages/cases
+      '@trialkit/judge': link:packages/judge
+      '@trialkit/replay': file:packages/replay(@trialkit/core@file:packages/core)
+
+  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay):
+    dependencies:
+      '@trialkit/core': file:packages/core
+    optionalDependencies:
+      '@trialkit/cases': link:packages/cases
+      '@trialkit/judge': link:packages/judge
       '@trialkit/replay': link:packages/replay
 
   trim-lines@3.0.1: {}

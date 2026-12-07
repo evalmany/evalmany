@@ -891,12 +891,14 @@ See [TypeScript `casesFromRows`](../packages/core/README.md#cases-from-rows), [P
 
 ### Draft cases with a model
 
+To draft cases from text files, use [`trialkit cases generate`](../packages/cli/README.md#generate-case-drafts) in the npm CLI or [Python CLI](../python/cli/README.md#generate-case-drafts).
+
 Use `generateCases` (`@trialkit/judge/generate`) to draft `count` candidate cases from seed cases, source documents, or a description, then save them with `writeCases` (`@trialkit/cases/write`). Review and edit drafts before adding them to your dataset: model-written references are not ground truth.
 
 The writer checks draft rows before creating the new file. In Python, use built-in JSON value types for case data. Use YAML for drafts within its 64-level limit, or JSON Lines for deeper data.
 
 - Pass your existing dataset as `existing` to drop duplicates; keep generation metadata to preserve provenance.
-- Run this in a script with your own credentials (no CLI command exists). [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
+- Use the library in a script for seed cases or a description. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
 
 See [TypeScript `generateCases`](../packages/judge/README.md#generate-cases) and [Python `generate_cases`](../python/judge/README.md#generate-cases).
 

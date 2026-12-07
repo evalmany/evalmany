@@ -74,7 +74,14 @@ def _tokenize(
     strings: frozenset[str] = _VALUES,
     flags: frozenset[str] = _FLAGS,
     multiple: frozenset[str] = _MULTIPLE,
+    errors: list[str] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
+    def option_error(message: str) -> None:
+        if errors is None:
+            raise UsageError(message)
+        if not errors:
+            errors.append(message)
+
     paths: list[str] = []
     values: dict[str, Any] = {}
     index = 0
@@ -94,12 +101,13 @@ def _tokenize(
         key, equals, value = token[2:].partition("=") if token.startswith("--") else (token, "", "")
         if key in flags:
             if equals:
-                raise UsageError(f"Option '--{key}' does not take an argument")
+                option_error(f"Option '--{key}' does not take an argument")
             values[key] = True
         elif key in strings:
             if not equals:
                 if index == len(argv) or (argv[index].startswith("-") and argv[index] != "-"):
-                    raise UsageError(f"Option '--{key}' argument missing")
+                    option_error(f"Option '--{key}' argument missing")
+                    continue
                 value = argv[index]
                 index += 1
             if key in multiple:
@@ -107,8 +115,15 @@ def _tokenize(
             else:
                 values[key] = value
         else:
-            raise UsageError(f"Unknown option '{token}'")
+            option_error(_unknown_option(token, hide_value=errors is not None))
     return paths, values
+
+
+def _unknown_option(token: str, *, hide_value: bool) -> str:
+    if hide_value:
+        name = token.partition("=")[0]
+        token = name if re.fullmatch(r"--?[A-Za-z0-9-]+", name) else "[redacted]"
+    return f"Unknown option '{token}'"
 
 
 def _list(value: str) -> list[str]:

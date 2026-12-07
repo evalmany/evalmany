@@ -37,6 +37,7 @@ Commands:
   why <case> [paths...]  Explain the latest result of one case (default path: eval-results).
   compare <base> <head>  Show what changed between two sets of results.
   cases from-traces      Draft cases from trace exports.
+  cases generate         Draft cases from source documents with a model.
 
 doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
 report: --format html|markdown|json (default html), --by, --mark, --eval,
