@@ -45,41 +45,47 @@ const evaluation = defineEval({
 - **Option types:** `Scorer`, `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `ListMatchOptions`, `JsonSimilarityOptions`, `ToolCallsOptions`, `ToolPolicyOptions`, `LoopCheckOptions`, `EditDistanceOptions`, `SchemaOptions`, `RougeOptions`, `BleuOptions`, `MembershipOptions`.
 - **Helper types:** `SetMetric`, `SetItem`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `LoopCheckData`, `LoopFinding`, `StagnantFinding`, `RecursionFinding`, `StandardSchemaV1`, `RougeVariant`.
 
-| Option                           | Default            | Meaning                                                                                                               |
-| -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                                 |
-| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string value at any depth; object keys compare as written.                                             |
-| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                                          |
-| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                                 |
-| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                                    |
-| `numeric.tolerance`              | `0`                | Allowed absolute difference; finite and non-negative.                                                                 |
-| `numeric.relativeTolerance`      | `0`                | Allowed fraction of the larger magnitude; finite and non-negative.                                                    |
-| `numeric.scale`                  | None               | A positive finite number or `'relative'` gives partial credit; unset gives a binary value.                            |
-| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                       |
-| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                     |
-| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                        |
-| `toolCalls.argsMatch`            | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                             |
-| `toolCalls.resultsMatch`         | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `argsMatch`; `'ignore'` skips results. |
-| `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                             |
-| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                               |
-| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                                |
-| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                                    |
-| `toolPolicy.maxConsecutive`      | No limit           | Most adjacent repeats of any block of tool calls. A finite integer of 1 or more.                                      |
-| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                                 |
-| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                                 |
-| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                                           |
+| Option                           | Default            | Meaning                                                                                                                                                         |
+| -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                                                                           |
+| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string value at any depth; object keys compare as written.                                                                                       |
+| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                                                                                    |
+| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                                                                           |
+| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                                                                              |
+| `numeric.tolerance`              | `0`                | Allowed absolute difference; finite and non-negative.                                                                                                           |
+| `numeric.relativeTolerance`      | `0`                | Allowed fraction of the larger magnitude; finite and non-negative.                                                                                              |
+| `numeric.scale`                  | None               | A positive finite number or `'relative'` gives partial credit; unset gives a binary value.                                                                      |
+| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                                                                 |
+| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                                                               |
+| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                                                                  |
+| `toolCalls.argsMatch`            | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                                                                       |
+| `toolCalls.resultsMatch`         | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `argsMatch`; `'ignore'` skips results.                                           |
+| `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                                                                       |
+| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                                                                         |
+| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                                                                          |
+| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                                                                              |
+| `toolPolicy.maxConsecutive`      | No limit           | Most adjacent repeats of any block of tool calls. A finite integer of 1 or more.                                                                                |
+| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                                                                           |
+| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                                                                           |
+| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                                                                                     |
+| `listMatch.threshold`            | `0.8`              | Minimum score, from 0 through 1.                                                                                                                                |
+| `listMatch.allowExtra`           | `false`            | Divide by the expected length instead of the longer length, so extra output items do not lower the score. An empty reference scores 1 only for an empty output. |
+| `listMatch.similarity`           | Edit similarity    | Synchronous `(output, expected) => number` from 0 to 1.                                                                                                         |
+| `jsonSimilarity.threshold`       | `0.8`              | Minimum similarity, from 0 through 1.                                                                                                                           |
+| `loopCheck.maxStagnant`          | Unset              | Most consecutive model calls with the same output text; an integer of 1 or more.                                                                                |
+| `loopCheck.maxRecursion`         | Unset              | Most times one span name may occur on a chain to the root, counting the span; an integer of 1 or more.                                                          |
 
 | Scorer (default name)              | Result and limits                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exact` (`'exact'`)                | Iterative equality of plain JSON values, at most 500 container levels. `undefined` output does not match.                                                                                                                                                                                                                               |
-| `includes` (`'includes'`)          | String output and one non-empty expected string or non-empty array of them. `all` returns the fraction found; `any` returns 0 or 1.                                                                                                                                                                                                     |
-| `regex` (`'regex'`)                | String output; value is 1 on a match, otherwise 0.                                                                                                                                                                                                                                                                                      |
-| `numeric` (`'numeric'`)            | Finite numbers pass if their difference is within the larger of the absolute and relative limits. A positive scale gives `max(0, 1 - difference / scale)`; `'relative'` gives `1 - difference / sum of magnitudes`, with two zeros scoring 1.                                                                                           |
+| `includes` (`'includes'`)          | String output and one non-empty expected string or non-empty array of them.                                                                                                                                                                                                                                                             |
+| `regex` (`'regex'`)                | String output.                                                                                                                                                                                                                                                                                                                          |
+| `numeric` (`'numeric'`)            | Finite numbers pass if their difference is within the larger of the absolute and relative limits.                                                                                                                                                                                                                                       |
 | `setMatch` (`'set-match'`)         | Compares sets of `SetItem` (strings or finite numbers); duplicates count once, bare strings are invalid, two empty sets score 1, and reasons list up to 10 missing and 10 extra items.                                                                                                                                                  |
 | `toolCalls` (`'tool-calls'`)       | Compares lists of `ToolCallSpec`, `{ name, args?, result? }`: at most 2000 calls in each, or 256 with `order: 'any'`; more throw `RangeError`. Ordered success is a single scan; only mismatch needs partial-credit calculation. Non-empty recorded spans take precedence over output; error spans match only when results are ignored. |
 | `toolPolicy` (`'tool-policy'`)     | Applies restrictions to recorded `execute_tool` spans, not output or expected values; value is 1 or 0.                                                                                                                                                                                                                                  |
 | `loopCheck` (`'loop-check'`)       | Fails a recorded trace on stagnant model outputs (`maxStagnant`) or repeated ancestor span names (`maxRecursion`). See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                   |
-| `editDistance` (`'edit-distance'`) | Similarity is `1 - levenshtein / longest` in code points, or 1 for two empty strings. No Unicode normalization; strings over 10000 code points throw `RangeError`. Computation blocks timers.                                                                                                                                           |
+| `editDistance` (`'edit-distance'`) | Strings over 10000 code points throw `RangeError`. Computation blocks timers.                                                                                                                                                                                                                                                           |
 | `schema` (`'schema'`)              | Reads the result by its shape, so a class instance works, as ArkType's does. It needs `issues` or `value`. Issues that are not null are an array of objects with a string `message` and a valid `path`, and they fail the score. Any other result is misuse (`error`).                                                                  |
 
 - **Floating-point noise:** `0.1 + 0.2` differs from `0.3` in binary floating point. Set a tolerance if that noise should pass.
@@ -96,7 +102,7 @@ const evaluation = defineEval({
 
 ### List matching
 
-- `listMatch` defaults to `name: 'list-match'`, `threshold: 0.8`, and `allowExtra: false`.
+- The default name is `list-match`.
 - Sums an optimal assignment of distinct pairs, divided by the longer length (or expected length with `allowExtra: true`).
 - Two empty lists score `1`. One empty list scores `0`. Duplicates count separately.
 - The default `similarity(output, expected)` uses case-sensitive edit similarity over code points.
@@ -106,7 +112,7 @@ const evaluation = defineEval({
 
 ### JSON similarity
 
-- `jsonSimilarity` defaults to `name: 'json-similarity'` and `threshold: 0.8`.
+- The default name is `json-similarity`.
 - Averages scores over object keys or array positions. Missing members and type mismatches score `0`. Matching empty containers score `1`.
 - Strings use code-point edit similarity; numbers use relative similarity; booleans and `null` compare exactly.
 - Both inputs must be plain JSON. Invalid input is misuse, including inside unmatched branches. Fixed `expected: null` compares against `null`.

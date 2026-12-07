@@ -51,7 +51,7 @@ export interface JudgeOptions<I, O, E> {
    */
   rubric: string;
   /**
-   * Default: `rubric.v1`, `classifier.v1`, or `trajectory.v1` (`rubric.v2` or `classifier.v2` with
+   * Default: `rubricV1`, `classifierV1`, or `trajectoryV1` (`rubricV2` or `classifierV2` with
    * `context`). Must contain `{{context}}` if and only if `context` is set. Rejects metric
    * templates (use `metricJudge`) and pairwise templates (use `pairwiseJudge`).
    */

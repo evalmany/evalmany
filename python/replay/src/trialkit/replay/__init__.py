@@ -46,7 +46,11 @@ def cassette_transport(  # noqa: PLR0913 - one keyword per documented cassette o
     redact_body: Sequence[str] = (),
     hint: str | None = None,
 ) -> _CassetteTransport:
-    """Set up the synchronous byte transport, with atomic persistence on close."""
+    """Set up a file-backed synchronous `HttpTransport` for the cassette at `path`.
+
+    `mode` is "replay", "record" or "live". Record and live modes need `inner`; record saves
+    atomically on `close()`.
+    """
     from ._http import HttpRecorder, HttpReplayer, _CassetteTransport, check_sync_function
 
     who = "cassette_transport"

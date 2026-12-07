@@ -41,6 +41,7 @@ interface RecordingCassette {
   failure?: Error;
 }
 
+/** Options of `recordingFetch`. */
 export interface RecordingOptions {
   /**
    * The names of the request headers that make a request different: a recorded response answers
@@ -101,9 +102,9 @@ const OPTIONS = optionNames<RecordingOptions>({
  * discards unfinished captures with an infrastructure error, and awaits saves without waiting on upstream.
  *
  * It records a 2xx JSON response only when its body has no `error` member (an `error` that is
- * `null` does not count). It also records a 2xx SSE or chunked JSON response as text chunks and
- * headers. It records nothing else, so the caller retries an error response as it does in a live
- * run, and an error never replays for ever.
+ * `null` does not count), so a provider error in a whole JSON body never replays. It also records a
+ * 2xx SSE, NDJSON or JSON-sequence response as text chunks and headers, without reading their
+ * events. It records nothing else.
  *
  * An existing request gets its new response after its old ones. The first append to a seeded
  * request replaces its entry and response list. Read updated entries from the same cassette.

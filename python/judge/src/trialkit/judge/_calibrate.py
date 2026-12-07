@@ -41,6 +41,11 @@ MAX_REPEATS = 20
 
 @dataclass(frozen=True, slots=True)
 class LabeledOutput:
+    """An output that a person labeled: a bool for a rubric, a class string for a classifier.
+
+    `spans` replay through `ctx.span` before scoring; span-based metrics need them.
+    """
+
     eval_case: EvalCase[Any, Any]
     output: Any
     label: Label
@@ -65,6 +70,11 @@ class Disagreement(CalibrationResult):
 
 @dataclass(frozen=True, slots=True)
 class CalibrationError:
+    """A case with no usable verdict: the judge raised, timed out or skipped, or gave no label.
+
+    `message` says why.
+    """
+
     case_id: str
     message: str
 

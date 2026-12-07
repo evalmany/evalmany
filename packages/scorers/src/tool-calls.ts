@@ -44,9 +44,9 @@ export type ToolCallMatch = 'equal' | 'subset' | 'ignore';
 export interface ToolCallsOptions<O, E> {
   /** Name of the scorer. Default: `tool-calls`. */
   name?: string | undefined;
-  /** Default: `exact`. */
+  /** How the lists of calls are compared (`ToolCallOrder`). Default: `exact`. */
   order?: ToolCallOrder | undefined;
-  /** Default: `equal`. */
+  /** How arguments are compared (`ToolCallMatch`). Default: `equal`. */
   argsMatch?: ToolCallMatch | undefined;
   /** Compare JSON results like arguments, independently. Default: `ignore`. */
   resultsMatch?: ToolCallMatch | undefined;

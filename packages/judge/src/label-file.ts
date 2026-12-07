@@ -30,10 +30,15 @@ export interface ExportLabelsOptions {
   limit?: number | undefined;
 }
 
+/** The result of `exportLabels`. */
 export interface LabelExport {
+  /** The label file to fill in: one JSON Lines row for each exported output. */
   jsonl: string;
+  /** Rows in `jsonl`. */
   rows: number;
+  /** Eligible outputs left out because of the `limit`. */
   omitted: number;
+  /** Selected outputs that cannot be written as strict JSON. */
   skipped: number;
 }
 

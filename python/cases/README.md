@@ -121,12 +121,23 @@ if draft.cases:
 - Observed outputs and redacted spans go into `evidence` (never `expected`). `write_trace_evidence(path, evidence)` writes canonical JSON Lines exclusively to a new file without overwriting.
 - Exported types: `ReadTracesResult`, `SkippedTrace`, `Trace`, `TraceCasesResult`, `TraceContent`, `TraceEvidence`, `TraceProblem`, `TraceWhere`. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
 
+### Options of `cases_from_traces`
+
+| Option     | Default          | Meaning                                                                                 |
+| ---------- | ---------------- | --------------------------------------------------------------------------------------- |
+| `redact`   | Required keyword | Synchronous `(content: TraceContent) -> TraceContent`, or `None` to keep original data. |
+| `where`    | All traces       | `TraceWhere`: `error`, `attributes`, `score_below`.                                     |
+| `input`    | `"input.value"`  | Span attribute name or `(trace) -> value` for the case input.                           |
+| `output`   | `"output.value"` | Span attribute name or `(trace) -> value` for the observed output evidence.             |
+| `existing` | `()`             | Cases whose inputs new candidates are checked against.                                  |
+| `limit`    | `50`             | Maximum new cases, newest first.                                                        |
+
 ### Filtering and redaction
 
-- **`where` clause:** Defaults to all traces. All specified `error`, `attributes`, and `score_below` clauses must match. `score_below` requires a present, finite score strictly below the threshold (including hand-built traces). Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
-- **Pickers:** Default to the first `input.value` and `output.value` in record order. Either accepts an attribute name or a function (`None` is JSON null; return `MISSING` from `trialkit.cases` for absence).
+- **`where` clause:** All specified `error`, `attributes`, and `score_below` clauses must match. `score_below` requires a present, finite score strictly below the threshold (including hand-built traces). Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
+- **Pickers:** An attribute name takes the first matching span attribute in record order. A function receives the trace and returns its own value; `None` is JSON null, and `MISSING` (from `trialkit.cases`) means absent.
 - **Missing fields:** Missing input skips the trace and logs its original ID in `skipped`. Missing output omits the evidence field. `skipped` trace IDs are **not** passed through `redact`: scrub them before logging or exporting.
-- **Deduplication & limit:** `existing` defaults to no cases; duplicate generated IDs or canonical inputs are discarded once with no evidence so new cases can append. `limit` defaults to 50 cases, newest first. Result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stopped_by` (`"limit"` only if the limit excluded a new case).
+- **Deduplication and limit:** Duplicate generated IDs or canonical inputs are discarded once with no evidence so new cases can append. The result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stopped_by` (`"limit"` only if the limit excluded a new case).
 - **Required `redact`:** Its `TraceContent` holds `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file`, and optional `service`. Return an ordinary `dict` with built-in string keys and production data removed (including provenance and score names).
 - **Provenance rules:** You may omit `service` or remove score entries, but other provenance fields must remain nonblank strings and `file` must remain a base name.
 - **Opt-out & example:** Pass `None` only to retain original data (do not commit the opt-out example without review). For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.

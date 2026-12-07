@@ -4,11 +4,10 @@ Read trialkit eval cases from YAML or TOML files, write drafts, and turn trace e
 
 ## Install
 
-Install the reader and the parser that its subpath uses:
+Install the reader and the parser that its subpath uses (`yaml` to read YAML or write `.yaml`/`.yml` drafts, `smol-toml` for TOML; `.jsonl` drafts need neither):
 
 ```sh
 npm install --save-dev @trialkit/cases @trialkit/core yaml
-npm install --save-dev @trialkit/cases @trialkit/core smol-toml
 ```
 
 Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. `@trialkit/core` is a peer; `yaml` `^2.8.3` and `smol-toml` `^1.9.0` are optional peers. Case files allow at most 64 nested arrays and mappings (top-level mapping is level 1).
@@ -116,12 +115,23 @@ if (draft.cases.length > 0) {
 - Observed outputs and redacted spans go into `evidence` (never `expected`). `writeTraceEvidence(path, evidence)` writes canonical JSON Lines exclusively to a new file without overwriting.
 - See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
 
+### Options of `casesFromTraces`
+
+| Option     | Default          | Meaning                                                                                   |
+| ---------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `redact`   | Required         | `(content: TraceContent) => TraceContent` (may return a promise), or `null` to keep data. |
+| `where`    | All traces       | `TraceWhere`: `error`, `attributes`, `scoreBelow`.                                        |
+| `input`    | `'input.value'`  | Span attribute name or `(trace) => unknown` for the case input.                           |
+| `output`   | `'output.value'` | Span attribute name or `(trace) => unknown` for the observed output evidence.             |
+| `existing` | None             | Cases whose inputs new candidates are checked against.                                    |
+| `limit`    | `50`             | Maximum new cases, newest first; a positive safe integer.                                 |
+
 ### Filtering and redaction
 
-- **`where` clause:** Defaults to all traces. All specified `error`, `attributes`, and `scoreBelow` clauses must match. `scoreBelow` requires a present, finite score strictly below the threshold (including hand-built traces). Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
-- **Pickers:** Default to the first `input.value` and `output.value` in record order. Either accepts an attribute name or a function (`null` is a value; `undefined` means absent).
+- **`where` clause:** All specified `error`, `attributes`, and `scoreBelow` clauses must match. `scoreBelow` requires a present, finite score strictly below the threshold (including hand-built traces). Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
+- **Pickers:** An attribute name takes the first matching span attribute in record order. A function receives the trace and returns its own value; `null` is a value and `undefined` means absent.
 - **Missing fields:** Missing input skips the trace and logs its original ID in `skipped`. Missing output omits the evidence field. `skipped` trace IDs are **not** passed through `redact`: scrub them before logging or exporting.
-- **Deduplication & limit:** `existing` defaults to no cases; duplicate generated IDs or canonical inputs are discarded once with no evidence so new cases can append. `limit` defaults to 50 cases, newest first. Result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
+- **Deduplication and limit:** Duplicate generated IDs or canonical inputs are discarded once with no evidence so new cases can append. The result holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
 - **Required `redact`:** Its `TraceContent` holds `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file`, and optional `service`. Return those fields with production data removed (including provenance and score names).
 - **Provenance rules:** You may omit `service` or remove score entries, but other provenance fields must remain nonblank strings and `file` must remain a base name. Return provenance and evidence as own data fields.
 - **Opt-out & example:** Pass `null` only when keeping original data intentionally (do not commit the opt-out example without review). For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; redact the other fields too.

@@ -4,18 +4,6 @@ A dependency-free engine for LLM evals: it repeats each case, decides a verdict,
 
 Writing tests in Vitest, Jest, or `node:test`? Start with the runner adapter ([Vitest](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md), [Jest](https://github.com/lzehrung/trialkit/blob/main/packages/jest/README.md), or [`node:test`](https://github.com/lzehrung/trialkit/blob/main/packages/node-test/README.md)) instead of calling `runEval` directly.
 
-**Subpaths**
-
-| Subpath                  | Purpose                                                                                                                           |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/core`         | Definitions, `runEval`, `forConfigs`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `fromStream`, and `casesFromRows`. |
-| `@trialkit/core/node`    | File reporters (`jsonlFile`, `junitFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                     |
-| `@trialkit/core/util`    | `canonicalJson`, `sha256Hex`, `trimText`, `describeValue`, `errorMessage`, `misuseError`, `isPlainObject`, and `scoreInterval`.   |
-| `@trialkit/core/testing` | `trialContext` and `TestTrialContext` for scorer and task unit tests.                                                             |
-| `@trialkit/core/adapter` | `startRun`, `createSuite`, `createTestSuite`, and suite helpers for runner adapters.                                              |
-| `@trialkit/core/otel`    | `spansOf` to convert collected OpenTelemetry SDK 2.x spans.                                                                       |
-| `@trialkit/core/ai-sdk`  | `spansOfAiSdk` to convert AI SDK v6 or v7 results into spans.                                                                     |
-
 ## Install
 
 ```sh
@@ -54,6 +42,18 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 - `TrialPolicy` defaults to one trial and an `all` verdict. Change it for variable model output.
 - An outage, timeout, or infrastructure error is an `error`. A wrong answer is a `fail`.
 - Add a `Reporter` to save the event stream. [`jsonlFile`](#node-files) writes one JSON Lines file per run.
+
+## Subpaths
+
+| Subpath                  | Purpose                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/core`         | Definitions, `runEval`, `forConfigs`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `fromStream`, and `casesFromRows`. |
+| `@trialkit/core/node`    | File reporters (`jsonlFile`, `junitFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                     |
+| `@trialkit/core/util`    | `canonicalJson`, `sha256Hex`, `trimText`, `describeValue`, `errorMessage`, `misuseError`, `isPlainObject`, and `scoreInterval`.   |
+| `@trialkit/core/testing` | `trialContext` and `TestTrialContext` for scorer and task unit tests.                                                             |
+| `@trialkit/core/adapter` | `startRun`, `createSuite`, `createTestSuite`, and suite helpers for runner adapters.                                              |
+| `@trialkit/core/otel`    | `spansOf` to convert collected OpenTelemetry SDK 2.x spans.                                                                       |
+| `@trialkit/core/ai-sdk`  | `spansOfAiSdk` to convert AI SDK v6 or v7 results into spans.                                                                     |
 
 ## API reference
 
@@ -97,7 +97,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | --------------------- | --------------------------------------------------------------------------------------------------- |
 | `caseId`, `trial`     | Case id and one-based trial number.                                                                 |
 | `signal`              | Aborts on run cancellation, trial timeout, or trial end. Pass it to work that can wait.             |
-| `traceId`             | Optional string recorded with the trial. Assign `undefined` to clear it.                            |
+| `traceId`             | Optional string recorded with the trial. A non-string value throws.                                 |
 | `attach(name, value)` | Snapshots JSON data into an `AttachmentAdded` event; `undefined` becomes `null`. `run` is reserved. |
 | `log(message, data?)` | Emits a bounded trial log with optional JSON `data` (`null` and `undefined` omit it).               |
 | `span(span)`, `spans` | Adds a validated finished span; reads immutable recorded spans ([Agent spans](#agent-spans)).       |
@@ -157,16 +157,12 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                                                         |
 
 - **Options and registration:**
-  - `undefined` means "not supplied". `null` also means "not supplied" for options other than `sample`. Core validates options before work starts and gives a hint on unknown keys.
-  - Pass `controller.signal` (not an `AbortController`) for `signal`. Pass reporters in an array, such as `[reporter]`.
-  - Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)` instead of a score dictionary. Unknown-keyword errors suggest close spellings.
-  - On direct core calls, core checks option keys first, then reads each supported property once before validating values.
-  - Shared read order: `reporters`, `redact`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (omitted in suites), `partialChecks`, `tokenBudget`.
-  - Then core reads `concurrency` (`runEval`), `name` and `concurrency` (`createSuite`), or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name`, `concurrent` (`createTestSuite`). Getters that mutate another option are unsupported.
-  - Registration snapshots ordered case rows, IDs, and declared marks before hashing. For `evalSuite`, registration happens at declaration.
-  - Core also keeps the validated task and ordered lists of scorers and set checks. Later edits to caller rows, lists, or definitions do not change the registered run.
-  - Python definitions require a built-in `str` for the dataset ID, not a subclass.
-  - Tags and metadata are copied before validation; metadata values must be strings, finite numbers, or booleans. Validation rejects own enumerable `toJSON` methods and omits non-enumerable ones without calling either.
+  - `undefined` means "not supplied". `null` also means "not supplied" for options other than `sample`.
+  - Core checks option keys first (an unknown key gets a hint), reads each supported property once, then validates the values. A getter that changes another option is unsupported.
+  - Read order: `reporters`, `redact`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (not in suites), `partialChecks`, `tokenBudget`. Then `concurrency` (`runEval`); `name` and `concurrency` (`createSuite`); or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name`, `concurrent` (`createTestSuite`).
+  - Pass `controller.signal`, not the `AbortController`. Pass reporters in an array.
+  - Registration snapshots case rows, ids, marks, the task, and the lists of scorers and set checks before hashing. Later edits to them do not change the registered run. `evalSuite` registers at declaration.
+  - Tags and metadata are copied before validation. Metadata values are strings, finite numbers, or booleans. Validation rejects own enumerable `toJSON` methods and omits non-enumerable ones without calling either.
 - **`sample`:** Use `sample: { cases: 20, seed: 'pr' }` in `runEval`, `evalSuite` or `describeEval`. Set `cases` to a positive safe integer and `seed` to a non-empty string. Cases outside the sample do not run or enter checks. For the PR/main split, see [the guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#sample-cases-on-pull-requests).
 - **`filter`:**
   - `filter` is synchronous. Async functions fail at creation; returned promises or thenables are refused before truthiness conversion and have their rejection observed.
@@ -291,7 +287,7 @@ pnpm --filter example-compare-models exec trialkit compare \
 
 - Follow the [classification rules](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md) for task, scorer, set-check, and test-body errors.
 - A case that skips later keeps its earlier trial counts.
-- `RunSummary.ok` is `false` for a failure, an error, an early stop, a run with no case verdict, or a partial check caused by a running skip.
+- `RunSummary.ok` is `false` for a failure, an error, an early stop, a run with no case verdict, a partial check caused by a running skip, or a run-level `error`.
 - See [Set checks](#set-checks) for check outcome rules.
 
 #### When a case stops
@@ -381,15 +377,15 @@ Checks run after all cases of their eval. Core decides these outcomes before cal
 
 ### Results
 
-| Export        | Contract                                                                                                                                           |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RunResult`   | `runId`, `evalName`, `datasetId`, `datasetHash`, ordered `cases` and `checks`, `summary`, and non-fatal `reporterErrors`.                          |
-| `RunSummary`  | Outcome counts, `ok`, `durationMs`, aggregate `usage`, optional `usageBy`, and optional `stoppedBy`.                                               |
-| `CaseResult`  | `caseId`, tags, outcome, optional reason and input hash, trials, and pass, failure, and error counts.                                              |
-| `TrialResult` | Trial number, outcome, scores, duration, attachments, optional usage, `usageBy`, spans, metrics, trace id, `ErrorInfo`, and optional `errorClass`. |
-| `CheckResult` | Name, outcome, optional value, reason, JSON data, and optional `errorClass`.                                                                       |
-| `Attachment`  | Name and JSON value.                                                                                                                               |
-| `ErrorInfo`   | Error name, message, optional stack, and optional cause chain.                                                                                     |
+| Export        | Contract                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RunResult`   | `runId`, `evalName`, `datasetId`, `datasetHash`, ordered `cases` and `checks`, `summary`, and non-fatal `reporterErrors`.                                                                                  |
+| `RunSummary`  | Outcome counts, `ok`, `durationMs`, aggregate `usage`, optional `usageBy`, optional `stoppedBy`, and optional `error` (`{ errorClass: 'misuse', message }`: a failed `redact` policy; no verdict changes). |
+| `CaseResult`  | `caseId`, tags, outcome, optional reason and input hash, trials, and pass, failure, and error counts.                                                                                                      |
+| `TrialResult` | Trial number, outcome, scores, duration, attachments, optional usage, `usageBy`, spans, metrics, trace id, `ErrorInfo`, and optional `errorClass`.                                                         |
+| `CheckResult` | Name, outcome, optional value, reason, JSON data, and optional `errorClass`.                                                                                                                               |
+| `Attachment`  | Name and JSON value.                                                                                                                                                                                       |
+| `ErrorInfo`   | Error name, message, optional stack, and optional cause chain.                                                                                                                                             |
 
 - Completed case identities, verdicts, and trial evidence are read-only before checks or callers see them.
 - Score and attachment validation keeps the checked snapshot. `score()` returns a sealed `Score`, while the scorer's `ScoreValue` stays mutable.
@@ -707,15 +703,15 @@ console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
 
 ### Suites
 
-| Export                                                              | Contract                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                                                                                                                                                                                                                                                           |
-| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                                                                                                                                                                                                                                                    |
-| `createSuiteScopes()` and `SuiteScope`                              | Makes a lookup from the runner's file to a registration scope. For fileless runners, pass `undefined` to get the shared fileless scope.                                                                                                                                                                                                                                                                      |
-| `Suite`                                                             | `name`, `concurrent` (default `false`), `testsFor(scope)`, `select(names, testTarget?)`, and `close()`. The optional callback maps a case id to its `{ runner, file, name }` selector or `undefined`. `close()` rejects for a reporter error, incomplete run, cases ran with no verdict, failed check whose test did not run, partial check caused by running skips, or `tokenBudget` that counted no token. |
-| `SuiteTest`                                                         | A case id or `set checks`, optional `mode: 'only' \| 'skip'` and `setChecks: true` (only for the set-check test), and a one-shot `run(signal?, hooks?)`.                                                                                                                                                                                                                                                     |
-| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }`, or `{ status: 'fail'; error }`; case reports also carry outcome, trial-count text, and bounded logs on failure.                                                                                                                                                                                                                               |
-| `createTrialHooks(options)`                                         | Builds shared assertion-count and snapshot checks. Pass `expect` with the runner's `getState()` and `setState()`. Optional: `withinTrial`, `refused()` and `snapshotCount()` (defaults to the counts in `expect.getState()`).                                                                                                                                                                                |
+| Export                                                              | Contract                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                                                                                                           |
+| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                                                                                                    |
+| `createSuiteScopes()` and `SuiteScope`                              | Makes a lookup from the runner's file to a registration scope. For fileless runners, pass `undefined` to get the shared fileless scope.                                                                                                                      |
+| `Suite`                                                             | `name`, `concurrent` (default `false`), `testsFor(scope)`, `select(names, testTarget?)`, and `close()`. The optional callback maps a case id to its `{ runner, file, name }` selector or `undefined`. `close()` rejects in the cases listed under the table. |
+| `SuiteTest`                                                         | A case id or `set checks`, optional `mode: 'only' \| 'skip'` and `setChecks: true` (only for the set-check test), and a one-shot `run(signal?, hooks?)`.                                                                                                     |
+| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }`, or `{ status: 'fail'; error }`; case reports also carry outcome, trial-count text, and bounded logs on failure.                                                                               |
+| `createTrialHooks(options)`                                         | Builds shared assertion-count and snapshot checks. Pass `expect` with the runner's `getState()` and `setState()`. Optional: `withinTrial`, `refused()` and `snapshotCount()` (defaults to the counts in `expect.getState()`).                                |
 
 - A runner hook that throws ends the case in `error` without retrying; a body error passing through a hook keeps its ordinary classification.
 - `it.for` uses the full expanded name as the case id ([expansion rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md)).
@@ -724,6 +720,12 @@ console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
 - Runner status mapping: `pass` → pass; `fail` and `error` → fail (preserving infrastructure and misuse error classes); `skip` and `xfail` → skip with reason; `xpass` → pass with warning.
 - The `set checks` test fails on a failed or errored check, skips when every check skips, and otherwise passes (with a warning for partial skips).
 - A check skipping because all covered cases are `xfail` or `xpass` is not partial. Unrelated runtime skips outside `where` do not fail `close()` or make `RunSummary.ok` false.
+- `close()` rejects, and an adapter's closing hook fails the suite, when:
+  - A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
+  - Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
+  - A check is partial because a case skipped at runtime (runner-excluded cases do not fail it).
+  - A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
+  - A `tokenBudget` is set, but no tokens were reported.
 
 `SuiteOptions` inherits all [`StartRunOptions`](#running-and-options) fields except `signal` (pass `withDefaultReporters` to write `eval-results/` by default; both suite forms copy `labels` at declaration for identity and `RunStarted`), and adds:
 

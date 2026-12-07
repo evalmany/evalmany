@@ -1,8 +1,19 @@
 # trialkit
 
-This is the command-line package.
+Report on recorded eval runs, compare two histories, and gate pull requests on regressions. `trialkit report` turns eval JSON Lines files into HTML, Markdown, or JSON. `trialkit compare` pairs a base history with a head history. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
 
-`trialkit report` turns recorded eval JSON Lines into HTML, Markdown, or JSON. `trialkit compare` compares a base history with a head history and can gate regressions. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
+## Install
+
+```sh
+npm install --save-dev trialkit @trialkit/core
+```
+
+- Requires Node.js 22.23.4 or later (ESM only; TypeScript is not required).
+- `@trialkit/core` is required. The `cases` commands need `@trialkit/cases`, and `cases generate` also needs `@trialkit/judge`. The `doctor --cassettes` option needs `@trialkit/replay`.
+- Verify installation with `npx trialkit --version` (exits `0`).
+- In a folder without `package.json`, run `npm init -y` first and confirm `npm prefix` matches that folder so npm does not install into an unrelated parent project.
+- Without a local install, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
+- Python projects can use the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) without Node.js. It writes the same reports; only `--open` is npm-only.
 
 ## Commands
 
@@ -27,19 +38,6 @@ This is the command-line package.
 | `0`  | Success (for `compare`, comparison written and no active gate failed; does not prove no small regression occurred).                                         |
 | `1`  | Gate failed, `doctor` check failed, conflict, nothing to report or compare, or operational error (writes `compare` output before exiting on gate failures). |
 | `2`  | Invalid arguments, missing input path, `--out` conflict or verbatim `\\?\` path, ambiguous config hash prefix, or computation/count limit exceeded.         |
-
-## Install
-
-```sh
-npm install --save-dev trialkit @trialkit/core
-```
-
-- Requires Node.js 22.23.4 or later (ESM only; TypeScript is not required).
-- `@trialkit/core` is required. The `cases` commands need `@trialkit/cases`, and `cases generate` also needs `@trialkit/judge`. The `doctor --cassettes` option needs `@trialkit/replay`.
-- Verify installation with `npx trialkit --version` (exits `0`).
-- In a folder without `package.json`, run `npm init -y` first and confirm `npm prefix` matches that folder so npm does not install into an unrelated parent project.
-- Without a local install, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
-- Python projects can use the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) without Node.js (HTML reports still need this npm CLI).
 
 ## Init
 

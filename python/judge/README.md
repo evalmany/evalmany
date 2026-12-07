@@ -2,7 +2,7 @@
 
 Model-graded scorers with versioned prompts. Unreadable replies or failed model calls end the trial in `error` rather than `fail`. Calibrate a judge against human labels before relying on its verdicts.
 
-### Which judge to use
+## Which judge to use
 
 | Judge                                      | Use when you want to                                                                               |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
@@ -414,7 +414,7 @@ def hybrid_faithfulness(extractor: ModelClient, decisions: DecisionClient) -> Sc
 - **Options:** `HybridOptions(extractor=..., decisions=...)` requires keyword arguments `extractor` (`ModelClient`) and `decisions` (`DecisionClient`). Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
 - **Execution:** `extractor` sees only the answer. `decisions` sees the original evidence and verbatim excerpts in one batch.
 - **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls raise `InfrastructureError` without fallback.
-- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. Real-model calibration is pending. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
+- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. No real-model calibration exists yet. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Image metrics
 
@@ -973,7 +973,7 @@ def judge_provider(api_key: str) -> OpenAICompatiblePorts:
     )
 ```
 
-- **Required:** `base_url` includes the API path. Pass `api_key` explicitly; the library does not read the environment. Name at least one of `models["text"]`, `models["decisions"]`, `models["vision"]` and `models["embedding"]`. The result is a dictionary with the keys `model`, `decisions`, `vision` and `embedding`, respectively. A model you do not name has no key. The provider must support the selected routes and models.
+- **Required:** `base_url` includes the API path. Pass `api_key` explicitly; the library does not read the environment. Pass `models` (`OpenAICompatibleModels`) and name at least one of `"text"`, `"decisions"`, `"vision"` and `"embedding"`. The result is a dictionary with the keys `model`, `decisions`, `vision` and `embedding`, respectively. A model you do not name has no key. The provider must support the selected routes and models.
 - **Optional:** `headers` defaults to no extra fields. The client sets `Authorization` and `Content-Type`. `transport` defaults to `None` (urllib). `request_timeout_ms` defaults to `120_000` and covers retries and body reads. Each port is built by the client that already owns it, so limits, errors and usage match. See the [wire contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
 - **Errors:** Invalid options raise `TypeError` at creation, before any request. Messages name the option and never show a key, a header value or a rejected URL.
 - **Vision:** Pass the `vision` port as `model` to `image_metric_judge`. It sends PNG or JPEG bytes from the vision request as image data URLs to Chat Completions. Text also uses Chat Completions. Use `openai_model` to select Responses.

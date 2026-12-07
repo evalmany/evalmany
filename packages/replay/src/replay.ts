@@ -5,6 +5,7 @@ import { checkHint, headerNames, optionsObject, redactedNames, redactedPaths } f
 import { orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
+/** Options of `replayFetch`. `cassetteFetch` takes the same ones. */
 export interface ReplayOptions {
   /**
    * The names of the request headers that are part of the request. Use the same names as when you

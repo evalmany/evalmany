@@ -19,12 +19,16 @@ class JsonSchema(TypedDict):
 
 @dataclass(frozen=True, slots=True)
 class ModelMessage:
+    """One message of a model request."""
+
     role: Literal["system", "user", "assistant"]
     content: str
 
 
 @dataclass(frozen=True, slots=True)
 class ModelRequest:
+    """What a model client sends. Unset `temperature` and `max_output_tokens` send no field."""
+
     messages: Sequence[ModelMessage]
     # Ask for JSON that follows this schema, when the provider supports structured output.
     json_schema: JsonSchema | None = None
@@ -34,6 +38,8 @@ class ModelRequest:
 
 @dataclass(frozen=True, slots=True)
 class ModelReply:
+    """A finished reply: its text, the answering model, and optional usage."""
+
     text: str
     # The model that answered, as the provider reports it.
     model: str
@@ -43,6 +49,8 @@ class ModelReply:
 
 
 class ModelClient(Protocol):
+    """The port to a model provider. Judges and model-based scorers use it."""
+
     @property
     def id(self) -> str:
         """`<provider>:<model>`, for example `openrouter:z-ai/glm-5.3-flash`."""

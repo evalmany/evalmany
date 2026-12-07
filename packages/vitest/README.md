@@ -254,13 +254,7 @@ describeEval(
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
-The `afterAll` closing hook fails the suite when:
-
-- A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
-- Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
-- A check is partial because a case skipped at runtime (runner-excluded cases do not fail the hook; an `xfail`/`xpass`-only check is not partial; a runtime skip outside a check's `where` does not fail the hook).
-- A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
-- A `tokenBudget` is configured, but no tokens were reported.
+The `afterAll` closing hook fails the suite for the reasons under [`close()`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#suites).
 
 Check failures and definition-form case failures use the declaration stack.
 

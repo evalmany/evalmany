@@ -1,5 +1,6 @@
 import { misuseError } from '@trialkit/core/util';
 
+/** Raw 16-bit PCM audio. */
 export interface Pcm16 {
   /** Signed little-endian samples, interleaved left then right for stereo. */
   readonly pcm: Uint8Array;

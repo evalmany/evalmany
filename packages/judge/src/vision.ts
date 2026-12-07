@@ -26,9 +26,11 @@ export { MeteredResponseError } from './reply.js';
 
 export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 
+/** What a `VisionModelClient` sends: the system text apart from the ordered parts. */
 export interface VisionRequest {
   readonly system: string;
   readonly parts: readonly VisionPart[];
+  /** The reply schema. Pass it on when the provider supports structured output. */
   readonly jsonSchema: NonNullable<ModelRequest['jsonSchema']>;
 }
 

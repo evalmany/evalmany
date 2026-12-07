@@ -707,8 +707,8 @@ const MEMBERSHIP_OPTIONS = optionNames<MembershipOptions<unknown, unknown>>({
 
 /**
  * 1 when the normalized output equals one normalized reference, otherwise 0. This is membership,
- * not a substring check. `exact` is unchanged: it compares one JSON value, and a list there is a
- * list. Normalization is fixed. Each string has at most 10,000 code points and 1,000 tokens.
+ * not a substring check. Unlike `exact`, which compares one JSON value, a list here is a set of
+ * references. Normalization is fixed. Each string has at most 10,000 code points and 1,000 tokens.
  */
 export function membership<O = unknown, E = unknown>(
   options: MembershipOptions<O, E> = {},

@@ -118,13 +118,7 @@ Vitest uses its own `vitest` module augmentation, which differs between versions
 - A call-through spy on real `setTimeout` is allowed, including when excluded from faking.
 - A spy on a fake `setTimeout` is detected when another fake method exposes the same clock; hidden clocks, legacy timers, or manual timer replacement make detection unreliable.
 
-**The closing hook fails the suite when:**
-
-- A reporter errors, the run hits an early-stop guard, or cases ran without a verdict.
-- Set checks fail or error without being reported, or `set checks` is filtered out or interrupted before reporting a failure.
-- A check is partial due to a runtime skip (an `xfail`/`xpass`-only check is not partial; a runtime skip outside a check's `where` does not fail the hook).
-- A trial-rate check skips with an incomplete sample, even if the runner excluded a separate case.
-- A `tokenBudget` is configured, but no tokens were reported.
+The closing hook fails the suite for the reasons under [`close()`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#suites).
 
 Definition-case and check failures use the declaration stack.
 

@@ -33,8 +33,12 @@ import {
 import { createRecordingFetch } from '../recording.js';
 import { type ReplayOptions, replayFetch } from '../replay.js';
 
+/** Options of `cassetteFetch`: the `ReplayOptions` plus where the cassette lives. */
 export interface CassetteFetchOptions extends ReplayOptions {
-  /** Required. Replay only, record misses, or bypass the cassette. */
+  /**
+   * Required. `replay` serves saved replies only. `record` serves saved replies, records misses and
+   * saves on `close()`. `live` ignores the file.
+   */
   mode: 'replay' | 'record' | 'live';
   /** Required. Path to a version-1 cassette file. */
   path: string;

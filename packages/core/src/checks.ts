@@ -45,8 +45,14 @@ export function tag(name: string): CasePredicate {
   return (evalCase) => evalCase.tags?.includes(name) ?? false;
 }
 
+/** Options of `rate`. */
 export interface RateOptions {
+  /** A non-empty check name, unique in the eval. */
   name: string;
+  /**
+   * The cases the check covers. Default: every case without a `skip` mark. A case that skips at
+   * run time (`ctx.skip()`, `filter`) can make the check partial.
+   */
   where?: CasePredicate | undefined;
   /**
    * Rate of passing cases (default), or of passing trials over all counted trials. `'trials'` needs
@@ -146,10 +152,16 @@ export function rate(options: RateOptions): {
   };
 }
 
+/** Options of `mean`. */
 export interface MeanOptions {
+  /** A non-empty check name, unique in the eval. */
   name: string;
   /** The name of the scorer whose `value` the check averages. */
   scorer: string;
+  /**
+   * The cases the check covers. Default: every case without a `skip` mark. A case that skips at
+   * run time (`ctx.skip()`, `filter`) can make the check partial.
+   */
   where?: CasePredicate | undefined;
 }
 

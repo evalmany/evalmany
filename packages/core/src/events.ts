@@ -20,6 +20,7 @@ interface EventBase {
   time: string;
 }
 
+/** The first event of a run: what it runs and under which settings. */
 export interface RunStarted extends EventBase {
   type: 'RunStarted';
   /** The form that supplied the work. Absent in older recordings. */
@@ -39,23 +40,27 @@ export interface RunStarted extends EventBase {
   configHash?: string;
 }
 
+/** A case was admitted to run. A run guard can still stop it before its first trial. */
 export interface CaseStarted extends EventBase {
   type: 'CaseStarted';
   caseId: string;
   tags: readonly string[];
 }
 
+/** A trial began. Trials count from 1. */
 export interface TrialStarted extends EventBase {
   type: 'TrialStarted';
   caseId: string;
   trial: number;
 }
 
+/** A trial ended. Its attachments arrive as `AttachmentAdded` events. */
 export interface TrialCompleted extends EventBase, Omit<TrialResult, 'attachments'> {
   type: 'TrialCompleted';
   caseId: string;
 }
 
+/** Named JSON data that a trial recorded (`ctx.attach`, the `run` attachment, `ctx.log`). */
 export interface AttachmentAdded extends EventBase {
   type: 'AttachmentAdded';
   caseId: string;
@@ -64,6 +69,7 @@ export interface AttachmentAdded extends EventBase {
   value: unknown;
 }
 
+/** A case ended with an outcome. `skip` can end a case that has no verdict. */
 export interface CaseCompleted extends EventBase {
   type: 'CaseCompleted';
   caseId: string;
@@ -87,10 +93,12 @@ export interface CaseCompleted extends EventBase {
   };
 }
 
+/** A set check has its result. */
 export interface CheckCompleted extends EventBase, CheckResult {
   type: 'CheckCompleted';
 }
 
+/** The last event of a run, with its summary. */
 export interface RunCompleted extends EventBase {
   type: 'RunCompleted';
   summary: RunSummary;
@@ -98,6 +106,7 @@ export interface RunCompleted extends EventBase {
   openCaseIds?: readonly string[];
 }
 
+/** One line of the JSON Lines history; `type` tells the shape. */
 export type TrialkitEvent =
   | RunStarted
   | CaseStarted
@@ -113,6 +122,10 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** The event without the fields that the run adds to every event. */
 export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
 
+/**
+ * Receives the events of a run in order. A reporter shared by several runs gets all of them, so keep
+ * state per `runId`.
+ */
 export interface Reporter {
   /** The optional signal abandons this run's delivery when its drain deadline expires. */
   onEvent(event: TrialkitEvent, signal?: AbortSignal): void | Promise<void>;

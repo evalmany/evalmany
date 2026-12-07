@@ -24,19 +24,30 @@ export interface EmbeddingClient {
   embed(texts: readonly string[], signal?: AbortSignal): Promise<EmbeddingReply>;
 }
 
+/** Options of `openaiEmbedding`. */
 export interface OpenAIEmbeddingOptions {
+  /** Base URL with the API version path (`https://api.openai.com/v1`). `/embeddings` is appended. */
   baseUrl: string;
+  /** The embedding model name that the server expects. */
   model: string;
+  /** A nonempty, visible ASCII string. Option errors do not show it. */
   apiKey: string;
+  /** Default: the global `fetch`. */
   fetch?: typeof fetch | undefined;
+  /** Limit for one request, including the reply body, in ms. Default: 120000. */
   requestTimeoutMs?: number | undefined;
 }
 
+/** Options of `embeddingSimilarity`. */
 export interface EmbeddingSimilarityOptions<O = unknown, E = unknown> {
   model: EmbeddingClient;
+  /** The similarity needed to pass, from 0 to 1. Required. */
   threshold: number;
+  /** Scorer name. Default: `embeddingSimilarity`. */
   name?: string | undefined;
+  /** Picks the text to embed. Default: the task output. */
   output?: ((output: O) => string | undefined) | undefined;
+  /** Picks the reference text. Default: the `expected` of the case. */
   expected?: ((expected: E) => string | undefined) | undefined;
 }
 

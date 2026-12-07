@@ -68,7 +68,7 @@ See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main
 ## What it sends
 
 - The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#mlflow-mapping) lists all tags, params, metrics, names, and assessments. Identical events produce identical requests.
-- **Sanitized keys:** Stored keys for sanitized or shortened labels and judges have changed. Ordinary safe names and case-tag grouping stay unchanged.
+- **Sanitized keys:** A label or judge name that MLflow cannot store as written, or that already ends in `_h` plus 64 lowercase hex digits, is sanitized or shortened and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds inappropriate for adaptive-sampling inference (including tag groups). Use fixed trials (`early_stop=False`) for trial-based inference.
 - **Omitted data:** Keep JSON Lines for run config, trial metrics, and trial log attachments; the reporter omits them and expected values. Keep the versioned dataset for expected values (the run file records its id, hash, and size only).
 

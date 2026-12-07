@@ -4,16 +4,6 @@ Run LLM eval cases as repeated trials, apply verdict rules and set checks, and r
 
 Writing tests in pytest? Start with [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) instead of calling `run_eval` directly.
 
-**Submodules**
-
-| Submodule               | Purpose                                                                                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trialkit.core`         | Definitions, `run_eval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `read_cases`, `cases_from_rows`, `from_async_stream`, and `read_runs`. |
-| `trialkit.core.testing` | `trial_context` and `TestTrialContext` for scorer and task unit tests.                                                                                   |
-| `trialkit.core.otel`    | `spans_of` to convert collected OpenTelemetry spans.                                                                                                     |
-| `trialkit.core.util`    | `canonical_json`, `sha256_hex`, `trim_text`, `to_fixed`, `score_interval`, `describe_value`, `error_message`, and `is_plain_object`.                     |
-| `trialkit.core.adapter` | `start_run`, `create_suite`, `eval_settings`, `create_eval_suite`, and helpers for runner adapters.                                                      |
-
 ## Install
 
 ```sh
@@ -77,6 +67,16 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 
 - For ordinary pytest tests, use [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) instead of building a definition.
 - Infrastructure problems and trialkit misuse are `error`, never quality failures. Other task, scorer, and test-body exceptions are `fail`; see [the error classification spec](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification).
+
+## Submodules
+
+| Submodule               | Purpose                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trialkit.core`         | Definitions, `run_eval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `read_cases`, `cases_from_rows`, `from_async_stream`, and `read_runs`. |
+| `trialkit.core.testing` | `trial_context` and `TestTrialContext` for scorer and task unit tests.                                                                                   |
+| `trialkit.core.otel`    | `spans_of` to convert collected OpenTelemetry spans.                                                                                                     |
+| `trialkit.core.util`    | `canonical_json`, `sha256_hex`, `trim_text`, `to_fixed`, `score_interval`, `describe_value`, `error_message`, and `is_plain_object`.                     |
+| `trialkit.core.adapter` | `start_run`, `create_suite`, `eval_settings`, `create_eval_suite`, and helpers for runner adapters.                                                      |
 
 ## Definitions
 
@@ -155,7 +155,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 | `labels`                           | `None`    | String-to-string run labels.                                                                                                                                    |
 | `config`                           | `None`    | JSON object copied to `RunStarted` with its canonical `configHash`. Keep secrets out.                                                                           |
 | `filter`                           | `None`    | Synchronous case predicate; non-matching cases skip with `filtered out`. Async functions and awaitable results are misuse.                                      |
-| `sample`                           | `None`    | `{"cases": n, "seed": s}`: keep at most `n` cases, spread over tag sets and chosen by `seed`, before `filter`.                                                  |
+| `sample`                           | `None`    | `SampleOptions`, `{"cases": n, "seed": s}`: keep at most `n` cases, spread over tag sets and chosen by `seed`, before `filter`.                                 |
 | `partial_checks` / `PartialChecks` | `"skip"`  | `"skip"` or `"fail"` for checks with cases that did not run.                                                                                                    |
 | `token_budget`                     | `None`    | Positive token limit. Once reached, no new trial starts; concurrent work can overshoot it. Report usage with `ctx.add_usage`.                                   |
 
@@ -195,8 +195,8 @@ result = asyncio.run(
 ```
 
 - Pass `redact` to `run_eval`, `start_run`, `create_suite`, `eval_settings`, and in pytest to `describe_eval` or `eval_suite`. `omit_passing_outputs(max_chars=...)` also clips long non-passing outputs. The default is no cap.
-- A custom hook takes a record (a `dict`) and returns its replacement synchronously. Compose policies with `redact=lambda record: omit(scrub(record))`, where `omit = omit_passing_outputs()` and `scrub` is your hook.
-- Tasks, scorers, judges and set checks see the original data, and `RunResult` holds it. Reporters and core's runner diagnostics use the replacement. A hook that raises, returns an awaitable or returns invalid data replaces the affected evidence with `[redaction failed]` and makes the run not `ok` (`summary.error`), without changing a verdict. See the [redaction contract](https://github.com/lzehrung/trialkit/blob/main/spec/redaction.md) for the records and limits.
+- A custom hook (`Redact`) takes a record (`RedactionRecord`, a `dict`) and returns its replacement synchronously. Compose policies with `redact=lambda record: omit(scrub(record))`, where `omit = omit_passing_outputs()` and `scrub` is your hook.
+- Tasks, scorers, judges and set checks see the original data, and `RunResult` holds it. Reporters and core's runner diagnostics use the replacement. A hook that raises, returns an awaitable or returns invalid data replaces the affected evidence with `REDACTION_MARKER` (`[redaction failed]`) and makes the run not `ok` (`summary.error`, a `RunError`), without changing a verdict. See the [redaction contract](https://github.com/lzehrung/trialkit/blob/main/spec/redaction.md) for the records and limits.
 
 ### The config of a run
 
@@ -316,7 +316,7 @@ result = asyncio.run(run_eval(definition))
 
 ## Outcomes and results
 
-- Trial outcomes are `pass`, `fail`, and `error`. Case outcomes add `skip`, `xfail`, and `xpass`; check outcomes add `skip`.
+- Trial outcomes (`TrialOutcome`) are `pass`, `fail`, and `error`. Case outcomes (`CaseOutcome`) add `skip`, `xfail`, and `xpass`; check outcomes (`CheckOutcome`) are `pass`, `fail`, `error`, and `skip`.
 - The [shared verdict rules](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) exclude errors from pass rates.
 - Case and trial results are frozen dataclasses; score data, attachments, metric maps, and finished spans use ordinary Python containers.
 - Each reporter, check, body score call, and result caller gets its own evidence, including on repeat `Run.finish()` calls.
@@ -324,18 +324,18 @@ result = asyncio.run(run_eval(definition))
 - Custom checks in adapter runs receive the name and message of `TrialResult.exception`. This field is `None` for `run_eval` and `start_run`, and events never record it. With `redact`, the runner does not receive the original traceback.
 - Skipped cases keep earlier trial counts; skipped trials emit no `TrialCompleted`.
 
-| Result type   | Constructor fields and defaults                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `TokenUsage`  | `input_tokens=None`, `output_tokens=None`, `cached_input_tokens=None`, `reasoning_tokens=None`, `cost=None`                                                                                            |
-| `UsageBy`     | `task=None`, `scorers=None`                                                                                                                                                                            |
-| `ErrorInfo`   | Required `name`, `message`; `stack=None`, `cause=None`                                                                                                                                                 |
-| `Attachment`  | Required `name`, `value`                                                                                                                                                                               |
-| `Score`       | Required `name`, `version`, `value`, `passed`; `reason=None`, `data=None`                                                                                                                              |
-| `TrialResult` | Required `trial`, `outcome`, `scores`, `duration_ms`; `usage=None`, `metrics=None`, `error=None`, `trace_id=None`, `attachments=()`, `spans=()`, `exception=None`, `usage_by=None`, `error_class=None` |
-| `CaseResult`  | Required `case_id`, `tags`, `outcome`, `trials`, `passes`, `failures`, `errors`; `reason=None`, `input_hash=None`                                                                                      |
-| `CheckResult` | Required `name`, `outcome`; `value=None`, `reason=None`, `data=None`, `error_class=None`                                                                                                               |
-| `RunSummary`  | Required `cases`, `checks`, `ok`, `duration_ms`, `usage`; `stopped_by=None`, `usage_by=None`                                                                                                           |
-| `RunResult`   | Required `run_id`, `eval_name`, `dataset_id`, `dataset_hash`, `cases`, `checks`, `summary`, `reporter_errors`                                                                                          |
+| Result type   | Constructor fields and defaults                                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TokenUsage`  | `input_tokens=None`, `output_tokens=None`, `cached_input_tokens=None`, `reasoning_tokens=None`, `cost=None`                                                                                                             |
+| `UsageBy`     | `task=None`, `scorers=None`                                                                                                                                                                                             |
+| `ErrorInfo`   | Required `name`, `message`; `stack=None`, `cause=None`                                                                                                                                                                  |
+| `Attachment`  | Required `name`, `value`                                                                                                                                                                                                |
+| `Score`       | Required `name`, `version`, `value`, `passed`; `reason=None`, `data=None`                                                                                                                                               |
+| `TrialResult` | Required `trial`, `outcome`, `scores`, `duration_ms`; `usage=None`, `metrics=None`, `error=None`, `trace_id=None`, `attachments=()`, `spans=()`, `exception=None`, `usage_by=None`, `error_class=None`                  |
+| `CaseResult`  | Required `case_id`, `tags`, `outcome`, `trials`, `passes`, `failures`, `errors`; `reason=None`, `input_hash=None`                                                                                                       |
+| `CheckResult` | Required `name`, `outcome`; `value=None`, `reason=None`, `data=None`, `error_class=None`                                                                                                                                |
+| `RunSummary`  | Required `cases`, `checks`, `ok`, `duration_ms`, `usage`; `stopped_by=None`, `usage_by=None`, `error=None` (a `RunError` with `error_class="misuse"` and a `message`, from a failed `redact` hook; it makes `ok` false) |
+| `RunResult`   | Required `run_id`, `eval_name`, `dataset_id`, `dataset_hash`, `cases`, `checks`, `summary`, `reporter_errors`                                                                                                           |
 
 ### Errors
 

@@ -180,7 +180,7 @@ In record mode, HTTPX uses its native transport without environment settings unl
 - **Headers:** Native transports map selected header octets to Latin-1 code points and join repeated values with `, ` in wire order. In stdlib `HttpRequest.headers`, precombine each selected name and `content-type` to one string (multiple case variants raise misuse `TypeError` before upstream or replay; unselected names besides `content-type` do not affect matching).
 - **Replay & `auto` mode:** Replay transports keep independent counters and serve saved replies once each; misses or exhausted lists return 404 (call `raise_for_status()` with plain HTTPX and re-record for more identical calls). In `auto` mode, misses call upstream and append in capture-completion order (share one unmutated recorder per cassette; the first append to a seeded request replaces that entry and its response list; read updates from the outer cassette; new entries appear with their first reply).
 
-### Legacy cassette migration
+### Cassettes to re-record
 
 - **Old non-ASCII HTTPX headers:** If an older cassette used non-ASCII values in selected headers, set it aside before replay or `auto`. Run a person-initiated `record` from `[]`, review, and replace (do not seed with the old file; original octets cannot be recovered).
 - **Percent-decoded `%EF%BF%BD` queries:** Wrappers and file helpers reject older cassettes with `%EF%BF%BD` in saved queries because old keys could merge distinct requests. Set the cassette aside and re-record from `[]`.

@@ -40,15 +40,23 @@ export interface VoiceExchange {
   readonly reply: { readonly startMs: number; readonly audio: Pcm16 | Uint8Array };
 }
 
+/** Options of `audioClipping`. */
 export interface AudioClippingOptions<O> {
+  /** Picks 1 to 1000 replies with unique ids from the task output. Default: the whole output. */
   output?: ((output: O) => readonly AudioReply[]) | undefined;
+  /** Shortest same-rail run, in frames, that counts as clipping. An integer from 1 to 4194304. Default: 3. */
   minRunFrames?: number | undefined;
+  /** Scorer name. Default: `audio-clipping`. */
   name?: string | undefined;
 }
 
+/** Options of `responseLatency`. */
 export interface ResponseLatencyOptions<O> {
+  /** Picks 1 to 1000 exchanges with unique ids from the task output. Default: the whole output. */
   output?: ((output: O) => readonly VoiceExchange[]) | undefined;
+  /** Longest wait, in ms, from caller speech end to the first nonzero audio. A non-negative safe integer. Default: 1000. */
   maxLatencyMs?: number | undefined;
+  /** Scorer name. Default: `response-latency`. */
   name?: string | undefined;
 }
 
@@ -266,8 +274,11 @@ function latency(
   return 1;
 }
 
+/** Options of the timeline scorers (`deadStream`, `audioIntegrity`, `voiceReliability`, ...). */
 export interface VoiceScorerOptions<O> {
+  /** Picks the `VoiceEvidence` timeline from the task output. Default: the whole output. */
   output?: ((output: O) => VoiceEvidence) | undefined;
+  /** Scorer name. Default: the kebab-case name of the scorer, such as `dead-stream`. */
   name?: string | undefined;
 }
 

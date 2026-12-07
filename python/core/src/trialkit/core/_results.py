@@ -78,6 +78,8 @@ class Score:
 
 @dataclass(frozen=True, slots=True)
 class TrialResult:
+    """The result of one trial. `trial` counts from 1; `error` says why an `error` trial ended."""
+
     trial: int
     outcome: TrialOutcome
     scores: tuple[Score, ...]
@@ -103,9 +105,9 @@ class TrialResult:
 class CaseResult:
     """The result of one case.
 
-    A case that ends in `skip` after some trials ran (the token budget stopped it before its
-    verdict, or the task called `ctx.skip` in a later trial) keeps the `trials`, `passes`,
-    `failures` and `errors` of the trials that ran.
+    A case that ends in `skip` after some trials ran (a run guard or the token budget stopped it
+    before its verdict, or the task called `ctx.skip` in a later trial) keeps the `trials`,
+    `passes`, `failures` and `errors` of the trials that ran.
     """
 
     case_id: str
@@ -124,6 +126,12 @@ class CaseResult:
 
 @dataclass(frozen=True, slots=True)
 class CheckResult:
+    """The result of one set check.
+
+    `error_class` classifies an `error` when core can. It is `None` otherwise, for example when
+    every covered case errored.
+    """
+
     name: str
     outcome: CheckOutcome
     value: float | None = None
@@ -144,6 +152,8 @@ class RunError:
 
 @dataclass(frozen=True, slots=True)
 class RunSummary:
+    """Counts and totals of a run. `ok` is the gate: read it with `stopped_by` and `error`."""
+
     cases: Mapping[CaseOutcome, int]
     checks: Mapping[CheckOutcome, int]
     # False when a case or a check ended in `fail` or `error`, the run stopped early
@@ -162,6 +172,8 @@ class RunSummary:
 
 @dataclass(frozen=True, slots=True)
 class RunResult:
+    """What `run_eval` returns: the results of every case and check, and the summary."""
+
     run_id: str
     eval_name: str
     dataset_id: str

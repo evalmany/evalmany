@@ -126,6 +126,11 @@ export interface RunSpec<I, E> extends CasePlan<I, E> {
   testTarget?: ((caseId: string) => CaseCompleted['test']) | undefined;
 }
 
+/**
+ * Validates the definition and the options, starts a run and returns it. Runner adapters use it
+ * to run cases one at a time and end the run with `finish`; `runEval` is the one-call form. It
+ * throws before any event when the definition or an option is not valid.
+ */
 export async function startRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions = {},

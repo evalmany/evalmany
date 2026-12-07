@@ -1,8 +1,6 @@
 # trialkit
 
-This is the command-line package.
-
-Run reports and gate regressions without Node.js. Install the `trialkit` Python distribution in your project environment (before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release); after release, `uvx trialkit` runs without a local install).
+Report on recorded eval runs, compare two histories, and gate pull requests on regressions, without Node.js. Install the `trialkit` Python distribution in your project environment (before the first release, [install its wheel](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release); after release, `uvx trialkit` runs without a local install).
 
 ```sh
 trialkit report eval-results

@@ -2,7 +2,7 @@
 
 Model-graded scorers for rubrics, fixed labels, built-in metrics, and recorded agent trajectories. Each score records the judge model, template, and system-prompt hash so comparisons detect judge changes.
 
-### Which judge to use
+## Which judge to use
 
 | Judge                                   | Use when you want to                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -455,7 +455,7 @@ export function hybridFaithfulness(extractor: ModelClient, decisions: DecisionCl
 - **Options:** `HybridOptions` requires `extractor` (a core `ModelClient`) and `decisions` (a core `DecisionClient`). Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
 - **Execution:** `extractor` sees only the answer. `decisions` sees the original evidence and verbatim excerpts in one batch.
 - **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls are infrastructure errors without fallback.
-- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. Real-model calibration is pending. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
+- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. No real-model calibration exists yet. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
 
 ### Image metrics
 

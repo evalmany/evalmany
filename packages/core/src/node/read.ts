@@ -47,6 +47,7 @@ export interface FileRuns {
   status?: 'unreadable' | 'empty' | 'unusable';
 }
 
+/** Options of `readRuns`. */
 export interface ReadRunsOptions {
   /**
    * Returns why an event cannot be used, or `undefined` when it can. The reader leaves such an event

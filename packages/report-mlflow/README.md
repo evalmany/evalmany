@@ -88,7 +88,7 @@ All metrics use step 0 and the `RunCompleted` time.
 | `tag.<tag>.cases.pass_rate`, `tag.<tag>.trials.pass_rate`                    | The same rates and bounds for each case tag.                      |
 
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds (including tag-group bounds) as inappropriate for inference. Use fixed trials (`earlyStop: false`) for trial-based inference.
-- **Sanitized keys:** Stored keys for sanitized or shortened labels and judges have changed. Ordinary safe names and case-tag grouping stay unchanged.
+- **Sanitized keys:** A label or judge name that MLflow cannot store as written, or that already ends in `_h` plus 64 lowercase hex digits, is sanitized or shortened and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
 - **Omitted data:** Keep JSON Lines for run config and trial metrics; the reporter omits them, JSONL artifacts, datasets, and expected values. Keep your versioned dataset for expected values (the run file records its id, hash, and size only).
 - **Trace assessments:** A trial with `traceId` sends one assessment per score. It records scorer name, source (`LLM_JUDGE` or `CODE`), `<name>@<version>`, value, rationale, and time. Metadata adds `mlflow.assessment.sourceRunId`, core run id, case id, trial number, and pass.
 - **Error trials with traces:** Error trials with a trace send `trialkit_error` (`CODE` source, no value), plus error name, message, and up to 1000 stack characters.

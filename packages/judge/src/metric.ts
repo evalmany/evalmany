@@ -122,7 +122,8 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
  * `hybrid` (supply exactly one). `decisions` accepts only unchanged built-in metrics and rejects
  * `temperature` and `prompt`; `hybrid` runs two-stage extraction and decisions on supported
  * metrics and rejects `rubric`, `prompt`, `temperature`, `passLabel`, and `expectedLabels`.
- * Returns a `Scorer` with version `<template id>@<template version>`.
+ * Returns a `Scorer`. In `model` mode its version is `<template id>@<template version>:reply2`;
+ * `decisions` and `hybrid` modes record their own versions.
  *
  * Without `evidence`, the task output (or second argument of `score`) is the evidence. Missing or
  * mistyped fields, missing `expected` when `reference` is required, missing recorded spans on a

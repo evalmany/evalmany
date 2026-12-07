@@ -19,6 +19,12 @@ _Label = bool | str
 
 @dataclass(frozen=True, slots=True)
 class LabelExport:
+    """The result of `export_labels`: the file to fill in and what it left out.
+
+    `omitted` counts eligible outputs cut by the limit; `skipped` counts selected outputs that
+    cannot be written as strict JSON.
+    """
+
     jsonl: str
     rows: int
     omitted: int
@@ -27,6 +33,11 @@ class LabelExport:
 
 @dataclass(frozen=True, slots=True)
 class LabelFile:
+    """A filled-in label file: the recorded run and its JSON Lines text.
+
+    `labels` lists the allowed class labels. Omit it to use JSON booleans.
+    """
+
     run: ReadRun
     jsonl: str
     labels: Sequence[str] | None = None

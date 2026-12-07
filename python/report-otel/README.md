@@ -52,7 +52,7 @@ result = asyncio.run(run_eval(definition, reporters=reporters))
   - Token counts and set-check integers above $2^{53}$ in magnitude use binary64 attributes, because OTLP drops integers outside signed 64-bit range.
   - Recorded whole numbers over 53 bits export as doubles, matching JavaScript. Objects, mixed lists, and `null` become JSON text.
 - **Limits, redaction, and Python runtime:**
-  - Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text, and status messages before calling the tracer. Valid supplementary characters, source JSONL, and escaped surrogates in JSON text stay unchanged.
+  - The reporter replaces lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text, and status messages before calling the tracer. Valid supplementary characters, source JSONL, and escaped surrogates in JSON text stay unchanged.
   - Attribute keys must be lossless UTF-8 text; valid surrogate pairs use scalar spelling. The reporter rejects empty recorded keys, lone surrogates, and distinct colliding aliases, and emits no partial completion attributes for an invalid scorer.
   - Python can export the recorded key `__proto__`, unlike the JavaScript SDK. See [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
   - The default tracer uses scope `trialkit.report_otel` (the module name), whereas TypeScript uses the package name.

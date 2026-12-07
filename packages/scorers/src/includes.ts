@@ -36,7 +36,10 @@ const OPTIONS = optionNames<IncludesOptions<unknown, unknown>>({
   output: true,
 });
 
-/** Passes when the output contains the expected strings. The output must be a string. */
+/**
+ * Passes when the output contains every expected string (`mode: 'all'`) or at least one
+ * (`'any'`). The output must be a string.
+ */
 export function includes<O = unknown, E = unknown>(
   options: IncludesOptions<O, E> = {},
 ): Scorer<unknown, O, E> {

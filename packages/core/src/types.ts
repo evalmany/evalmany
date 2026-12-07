@@ -29,15 +29,18 @@ export interface EvalCase<I, E = unknown> {
   xfail?: string;
 }
 
+/** The cases of an eval. */
 export interface Dataset<I, E = unknown> {
   /**
    * A non-empty string that names the dataset. Default: the eval name. A value of `undefined` or
    * `null` (from JavaScript or JSON) takes the default too. It is not part of the dataset hash.
    */
   id?: string;
+  /** At least one case. Case ids are unique. */
   cases: readonly EvalCase<I, E>[];
 }
 
+/** Token counts and cost. Counts are finite and >= 0; an absent field is unknown, not zero. */
 export interface TokenUsage {
   inputTokens?: number | undefined;
   outputTokens?: number | undefined;
@@ -59,6 +62,7 @@ export interface UsageBy {
   scorers?: TokenUsage;
 }
 
+/** What a task, scorer or test body can record while one trial runs. */
 export interface TrialContext {
   readonly caseId: string;
   /** The number of the trial, from 1. Trials that end in `error` also get a number. */
@@ -66,8 +70,9 @@ export interface TrialContext {
   /** Aborts when the run aborts, the trial times out, or the trial ends. */
   readonly signal: AbortSignal;
   /**
-   * Set it to a string to link the trial to a trace in your tracing backend. Any other value, `null`
-   * included, makes the assignment throw a `TypeError`: an event with it would not match the schema.
+   * Set it to a string to link the trial to a trace in your tracing backend. A value that is not a
+   * string, `null` included, makes the assignment throw a `TypeError`: an event with it would not
+   * match the schema.
    */
   traceId?: string;
   /**
@@ -123,6 +128,7 @@ export interface ScoreArgs<I, O, E = unknown> {
   spans?: readonly Span[] | undefined;
 }
 
+/** Grades the output of one trial. `name` and `version` identify its scores across runs. */
 export interface Scorer<I, O, E = unknown> {
   name: string;
   /** Change it when the scorer's logic changes, so old and new scores are not compared. */
@@ -147,6 +153,7 @@ type TakesOutput<O> = NoInfer<
       }
 >;
 
+/** How many of the configured `trials` must pass: all, more than half, or at least `atLeast`. */
 export type Verdict = 'all' | 'majority' | { atLeast: number };
 
 /**

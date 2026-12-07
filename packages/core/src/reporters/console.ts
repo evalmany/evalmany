@@ -12,8 +12,9 @@ import { optionNames, rejectUnknownKeys } from '../validate.js';
 
 const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpass: '?' } as const;
 
+/** Options of `consoleReporter`. */
 export interface ConsoleReporterOptions {
-  /** Default: `console.log`. */
+  /** Receives each line of text. Default: `console.log`. */
   write?: ((text: string) => void) | undefined;
   /** Also list passing cases and bounded trial logs (`ctx.log`). Default: false. */
   verbose?: boolean | undefined;

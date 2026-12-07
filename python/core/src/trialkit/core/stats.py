@@ -22,12 +22,16 @@ _Z_95 = 1.959963984540054
 
 @dataclass(frozen=True, slots=True)
 class Interval:
+    """A closed interval of rates."""
+
     low: float
     high: float
 
 
 @dataclass(frozen=True, slots=True)
 class Rate:
+    """`passes` out of `n` observations."""
+
     passes: int
     n: int
 

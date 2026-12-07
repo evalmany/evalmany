@@ -9,6 +9,7 @@ import type {
   StoppedBy,
 } from '../read/types.js';
 
+/** Options of `summarizeHistory`; the flags of `trialkit report` set them. */
 export interface SummaryOptions {
   /**
    * The names whose values split the runs of an eval into series: labels, `config` (the hash of the
@@ -27,10 +28,11 @@ export interface SummaryOptions {
   since?: Date | undefined;
   /** Per series, keep only the latest n runs (an integer >= 1). Applied after `since`. */
   last?: number | undefined;
-  /** Estimate pass@k and pass^k for each positive integer, using the latest completed run. */
+  /** Estimate pass@k and pass^k for each positive integer, using the latest completed run. Default: off. */
   k?: readonly number[] | undefined;
 }
 
+/** The report model: the runs of each eval, grouped into series. */
 export interface HistorySummary {
   /** The names that define the series: labels, `config` and `config.<path>`. */
   by: string[];
@@ -198,6 +200,7 @@ export interface PassKComparison {
 /** What one side has of a series of an eval: a completed run, only runs that did not complete, or no run. */
 export type SideState = 'completed' | 'incomplete' | 'none';
 
+/** Options of `compareRuns`; the flags of `trialkit compare` set them. */
 export interface CompareOptions {
   /**
    * The names whose values pair the runs: labels, `config` (the hash of the config of a run) and
@@ -224,7 +227,7 @@ export interface CompareOptions {
   minCoverage?: number | undefined;
   /** Accept intentional input changes and removals, but not lost verdicts. Default: false. */
   allowDatasetChange?: boolean | undefined;
-  /** Estimate pass@k and pass^k over cases eligible on both sides. */
+  /** Estimate pass@k and pass^k over cases eligible on both sides. Default: off. */
   k?: readonly number[] | undefined;
   /** Allow a named eval that has no head runs to be removed. */
   allowRemoved?: readonly string[] | undefined;
@@ -329,6 +332,7 @@ export interface PairwiseComparison {
   reason?: string;
 }
 
+/** The change of the pass rates between base and head. */
 export interface PassRateChanges {
   /** The case pass rate. */
   cases: RateChange;
@@ -542,6 +546,7 @@ export interface NotCompared {
   cost?: { limit: number; actual: number | null; runId?: string };
 }
 
+/** The result of `compareRuns`: coverage, failure categories and one entry for each series. */
 export interface Comparison {
   /** Total coverage, including explicit exceptions. */
   coverage: Coverage;

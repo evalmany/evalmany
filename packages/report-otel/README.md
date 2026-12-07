@@ -60,7 +60,7 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
   - Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Attributes are `trialkit.log.sequence`, `trialkit.log.message`, and optional JSON text `trialkit.log.data`. Logs before a skip stay on the trial span; no OpenTelemetry logging provider is needed.
   - On recorded spans, primitive attributes and homogeneous primitive arrays stay native attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
 - **Limits and redaction:**
-  - Both reporters replace lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text, and status messages before calling the tracer. Valid supplementary characters, source JSONL, and escaped surrogates in JSON text stay unchanged.
+  - The reporter replaces lone surrogates with U+FFFD in span names, string attributes, string-list elements, event text, and status messages before calling the tracer. Valid supplementary characters, source JSONL, and escaped surrogates in JSON text stay unchanged.
   - Attribute keys must be lossless UTF-8 text. The reporter rejects unencodable label keys, scorer names, or recorded keys, and emits no partial completion attributes for an invalid scorer.
   - It also rejects empty recorded keys and the literal key `__proto__`, because the JavaScript SDK drops them. See [shared text and key rules](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md#opentelemetry-export).
   - **Not built:** config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
