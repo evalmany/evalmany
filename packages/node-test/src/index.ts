@@ -28,13 +28,18 @@ type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
  * longest timer that node:test accepts. Bound each trial with `trialTimeoutMs` instead.
  */
 const NO_TIMEOUT = 2 ** 31 - 1;
+const CASES_SUITE = 'cases';
 
 const scopeForFile = createSuiteScopes();
 interface RegisteredName {
   identity: string;
   count: number;
 }
-const recordedNames = new WeakMap<SuiteScope, Map<string, RegisteredName | null>>();
+interface RegisteredTitles {
+  names: Map<string, RegisteredName | null>;
+  ambiguousCaseSuites?: Set<string>;
+}
+const recordedNames = new WeakMap<SuiteScope, RegisteredTitles>();
 
 /** Declares a node:test suite from test bodies; `declare` runs immediately. */
 export function describeEval<I, O>(
@@ -63,7 +68,7 @@ export function withDefaults(defaults: TrialPolicy): {
 
 function declareSuite(suite: Suite): void {
   let declarationFailure: { error: unknown } | undefined;
-  // `concurrency: false` keeps the tests in order, also inside a suite that sets `concurrency`.
+  // Node schedules siblings together in a concurrent suite. Keep the checks outside that group.
   describe(suite.name, { concurrency: false }, (ctx) => {
     const scope = scopeForFile(ctx.filePath);
     let tests: readonly SuiteTest[];
@@ -73,22 +78,16 @@ function declareSuite(suite: Suite): void {
       declarationFailure = { error };
       return;
     }
-    const target = recordTargets(ctx, suite.name, scope, tests);
-    let selected = false;
-    for (const { name, mode, run } of tests) {
-      const options = { timeout: NO_TIMEOUT, ...(mode !== undefined && { [mode]: true }) };
-      // node:test aborts the signal when it cancels the test: the case then stops its work.
-      test(name, options, async (t) => {
-        if (!selected) {
-          // node:test has no public selected-test list. A CLI name filter disables look-ahead.
-          const nameFilter = (arg: string) =>
-            arg.startsWith('--test-name-pattern') || arg.startsWith('--test-skip-pattern');
-          const filtered = process.execArgv.some(nameFilter);
-          suite.select(filtered ? [name] : tests.map((entry) => entry.name), target);
-          selected = true;
-        }
-        settle(await run(t.signal), t);
+    const target = recordTargets(ctx, suite, scope, tests);
+    if (suite.concurrent) {
+      const last = tests.at(-1);
+      const checks = last?.setChecks ? last : undefined;
+      describe(CASES_SUITE, { concurrency: true }, () => {
+        registerTests(suite, checks === undefined ? tests : tests.slice(0, -1), target);
       });
+      if (checks !== undefined) registerTests(suite, [checks], target);
+    } else {
+      registerTests(suite, tests, target);
     }
     after(() => suite.close(), { timeout: NO_TIMEOUT });
   });
@@ -97,34 +96,88 @@ function declareSuite(suite: Suite): void {
   if (declarationFailure !== undefined) throw declarationFailure.error;
 }
 
+function registerTests(
+  suite: Suite,
+  tests: readonly SuiteTest[],
+  target: Parameters<Suite['select']>[1],
+): void {
+  let selected = false;
+  for (const { name, mode, run } of tests) {
+    const options = { timeout: NO_TIMEOUT, ...(mode !== undefined && { [mode]: true }) };
+    test(name, options, async (t) => {
+      if (!selected) {
+        // node:test has no public selected-test list. A CLI name filter disables look-ahead.
+        const nameFilter = (arg: string) =>
+          arg.startsWith('--test-name-pattern') || arg.startsWith('--test-skip-pattern');
+        const filtered = process.execArgv.some(nameFilter);
+        suite.select(filtered ? [name] : tests.map((entry) => entry.name), target);
+        selected = true;
+      }
+      settle(await run(t.signal), t);
+    });
+  }
+}
+
 function recordTargets(
   ctx: { filePath?: string | undefined },
-  suiteName: string,
+  suite: Suite,
   scope: SuiteScope,
   tests: readonly SuiteTest[],
 ): Parameters<Suite['select']>[1] {
   if (!(ctx.filePath && 'fullName' in ctx) || typeof ctx.fullName !== 'string') return undefined;
   const file = relative(process.cwd(), ctx.filePath).split(sep).join('/');
-  const ancestors = suitePath(ctx.fullName, suiteName);
   if (!file) return undefined;
-  let names = recordedNames.get(scope);
-  if (names === undefined) {
-    names = new Map();
-    recordedNames.set(scope, names);
+  let registered = recordedNames.get(scope);
+  if (registered === undefined) {
+    registered = { names: new Map() };
+    recordedNames.set(scope, registered);
   }
-  const registered = names;
+  return recordTestNames(
+    registered,
+    tests,
+    suitePath(ctx.fullName, suite.name),
+    ctx.fullName,
+    suite.concurrent,
+    file,
+  );
+}
+
+function recordTestNames(
+  registered: RegisteredTitles,
+  tests: readonly SuiteTest[],
+  ancestors: readonly string[] | undefined,
+  fullName: string,
+  concurrent: boolean,
+  file: string,
+): Parameters<Suite['select']>[1] {
+  const { names } = registered;
+  const caseAncestors = ancestors && (concurrent ? [...ancestors, CASES_SUITE] : ancestors);
   // An ambiguous title can block another selector but cannot supply one.
-  const parent = ancestors?.join(' ') ?? ctx.fullName.replaceAll(' > ', ' ');
-  const title = (name: string) => `${parent} ${name}`.trim();
-  if (ancestors) registerAncestors(registered, ancestors);
-  for (const { name, mode } of tests) {
+  const parent = ancestors?.join(' ') ?? fullName.replaceAll(' > ', ' ');
+  const caseParent = concurrent ? `${parent} ${CASES_SUITE}` : parent;
+  if (ancestors) registerAncestors(names, ancestors);
+  if (concurrent) registerCaseSuite(registered, caseParent, ancestors !== undefined);
+  for (const { name, mode, setChecks } of tests) {
     if (mode === 'skip') continue;
-    registered.set(name, null);
-    registerName(registered, title(name), ancestors && JSON.stringify([...ancestors, name]));
+    names.set(name, null);
+    const path = setChecks ? ancestors : caseAncestors;
+    const title = `${setChecks ? parent : caseParent} ${name}`.trim();
+    registerName(names, title, path && JSON.stringify([...path, name]));
   }
+  return caseTargets(registered, file, caseParent, caseAncestors);
+}
+
+function caseTargets(
+  registered: RegisteredTitles,
+  file: string,
+  parent: string,
+  ancestors: readonly string[] | undefined,
+): Parameters<Suite['select']>[1] {
   if (!ancestors) return undefined;
   return (name) => {
-    const match = registered.get(title(name));
+    const title = `${parent} ${name}`.trim();
+    if (registered.ambiguousCaseSuites?.has(ambiguousTitleKey(title))) return undefined;
+    const match = registered.names.get(title);
     if (!match) return undefined;
     return {
       runner: 'node-test',
@@ -134,6 +187,21 @@ function recordTargets(
       ...(match.count > 1 && { selectorMatches: match.count }),
     };
   };
+}
+
+function registerCaseSuite(registered: RegisteredTitles, title: string, exact: boolean): void {
+  registered.names.set(CASES_SUITE, null);
+  if (exact) {
+    registered.names.set(title.trim(), null);
+  } else {
+    registered.ambiguousCaseSuites ??= new Set();
+    registered.ambiguousCaseSuites.add(ambiguousTitleKey(title));
+  }
+}
+
+/** The display name cannot distinguish a literal ` > ` from an ancestor separator. */
+function ambiguousTitleKey(title: string): string {
+  return title.replace(/[\s>]/gu, '');
 }
 
 function registerAncestors(

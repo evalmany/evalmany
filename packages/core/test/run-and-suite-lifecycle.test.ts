@@ -592,6 +592,10 @@ it('reads the test-form options once before validation and declaration', async (
         order.push('name');
         return 'suite name';
       },
+      get concurrent() {
+        order.push('concurrent');
+        return true;
+      },
       get checks() {
         order.push('checks');
         return [];
@@ -626,6 +630,7 @@ it('reads the test-form options once before validation and declaration', async (
     'task',
     'checks',
     'name',
+    'concurrent',
     'serialize',
     'declare',
   ]);

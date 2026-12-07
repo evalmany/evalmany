@@ -171,6 +171,8 @@ describeEval(
 
 This is the test form: the cases live in the runner's test file. The [Vitest adapter](../packages/vitest/README.md) and the [core reference](../packages/core/README.md) list the options and defaults. The Jest and `node:test` adapters have the same test form.
 
+For independent, I/O-bound cases, set `concurrent: true` on `describeEval` in [Vitest](../packages/vitest/README.md#run-cases-concurrently) or [node:test](../packages/node-test/README.md#reference). The runner schedules the cases; the `set checks` test still runs last. This option does not change the trial order inside a case.
+
 ### The definition form: when a script shares the eval
 
 Choose between test form and definition form:

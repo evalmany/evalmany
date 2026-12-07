@@ -132,3 +132,67 @@ it('fails the native set checks test without filters and records its verdict whe
   expect(selected.status, selected.stdout + selected.stderr).toBe(1);
   expect(selected.stdout).toMatch(/not ok \d+ - set checks/);
 });
+
+it('withholds a rerun selector that also matches a generated cases suite', async () => {
+  const result = await runFile(
+    `import { describe } from 'node:test';
+import { describeEval } from ${JSON.stringify(adapter)};
+const options = { task: () => 0 };
+describe('primary', () =>
+  describe('group', () =>
+    describeEval('child', { ...options, concurrent: true }, (it) => {
+      it('unrelated', () => {});
+    }),
+  ),
+);
+describeEval('primary group child', options, (it) => it('cases', () => {}));
+describe('literal > title', () =>
+  describe('group', () =>
+    describeEval('leaf', { ...options, concurrent: true }, (it) => {
+      it('literal unrelated', () => {});
+    }),
+  ),
+);
+describeEval('literal >', options, (it) => it('title group leaf cases', () => {}));
+describe(' > primary', () =>
+  describe('group', () =>
+    describeEval('branch', { ...options, concurrent: true }, (it) => {
+      it('trimmed unrelated', () => {});
+    }),
+  ),
+);
+describeEval('> primary group', options, (it) => it('branch cases', () => {}));
+describeEval('control', { ...options, concurrent: true }, (it) => it('intended', () => {}));`,
+    [
+      '--test-name-pattern=^(?:primary group child cases|literal > title group leaf cases|> primary group branch cases|control cases intended)$',
+    ],
+    async (dir) => {
+      const results = join(dir, 'eval-results');
+      const cases = new Map();
+      for (const file of await readdir(results)) {
+        for (const line of (await readFile(join(results, file), 'utf8')).trimEnd().split('\n')) {
+          const event = JSON.parse(line);
+          if (event.type === 'CaseCompleted') cases.set(event.caseId, event);
+        }
+      }
+      expect([...cases.keys()].sort()).toEqual([
+        'branch cases',
+        'cases',
+        'intended',
+        'literal unrelated',
+        'title group leaf cases',
+        'trimmed unrelated',
+        'unrelated',
+      ]);
+      expect(cases.get('cases')).not.toHaveProperty('test');
+      expect(cases.get('title group leaf cases')).not.toHaveProperty('test');
+      expect(cases.get('branch cases')).not.toHaveProperty('test');
+      expect(cases.get('intended').test).toMatchObject({
+        runner: 'node-test',
+        name: 'intended',
+        ancestors: ['control', 'cases'],
+      });
+    },
+  );
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+});

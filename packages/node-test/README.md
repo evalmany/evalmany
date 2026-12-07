@@ -51,6 +51,8 @@ npx trialkit report eval-results --out eval-results/report.html
 
 `describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
+Set `concurrent: true` on `describeEval` to run its case tests together (default: `false`). They appear under a `cases` child suite. The `set checks` test runs after the child suite finishes. Do not use shared mutable fixtures in concurrent case tests.
+
 ### Shared trial policy
 
 A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/trialkit.ts` and import them in your eval files:
@@ -77,10 +79,10 @@ In `describeEval` and `evalSuite`, `redact` is off by default. Use it to [replac
 | Output                  | Counts use `t.diagnostic` (`2/3 trials passed`). See output and error format details below.                                                                  |
 | Skips and warnings      | `t.skip(note)` skips; xpass passes with `t.diagnostic('warning: ...')`; partly skipped checks also warn.                                                     |
 | Snapshots / fake timers | `t.assert.snapshot` is unavailable. Do not use `mock.timers` (stops trial timeouts and is undetected). No soft assertions, assertion counts, or retries.     |
-| Lifecycle               | `beforeEach`/`afterEach` run once per test, so trials share state. Concurrent runner tests are unsupported (`evalSuite` concurrency runs cases).             |
+| Lifecycle               | `beforeEach`/`afterEach` run once per test, so trials share fixture state.                                                                                   |
 | Timeout                 | Tests and hook use 2147483647 ms; `trialTimeoutMs` limits trials. Node 22.23.4 applies `--test-timeout` to the whole file (adapter cannot override).         |
 | Cancellation            | `t.signal` cancels the case, errors the trial, and aborts task/body signals. The closing hook aborts still-running trials.                                   |
-| Order / sharding        | Uses `concurrency: false`. Do not use `--test-randomize` (`set checks` must run last). `--test-shard` shards by file: keep checks with their cases.          |
+| Order / sharding        | Tests are serial unless `describeEval` opts in. Do not use `--test-randomize` (`set checks` must run last). `--test-shard` shards by file.                   |
 | Hooks / processes       | `declare` runs outside `describe`, so hooks apply to the file. `after` fails the suite. Files run in separate processes; use `{ dir }` for custom reporters. |
 
 **Output details:**

@@ -36,6 +36,8 @@ export interface EvalOptions<I, O> extends Omit<SuiteOptions, 'concurrency'>, Tr
   task: Task<I, O>;
   /** Checks over the cases, with unique names. Default: none. */
   checks?: readonly SetCheck[] | undefined;
+  /** Let the runner schedule case tests concurrently in Vitest or node:test. Default: false. */
+  concurrent?: boolean | undefined;
 }
 
 /** The marks of a case, as in `EvalCase`. A mark that is `null` is not given. */
@@ -102,6 +104,7 @@ export function createTestSuite<I, O>(
   declare: (it: EvalIt<I, O>) => void,
   caller: (...args: never[]) => unknown = createTestSuite,
   policyDefaults?: ResolvedPolicy,
+  concurrentRefusal?: string,
 ): Suite {
   const {
     policy,
@@ -109,8 +112,14 @@ export function createTestSuite<I, O>(
     configText,
     task,
     checks,
+    concurrent,
     name: suiteName,
   } = validateTestOptions(name, options, policyDefaults);
+  if (concurrent && concurrentRefusal !== undefined) {
+    throw new TypeError(
+      `describeEval: concurrent: true is not supported: ${concurrentRefusal}; remove concurrent or set it to false`,
+    );
+  }
   const declared = callerFrames(caller);
   if (typeof declare !== 'function') {
     throw new TypeError(`describeEval: callback must be a function, got ${describeValue(declare)}`);
@@ -151,6 +160,7 @@ export function createTestSuite<I, O>(
     cases: plan.cases,
     caseById: plan.caseById,
     modes,
+    concurrent,
     hasChecks: checks.length > 0,
     declared,
     tokenBudget: runOptions.tokenBudget,

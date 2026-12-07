@@ -59,6 +59,10 @@ export default {
   // No shuffled run: `--test-randomize` (newer Node.js versions) also shuffles the tests of a suite,
   // and `set checks` must run after the cases. No retries: node:test has none.
   extraRuns: [],
+  nativeConcurrency: {
+    command: (dir, args) => command(dir, args, [join(dir, 'native-concurrency.mjs')]),
+    args: [],
+  },
   // The test file of the abort run is not one of the `.test.mjs` files that the other runs list.
   abort: { command: (dir) => command(dir, [], [join(dir, 'abort.mjs')]) },
   // The test file of the focused run is not one of the `.test.mjs` files either: `--test-only` runs

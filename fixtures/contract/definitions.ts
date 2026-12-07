@@ -3,7 +3,7 @@
 // the results with expected.mjs.
 
 import { AssertionError, strictEqual } from 'node:assert';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate as checkpoint, setTimeout as sleep } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import {
   defineEval,
@@ -431,6 +431,107 @@ export interface Matchers {
  * own `expect`, and node:test, which has none, passes `assertExpect`.
  */
 export type Expect = (actual: unknown) => Matchers;
+
+/** Proves a native case overlap and that checks wait for the last test's teardown. */
+export function nativeConcurrency(
+  describeEval: DescribeEval,
+  assertForCase: (id: string, output: string) => unknown,
+  finished: ReadonlySet<string>,
+): void {
+  for (const concurrent of [true, undefined]) {
+    let active = 0;
+    let peak = 0;
+    const ids = ['first', 'second'];
+    describeEval(
+      concurrent ? 'native concurrency' : 'native serial',
+      {
+        ...(concurrent && { concurrent }),
+        reporters,
+        trials: 2,
+        async task(input: string, ctx) {
+          peak = Math.max(peak, ++active);
+          await checkpoint();
+          active--;
+          ctx.metric('contractPeak', peak);
+          return input;
+        },
+        checks: [
+          {
+            name: 'all trials',
+            evaluate(results) {
+              const pass =
+                results.map(({ caseId }) => caseId).join(',') === ids.join(',') &&
+                results.every(
+                  ({ caseId, trials }) =>
+                    trials.length === 2 &&
+                    trials.every(({ scores }) =>
+                      scores.every(({ name }) => name === 'assert' || name === caseId),
+                    ),
+                ) &&
+                (!concurrent || ids.every((id) => finished.has(id)));
+              return { value: Number(pass), pass };
+            },
+          },
+        ],
+      },
+      (it) => {
+        for (const id of ids) it(id, async ({ run }) => assertForCase(id, await run(id)));
+      },
+    );
+  }
+}
+
+/** A cancelled test cannot cut short its sibling or discard the sibling's recorded evidence. */
+export function nativeCaseAbort(describeEval: DescribeEval, cancel: () => void): void {
+  const started = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const trials: unknown[] = [];
+  const attachments: unknown[] = [];
+  const verify: Reporter = {
+    onEvent(event) {
+      if (event.type === 'TrialCompleted' && event.caseId === 'survives') {
+        trials.push([event.trial, event.outcome, event.spans?.map(({ spanId }) => spanId)]);
+      }
+      if (
+        event.type === 'AttachmentAdded' &&
+        event.caseId === 'survives' &&
+        event.name === 'kept'
+      ) {
+        attachments.push([event.trial, event.value]);
+      }
+      if (event.type === 'RunCompleted') {
+        strictEqual(canonicalJson(trials), '[[1,"pass",["span-1"]],[2,"pass",["span-2"]]]');
+        strictEqual(canonicalJson(attachments), '[[1,1],[2,2]]');
+      }
+    },
+  };
+  describeEval(
+    'native case abort',
+    {
+      concurrent: true,
+      task: (input: string) => input,
+      trials: 2,
+      reporters: [...reporters, verify],
+    },
+    (it) => {
+      it('cancelled', async () => {
+        started.resolve();
+        await released.promise;
+      });
+      it('survives', async (ctx) => {
+        await started.promise;
+        if (ctx.trial === 1) {
+          cancel();
+          released.resolve();
+          await checkpoint();
+        }
+        ctx.attach('kept', ctx.trial);
+        ctx.span({ name: 'survived', spanId: `span-${ctx.trial}`, status: 'ok', attributes: {} });
+        strictEqual(await ctx.run('sibling output'), 'sibling output');
+      });
+    },
+  );
+}
 
 /**
  * A custom matcher, which the runner's types do not know. Vitest and Jest register it with

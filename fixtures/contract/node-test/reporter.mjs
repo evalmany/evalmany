@@ -18,7 +18,7 @@ export default async function* reporter(source) {
 
 /**
  * The events of a test come in order: start, pass or fail, then its diagnostics. A suite is at
- * nesting 0 and its tests are at nesting 1, in each file.
+ * nesting 0; a nested suite adds a level to its tests' names.
  */
 class Collector {
   tests = [];
@@ -35,7 +35,7 @@ class Collector {
       path[data.nesting] = data.name;
       this.#names.set(data.file, path);
     } else if (type === 'test:pass' || type === 'test:fail') {
-      if (data.nesting === 0) this.#suiteResult(data);
+      if (data.nesting === 0 || data.details.type === 'suite') this.#suiteResult(data);
       else this.#testResult(type, data);
     } else if (type === 'test:diagnostic' && data.nesting > 0) {
       this.#last.get(`${data.file}:${data.nesting}`)?.annotations.push(annotation(data.message));
@@ -60,7 +60,9 @@ class Collector {
     const failure = data.details.error;
     if (failure === undefined || failure.failureType === 'subtestsFailed') return;
     const { name, message } = original(failure);
-    this.errors[data.name] = [...(this.errors[data.name] ?? []), `${name}: ${message}`];
+    const namePath = this.#names.get(data.file)?.slice(0, data.nesting) ?? [];
+    const owner = [...namePath, data.name].join(' > ');
+    this.errors[owner] = [...(this.errors[owner] ?? []), `${name}: ${message}`];
   }
 }
 

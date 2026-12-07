@@ -263,6 +263,8 @@ Core owns trials, verdicts and records; each adapter maps runner selection, resu
 
 Keep ad hoc case selection in the runner, with a separate coverage check for a set-check slice. A name filter or shard runs less work; it does not redefine the dataset. The [sample option](../spec/sampling.md) sets the run's case plan before runner selection and records its rule for matching the base. See the [runner contract](../spec/test-form.md#real-runner-contracts).
 
+`describeEval` is serial by default. Vitest and node:test can schedule opted-in case tests together; the adapter keeps `set checks` outside that group. `evalSuite` concurrency is different: core can start definition cases ahead of their tests.
+
 ### Trial features and matchers
 
 Runner features must not change a trial verdict or stop its only deadline. An assertion count can cross trial boundaries, and a fake clock can hold a deadline forever. Adapters use ordinary assertions and offer optional scoring matchers without patching `expect`. Their package READMEs list which native features they refuse.

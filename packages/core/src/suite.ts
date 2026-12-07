@@ -120,6 +120,8 @@ export interface SuiteTest {
    * declares the test with the `only` or the `skip` of its runner. Absent for the other tests.
    */
   readonly mode?: 'only' | 'skip';
+  /** True for the final set-check test, not for a case. */
+  readonly setChecks?: true;
   /**
    * Runs the test and returns what the runner does with it (`TestReport`). `signal` is the abort
    * signal of the runner's test. With definition-form look-ahead it aborts all in-flight cases;
@@ -135,6 +137,8 @@ export interface SuiteTest {
 export interface Suite {
   /** The suite name: the `name` option, or else the eval name. */
   readonly name: string;
+  /** Whether the runner can schedule this suite's case tests concurrently. */
+  readonly concurrent: boolean;
   /**
    * Binds the suite to its collecting scope and lists its tests in order, with `set checks`
    * last when present. Use the scope returned by the adapter's `createSuiteScopes()` lookup.
@@ -166,6 +170,7 @@ export interface SuiteParts<I, E> {
   caseById(id: string): EvalCase<I, E> | undefined;
   modes?: ReadonlyMap<string, 'only' | 'skip'>;
   concurrency?: number;
+  concurrent?: boolean;
   hasChecks: boolean;
   /** The stack frames of the call that declared the suite, for a failure of the set checks. */
   declared: string;
@@ -195,12 +200,17 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
     };
   });
   if (parts.hasChecks)
-    tests.push({ name: CHECKS_TEST, run: once((signal) => run.runChecks(signal)) });
+    tests.push({
+      name: CHECKS_TEST,
+      setChecks: true,
+      run: once((signal) => run.runChecks(signal)),
+    });
   let bound: SuiteScope | undefined;
   let release: (() => void) | undefined;
   let closed = false;
   return {
     name: parts.name,
+    concurrent: parts.concurrent ?? false,
     testsFor(scope) {
       if (typeof scope?.reserve !== 'function') {
         throw misuse(
@@ -256,7 +266,8 @@ interface SuiteRun<I, E> {
  */
 function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
   const failure = new AbortController();
-  const limit = parts.concurrency ?? 1;
+  const lookAhead = parts.concurrency !== undefined && parts.concurrency > 1;
+  const limit = parts.concurrent ? Infinity : (parts.concurrency ?? 1);
   let run: Promise<OpenRun<I, E>> | undefined;
   let opened: OpenRun<I, E> | undefined;
   let closing: Promise<string[]> | undefined;
@@ -276,7 +287,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     }
     return run;
   };
-  const admission = caseAdmission(parts, limit, failure, () => closing !== undefined);
+  const admission = caseAdmission(parts, limit, lookAhead, failure, () => closing !== undefined);
   // The run ends with the `set checks` test, so every case must run before it.
   let checksStarted = false;
   let checksReported = false;
@@ -285,10 +296,10 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     // Record earlier cutoffs before shutdown blocks the rest of the queue.
     if (opened !== undefined) admission.stopWaiting(opened);
     failure.abort(new SuiteEnded('the suite ended'));
-    // Finish a started serial run before its aborted trial can publish late evidence.
+    // Do not let an abandoned runner test publish late evidence during close.
     const current = opened ?? (await run?.catch(() => undefined));
     const lines: string[] = [];
-    if (limit !== 1) await admission.settled(lines);
+    if (lookAhead) await admission.settled(lines);
     if (current !== undefined) {
       const result = await current.finish();
       const diagnostics = current.diagnostics;
@@ -310,7 +321,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       const current = await started();
       if (closing !== undefined) return { status: 'skip', message: 'run aborted' };
       if (checksStarted) throw new Error(outOfOrder(parts.name, evalCase.id));
-      if (limit === 1) {
+      if (!lookAhead) {
         return admission.start(current, evalCase, signal, hooks);
       }
       // The signal of the runner's test aborts the cases in flight: they have no test of their own yet.
@@ -340,7 +351,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
     select(names, target) {
       if (run !== undefined) return;
       testTarget = target;
-      if (limit !== 1) admission.select(names);
+      if (lookAhead) admission.select(names);
     },
     end() {
       if (closing === undefined) {
@@ -374,6 +385,7 @@ interface CaseAdmission<I, E> {
 function caseAdmission<I, E>(
   parts: SuiteParts<I, E>,
   limit: number,
+  lookAhead: boolean,
   failure: AbortController,
   closed: () => boolean,
 ): CaseAdmission<I, E> {
@@ -409,7 +421,7 @@ function caseAdmission<I, E>(
       try {
         resolve(await parts.runCase(current, evalCase, signal, hooks));
       } catch (error) {
-        if (limit !== 1) failure.abort(error);
+        if (lookAhead) failure.abort(error);
         reject(error);
       } finally {
         active--;
@@ -452,7 +464,7 @@ function caseAdmission<I, E>(
   }
   return {
     start(current, requested, signal, hooks) {
-      let own = limit === 1 ? undefined : fillAhead(current, requested.id);
+      let own = lookAhead ? fillAhead(current, requested.id) : undefined;
       // A runner test can be outside the current window. It uses the same admission record.
       if (own === undefined) {
         if (closed()) return Promise.resolve({ status: 'skip', message: 'run aborted' });

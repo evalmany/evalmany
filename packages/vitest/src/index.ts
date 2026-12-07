@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { relative, sep } from 'node:path';
 import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
@@ -25,11 +26,13 @@ interface TestContext {
   signal: AbortSignal;
   skip(note: string): never;
   annotate(message: string, type: string): Promise<unknown>;
+  expect: typeof expect;
   /**
    * The running test: `expect.soft` records its failures in `result.errors` and sets `result.state`
    * to `fail`, and Vitest lets a test annotate only while the state is `run`.
    */
   task: {
+    id: string;
     result?: { state?: string; errors?: unknown[] };
   };
 }
@@ -43,6 +46,7 @@ interface TestContext {
 const NO_TIMEOUT = 0;
 
 const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
+const activeExpect = new AsyncLocalStorage<typeof expect>();
 const scopeForFile = createSuiteScopes();
 const requireHere = createRequire(import.meta.url);
 const evalTask = Symbol('Trialkit eval test');
@@ -54,10 +58,14 @@ const fileCounts = new WeakMap<RunnerTestSuite, Map<string, number | null>>();
  */
 export const evalMatchers = sharedMatchers;
 
+/** Uses the running concurrent test's expect. In a serial test, returns the given expect. */
+export function testExpect<E extends (...args: never[]) => unknown>(runnerExpect: E): E {
+  return (activeExpect.getStore() ?? runnerExpect) as E;
+}
+
 /**
  * Options that Vitest 4 and 5 accept. The trial policy owns repeats, so the runner does not
- * retry or repeat. The tests run in order, also with `--sequence.concurrent` or
- * `--sequence.shuffle`: Vitest 5 has no `sequential` option, but `concurrent: false` works in all.
+ * retry or repeat. Disable shuffle and inherited concurrency so that the set checks run last.
  */
 const SUITE_OPTIONS = {
   concurrent: false,
@@ -98,8 +106,10 @@ function declareSuite(suite: Suite): void {
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
     let selected = false;
-    for (const { name, mode, run } of tests) {
-      const declareTest = mode === undefined ? test : test[mode];
+    for (const { name, mode, setChecks, run } of tests) {
+      const concurrent = suite.concurrent && !setChecks;
+      const register = concurrent ? test.concurrent : test;
+      const declareTest = mode === undefined ? register : register[mode];
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
       declareTest(name, { meta: { [evalTask]: true } as RunnerTask['meta'] }, async (ctx) => {
         if (!selected) {
@@ -115,7 +125,7 @@ function declareSuite(suite: Suite): void {
           );
           selected = true;
         }
-        const report = await run(ctx.signal, trialHooks(ctx));
+        const report = await run(ctx.signal, trialHooks(ctx, concurrent));
         await settle(report, ctx);
       });
     }
@@ -180,10 +190,14 @@ async function settle(report: TestReport, ctx: TestContext): Promise<void> {
 }
 
 /** What the runner gives the trials of one test-form case. */
-function trialHooks(ctx: TestContext): TrialHooks {
+function trialHooks(ctx: TestContext, concurrent: boolean): TrialHooks {
+  const local = concurrent ? ctx.expect : undefined;
   return createTrialHooks({
-    expect,
-    withinTrial,
+    expect: local ?? expect,
+    withinTrial: local
+      ? (matcher, body) => activeExpect.run(local, withinTrial, matcher, body)
+      : withinTrial,
+    ...(local && { snapshotCount: () => localSnapshotCount(ctx.task.id) }),
     refused() {
       // Vitest stores soft failures on the test and refuses annotations while it is failed.
       const { result } = ctx.task;
@@ -193,4 +207,16 @@ function trialHooks(ctx: TestContext): TrialHooks {
       return 'expect.soft';
     },
   });
+}
+
+/** Vitest stores its snapshot counters by test ID in shared file state. */
+function localSnapshotCount(testId: string): number {
+  // A hook can create local expect before Vitest sets the file's snapshot state.
+  const state = expect.getState().snapshotState;
+  return (
+    (state?.added.get(testId) ?? 0) +
+    (state?.matched.get(testId) ?? 0) +
+    (state?.unmatched.get(testId) ?? 0) +
+    (state?.updated.get(testId) ?? 0)
+  );
 }

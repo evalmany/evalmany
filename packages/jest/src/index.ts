@@ -25,6 +25,7 @@ export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialk
  * `trialTimeoutMs`.
  */
 const NO_TIMEOUT = 2 ** 31 - 1;
+const CONCURRENT_REFUSAL = 'Jest shares expect state across concurrent tests';
 
 const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
 const scopeForFile = createSuiteScopes();
@@ -41,7 +42,16 @@ export function describeEval<I, O>(
   options: EvalOptions<I, O>,
   declare: (it: EvalIt<I, O>) => void,
 ): void {
-  declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
+  declareSuite(
+    createTestSuite(
+      name,
+      withDefaultReporters(options),
+      declare,
+      describeEval,
+      undefined,
+      CONCURRENT_REFUSAL,
+    ),
+  );
 }
 
 /** Declares a Jest suite from an eval definition. */
@@ -57,7 +67,7 @@ export function withDefaults(defaults: TrialPolicy): {
   describeEval: typeof describeEval;
   evalSuite: typeof evalSuite;
 } {
-  return bindSuiteDefaults(defaults, declareSuite, withDefaultReporters);
+  return bindSuiteDefaults(defaults, declareSuite, withDefaultReporters, CONCURRENT_REFUSAL);
 }
 
 function declareSuite(suite: Suite): void {

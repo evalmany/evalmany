@@ -68,7 +68,7 @@ describe('a key that the call does not take', () => {
     [
       'describeEval',
       { concurrency: 4 },
-      '"concurrency" is not an option; concurrency is an option of evalSuite and runEval; test bodies run in runner order',
+      '"concurrency" is not an option; use concurrent: true for runner-native concurrency in Vitest or node:test',
     ],
     ['describeEval', { policy: { trials: 3 } }, '"policy" is not an option'],
     [
@@ -94,7 +94,7 @@ describe('a key that the call does not take', () => {
     [
       'startRun',
       { concurrency: 2 },
-      '"concurrency" is not an option; concurrency is an option of evalSuite and runEval; test bodies run in runner order',
+      '"concurrency" is not an option; concurrency is an option of evalSuite and runEval',
     ],
     [
       'startRun',
@@ -121,6 +121,14 @@ describe('a key that the call does not take', () => {
       expect((thrown as Error).message).toMatch(new RegExp(`^${call}: "trial" is not an option`));
     },
   );
+
+  it.each([1, 'true', null])('refuses concurrent: %j before declaration', (concurrent) => {
+    expect(() =>
+      createTestSuite('concurrent option', { task, concurrent } as never, () => {
+        throw new Error('declaration should not run');
+      }),
+    ).toThrow(`describeEval: concurrent must be true or false, got ${JSON.stringify(concurrent)}`);
+  });
 
   it.each([
     ['startRun', () => startRun(definition, null as unknown as StartRunOptions)],

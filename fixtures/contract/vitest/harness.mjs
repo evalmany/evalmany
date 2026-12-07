@@ -47,6 +47,10 @@ export default {
     { name: 'shuffled', args: shuffled, detail: shuffled.join(' ') },
     { name: 'vmThreads', args: ['--pool=vmThreads'], detail: '--pool=vmThreads' },
   ],
+  nativeConcurrency: {
+    command: (dir, args) => command(dir, [...args, '--dir', join(import.meta.dirname, 'native')]),
+    args: [...shuffled, '--maxConcurrency=2'],
+  },
   // The abort run is the only test file in its directory, and the other runs do not scan it. The
   // reporter cancels the run (reporter.mjs), so no other test file may run with it.
   abort: { command: (dir) => command(dir, ['--dir', join(import.meta.dirname, 'abort')]) },

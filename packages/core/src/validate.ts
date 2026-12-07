@@ -65,7 +65,7 @@ export const RUN_OPTIONS = RUN_OPTION_NAMES.filter((name) => name !== 'signal');
 export const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
 /** The options that each call takes. */
 const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
-  describeEval: [...RUN_OPTIONS, 'task', ...POLICY_FIELDS, 'checks', 'name'],
+  describeEval: [...RUN_OPTIONS, 'task', ...POLICY_FIELDS, 'checks', 'name', 'concurrent'],
   evalSuite: [...RUN_OPTIONS, 'name', 'concurrency'],
   startRun: RUN_OPTION_NAMES,
   runEval: [...RUN_OPTION_NAMES, 'concurrency'],
@@ -209,7 +209,9 @@ function hintFor(call: OptionsOf, key: string): string {
       : '; retry a trial that ends in error with errorRetries';
   }
   if (key === 'concurrency') {
-    return '; concurrency is an option of evalSuite and runEval; test bodies run in runner order';
+    return definitionForm
+      ? '; concurrency is an option of evalSuite and runEval'
+      : '; use concurrent: true for runner-native concurrency in Vitest or node:test';
   }
   if (key === 'signal')
     return "; the adapter gives each case the abort signal of the runner's test";
@@ -264,6 +266,7 @@ interface ValidatedTestOptions<I, O> extends ValidatedRunOptions {
   task: Task<I, O>;
   checks: readonly SetCheck[];
   name: string;
+  concurrent: boolean;
 }
 
 /**
@@ -277,15 +280,27 @@ export function validateTestOptions<I, O>(
   policyDefaults?: ResolvedPolicy,
 ): ValidatedTestOptions<I, O> {
   const captured = captureOptions('describeEval', options);
-  const { task, trials, verdict, earlyStop, errorRetries, name: suiteName } = captured;
+  const { task, trials, verdict, earlyStop, errorRetries, name: suiteName, concurrent } = captured;
   if (suiteName != null) requireText('name', suiteName);
+  if (concurrent !== undefined && typeof concurrent !== 'boolean') {
+    throw new TypeError(
+      `describeEval: concurrent must be true or false, got ${describeValue(concurrent)}; use true for concurrent cases or omit the option`,
+    );
+  }
   const checkedOptions = validateRunOptions(captured, true);
   requireText('name', name);
   requireFunction('task', task);
   const checks = captureChecks(captured.checks);
   const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries }, policyDefaults);
   requireFixedTrials(checks, policy);
-  return { ...checkedOptions, name: suiteName ?? name, task, checks, policy };
+  return {
+    ...checkedOptions,
+    name: suiteName ?? name,
+    task,
+    checks,
+    policy,
+    concurrent: concurrent ?? false,
+  };
 }
 
 /** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */

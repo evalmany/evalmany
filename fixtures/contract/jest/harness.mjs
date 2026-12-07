@@ -79,6 +79,10 @@ export default {
     },
     { name: 'no globals', args: ['--injectGlobals=false'] },
   ],
+  nativeConcurrency: {
+    command: (dir, args) => command(dir, [...args, '--testMatch', '<rootDir>/native/*.test.cjs']),
+    args: ['--injectGlobals=false'],
+  },
   // The test file of the focused run is in a directory that the config does not match, so the other
   // runs do not run it: a focused test leaves out every other test of its file.
   only: { command: (dir) => command(dir, ['--testMatch', '<rootDir>/only/*.test.cjs']) },

@@ -63,7 +63,7 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 
 ## Reference
 
-Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
+Exports: `describeEval`, `evalSuite`, `evalMatchers`, `testExpect`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
 Give each eval in a collecting file a different name or full set of labels, even when it comes from a helper. See the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
@@ -92,11 +92,51 @@ Give each eval in a collecting file a different name or full set of labels, even
 | `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                                 |
 | `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                                |
 | `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                                            |
+| `concurrent`     | `false`                       | `describeEval` only; let Vitest or node:test run case tests concurrently. Jest refuses `true`.                                                                    |
 | `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                                       |
 
 In `describeEval`, `filter` receives a case with its id and marks, but its input is `undefined`.
 
 Invalid options, unknown keys, no tests, `it.for([])`, and async declaration callbacks throw at declaration.
+
+### Run cases concurrently
+
+Set `concurrent: true` to let Vitest run case tests together, up to its `maxConcurrency`. Trials of one case still run in order. The `set checks` test runs after all selected case tests.
+
+```ts
+import { describeEval, testExpect } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+describeEval('normalize', { task: (text: string) => text.trim(), concurrent: true }, (it) => {
+  it('left', async ({ run }) => testExpect(expect)(await run(' left')).toBe('left'));
+  it('right', async ({ run }) => testExpect(expect)(await run('right ')).toBe('right'));
+});
+```
+
+Call `testExpect(expect)` inside each concurrent trial to use its local assertions. In a serial trial or outside a trial it returns the `expect` you passed. Keep fixture state local to each concurrent case.
+
+Pass case data explicitly to custom asymmetric matchers instead of reading shared matcher state such as `this.currentTestName`: Vitest binds these matchers to the `expect` that registered them.
+
+```ts
+import { describeEval, testExpect } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+const fromCase = (expected: string) => ({
+  asymmetricMatch: (received: unknown) => received === expected,
+  toString: () => `fromCase(${expected})`,
+});
+
+describeEval(
+  'normalize with a matcher',
+  { task: (text: string) => text.trim(), concurrent: true },
+  (it) => {
+    it('left', async ({ run }) => {
+      const local = testExpect(expect);
+      local(await run(' left')).toEqual(fromCase('left'));
+    });
+  },
+);
+```
 
 ### One trial policy for each block
 
@@ -232,11 +272,11 @@ Check failures and definition-form case failures use the declaration stack.
 | Fake timers                                                                    | Clock-marked fake timers are refused; use `vi.useRealTimers()`. A call-through spy on the real `setTimeout` is allowed. |
 | `beforeEach`, `afterEach`, `test.extend`                                       | Run once per test; trials share fixture state. Create per-trial state in the body.                                      |
 | Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.                                                  |
-| `it.concurrent`, `it.fails`                                                    | Not provided; use `xfail` and separate files for parallel blocks.                                                       |
+| `it.concurrent`, `it.fails`                                                    | Not provided. Set suite option `concurrent: true` or mark a case `xfail`.                                               |
 
 ## In Vitest
 
-- Tests are ordered with `concurrent: false`, `shuffle: false`, `retry: 0`, `repeats: 0`, even under sequence flags. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
+- Shuffle, retries and repeats are disabled, even under sequence flags. Concurrency is off unless `describeEval` opts in. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
 - Each test and the closing hook have Vitest timeout `0`; `trialTimeoutMs` defaults to 120 seconds. Vitest's test signal reaches the case and aborts the trial on cancellation. The closing hook aborts a trial that still runs (a test that Vitest abandoned), then finishes the run.
 - `describeEval` calls `declare` immediately, outside `describe`; hooks declared there apply to the whole file. Workers run files separately; use `{ dir }` for custom file reporters.
 - Import the production code in a component eval, so that `vitest run --changed` selects the eval when that code changes.

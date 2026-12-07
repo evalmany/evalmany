@@ -17,6 +17,7 @@ export declare const evalMatchers: {
     }>;
 };
 export declare function evalSuite<I, O, E>(definition: EvalDefinition<I, O, E>, options?: SuiteOptions): void;
+export declare function testExpect<E extends (...args: never[]) => unknown>(runnerExpect: E): E;
 export declare function withDefaults(defaults: TrialPolicy): {
     describeEval: typeof describeEval;
     evalSuite: typeof evalSuite;

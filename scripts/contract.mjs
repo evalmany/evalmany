@@ -22,6 +22,7 @@
 //   workerFilter   { command(dir, args) }: run a name filter inside a real Jest worker
 //   parallelFiles  { files, args, command?, statesOnly? }: two files in parallel worker processes
 //   skipFilter     { args, command }: a node:test skip-pattern run
+//   nativeConcurrency  { args, command }: the test form's runner-native concurrency contract
 //   notice         explanation of a check unavailable on the current runtime, when applicable
 //   testOptions    the options that the adapter sets on each test, when the reporter reads them
 //   abort          { command(dir) }, for a runner with the `abort` capability: the arguments for
@@ -73,6 +74,7 @@ import {
   legacyTimerTables,
   matcherTables,
   nameFilters,
+  nativeConcurrencyTables,
   recordedByDefault,
   refusalTables,
   suiteErrors,
@@ -363,6 +365,12 @@ function runsOf(harness) {
       invocations: [args],
       ...all,
     })),
+    {
+      name: 'native concurrency',
+      invocations: [harness.nativeConcurrency.args],
+      command: harness.nativeConcurrency.command,
+      ...nativeConcurrencyTables(harness.name),
+    },
     ...(can.abort ? [{ name: 'abort', check: (dir) => checkAbort(dir, harness) }] : []),
     ...(harness.workerFilter
       ? [{ name: 'worker -t', check: (dir) => checkWorkerFilter(dir, harness) }]
@@ -832,14 +840,21 @@ function compareTests(records, expected, testOptions) {
     else if (!matches(actual, expectedRecord)) {
       problems.push(`"${name}": expected ${json(expectedRecord)}, got ${json(actual)}`);
     }
-    if (runnerOptions && testOptions && !isDeepStrictEqual(options, testOptions)) {
-      problems.push(`"${name}": runner options ${json(options)}, expected ${json(testOptions)}`);
-    }
+    const optionsProblem = compareTestOptions(name, options, testOptions, runnerOptions);
+    if (optionsProblem !== undefined) problems.push(optionsProblem);
   }
   for (const name of Object.keys(expected)) {
     if (!seen.has(name)) problems.push(`missing test "${name}"`);
   }
   return problems;
+}
+
+function compareTestOptions(name, actual, defaults, override) {
+  if (!defaults || override === false) return undefined;
+  const wanted = override === true ? defaults : { ...defaults, ...override };
+  if (!isDeepStrictEqual(actual, wanted)) {
+    return `"${name}": runner options ${json(actual)}, expected ${json(wanted)}`;
+  }
 }
 
 /**

@@ -95,7 +95,8 @@ test_capital_cities.py::set checks PASSED
 
 - `name` is the eval name, dataset id, and only positional parameter.
 - Every keyword option after `task` accepts `None` for its default.
-- Invalid options fail at module import. Mark another class or module for a different policy (`concurrency` exists only in `eval_suite`).
+- Invalid options fail at module import. Mark another class or module for a different policy.
+- `describe_eval` has no `concurrent` option. pytest runs tests serially unless you distribute them with [pytest-xdist](#pytest-xdist). The `concurrency` option belongs to `eval_suite`.
 - With `redact`, a native `assert run(text) == label` still prints its own values, outside core. Score through `eval_score` or a set check to send them through the hook.
 - Core's reported failures omit task frames and exception chains when `redact` is on. Duplicate-suite diagnostics display redacted label values, but the original labels still determine suite identity.
 

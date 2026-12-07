@@ -48,6 +48,7 @@ export function bindSuiteDefaults(
   defaults: TrialPolicy,
   declareSuite: (suite: Suite) => void,
   prepareOptions: <T>(options: T) => T,
+  concurrentRefusal?: string,
 ) {
   rejectUnknownKeys('withDefaults', defaults, POLICY_FIELDS);
   const policy = resolvePolicy(defaults);
@@ -57,7 +58,16 @@ export function bindSuiteDefaults(
     options: EvalOptions<I, O>,
     declare: (it: EvalIt<I, O>) => void,
   ): void {
-    declareSuite(createTestSuite(name, prepareOptions(options), declare, describeEval, policy));
+    declareSuite(
+      createTestSuite(
+        name,
+        prepareOptions(options),
+        declare,
+        describeEval,
+        policy,
+        concurrentRefusal,
+      ),
+    );
   }
 
   function evalSuite<I, O, E>(
@@ -87,9 +97,11 @@ export function createTrialHooks(options: {
   };
   withinTrial?: NonNullable<TrialHooks['withinTrial']> | undefined;
   refused?: (() => RefusedFeature | undefined) | undefined;
+  snapshotCount?: (() => number) | undefined;
 }): TrialHooks {
   rejectUnknownKeys('createTrialHooks', options, TRIAL_HOOKS_OPTIONS);
-  let snapshots = snapshotCount(options.expect.getState().snapshotState);
+  let snapshots =
+    options.snapshotCount?.() ?? snapshotCount(options.expect.getState().snapshotState);
   return {
     ...(options.withinTrial && { withinTrial: options.withinTrial }),
     afterTrial() {
@@ -100,7 +112,7 @@ export function createTrialHooks(options: {
         options.expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
         return 'expect.assertions';
       }
-      const count = snapshotCount(state.snapshotState);
+      const count = options.snapshotCount?.() ?? snapshotCount(state.snapshotState);
       if (count === snapshots) return undefined;
       snapshots = count;
       return 'snapshot';
@@ -112,6 +124,7 @@ const TRIAL_HOOKS_OPTIONS = optionNames<Parameters<typeof createTrialHooks>[0]>(
   expect: true,
   withinTrial: true,
   refused: true,
+  snapshotCount: true,
 });
 
 const SNAPSHOT_COUNTERS = ['added', 'matched', 'unmatched', 'updated'] as const;

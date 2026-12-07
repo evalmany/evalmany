@@ -438,6 +438,91 @@ export const tests = {
   'form default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 };
 
+/** The cases that opt in overlap, and checks run only after both case tests have ended. */
+export function nativeConcurrencyTables(runner) {
+  if (runner === 'jest') {
+    return {
+      tests: { 'refuses concurrent Jest tests': { state: 'passed' } },
+      suiteErrors: {},
+      events: {},
+    };
+  }
+  const group = runner === 'node-test' ? 'native concurrency > cases' : 'native concurrency';
+  const cases = { first: 'pass', second: 'pass' };
+  const passed = { state: 'passed', annotations: counts('2/2 trials passed') };
+  const marked = { ...passed, runnerOptions: { concurrent: true } };
+  const testTable = {
+    ...inSuite(group, { first: marked, second: marked }),
+    ...inSuite('native serial', { first: passed, second: passed }),
+    'native concurrency > set checks': { state: 'passed' },
+    'native serial > set checks': { state: 'passed' },
+  };
+  const eventTable = {
+    'native concurrency': {
+      peak: 2,
+      cases: caseEvents(testTable, group, cases),
+      checks: { 'all trials': 'pass' },
+    },
+    'native serial': {
+      peak: 1,
+      cases: caseEvents(testTable, 'native serial', cases),
+      checks: { 'all trials': 'pass' },
+    },
+  };
+  if (runner === 'node-test') {
+    const suite = 'native case abort';
+    const abortGroup = `${suite} > cases`;
+    Object.assign(
+      testTable,
+      inSuite(abortGroup, {
+        cancelled: coreError(
+          counts('0/0 trials passed, 1 error'),
+          '0/0 trials passed, 1 error, needs 2; Error: cancel one case',
+          'native-concurrency.mjs',
+        ),
+        survives: passed,
+      }),
+    );
+    eventTable[suite] = {
+      cases: caseEvents(testTable, abortGroup, { cancelled: 'error', survives: 'pass' }),
+      checks: {},
+    };
+  } else if (runner === 'vitest') {
+    const suite = 'native snapshot isolation';
+    Object.assign(
+      testTable,
+      inSuite(suite, {
+        snapshot: {
+          ...coreError(
+            counts('0/0 trials passed, 1 error'),
+            /^0\/0 trials passed, 1 error, needs 1; TypeError: snapshots do not work in an eval test:/,
+            'snapshot-isolation.eval.ts',
+            'TypeError',
+          ),
+          runnerOptions: { concurrent: true },
+        },
+        'other case': {
+          state: 'passed',
+          annotations: counts('1/1 trials passed'),
+          runnerOptions: { concurrent: true },
+        },
+      }),
+    );
+    eventTable[suite] = {
+      cases: caseEvents(testTable, suite, { snapshot: 'error', 'other case': 'pass' }),
+      checks: {},
+    };
+    const matcherSuite = 'native asymmetric matcher';
+    const assertion = {
+      state: 'passed',
+      annotations: counts('1/1 trials passed'),
+      runnerOptions: { concurrent: true },
+    };
+    Object.assign(testTable, inSuite(matcherSuite, { first: assertion, second: assertion }));
+  }
+  return { tests: testTable, suiteErrors: {}, events: eventTable };
+}
+
 /**
  * The runner features that do not combine with trials (design section 10). A test that uses one
  * ends in `error`, and the message says why. Only a runner that has the feature declares the test
@@ -880,7 +965,11 @@ export const duplicateFixtureTables = {
  * The evals whose suite has no `reporters` option. The adapter writes each of their runs to
  * `eval-results/` in the working directory (the workspace), and no other eval writes there.
  */
-export const recordedByDefault = ['default reporter', 'form default reporter'];
+export const recordedByDefault = [
+  'default reporter',
+  'form default reporter',
+  'native snapshot isolation',
+];
 
 /**
  * The run of the focused test: the run that the `only` command of a harness starts. Its test file

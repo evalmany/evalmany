@@ -100,6 +100,16 @@ node:test filters supplied through `NODE_OPTIONS` are not exposed by a public no
 
 In definition suites, requested cases and look-ahead work share one concurrency limit. At a limit of one, overlapping requests run one at a time without look-ahead. Above one, a request outside the look-ahead window reserves an available slot or waits for one. Capacity alone never skips a requested test.
 
+`describeEval` accepts `concurrent: true` to let Vitest or node:test schedule its case tests together. The default is `false`; `undefined` also uses the default. Other values are invalid. This is not `evalSuite`'s numeric `concurrency`: no case work starts ahead of its own runner test. The runner still applies focus and name filters, and trials of one case run in order. The `set checks` test runs after the selected case tests and their hooks, and sees all their recorded trials in declaration order.
+
+- Vitest schedules concurrent case tests as one group, using its `maxConcurrency`. The set-check test stays sequential. Use `testExpect(expect)` inside the trial to get the current test's local `expect` instead of Vitest's shared `expect`. Matcher scores and refused assertion features belong to that test.
+- node:test groups concurrent tests under a native `cases` child suite. The `set checks` test remains a sibling of that child suite. Rerun hints include the child in the case path and omit selectors that also match a generated child suite.
+- Jest refuses `concurrent: true` at declaration because concurrent tests do not have independent `expect` state. pytest's `describe_eval` has no such option: pytest runs tests serially unless the caller uses pytest-xdist to distribute them.
+
+A case's own abort signal or trial timeout does not directly cancel sibling tests. Its trial error still counts toward `maxErrors`: reaching this run-wide limit can stop sibling cases.
+
+Vitest refuses snapshot assertions made with `testExpect(expect)` even if a runner hook created the local `expect` before the trial. Pass case data explicitly to custom asymmetric matchers: Vitest binds them to the `expect` that registered them.
+
 In TypeScript, each serial runner signal stops only its own case. A request waiting for capacity does not call its filter or task if a cutoff already stopped it. Core records the same skipped case and reason as for a case blocked before its first trial. Set checks count that skip as missing evidence, not deliberate deselection. A run-wide cutoff counts in `stoppedBy` even if the suite closes before the case gets its slot. Close alone skips the runner test without recording a case or adding a stop cause. `fixtures/suite-close.json` pins these rules.
 Close uses its entry time for all queued deadline checks. A deadline that passes during queue shutdown does not add a stop cause.
 
