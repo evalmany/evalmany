@@ -532,15 +532,17 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 Use a set check when a requirement applies to a slice or to the whole eval.
 
 ```ts
-import { rate, tag } from '@trialkit/core';
+import { mean, rate, tag } from '@trialkit/core';
 
 export const checks = [
   rate({ name: 'deterministic regressions', where: tag('regression') }).atLeast(1),
   rate({ name: 'overall', over: 'trials' }).notWorseThan({ passes: 222, n: 240 }),
+  mean({ name: 'answer quality', scorer: 'quality', where: tag('support') }).atLeast(0.8),
 ];
 ```
 
 - Use `atLeast` for an absolute bar on deterministic cases. Use `notWorseThan` when you have baseline counts and want an interval for the change.
+- Use `mean` for a bar on the average score of one scorer (`scorer` is its `name`), for example a graded judge. Like a trial rate, it needs `earlyStop: false` when `trials` is above 1. A trial without a score from that scorer, for example after a typo in `scorer` or a task that threw, ends the check in `error`: the check never counts a missing score as 0. Python: `mean(name, scorer=..., where=...).at_least(x)`.
 - Use the default `over: 'cases'` for must-pass slices. To measure trial-rate drift, use `over: 'trials'` with `earlyStop: false`. Run every covered case and every requested trial for a rate gate.
 - Use synchronous `where` and `filter` predicates. If a check is partial, read its coverage reason before changing the bar. A passing check's numbers are in the `CheckCompleted` event.
 

@@ -1,10 +1,17 @@
 import { misuse } from './brands.js';
 import { failureReason, isFailure, isMisuse, toErrorInfo } from './errors.js';
-import { trialRateChecks } from './policy.js';
+import { countsTrials, type TrialCounting, trialCounting } from './policy.js';
 import { parseScore } from './score.js';
 import { passRates, type Rate, rateDifference, wilson } from './stats.js';
 import { describeValue, percent } from './text.js';
-import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
+import type {
+  CasePredicate,
+  CaseResult,
+  CheckResult,
+  EvalCase,
+  ScoreValue,
+  SetCheck,
+} from './types.js';
 import {
   optionNames,
   plainResult,
@@ -50,6 +57,33 @@ export interface RateOptions {
 
 const RATE_OPTIONS = optionNames<RateOptions>({ name: true, where: true, over: true });
 
+/** A set check from its `evaluate`. A check that counts trials carries its `TrialCounting`. */
+function setCheck(
+  name: string,
+  where: CasePredicate | undefined,
+  evaluate: SetCheck['evaluate'],
+  counting?: TrialCounting,
+): SetCheck {
+  if (counting !== undefined) Object.defineProperty(evaluate, countsTrials, { value: counting });
+  return { name, ...(where && { where }), evaluate };
+}
+
+/** A mean that differs from its threshold by no more than this passes: summing rounds. */
+const MEAN_TOLERANCE = 1e-12;
+
+function noTrialToAverage(name: string): string {
+  return `mean ${describeValue(name)}: no counted trial to average`;
+}
+
+function requireThreshold(kind: string, name: string, threshold: unknown): void {
+  // `typeof` first: a string such as '1' passes the comparisons, because JavaScript converts it.
+  if (!(typeof threshold === 'number' && threshold >= 0 && threshold <= 1)) {
+    throw new RangeError(
+      `${kind} ${describeValue(name)}: threshold must be from 0 to 1, got ${describeValue(threshold)}`,
+    );
+  }
+}
+
 /**
  * A pass-rate check: `rate({ name, where: tag('x') }).atLeast(0.95)` for an absolute bar, or
  * `.notWorseThan({ passes: 222, n: 240 })` against the counts of a baseline run. Throws a
@@ -73,19 +107,16 @@ export function rate(options: RateOptions): {
       `rate ${describeValue(name)}: over must be 'cases' or 'trials', got ${describeValue(over)}`,
     );
   }
-  const check = (evaluate: SetCheck['evaluate']): SetCheck => {
-    const made: SetCheck = { name, ...(where && { where }), evaluate };
-    if (over === 'trials') Object.defineProperty(evaluate, trialRateChecks, { value: true });
-    return made;
-  };
+  const check = (evaluate: SetCheck['evaluate']): SetCheck =>
+    setCheck(
+      name,
+      where,
+      evaluate,
+      over === 'trials' ? { words: "over 'trials'", needsEvidence: false } : undefined,
+    );
   return {
     atLeast(threshold) {
-      // `typeof` first: a string such as '1' passes the comparisons, because JavaScript converts it.
-      if (!(typeof threshold === 'number' && threshold >= 0 && threshold <= 1)) {
-        throw new RangeError(
-          `rate ${describeValue(name)}: threshold must be from 0 to 1, got ${describeValue(threshold)}`,
-        );
-      }
+      requireThreshold('rate', name, threshold);
       return check((results) => {
         const { passes, n } = passRates(results)[over];
         const value = passes / n;
@@ -113,6 +144,85 @@ export function rate(options: RateOptions): {
       });
     },
   };
+}
+
+export interface MeanOptions {
+  name: string;
+  /** The name of the scorer whose `value` the check averages. */
+  scorer: string;
+  where?: CasePredicate | undefined;
+}
+
+const MEAN_OPTIONS = optionNames<MeanOptions>({ name: true, scorer: true, where: true });
+
+/**
+ * A check on the mean score of one scorer: `mean({ name, scorer: 'quality' }).atLeast(0.8)`. It
+ * averages the `value` of that scorer over the pass and fail trials of the covered cases. Like a
+ * trial rate, it needs fixed trials. It ends in `error` when a counted trial has no score from the
+ * scorer, for example after a wrong scorer name. Throws a `TypeError` for an unknown option and
+ * `atLeast` throws a `RangeError` unless the threshold is a number from 0 to 1.
+ */
+export function mean(options: MeanOptions): { atLeast(threshold: number): SetCheck } {
+  rejectUnknownKeys('mean', options, MEAN_OPTIONS);
+  const { name, scorer, where } = options;
+  requireText('mean: name', name);
+  requireText('mean: scorer', scorer);
+  if (where !== undefined) requirePlainFunction('mean: where', where);
+  return {
+    atLeast(threshold) {
+      requireThreshold('mean', name, threshold);
+      return setCheck(
+        name,
+        where,
+        (results): ScoreValue => {
+          const average = meanScore(name, scorer, results);
+          return {
+            value: average.mean,
+            pass: average.mean >= threshold - MEAN_TOLERANCE,
+            reason: `mean ${scorer} ${percent(average.mean)} (n=${average.n}); needs ≥ ${percent(threshold)}`,
+            data: { ...average, threshold },
+          };
+        },
+        { words: 'mean', needsEvidence: true },
+      );
+    },
+  };
+}
+
+/**
+ * The mean of the scores of one scorer over the pass and fail trials of the results. Throws a
+ * misuse error when there is no such trial, or when a trial has no score from the scorer.
+ */
+function meanScore(
+  name: string,
+  scorer: string,
+  results: readonly CaseResult[],
+): { mean: number; n: number } {
+  let sum = 0;
+  let n = 0;
+  let trials = 0;
+  let unscored = 0;
+  for (const { trials: ran } of results) {
+    for (const trial of ran) {
+      if (trial.outcome === 'error') continue;
+      trials++;
+      const scores = trial.scores.filter((score) => score.name === scorer);
+      if (scores.length === 0) unscored++;
+      for (const { value } of scores) {
+        sum += value;
+        n++;
+      }
+    }
+  }
+  if (trials === 0) throw misuse(new Error(noTrialToAverage(name)));
+  if (unscored > 0) {
+    throw misuse(
+      new Error(
+        `mean ${describeValue(name)}: ${unscored} of ${trials} counted trials have no score from scorer ${describeValue(scorer)}; check the scorer name and that every trial ran the scorer`,
+      ),
+    );
+  }
+  return { mean: sum / n, n };
 }
 
 /** The counts of a baseline, each read once. Throws a `RangeError` unless they are a rate with n >= 1. */
@@ -216,6 +326,26 @@ function checkCases(
   return { counted, skipped, covered, ran, errored, observed, short };
 }
 
+/**
+ * The `error` of a check with nothing to evaluate: every covered case errored, or a check that
+ * needs evidence has no counted trial. Such a check never ends in `skip` or a partial outcome.
+ */
+function noEvidence(
+  check: SetCheck,
+  counted: number,
+  covered: number,
+  ran: number,
+  errored: number,
+): Omit<CheckResult, 'name'> | undefined {
+  if (ran === covered && errored > 0) {
+    return { outcome: 'error', reason: `${errored} of ${ran} cases errored` };
+  }
+  if (counted === 0 && trialCounting(check)?.needsEvidence) {
+    return { outcome: 'error', errorClass: 'misuse', reason: noTrialToAverage(check.name) };
+  }
+  return undefined;
+}
+
 function decideCheck(
   check: SetCheck,
   cases: readonly EvalCase<unknown, unknown>[],
@@ -234,9 +364,8 @@ function decideCheck(
   }
   const { counted, skipped, covered, ran, errored, observed, short } = slice;
   if (covered === 0) return { outcome: 'error', errorClass: 'misuse', reason: 'no cases match' };
-  if (ran === covered && errored > 0) {
-    return { outcome: 'error', reason: `${errored} of ${ran} cases errored` };
-  }
+  const withoutEvidence = noEvidence(check, counted.length, covered, ran, errored);
+  if (withoutEvidence !== undefined) return withoutEvidence;
   const sample = trialSample(check, counted.length, trials, observed, short);
   if (sample !== undefined && partialChecks === 'skip') {
     coverage.trials.push({ name: check.name, ...sample });
@@ -279,8 +408,7 @@ function trialSample(
   observed: number,
   short: boolean,
 ): TrialSample | undefined {
-  if (Object.getOwnPropertyDescriptor(check.evaluate, trialRateChecks)?.value !== true)
-    return undefined;
+  if (trialCounting(check) === undefined) return undefined;
   const requested = counted * trials;
   if (!Number.isFinite(requested)) {
     throw misuse(

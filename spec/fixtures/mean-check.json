@@ -1,0 +1,849 @@
+{
+  "name": "overall",
+  "rows": [
+    {
+      "why": "a mean equal to the threshold passes",
+      "scorer": "quality",
+      "threshold": 0.75,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "outcome": "fail",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.75
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.75
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.75,
+        "reason": "mean quality 75.0% (n=4); needs ≥ 75.0%",
+        "data": {
+          "mean": 0.75,
+          "n": 4,
+          "threshold": 0.75
+        }
+      }
+    },
+    {
+      "why": "a mean below the threshold fails",
+      "scorer": "quality",
+      "threshold": 0.5,
+      "cases": [
+        {
+          "outcome": "fail",
+          "trials": [
+            {
+              "outcome": "fail",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.25
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.5
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": false,
+        "value": 0.375,
+        "reason": "mean quality 37.5% (n=2); needs ≥ 50.0%",
+        "data": {
+          "mean": 0.375,
+          "n": 2,
+          "threshold": 0.5
+        }
+      }
+    },
+    {
+      "why": "a failing trial counts with its score",
+      "scorer": "quality",
+      "threshold": 0,
+      "cases": [
+        {
+          "outcome": "fail",
+          "trials": [
+            {
+              "outcome": "fail",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.25
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.25,
+        "reason": "mean quality 25.0% (n=1); needs ≥ 0.0%",
+        "data": {
+          "mean": 0.25,
+          "n": 1,
+          "threshold": 0
+        }
+      }
+    },
+    {
+      "why": "an error trial is left out",
+      "scorer": "quality",
+      "threshold": 0.5,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "outcome": "error",
+              "scores": []
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.5
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.75,
+        "reason": "mean quality 75.0% (n=2); needs ≥ 50.0%",
+        "data": {
+          "mean": 0.75,
+          "n": 2,
+          "threshold": 0.5
+        }
+      }
+    },
+    {
+      "why": "each trial of each case counts once, so a case with more trials weighs more",
+      "scorer": "quality",
+      "threshold": 0.5,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "outcome": "fail",
+          "trials": [
+            {
+              "outcome": "fail",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.6666666666666666,
+        "reason": "mean quality 66.7% (n=3); needs ≥ 50.0%",
+        "data": {
+          "mean": 0.6666666666666666,
+          "n": 3,
+          "threshold": 0.5
+        }
+      }
+    },
+    {
+      "why": "a score of another scorer is left out and each score of this scorer counts",
+      "scorer": "quality",
+      "threshold": 1,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "other",
+                  "value": 0
+                },
+                {
+                  "name": "quality",
+                  "value": 1
+                },
+                {
+                  "name": "quality",
+                  "value": 0.5
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": false,
+        "value": 0.75,
+        "reason": "mean quality 75.0% (n=2); needs ≥ 100.0%",
+        "data": {
+          "mean": 0.75,
+          "n": 2,
+          "threshold": 1
+        }
+      }
+    },
+    {
+      "why": "three scores of 0.1 equal the cutoff 0.1",
+      "scorer": "quality",
+      "threshold": 0.1,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.1
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.1
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.1
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.10000000000000002,
+        "reason": "mean quality 10.0% (n=3); needs ≥ 10.0%",
+        "data": {
+          "mean": 0.10000000000000002,
+          "n": 3,
+          "threshold": 0.1
+        }
+      }
+    },
+    {
+      "why": "three scores of 0.7 equal the cutoff 0.7, though their sum rounds down",
+      "scorer": "quality",
+      "threshold": 0.7,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.6999999999999998,
+        "reason": "mean quality 70.0% (n=3); needs ≥ 70.0%",
+        "data": {
+          "mean": 0.6999999999999998,
+          "n": 3,
+          "threshold": 0.7
+        }
+      }
+    },
+    {
+      "why": "ten scores of 0.7 equal the cutoff 0.7",
+      "scorer": "quality",
+      "threshold": 0.7,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.7
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.7000000000000001,
+        "reason": "mean quality 70.0% (n=10); needs ≥ 70.0%",
+        "data": {
+          "mean": 0.7000000000000001,
+          "n": 10,
+          "threshold": 0.7
+        }
+      }
+    },
+    {
+      "why": "ten scores of 0.8 equal the cutoff 0.8, though their sum rounds down",
+      "scorer": "quality",
+      "threshold": 0.8,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.8
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.7999999999999999,
+        "reason": "mean quality 80.0% (n=10); needs ≥ 80.0%",
+        "data": {
+          "mean": 0.7999999999999999,
+          "n": 10,
+          "threshold": 0.8
+        }
+      }
+    },
+    {
+      "why": "a mean within 1e-12 of the cutoff passes",
+      "scorer": "quality",
+      "threshold": 0.5,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.4999999999995
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": true,
+        "value": 0.4999999999995,
+        "reason": "mean quality 50.0% (n=1); needs ≥ 50.0%",
+        "data": {
+          "mean": 0.4999999999995,
+          "n": 1,
+          "threshold": 0.5
+        }
+      }
+    },
+    {
+      "why": "a mean more than 1e-12 below the cutoff fails",
+      "scorer": "quality",
+      "threshold": 0.5,
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 0.499999999998
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "pass": false,
+        "value": 0.499999999998,
+        "reason": "mean quality 50.0% (n=1); needs ≥ 50.0%",
+        "data": {
+          "mean": 0.499999999998,
+          "n": 1,
+          "threshold": 0.5
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "why": "a trial without a score of the scorer",
+      "scorer": "quality",
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "quality",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "outcome": "fail",
+              "scores": []
+            },
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "other",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "message": "mean \"overall\": 2 of 3 counted trials have no score from scorer \"quality\"; check the scorer name and that every trial ran the scorer"
+    },
+    {
+      "why": "a wrong scorer name",
+      "scorer": "quality",
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "pass",
+              "scores": [
+                {
+                  "name": "other",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "message": "mean \"overall\": 1 of 1 counted trials have no score from scorer \"quality\"; check the scorer name and that every trial ran the scorer"
+    },
+    {
+      "why": "no results",
+      "scorer": "quality",
+      "cases": [],
+      "message": "mean \"overall\": no counted trial to average"
+    },
+    {
+      "why": "only error trials",
+      "scorer": "quality",
+      "cases": [
+        {
+          "outcome": "pass",
+          "trials": [
+            {
+              "outcome": "error",
+              "scores": []
+            }
+          ]
+        }
+      ],
+      "message": "mean \"overall\": no counted trial to average"
+    }
+  ],
+  "runs": [
+    {
+      "why": "no case matches where",
+      "scripts": {
+        "a": ["pass"]
+      },
+      "tags": {},
+      "xfail": [],
+      "where": "missing",
+      "partialChecks": ["skip", "fail"],
+      "expected": {
+        "outcome": "error",
+        "reason": "no cases match",
+        "ok": false
+      }
+    },
+    {
+      "why": "every covered case is xfail",
+      "scripts": {
+        "a": ["pass"],
+        "b": ["fail"]
+      },
+      "tags": {
+        "b": ["target"]
+      },
+      "xfail": ["b"],
+      "where": "target",
+      "partialChecks": ["skip", "fail"],
+      "expected": {
+        "outcome": "error",
+        "reason": "mean \"overall\": no counted trial to average",
+        "ok": false
+      }
+    },
+    {
+      "why": "every covered case is xpass",
+      "scripts": {
+        "a": ["pass"],
+        "b": ["pass"]
+      },
+      "tags": {
+        "b": ["target"]
+      },
+      "xfail": ["b"],
+      "where": "target",
+      "partialChecks": ["skip", "fail"],
+      "expected": {
+        "outcome": "error",
+        "reason": "mean \"overall\": no counted trial to average",
+        "ok": false
+      }
+    },
+    {
+      "why": "no covered case ran",
+      "scripts": {
+        "a": ["pass"],
+        "b": ["pass"]
+      },
+      "tags": {
+        "b": ["target"]
+      },
+      "xfail": [],
+      "where": "target",
+      "partialChecks": ["skip", "fail"],
+      "expected": {
+        "outcome": "error",
+        "reason": "mean \"overall\": no counted trial to average",
+        "ok": false
+      },
+      "filter": ["a"]
+    },
+    {
+      "why": "a covered case that ran keeps the partial rule, as a rate does",
+      "scripts": {
+        "a": ["pass"],
+        "b": ["pass"]
+      },
+      "tags": {
+        "a": ["target"],
+        "b": ["target"]
+      },
+      "xfail": [],
+      "where": "target",
+      "partialChecks": ["skip"],
+      "expected": {
+        "outcome": "skip",
+        "reason": "partial: 1 of 2 cases ran"
+      },
+      "filter": ["a"]
+    },
+    {
+      "why": "a covered case that ran keeps the partial rule under partialChecks fail",
+      "scripts": {
+        "a": ["pass"],
+        "b": ["pass"]
+      },
+      "tags": {
+        "a": ["target"],
+        "b": ["target"]
+      },
+      "xfail": [],
+      "where": "target",
+      "partialChecks": ["fail"],
+      "expected": {
+        "outcome": "fail",
+        "reason": "partial: 1 of 2 cases ran"
+      },
+      "filter": ["a"]
+    }
+  ]
+}

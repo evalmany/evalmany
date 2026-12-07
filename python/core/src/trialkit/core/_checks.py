@@ -1,4 +1,4 @@
-"""Set checks: a pass rate over many cases, and the rules that decide when a check can run."""
+"""Set checks: a pass rate or a mean score over many cases, and when a check can run."""
 
 from __future__ import annotations
 
@@ -109,12 +109,7 @@ class RateBuilder:
     def at_least(self, threshold: float) -> RateCheck:
         """The check passes when the rate is at least `threshold`, from 0 to 1."""
         __tracebackhide__ = True
-        is_number = isinstance(threshold, int | float) and not isinstance(threshold, bool)
-        if not (is_number and 0 <= threshold <= 1):
-            raise ValueError(
-                f"rate {describe_value(self.name)}: threshold must be from 0 to 1, "
-                f"got {describe_value(threshold)}"
-            )
+        _require_threshold("rate", self.name, threshold)
         return RateCheck(name=self.name, where=self.where, over=self.over, threshold=threshold)
 
     def not_worse_than(self, baseline: Rate) -> NotWorseCheck:
@@ -168,9 +163,121 @@ def rate(
     return RateBuilder(name=name, where=where, over=over)
 
 
-def counts_trials(check: object) -> bool:
-    """Whether the check is a `rate(...)` check with `over="trials"`, which needs fixed trials."""
-    return isinstance(check, RateCheck | NotWorseCheck) and check.over == "trials"
+@dataclass(frozen=True, slots=True)
+class MeanCheck:
+    """A mean-score check. Make one with `mean(...).at_least(threshold)`."""
+
+    name: str
+    where: CasePredicate | None
+    scorer: str
+    threshold: float
+
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+        average, n = _mean_score(self.name, self.scorer, results)
+        return ScoreValue(
+            value=average,
+            passed=average >= self.threshold - _MEAN_TOLERANCE,
+            reason=(
+                f"mean {self.scorer} {_percent(average)} (n={n}); "
+                f"needs ≥ {_percent(self.threshold)}"
+            ),
+            data={"mean": average, "n": n, "threshold": self.threshold},
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class MeanBuilder:
+    """What `mean(...)` returns. Call `at_least(threshold)`."""
+
+    name: str
+    where: CasePredicate | None
+    scorer: str
+
+    def at_least(self, threshold: float) -> MeanCheck:
+        """The check passes when the mean score is at least `threshold`, from 0 to 1."""
+        __tracebackhide__ = True
+        _require_threshold("mean", self.name, threshold)
+        return MeanCheck(name=self.name, where=self.where, scorer=self.scorer, threshold=threshold)
+
+
+def mean(name: str, *, scorer: str, where: CasePredicate | None = None) -> MeanBuilder:
+    """A check on the mean score of one scorer: `mean("tone", scorer="quality").at_least(0.8)`.
+
+    It averages the `value` of the scorer named `scorer` over the pass and fail trials of the
+    covered cases. Like a trial rate, it needs fixed trials: a definition with `early_stop=True`
+    and more than one trial refuses it. It ends in `error` when a counted trial has no score from
+    the scorer, for example after a wrong scorer name. `None` for `where` counts as not given.
+    The result is not a check yet: call `at_least(threshold)` on it.
+    """
+    __tracebackhide__ = True
+    for option, value in (("name", name), ("scorer", scorer)):
+        if not isinstance(value, str) or value == "":
+            raise TypeError(
+                f"mean: {option} must be a non-empty string, got {describe_value(value)}"
+            )
+    if where is not None:
+        require_plain_function("mean: where", where)
+    return MeanBuilder(name=name, where=where, scorer=scorer)
+
+
+# A mean that differs from its threshold by no more than this passes: summing rounds.
+_MEAN_TOLERANCE = 1e-12
+
+
+def _no_trial_to_average(name: str) -> str:
+    return f"mean {describe_value(name)}: no counted trial to average"
+
+
+def _mean_score(name: str, scorer: str, results: Sequence[CaseResult]) -> tuple[float, int]:
+    """The mean of the scores of one scorer over the pass and fail trials of the results.
+
+    Raises a misuse error when there is no such trial, or when a trial has no score from the scorer.
+    """
+    total = 0.0
+    n = trials = unscored = 0
+    for result in results:
+        for trial in result.trials:
+            if trial.outcome == "error":
+                continue
+            trials += 1
+            values = [score.value for score in trial.scores if score.name == scorer]
+            unscored += not values
+            for value in values:
+                total += value
+                n += 1
+    if trials == 0:
+        raise misuse(ValueError(_no_trial_to_average(name)))
+    if unscored:
+        raise misuse(
+            ValueError(
+                f"mean {describe_value(name)}: {js_number(unscored)} of {js_number(trials)} "
+                f"counted trials have no score from scorer {describe_value(scorer)}; check the "
+                "scorer name and that every trial ran the scorer"
+            )
+        )
+    return total / n, n
+
+
+def fixed_trials_label(check: object) -> str | None:
+    """The words that describe a check that counts trials and needs fixed trials, else `None`."""
+    if isinstance(check, MeanCheck):
+        return "mean"
+    if isinstance(check, RateCheck | NotWorseCheck) and check.over == "trials":
+        return "over 'trials'"
+    return None
+
+
+def _require_threshold(kind: str, name: str, threshold: object) -> None:
+    __tracebackhide__ = True
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, int | float)
+        or not 0 <= threshold <= 1
+    ):
+        raise ValueError(
+            f"{kind} {describe_value(name)}: threshold must be from 0 to 1, "
+            f"got {describe_value(threshold)}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,7 +357,7 @@ def evaluate_check(
 def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
     """Calls `evaluate`. An error that is no infrastructure problem is the verdict of the check."""
     # The built-in rate checks only count outcomes. Custom checks get detached evidence.
-    rows = counted if type(check) in (RateCheck, NotWorseCheck) else detach(counted)
+    rows = counted if type(check) in (RateCheck, NotWorseCheck, MeanCheck) else detach(counted)
     try:
         result = plain_result(f'check "{check.name}".evaluate', check.evaluate(rows))
     except (Exception, asyncio.CancelledError) as error:
@@ -312,11 +419,13 @@ def _decide(
         )
 
     case_partial = ran < covered
-    if not case_partial and errored:
-        return CheckResult(name=name, outcome="error", reason=f"{errored} of {ran} cases errored")
+    if (verdict := _without_evidence(check, counted, covered, ran, errored)) is not None:
+        return verdict
 
     sample = (
-        _trial_sample(len(counted), trials, observed, short=short) if counts_trials(check) else None
+        _trial_sample(len(counted), trials, observed, short=short)
+        if fixed_trials_label(check) is not None
+        else None
     )
     if sample is not None and collect:
         coverage.trials.append((name, *sample))
@@ -342,6 +451,27 @@ def _decide(
         if counted
         else CheckResult(name=name, outcome="skip", reason="every covered case is xfail or xpass")
     )
+
+
+def _without_evidence(
+    check: SetCheck, counted: Sequence[CaseResult], covered: int, ran: int, errored: int
+) -> CheckResult | None:
+    """The `error` of a check with nothing to evaluate, or `None`.
+
+    That is every covered case erroring, or a `mean(...)` check with no counted trial: a mean
+    never ends in `skip` or a partial outcome over no evidence.
+    """
+    name = check.name
+    if ran == covered and errored:
+        return CheckResult(name=name, outcome="error", reason=f"{errored} of {ran} cases errored")
+    if not counted and isinstance(check, MeanCheck):
+        return CheckResult(
+            name=name,
+            outcome="error",
+            error_class="misuse",
+            reason=_no_trial_to_average(name),
+        )
+    return None
 
 
 def _trial_sample(

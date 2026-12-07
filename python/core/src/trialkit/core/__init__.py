@@ -1,5 +1,5 @@
 from trialkit.core._cases import cases_from_rows, read_cases
-from trialkit.core._checks import rate, tag
+from trialkit.core._checks import mean, rate, tag
 from trialkit.core._context import TrialContext
 from trialkit.core._decision import (
     DecisionAnswer,
@@ -170,6 +170,7 @@ __all__ = [
     "is_infrastructure_error",
     "jsonl_file",
     "junit_file",
+    "mean",
     "model_calls_of",
     "omit_passing_outputs",
     "pass_at_k",

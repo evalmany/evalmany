@@ -62,6 +62,17 @@ Set-check `evaluate` is synchronous. Async functions fail at declaration. A plai
 
 `scoreInterval(rate, n)` / `score_interval(rate, n)` accepts any finite `n > 0`, including subnormal counts. Compute Wilson's formula as `denominator = n + z²`, `center = (rate*n + z²/2) / denominator` and `half = z*sqrt(rate*(1-rate)*n + z²/4) / denominator`. Clamp the bounds to `[0, 1]`, with exact endpoints for rates 0 and 1. This operation order avoids squaring a tiny denominator. `fixtures/score-interval-boundaries.json` pins ordinary, subnormal and very large counts.
 
+## Mean score check
+
+`mean({ name, scorer, where? }).atLeast(x)` (Python: `mean(name, scorer=..., where=...).at_least(x)`) gates the mean of one scorer's `value` over trials. `name` and `where` follow `rate`: the same validation, the same `where` rule, and the same coverage outcomes (`no cases match`, `k of n cases errored`, `partial: ...`). A `mean` check never ends in `skip` over no evidence, so it differs from `rate` in one case, below. `scorer` is the name of a scorer, a non-empty string. `x` is a number from 0 to 1, because scorer values are; a bad `x` has the error text of `rate`, starting with `mean` instead of `rate`.
+
+- **Observations.** Each trial of a covered `pass` or `fail` case that ended in `pass` or `fail` supplies every score that has the name `scorer`, in dataset, trial and record order. Error trials supply none, as in a trial rate. A trial that fails supplies its score too. The mean is the sum of the values, added left to right in binary64, divided by their count `n`.
+- **Fixed trials.** The check counts trials, so it follows the rules of a built-in trial-rate check: `earlyStop` with `trials > 1` refuses it at declaration (`checks[i] "name": mean needs fixed trials, ...`), and a short trial sample is `partial`.
+- **No evidence is `error`, never green.** The check ends in `error`, with the misuse class, whenever no covered case supplies a counted trial, whatever the reason: every covered case is `xfail` or `xpass`, or no covered case ran (a filter, a shard, a skip) (`mean "name": no counted trial to average`). Only a case that did not run, with other covered cases counted, is partial as for `rate`. A check that covers no case is `no cases match`. A check also ends in `error` when any counted trial has no score from `scorer`. The second covers a wrong scorer name, a task that threw (no scorer ran) and a test-form body that did not score. It names the number of such trials and the scorer. A missing value never counts as 0 and never drops out of the mean, because either choice would let a failing trial raise the mean.
+- **Result.** `value` is the plain left-to-right mean. `pass` is `mean >= x - 1e-12`: summing rounds, so ten scores of 0.8 add to a mean just below 0.8. Core defines this tolerance once for each language; the judge's `GRADE_TOLERANCE` is a different constant. The reason is `mean <scorer> <mean as a percent with one decimal> (n=<n>); needs ≥ <x as a percent>`. `data` is `{ mean, n, threshold }`.
+
+`fixtures/mean-check.json` pins the value, reason and data of each row (`rows`, including cutoff rounding), the error message of each missing-score case (`errors`), and the outcome, reason and `summary.ok` of whole runs (`runs`, one per `partialChecks` value) for both languages.
+
 ## Paired case change
 
 The CLI comparison uses one observation per comparable case. For case i, let
@@ -223,6 +234,7 @@ unique eligible cases and counted trials beside each available estimate.
 - `usage-calls.json`: task and scorer usage calls, including empty calls, explicit zero and optional fields set to `null`. Each row pins the total and attribution fields of `TrialCompleted`; `null` for an expected field means absent.
 - `wilson.json`: 95% Wilson intervals, to 1e-12.
 - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
+- `mean-check.json`: results with trial scores, and the value, reason and data of `mean(...).atLeast(x)`, or its misuse error.
 - `pass-at-k.json`: exact double results of the prescribed operations, invalid arguments, and aggregate cases. The `oracle` rows use the independently rounded ratio `(C(n,k) - C(n-c,k)) / C(n,k)`, with a maximum error of four ULPs, or exact 1 when the odds round to 1.
 - `cli/fisher-tail.json`: exact one-sided Fisher tails, unsafe sums and the enumeration limit.
 - `cli/paired-change.json`: paired moments, published binary example, fractional rates and edge cases.

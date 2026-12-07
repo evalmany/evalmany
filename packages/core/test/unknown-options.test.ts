@@ -9,6 +9,7 @@ import {
   consoleReporter,
   fromFunction,
   fromStream,
+  mean,
   rate,
   tag,
 } from '../src/index.js';
@@ -45,6 +46,11 @@ describe('a key that is not an option', () => {
       'rate',
       () => rate({ name: 'r', were: tag('a') } as never),
       'rate: "were" is not an option; did you mean "where"?',
+    ],
+    [
+      'mean',
+      () => mean({ name: 'm', scorer: 's', were: tag('a') } as never),
+      'mean: "were" is not an option; did you mean "where"?',
     ],
     [
       'casesFromRows',

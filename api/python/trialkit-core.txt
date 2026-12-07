@@ -2,7 +2,7 @@
 
 === core/__init__.pyi ===
 from trialkit.core._cases import cases_from_rows as cases_from_rows, read_cases as read_cases
-from trialkit.core._checks import rate as rate, tag as tag
+from trialkit.core._checks import mean as mean, rate as rate, tag as tag
 from trialkit.core._context import TrialContext as TrialContext
 from trialkit.core._decision import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, DecisionReply as DecisionReply, DecisionRequest as DecisionRequest, from_decision_function as from_decision_function
 from trialkit.core._definitions import AtLeast as AtLeast, CasePredicate as CasePredicate, Dataset as Dataset, EvalCase as EvalCase, EvalDefinition as EvalDefinition, Metadata as Metadata, PartialChecks as PartialChecks, ScoreValue as ScoreValue, Scorer as Scorer, SetCheck as SetCheck, Task as Task, Verdict as Verdict, scorer as scorer
@@ -22,7 +22,7 @@ from trialkit.core._stream import from_async_stream as from_async_stream, from_s
 from trialkit.core._with_usage import with_usage as with_usage
 from trialkit.core.stats import Interval as Interval, PassRates as PassRates, Rate as Rate, RateDifference as RateDifference, pass_at_k as pass_at_k, pass_hat_k as pass_hat_k, pass_rates as pass_rates, rate_difference as rate_difference, wilson as wilson
 
-__all__ = ['cases_from_rows', 'read_cases', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'Redact', 'RedactionRecord', 'omit_passing_outputs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunError', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+__all__ = ['cases_from_rows', 'read_cases', 'mean', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'Redact', 'RedactionRecord', 'omit_passing_outputs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunError', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
 
 === core/_cases.pyi ===
 import os
@@ -79,7 +79,24 @@ class RateBuilder:
     def not_worse_than(self, baseline: Rate) -> NotWorseCheck: ...
 
 def rate(name: str, *, where: CasePredicate | None = None, over: Literal['cases', 'trials'] | None = 'cases') -> RateBuilder: ...
-def counts_trials(check: object) -> bool: ...
+
+@dataclass(frozen=True, slots=True)
+class MeanCheck:
+    name: str
+    where: CasePredicate | None
+    scorer: str
+    threshold: float
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue: ...
+
+@dataclass(frozen=True, slots=True)
+class MeanBuilder:
+    name: str
+    where: CasePredicate | None
+    scorer: str
+    def at_least(self, threshold: float) -> MeanCheck: ...
+
+def mean(name: str, *, scorer: str, where: CasePredicate | None = None) -> MeanBuilder: ...
+def fixed_trials_label(check: object) -> str | None: ...
 
 @dataclass(frozen=True, slots=True)
 class CheckCoverage:

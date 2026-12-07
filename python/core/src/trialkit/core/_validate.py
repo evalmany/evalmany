@@ -17,7 +17,7 @@ from functools import partial
 from types import MappingProxyType, MemberDescriptorType
 from typing import Any, Literal, TypeGuard, cast
 
-from trialkit.core._checks import RateBuilder, counts_trials
+from trialkit.core._checks import MeanBuilder, RateBuilder, fixed_trials_label
 from trialkit.core._definitions import (
     CasePredicate,
     Dataset,
@@ -275,20 +275,22 @@ def check_eval(name: object, task: object, checks: object) -> tuple[bool, tuple[
 
 
 def require_fixed_trials(checks: Sequence[object] | None, policy: TrialPolicy) -> None:
-    """Raises a `ValueError` for a `rate(...)` check with `over="trials"` under early stop.
+    """Raises a `ValueError` for a `rate(...)` check with `over="trials"`, or a `mean(...)` check,
+    under early stop.
 
     With `early_stop` and more than one trial, a case stops once its verdict is decided, so the
-    pooled trial pass rate weights each case by the trials that it ran: the rate is biased, and it
+    pooled trials weight each case by the trials that it ran: the result is biased, and it
     depends on the policy.
     """
     __tracebackhide__ = True
     if not (policy.early_stop and policy.trials > 1):
         return
     for index, check in enumerate(checks or ()):
-        if counts_trials(check):
+        label = fixed_trials_label(check)
+        if label is not None:
             raise ValueError(
-                f"checks[{index}] {describe_value(getattr(check, 'name', _MISSING))}: over "
-                "'trials' needs fixed trials, so early_stop must be false when trials is above 1; "
+                f"checks[{index}] {describe_value(getattr(check, 'name', _MISSING))}: {label} "
+                "needs fixed trials, so early_stop must be false when trials is above 1; "
                 f"got early_stop true and trials {policy.trials}"
             )
 
@@ -620,11 +622,10 @@ def _check_checks(checks: object) -> tuple[SetCheck, ...]:
     for index, check in enumerate(registered):
         evaluate = getattr(check, "evaluate", _MISSING)
         if not callable(evaluate):
-            hint = (
-                f'; rate("{check.name}") has no threshold: call .at_least(threshold)'
-                if isinstance(check, RateBuilder)
-                else ""
-            )
+            hint = ""
+            if isinstance(check, RateBuilder | MeanBuilder):
+                kind = "rate" if isinstance(check, RateBuilder) else "mean"
+                hint = f'; {kind}("{check.name}") has no threshold: call .at_least(threshold)'
             raise TypeError(
                 f"checks[{index}].evaluate must be a function, got {_shown(evaluate)}{hint}"
             )

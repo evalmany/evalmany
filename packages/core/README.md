@@ -265,6 +265,24 @@ export const options: RunOptions = {
 - A trial-rate check refuses an eligible `pass`/`fail` observation total beyond the finite-double range as misuse; use fewer cases or trials.
 - Case rates suit must-pass slices, while trial rates detect drift missed by saturating verdicts. Neither removes correlation across repeated trials.
 
+`mean({ name, scorer, where? })` gates the mean `value` of one scorer. `.atLeast(threshold)` takes a number from 0 through 1 and is required.
+
+```ts
+import { mean, tag } from '@trialkit/core';
+
+export const check = mean({ name: 'tone', scorer: 'quality', where: tag('support') }).atLeast(0.8);
+```
+
+| `MeanOptions` field | Default               | Meaning                                    |
+| ------------------- | --------------------- | ------------------------------------------ |
+| `name`              | Required              | Unique check name.                         |
+| `scorer`            | Required              | The `name` of the scorer to average.       |
+| `where`             | All non-skipped cases | Cases covered by the check, as for `rate`. |
+
+- The mean covers every score of that scorer in the pass and fail trials of the covered cases. Error trials add none. Check data holds `mean`, `n` (the number of scores) and `threshold`.
+- It needs fixed trials, as `over: 'trials'` does: `earlyStop: true` with `trials > 1` refuses it, and a short trial sample is partial.
+- A trial that has no score from the scorer ends the check in `error` (misuse): a wrong scorer name, a task that threw, or a body that did not score. A missing score never counts as 0 and never drops out of the mean. A check with no counted trial ends in `error`, never `skip`: every covered case is `xfail` or `xpass`, or none ran. It passes when `mean >= threshold - 1e-12`: a mean that rounding puts at most 1e-12 below the threshold still passes.
+
 Checks run after all cases of their eval. Core decides these outcomes before calling `evaluate` (first matching row wins):
 
 | Situation                                                                                                                                                             | Outcome and reason                                                                                                      |
@@ -275,6 +293,7 @@ Checks run after all cases of their eval. Core decides these outcomes before cal
 | Every covered case ended in `xfail` or `xpass`                                                                                                                        | `skip`, `every covered case is xfail or xpass`                                                                          |
 | A built-in trial-rate check has too few counted trials for a decided case                                                                                             | `skip` or `fail`, as above; `partial: <observed> of <requested> trials ran`                                             |
 
+- A `mean` check with no counted trial is `error` in every row above, never `skip`: a gate without evidence never passes.
 - Otherwise, `evaluate` receives covered `pass` and `fail` cases (`xfail` and `xpass` cases are excluded).
 - `where` and `evaluate` are synchronous. Async functions fail early; returned thenables are observed and refused as misuse. Callback errors do not block reporter finalization.
 - A throwing `where`, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`). Any other thrown value is a `fail` with its message as the reason. An invalid returned score is an `error`.

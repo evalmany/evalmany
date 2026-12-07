@@ -78,12 +78,32 @@ export function decide(
   return undefined;
 }
 
-/** Stable evaluator marker: copied checks and ESM/CommonJS instances share the rule. */
-export const trialRateChecks = Symbol.for('trialkit:trial-rate');
+/** What a check that counts trials says about itself. */
+export interface TrialCounting {
+  /** Names the check in the refusal under early stop, such as `mean`. */
+  readonly words: string;
+  /** Whether the check ends in `error`, not `skip` or `fail`, when no trial counted. */
+  readonly needsEvidence: boolean;
+}
 
 /**
- * Refuses a trial-rate check under early stop with more than one trial. A case stops once its
- * verdict is decided, so the pooled rate weights each case by the trials it ran and is biased.
+ * Stable key of the `TrialCounting` on the `evaluate` of a check: copied checks and ESM/CommonJS
+ * instances share the rule.
+ */
+export const countsTrials = Symbol.for('trialkit:trial-rate');
+
+/** The `TrialCounting` of a check, or `undefined` when it does not count trials. */
+export function trialCounting(check: SetCheck): TrialCounting | undefined {
+  const counting: unknown = Object.getOwnPropertyDescriptor(check.evaluate, countsTrials)?.value;
+  return typeof counting === 'object' && counting !== null
+    ? (counting as TrialCounting)
+    : undefined;
+}
+
+/**
+ * Refuses a check that counts trials (a trial rate, a mean score) under early stop with more than
+ * one trial. A case stops once its verdict is decided, so the pooled trials weight each case by the
+ * trials it ran and are biased.
  */
 export function requireFixedTrials(
   checks: readonly SetCheck[] | null | undefined,
@@ -91,9 +111,10 @@ export function requireFixedTrials(
 ): void {
   if (!(earlyStop && trials > 1)) return;
   for (const [index, check] of (checks ?? []).entries()) {
-    if (Object.getOwnPropertyDescriptor(check.evaluate, trialRateChecks)?.value === true) {
+    const counting = trialCounting(check);
+    if (counting !== undefined) {
       throw new RangeError(
-        `checks[${index}] ${describeValue(check.name)}: over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials ${trials}`,
+        `checks[${index}] ${describeValue(check.name)}: ${counting.words} needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials ${trials}`,
       );
     }
   }
