@@ -4,7 +4,7 @@ Instructions for coding agents and contributors in this repository. Layout, requ
 
 ## Commands
 
-Run `pnpm check:merge` before you commit and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
+Run `pnpm check:merge` before you merge and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
 
 ```sh
 pnpm install && uv sync

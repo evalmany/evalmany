@@ -1,6 +1,17 @@
 # Decision models
 
-A decision client answers bounded questions about JSON state. `DecisionRequest` holds `state` and an ordered list of named questions. A question is `yesNo` with `name` and `text`, `score` with those fields and 2 to 10 distinct ordered `levels`, or `choice` with those fields and at least two distinct `options`. `DecisionReply` holds `model`, answers, and optional token `usage`. An answer has the same `name` and `kind` as its question. A yes/no answer has `probability` for yes. A score answer has ordered `probabilities`. A choice answer has probabilities by option. Score and choice answers can have `confidence`. A `DecisionClient` has `id` and `decide`; `fromDecisionFunction` / `from_decision_function` adapts a function. TypeScript passes the trial abort signal; Python cancels the awaitable.
+A decision client answers bounded questions about JSON state.
+
+- `DecisionRequest` holds `state` and an ordered list of named questions.
+- A question is `yesNo` with `name` and `text`, `score` with those fields and 2 to 10 distinct ordered `levels`, or `choice` with those fields and at least two distinct `options`.
+- `DecisionReply` holds `model`, answers, and optional token `usage`.
+- An answer has the same `name` and `kind` as its question.
+- A yes/no answer has `probability` for yes.
+- A score answer has ordered `probabilities`.
+- A choice answer has probabilities by option.
+- Score and choice answers can have `confidence`.
+- A `DecisionClient` has `id` and `decide`; `fromDecisionFunction` / `from_decision_function` adapts a function.
+- TypeScript passes the trial abort signal; Python cancels the awaitable.
 
 ## Judge
 
@@ -34,127 +45,189 @@ Non-strict decision scores also record `data.threshold` for [human-label selecti
 
 ## Built-in metric questions
 
-Each built-in metric version owns one question set. The set version is the metric version, not an independent option. Current verdict questions are authored in [`decision-sets.yaml`](judge-templates/decision-sets.yaml) under `id@version`. The generator sets their threshold to 0.8. It builds each choice set from the entire authored metric definition and label credits, with threshold 0.5.
+Each built-in metric version owns one question set.
 
-The generator checks questions with the decision judge's validator. Current questions may name only declared evidence and the trusted `rubric`. The check includes exact field names and explicit `state.field` or `state["field"]` references. The [coverage table](judge-templates/decision-sets.md) maps every verdict version's passing and failing edges to its questions.
+- The set version is the metric version, not an independent option.
+- Current verdict questions are authored in [`decision-sets.yaml`](judge-templates/decision-sets.yaml) under `id@version`.
+- The generator sets their threshold to 0.8.
+- It builds each choice set from the entire authored metric definition and label credits, with threshold 0.5.
 
-[`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `threshold`, `questions`, `hash` and `templateHash` under `id@version`. The set hash covers version, threshold and ordered questions. The generator checks the version binding and both hashes for each historical template and set. If either half is missing, it writes nothing. It uses the stored historical questions instead of compiling them from current sources.
-Only a version older than the current `metrics/<id>.yaml` is historical. A missing current definition stops generation even when every stored hash matches.
+The generator checks questions with the decision judge's validator.
+
+- Current questions may name only declared evidence and the trusted `rubric`.
+- The check includes exact field names and explicit `state.field` or `state["field"]` references.
+- The [coverage table](judge-templates/decision-sets.md) maps every verdict version's passing and failing edges to its questions.
+
+[`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `threshold`, `questions`, `hash` and `templateHash` under `id@version`.
+
+- The set hash covers version, threshold and ordered questions.
+- The generator checks the version binding and both hashes for each historical template and set.
+- If either half is missing, it writes nothing.
+- It uses the stored historical questions instead of compiling them from current sources.
+- Only a version older than the current `metrics/<id>.yaml` is historical.
+- A missing current definition stops generation even when every stored hash matches.
 
 Change the metric version when a released set changes, even if the text-model prompt does not change. Keep the old template and compiled set. A current version that has not been published can still change in place.
 
-`metricJudge(metric, { decisions })` / `metric_judge(metric, decisions=...)` selects the decision
-port instead of the model port. Exactly one of `model`, `decisions` and `hybrid` is required. The decision
-path accepts only an unchanged built-in metric, checked when the judge is made. A custom template
-has no question set. Prompt overrides and temperature apply only to the model port and are
-rejected with `decisions`.
-The judge checks all static options, including the client, the unchanged question set and the nonblank name, before calling `passLabel` (`pass_label`). The rule runs once per label at creation, never during scoring.
+`metricJudge(metric, { decisions })` / `metric_judge(metric, decisions=...)` selects the decision port instead of the model port.
+
+- Exactly one of `model`, `decisions` and `hybrid` is required.
+- The decision path accepts only an unchanged built-in metric, checked when the judge is made.
+- A custom template has no question set.
+- Prompt overrides and temperature apply only to the model port and are rejected with `decisions`.
+- The judge checks all static options, including the client, the unchanged question set and the nonblank name, before calling `passLabel` (`pass_label`).
+- The rule runs once per label at creation, never during scoring.
 
 The state contains only the metric's validated, normalized evidence fields and a `rubric` field.
-Structured fields are JSON values, not JSON strings; `successCriteria` remains numbered text.
-The complete state follows the [metric evidence rules](metric-evidence.md#decision-state), including depth and Unicode checks. The rubric is the trusted application constraint, or `(none)`.
-Other state fields are untrusted evidence. Conversation and MCP fields use the same target
-projection as the model judge. Every question of a metric with `target` states that the target
-selects one assistant reply, or every assistant reply when null. Each reply is judged against its
-own preceding prefix; later turns cannot justify it. The picker and required-reference checks are
-the same as for the model path. No other case fields, including expected labels, are sent.
 
-The decision judge validates and scores the reply. A verdict metric returns its weighted value and
-passes at its set threshold of 0.8. The `citation-grounding` set gives `no citations` credit 1,
-the same as valid citations. The shared `fixtures/decisions/metric-verdict-edges.json` tests
-probability boundaries separately. `fixtures/decisions/metric-verdict-recipes.json` selects one
-human-labeled passing case and one failing case from each metric's recipe fixture. It records the
-evidence selectors, scripted answers and a failing edge linked to its question in the coverage
-table. Plan-adherence cases pin independent steps and producer results that are present or absent
-at a consumer. Both languages read the original recipe evidence and recorded spans, and check the
-declared consumer container and field before scoring: structured values must match exactly, while
-prose must contain the complete bin and value at token boundaries. The scripts are fake decision
-responses, not measurements of a decision model's accuracy. A choice metric selects the most
-probable label, breaking ties in
-UTF-16 label order. Its score is that label's template credit; `passLabel` or `expectedLabels`
-determines its pass just as for a model judge. `data.questions` retains the full probability-based
-breakdown and `data.confidence` the minimum question confidence. `data.label` records a choice.
-The judge identity covers the metric template, decision set version and hash, rubric, threshold,
-evidence rule and choice pass rule. Calibration compares the choice label or verdict as usual.
+- Structured fields are JSON values, not JSON strings; `successCriteria` remains numbered text.
+- The complete state follows the [metric evidence rules](metric-evidence.md#decision-state), including depth and Unicode checks.
+- The rubric is the trusted application constraint, or `(none)`.
+- Other state fields are untrusted evidence.
+- Conversation and MCP fields use the same target projection as the model judge.
+- Every question of a metric with `target` states that the target selects one assistant reply, or every assistant reply when null.
+- Each reply is judged against its own preceding prefix; later turns cannot justify it.
+- The picker and required-reference checks are the same as for the model path.
+- No other case fields, including expected labels, are sent.
+
+### Verdict metrics
+
+- The decision judge validates and scores the reply.
+- A verdict metric returns its weighted value and passes at its set threshold of 0.8.
+- The `citation-grounding` set gives `no citations` credit 1, the same as valid citations.
+
+### Verdict fixtures
+
+- The shared `fixtures/decisions/metric-verdict-edges.json` tests probability boundaries separately.
+- `fixtures/decisions/metric-verdict-recipes.json` selects one human-labeled passing case and one failing case from each metric's recipe fixture.
+- It records the evidence selectors, scripted answers and a failing edge linked to its question in the coverage table.
+- Plan-adherence cases pin independent steps and producer results that are present or absent at a consumer.
+- Both languages read the original recipe evidence and recorded spans, and check the declared consumer container and field before scoring: structured values must match exactly, while prose must contain the complete bin and value at token boundaries.
+- The scripts are fake decision responses, not measurements of a decision model's accuracy.
+
+### Choice metrics
+
+- A choice metric selects the most probable label, breaking ties in UTF-16 label order.
+- Its score is that label's template credit; `passLabel` or `expectedLabels` determines its pass just as for a model judge.
+- `data.questions` retains the full probability-based breakdown and `data.confidence` the minimum question confidence.
+- `data.label` records a choice.
+- The judge identity covers the metric template, decision set version and hash, rubric, threshold, evidence rule and choice pass rule.
+- Calibration compares the choice label or verdict as usual.
 
 ## Hybrid metric recipes
 
-`metricJudge(metric, { hybrid: { extractor, decisions }, evidence })` and
-`metric_judge(metric, hybrid=HybridOptions(extractor=..., decisions=...), evidence=...)` use both
-ports. Only the unchanged built-in faithfulness and answer-relevance version 1 metrics have a recipe.
-The clients are required; no provider is selected for you. `name` defaults to the metric ID.
-Hybrid does not accept `rubric`, `prompt`, `temperature`, or label options. Existing single-port
-judges keep their settings and identities.
+`metricJudge(metric, { hybrid: { extractor, decisions }, evidence })` and `metric_judge(metric, hybrid=HybridOptions(extractor=..., decisions=...), evidence=...)` use both ports.
 
-The [metric evidence rules](judge-templates/README.md#evidence) apply before either call. A
-missing or blank answer is misuse in hybrid mode. The trial records an evidence error, not a
-verdict or judge identity, and makes no provider calls. Hybrid requires well-formed Unicode
-in the request and answer because the decision state is JSON.
+- Only the unchanged built-in faithfulness and answer-relevance version 1 metrics have a recipe.
+- The clients are required; no provider is selected for you.
+- `name` defaults to the metric ID.
+- Hybrid does not accept `rubric`, `prompt`, `temperature`, or label options.
+- Existing single-port judges keep their settings and identities.
 
-For a nonblank answer, the extractor sees only `{"answer": ...}` as a JSON user message. It uses
-the [versioned extraction templates](generation-templates/README.md#files). Text must be an
-unfenced JSON object with one `items` member (no duplicate keys); a structured object can be used
-with empty reply text. If both forms are provided, each must be valid and their item lists must
-match. Raw text and canonical structured JSON are limited to 65,536 UTF-8 bytes each. `items` has
-at most 16 nonblank, well-formed Unicode strings, each at most 2,048 UTF-8 bytes. Each item is an
-exact contiguous excerpt of the original answer; each match starts at or after the end of the
-preceding match, taking the first such occurrence. Repeated text is allowed only at repeated
-occurrences. The judge never trims, paraphrases or truncates evidence or extracted items.
-For faithfulness, keep independent claims in separate excerpts. If claims cannot be split into
-disjoint verbatim excerpts without losing shared meaning, keep the shortest excerpt that
-preserves them together. Use the whole sentence or the whole answer only if it is the shortest
-such excerpt, within the same limits. The extraction check rejects avoidable grouping.
+The [metric evidence rules](judge-templates/README.md#evidence) apply before either call.
 
-The [v1 recipes](judge-templates/hybrid/recipes.v1.json) send one decision request. State holds
-only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`,
-and the original numbered `sources` for faithfulness. All are untrusted JSON data. The questions
-use only the fixed recipe text and item numbers. `q1`, `q2`, ... ask about each item in order
-and are followed by `extraction` and, for answer relevance, `coverage`. Answer order on the reply
-is immaterial; names and kinds must match the request exactly.
+- A missing or blank answer is misuse in hybrid mode.
+- The trial records an evidence error, not a verdict or judge identity, and makes no provider calls.
+- Hybrid requires well-formed Unicode in the request and answer because the decision state is JSON.
 
-Every yes/no check passes at a yes probability of at least 0.8. `extraction` checks that the list
-represents the full answer. A negative extraction check means unusable extraction, not a quality
-verdict. Faithfulness can accept zero items only when `extraction` confirms there is no factual
-claim, for example in an explicit nonfactual abstention. A substantive answer omitted by the
-extractor produces an infrastructure error. A nonblank answer-relevance answer requires at least
-one item, even if it is a refusal or a clarification. Its `coverage` question separately checks
-whether the full answer addresses the request and all material subquestions.
+### Extraction
+
+- For a nonblank answer, the extractor sees only `{"answer": ...}` as a JSON user message.
+- It uses the [versioned extraction templates](generation-templates/README.md#files).
+- Text must be an unfenced JSON object with one `items` member (no duplicate keys); a structured object can be used with empty reply text.
+- If both forms are provided, each must be valid and their item lists must match.
+- Raw text and canonical structured JSON are limited to 65,536 UTF-8 bytes each.
+- `items` has at most 16 nonblank, well-formed Unicode strings, each at most 2,048 UTF-8 bytes.
+- Each item is an exact contiguous excerpt of the original answer; each match starts at or after the end of the preceding match, taking the first such occurrence.
+- Repeated text is allowed only at repeated occurrences.
+- The judge never trims, paraphrases or truncates evidence or extracted items.
+- For faithfulness, keep independent claims in separate excerpts.
+- If claims cannot be split into disjoint verbatim excerpts without losing shared meaning, keep the shortest excerpt that preserves them together.
+- Use the whole sentence or the whole answer only if it is the shortest such excerpt, within the same limits.
+- The extraction check rejects avoidable grouping.
+
+### Recipe request
+
+The [v1 recipes](judge-templates/hybrid/recipes.v1.json) send one decision request.
+
+- State holds only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`, and the original numbered `sources` for faithfulness.
+- All are untrusted JSON data.
+- The questions use only the fixed recipe text and item numbers.
+- `q1`, `q2`, ... ask about each item in order and are followed by `extraction` and, for answer relevance, `coverage`.
+- Answer order on the reply is immaterial; names and kinds must match the request exactly.
+
+Every yes/no check passes at a yes probability of at least 0.8.
+
+- `extraction` checks that the list represents the full answer.
+- A negative extraction check means unusable extraction, not a quality verdict.
+- Faithfulness can accept zero items only when `extraction` confirms there is no factual claim, for example in an explicit nonfactual abstention.
+- A substantive answer omitted by the extractor produces an infrastructure error.
+- A nonblank answer-relevance answer requires at least one item, even if it is a refusal or a clarification.
+- Its `coverage` question separately checks whether the full answer addresses the request and all material subquestions.
+
+### Value and verdict
 
 The value is the share of items that pass (1 with no items after a valid extraction check).
-Every accepted item, including a whole-answer item, has weight 1. An item that groups claims
-passes only if every claim in it is supported. The value is not the share of individual claims
-that are supported.
-Every item and any request coverage question must pass for the verdict to pass. A negative item
-or request coverage judgment is a quality failure even at value 1. The reason gives counts and
-failed question names, not excerpts. `data.questions` keeps each name, yes/no probabilities,
-confidence `abs(2*p - 1)` and `passed`. `data.confidence` is the minimum across all the
-questions, including coverage checks.
 
-The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or
-`answer-relevance-hybrid@1`. The record has `promptSource: "built-in"` and uses `sha256:`-prefixed
-canonical JSON hashes. Its template hash binds the original metric and the extractor template.
-The prompt hash binds the static extractor messages and decision patterns. The settings hash binds
-the mode, recipe, template and prompt hashes, evidence rule, both client IDs and both actual
-reply model IDs. Item counts, expanded questions and evidence are not in these hashes or any
-other join field. A missing or blank answer makes no contribution to judge identity, including
-in a mixed calibration report. Do not change a released extractor or recipe in place.
+- Every accepted item, including a whole-answer item, has weight 1.
+- An item that groups claims passes only if every claim in it is supported.
+- The value is not the share of individual claims that are supported.
+- Every item and any request coverage question must pass for the verdict to pass.
+- A negative item or request coverage judgment is a quality failure even at value 1.
+- The reason gives counts and failed question names, not excerpts.
+- `data.questions` keeps each name, yes/no probabilities, confidence `abs(2*p - 1)` and `passed`.
+- `data.confidence` is the minimum across all the questions, including coverage checks.
 
-Malformed, oversized or incomplete extraction, invalid decisions and provider errors produce
-an infrastructure error that names the stage. Report valid known usage from both stages,
-including valid usage from a recognizable extractor reply before rejecting its text, model, or
-payload. A malformed JSON diagnostic does not echo the reply text or retain a raw parse cause.
-There is no partial score or fallback. Both
-calls share one trial deadline and use their client's existing retry policy. An abort or
-cancellation prevents a subsequent stage. [Shared fixtures](fixtures/decisions/hybrid.json)
-exercise both APIs with fake clients; they do not measure model accuracy.
+### Identity
+
+The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`.
+
+- The record has `promptSource: "built-in"` and uses `sha256:`-prefixed canonical JSON hashes.
+- Its template hash binds the original metric and the extractor template.
+- The prompt hash binds the static extractor messages and decision patterns.
+- The settings hash binds the mode, recipe, template and prompt hashes, evidence rule, both client IDs and both actual reply model IDs.
+- Item counts, expanded questions and evidence are not in these hashes or any other join field.
+- A missing or blank answer makes no contribution to judge identity, including in a mixed calibration report.
+- Do not change a released extractor or recipe in place.
+
+### Errors
+
+Malformed, oversized or incomplete extraction, invalid decisions and provider errors produce an infrastructure error that names the stage.
+
+- Report valid known usage from both stages, including valid usage from a recognizable extractor reply before rejecting its text, model, or payload.
+- A malformed JSON diagnostic does not echo the reply text or retain a raw parse cause.
+- There is no partial score or fallback.
+- Both calls share one trial deadline and use their client's existing retry policy.
+- An abort or cancellation prevents a subsequent stage.
+- [Shared fixtures](fixtures/decisions/hybrid.json) exercise both APIs with fake clients; they do not measure model accuracy.
 
 ## Providers
 
-TypeSafe sends `POST /v1/systemone` with model, state and questions keyed by name. Kinds map to `noul`, `score` and `choice`; `instructions` holds text. Score criteria are level strings. Choice criteria map each option to the same string. Answers are keyed by name: `noul`, score probabilities by zero-based index, or choice probabilities by option. The response model and usage are retained.
+TypeSafe sends `POST /v1/systemone` with model, state and questions keyed by name.
 
-Both decision HTTP clients validate reported usage before mapping it. The input, output, total, cache-read, cache-write and reasoning token counts must be nonnegative finite whole numbers when present. Missing or null usage, details and counts mean unknown; a non-object usage or details value is invalid. An invalid reported count or usage shape is an infrastructure error, including on a reply whose answer would otherwise pass.
+- Kinds map to `noul`, `score` and `choice`; `instructions` holds text.
+- Score criteria are level strings.
+- Choice criteria map each option to the same string.
+- Answers are keyed by name: `noul`, score probabilities by zero-based index, or choice probabilities by option.
+- The response model and usage are retained.
 
-OpenAI sends `POST /v1/decisions` with model, one user message and an array of named questions. A string state goes in an `input_text` part unchanged. An object or an array of objects, including an empty array, goes in an `input_json` part. Other JSON scalars and arrays go in an `input_text` part as canonical JSON text. Kinds map to `predicate`, `score` and `choice`; `instructions` holds text. Choice options map to `{value}` and score levels to `{label}`. Answers contain probability or an array of `{value, probability}`; a score value is a zero-based index. Refusal answers are errors. The response model and usage are retained. Both clients send bearer authorization and JSON, take explicit model and key, do not read the environment, and reject HTTP errors as infrastructure errors.
+Both decision HTTP clients validate reported usage before mapping it.
+
+- The input, output, total, cache-read, cache-write and reasoning token counts must be nonnegative finite whole numbers when present.
+- Missing or null usage, details and counts mean unknown; a non-object usage or details value is invalid.
+- An invalid reported count or usage shape is an infrastructure error, including on a reply whose answer would otherwise pass.
+
+OpenAI sends `POST /v1/decisions` with model, one user message and an array of named questions.
+
+- A string state goes in an `input_text` part unchanged.
+- An object or an array of objects, including an empty array, goes in an `input_json` part.
+- Other JSON scalars and arrays go in an `input_text` part as canonical JSON text.
+- Kinds map to `predicate`, `score` and `choice`; `instructions` holds text.
+- Choice options map to `{value}` and score levels to `{label}`.
+- Answers contain probability or an array of `{value, probability}`; a score value is a zero-based index.
+- Refusal answers are errors.
+- The response model and usage are retained.
+- Both clients send bearer authorization and JSON, take explicit model and key, do not read the environment, and reject HTTP errors as infrastructure errors.
 
 OpenAI score indexes are finite whole JSON numbers: `0.0` and `1.0` mean the same indexes as `0` and `1`. Booleans and fractional numbers are not indexes. `fixtures/decisions/cases.json` pins both numeric spellings through raw provider bodies.
 

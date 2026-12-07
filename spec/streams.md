@@ -4,7 +4,11 @@
 
 ## Task
 
-`stream(input, ctx)` returns the source. `collect(chunks)` turns the list of chunks into the output. Both must be callable: otherwise the call throws a `TypeError` that names the argument and the value. A stream that takes only `input` is valid.
+`stream(input, ctx)` returns the source.
+
+- `collect(chunks)` turns the list of chunks into the output.
+- Both must be callable: otherwise the call throws a `TypeError` that names the argument and the value.
+- A stream that takes only `input` is valid.
 
 | Function            | Source                 | Task                            |
 | ------------------- | ---------------------- | ------------------------------- |

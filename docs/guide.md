@@ -2,44 +2,7 @@
 
 How to write, run and gate evals with trialkit. Install and versions: [Requirements](../README.md#requirements-and-install).
 
-In your app, add a first eval under `evals/`, the folder that `trialkit init` selects. Use a task that needs no API key:
-
-```ts
-// evals/classify.eval.test.ts
-import { describeEval } from '@trialkit/vitest';
-import { expect } from 'vitest';
-
-// Your app's own function. This stub keeps the example runnable: call your model here.
-const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
-
-describeEval(
-  'classify',
-  {
-    task: classify,
-    trials: 3,
-    verdict: 'majority',
-    earlyStop: false,
-    labels: { model: 'stub' },
-  },
-  (it) => {
-    it('double-charge', { tags: ['regression'] }, async ({ run }) => {
-      expect(await run('I was charged twice.')).toBe('billing');
-    });
-  },
-);
-```
-
-Run this from your app:
-
-```sh
-npx vitest run evals --reporter=verbose
-```
-
-`evals` is Vitest's file filter: it runs the test files whose path contains `evals`, such as the `evals/` folder that `trialkit init` creates. Use the path of your own eval files if they live elsewhere.
-
-Look for `classify > double-charge` and `3/3 trials passed`.
-
-The same eval in pytest:
+The [README](../README.md) has the first Vitest eval: a task that needs no API key, with its run command and output. Jest and `node:test` use the same test form. This is the same eval in pytest:
 
 ```python
 # evals/test_classify.py
@@ -71,14 +34,14 @@ Run `python -m pytest evals -v` (or `uv run pytest evals -v` in a synced uv proj
 
 ### Set up by test runner
 
-| Runner                                         | Install                                                         | Default eval path      | Run command                               | CLI `init` and reports                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------- | ---------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------- |
-| [Vitest](../packages/vitest/README.md)         | `npm install --save-dev @trialkit/core @trialkit/vitest vitest` | `evals/*.eval.test.ts` | `npx vitest run evals --reporter=verbose` | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
-| [Jest](../packages/jest/README.md)             | `npm install --save-dev @trialkit/core @trialkit/jest jest`     | `evals/*.eval.test.ts` | `npx jest evals`                          | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
-| [`node:test`](../packages/node-test/README.md) | `npm install --save-dev @trialkit/core @trialkit/node-test`     | `evals/*.eval.test.ts` | `node --test "evals/**/*.test.ts"`        | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
-| [pytest](../python/pytest/README.md)           | `pip install pytest-trialkit`                                   | `evals/test_*.py`      | `python -m pytest evals -v`               | `trialkit init`; `trialkit report eval-results --format markdown`                      |
+Install and run commands: [README](../README.md#requirements-and-install).
 
-Both examples write JSON Lines files to `eval-results/`. If your evals live outside `evals/`, update the generated CI selection to include them. [Read your first report](../README.md#reports-and-ci) before saving a baseline.
+| Runner                                                                                                                     | Default eval path      | CLI `init` and reports                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------- |
+| [Vitest](../packages/vitest/README.md), [Jest](../packages/jest/README.md), [`node:test`](../packages/node-test/README.md) | `evals/*.eval.test.ts` | `npx trialkit init`; `npx trialkit report eval-results --out eval-results/report.html` |
+| [pytest](../python/pytest/README.md)                                                                                       | `evals/test_*.py`      | `trialkit init`; `trialkit report eval-results --format markdown`                      |
+
+Both examples write JSON Lines files to `eval-results/`. If your evals live outside `evals/`, update the generated CI selection to include them. [Read your first report](../README.md#reports-and-ci) before you save a baseline.
 
 - Use deterministic scorers first. [Calibrate a judge](#calibrate-before-you-trust-a-judge) for a rule that code cannot decide.
 - Record model replies, then [use replay in required CI](#gate-a-pull-request).
@@ -107,18 +70,6 @@ Use a unit test for code around a model call (parsing, retries, fallbacks, cachi
 - Block the network so accidental calls fail immediately. Keep a strict parser in production and test bad replies.
 
 See [`examples/support-triage/test`](../examples/support-triage/test) for the fake client and network guard.
-
-### Debug a failure
-
-When a black-box failure needs a durable fix, move down one level:
-
-| Failure                     | Next test                                   |
-| --------------------------- | ------------------------------------------- |
-| A public request fails      | Find the failing step in its trace.         |
-| One step is wrong           | Add the case to that step's component eval. |
-| Code around a call is wrong | Add a unit test with a fake reply.          |
-
-Keep the component case after fixing the bug to prevent regressions in pull-request CI.
 
 ## Level 2: a component eval
 
@@ -217,6 +168,73 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 - In pytest test-form evals, use `eval_case(xfail="reason")`. Native `xfail` can hide an eval failure and is rejected for cases and set checks.
 
 See the [test-form contract](../spec/test-form.md) for runner selection and closing and the [scenario contract](../spec/scenarios.md) for what a suite captures at declaration.
+
+## Level 3: a black-box eval
+
+Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.
+
+```ts
+import { infrastructureError, type TrialContext } from '@trialkit/core';
+
+async function callTriage(url: string, ticket: string, ctx: TrialContext) {
+  ctx.attach('request', { method: 'POST', path: '/triage' });
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket }),
+      signal: ctx.signal,
+    });
+    text = await response.text();
+  } catch {
+    // The transport error can include the full URL. Do not put it in eval history.
+    throw infrastructureError('POST /triage: request or body read failed');
+  }
+  ctx.attach('response', { status: response.status });
+  if (!response.ok) throw infrastructureError(`POST /triage: HTTP ${response.status}`);
+
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // A parser error can quote the response body.
+    throw infrastructureError('POST /triage: response is not JSON');
+  }
+  if (
+    body === null ||
+    typeof body !== 'object' ||
+    !('category' in body) ||
+    typeof body.category !== 'string' ||
+    !('priority' in body) ||
+    typeof body.priority !== 'number' ||
+    !('summary' in body) ||
+    typeof body.summary !== 'string'
+  ) {
+    throw infrastructureError('POST /triage: response needs a category, priority and summary');
+  }
+  return { category: body.category, priority: body.priority, summary: body.summary };
+}
+```
+
+- **Health checks and timeouts:** Check the target environment once with a deadline. If that fails, skip cases and report a setup failure; trial deadlines cover later `POST` hangs.
+- **Failures vs. errors:** Score valid responses with deterministic scorers. A wrong category or priority is `fail`; an unreadable or malformed service response is `error` (`infrastructureError`). Keep scoring outside request and parse `try/catch` blocks.
+- **Privacy and cadence:** Attach only safe diagnostics (such as route and status). Use synthetic data and a test service, or redact inputs and outputs before recording; record request or trace IDs only when safe. Run shared-environment evals on demand or on a schedule, not as a PR gate.
+
+[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation, and replay.
+
+## Debug a failure
+
+When a black-box failure needs a durable fix, move down one level:
+
+| Failure                     | Next test                                   |
+| --------------------------- | ------------------------------------------- |
+| A public request fails      | Find the failing step in its trace.         |
+| One step is wrong           | Add the case to that step's component eval. |
+| Code around a call is wrong | Add a unit test with a fake reply.          |
+
+Keep the component case after fixing the bug to prevent regressions in pull-request CI.
 
 ## Errors and failures
 
@@ -357,31 +375,12 @@ Experimental: uncalibrated; its API may change before 1.0.
 
 Use [local audio scorers](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) for delivery defects, not naturalness or intelligibility. Audio Glitch and Audio Integrity count replies; Agent Responsiveness and Voice Reliability count caller exchanges. These rules are uncalibrated: review flags against human-labeled calls before gating.
 
-**1. Isolate audio and transcripts from the run**
+1. **Keep audio and transcripts out of the run.** Store PCM16 or WAV audio and transcripts outside it, with caller and assistant channels apart. Return a non-sensitive call ID from the task and resolve it to `VoiceEvidence` in a synchronous `output` picker. The runner records task input, output and attachments, so keep samples and transcripts out of them.
+2. **Put every turn on one call-relative millisecond clock.** Record each turn's start and end, each assistant clip's start, and the call end. The scorers use all of them; the [call timeline](../spec/audio.md#call-timeline) says which time each rule reads. Without them a late reply can pass. Give each `system` hold (hold music) its true start and end. Mark interruptions, and set the call-end reason when known. Omit an unavailable recording; use `audio: null` (`audio=None`) only when the app observed that no audio arrived.
+3. **Read the evidence before the score.** Check `componentEligible` and the event ranges. Each eligible reply or exchange fails once, even with several flags. Zero eligible observations give a failed score, and malformed evidence ends the trial in `error`.
+4. **Compare like with like.** Use the same recording and placement rules in compared runs. Group by run `config` when the rules differ.
 
-- Keep caller and assistant channels separate.
-- Store PCM16 or WAV audio and transcripts outside the run.
-- Return a non-sensitive call ID from the task, and resolve it to `VoiceEvidence` in a synchronous `output` picker.
-- Do not put samples or transcripts in task input, task output, or attachments (the runner records both).
-
-**2. Order turns on one call-relative clock**
-
-- Order all turns on one call-relative millisecond clock.
-- Mark interruptions and the call-end reason when known; set `callEndMs` (`call_end_ms` in Python) when known.
-- Give each `system` hold its true start and end on that clock. A hold can start before the caller without splitting at caller turns; only hold time is subtracted from wait.
-- Omit unavailable recordings; use `audio: null` (`audio=None` in Python) only when the app observed no delivery.
-- For exchange scoring, supply caller turns that expect an answer with end timestamps, and place assistant clips to measure wait to audible activity. Only samples inside the exchange count as audible delivery; an unrecorded reply starting after measured onset does not change observed wait.
-- Supply caller transcripts to check for exact repeats. Standalone latency instead takes paired exchanges and measures the first nonzero signal.
-
-**3. Interpret eligibility and defects**
-
-- Read `componentEligible` and event ranges before interpreting a score.
-- Each eligible reply or exchange fails once, even with multiple flags.
-- Voice Reliability counts the union of Responsiveness and Audio Integrity defects per exchange, not their average.
-- Zero eligible observations produces a failed score. Malformed evidence ends the trial in `error`.
-- Use the same recording and placement rules in compared runs, and group by run `config` when rules differ.
-
-See the [audio contract](../spec/audio.md) for detector thresholds, eligibility, and event fields.
+The [audio contract](../spec/audio.md) defines exchange rules, detector thresholds, eligibility and event fields.
 
 ## Judges for free text, with a calibration
 
@@ -693,6 +692,8 @@ Use `redact: omitPassingOutputs()` (Python: `redact=omit_passing_outputs()`) to 
 
 Run `npx trialkit init` in a TypeScript project or `trialkit init` in the Python environment with the CLI installed. Inspect `--dry-run` before you replace a workflow. Use a published release before running the generated CI unchanged. If your tests are not under `evals/`, include them in its test command.
 
+To move an existing `node:test` replay workflow to the TAP report, see the [FAQ](migrating.md#how-do-i-upgrade-a-nodetest-replay-workflow).
+
 When you use another CI system, follow the tested [Vitest workflow](../packages/cli/test/init/workflows/vitest-fake-pnpm.yml) or [pytest workflow](../python/cli/tests/init/workflows/uv-fake-locked.yml). See the [workflow contract](../spec/init.md#content) for the checks:
 
 - **Replay:** Run head and base evals with empty or absent `eval-results/` directories, keeping older JSONL elsewhere. In pytest, pass `--maxfail=0` so one failure does not stop remaining evals. Keep each replay's exit status, JSONL history, and native report (pytest writes JUnit XML), and keep ordinary tests outside the eval selection.
@@ -766,10 +767,9 @@ Passing `reporters` in a test runner replaces the default JSON Lines file; inclu
 
 ## An example report
 
-Run the report command from the repository root.
-The report below is generated from the committed history of [`examples/compare-models`](../examples/compare-models). The example READMEs show the other reports: [`support-triage`](../examples/support-triage/README.md), [`config-from-db`](../examples/config-from-db/README.md) and the [routing report](../examples/compare-models/README.md#routing) of `compare-models`.
+Run the report command from the repository root. This report comes from the committed history of [`examples/compare-models`](../examples/compare-models). The READMEs of [`support-triage`](../examples/support-triage/README.md), [`config-from-db`](../examples/config-from-db/README.md) and the [routing report](../examples/compare-models/README.md#routing) show other reports.
 
-The `replay:` rows track judge usage only (their 100% judge share excludes task calls). See [`examples/compare-models`](../examples/compare-models/README.md#the-result) for full recorded task and judge costs. Replaying makes no paid calls.
+The `replay:` rows count judge usage only, so their 100% judge share leaves out task calls. The [example README](../examples/compare-models/README.md#the-result) has the full recorded task and judge costs. Replaying makes no paid call.
 
 <!-- report:start compare-models -->
 
@@ -808,12 +808,6 @@ No flips since the previous completed run of each series.
 The pull-request comment uses the Markdown from `trialkit compare --format markdown`. The [complete comments and reproduction commands](../examples/history/outcomes/README.md) use one baseline and three heads from a fake provider and a cassette. No command makes a paid call.
 
 In a workflow written by `trialkit init`, a replay failure comes first in the artifact and comment. Any comparison below it is diagnostic; the workflow did not pass. If there is no new artifact, the comment says `Not compared` instead of reusing an earlier verdict.
-
-To upgrade an existing node:test replay workflow:
-
-1. Run `trialkit init --dry-run` with your original settings. Apply only the TAP-report changes to the `eval` script and update the workflow in the same PR. Keep your test paths and eval files.
-2. The migration PR still replays the old base checkout. Its missing `eval-results/node-test.tap` fails the replay check. The workflow uses `--allow-missing-base` only when the base has no workflow, not when its report is missing.
-3. Verify the updated replay locally with your cassette. If the check is required, arrange a one-time, repository-owner-approved exception for the migration PR. Restore the requirement after it lands, when both checkouts can write the TAP file.
 
 Use `--no-gate-rate` to turn off the paired rate condition, not coverage. If a fixed-trial comparison is missing requested trials, the gate still fails for coverage.
 
@@ -983,59 +977,3 @@ export function record(finishedSpans: readonly ReadableSpan[], ctx: TrialContext
 Give the app's provider a local span collector. Pass an `origin` if the report needs trial-relative times. The [span contract](../spec/agent-spans.md#opentelemetry-imports) defines what the converter keeps.
 
 To send eval spans through your app's tracer, use the OpenTelemetry reporter. The [TypeScript](../packages/report-otel/README.md#send-to-langfuse) and [Python](../python/report-otel/README.md#send-to-langfuse) references show Langfuse and Arize Phoenix exporter setup. Outcomes and scores remain custom span attributes, not backend evaluation records; keep JSONL for trialkit reports and comparisons.
-
-
-## Level 3: a black-box eval
-
-Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.
-
-```ts
-import { infrastructureError, type TrialContext } from '@trialkit/core';
-
-async function callTriage(url: string, ticket: string, ctx: TrialContext) {
-  ctx.attach('request', { method: 'POST', path: '/triage' });
-  let response: Response;
-  let text: string;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ticket }),
-      signal: ctx.signal,
-    });
-    text = await response.text();
-  } catch {
-    // The transport error can include the full URL. Do not put it in eval history.
-    throw infrastructureError('POST /triage: request or body read failed');
-  }
-  ctx.attach('response', { status: response.status });
-  if (!response.ok) throw infrastructureError(`POST /triage: HTTP ${response.status}`);
-
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // A parser error can quote the response body.
-    throw infrastructureError('POST /triage: response is not JSON');
-  }
-  if (
-    body === null ||
-    typeof body !== 'object' ||
-    !('category' in body) ||
-    typeof body.category !== 'string' ||
-    !('priority' in body) ||
-    typeof body.priority !== 'number' ||
-    !('summary' in body) ||
-    typeof body.summary !== 'string'
-  ) {
-    throw infrastructureError('POST /triage: response needs a category, priority and summary');
-  }
-  return { category: body.category, priority: body.priority, summary: body.summary };
-}
-```
-
-- **Health checks and timeouts:** Check the target environment once with a deadline. If that fails, skip cases and report a setup failure; trial deadlines cover later `POST` hangs.
-- **Failures vs. errors:** Score valid responses with deterministic scorers. A wrong category or priority is `fail`; an unreadable or malformed service response is `error` (`infrastructureError`). Keep scoring outside request and parse `try/catch` blocks.
-- **Privacy and cadence:** Attach only safe diagnostics (such as route and status). Use synthetic data and a test service, or redact inputs and outputs before recording; record request or trace IDs only when safe. Run shared-environment evals on demand or on a schedule, not as a PR gate.
-
-[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation, and replay.

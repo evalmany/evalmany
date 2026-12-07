@@ -1,6 +1,13 @@
 # Metric evidence
 
-`fixtures/metric-evidence.json` pins how `metricJudge` (TypeScript) and `metric_judge` (Python) read the evidence of a [metric template](judge-templates/README.md#metric-templates). `caseId` is the id of the case in each row. `spans` are the spans that the trial recorded, for the rows of a metric that declares `spans`. `{fn}` in a message stands for `metricJudge` or `metric_judge`. Values use the tags of [Values in fixtures](values.md#values-in-fixtures).
+`fixtures/metric-evidence.json` pins how `metricJudge` (TypeScript) and `metric_judge` (Python) read the evidence of a [metric template](judge-templates/README.md#metric-templates).
+
+## Fixture layout
+
+- `caseId` is the id of the case in each row.
+- `spans` are the spans that the trial recorded, for the rows of a metric that declares `spans`.
+- `{fn}` in a message stands for `metricJudge` or `metric_judge`.
+- Values use the tags of [Values in fixtures](values.md#values-in-fixtures).
 
 - `fields`: one block for each evidence field that a caller supplies (all but `spans`), with `field`, `metric` (`<id>@<version>`), a valid `evidence` object of that metric, and rows. A row puts its `value` in the field of `evidence`, or removes the field when it has `absent: true`. A `valid` row has the `text` that replaces `{{<field>}}`. An `invalid` row has the whole `error`: a misuse error before the model call, so the trial ends in `error`. The trial of each row of these blocks recorded the top-level `spans`. The `tools` block also pins the depth limit of the `inputSchema` of a tool (the rule is in [Metric templates](judge-templates/README.md#metric-templates)).
   - The `conversation` and `target` blocks use `knowledge-retention@1`. A `valid` row of the `target` block also has `conversation`: the text that replaces `{{conversation}}`, which ends at the target turn. `target` is optional, so its `absent` and `null` rows are valid and have the text `null`. The `conversation` block pins the refusals of a conversation and the depth of the call arguments in it: 495 nested objects are valid, and 496 are not.
@@ -61,13 +68,27 @@ Other places and rules:
 
 ## Decision state
 
-Both model ports use the same picker and check fields in template order. The text model receives the rendered fragments; the decision model receives numbered sources, projected tools, the numbered conversation, the selected MCP evidence, a recorded span transcript, and a target string or null, as JSON values. `successCriteria` remains numbered text. A required reference picker does not run when `expected` is missing or null.
+Both model ports use the same picker and check fields in template order.
 
-A tool is checked with its own JSON frame (499 schema levels); the decision state's surrounding object and tools array also count toward its 500-level limit. The complete state is normalized and detached before calling the decision client. It cannot contain lone surrogates, even in free text that could appear as-is in a text prompt. Conversation and MCP data are checked in full before target selection. The shared [decision cases](fixtures/decisions/metric-cases.json) pin the projected state, including redacted keys, and score identity.
+- The text model receives the rendered fragments; the decision model receives numbered sources, projected tools, the numbered conversation, the selected MCP evidence, a recorded span transcript, and a target string or null, as JSON values.
+- `successCriteria` remains numbered text.
+- A required reference picker does not run when `expected` is missing or null.
+
+A tool is checked with its own JSON frame (499 schema levels); the decision state's surrounding object and tools array also count toward its 500-level limit.
+
+- The complete state is normalized and detached before calling the decision client.
+- It cannot contain lone surrogates, even in free text that could appear as-is in a text prompt.
+- Conversation and MCP data are checked in full before target selection.
+- The shared [decision cases](fixtures/decisions/metric-cases.json) pin the projected state, including redacted keys, and score identity.
 
 ## Prompt override
 
-`prompt` is `{ system, user }` in TypeScript and a mapping with the keys `system` and `user` in Python. It replaces the `system` and `user` text of the template of the metric. Everything else is the library's: the evidence fields, their checks and their rendering, the reply schema and the strict reading of the reply, the outcomes `error` and `fail`, the rubric (a metric that requires one still requires it), the labels and their scores. `null` (`None`) means no `prompt`. Rendering is the one pass of the [template contract](judge-templates/README.md#placeholders): a value that contains `{{...}}` stays as it is.
+`prompt` is `{ system, user }` in TypeScript and a mapping with the keys `system` and `user` in Python.
+
+- It replaces the `system` and `user` text of the template of the metric.
+- Everything else is the library's: the evidence fields, their checks and their rendering, the reply schema and the strict reading of the reply, the outcomes `error` and `fail`, the rubric (a metric that requires one still requires it), the labels and their scores.
+- `null` (`None`) means no `prompt`.
+- Rendering is the one pass of the [template contract](judge-templates/README.md#placeholders): a value that contains `{{...}}` stays as it is.
 
 Creating the judge checks `prompt` after the rubric and before the pass rule. A bad `prompt` is a `TypeError`. These checks run in this order, and the message names the first problem:
 

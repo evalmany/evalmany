@@ -1,6 +1,12 @@
 # Agent spans
 
-`TrialCompleted.spans` is an optional array of finished spans in record order. A span has `name`, `spanId`, `attributes` and `status`, and may have `parentSpanId`, `start` and `end`. It has no other fields: in particular, no events, links, trace id or resource. The schema version remains 1. The following rules apply to `ctx.span` in both languages:
+`TrialCompleted.spans` is an optional array of finished spans in record order.
+
+- A span has `name`, `spanId`, `attributes` and `status`, and may have `parentSpanId`, `start` and `end`.
+- It has no other fields: in particular, no events, links, trace id or resource.
+- The schema version remains 1.
+
+The following rules apply to `ctx.span` in both languages:
 
 - `name` is a non-empty string. `spanId` and `parentSpanId` are strings of 1 to 64 Unicode code points. An id is unique in its trial. A parent id names a span already recorded in that trial, not the span itself or a later span. The list order is meaningful even when spans have no times.
 - `start` and `end` are optional, finite numbers of milliseconds since `TrialStarted`. Each is non-negative, and `start <= end` when both are present. The parent and child times need not be nested. `status` is `ok` or `error`.
@@ -13,9 +19,23 @@
 
 Appending spans and validating a complete list maintain accepted IDs incrementally: uniqueness and parent checks must not rescan earlier spans. An ID becomes available only after the entire span passes validation, including its byte limit; a rejected append reserves neither an ID nor a parent.
 
-The schema checks the shape, field types, non-negative times, id lengths, status and count. JSON Schema cannot check unique ids by member, earlier parents, a comparison of two times, byte length, object prototypes or the complete event's depth. The core validator checks those rules and JSON validity too. The event schema test uses that same core validator in addition to the schema. A schema validator alone is not proof of the full contract.
+The schema checks the shape, field types, non-negative times, id lengths, status and count.
 
-For `toolCallsOf` / `tool_calls_of`, select spans whose `gen_ai.operation.name` is `execute_tool`. Return `{ name, arguments, hasArguments, result, hasResult, spanId, index, error? }` in record order; `index` is zero-based in the original span list. Take `name`, `arguments` and `result` from `gen_ai.tool.name`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. An absent value, or a tool name that is not a string, becomes `null`. `hasArguments` and `hasResult` are `true` when the span has that attribute, also with the value `null`, so that a reader tells an absent attribute from a `null` one. Add `error: true` only for `status: "error"`. For `modelCallsOf` / `model_calls_of`, select `chat` and `generate_content` spans and return `{ name, model, spanId, index }`, where `name` is the span name and `model` is `gen_ai.request.model`, or `null` when it is absent or not a string. Other details, including parent and messages, remain available at `spans[index]`. Both projections are pure and do not sort.
+- JSON Schema cannot check unique ids by member, earlier parents, a comparison of two times, byte length, object prototypes or the complete event's depth.
+- The core validator checks those rules and JSON validity too.
+- The event schema test uses that same core validator in addition to the schema.
+- A schema validator alone is not proof of the full contract.
+
+For `toolCallsOf` / `tool_calls_of`, select spans whose `gen_ai.operation.name` is `execute_tool`.
+
+- Return `{ name, arguments, hasArguments, result, hasResult, spanId, index, error? }` in record order; `index` is zero-based in the original span list.
+- Take `name`, `arguments` and `result` from `gen_ai.tool.name`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`.
+- An absent value, or a tool name that is not a string, becomes `null`.
+- `hasArguments` and `hasResult` are `true` when the span has that attribute, also with the value `null`, so that a reader tells an absent attribute from a `null` one.
+- Add `error: true` only for `status: "error"`.
+- For `modelCallsOf` / `model_calls_of`, select `chat` and `generate_content` spans and return `{ name, model, spanId, index }`, where `name` is the span name and `model` is `gen_ai.request.model`, or `null` when it is absent or not a string.
+- Other details, including parent and messages, remain available at `spans[index]`.
+- Both projections are pure and do not sort.
 
 `fixtures/spans/valid.json` is a span array; `projections.json` gives its projections. Each `invalid.json` row has a span list and the first invalid `ctx.span` message when appended in order. These rows also use:
 

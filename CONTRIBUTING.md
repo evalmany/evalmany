@@ -20,15 +20,33 @@ For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the rep
 
 ## Development
 
-Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync && pnpm sync:replay-sdks`. The last command fills uv's cache for the offline SDK matrix and Python doc-code check. Run it again when the SDK pins or Python runtime change. Bun and Deno are optional locally; CI requires them.
+Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, run `npm install --global pnpm@12.16.1`. Then run this from the repository root:
 
-Run `pnpm check:merge` before merging and `pnpm check` before a release. The merge gate runs the same checks, but skips `verify:packages` and `test:contract` if no release input changed since the merge base with `origin/main`. It includes staged, unstaged and new files. If Git cannot read the diff, it runs both checks.
+```sh
+pnpm install && uv sync && pnpm sync:replay-sdks
+```
 
-Release inputs are root files; files under `packages/` and `python/` workspace directories except their `test/` and `tests/` folders; `spec/`, `fixtures/`, `scripts/`, `.github/` and `api/`; and `examples/*/package.json`.
+`pnpm sync:replay-sdks` fills uv's cache for the offline SDK matrix and the Python doc-code check. Run it again when the SDK pins or the Python runtime change. Bun and Deno are optional locally; CI requires them.
 
-Run `pnpm check:affected` for a faster local pre-check, not as a merge gate. It prints its plan and lints changed files. It uses the same merge base unless you give it another one: `pnpm check:affected <base>`.
+| Command                        | When                             | What it does                                                                                                                                                                                                                              |
+| ------------------------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check:affected [<base>]` | Fast pre-check; not a merge gate | Prints its plan and lints changed files. The base is the merge base with `origin/main` unless you give another one.                                                                                                                       |
+| `pnpm check:merge`             | Before you merge                 | Runs the checks of `pnpm check`. It skips `verify:packages` and `test:contract` if no release input changed since the merge base with `origin/main`. It counts staged, unstaged and new files. If Git cannot read the diff, it runs both. |
+| `pnpm check`                   | Before a release                 | The full gate.                                                                                                                                                                                                                            |
 
-If only source or test files in one package under `packages/` or `python/` changed, the pre-check limits typechecking and tests to that package. All other changes, including adds, deletes and renames, use full typecheck and test commands for the affected languages. Changes to shared contracts, docs inputs or possible exports build the affected packages before docs, parity and API checks. Changes under `spec/` also run the runner contracts.
+Release inputs:
+
+- Root files.
+- Files under `packages/` and `python/` workspace directories, except their `test/` and `tests/` folders.
+- `spec/`, `fixtures/`, `scripts/`, `.github/` and `api/`.
+- `examples/*/package.json`.
+
+`pnpm check:affected` plans by what changed:
+
+- Only source or test files in one package under `packages/` or `python/`: typecheck and test that package only.
+- Anything else, including adds, deletes and renames: full typecheck and test commands for the affected languages.
+- Shared contracts, docs inputs or possible exports: build the affected packages before the docs, parity and API checks.
+- Changes under `spec/`: also run the runner contracts.
 
 For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. The hosted `site.yml` workflow stays disabled.
 
@@ -49,15 +67,14 @@ Platform regressions to check:
 
 ## Pull-request eval gate
 
-The hosted `check` workflow retains the pull-request eval gate, but it does not run unless the `pull_request` trigger is enabled. When enabled, `check` verifies both checkout SHAs before replay, even for a Python-only change. Support-triage records the commit and branch in its history. The job compares the runs with `--fail-on-regression`: the baseline must be prepared, a base run must exist and at least one series must compare. See [the comparison gate](spec/cli.md#comparison-gate).
-Both checkouts need fresh example `eval-results` directories. Move any existing history outside those directories before replay.
+The hosted `check` workflow holds this gate. It does not run unless the `pull_request` trigger is enabled.
 
-A separate `comment` job runs the [comment action](action/README.md) from the commit under test. It updates one PR comment only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. Fork pull requests do not run this job.
-If GitHub cannot verify the current PR head, the action leaves the PR comment unchanged, writes the comparison to the job summary and warns.
+- **Replay:** `check` verifies both checkout SHAs before replay, also for a Python-only change. Both checkouts need fresh example `eval-results` directories, so move existing history outside them. Support-triage records the commit and branch in its history.
+- **Compare:** The job compares the runs with `--fail-on-regression`. The baseline must be prepared, a base run must exist and at least one series must compare ([comparison gate](spec/cli.md#comparison-gate)).
+- **Artifact:** It holds the complete comparison and, when available, the head report. Compare writes a draft, and the job publishes it only after the completion receipt, so an interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
+- **Comment:** A separate `comment` job runs the [comment action](action/README.md) from the commit under test. Fork pull requests do not run it. The action updates one PR comment, and only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. If GitHub cannot verify the current head, the action leaves the comment unchanged, writes the comparison to the job summary and warns.
 
-The job keeps the complete comparison and the head report, when available, in the artifact. Compare writes a draft and the job publishes that file only after the completion receipt. An interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
-
-This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `trialkit init`. Review `trialkit init --dry-run` before updating such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
+This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `trialkit init`. Review `trialkit init --dry-run` before you update such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
 
 ## Checks
 

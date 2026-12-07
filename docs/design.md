@@ -6,18 +6,19 @@ Decisions and their reasons. The [README](../README.md) and the [guide](guide.md
 
 ## 1. Problem
 
-Teams write their own judge and repeat loop, adopt an eval runner, or run evals inside the app's tests. Tools that bundle a runner, a dataset store and a UI bring these problems:
+trialkit exists because each eval tool we tried had at least one of these problems:
 
-- **A second runner** beside the test framework: its loader often cannot import the app's code (decorators, path aliases), and the test runner's change selection cannot find its evals.
-- **Dependency trees to audit,** with a second copy of an SDK that the app already has.
-- **History on a platform:** a run without an upload keeps no local history to trend or compare.
-- **Python-first evaluation:** a TypeScript app is reached only through its public interface.
+- **It lacks something basic.** Examples: a pass rule per case over repeated trials, an outcome that keeps a timeout apart from a wrong answer, or real TypeScript support (a Python-first tool reaches a TypeScript app only through its public interface).
+- **It brings many other dependencies.** A second runner beside the test framework, a dataset store, a UI, and often a second copy of an SDK the app already has. The second runner often cannot import the app's code (decorators, path aliases), and the test runner's change selection cannot find its evals.
+- **It sells something.** The library is free, but history, comparison or review needs the vendor's hosted platform. A run without an upload keeps nothing to trend or compare.
+
+trialkit gives the base primitives for testing non-deterministic code (LLM features, agents, decision models) in the test runner the app already uses: Vitest, Jest, `node:test` or pytest. Each package depends only on `@trialkit/core` (or `trialkit-core`) and the technology it integrates, and results stay in local files that you own.
 
 Other tools already offer repeated trials, local results and in-runner integrations; the [comparison](https://lzehrung.github.io/trialkit/comparison/) records which, with a source and a date for each fact. trialkit adds:
 
 - **A verdict rule** for each case, with early stop.
 - **The `error` outcome:** a timeout or a 5xx is never a wrong answer, and never a pass.
-- **Coverage separate from quality:** A filtered core run can pass when at least one case has a verdict and no case or set check ends in `fail` or `error`. A run stop or a set check made partial by a runtime skip or missing counted trials still prevents a pass. The [comparison gate](../spec/cli.md#comparison-gate) rejects a head with fewer case records than its plan and checks baseline verdict coverage separately.
+- **Coverage separate from quality:** a filtered run can pass only when at least one case has a verdict, no case or set check ends in `fail` or `error`, and no run stop or partial set check cut it short. The [comparison gate](../spec/cli.md#comparison-gate) checks baseline coverage separately.
 - **An offline record:** one JSON Lines format for TypeScript and Python, which a CLI turns into trends with intervals and into pull request gates.
 
 ## 2. Prior art
@@ -70,7 +71,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 | trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                            |
 | @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                    |
 | trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                   |
-| trialkit (Python)       | Python CLI: init, Markdown/JSON reports, and comparisons                                         |
+| trialkit (Python)       | Python CLI: init, reports, and comparisons                                                       |
 | trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                      |
 | trialkit-cases          | Python case files, drafts, and trace-to-case projection                                          |
 | trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra |
@@ -103,14 +104,12 @@ The npm packages and Python distributions release together under one version, fr
 
 ### CI and package verification
 
-The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions. The package verifier skips a private package: `@trialkit/studio` is in development, so nothing packs or installs it. Strict packed installs matter because resolving declarations with `--legacy-peer-deps` does not prove an app can install or run the adapter. Fake transports let the gate test the app's actual SDK without a credential or paid request.
+The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions, and CONTRIBUTING describes the [hosted workflows](../CONTRIBUTING.md#platform-coverage). The reasons:
 
-The `check` job uses one Linux runner with current runtimes for each push to `main`. It selects language checks from the changed paths. Shared or unknown paths, an empty diff, or unavailable scope information select both languages. The build, the API snapshot check, the docs check and cross-language parity run for either lane. The [pull-request eval gate](../CONTRIBUTING.md#pull-request-eval-gate) runs only if the workflow enables that trigger.
-
-The manual `check-matrix` runs the full gate on Linux and Windows at the lowest supported and current runtimes. This keeps compatibility coverage without paying for all four jobs on each change. Use the [local merge gate](../CONTRIBUTING.md#development) before merging and the full `pnpm check` before a release.
-No hosted workflow runs on macOS; the maintainer runs the local gate on Windows. See [platform coverage](../CONTRIBUTING.md#platform-coverage) for platform-specific tests.
-
-`api/` holds one snapshot of the public API for each published package: for TypeScript, every built declaration file that the `exports` map reaches (the ESM and the CommonJS `types` targets and the files that they import), so a type-only export, a local option type and a CommonJS difference all show; for Python, the stubs that mypy's `stubgen` makes from the source of the public modules and of the modules that they re-export. Both drop comments and blank lines. `pnpm check:api` ([`api-surface`](../scripts/api-surface.mjs)) fails with a diff when a package differs from its snapshot, and `pnpm api:update` writes the snapshots. **Why:** a release promises its exports, so an export change must be a visible choice in a pull request. A path under `api/` selects both languages in the CI scope, because one check reads both.
+- **Strict packed installs.** Resolving declarations with `--legacy-peer-deps` does not prove that an app can install or run an adapter.
+- **Fake transports.** The gate tests the app's real SDK without a credential or a paid request.
+- **Private packages.** The package verifier skips `@trialkit/studio`: it is in development, so nothing packs or installs it.
+- **Public API snapshots.** `api/` holds the public API of each published package: every built declaration file that the `exports` map reaches for TypeScript, and the `stubgen` stubs of the public modules for Python. `pnpm check:api` fails with a diff when a package differs, and `pnpm api:update` writes the snapshots. **Why:** a release promises its exports, so an export change must be a visible choice in a pull request.
 
 ### Shared contracts and parity
 
@@ -130,21 +129,19 @@ Core owns trials and verdicts. The runner owns selection, ordering and display. 
 
 ### Values and validation
 
-Validate before dispatch, so a bad option starts no task and an invalid value does not reach a reporter. The [validation](../spec/validation.md) and [event value](../spec/values.md#values-in-events) contracts define where the checks run.
-
-Capture case identity and policy before dispatch. The dataset hash describes the registered rows at run start: the definition form includes input and expected values; the test form uses case IDs and marks. The hash does not freeze shared payloads. Do not mutate shared inputs or expected values during a run. The config hash describes the config snapshot the run records. **Config is data, not state:** trialkit records and compares settings, but the app applies and stores them. See [run snapshots](../spec/scenarios.md) and [hashes](../spec/hashes.md).
-Validate and dispatch the same registered task, scorer list and set-check list, including when a suite starts after declaration.
-
-Give each consumer its own recorded evidence. A custom check or reporter can inspect a result without changing what the next consumer sees. Python keeps ordinary dicts and lists instead of relying on special container subclasses. The [snapshot rules](../spec/values.md#values-in-events) define the shared contract.
-Snapshot values from each member read before recording evidence. Distinct source containers must not share a snapshot, even when member reads create temporary containers.
-Give each scorer the task's output without sharing a writable argument record. This does not copy nested application values.
+- **Validate before dispatch.** A bad option starts no task, and an invalid value never reaches a reporter. The [validation](../spec/validation.md) and [event value](../spec/values.md#values-in-events) contracts say where the checks run.
+- **Capture identity and policy before dispatch.** The dataset hash covers the registered rows at run start: input and expected values in the definition form, case IDs and marks in the test form. It does not freeze shared payloads, so do not mutate shared inputs or expected values during a run. The config hash covers the config snapshot of the run. **Config is data, not state:** trialkit records and compares settings; the app applies and stores them. See [run snapshots](../spec/scenarios.md) and [hashes](../spec/hashes.md).
+- **Run what you validated.** Validate and dispatch the same registered task, scorer list and set-check list, also when a suite starts after declaration.
+- **Give each consumer its own evidence.** A custom check or reporter can inspect a result without changing what the next consumer sees. Snapshot values from each member read; distinct source containers never share a snapshot, even when member reads create temporary containers. Python keeps plain dicts and lists, not container subclasses. Each scorer gets the task output without a shared writable argument record; nested application values are not copied. See the [snapshot rules](../spec/values.md#values-in-events).
 
 ### Execution and stopping
 
-Core sets a finite trial limit because an adapter may turn off the runner's timeout. Check deadlines at dispatch and settlement: a queued callback cannot rely on an earlier scheduling decision, and a blocked event loop can deliver a late timer. Reporter delivery has a separate bound because finishing a file or HTTP request is not trial work. The [guard contract](../spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff and delivery order.
-Python checks the terminal cancellation of a reporter callback. Self-cancellation is a reporter error; it does not stop the queue from reaching close.
-Requested and look-ahead cases share a suite's concurrency limit. A full window queues the request; it cannot skip it. In TypeScript, a queued request blocked by a cutoff records a skip without running its filter. Close accounts for existing cutoffs before it stops work, so it cannot erase the cause or the skip.
-The close-time deadline check uses one clock reading for the whole queue.
+- **A finite trial limit.** Core sets one because an adapter may turn off the runner's timeout.
+- **Deadline checks at dispatch and at settlement.** A queued callback cannot rely on an earlier scheduling decision, and a blocked event loop can deliver a late timer. Close reads the clock once for the whole queue.
+- **A separate reporter bound.** Finishing a file or an HTTP request is not trial work. Python checks the terminal cancellation of a reporter callback: self-cancellation is a reporter error and does not stop the queue from reaching close.
+- **One concurrency window.** Requested and look-ahead cases share a suite's limit, and a full window queues a request instead of skipping it. In TypeScript, a queued request that a cutoff blocks records a skip without running its filter. Close accounts for existing cutoffs before it stops work, so it cannot erase the cause or the skip.
+
+The [guard contract](../spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff and delivery order.
 
 ### Spans and trajectories
 
@@ -238,16 +235,12 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 
 ## 9. Model port
 
-`ModelClient` separates text judges from any one provider. The task uses the app's own client, so the eval exercises the production call path. See the [port reference](../packages/core/README.md#model-port). Image judges use the separate [vision port](../spec/image-metrics.md): the app supplies a vision client and ordered text and image parts. The text request and its adapters do not change. The app and provider own media transport and limits.
-
-The separate [embedding port](../spec/model-clients.md#embeddings) returns batched vectors instead of text verdicts. The scorer compares two vectors locally and accounts for reported usage at the trial boundary.
-
-[Local audio scorers](../spec/audio.md) consume app-selected PCM and call timing without using a model port. Their measurements are deterministic and uncalibrated. Limit changes change the scorer version; record only counts and defect locations, never samples.
-
-`DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Built-in metrics have versioned decision question sets ([contract](../spec/decisions.md#built-in-metric-questions)). The [hybrid pilot](../spec/decisions.md#hybrid-metric-recipes) combines the ports for faithfulness and answer relevance only. It grades extracted verbatim items and checks the full answer in one decision batch. No fallback can substitute a different judge under the same identity. The hybrid score version and settings identify both stages separately from either single-port mode.
-
-JavaScript SDK adapters leave transport retries to the SDK. SDK-free clients own the transport boundary, so the app can supply a fake or a replay without changing judge policy. Preserve known usage on refusals, but never score a partial answer. The [client contract](../spec/model-clients.md) and [decision contract](../spec/decisions.md) define request, retry and reply rules.
-An unreadable decision reply is a provider error: it keeps its cause and known usage but produces no score.
+- **Text.** `ModelClient` separates text judges from any one provider. The task uses the app's own client, so the eval exercises the production call path. See the [port reference](../packages/core/README.md#model-port).
+- **Vision.** Image judges use a separate [vision port](../spec/image-metrics.md): the app supplies a vision client and ordered text and image parts. The text request and its adapters do not change. The app and provider own media transport and limits.
+- **Embeddings.** A separate [embedding port](../spec/model-clients.md#embeddings) returns batched vectors, not text verdicts. The scorer compares two vectors locally and accounts for reported usage at the trial boundary.
+- **Audio.** [Local audio scorers](../spec/audio.md) use app-selected PCM and call timing, with no model port. Their measurements are deterministic and uncalibrated. A limit change changes the scorer version. Score data records only counts and defect locations, never samples. The app returns a safe clip ID from the task and resolves the audio in the scorer's `output` picker, because the automatic `run` attachment records task input and output.
+- **Decisions.** `DecisionClient` is a provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions and records the questions and model identity for calibration. Built-in metrics have versioned question sets ([contract](../spec/decisions.md#built-in-metric-questions)). The [hybrid pilot](../spec/decisions.md#hybrid-metric-recipes) combines both ports for faithfulness and answer relevance only. Its score version and settings identify both stages. No fallback substitutes a different judge under the same identity.
+- **Transport.** JavaScript SDK adapters leave retries to the SDK. SDK-free clients own the transport boundary, so the app can supply a fake or a replay without changing judge policy. A refusal keeps its known usage, and a partial answer is never scored. An unreadable decision reply is a provider error: it keeps its cause and known usage but produces no score. See the [client contract](../spec/model-clients.md) and [decision contract](../spec/decisions.md).
 
 ## 10. Runner adapters
 
@@ -319,17 +312,17 @@ Keep quality, errors, coverage and cost as separate decisions. A comparison over
 
 ### JUnit and OpenTelemetry
 
-JUnit and OpenTelemetry are optional views, not another source of truth. CI can read JUnit and tracing systems can read OpenTelemetry, so the core need not carry their SDKs, storage or provider state. The app configures and flushes its tracer. See the [reporter contract](../spec/reporters.md) and the [exporter setup](../packages/report-otel/README.md#sdk-limits).
-
-The OpenTelemetry reporters reject timestamps outside OTLP's nanosecond range and recorded keys the SDK cannot retain. When an event time is invalid, each open span ends at its recorded start rather than at the exporter's wall clock. JSON Lines keeps the original event evidence.
+JUnit and OpenTelemetry are optional views, not another source of truth. CI can read JUnit and tracing systems can read OpenTelemetry, so the core need not carry their SDKs, storage or provider state. The app configures and flushes its tracer. JSON Lines keeps the original event evidence when an exporter refuses a value. See the [reporter contract](../spec/reporters.md) and the [exporter setup](../packages/report-otel/README.md#sdk-limits).
 
 ### MLflow
 
-Live reporting and history upload use the same mapping for open-source MLflow and Databricks. REST keeps the reporter independent of an MLflow SDK. The app supplies its connection, token and transport policy. History upload checks structure and totals before it writes: it must not publish rates derived from different evidence, but it must not recompute the original verdict. See the [MLflow contract](../spec/mlflow.md) and the [TypeScript](../packages/report-mlflow/README.md) and [Python](../python/report-mlflow/README.md) references.
+Live reporting and history upload use one mapping for open-source MLflow and Databricks. REST keeps the reporter independent of an MLflow SDK. The app supplies its connection, token and transport policy.
 
-Only outcome counts become count metrics. A history cannot supply a derived rate as a summary count.
+- **Check before writing.** History upload checks structure and totals before it writes. It must not publish rates derived from different evidence, and it must not recompute the original verdict.
+- **Counts only.** Only outcome counts become count metrics. A history cannot supply a derived rate as a summary count.
+- **Not idempotent by default.** Sending a file twice makes two MLflow runs. The option `skipExisting` (`skip_existing`) searches for an existing run by its `trialkit.run_id` tag. **Why an option:** it costs a request for each run and needs the permission to search runs, which a token that may only create runs lacks. A failed search is an error, never a skip.
 
-Upload is not idempotent by default: a file that you send twice makes two MLflow runs. The option `skipExisting` (`skip_existing`) changes that. It sends one `runs/search` request for each run, and skips a run when its experiment already has a run with the tag `trialkit.run_id` set to that run's id. It is an option, not the default, because it costs a request for each run and needs the permission to search runs, which a token that may only create runs does not have. A failed search is an error and never a skip. See [skip existing runs](../spec/mlflow.md#skip-existing-runs).
+See the [MLflow contract](../spec/mlflow.md#skip-existing-runs) and the [TypeScript](../packages/report-mlflow/README.md) and [Python](../python/report-mlflow/README.md) references.
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 

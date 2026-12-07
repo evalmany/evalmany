@@ -44,13 +44,13 @@ describeEval(
 );
 ```
 
-Run this in your app in run mode, not watch mode. `earlyStop: false` runs all three trials; `labels` name the series, and `regression` marks a must-pass case. Add `eval-results/` to `.gitignore`.
+Run it in run mode, not watch mode. `earlyStop: false` runs all three trials, `labels` name the series, and the `regression` tag marks a must-pass case. Add `eval-results/` to `.gitignore`.
 
 ```sh
 npx vitest run evals --reporter=verbose
 ```
 
-`evals` is Vitest's file filter. It matches files with `evals` in the path, such as the folder `trialkit init` creates. Pass your own path if your evals live elsewhere.
+`evals` is Vitest's file filter: it matches paths that contain `evals`, such as the folder `trialkit init` creates. Pass your own path if your evals live elsewhere.
 
 ```text
  ✓ evals/classify.eval.test.ts > classify > double-charge
@@ -75,10 +75,10 @@ npx vitest run evals --reporter=verbose
 | [`node:test`](packages/node-test/README.md) | Node.js 22.23.4+, TypeScript 5.4+                               | `npm install --save-dev @trialkit/core @trialkit/node-test`     | `node --test "evals/**/*.test.ts"`        |
 | [pytest](python/pytest/README.md#example)   | Python 3.11+, pytest `>=9.0.3,<10`                              | `pip install pytest-trialkit`                                   | `python -m pytest evals -v`               |
 
-- **CLI (`trialkit`):** Install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4+) for HTML/Markdown reports and PR gates, or `trialkit` with pip (Python 3.11+) for Markdown/JSON reports and gates. Python scorers and judges install separately (`trialkit-scorers`, `trialkit-judge`).
+- **CLI (`trialkit`):** HTML, Markdown and JSON reports and PR gates. Install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4+), or `trialkit` with pip (Python 3.11+). `--open` needs the npm CLI. Python scorers and judges install separately (`trialkit-scorers`, `trialkit-judge`).
 - **Bootstrap with `trialkit init`:** Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to create starter evals in `evals/` and a GitHub PR gate workflow.
-
-Note: `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before installing `@trialkit/vitest`. For `EBADENGINE`, a resolver error or an Anthropic `temperature` error, see the [FAQ](docs/migrating.md#faq). Writing your own adapter? See [Runner adapters](packages/core/README.md#runner-adapters) and [Packages](#packages).
+- **Install problems:** `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before you install `@trialkit/vitest`. For `EBADENGINE`, a resolver error or an Anthropic `temperature` error, see the [FAQ](docs/migrating.md#faq).
+- **Your own runner adapter:** See [Runner adapters](packages/core/README.md#runner-adapters).
 
 ## Before the first release
 
@@ -131,24 +131,24 @@ To change trialkit itself, see the [PR check and manual compatibility matrix](CO
 
 ## Packages
 
-Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for reports and gating. `@trialkit/judge` optional peers are `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`, `ai` `^6.0.214 || ^7.0.4`, and `@trialkit/cases`; `@trialkit/judge/openai` takes your client structurally with no `openai` peer. Each range starts at the oldest release with the required APIs and no known security advisory.
+Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for reports and gating. Each peer range starts at the oldest release with the required APIs and no known security advisory. `@trialkit/judge/openai` takes your client structurally and has no `openai` peer.
 
 ### TypeScript
 
-| Package                                                       | Purpose                                                                                  | Uses from your project                                 |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                                                           | `vitest` ^4.1.12 \|\| ^5.0.3                           |
-| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                                                             | `jest` ^29 \|\| ^30                                    |
-| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                                                      | None (Node.js built-in)                                |
-| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                                                          | None                                                   |
-| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic, tool, schema, and local audio scorers                                     | None; `schema` takes your Standard Schema validator    |
-| [`@trialkit/judge`](packages/judge/README.md)                 | LLM/decision/vision judges, embeddings, calibration, and case drafts                     | Optional: `@anthropic-ai/sdk`, `ai`, `@trialkit/cases` |
-| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                                                   | None                                                   |
-| [`@trialkit/cases`](packages/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                                 | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9            |
-| [`trialkit`](packages/cli/README.md)                          | Reports, regression gates, init, and `cases from-traces`                                 | Optional: `@trialkit/cases`                            |
-| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                                            | `@opentelemetry/api` ^1                                |
-| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                                                    | None                                                   |
-| [`@trialkit/studio`](packages/studio/README.md)               | Unpublished, in development: local page to edit config and cases, run trials and compare | `@trialkit/core`, `trialkit`                           |
+| Package                                                       | Purpose                                                                                  | Uses from your project                                                                                      |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                                                           | `vitest` ^4.1.12 \|\| ^5.0.3                                                                                |
+| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                                                             | `jest` ^29 \|\| ^30                                                                                         |
+| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                                                      | None (Node.js built-in)                                                                                     |
+| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                                                          | None                                                                                                        |
+| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic, tool, schema, and local audio scorers                                     | None; `schema` takes your Standard Schema validator                                                         |
+| [`@trialkit/judge`](packages/judge/README.md)                 | LLM/decision/vision judges, embeddings, calibration, and case drafts                     | Optional: `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 \|\| ^1.0.0`, `ai` `^6.0.214 \|\| ^7.0.4`, `@trialkit/cases` |
+| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                                                   | None                                                                                                        |
+| [`@trialkit/cases`](packages/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                                 | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9                                                                 |
+| [`trialkit`](packages/cli/README.md)                          | Reports, regression gates, init, and `cases from-traces`                                 | Optional: `@trialkit/cases`, `@trialkit/judge`, `@trialkit/replay`                                          |
+| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                                            | `@opentelemetry/api` ^1                                                                                     |
+| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                                                    | None                                                                                                        |
+| [`@trialkit/studio`](packages/studio/README.md)               | Unpublished, in development: local page to edit config and cases, run trials and compare | `@trialkit/core`, `trialkit`                                                                                |
 
 ### Python
 

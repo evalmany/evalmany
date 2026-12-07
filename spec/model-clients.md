@@ -1,6 +1,10 @@
 # Model clients
 
-A model client sends messages to a provider and returns a finished answer. Provider errors and replies that are not answers are infrastructure errors, not quality failures. App-supplied SDKs own transport and retries for the TypeScript adapters that accept them. The OpenAI-compatible factory, Python text clients and both languages' decision and embedding HTTP clients own the HTTP policy below.
+A model client sends messages to a provider and returns a finished answer.
+
+- Provider errors and replies that are not answers are infrastructure errors, not quality failures.
+- App-supplied SDKs own transport and retries for the TypeScript adapters that accept them.
+- The OpenAI-compatible factory, Python text clients and both languages' decision and embedding HTTP clients own the HTTP policy below.
 
 Image metrics use the separate [vision port](image-metrics.md). They reuse the same reply and usage rules.
 
@@ -19,7 +23,11 @@ TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Py
 | `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                                                                                |
 | `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                                                                             |
 
-The result is an object in TypeScript and a dictionary in Python. It contains only the keys for the supplied ids, not keys with empty values. TypeScript infers these keys from `models`. For example, `{ text: 'judge' }` returns a required `model` and no `vision`, `decisions` or `embedding` property.
+The result is an object in TypeScript and a dictionary in Python.
+
+- It contains only the keys for the supplied ids, not keys with empty values.
+- TypeScript infers these keys from `models`.
+- For example, `{ text: 'judge' }` returns a required `model` and no `vision`, `decisions` or `embedding` property.
 
 | Model key   | Result key  | Port construction                                                                                                                 | Path under the API base |
 | ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
@@ -28,21 +36,55 @@ The result is an object in TypeScript and a dictionary in Python. It contains on
 | `vision`    | `vision`    | The [vision Chat client](#vision-chat-completions) below                                                                          | `/chat/completions`     |
 | `embedding` | `embedding` | `openaiEmbedding` / `openai_embedding`                                                                                            | `/embeddings`           |
 
-Standalone factories keep their existing options, defaults and routes. Text and vision use the text client id rule (`<server>:<model>`); decisions and embeddings retain `openai:<model>`. The built-in Chat client uses the same non-streaming HTTP deadlines, retry, error and cancellation rules as decisions. Embeddings retain their own limits, including the 8 MiB success body limit.
+Standalone factories keep their existing options, defaults and routes.
 
-Invalid factory options fail at creation as misuse (`TypeError`), not as a quality failure. TypeScript accepts options from class instances as well as plain objects. The factory rejects unknown top-level options by name: own enumerable keys in TypeScript, and extra keyword arguments in Python. In Python this check runs before validating required options, so a misspelled required keyword reports `openai_compatible: <name> is not an option`. Report invalid connection options without exposing header values, credentials, or any rejected nonempty URL or URL object. Describe a redacted URL as `a redacted URL`.
+- Text and vision use the text client id rule (`<server>:<model>`); decisions and embeddings retain `openai:<model>`.
+- The built-in Chat client uses the same non-streaming HTTP deadlines, retry, error and cancellation rules as decisions.
+- Embeddings retain their own limits, including the 8 MiB success body limit.
 
-For invalid `models`, the message starts with `openaiCompatible:` or `openai_compatible:`. The suffix is `models must be a nonempty object, got <value>` for an empty or non-object value, `unknown model option models.<key>, got <value>` for an unknown key, or `models.<key> must be a nonblank string, got <value>` for a bad id. Render values with `describeValue` / `describe_value`. Check known and present model keys before constructing ports.
+Invalid factory options fail at creation as misuse (`TypeError`), not as a quality failure.
 
-The factory discards late replies from every port after caller cancellation, including when cancellation races with transport completion. TypeScript propagates the caller's original abort reason, even a `SyntaxError`. The standalone `openaiModel` adapter also checks after awaiting Chat or Responses. Python propagates `asyncio.CancelledError`.
+- TypeScript accepts options from class instances as well as plain objects.
+- The factory rejects unknown top-level options by name: own enumerable keys in TypeScript, and extra keyword arguments in Python.
+- In Python this check runs before validating required options, so a misspelled required keyword reports `openai_compatible: <name> is not an option`.
+- Report invalid connection options without exposing header values, credentials, or any rejected nonempty URL or URL object.
+- Describe a redacted URL as `a redacted URL`.
+
+For invalid `models`, the message starts with `openaiCompatible:` or `openai_compatible:`.
+
+- The suffix is `models must be a nonempty object, got <value>` for an empty or non-object value, `unknown model option models.<key>, got <value>` for an unknown key, or `models.<key> must be a nonblank string, got <value>` for a bad id.
+- Render values with `describeValue` / `describe_value`.
+- Check known and present model keys before constructing ports.
+
+The factory discards late replies from every port after caller cancellation, including when cancellation races with transport completion.
+
+- TypeScript propagates the caller's original abort reason, even a `SyntaxError`.
+- The standalone `openaiModel` adapter also checks after awaiting Chat or Responses.
+- Python propagates `asyncio.CancelledError`.
 
 ### Vision Chat Completions
 
-Vision accepts the [same text and image parts as the vision port](image-metrics.md#port-and-evidence). It rejects invalid parts as misuse before transport, with the part position in the error. It does not decode images, fetch remote images, resize images or add size limits. It leaves the request and its bytes unchanged.
+Vision accepts the [same text and image parts as the vision port](image-metrics.md#port-and-evidence).
 
-Send a system message with string `content`, followed by one user message with an array of `content` parts, in the original order. A text part is `{ "type": "text", "text": "..." }`. Encode the exact image bytes as standard padded base64 and send `{ "type": "image_url", "image_url": { "url": "data:<media type>;base64,<base64>" } }`. Send the request's schema as Chat `response_format` with `strict: true`. Do not send a temperature, token limit or image detail option. Reuse Chat reply validation, including the reported model, structured JSON when the text parses, the original provider error, and metered errors for rejected replies with usage.
+- It rejects invalid parts as misuse before transport, with the part position in the error.
+- It does not decode images, fetch remote images, resize images or add size limits.
+- It leaves the request and its bytes unchanged.
 
-Chat reply validation treats a provider `error` object at the top level or on the first choice as infrastructure, even with HTTP status 200 and partial text. A top-level error object takes precedence. Report `provider error` followed by the nonempty string `type`, then the nonempty string or finite numeric `code`, then `: <message>` for a nonempty string `message`. Omit missing fields. Retain reported usage on the error. Apply this in the shared Chat reader, for text as well as vision.
+Send a system message with string `content`, followed by one user message with an array of `content` parts, in the original order.
+
+- A text part is `{ "type": "text", "text": "..." }`.
+- Encode the exact image bytes as standard padded base64 and send `{ "type": "image_url", "image_url": { "url": "data:<media type>;base64,<base64>" } }`.
+- Send the request's schema as Chat `response_format` with `strict: true`.
+- Do not send a temperature, token limit or image detail option.
+- Reuse Chat reply validation, including the reported model, structured JSON when the text parses, the original provider error, and metered errors for rejected replies with usage.
+
+Chat reply validation treats a provider `error` object at the top level or on the first choice as infrastructure, even with HTTP status 200 and partial text.
+
+- A top-level error object takes precedence.
+- Report `provider error` followed by the nonempty string `type`, then the nonempty string or finite numeric `code`, then `: <message>` for a nonempty string `message`.
+- Omit missing fields.
+- Retain reported usage on the error.
+- Apply this in the shared Chat reader, for text as well as vision.
 
 ## Requests
 
@@ -65,37 +107,93 @@ The default Python transport and `urllib_transport` reject a truncated HTTP succ
 
 ## App-owned HTTP transports
 
-Both languages have a byte-transport seam. TypeScript clients accept an app-owned SDK client or `fetch` function. Python's `openai_model`, `anthropic_model`, `openai_decisions`, `typesafe_decisions`, `openai_embedding` and `openai_compatible` accept `transport=None`. `None` keeps the existing urllib path. The standard urllib opener honors its normal system and environment proxy settings. Neither seam changes request construction or reply parsing.
+Both languages have a byte-transport seam.
 
-Python defines the stdlib-only protocol in `trialkit.judge.http`. `HttpRequest` has `method`, absolute `url`, `headers`, UTF-8 `body` bytes, and `timeout` in seconds (default 120). The request's repr hides headers and body. A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes. These clients do not stream. `urllib_transport` sends one such request without redirects, retries, or status exceptions. It can be wrapped by `trialkit.replay.recording_http`; `replay_http` needs no upstream.
+- TypeScript clients accept an app-owned SDK client or `fetch` function.
+- Python's `openai_model`, `anthropic_model`, `openai_decisions`, `typesafe_decisions`, `openai_embedding` and `openai_compatible` accept `transport=None`.
+- `None` keeps the existing urllib path.
+- The standard urllib opener honors its normal system and environment proxy settings.
+- Neither seam changes request construction or reply parsing.
 
-The model client owns HTTP behavior for every transport. It maps non-success statuses to infrastructure errors with the same provider error type and bounded error-body read. It retries connection errors and HTTP 408, 409, 429, and 5xx twice unless `x-should-retry` overrides that rule, and honors `Retry-After` and `retry-after-ms`. One deadline covers attempts and delays; a timeout or cancellation discards late replies. A custom transport only moves bytes: it must not add retries or redirects. An exception it raises is infrastructure, including an ordinary `ValueError` or `TypeError`; cancellation and interrupts still pass through. Invalid or async transport options are rejected at creation.
-`urllib_transport` reads at most 65,537 bytes of a non-success response, then closes it. It returns the known status and headers with an empty body when the body is oversized or unreadable. The status and retry headers still determine whether to retry.
+Python defines the stdlib-only protocol in `trialkit.judge.http`.
+
+- `HttpRequest` has `method`, absolute `url`, `headers`, UTF-8 `body` bytes, and `timeout` in seconds (default 120).
+- The request's repr hides headers and body.
+- A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes.
+- These clients do not stream.
+- `urllib_transport` sends one such request without redirects, retries, or status exceptions.
+- It can be wrapped by `trialkit.replay.recording_http`; `replay_http` needs no upstream.
+
+The model client owns HTTP behavior for every transport.
+
+- It maps non-success statuses to infrastructure errors with the same provider error type and bounded error-body read.
+- It retries connection errors and HTTP 408, 409, 429, and 5xx twice unless `x-should-retry` overrides that rule, and honors `Retry-After` and `retry-after-ms`.
+- One deadline covers attempts and delays; a timeout or cancellation discards late replies.
+- A custom transport only moves bytes: it must not add retries or redirects.
+- An exception it raises is infrastructure, including an ordinary `ValueError` or `TypeError`; cancellation and interrupts still pass through.
+- Invalid or async transport options are rejected at creation.
+- `urllib_transport` reads at most 65,537 bytes of a non-success response, then closes it.
+- It returns the known status and headers with an empty body when the body is oversized or unreadable.
+- The status and retry headers still determine whether to retry.
 
 Each Python attempt receives only the time remaining before that deadline, both as urllib's socket timeout and as `HttpRequest.timeout`. An attempt cannot reset the deadline, and no attempt starts after it.
 
-Decision and embedding HTTP clients retain at most 64 KiB of a final HTTP error body. A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON. To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte. If the body exceeds the cap, TypeScript cancels the stream and aborts the request; Python closes the response. The HTTP status still determines the error.
+Decision and embedding HTTP clients retain at most 64 KiB of a final HTTP error body.
 
-Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds. One deadline starts before the first attempt and covers every fetch, body read and retry delay. Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice. `x-should-retry: false` prevents retry; `true` enables retry for another non-success status. A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds. Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`. A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored. No retry follows malformed JSON, invalid answers or an infrastructure error from the transport.
+- A complete 65,536-byte body can supply provider error detail; a larger or unreadable body supplies none, even when its first 65,536 bytes are valid JSON.
+- To distinguish the boundary, TypeScript can read one additional stream chunk and Python one additional byte.
+- If the body exceeds the cap, TypeScript cancels the stream and aborts the request; Python closes the response.
+- The HTTP status still determines the error.
+
+Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds.
+
+- One deadline starts before the first attempt and covers every fetch, body read and retry delay.
+- Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice.
+- `x-should-retry: false` prevents retry; `true` enables retry for another non-success status.
+- A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds.
+- Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`.
+- A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored.
+- No retry follows malformed JSON, invalid answers or an infrastructure error from the transport.
 
 Zero, negative, blank and nonfinite `retry-after-ms` values do not select that header: fall through to `Retry-After` before exponential backoff. The shared HTTP fixture pins positive seconds alongside zero and negative millisecond hints.
 
 `fixtures/decisions/http.json` pins status sequences, retry hints, delays, one stalled-call deadline and invalid envelope constants in both languages.
 
-An `InfrastructureError` from an injected transport passes through unchanged and is not retried. The Python stdlib recorder uses it for save errors. The Fetch and native HTTPX recorders report capture and save errors on the next request or close instead of failing a completed HTTP reply. See [replay.md](replay.md#calls-modes-and-errors).
+An `InfrastructureError` from an injected transport passes through unchanged and is not retried.
+
+- The Python stdlib recorder uses it for save errors.
+- The Fetch and native HTTPX recorders report capture and save errors on the next request or close instead of failing a completed HTTP reply.
+- See [replay.md](replay.md#calls-modes-and-errors).
 
 TypeScript retries only a current-realm `TypeError` with exact prototype `TypeError.prototype` and a recognized code on the error or its immediate cause: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`. A transparent proxy has the same observable type. If inspection throws, the error is terminal and retains the original thrown value as its cause.
 
 Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error passes through unchanged without retry, even with a connection failure as its cause.
 
-An app-supplied TypeScript SDK owns these HTTP policies around its injected fetch. The OpenAI-compatible factory and the other SDK-free clients own them around their byte transports. A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`. The cassette contract and shared byte fixtures are in [replay.md](replay.md).
+An app-supplied TypeScript SDK owns these HTTP policies around its injected fetch.
 
+- The OpenAI-compatible factory and the other SDK-free clients own them around their byte transports.
+- A replay miss is 404 in both languages, so a replayed model or judge call ends in `error`, not `fail`.
+- The cassette contract and shared byte fixtures are in [replay.md](replay.md).
 
 ## Replies
 
-A client returns text only for a finished answer: Chat `stop`, Responses `completed`, Anthropic `end_turn` or `stop_sequence`, and AI SDK `stop`. A cut, refused, filtered, failed, unfinished or empty reply throws an infrastructure error named with the client id and the provider's reason when present. A refusal is an error even if text is also present. Responses diagnostics quote a nonempty string refusal; an empty or non-string refusal is reported as `refusal: "refused"`, as in Python. A non-success finish reason is an error even if text is present. HTTP errors retain the provider's reason; TypeScript lets SDK errors propagate.
+A client returns text only for a finished answer: Chat `stop`, Responses `completed`, Anthropic `end_turn` or `stop_sequence`, and AI SDK `stop`.
 
-Chat reads the first choice's message text. Responses concatenates `output_text` parts of `message` output items, ignoring other items and parts, and rejects refusal parts. Anthropic concatenates text blocks and ignores thinking blocks. Whitespace-only text is not an answer. These clients require the reported model; the AI SDK adapter falls back to the requested model when the SDK has none. When JSON Schema was requested, Chat, Responses and Anthropic include `json` if the text is valid JSON. The AI SDK supplies its validated structured output when available. Otherwise the judge decides whether the text is a valid verdict.
+- A cut, refused, filtered, failed, unfinished or empty reply throws an infrastructure error named with the client id and the provider's reason when present.
+- A refusal is an error even if text is also present.
+- Responses diagnostics quote a nonempty string refusal; an empty or non-string refusal is reported as `refusal: "refused"`, as in Python.
+- A non-success finish reason is an error even if text is present.
+- HTTP errors retain the provider's reason; TypeScript lets SDK errors propagate.
+
+Chat reads the first choice's message text.
+
+- Responses concatenates `output_text` parts of `message` output items, ignoring other items and parts, and rejects refusal parts.
+- Anthropic concatenates text blocks and ignores thinking blocks.
+- Whitespace-only text is not an answer.
+- These clients require the reported model; the AI SDK adapter falls back to the requested model when the SDK has none.
+- When JSON Schema was requested, Chat, Responses and Anthropic include `json` if the text is valid JSON.
+- The AI SDK supplies its validated structured output when available.
+- Otherwise the judge decides whether the text is a valid verdict.
 
 Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading model text or decisions. A numeric overflow such as `1e400` is valid JSON syntax; usage validation drops its non-finite decoded count.
 
@@ -106,13 +204,33 @@ Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infini
 | output       | `completion_tokens`                          | `output_tokens`                          | `output_tokens`                                                            |
 | reasoning    | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | not reported                                                               |
 
-Built-in text adapters keep token counts only when they are finite, non-negative whole numbers. They keep `cost` only when it is a finite, non-negative number; fractions are valid. They drop any other wire value as absent, not as an error. A missing usage field is absent, not zero. For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent. Chat also preserves a reported `cost`.
+Built-in text adapters keep token counts only when they are finite, non-negative whole numbers.
 
-Valid reported usage survives a rejected text envelope, including refusals and unfinished replies. The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error. Missing usage remains unknown. `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
+- They keep `cost` only when it is a finite, non-negative number; fractions are valid.
+- They drop any other wire value as absent, not as an error.
+- A missing usage field is absent, not zero.
+- For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent.
+- Chat also preserves a reported `cost`.
 
-Scoring judges and case generation check port usage, not raw wire data. An omitted or null value (`None` in Python) means no usage was reported. Otherwise supply `TokenUsage` with at least one count or cost, including an explicit zero. Each supplied value must be finite and non-negative, and input plus output must be finite. An invalid report is infrastructure: it produces no score or draft and adds no usage. Errors from evidence pickers and from accumulating valid usage still follow [the error rules](errors.md).
+Valid reported usage survives a rejected text envelope, including refusals and unfinished replies.
 
-Python requires a `TokenUsage` instance. TypeScript requires a plain record, not a `Map` or other container. If flat `cachedInputTokens` or `reasoningTokens` is absent, read `inputTokenDetails.cacheReadTokens` or `outputTokenDetails.reasoningTokens`, respectively. Flat zero takes precedence. Provider count fields such as `prompt_tokens` and `completion_tokens` are invalid, even when `cost` is present. Empty usage and usage with only metadata such as `totalTokens` or `raw` are invalid.
+- The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error.
+- Missing usage remains unknown.
+- `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
+
+Scoring judges and case generation check port usage, not raw wire data.
+
+- An omitted or null value (`None` in Python) means no usage was reported.
+- Otherwise supply `TokenUsage` with at least one count or cost, including an explicit zero.
+- Each supplied value must be finite and non-negative, and input plus output must be finite.
+- An invalid report is infrastructure: it produces no score or draft and adds no usage.
+- Errors from evidence pickers and from accumulating valid usage still follow [the error rules](errors.md).
+- Python requires a `TokenUsage` instance.
+- TypeScript requires a plain record, not a `Map` or other container.
+- If flat `cachedInputTokens` or `reasoningTokens` is absent, read `inputTokenDetails.cacheReadTokens` or `outputTokenDetails.reasoningTokens`, respectively.
+- Flat zero takes precedence.
+- Provider count fields such as `prompt_tokens` and `completion_tokens` are invalid, even when `cost` is present.
+- Empty usage and usage with only metadata such as `totalTokens` or `raw` are invalid.
 
 Case generation returns a flat copy of checked usage: missing fields stay omitted (`None` in Python), and reported zero and fractions stay as given. Trial totals round counts and use zero for missing input or output. Built-in adapters still apply their own wire rules before exposing port usage.
 
@@ -120,17 +238,44 @@ In Python, reading usage follows the model call's exception rules. Cancellation,
 
 ## Embeddings
 
-`@trialkit/judge/embedding` and `trialkit.judge.embedding` define `EmbeddingClient`: an `id` and an async `embed(texts, signal?)` in TypeScript or `embed(texts)` in Python. `EmbeddingReply` returns vectors in input order and optional checked port `usage`. TypeScript forwards the trial's `AbortSignal`; Python propagates task cancellation. The scorer discards a reply that arrives after cancellation.
+`@trialkit/judge/embedding` and `trialkit.judge.embedding` define `EmbeddingClient`: an `id` and an async `embed(texts, signal?)` in TypeScript or `embed(texts)` in Python.
 
-`openaiEmbedding` / `openai_embedding` takes an explicit ASCII HTTP(S) `baseUrl` / `base_url` (including any API version path), a nonblank `model`, and an `apiKey` / `api_key` of visible ASCII characters. It posts to `<base URL>/embeddings` with a bearer key and `{model, input: texts, encoding_format: "float"}`. The URL cannot contain credentials, a query or a fragment. The client id is `openai:<model>`. Trialkit does not load credentials or model settings from the environment. `fetch` / `transport` and `requestTimeoutMs` / `request_timeout_ms` follow the decision HTTP transport, deadline and retry rules above. Cancellation does not wait for an in-flight synchronous Python transport to return; its late result is discarded.
+- `EmbeddingReply` returns vectors in input order and optional checked port `usage`.
+- TypeScript forwards the trial's `AbortSignal`; Python propagates task cancellation.
+- The scorer discards a reply that arrives after cancellation.
 
-A batch contains 1 to 256 nonempty strings totaling at most 65,536 UTF-16 units. An invalid batch is misuse. A successful HTTP body is UTF-8 JSON, at most 8 MiB. Its `data` array must have exactly one entry per input, with distinct integer `index` values covering the input positions. Reorder by `index`. The vectors must have equal dimensions from 1 to 8,192, at most 262,144 coordinates in total, and only finite numbers. HTTP and reply errors are infrastructure. Wire usage retains valid `prompt_tokens` as input tokens, `prompt_tokens_details.cached_tokens` as cached input, and `cost`; it neither adds `total_tokens` nor assumes zero when usage is absent. Valid metered usage survives a rejected vector payload and is charged once at the scorer boundary.
+`openaiEmbedding` / `openai_embedding` takes an explicit ASCII HTTP(S) `baseUrl` / `base_url` (including any API version path), a nonblank `model`, and an `apiKey` / `api_key` of visible ASCII characters.
+
+- It posts to `<base URL>/embeddings` with a bearer key and `{model, input: texts, encoding_format: "float"}`.
+- The URL cannot contain credentials, a query or a fragment.
+- The client id is `openai:<model>`.
+- Trialkit does not load credentials or model settings from the environment.
+- `fetch` / `transport` and `requestTimeoutMs` / `request_timeout_ms` follow the decision HTTP transport, deadline and retry rules above.
+- Cancellation does not wait for an in-flight synchronous Python transport to return; its late result is discarded.
+
+A batch contains 1 to 256 nonempty strings totaling at most 65,536 UTF-16 units.
+
+- An invalid batch is misuse.
+- A successful HTTP body is UTF-8 JSON, at most 8 MiB.
+- Its `data` array must have exactly one entry per input, with distinct integer `index` values covering the input positions.
+- Reorder by `index`.
+- The vectors must have equal dimensions from 1 to 8,192, at most 262,144 coordinates in total, and only finite numbers.
+- HTTP and reply errors are infrastructure.
+- Wire usage retains valid `prompt_tokens` as input tokens, `prompt_tokens_details.cached_tokens` as cached input, and `cost`; it neither adds `total_tokens` nor assumes zero when usage is absent.
+- Valid metered usage survives a rejected vector payload and is charged once at the scorer boundary.
 
 On an oversized success body, TypeScript cancels the response stream, releases its reader without waiting for cancellation to finish, and aborts the request. The default Python transport reads at most one byte beyond the cap and closes the response.
 
 `embeddingSimilarity` / `embedding_similarity` embeds the selected output and expected strings in one call. It returns their cosine clipped to `[0, 1]`, with negative cosine reported as zero; it rejects zero vectors or invalid dimensions as infrastructure. It scales each vector before computing the cosine to avoid overflow or underflow.
 
-`threshold` is required from 0 through 1 inclusive, and a value at or above it passes. The scorer is uncalibrated: a useful threshold depends on the embedding model. `name` defaults to `embeddingSimilarity` and version is `1`. Optional synchronous `output` and `expected` pickers select strings from the task output and the case's expected value. Without pickers the scorer uses those values directly. Missing expected data, empty strings, other non-string results and an oversized pair are misuse; whitespace is not trimmed. Usage is counted in trial totals and against `tokenBudget` / `token_budget`.
+`threshold` is required from 0 through 1 inclusive, and a value at or above it passes.
+
+- The scorer is uncalibrated: a useful threshold depends on the embedding model.
+- `name` defaults to `embeddingSimilarity` and version is `1`.
+- Optional synchronous `output` and `expected` pickers select strings from the task output and the case's expected value.
+- Without pickers the scorer uses those values directly.
+- Missing expected data, empty strings, other non-string results and an oversized pair are misuse; whitespace is not trimmed.
+- Usage is counted in trial totals and against `tokenBudget` / `token_budget`.
 
 The scorer snapshots and validates the app client's reply once. A throw while reading it produces a new infrastructure error that names the field and retains the original only as its cause. Python accepts only built-in `int` and `float` coordinates, never `bool` or a numeric subclass, and requires picker results to be built-in `str`.
 
@@ -149,7 +294,15 @@ A picker must return a string synchronously. A returned promise is misuse and is
 - `cancellation`: Start each named port's call on a fake transport with the corresponding wire input. After transport starts, cancel the call. TypeScript aborts with `new SyntaxError(message)` and checks the rejection is that same object. Python cancels the task and checks `asyncio.CancelledError` propagates. No reply is returned.
 - `invalidVisionParts`: Use the vision wire case's system and schema with the row's single `part`. Decode image bytes as for `wire`. Check misuse, the `error` substring and no transport call.
 
-`fixtures/model-replies.json` has `chat`, `responses` and `anthropic` arrays. Each row has `id`, HTTP `status`, `headers`, `source` (`docs` or `recorded`), and exactly one of provider `body` or `bodyText`. `bodyText` is the raw wire text; a replay sends it without parsing and reserializing it. A loader rejects a row that has both or neither. `sourceUrl` identifies a documentation source; `adapted` describes edits to a documentation example, including deliberately malformed bodies. A row has either `reply` with the expected port fields (`text`, optional `json`, `model`, optional `usage`) or `error`, a substring of the provider reason. `retried`, when present, says whether Python retries the HTTP response. The replay requests a JSON Schema; valid JSON text therefore appears in `json`.
+`fixtures/model-replies.json` has `chat`, `responses` and `anthropic` arrays.
+
+- Each row has `id`, HTTP `status`, `headers`, `source` (`docs` or `recorded`), and exactly one of provider `body` or `bodyText`.
+- `bodyText` is the raw wire text; a replay sends it without parsing and reserializing it.
+- A loader rejects a row that has both or neither.
+- `sourceUrl` identifies a documentation source; `adapted` describes edits to a documentation example, including deliberately malformed bodies.
+- A row has either `reply` with the expected port fields (`text`, optional `json`, `model`, optional `usage`) or `error`, a substring of the provider reason.
+- `retried`, when present, says whether Python retries the HTTP response.
+- The replay requests a JSON Schema; valid JSON text therefore appears in `json`.
 
 Both implementations replay every row through their actual transport: TypeScript through each tested SDK floor and current major with a fake fetch, and Python through a local HTTP server. No test makes a paid call. A person can run the manual recorder to replace examples with recorded replies; never run it in CI.
 

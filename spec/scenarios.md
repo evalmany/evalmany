@@ -2,16 +2,48 @@
 
 `fixtures/scenarios/` contains scripted runs. Both implementations build an eval from each JSON file and compare the result with its `expected` block (`packages/core/test/scenarios.test.ts`, `python/core/tests/test_scenarios.py`).
 
-`fixtures/registered-case.json` pins started-run case identity. `runCase` / `run_case` resolves the supplied ID to the registered dataset row. Replacement input, expected answers and marks are ignored; equal-by-value copies remain usable.
-Registration captures the ordered IDs and declared marks before hashing. A suite registers at declaration; runner selection, `filter` and `where` still run at their usual boundaries. Dispatch, results and coverage use the registered rows despite later edits to the caller's list or marks. The `membership` rows pin edits before and after execution without changing task-input sharing.
-Both languages validate the original case shape and keep the validated marks from the same read. Registration does not rerun a Python dataset or definition's constructor.
-Python requires built-in strings for dataset and case IDs, tag elements, metadata keys and skip and xfail reasons. Tags use a built-in list or tuple. Metadata accepts mappings whose values are built-in strings, finite numbers or booleans. Registration refuses subclasses of those built-in types instead of converting them. Changing a callback view cannot change another callback's captured fields or the results keyed by the registered ID.
-Both languages capture and validate the task and the ordered scorer and set-check lists at launch, or at declaration for a definition suite. Lazy suite launch uses this plan, not later edits to the definition or its lists. Registration keeps the scorer and check objects themselves. The `execution` rows in `fixtures/registered-case.json` pin the case and check outcomes after separate edits.
-Python definition suites hash the declaration at collection. Each run hashes the registered payloads again when it starts and records that digest.
+## Case registration
 
-Each definition-form scorer receives the task's output. Assigning a different output within one scorer does not change the output that another scorer receives. In TypeScript each call has its own shallow argument record; nested application values are still shared. `fixtures/immutable-evidence.json` pins the task attachment and both scorer verdicts.
+- `fixtures/registered-case.json` pins started-run case identity.
+- `runCase` / `run_case` resolves the supplied ID to the registered dataset row.
+- Replacement input, expected answers and marks are ignored; equal-by-value copies remain usable.
+- Registration captures the ordered IDs and declared marks before hashing.
+- A suite registers at declaration; runner selection, `filter` and `where` still run at their usual boundaries.
+- Dispatch, results and coverage use the registered rows despite later edits to the caller's list or marks.
+- The `membership` rows pin edits before and after execution without changing task-input sharing.
+- Both languages validate the original case shape and keep the validated marks from the same read.
+- Registration does not rerun a Python dataset or definition's constructor.
+- Python requires built-in strings for dataset and case IDs, tag elements, metadata keys and skip and xfail reasons.
+- Tags use a built-in list or tuple.
+- Metadata accepts mappings whose values are built-in strings, finite numbers or booleans.
+- Registration refuses subclasses of those built-in types instead of converting them.
+- Changing a callback view cannot change another callback's captured fields or the results keyed by the registered ID.
 
-`fixtures/input-isolation.json` separately pins definition-form trial input copies: after a task mutates copied containers and returns, throws, or leaves a cycle, the next trial receives fresh containers. TypeScript copies plain objects and arrays whose prototype is exactly `Array.prototype`, preserving own property descriptors and copying data values without invoking accessors. Python copies exact built-in `dict`, `list`, and `tuple` values. Everything else is shared by reference and is not traversed: a task that mutates a shared value changes the dataset and what later trials see. The scorer receives the copy used by its own trial.
+## Task, scorer and check capture
+
+- Both languages capture and validate the task and the ordered scorer and set-check lists at launch, or at declaration for a definition suite.
+- Lazy suite launch uses this plan, not later edits to the definition or its lists.
+- Registration keeps the scorer and check objects themselves.
+- The `execution` rows in `fixtures/registered-case.json` pin the case and check outcomes after separate edits.
+- Python definition suites hash the declaration at collection.
+- Each run hashes the registered payloads again when it starts and records that digest.
+
+## Scorer evidence isolation
+
+Each definition-form scorer receives the task's output.
+
+- Assigning a different output within one scorer does not change the output that another scorer receives.
+- In TypeScript each call has its own shallow argument record; nested application values are still shared.
+- `fixtures/immutable-evidence.json` pins the task attachment and both scorer verdicts.
+
+`fixtures/input-isolation.json` separately pins definition-form trial input copies: after a task mutates copied containers and returns, throws, or leaves a cycle, the next trial receives fresh containers.
+
+- TypeScript copies plain objects and arrays whose prototype is exactly `Array.prototype`, preserving own property descriptors and copying data values without invoking accessors.
+- Python copies exact built-in `dict`, `list`, and `tuple` values.
+- Everything else is shared by reference and is not traversed: a task that mutates a shared value changes the dataset and what later trials see.
+- The scorer receives the copy used by its own trial.
+
+## Scenario fields
 
 - `description`: what the scenario pins.
 - `dataset`: `cases` and optional `id`. Without an id, the dataset takes the eval name, which is the filename without `.json`. A case has the dataset fields and a `script`; the harness removes `script` before building the dataset. Null optional fields and empty tags or metadata follow the [hash rules](hashes.md). Use `expected: null` only for a case that cannot fail: the `equals` reason prints it differently in each language.
@@ -23,7 +55,13 @@ Each definition-form scorer receives the task's output. Assigning a different ou
   `returnOnCancellation` pins the same timeout when a task returns in response to the deadline. In TypeScript, a task cannot stop or simulate a cutoff by stopping propagation or dispatching its own event on the public signal.
 - `checks` (optional): each one is `rate(name, where=tag(where.tag), over).atLeast(atLeast)`. `where` and `over` (`"cases"` or `"trials"`) are optional.
 
-Only `pass` and `fail` count toward `trials`. Both misuse and infrastructure trial errors can use `errorRetries`. Run guards can still prevent retries. [The outcome table](../packages/core/README.md#when-a-case-stops) gives precedence when a case stops; [usage refusal](usage-and-rates.md#usage-and-cost) can turn even a decided case into `error`.
+## Trial counting
+
+Only `pass` and `fail` count toward `trials`.
+
+- Both misuse and infrastructure trial errors can use `errorRetries`.
+- Run guards can still prevent retries.
+- [The outcome table](../packages/core/README.md#when-a-case-stops) gives precedence when a case stops; [usage refusal](usage-and-rates.md#usage-and-cost) can turn even a decided case into `error`.
 
 ## Expected values
 
@@ -69,19 +107,41 @@ The harness follows these rules, so that the two languages build the same run:
 
 ## Guards, late work and late reporters
 
-Core rechecks the effective deadline and stop state at each user callback dispatch. This includes scorers, queued Python work and the point where Python would await returned work.
-On direct TypeScript core calls, after checking the option keys, core reads each supported property once before validating any value. The shared order is `reporters`, `redact`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (not in suites), `partialChecks`, `tokenBudget`. Then core reads `concurrency` for `runEval`, `name` and `concurrency` for `createSuite`, or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name`, `concurrent` for `createTestSuite`. Getters that change another option or its contents are unsupported.
-Core serializes config at launch for `runEval` and `startRun`, and at declaration for both forms of suite. This snapshot supplies `RunStarted.config` before [redaction](redaction.md) and determines its hash. A config hook cannot change the captured budget.
-A definition suite captures its trial policy at declaration. Lazy start uses that policy to validate set checks, run trials and report case results.
-TypeScript reads a custom verdict's `atLeast` once. It validates and keeps the same number.
+- Core rechecks the effective deadline and stop state at each user callback dispatch. This includes scorers, queued Python work and the point where Python would await returned work.
+
+### Option reading order
+
+- On direct TypeScript core calls, after checking the option keys, core reads each supported property once before validating any value.
+- The shared order is `reporters`, `redact`, `trialTimeoutMs`, `runTimeoutMs`, `maxErrors`, `labels`, `config`, `filter`, `sample`, `signal` (not in suites), `partialChecks`, `tokenBudget`.
+- Then core reads `concurrency` for `runEval`, `name` and `concurrency` for `createSuite`, or `task`, `trials`, `verdict`, `earlyStop`, `errorRetries`, `checks`, `name`, `concurrent` for `createTestSuite`.
+- Getters that change another option or its contents are unsupported.
+
+### Config and policy capture
+
+- Core serializes config at launch for `runEval` and `startRun`, and at declaration for both forms of suite.
+- This snapshot supplies `RunStarted.config` before [redaction](redaction.md) and determines its hash.
+- A config hook cannot change the captured budget.
+- A definition suite captures its trial policy at declaration.
+- Lazy start uses that policy to validate set checks, run trials and report case results.
+- TypeScript reads a custom verdict's `atLeast` once. It validates and keeps the same number.
+
+### Late work and deadlines
 
 When Python refuses an awaitable, or a worker result no longer has a waiter, core closes an unstarted native coroutine. It observes completed Tasks and Futures and cancels pending ones on their owner loop, or before a paused loop resumes. Core does not run another kind of awaitable or restart a loop.
 
 `fixtures/test-form-dispatch.json` pins test-body and scorer entry at the effective run deadline. Equality permits entry; a later queued worker, delayed adapter hook or scorer validation step cannot dispatch user work after the cut. Both languages assert entry counts and the original stop cause.
 
-A timer wake does not establish expiry. Check the captured monotonic clock and rearm if work is still on time. Settlement exactly at the deadline is on time. The first cutoff that core observes wins: an abort notification does not recheck a deadline to replace its cause. If one clock check finds both deadlines overdue, the earlier deadline wins. Python still propagates `CancelledError`; it does not replace a run cut already recorded.
-When a promise settles in the same turn as an abort, core cannot order settlement that has not yet reached its continuation, so an abort observed in that gap can win.
-The `wrappedUsage` rows pin both provider and picker entry, including a task that awaits other work before using its wrapper.
+A timer wake does not establish expiry.
+
+- Check the captured monotonic clock and rearm if work is still on time.
+- Settlement exactly at the deadline is on time.
+- The first cutoff that core observes wins: an abort notification does not recheck a deadline to replace its cause.
+- If one clock check finds both deadlines overdue, the earlier deadline wins.
+- Python still propagates `CancelledError`; it does not replace a run cut already recorded.
+- When a promise settles in the same turn as an abort, core cannot order settlement that has not yet reached its continuation, so an abort observed in that gap can win.
+- The `wrappedUsage` rows pin both provider and picker entry, including a task that awaits other work before using its wrapper.
+
+### Guard fixtures
 
 - `fixtures/trial-guard-order.json` pins run guards and trial deadlines at callback dispatch and settlement. If the guard is published before a clock check finds the trial overdue, the guard owns the cut. If dispatch or settlement already observed the timeout, that timeout stays. Work observed to settle on time before the guard keeps its result, even when both events have the same clock reading. The harnesses assert the outcome, error and run-cut count.
 - `fixtures/run-deadline.json` pins the whole-run deadline with a controlled clock. The `afterFinish` rows show that finish disarms the run deadline, not the active trial's deadline. In `finishPublication`, a set check is in progress when an active case attaches data and either settles or is cancelled. No late events, usage or stop causes enter the run. Earlier events still drain in order, and an active case's caller gets its own evidence (or cancellation in Python). `cutoffBeforeFinish` pins a run guard that prevents a retry before finish: the caller keeps that cause even if it gets the result later.

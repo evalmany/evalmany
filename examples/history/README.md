@@ -36,16 +36,13 @@ trialkit: gate failed in 1 eval: quality regression:
 - history-triage · local:rule-router: quality regression; 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login); 1 set check changed from pass to fail (regression-cases)
 ```
 
-The paired case mean falls by 33.3 pp. Its approximate 95% interval is -63.7 to +13.7 pp,
-from 6 unique cases and 18 trials per side. The interval alone does not fail the gate.
-The tagged cases and the set check still fail it. The former pooled-trial interval was -56.3 to
--8.8 pp; it treated the 18 repeated trials as independent evidence.
+The paired case mean falls by 33.3 pp, with an approximate 95% interval of -63.7 to +13.7 pp (6 unique cases, 18 trials per side). The interval alone does not fail the gate. The tagged cases and the set check do.
 
 `pnpm history:pass` keeps the `priority` rule, prints `Gate passed.`, and exits 0.
 
 - `priority` checks categories in the order billing, account, bug, other. `first-match` takes the keyword that appears first, so it routes `crash-and-charge` and `feature-and-login` to the wrong category.
 - The eval runs three trials and does not stop early. Each run records the routing rule as `config.revision`. The command writes to a temporary folder and deletes it when it ends: these runs never enter `eval-results/` or the pull-request gate.
-- When enabled, [check.yml](../../.github/workflows/check.yml) compares the replayed head and base runs for each pull request. See [Development](../../CONTRIBUTING.md#development) for the repository's current CI status. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves live histories on the `eval-history` branch, and costs money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
+- When enabled, [check.yml](../../.github/workflows/check.yml) compares the replayed head and base runs for each pull request. See [Platform coverage](../../CONTRIBUTING.md#platform-coverage) for the repository's current CI status. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves live histories on the `eval-history` branch, and costs money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
 
 For the complete generated comments and the next reviewer action, see [What a reviewer sees on a pull request](../../docs/guide.md#what-a-reviewer-sees-on-a-pull-request). The [offline outcomes fixtures](outcomes/README.md) include a quality regression, HTTP 503 and a replay miss after a prompt edit.
 

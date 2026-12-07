@@ -39,12 +39,25 @@ A placeholder is `{{name}}`, with no spaces inside the braces. Rendering is one 
 
 ## Request
 
-For case generation: one call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one. The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8. A larger prompt is refused before the call. Step generation also sends two messages and its schema, with optional temperature, but no case-count, token-limit or seed option.
+For case generation: one call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one.
+
+- The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8.
+- A larger prompt is refused before the call.
+- Step generation also sends two messages and its schema, with optional temperature, but no case-count, token-limit or seed option.
 
 ## Reply
 
-For case generation, a structured object takes precedence over text. Otherwise, the reader parses text as JSON and accepts one surrounding bare or `json` fence.
-Step generation follows the [strict reply rules](../judge-templates/README.md#reply), including agreement when both payloads are present. Its reply is exactly `{ "steps": [nonblank string, ...] }`, with at least one step and no other key. Invalid draft replies are infrastructure errors and return no steps.
+For case generation, a structured object takes precedence over text.
+
+- Otherwise, the reader parses text as JSON and accepts one surrounding bare or `json` fence.
+
+### Step generation
+
+- Step generation follows the [strict reply rules](../judge-templates/README.md#reply), including agreement when both payloads are present.
+- Its reply is exactly `{ "steps": [nonblank string, ...] }`, with at least one step and no other key.
+- Invalid draft replies are infrastructure errors and return no steps.
+
+### Case-generation shape
 
 - The reply text has at most 65536 bytes of UTF-8, and so has the canonical JSON of the structured output, which is the `json` of the reply whatever its kind: an array or a string counts too, although the reader does not take it. A structured output that is not JSON is refused. Each is checked on its own, also when the reader takes the other.
 - The object has exactly one field, `cases`: an array of exactly `count` objects with exactly the fields `input` and `expected`. `expected: null` means that the case has no reference answer.

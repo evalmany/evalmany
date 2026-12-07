@@ -2,7 +2,17 @@
 
 `simulateUser` (TypeScript) and `simulate_user` (Python) make an eval task. The task takes the case input and trial context and returns a [Conversation](conversation.md) directly. `model` plays the user; the caller's `respond` plays the assistant.
 
-`persona` and `goal` each take a nonblank string or a synchronous function from the case input to a nonblank string. A fixed string is checked when the task is made. A function runs once per live trial before any model call. Blank strings use ECMAScript whitespace. All strings must be well-formed Unicode. A function that throws keeps its error. A return value that is not text is misuse. TypeScript observes a returned native promise without starting a thenable. Python disposes of a returned awaitable. `maxTurns` (`max_turns`) defaults to 5 and must be an integer from 1 to 20. Check the limit, model and callbacks when the task is made.
+- `persona` and `goal` each take a nonblank string or a synchronous function from the case input to a nonblank string.
+- A fixed string is checked when the task is made.
+- A function runs once per live trial before any model call.
+- Blank strings use ECMAScript whitespace.
+- All strings must be well-formed Unicode.
+- A function that throws keeps its error.
+- A return value that is not text is misuse.
+- TypeScript observes a returned native promise without starting a thenable.
+- Python disposes of a returned awaitable.
+- `maxTurns` (`max_turns`) defaults to 5 and must be an integer from 1 to 20.
+- Check the limit, model and callbacks when the task is made.
 
 ## One exchange
 

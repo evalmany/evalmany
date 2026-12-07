@@ -11,24 +11,46 @@
 - Any turn may link spans with `spanIds`.
 - Tool-call IDs are nonblank and unique among calls, separately from turn IDs. Names are nonblank strings, and descriptions are strings.
 
-A conversation is valid when its wire shape holds and canonical JSON can write it. Unknown fields and invalid JSON are refused. An empty transcript, a transcript with no assistant decision, or an assistant decision before any user turn is caller misuse. An empty assistant content is valid evidence for a tool-call decision; an answer-level metric decides whether other empty answers fail.
+A conversation is valid when its wire shape holds and canonical JSON can write it.
+
+- Unknown fields and invalid JSON are refused.
+- An empty transcript, a transcript with no assistant decision, or an assistant decision before any user turn is caller misuse.
+- An empty assistant content is valid evidence for a tool-call decision; an answer-level metric decides whether other empty answers fail.
 
 The reader checks and copies [plain evidence data](metric-evidence.md#plain-data). Target selection, transcript rendering and MCP placement use the same checked turns. A refusal can show the snapshot or a scalar supplied in its place, but not an unreadable input.
 
-`fixtures/conversations.json` pins each accepted conversation with the text that a judge shows for it (the selected turn fields, numbered), and each refusal as a `reason` that the reader gives. A metric judge and the projection helpers wrap that reason in their own message. Both judge packages read these rows through an internal reader; neither package exports the reader or the renderer. The checks run in this order, and the first problem is the reason:
+`fixtures/conversations.json` pins each accepted conversation with the text that a judge shows for it (the selected turn fields, numbered), and each refusal as a `reason` that the reader gives.
+
+- A metric judge and the projection helpers wrap that reason in their own message.
+- Both judge packages read these rows through an internal reader; neither package exports the reader or the renderer.
+
+The checks run in this order, and the first problem is the reason:
 
 1. A value that is not an object: `conversation must be an object`.
 2. The snapshot walk refuses non-JSON data and cycles. It stops at a path `nested deeper than 500 levels`, including paths through shared data. The conversation object is level 1. A scalar inside the last container is valid.
 3. The conversation object and its turns, in order.
 4. Canonical JSON checks the owned data. When it refuses, the reason is its own, without the name of the function: for example `NaN is not valid JSON` or `a string has a lone surrogate`.
 
-A metric judge shows the `conversation` field as canonical JSON of `{ "turns": [...] }`. Each turn has `id`, `role`, `content`, the `toolCalls`, `callId` and `status` that it has, and a 1-based `number`: its position in the whole conversation. The text has no `retrievedContexts`, `availableTools` or `spanIds`: they are snapshots and span links for the [projection helpers](#conversation-projection), not dialogue. An optional `target` ends the text with the target turn; the numbers stay the same. The whole conversation is checked and written first, so a bad turn after the target is still misuse.
+A metric judge shows the `conversation` field as canonical JSON of `{ "turns": [...] }`.
 
-Use `input.conversation` for the seed prefix and `output.conversation` for the completed transcript. Preserve every seed turn exactly, including optional fields. References, when another application needs them, belong in `expected.turns[turnId].referenceAnswer`, not in labels. A test-form body passes the seed to `run` and passes its completed result to `score`.
+- Each turn has `id`, `role`, `content`, the `toolCalls`, `callId` and `status` that it has, and a 1-based `number`: its position in the whole conversation.
+- The text has no `retrievedContexts`, `availableTools` or `spanIds`: they are snapshots and span links for the [projection helpers](#conversation-projection), not dialogue.
+- An optional `target` ends the text with the target turn; the numbers stay the same.
+- The whole conversation is checked and written first, so a bad turn after the target is still misuse.
+
+Use `input.conversation` for the seed prefix and `output.conversation` for the completed transcript.
+
+- Preserve every seed turn exactly, including optional fields.
+- References, when another application needs them, belong in `expected.turns[turnId].referenceAnswer`, not in labels.
+- A test-form body passes the seed to `run` and passes its completed result to `score`.
 
 ## Conversation projection
 
-`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` in `@trialkit/judge`, and `retrieval_turns(conversation, references=None)` and `tool_decisions(conversation, spans)` in `trialkit.judge`, make the evidence of each assistant decision, to give to a metric as it is. A trial, or a calibration item, grades one decision and has its own verdict. `fixtures/conversation-projection.json` pins them. `{fn}` in a message stands for the name of the function in the language.
+`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` in `@trialkit/judge`, and `retrieval_turns(conversation, references=None)` and `tool_decisions(conversation, spans)` in `trialkit.judge`, make the evidence of each assistant decision, to give to a metric as it is.
+
+- A trial, or a calibration item, grades one decision and has its own verdict.
+- `fixtures/conversation-projection.json` pins them.
+- `{fn}` in a message stands for the name of the function in the language.
 
 - `retrievalTurns` selects assistant turns with a `retrievedContexts` snapshot, including empty snapshots. It preserves conversation order. Each result has `turnId`, `request`, `answer` and `sources`. `request` contains the preceding dialogue with the original turn numbers, starting at 1. `answer` is the selected turn's content. `sources` is that turn's snapshot only.
 
@@ -59,5 +81,10 @@ Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<v
      - a mapped span that is a tool span, or names a call, but is no span of a call of its decision;
      - a result whose `spanIds` name no span of its call.
 
-`fixtures/conversation-projection.json` has the whole message of each refusal. It has `conversation`, `spans` and `references` as the base input, and what the functions return for it: `retrievalTurns`, `referencedRetrievalTurns` (with `references`) and `toolDecisions`. `variants` are further valid inputs: each row has `fn`, the inputs that differ from the base (a `references` key, also `null`, passes `references`) and the `expected` result. `invalid` rows have `fn`, `edits` of the base input, `references: true` when `retrievalTurns` gets the references, and the whole `error`. An edit has a `path` (object keys and array indexes) and `set` with a value, or `delete`, which removes a key or an array element.
-`sharedSnapshots` gives the base turn indexes and nested schema for the case that shares evidence across input turns and then edits one projected row.
+`fixtures/conversation-projection.json` has the whole message of each refusal.
+
+- It has `conversation`, `spans` and `references` as the base input, and what the functions return for it: `retrievalTurns`, `referencedRetrievalTurns` (with `references`) and `toolDecisions`.
+- `variants` are further valid inputs: each row has `fn`, the inputs that differ from the base (a `references` key, also `null`, passes `references`) and the `expected` result.
+- `invalid` rows have `fn`, `edits` of the base input, `references: true` when `retrievalTurns` gets the references, and the whole `error`.
+- An edit has a `path` (object keys and array indexes) and `set` with a value, or `delete`, which removes a key or an array element.
+- `sharedSnapshots` gives the base turn indexes and nested schema for the case that shares evidence across input turns and then edits one projected row.

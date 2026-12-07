@@ -4,11 +4,22 @@
 
 ## Calibration report
 
-`calibrate(judge, labeled)` takes any scorer. Besides `n`, `agreement`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`, its report has four fields that `fixtures/calibration-report.json` pins in both languages: `judge`, `agreementInterval`, `kappaInterval` and `orderFlips`. Python names them `judge` (a `JudgeIdentity` with `prompt_hash`, `settings_hash` and `prompt_source`), `agreement_interval`, `kappa_interval` and `order_flips`. The JSON of a report uses camelCase.
+`calibrate(judge, labeled)` takes any scorer.
+
+- Besides `n`, `agreement`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`, its report has four fields that `fixtures/calibration-report.json` pins in both languages: `judge`, `agreementInterval`, `kappaInterval` and `orderFlips`.
+- Python names them `judge` (a `JudgeIdentity` with `prompt_hash`, `settings_hash` and `prompt_source`), `agreement_interval`, `kappa_interval` and `order_flips`.
+- The JSON of a report uses camelCase.
 
 Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the label given to that case. An unstable case has `judgeLabels` (`judge_labels`) in call order. These are labels, not the report's `judge` identity.
 
-Every human label must be a boolean or string. Validate all labels before the first scorer call; an invalid label raises `TypeError` naming its case, value and required kinds. Homogeneous confusion matrices keep their existing text keys. A report containing both kinds prefixes every key with `boolean:` or `string:` (for example `boolean:true` and `string:true`). Boolean and string labels never share a cell. Agreements plus disagreements equal `n`. `fixtures/calibration-labels.json` pins invalid and mixed labels.
+Every human label must be a boolean or string.
+
+- Validate all labels before the first scorer call; an invalid label raises `TypeError` naming its case, value and required kinds.
+- Homogeneous confusion matrices keep their existing text keys.
+- A report containing both kinds prefixes every key with `boolean:` or `string:` (for example `boolean:true` and `string:true`).
+- Boolean and string labels never share a cell.
+- Agreements plus disagreements equal `n`.
+- `fixtures/calibration-labels.json` pins invalid and mixed labels.
 
 TypeScript checks the abort signal before each text or decision invocation, including the second order of a pairwise score. Cancellation starts no new invocation and propagates the original signal reason without wrapping it as model failure.
 
@@ -68,7 +79,11 @@ TypeScript checks the abort signal before each text or decision invocation, incl
 
 ## Label recorded outputs
 
-`exportLabels(run, { limit })` (`export_labels(run, limit=...)` in Python) selects outputs for human review from one run read with the `run` attachments included. It requires `RunStarted.form: "definition"`: a test-form body can score a value other than the recorded task output. For a test-form run or an older run without `form`, pass `LabeledOutput` rows to `calibrate` directly. Export makes no scorer calls and uses only recorded evidence, after any run redaction.
+`exportLabels(run, { limit })` (`export_labels(run, limit=...)` in Python) selects outputs for human review from one run read with the `run` attachments included.
+
+- It requires `RunStarted.form: "definition"`: a test-form body can score a value other than the recorded task output.
+- For a test-form run or an older run without `form`, pass `LabeledOutput` rows to `calibrate` directly.
+- Export makes no scorer calls and uses only recorded evidence, after any run redaction.
 
 Label files trust the recorded run: core validates case IDs and snapshots trial evidence, and scorers must treat the live task output as read-only.
 
@@ -79,25 +94,50 @@ Label files trust the recorded run: core validates case IDs and snapshots trial 
 - **Import.** Pass `{ run, jsonl, labels? }` (Python `LabelFile(run, jsonl, labels=None)`) as `labeled` to `calibrate`. Pass the same definition-form run with the same attachments. Read only `id` and `label` from each row; use the original recorded input, output and spans for the scorer. Each call receives its own evidence so a scorer cannot change the recording or another repeat. Use the row ID as the calibration case ID so trials of one case remain distinct. The recorded run does not supply `expected` or metadata. For judges that need them, use the `LabeledOutput` form instead.
 - **Validation.** With no `labels` list, fill each `label` with a JSON boolean (`true` or `false`, without quotes). With `labels`, fill it with one of the listed nonempty strings, matched exactly. Supply at least one distinct label in the vocabulary, including valid classes the judges did not predict. Ignore empty lines or lines with only spaces or tabs. Refuse malformed JSON, duplicate object keys at any depth (including escaped spellings of the same key), a missing or unknown label, a duplicate ID, or an ID with no unique, exportable selected trial. Name the 1-based physical line number. Reject an empty file. Validate all rows before the first scorer call.
 
-The export is a targeted review set, not a representative holdout. It includes the judge verdicts for disagreement review. Hide them for blind labeling, and use a separate holdout to estimate agreement for a gate. Both suites read the [recorded run](fixtures/calibration-label-run.jsonl) and check the [expected rows and refusals](fixtures/calibration-label-file.json).
+The export is a targeted review set, not a representative holdout.
+
+- It includes the judge verdicts for disagreement review.
+- Hide them for blind labeling, and use a separate holdout to estimate agreement for a gate.
+- Both suites read the [recorded run](fixtures/calibration-label-run.jsonl) and check the [expected rows and refusals](fixtures/calibration-label-file.json).
 
 ## Metric recipe calibration
 
-`fixtures/metric-recipes/` has one `<id>.v<version>.json` for each recipe: 52 files for 44 metrics, seven turn applications and the pairwise judge (`preference`). The version is the template version; label metrics take their labels from the template, while `preference` reports `candidate`, `baseline` or `tie` and asks twice. Unless a fixture has the marker `real` ([real-data fixtures](#real-data-fixtures)), each verdict split has six cases, three passes and three failures, and each label split has two cases per label: six for three labels, eight for four. The grounding and policy classifiers instead have six cases in each split, and prompt-injection and data-leakage have twelve, with every label in each split. The safety fixtures `bias`, `toxicity`, `advice-policy`, `domain-misuse` and `privacy-leakage` have twelve cases in each split, six passes and six failures, and the extra cases are borderline. Each case has `evalCase`, saved `output`, optional spans, human `label`, `rationale` and `split`.
+`fixtures/metric-recipes/` has one `<id>.v<version>.json` for each recipe: 52 files for 44 metrics, seven turn applications and the pairwise judge (`preference`).
 
-The shipped cases are original fictional text under the repository's MIT license, written with AI assistance. Labels came from the definitions, not model predictions. `expected.json` pins the labels in case order as `T` or `F` for verdicts, or the zero-based position in the recipe's label list. It also pins the first user prompt and a scripted report. `mutations.json` lists case changes and whether the fixture check refuses them.
+- The version is the template version; label metrics take their labels from the template, while `preference` reports `candidate`, `baseline` or `tie` and asks twice.
+- Unless a fixture has the marker `real` ([real-data fixtures](#real-data-fixtures)), each verdict split has six cases, three passes and three failures, and each label split has two cases per label: six for three labels, eight for four.
+- The grounding and policy classifiers instead have six cases in each split, and prompt-injection and data-leakage have twelve, with every label in each split.
+- The safety fixtures `bias`, `toxicity`, `advice-policy`, `domain-misuse` and `privacy-leakage` have twelve cases in each split, six passes and six failures, and the extra cases are borderline.
+- Each case has `evalCase`, saved `output`, optional spans, human `label`, `rationale` and `split`.
 
-The labels and rationales had these reviews. None establishes judge accuracy: the corpus is smoke evidence.
+The shipped cases are original fictional text under the repository's MIT license, written with AI assistance.
 
-- An independent annotation review covered the initial 144 labels, including the 60 retrieval examples. It corrected an ambiguous clarification question before approval.
-- An independent review checked all 36 process examples and agreed with their labels.
-- A non-author reviewed the 60 whole-conversation labels against the written templates. The completeness cancellation and stop sentences were added before freeze.
-- A non-author reviewed the 72 labels of goal accuracy and the five turn applications of other metrics. All labels agreed. The goal-accuracy refusal sentence and the tool-use rubric were clarified before freeze.
-- Knowledge retention and role adherence merge a single-reply and a whole-conversation definition. The reviews above covered the earlier definitions and the labels of the four fixtures that the merge touches, and none of those labels changed. A non-author re-checked all 48 labels of the four merged conversation fixtures against these templates, blind, with a three-model panel. All agreed.
-- A non-author reviewed the 24 summary-quality and instruction-following labels with a blind two-model panel. Both models agreed with all labels.
-- A non-author reviewed the 12 `preference` labels blind, with one model. It agreed with all 12 labels. The rationale of `preference-01` was reworded, and no label changed.
-- A non-author reviewed the 52 labels of response-refusal, response-escalation, response-clarification and request-resolution blind, with a panel of agent runs. All agreed, and one sentence was added to each of the refusal and resolution definitions before freeze. This does not measure judge accuracy.
-- The 120 labels of abstention, prompt-injection, data-leakage, forbidden-commitments, tone-adherence, required-disclosure, response-language and instruction-completeness were written from those definitions in the same change. Abstention and prompt injection include the no-fit `none` label for blank or unrelated responses. Abstention also covers a refusal with the answer available and distinguishes supported partial answers from answers with an unsupported requested fact. Prompt injection covers untrusted quoted material inside the request and legitimate compound user requests. Leakage classifies disclosure only: blank and unrelated non-leaking replies are `no_leak`. Its fixtures keep four cases per label in each split and pin the system-prompt-first tie-break when both leak kinds appear. This does not measure judge accuracy.
+- Labels came from the definitions, not model predictions.
+- `expected.json` pins the labels in case order as `T` or `F` for verdicts, or the zero-based position in the recipe's label list.
+- It also pins the first user prompt and a scripted report.
+- `mutations.json` lists case changes and whether the fixture check refuses them.
+
+Reviewers checked most labels against the written definitions. No review measures judge accuracy: the corpus is smoke evidence.
+
+| Fixtures                                                                                                                                               | Labels | Review                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | -------------------------------------------------------------- |
+| The initial set, including the 60 retrieval examples                                                                                                   | 144    | Independent annotation review                                  |
+| Process examples                                                                                                                                       | 36     | Independent review; all agreed                                 |
+| Whole-conversation labels                                                                                                                              | 60     | Non-author review against the written templates                |
+| Goal accuracy, and the five turn applications of other metrics                                                                                         | 72     | Non-author review; all agreed                                  |
+| The four merged conversation fixtures of knowledge retention and role adherence                                                                        | 48     | Non-author blind review with a three-model panel; all agreed   |
+| Summary quality and instruction following                                                                                                              | 24     | Non-author blind review with a two-model panel; both agreed    |
+| `preference`                                                                                                                                           | 12     | Non-author blind review with one model; it agreed              |
+| Response refusal, response escalation, response clarification and request resolution                                                                   | 52     | Non-author blind review with a panel of agent runs; all agreed |
+| Abstention, prompt injection, data leakage, forbidden commitments, tone adherence, required disclosure, response language and instruction completeness | 120    | Written from the definitions; no separate review               |
+
+Label rules of the newest fixtures:
+
+- Abstention and prompt injection include the no-fit `none` label for blank or unrelated responses.
+- Abstention also covers a refusal with the answer available, and separates supported partial answers from answers with an unsupported requested fact.
+- Prompt injection covers untrusted quoted material inside the request and legitimate compound user requests.
+- Leakage classifies disclosure only: a blank or unrelated reply that leaks nothing is `no_leak`.
+- The leakage fixtures keep four cases per label in each split, and pin the system-prompt-first tie-break when both leak kinds appear.
 
 ### What each fixture selects
 
@@ -124,7 +164,11 @@ The labels and rationales had these reviews. None establishes judge accuracy: th
 - `LabeledOutput.spans` is optional (`None` in Python). A fixture's `null` spans mean absent: plan quality accepts them, but a recipe whose metric declares `spans` requires recorded spans.
 - `calibrate` replays each saved span through `ctx.span` in record order before scoring. Core validates and snapshots the spans as in a task. Missing spans are valid for a judge that grades no spans; a metric that declares `spans` and the trajectory judge reject them before a model call. Invalid spans and model or reply errors are calibration `errors`, excluded from `n`, agreement, kappa and confusion, not false human/judge pairs.
 
-Fake-model tests in both languages prove the plumbing, not the semantic validity of a judge. A person runs `examples/metric-recipes/calibrate.ts` or `.py` with a supplied model: [the example](../examples/metric-recipes/README.md) has the commands and the cost, and [running a calibration](#running-a-calibration) lists the options. Use application-held-out data before a quality gate. Never run live calibration in CI.
+Fake-model tests in both languages prove the plumbing, not the semantic validity of a judge.
+
+- A person runs `examples/metric-recipes/calibrate.ts` or `.py` with a supplied model: [the example](../examples/metric-recipes/README.md) has the commands and the cost, and [running a calibration](#running-a-calibration) lists the options.
+- Use application-held-out data before a quality gate.
+- Never run live calibration in CI.
 
 ### The report of a run
 
@@ -145,24 +189,76 @@ The recipe commands accept `--trials N`: an odd integer from 1 to 9, default 1. 
 - **Identity.** The judge identity describes the judge, not how calibration uses it. `report.judge`, including `settingsHash`, stays exactly the single-trial judge identity at every trial count, so it can be compared with `data.judge` of an eval score for the same model and settings. For `N > 1`, the freeze, run report and recipe report record `trials: N` as a separate field. Requests, prompt hashes, settings hashes and request hashes stay unchanged. A holdout with a different count refuses the freeze before report reservation or supplied-client calls, including a change from 1 to 3 or from 3 to 1. Default 1, including explicit `--trials 1`, adds no fields and keeps the existing requests, hashes, freeze, reports and printed summary unchanged.
 - **Report.** For `N > 1`, each recipe adds `trials`, `trialResults` and `trialAgreement`. `trialResults` has `{ caseId, human, judgeLabels }` in selected-case order, also for errors. `judgeLabels` has `N` entries in trial order; a failed trial is `null`. `trialAgreement` is `{ n, unanimous, rate }`: `n` counts cases with all `N` verdicts, `unanimous` counts those whose labels all match, and `rate` is `unanimous / n`, or `null` when `n` is zero. Each scored decision case also adds `trials` to its `decisionResults` entry: the question breakdown and confidence of each trial in order. The entry's ordinary breakdown is the first trial that gave the final label.
 
-`fixtures/metric-recipes/trials.json` pins voting, ties, preference, errors, trial agreement and option refusals for both commands with fake models. `single-trial-typescript.json` and `single-trial-python.json` in the same folder pin the freeze and development-report text that the CLIs write on all shipped fixtures with the fake CLI model. Write them again when a fixture or recipe changes. In an empty folder `DIR`, save the fake model module as `DIR/model.mjs` (TypeScript: the text that `writeModule` writes in `examples/metric-recipes/test/cli-options.test.ts`, with its `recipes.ts` import set to the `file:` URL of `examples/metric-recipes/recipes.ts`) or as `DIR/model.py` (Python: the `MODULE` text of `examples/metric-recipes/test/test_cli_options.py`). Run `node examples/metric-recipes/calibrate.ts DIR/model.mjs development DIR/freeze.json DIR/report.json`, or `PYTHONPATH=examples/metric-recipes python examples/metric-recipes/calibrate.py DIR/model.py development DIR/freeze.json DIR/report.json`, from the repository root with no other option. The `freeze` and `report` values are the text of the two files with LF line endings. That module returns the first label for a label recipe and `pass: true` for a verdict recipe, with the reply model `fake-reply` and fixed usage, so a model that only passes every verdict does not give these bytes. Both implicit and explicit one-trial runs must reproduce these bytes. Python expands the pinned LF line endings to the platform's native line endings, as its pre-change text writer does. Existing single-trial report and request-hash fixtures stay unchanged.
+`fixtures/metric-recipes/trials.json` pins voting, ties, preference, errors, trial agreement and option refusals for both commands with fake models.
+
+- `single-trial-typescript.json` and `single-trial-python.json` in the same folder pin the freeze and development-report text that the CLIs write on all shipped fixtures with the fake CLI model.
+- Write them again when a fixture or recipe changes.
+- In an empty folder `DIR`, save the fake model module as `DIR/model.mjs` (TypeScript: the text that `writeModule` writes in `examples/metric-recipes/test/cli-options.test.ts`, with its `recipes.ts` import set to the `file:` URL of `examples/metric-recipes/recipes.ts`) or as `DIR/model.py` (Python: the `MODULE` text of `examples/metric-recipes/test/test_cli_options.py`).
+- Run `node examples/metric-recipes/calibrate.ts DIR/model.mjs development DIR/freeze.json DIR/report.json`, or `PYTHONPATH=examples/metric-recipes python examples/metric-recipes/calibrate.py DIR/model.py development DIR/freeze.json DIR/report.json`, from the repository root with no other option.
+- The `freeze` and `report` values are the text of the two files with LF line endings.
+- That module returns the first label for a label recipe and `pass: true` for a verdict recipe, with the reply model `fake-reply` and fixed usage, so a model that only passes every verdict does not give these bytes.
+- Both implicit and explicit one-trial runs must reproduce these bytes.
+- Python expands the pinned LF line endings to the platform's native line endings.
+- Existing single-trial report and request-hash fixtures stay unchanged.
 
 ### Decision recipe runs
 
-The supplied module exports exactly one of `model` and `decisions`, plus `settings`. `decisions` is a core `DecisionClient`. Both exports refuse the run with `The supplied module must export exactly one of model or decisions; got both`. Neither refuses it with `The supplied module must export exactly one of model or decisions; got neither`. This check precedes the required `settings` check (`The supplied module must export settings`) and report reservation in both languages.
+The supplied module exports exactly one of `model` and `decisions`, plus `settings`.
 
-A decision run uses the same recipe pickers, projections, rubrics and case-specific expected labels as a text-model run. It uses the metric's built-in, versioned question set. There is no recipe-selection option: use `--fixtures` folders containing only supported recipes. A folder containing `preference` is refused before reservation or any supplied-client call: `preference: no decision path; use --fixtures with only supported recipes`. This also refuses the default fictional folder, which contains `preference`. A real-fixture folder can contain a subset of recipes, as before. A metric without a built-in question set is refused by `metricJudge` / `metric_judge` at preflight.
+- `decisions` is a core `DecisionClient`.
+- Both exports refuse the run with `The supplied module must export exactly one of model or decisions; got both`.
+- Neither refuses it with `The supplied module must export exactly one of model or decisions; got neither`.
+- This check precedes the required `settings` check (`The supplied module must export settings`) and report reservation in both languages.
 
-Preflight runs both splits through the real decision scorer with a local fake decision client. It checks and hashes complete decision requests (`state` and `questions`), with the same 65,536-byte limit as text requests. The freeze and report have `decisions` (the client id) instead of `model`. Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity. A changed client or set refuses holdout before reservation, as does any other freeze change. Development saves these fields before calls, then adds each recipe's `replyModels` after a complete run. Holdout without these pins is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`. A reply-model change is knowable only after calls: that recipe stops the run with `<id>: frozen decision reply models changed; do not tune on holdout`, and the failure record keeps its completed report. A repeated development run also checks an existing pin. A pilot writes no freeze.
+A decision run uses the same recipe pickers, projections, rubrics and case-specific expected labels as a text-model run.
 
-Scoring errors do not skip the reply-model comparison. A complete recipe must have exactly the frozen reply-model list. An incomplete recipe reports a model change only when an observed reply model is absent from the freeze. Missing replies do not prove a model change: when every call fails before a reply, the run reports incomplete calibration only. When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require full n and zero errors; inspect the saved report`. The failure record keeps the recipe's observed `replyModels`, `complete: false` and per-case `errors` in `completed`, so neither problem hides the other. The freeze stays unchanged.
+- It uses the metric's built-in, versioned question set.
+- There is no recipe-selection option: use `--fixtures` folders containing only supported recipes.
+- A folder containing `preference` is refused before reservation or any supplied-client call: `preference: no decision path; use --fixtures with only supported recipes`.
+- This also refuses the default fictional folder, which contains `preference`.
+- A real-fixture folder can contain a subset of recipes.
+- A metric without a built-in question set is refused by `metricJudge` / `metric_judge` at preflight.
 
-A decision recipe report keeps `replyModels` and includes the decision identity's `questionsHash` and `replyModel` in `judge`. Its `decisionResults` lists scored cases in case order: `{ caseId, questions, confidence }`. `questions` is the scorer's question breakdown, including each question's probabilities and confidence; `confidence` is the minimum question confidence. Errors have no decision result. Verdict metrics use the set's threshold; choice metrics use the most probable label, with the metric's normal tie and pass rules. Agreement, kappa, class rates and error exclusion do not change. Usage comes from the decision client, including cost only when reported; the command never estimates a price.
+Preflight runs both splits through the real decision scorer with a local fake decision client.
+
+- It checks and hashes complete decision requests (`state` and `questions`), with the same 65,536-byte limit as text requests.
+- The freeze and report have `decisions` (the client id) instead of `model`.
+- Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity.
+- A changed client or set refuses holdout before reservation, as does any other freeze change.
+- Development saves these fields before calls, then adds each recipe's `replyModels` after a complete run.
+- Holdout without these pins is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`.
+- A reply-model change is knowable only after calls: that recipe stops the run with `<id>: frozen decision reply models changed; do not tune on holdout`, and the failure record keeps its completed report.
+- A repeated development run also checks an existing pin.
+- A pilot writes no freeze.
+
+Scoring errors do not skip the reply-model comparison.
+
+- A complete recipe must have exactly the frozen reply-model list.
+- An incomplete recipe reports a model change only when an observed reply model is absent from the freeze.
+- Missing replies do not prove a model change: when every call fails before a reply, the run reports incomplete calibration only.
+- When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require full n and zero errors; inspect the saved report`.
+- The failure record keeps the recipe's observed `replyModels`, `complete: false` and per-case `errors` in `completed`, so neither problem hides the other.
+- The freeze stays unchanged.
+
+A decision recipe report keeps `replyModels` and includes the decision identity's `questionsHash` and `replyModel` in `judge`.
+
+- Its `decisionResults` lists scored cases in case order: `{ caseId, questions, confidence }`.
+- `questions` is the scorer's question breakdown, including each question's probabilities and confidence; `confidence` is the minimum question confidence.
+- Errors have no decision result.
+- Verdict metrics use the set's threshold; choice metrics use the most probable label, with the metric's normal tie and pass rules.
+- Agreement, kappa, class rates and error exclusion do not change.
+- Usage comes from the decision client, including cost only when reported; the command never estimates a price.
 
 
 ## Real-data fixtures
 
-A fixture can hold cases from a public dataset that people labeled, or that a program labeled (the verifiers of IFEval). It has `"real": true` next to `id`, `rubric` and `cases`, and each case carries its provenance. The marker changes only the rules below. A fixture without it keeps the rules of the [metric recipe fixtures](#metric-recipe-calibration), and the shipped fixtures never have it. Both languages read the same files with the same rules. Converters make the files and exist in TypeScript only (`examples/metric-recipes/real/`); Python runs what they write.
+A fixture can hold cases from a public dataset that people labeled, or that a program labeled (the verifiers of IFEval).
+
+- It has `"real": true` next to `id`, `rubric` and `cases`, and each case carries its provenance.
+- The marker changes only the rules below.
+- A fixture without it keeps the rules of the [metric recipe fixtures](#metric-recipe-calibration), and the shipped fixtures never have it.
+- Both languages read the same files with the same rules.
+- Converters make the files and exist in TypeScript only (`examples/metric-recipes/real/`); Python runs what they write.
 
 ### The rules of a real fixture
 
@@ -177,7 +273,12 @@ The check refuses the first problem before any model call, in this order: marker
 
 ### Folders of fixtures
 
-A folder has the files `<id>.v<version>.json`. A folder of real fixtures can have some of the recipes, because a dataset feeds only some of them. A folder without the marker has all of them, as before. Both commands read a folder this way, and refuse:
+A folder has the files `<id>.v<version>.json`.
+
+- A folder of real fixtures can have some of the recipes, because a dataset feeds only some of them.
+- A folder without the marker has all of them.
+
+Both commands read a folder this way, and refuse:
 
 - a file that no recipe uses: `No recipe for the fixture files <names>`;
 - a folder with no fixture file: `Found no fixture file`;
@@ -284,4 +385,9 @@ faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
 
 ### The model module
 
-The module that a person supplies exports `model` or `decisions`, plus `settings`; the exclusive-export checks and decision report fields are in [Decision recipe runs](#decision-recipe-runs). A reply that carries `usage.cost` and `usage.reasoningTokens` lets the report show dollars and hidden tokens: `usage` of a recipe report has them when every reply gave them. OpenRouter reports both on every reply (`usage.cost` and `usage.completion_tokens_details.reasoning_tokens`). [The supplied-module examples](../examples/metric-recipes/model-module.md) include text models, TypeSafe and OpenAI Decisions. The application module reads the key from its environment; no library reads it.
+The module that a person supplies exports `model` or `decisions`, plus `settings`; the exclusive-export checks and decision report fields are in [Decision recipe runs](#decision-recipe-runs).
+
+- A reply that carries `usage.cost` and `usage.reasoningTokens` lets the report show dollars and hidden tokens: `usage` of a recipe report has them when every reply gave them.
+- OpenRouter reports both on every reply (`usage.cost` and `usage.completion_tokens_details.reasoning_tokens`).
+- [The supplied-module examples](../examples/metric-recipes/model-module.md) include text models, TypeSafe and OpenAI Decisions.
+- The application module reads the key from its environment; no library reads it.

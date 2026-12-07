@@ -67,10 +67,23 @@ There are two kinds of file:
 - A **generated** file is written whole: the example eval and the workflow. A text that differs is a `conflict`. With `--force` it is an `update`.
 - An **additive** file is edited: `.gitignore` and the manifest. Init adds what is missing and keeps everything else. A file that lacks an addition is an `update`, with or without `--force`. A manifest that holds a different value where init wants to put one is a `conflict`, which `--force` replaces (for example `scripts.eval` in `package.json`). [Per ecosystem](#per-ecosystem) says which manifest structures init cannot edit.
 
-A row has a path, an action and, for a conflict, a detail that says why. The rows list the example eval, any obsolete TypeScript examples, the workflow (or its removal), `.gitignore`, then the manifest. Paths are relative to the Git root, or to the project folder if there is no Git root. The separator is `/`.
+A row has a path, an action and, for a conflict, a detail that says why.
 
-One conflict stops everything: nothing is written, nothing is removed, and the exit code is 1. A second run after a successful run gives `unchanged` for every row and exit code 0. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
-When the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants. A variant is recognized only if its bytes match a current generated template for its extension. An edited or unrecognized variant is a manual conflict even with `--force`. After migration, the runner must discover exactly one generated example.
+- The rows list the example eval, any obsolete TypeScript examples, the workflow (or its removal), `.gitignore`, then the manifest.
+- Paths are relative to the Git root, or to the project folder if there is no Git root.
+- The separator is `/`.
+
+One conflict stops everything: nothing is written, nothing is removed, and the exit code is 1.
+
+- A second run after a successful run gives `unchanged` for every row and exit code 0.
+- [plan-states.json](fixtures/init/plan-states.json) pins the actions.
+
+### Retiring example variants
+
+- When the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants.
+- A variant is recognized only if its bytes match a current generated template for its extension.
+- An edited or unrecognized variant is a manual conflict even with `--force`.
+- After migration, the runner must discover exactly one generated example.
 
 ## Output
 
@@ -106,7 +119,12 @@ Init changes nothing until it has the new text of every file. It writes in this 
    Both CLIs report a changed file as `<path> changed since planning; rerun trialkit init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
 3. Init rechecks each removal and update just before unlinking or replacing it. It processes removals before writes. For a create, init hard-links the closed draft to the destination without replacing any entry that appeared. If the filesystem does not support the hard link, init fails instead of falling back to a replacing or partial write.
 
-Init cleans up only drafts it created that a rename did not consume. It reports failures, including a leftover draft, and exits 1 without installing. A file that changed since planning must be reviewed before rerunning. The error names the failed path and what was already written or removed. Init does not roll back earlier changes, and the update and removal checks are not atomic with the mutations.
+Init cleans up only drafts it created that a rename did not consume.
+
+- It reports failures, including a leftover draft, and exits 1 without installing.
+- A file that changed since planning must be reviewed before rerunning.
+- The error names the failed path and what was already written or removed.
+- Init does not roll back earlier changes, and the update and removal checks are not atomic with the mutations.
 
 The text of a file keeps what init does not change: its line endings (`\r\n` when the text has one, else `\n`), its indentation, the order of its entries and its final newline or the lack of it. A new file ends with one `\n`, and uses `\n`.
 
@@ -124,7 +142,14 @@ After the writes, `--install` (or the answer `yes`) runs the command of the `ins
 
 Init writes the workflow for `--ci github` and for the model `fake` or a real model with replay. For a real model without replay it writes none: a pull-request job must not hold a key.
 
-The file is `.github/workflows/trialkit.yml` at the Git root. A project below it gets `.github/workflows/trialkit-<slug>-<hash>.yml`. The slug is the project basename with each UTF-16 code unit outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`, limited to 48 characters. The hash is the full lowercase SHA-256 of the UTF-8 repo-relative project path with `/` separators. Thus identical basenames and names that sanitize alike have separate workflows. The file name without `.yml` is the **identity**. [workflow-names.json](fixtures/init/workflow-names.json) pins the names.
+The file is `.github/workflows/trialkit.yml` at the Git root.
+
+- A project below it gets `.github/workflows/trialkit-<slug>-<hash>.yml`.
+- The slug is the project basename with each UTF-16 code unit outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`, limited to 48 characters.
+- The hash is the full lowercase SHA-256 of the UTF-8 repo-relative project path with `/` separators.
+- Thus identical basenames and names that sanitize alike have separate workflows.
+- The file name without `.yml` is the **identity**.
+- [workflow-names.json](fixtures/init/workflow-names.json) pins the names.
 
 ### Marker and hash
 
@@ -136,8 +161,13 @@ The first line of the workflow is `# Generated by trialkit init. SHA-256: ` and 
 | `edited`       | The text starts with the marker, and has no `\n`, or the rest of the line is no hash, or it is not the hash of the rest |
 | `intact`       | The text starts with the marker, and the hash is that of the rest                                                       |
 
-Any change counts as an edit, also a change of the line endings. [workflow-marker.json](fixtures/init/workflow-marker.json) pins the status.
-The hashed content records its owner as `# Project: <JSON string>` after `name:`; the value is the repo-relative project path or `.` for the root. Init checks ownership before replacement or removal. A missing or different owner requires a manual conflict, even with `--force`. Ambiguous legacy basename-only files remain untouched.
+Any change counts as an edit, also a change of the line endings.
+
+- [workflow-marker.json](fixtures/init/workflow-marker.json) pins the status.
+- The hashed content records its owner as `# Project: <JSON string>` after `name:`; the value is the repo-relative project path or `.` for the root.
+- Init checks ownership before replacement or removal.
+- A missing or different owner requires a manual conflict, even with `--force`.
+- Ambiguous legacy basename-only files remain untouched.
 
 ### Removal
 
@@ -149,11 +179,17 @@ When init writes no workflow and a file exists at the path of the workflow, init
 | `edited`       | `conflict` (manual) | `conflict` (manual) |
 | `unrecognized` | `conflict` (manual) | `conflict` (manual) |
 
-This table applies only to a workflow owned by this project. Missing or different ownership is a manual conflict. An edited workflow can be replaced when generating a new one, but only with `--force` and matching ownership. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
+This table applies only to a workflow owned by this project.
+
+- Missing or different ownership is a manual conflict.
+- An edited workflow can be replaced when generating a new one, but only with `--force` and matching ownership.
+- [plan-states.json](fixtures/init/plan-states.json) pins the actions.
 
 ### Content
 
 Both CLIs write a workflow with these properties, and each tests them on every golden workflow. [actionlint](https://github.com/rhysd/actionlint) accepts every golden.
+
+#### Triggers, pins and checkouts
 
 - The workflow runs on `pull_request` with `types: [opened, synchronize, reopened, labeled, unlabeled]`, never on `pull_request_target`. Its top-level permissions are `contents: read`.
 - Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `lzehrung/trialkit/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
@@ -163,6 +199,9 @@ Both CLIs write a workflow with these properties, and each tests them on every g
   `action/action.yml`; a wheel rebuilt from a generated source distribution keeps its embedded pin.
 - The workflow holds no key and no secret.
 - The first checkout explicitly uses `github.event.pull_request.head.sha`; the base checkout uses `github.event.pull_request.base.sha`. The tested trees therefore match the head/base commits in the comment footer, not GitHub's default pull-request merge ref.
+
+#### Replay of head and base
+
 - The job `compare` checks out the head without credentials, installs it and replays its evals, then does the same for the base in `.trialkit-base`. A base without this workflow is the first run; only that case allows a missing baseline.
 - After installation and before each replay, `eval-results` must be absent or an empty real directory. The workflow refuses a nonempty directory, a link or another entry without deleting its contents. Compare never reads a side that did not complete this preparation and report its runner exit. A first run does not read the base checkout's results.
 - Each replay keeps its native report and eval history. Exit 0 requires at least one recorded case. Exit 1 requires a recorded case or set check with outcome `fail` and native failure evidence. A terminal `error` in any case or set check blocks preparation on either side, even beside a quality failure. A trial error that does not leave a terminal `error` does not block preparation. Missing, truncated or incomplete reports, interrupted runs and incomplete histories block preparation. Unreadable history files, invalid records and duplicate case or set-check results block preparation, even if the run recorded `RunCompleted`; missing or invalid optional trace spans do not. A blocked replay retains the comparison only as diagnostic evidence.
@@ -175,6 +214,9 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 - On both checkouts, the node:test `eval` script creates `eval-results/` and writes a separate TAP report with `--test-reporter=tap --test-reporter-destination=eval-results/node-test.tap` before the test paths. It can also use a reporter for stdout with its own destination. A missing TAP file blocks comparison and names the required flags, even when the runner reports an exit without creating `eval-results/`. Vitest and Jest replay commands add the script-argument separator `--` only for npm. pnpm, Yarn and Bun receive the reporter options directly. [replay-commands.json](fixtures/init/replay-commands.json) pins the exact commands for every supported package manager.
 - TypeScript runs the internal `_replay` command from the installed head CLI to discover the base checkout's runner with init's runner detection. It captures that runner's report and status, and `_check-replay recorded` uses the matching parser. No runner or multiple detected runners fail preparation with the project path, cause and corrective instruction. [base-replay-runners.json](fixtures/init/base-replay-runners.json) pins runner changes, nested projects and detection failures. Python uses pytest on both sides.
 - Only the Python CLI checks pytest JUnit reports.
+
+#### Compare and comment
+
 - The compare step publishes the final result to a new location. Only that publication can be uploaded, and the comment downloads only the artifact from that upload. The CLI must confirm that writing the comparison finished; a partial file is not a comparison. If the command exits 0 without confirmation, the step reports an error and uploads nothing, even if replay failed. Otherwise, a replay failure exits 1 and puts **Replay failed — comparison is diagnostic.** first, then the available runner notices and any complete comparison. If replay succeeds, a complete comparison and its exit status are unchanged, including a failed gate. If no final result can be published and uploaded, the comment posts `Not compared`, not a verdict left by an earlier attempt. Inspect `trialkit init --dry-run` and review the workflow diff before updating an existing file. [Native report fixtures](fixtures/cli/replay-reports/cases.json) capture the JavaScript runner versions with normalized paths and stacks.
 - [exit-evidence.json](fixtures/cli/replay-reports/exit-evidence.json) pins that a completed all-passed JavaScript report permits exit 0, not exit 1.
 - [quality-exits.json](fixtures/cli/replay-reports/quality-exits.json) distinguishes terminal errors, a quality failure and recovered trial errors.
@@ -185,16 +227,27 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 - The job `comment` needs `compare`, runs unless the run was cancelled and only for a pull request of the same repository, has no checkout, has the one right `pull-requests: write`, downloads the artifact and runs the comment action with the marker `<!-- <identity>-compare -->`.
 - The comment action reads the artifact's comparison only when download succeeded. A skipped or failed download leaves no usable comparison, even if it extracted a file. The action checks the current PR head through the GitHub API before posting or updating. If the event head is no longer current, the existing comment stays untouched.
 
+### Workflow agreement and workspace patterns
+
 The workflow is the only place where the two CLIs must agree on the structure of a job. The commands in its steps differ by ecosystem.
 
-Workspace patterns match path text case-sensitively on every operating system, not the contents
-of the filesystem. Empty path segments and a leading `./` do not count. Only a complete `**`
-segment matches multiple folders. `?` matches one UTF-16 unit. An invalid character range matches
-no path.
+Workspace patterns match path text case-sensitively on every operating system, not the contents of the filesystem.
+
+- Empty path segments and a leading `./` do not count.
+- Only a complete `**` segment matches multiple folders.
+- `?` matches one UTF-16 unit.
+- An invalid character range matches no path.
 
 ## `.gitignore`
 
-Init puts `eval-results/` in the `.gitignore` of the project folder, unless a line of it already ignores that folder. The rows of [gitignore.json](fixtures/init/gitignore.json) say which text ignores it. A later pattern that matches the folder wins, and a `!` pattern includes it again. Init removes a leading `/`, a trailing `/` and a leading `**/` from a pattern; a pattern with a `/` left matches no folder at the top. A text that ignores the folder is `unchanged`. Else init appends `eval-results/`:
+Init puts `eval-results/` in the `.gitignore` of the project folder, unless a line of it already ignores that folder.
+
+- The rows of [gitignore.json](fixtures/init/gitignore.json) say which text ignores it.
+- A later pattern that matches the folder wins, and a `!` pattern includes it again.
+- Init removes a leading `/`, a trailing `/` and a leading `**/` from a pattern; a pattern with a `/` left matches no folder at the top.
+- A text that ignores the folder is `unchanged`.
+
+Else init appends `eval-results/`:
 
 - When the text has no final newline, init adds a line break first, and the new text has no final newline either.
 - The line ending is `\r\n` when the text has a `\r\n` anywhere, and `\n` otherwise.
@@ -210,8 +263,14 @@ The eval file is a plain test of the runner, one case with the tag `regression`,
 - A real model replays recorded replies by default, and records only when the environment variable `TRIALKIT_RECORD` is `1`. A key alone never records. A replay that has no recording ends in an error, not in a failed case. The label of a replay is `replay:<model id>`, so that `compare` never pairs a replay with a live run.
 - A real model without replay calls the model on every run. The eval fails to load without its key.
 
-Python's replay template keeps its `trialkit.judge` client. It passes `recording_http(urllib_transport, ...)` or `replay_http(...)` as `transport`; it never patches urllib or another global. Init adds the bounded `trialkit-replay` requirement alongside `trialkit-judge`. A recording starts with an empty cassette and saves after each reply; recording again replaces the saved run. A missing replay file means an empty cassette, so the first model call ends in infrastructure `error`. `--no-replay` keeps the client's default urllib transport and adds no replay requirement. The TypeScript CLI's `--runner pytest` directs the user to `uvx trialkit init`; only the Python initializer writes the pytest template.
+Python's replay template keeps its `trialkit.judge` client.
 
+- It passes `recording_http(urllib_transport, ...)` or `replay_http(...)` as `transport`; it never patches urllib or another global.
+- Init adds the bounded `trialkit-replay` requirement alongside `trialkit-judge`.
+- A recording starts with an empty cassette and saves after each reply; recording again replaces the saved run.
+- A missing replay file means an empty cassette, so the first model call ends in infrastructure `error`.
+- `--no-replay` keeps the client's default urllib transport and adds no replay requirement.
+- The TypeScript CLI's `--runner pytest` directs the user to `uvx trialkit init`; only the Python initializer writes the pytest template.
 
 ## Per ecosystem
 
@@ -250,4 +309,8 @@ The tests of both CLIs read [fixtures/init/](fixtures/init/). Each file is an ar
 | [workspace-globs.json](fixtures/init/workspace-globs.json)   | A workspace `pattern`, a folder `path` from the workspace folder, and whether the pattern `selects` it                                            |
 | [pnpm-workspace.json](fixtures/init/pnpm-workspace.json)     | The `text` of a `pnpm-workspace.yaml` and the `packages` that init reads from it (only the TypeScript CLI reads this file)                        |
 
-`plan-states.json` names a file by its role, because the paths differ by ecosystem: `eval`, `workflow`, `ignore` and `manifest`. A `state` is `absent`, `same` (the text that init writes) or `different` (a text that lacks what init adds, or differs from it). A workflow that init does not write is `intact`, `edited` or `unrecognized`, and the rows give the arguments that omit it (`--ci none`, or `--model openai --no-replay`). The tests build each state in a scratch project and read the action in the row of the plan.
+`plan-states.json` names a file by its role, because the paths differ by ecosystem: `eval`, `workflow`, `ignore` and `manifest`.
+
+- A `state` is `absent`, `same` (the text that init writes) or `different` (a text that lacks what init adds, or differs from it).
+- A workflow that init does not write is `intact`, `edited` or `unrecognized`, and the rows give the arguments that omit it (`--ci none`, or `--model openai --no-replay`).
+- The tests build each state in a scratch project and read the action in the row of the plan.

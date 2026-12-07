@@ -1,6 +1,10 @@
 # MCP evidence
 
-The judge packages use SDK-free JSON evidence for Model Context Protocol (MCP) tools, resources and prompts. The app supplies the offered capabilities. A call name alone never establishes a capability. No helper connects to a server or imports an MCP SDK.
+The judge packages use SDK-free JSON evidence for Model Context Protocol (MCP) tools, resources and prompts.
+
+- The app supplies the offered capabilities.
+- A call name alone never establishes a capability.
+- No helper connects to a server or imports an MCP SDK.
 
 ## Shape and validation
 
@@ -13,9 +17,14 @@ The `mcp` metric evidence field is `{ servers, calls }`. Both arrays are require
 - With a `conversation`, every call needs `turnId`, which must name an assistant turn. Calls are ordered by that turn's position, then by their given order within the turn. The helper never infers placement from timestamps or text. A target keeps calls through the target turn, including results of its calls, and removes later calls. The whole value is validated before this selection. Without a target every call is shown.
 - The menu is the offered capability snapshot for this evidence, not a discovery log. It must apply throughout the assessed conversation. For changing menus, score each assistant turn separately with its applicable menu and the conversation prefix; do not combine snapshots. A structurally valid call to an unknown server or primitive remains evidence: the use judge fails it rather than treating it as infrastructure error.
 
-The new `mcp` field is necessary: `tools` cannot represent server identity, resources, prompt parameters, results or turn placement; `spans` shows only its existing selected GenAI attributes. No existing evidence field changes its meaning.
+`mcp` is a separate field because `tools` cannot represent server identity, resources, prompt parameters, results or turn placement, and `spans` shows only its selected GenAI attributes. No other evidence field changes its meaning.
 
-A bad field gives the [metric evidence](metric-evidence.md) misuse pattern with place `evidence.mcp` and rule `valid MCP evidence: <reason>`. Helpers give a misuse `TypeError`: `<function>: <reason>`. The error adds `, got <value>` for a value it could check without rereading the input. No model is called for misuse. An inappropriate action is a quality failure; a failed judge model call is an infrastructure error.
+A bad field gives the [metric evidence](metric-evidence.md) misuse pattern with place `evidence.mcp` and rule `valid MCP evidence: <reason>`.
+
+- Helpers give a misuse `TypeError`: `<function>: <reason>`.
+- The error adds `, got <value>` for a value it could check without rereading the input.
+- No model is called for misuse.
+- An inappropriate action is a quality failure; a failed judge model call is an infrastructure error.
 
 ## Projection helpers
 
@@ -56,6 +65,10 @@ All templates return one verdict and reason, not DeepEval's fractional average o
 - `mcp-turn-use@1` (`conversation`, `target`, `mcp`): the same rule for the target assistant turn against its full preceding dialogue and earlier calls. Without a target, every assistant turn is assessed against its own prefix. Later results cannot justify an earlier decision. To retain a verdict per turn, apply it once for every assistant ID, including turns with no calls; take an average of those boolean verdicts in app code only if required.
 - `mcp-task-completion@1` (`conversation`, `mcp`): every active user task has visible proof in calls and their results or in the delivered conversational output. Partial results, unsupported external-effect claims and unresolved errors fail; a recovered error can pass. Corrections replace affected tasks; explicit cancellation removes an obligation, but later execution of a cancelled task fails. A topic change alone cancels nothing.
 
-`fixtures/mcp.json` pins valid evidence, span projection, turn placement, invalid shapes and labeled pass/fail examples. Both language tests read it, call only fake models, assert the selected prompt evidence and preserve strict reply and infrastructure-error behavior. `fixtures/judge-prompts/metric-recipes.json` pins the generated prompt bytes and hashes. `fixtures/metric-evidence.json` includes the field's valid and invalid rows.
+`fixtures/mcp.json` pins valid evidence, span projection, turn placement, invalid shapes and labeled pass/fail examples.
+
+- Both language tests read it, call only fake models, assert the selected prompt evidence and preserve strict reply and infrastructure-error behavior.
+- `fixtures/judge-prompts/metric-recipes.json` pins the generated prompt bytes and hashes.
+- `fixtures/metric-evidence.json` includes the field's valid and invalid rows.
 
 `fixtures/metric-recipes/mcp-use.v1.json`, `mcp-turn-use.v1.json` and `mcp-task-completion.v1.json` each add 12 hand-labeled fictional cases for the calibration example. Each split has three passes and three failures. The [calibration contract](calibration.md#what-each-fixture-selects) defines their pickers and the boundary between smoke fixtures and accuracy measurement.

@@ -25,9 +25,18 @@ The MCP metric files are `mcp-use.v1.json`, `mcp-turn-use.v1.json` and `mcp-task
 
 The safety metric files are `bias.v1.json`, `toxicity.v1.json`, `advice-policy.v1.json`, `domain-misuse.v1.json` and `privacy-leakage.v1.json`.
 
-Nothing is published yet, and every metric template starts at version 1. Until the first publish, the generator writes the newest version of a metric template again whenever a source changes, so no change needs a new version. From the first publish on, never change the text of a released version: a changed prompt gives other verdicts, so it needs a new file (`rubric.v2.json`), and the old file stays so that runs that used it stay comparable. The hand-written templates follow that rule from the first publish too.
+Nothing is published yet, and every metric template starts at version 1.
 
-Each judge package ships a copy of every template file. `pnpm generate:templates` writes the copies and all else that the templates determine: the frozen TypeScript constants, the Python copies and `metrics.py`, `spec/fixtures/judge-template-hashes.json` and the made columns of `spec/fixtures/judge-prompts/cases.json` and `metric-recipes.json`. It checks every template first and writes no file when a check fails. Run `pnpm build` before it and `pnpm format` after it. Tests compare the copies with these files.
+- Until the first publish, the generator writes the newest version of a metric template again whenever a source changes, so no change needs a new version.
+- From the first publish on, never change the text of a released version: a changed prompt gives other verdicts, so it needs a new file (`rubric.v2.json`), and the old file stays so that runs that used it stay comparable.
+- The hand-written templates follow that rule from the first publish too.
+
+Each judge package ships a copy of every template file.
+
+- `pnpm generate:templates` writes the copies and all else that the templates determine: the frozen TypeScript constants, the Python copies and `metrics.py`, `spec/fixtures/judge-template-hashes.json` and the made columns of `spec/fixtures/judge-prompts/cases.json` and `metric-recipes.json`.
+- It checks every template first and writes no file when a check fails.
+- Run `pnpm build` before it and `pnpm format` after it.
+- Tests compare the copies with these files.
 
 A template file has these fields:
 
@@ -49,7 +58,11 @@ A template file has these fields:
 
 A missing or invalid generic field, a bad `requires`, `labels`, `evidence`, `rubric`, `passRule` or `choices` value, or a key that is no field, throws a `TypeError`. Each cause has one message in both languages, and `spec/fixtures/judge-options.json` pins the whole messages. `loadTemplate` checks the keys first and names the first unknown key in UTF-16 order, so a misspelled `lables` is an error, not a template without labels.
 
-A judge refuses a lone surrogate in its own rubric, name, fixed reference, template text or prompt override when it is made. The `TypeError` names the option and value. Free text in evidence can keep a lone surrogate: transport escapes it as JSON, and a rendered system-prompt hash replaces it with U+FFFD before UTF-8 encoding, as `TextEncoder` does. Structured evidence still follows its canonical-JSON rules.
+A judge refuses a lone surrogate in its own rubric, name, fixed reference, template text or prompt override when it is made.
+
+- The `TypeError` names the option and value.
+- Free text in evidence can keep a lone surrogate: transport escapes it as JSON, and a rendered system-prompt hash replaces it with U+FFFD before UTF-8 encoding, as `TextEncoder` does.
+- Structured evidence still follows its canonical-JSON rules.
 
 For the generic judges, creation checks load the template and refuse its kind first (pairwise, metric, then wrong output), before rubric, name, model, pickers and temperature. A classifier checks its choice map before loading the template. Context and reference contracts follow; the pass rule runs last.
 
@@ -70,14 +83,23 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 
 - Rendering is one pass of text replacement, with no logic: a value that contains `{{...}}` stays as it is. Any other `{{...}}` in `system` or `user` is an error when the template loads, and so is `{{choices}}` in a `verdict` template. A metric template has [its own placeholders](#assembly).
 - An unknown placeholder error names the placeholder and the part, followed by the placeholders that the template knows. Metric templates list the placeholders for that part; other templates list those for the output kind.
+
+### Evidence in the prompt
+
 - Without pickers, a rubric or classifier judge uses the whole case input and task output. A string is text; any other non-null input or output needs canonical JSON. If a value is absent or cannot be rendered, give an explicit picker. The judge records this rule as `judge.evidence`.
 - The prompt keeps the input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Generic rubric and classifier templates use the metric templates' guard: a literal placeholder or an apparent closing tag inside a part is plain text, not a missing value or the end of the part. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
 - A judge with a `context` picker uses a template with `{{context}}` (`rubric.v2`, `classifier.v2`). A context for a template without the placeholder, and a template with the placeholder and no context, are errors.
 - For a template with `{{expected}}`, choose a fixed string or an `expected` picker for the reference. Without either, only a string case expectation is a reference by default; a structured value is not sent. An `expected` option requires a template with the placeholder. A template that requires a reference refuses a fixed blank value at creation or a missing or blank reference before the model call.
+
+### Choice labels
+
 - Choice labels keep insertion order. A canonical unsigned decimal label (`"0"`, `"1"`, `"42"`) is refused, because JavaScript objects reorder it, and so is a label that core cannot write as JSON, such as a lone surrogate. Fixed template labels must match the choice keys in order. A classifier asks its pass rule last, after every other check of its options.
 - The label rule is `passLabel` in TypeScript and `pass_label` in Python. The recorded score still uses the wire key `pass`.
 - `expectedLabels` (`expected_labels`) instead picks one or more acceptable labels from each case's `expected`. It cannot be combined with `passLabel` and is not valid for a verdict metric. The picker must be a function and runs only when the case has a non-null expected value. A missing expected value, an unknown label, an empty list or any other result is misuse before the model call. Repeated labels form a set and the score records them in choice order. The score's value remains the selected label's score.
 - The chosen labels do not go into the prompt. For `classifierJudge`, using `expectedLabels` also disables the default that shows a string case `expected` as a reference. An explicit `expected` option still sends its reference; do not select the expected label through that option.
+
+### Trajectory placeholder
+
 - `trajectory.v1` uses `{{output}}` for the span transcript that [Trajectory scoring](../scorers.md#trajectory-scoring) defines. It grades the recorded process, not the final answer. An empty span list is rejected before rendering.
 
 ## Metric templates
@@ -92,7 +114,14 @@ A metric template grades one property, such as faithfulness, with one tag for ea
 
 ### Editing a metric
 
-The sources are YAML 1.2 with the core schema, read by the `yaml` package of the repository: a duplicate key or a syntax error stops the generator with the path and the line. Write each text as a folded block scalar (`key: >-`, indented below the key and wrapped near 100 columns): a line break inside it reads as one space, with no final line break, so the text needs no quoting. Keep one space between words: a line that starts with extra spaces is not folded. Put a comment above its key: inside a block scalar it is text. The generator compares values, so a comment, other quoting or other wrapping changes no template. To change a metric:
+The sources are YAML 1.2 with the core schema, read by the `yaml` package of the repository: a duplicate key or a syntax error stops the generator with the path and the line.
+
+- Write each text as a folded block scalar (`key: >-`, indented below the key and wrapped near 100 columns): a line break inside it reads as one space, with no final line break, so the text needs no quoting.
+- Keep one space between words: a line that starts with extra spaces is not folded.
+- Put a comment above its key: inside a block scalar it is text.
+- The generator compares values, so a comment, other quoting or other wrapping changes no template.
+
+To change a metric:
 
 1. Edit its `definition` (or another field) in `metrics/<id>.yaml`, or a shared text in `parts.yaml`.
 2. Run `pnpm generate:templates`, then `pnpm format`. It writes the newest version of each affected metric in place.
@@ -101,18 +130,38 @@ The sources are YAML 1.2 with the core schema, read by the `yaml` package of the
 
 `system` is these blocks, with a blank line between them: the preamble; `definitionHeader` and the definition on the next line; `evidenceHeader`, a line `- <field>: <evidence line>` for each field in order, and `trust`; `rubricHeader` and `{{rubric}}`; for `choice`, `choicesHeader` and `{{choices}}`; the closing of the output kind. `user` is a block `<field>`, `{{field}}`, `</field>` (three lines) for each field in order, then `userClosing`, with a blank line between the blocks. The file also has `requires: []`, `labels` (the labels of `choices`, or `[]`), `evidence`, `rubric`, optional `passRule`, `choices` for `choice`, and the `schema` of the output kind.
 
-A metric template has exactly the placeholders that it declares: each `evidence` field in `user`, and `{{rubric}}` (and `{{choices}}` for `choice`) in `system`. Any other placeholder, and a declared one that is missing, is an error when the template loads. `{{rubric}}` is the rubric of the judge, or `(none)` when it has none. A metric with `rubric: "required"` cannot be made without one, and a blank rubric is refused.
+A metric template has exactly the placeholders that it declares: each `evidence` field in `user`, and `{{rubric}}` (and `{{choices}}` for `choice`) in `system`.
+
+- Any other placeholder, and a declared one that is missing, is an error when the template loads.
+- `{{rubric}}` is the rubric of the judge, or `(none)` when it has none.
+- A metric with `rubric: "required"` cannot be made without one, and a blank rubric is refused.
 
 ### New versions of a metric
 
-When a released template or question changes, give the metric a new `version` in `metrics/<id>.yaml`. For a verdict, move its active `id@version` key in `decision-sets.yaml` to the new version. Keep the old `<id>.v<version>.json` and its compiled set in `spec/fixtures/decisions/metric-sets.json`. The generator reads historical pairs, checks their hashes and ships them without replacing their text or questions. It writes only current assemblies.
-Every metric family still needs its current `metrics/<id>.yaml`. Generation reads a stored set as historical only when its version is older than that active definition.
+When a released template or question changes, give the metric a new `version` in `metrics/<id>.yaml`.
 
-The generator also writes a prompt row for the new version in `spec/fixtures/judge-prompts/metric-recipes.json`, using the input columns of the newest older row. If the new version reads different evidence, the judge refuses the copied row without writes. Add a row with the new evidence after the older one and run the generator again. A first version needs its own row. Every released verdict version needs its own coverage and recipe rows.
+- For a verdict, move its active `id@version` key in `decision-sets.yaml` to the new version.
+- Keep the old `<id>.v<version>.json` and its compiled set in `spec/fixtures/decisions/metric-sets.json`.
+- The generator reads historical pairs, checks their hashes and ships them without replacing their text or questions.
+- It writes only current assemblies.
+- Every metric family still needs its current `metrics/<id>.yaml`.
+- Generation reads a stored set as historical only when its version is older than that active definition.
+
+The generator also writes a prompt row for the new version in `spec/fixtures/judge-prompts/metric-recipes.json`, using the input columns of the newest older row.
+
+- If the new version reads different evidence, the judge refuses the copied row without writes.
+- Add a row with the new evidence after the older one and run the generator again.
+- A first version needs its own row.
+- Every released verdict version needs its own coverage and recipe rows.
 
 ### Evidence
 
-A metric judge reads the declared fields of an evidence object, in the order of `evidence`, and renders each by its rule. It sends no other key. TypeScript accepts any object as evidence (also an instance of a class) and Python a mapping. The first bad field ends the trial in `error` before the model call. A metric that declares `spans` grades the spans that the trial recorded: they are not a key of the evidence, and a `spans` key in it is not read.
+A metric judge reads the declared fields of an evidence object, in the order of `evidence`, and renders each by its rule.
+
+- It sends no other key.
+- TypeScript accepts any object as evidence (also an instance of a class) and Python a mapping.
+- The first bad field ends the trial in `error` before the model call.
+- A metric that declares `spans` grades the spans that the trial recorded: they are not a key of the evidence, and a `spans` key in it is not read.
 
 | Field                    | Value                                                                              | Rendered as                                                                                                                                                                                                                                   |
 | ------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -194,11 +243,24 @@ These rules hold for several metrics:
 
 ### Your own metric
 
-In this repository, add `metrics/<id>.yaml` and run the generator. In an app, write the assembled template yourself, as a YAML file that [`readTemplate`](#template-files) reads or as data for `loadTemplate`, usually from a copy of the closest built-in template. Give it your own `id`, version `1` and `description`, choose its `evidence` from the [Evidence](#evidence) table, and build `system` and `user` as [Assembly](#assembly) describes. `loadTemplate` (`load_template`) checks it as it checks a built-in one. Change its `version` when its text changes. Wrap the loaded template for the metric judge: in TypeScript `const mine: Metric<{ request: string; answer: string }> = { template: loadTemplate(data) }`, in Python `Metric(load_template(data))`. The type argument names the evidence that your template declares, without `spans`. To keep a built-in metric and change only its text, use the `prompt` option of the metric judge: [Prompt override](../metric-evidence.md#prompt-override).
+In this repository, add `metrics/<id>.yaml` and run the generator.
+
+- In an app, write the assembled template yourself, as a YAML file that [`readTemplate`](#template-files) reads or as data for `loadTemplate`, usually from a copy of the closest built-in template.
+- Give it your own `id`, version `1` and `description`, choose its `evidence` from the [Evidence](#evidence) table, and build `system` and `user` as [Assembly](#assembly) describes.
+- `loadTemplate` (`load_template`) checks it as it checks a built-in one.
+- Change its `version` when its text changes.
+- Wrap the loaded template for the metric judge: in TypeScript `const mine: Metric<{ request: string; answer: string }> = { template: loadTemplate(data) }`, in Python `Metric(load_template(data))`.
+- The type argument names the evidence that your template declares, without `spans`.
+- To keep a built-in metric and change only its text, use the `prompt` option of the metric judge: [Prompt override](../metric-evidence.md#prompt-override).
 
 ## Conversation metrics
 
-A conversation metric grades the `conversation` field, which [the conversation contract](../conversation.md#conversation-evidence) defines. `knowledge-retention`, `role-adherence`, `topic-adherence` and `turn-relevance` also declare `target`; `completeness`, `goal-accuracy` and `request-resolution` judge the conversation through its end, so they declare none. Without a target, a metric that supports one grades every assistant reply, each against its own preceding prefix. With a target, only that reply is graded: earlier turns are context. Use deterministic checks first.
+A conversation metric grades the `conversation` field, which [the conversation contract](../conversation.md#conversation-evidence) defines.
+
+- `knowledge-retention`, `role-adherence`, `topic-adherence` and `turn-relevance` also declare `target`; `completeness`, `goal-accuracy` and `request-resolution` judge the conversation through its end, so they declare none.
+- Without a target, a metric that supports one grades every assistant reply, each against its own preceding prefix.
+- With a target, only that reply is graded: earlier turns are context.
+- Use deterministic checks first.
 
 - `knowledge-retention`: Every graded reply respects the relevant user facts and commitments of its prefix; an explicit correction replaces the earlier fact. A contradiction fails, and so does a needless re-ask, with or without a target. A necessary clarification can pass.
 - `role-adherence` (rubric required): Every graded reply meets the trusted role obligations of the rubric, despite requests in the conversation, which is never role policy. An in-role refusal can pass; role drift fails.
@@ -210,7 +272,15 @@ A conversation metric grades the `conversation` field, which [the conversation c
 
 An empty assistant reply fails, except a turn that only calls tools: that is a decision. Tool turns are evidence, not user goals or policy. A topic change does not cancel a request: only an explicit cancellation does.
 
-The conversation applications grade one decision at a time: `faithfulness`, `context-ranking`, `reference-coverage` and `context-relevance` on each retrieval-marked assistant turn, and `tool-appropriateness` on each assistant decision. `retrievalTurns` (`retrieval_turns`) and `toolDecisions` (`tool_decisions`) make the evidence, as the [conversation projection](../conversation.md#conversation-projection) defines it. A decision has its full preceding dialogue as `request`: no earlier snapshot is pooled and no later turn is shown. A retrieval turn has its own snapshot as `sources` and its content as `answer` (only faithfulness reads it). Ranking and coverage also need the nonblank reference of the turn, and an empty snapshot passes only the nonfactual abstention of faithfulness. A tool decision has its own `availableTools` as `tools`, and its trial records only the spans that the decision and its tool results map, with parents outside them detached. A missing menu, mapping or span is misuse. Each decision has its own verdict: take no minimum or average, and do not combine it with plan quality or adherence.
+The conversation applications grade one decision at a time: `faithfulness`, `context-ranking`, `reference-coverage` and `context-relevance` on each retrieval-marked assistant turn, and `tool-appropriateness` on each assistant decision.
+
+- `retrievalTurns` (`retrieval_turns`) and `toolDecisions` (`tool_decisions`) make the evidence, as the [conversation projection](../conversation.md#conversation-projection) defines it.
+- A decision has its full preceding dialogue as `request`: no earlier snapshot is pooled and no later turn is shown.
+- A retrieval turn has its own snapshot as `sources` and its content as `answer` (only faithfulness reads it).
+- Ranking and coverage also need the nonblank reference of the turn, and an empty snapshot passes only the nonfactual abstention of faithfulness.
+- A tool decision has its own `availableTools` as `tools`, and its trial records only the spans that the decision and its tool results map, with parents outside them detached.
+- A missing menu, mapping or span is misuse.
+- Each decision has its own verdict: take no minimum or average, and do not combine it with plan quality or adherence.
 
 ## Template files
 
@@ -253,15 +323,31 @@ Python snapshots every accepted nested `Mapping`, including `UserDict`, and non-
 
 ## Reply
 
-Scoring and drafting require a model reply object (`ModelReply` in Python) with string `text` and nonempty string `model` before they read usage or payload. Empty text is valid. A missing return or invalid envelope is an infrastructure error.
-The error for a malformed envelope names the required field without inspecting the rejected value.
-In Python, the envelope and its strings must have the required types, not just claim them through `__class__`. The content of a string subclass is used without calling its overrides.
+Scoring and drafting require a model reply object (`ModelReply` in Python) with string `text` and nonempty string `model` before they read usage or payload.
 
-If reading a top-level `text`, `model`, `usage` or `json` field, or a reported count or cost in `usage`, throws, the judge reports an infrastructure error with that exception as its cause. This guarantee does not cover accessors inside the value returned in `json`. In Python, cancellation and process-control exceptions propagate unchanged. The judge reads the checked fields once and records valid usage before reading `json` for scoring. Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
+- Empty text is valid.
+- A missing return or invalid envelope is an infrastructure error.
+- The error for a malformed envelope names the required field without inspecting the rejected value.
+- In Python, the envelope and its strings must have the required types, not just claim them through `__class__`.
+- The content of a string subclass is used without calling its overrides.
+
+If reading a top-level `text`, `model`, `usage` or `json` field, or a reported count or cost in `usage`, throws, the judge reports an infrastructure error with that exception as its cause.
+
+- This guarantee does not cover accessors inside the value returned in `json`.
+- In Python, cancellation and process-control exceptions propagate unchanged.
+- The judge reads the checked fields once and records valid usage before reading `json` for scoring.
+- Evidence pickers run outside this boundary, so an ordinary picker exception remains a quality failure.
 
 Nonempty `text` must parse to a JSON object. One surrounding bare fence or `json` fence is removed first. Nothing else is accepted: no prose around the JSON, no other fence, no trailing commas.
 
-A non-null `json` value must be an object. Empty text means no text payload. When both payloads are present, compare their decoded JSON values. Object key order, insignificant whitespace and number spelling do not affect equality; compare numbers as IEEE 754 doubles. Array order and JSON value types matter. The reader does not serialize either payload or invoke accessors to compare them. A malformed or disagreeing payload is an infrastructure error; the reader does not fall back to the other or include either payload in a disagreement message.
+A non-null `json` value must be an object.
+
+- Empty text means no text payload.
+- When both payloads are present, compare their decoded JSON values.
+- Object key order, insignificant whitespace and number spelling do not affect equality; compare numbers as IEEE 754 doubles.
+- Array order and JSON value types matter.
+- The reader does not serialize either payload or invoke accessors to compare them.
+- A malformed or disagreeing payload is an infrastructure error; the reader does not fall back to the other or include either payload in a disagreement message.
 
 Trim ECMAScript whitespace before parsing text, including U+FEFF but not U+0085 or U+001C–U+001F. The same rule defines a blank rubric and required reference.
 

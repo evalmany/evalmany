@@ -4,7 +4,7 @@ Move the eval into the test runner that already tests your app: the task calls t
 
 ## From OpenAI Evals
 
-Start with a saved OpenAI Evals export. OpenAI set [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If you already exported JSON or still have read access, [convert or save the records below](#export-before-the-shutdown).
+OpenAI [shut down the Evals API and dashboard on 2026-11-30](https://developers.openai.com/api/docs/guides/evals). Start from an export that you saved, and [convert its cases](#convert-a-saved-export).
 
 OpenAI defines the left column in its [graders guide](https://developers.openai.com/api/docs/guides/graders) and [Evals API reference](https://developers.openai.com/api/reference/resources/evals). The right column is in the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 
@@ -72,14 +72,14 @@ describeEval(
 
 Check tokenization and thresholds on saved outputs before you replace a text scorer. Calibrate replacement judges on human-labeled outputs. Treat the first trialkit run as a new baseline; do not assume that scores match the previous grader.
 
-### Export before the shutdown
+### Convert a saved export
 
-Convert the saved case data below. If your account still has read access, these [Evals API](https://developers.openai.com/api/reference/resources/evals) endpoints return the records you need:
+An export from the [Evals API](https://developers.openai.com/api/reference/resources/evals) holds:
 
-- `GET /v1/evals` and `GET /v1/evals/{eval_id}`: each eval's data schema and `testing_criteria`, which are your graders.
-- `GET /v1/evals/{eval_id}/runs` and `GET /v1/evals/{eval_id}/runs/{run_id}`: the prompt template, the model, the sampling parameters, the usage and the counts of each run.
-- `GET /v1/evals/{eval_id}/runs/{run_id}/output_items`: for each item, its data, the sampled messages, and the `passed` and `score` of each grader. Page with `after`.
-- `GET /v1/files/{file_id}/content`: a JSONL file that you uploaded, if you no longer have it ([Files API](https://developers.openai.com/api/reference/resources/files/methods/content)).
+- The data schema and `testing_criteria` of each eval. These are your graders.
+- The prompt template, model, sampling parameters, usage and counts of each run.
+- The data, the sampled messages and the `passed` and `score` of each grader, for each output item.
+- The JSONL files that you uploaded. If you no longer have one but still have its file ID, `GET /v1/files/{file_id}/content` returns it ([Files API](https://developers.openai.com/api/reference/resources/files/methods/content)). The Evals shutdown does not list the Files API.
 
 trialkit can read the cases of an export, not its runs. An OpenAI line is `{ "item": ... }` and a trialkit line needs an `id` and an `input`, so convert the file once. `trialkit compare` pairs cases by `id`. If your `item_schema` has an id field, use it for `id`: it is the only id that survives an edit of the item as well as a reorder. The items of this example have none, so the script hashes the canonical JSON of the whole item (input and label). It refuses two identical items:
 
@@ -330,3 +330,11 @@ Anthropic API version `2026-10-21` returns a 400 error for any `temperature` ([m
 ### How do I move a judge to another provider?
 
 Change its `model`. A judge with no `temperature` sends no sampling field, so the same definition runs against OpenAI, Anthropic or another [model client](../packages/judge/README.md#model-clients). Set `temperature` only when every model that the judge can use accepts it, and handle variance with `trials` and a `verdict` instead.
+
+### How do I upgrade a node:test replay workflow?
+
+The TAP report is new in the workflow that `trialkit init` writes:
+
+1. Run `trialkit init --dry-run` with your original settings. Apply only the TAP-report changes to the `eval` script and update the workflow in the same PR. Keep your test paths and eval files.
+2. The migration PR still replays the old base checkout. Its missing `eval-results/node-test.tap` fails the replay check. The workflow uses `--allow-missing-base` only when the base has no workflow, not when its report is missing.
+3. Verify the updated replay locally with your cassette. If the check is required, arrange a one-time, repository-owner-approved exception for the migration PR. Restore the requirement after it lands, when both checkouts can write the TAP file.

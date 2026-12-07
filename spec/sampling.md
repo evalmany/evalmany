@@ -1,9 +1,13 @@
 # Case sampling
 
-Both eval forms accept the run option `sample: {cases, seed}`. It is off by default.
-`cases` is an integer from 1 through 2^53 − 1. `seed` is a non-empty string with no
-unpaired UTF-16 surrogates. Refuse unknown sample keys. Validate and copy the rule
-when the run or suite is created. The library reads no environment variable.
+Both eval forms accept the run option `sample: {cases, seed}`.
+
+- It is off by default.
+- `cases` is an integer from 1 through 2^53 − 1.
+- `seed` is a non-empty string with no unpaired UTF-16 surrogates.
+- Refuse unknown sample keys.
+- Validate and copy the rule when the run or suite is created.
+- The library reads no environment variable.
 
 Sample the registered dataset before filters, skip marks and runner test selection.
 If the dataset has no more than `cases` cases, select every case without ranking them.

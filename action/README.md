@@ -23,7 +23,8 @@ comment:
 ```
 
 `trialkit init` writes a workflow with both jobs. This repository's [check.yml](../.github/workflows/check.yml) runs the action from its own path (`uses: ./action`).
-The generated comparison job explicitly checks out the PR head and base SHAs that the comment footer names. A custom workflow should use those refs too if it wants the same provenance.
+
+The generated comparison job checks out the PR head and base SHAs that the comment footer names. A custom workflow should use those refs too if it wants the same provenance.
 
 | Input    | Default                     | Meaning                                                                                                                                                                                                                               |
 | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,24 +37,21 @@ The output `url` is the address of the comment.
 
 ## What it does
 
-| Situation                                                      | Result                                                                                                                                                                                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No comment of the token's account has the marker as first line | Posts the comment: the marker, the comparison, and a line with the head and base commits of the pull request                                                                                                                        |
-| One has                                                        | Edits it (the oldest, when there are several). A comment that someone else wrote with the marker is left alone                                                                                                                      |
-| `file` is omitted, or the file is missing or blank             | Posts or replaces the comment with `Not compared` and a link to the workflow run, so the comment never shows an older push. Leave `file` empty when download was skipped or failed, even if a file reached the destination.         |
-| The event head differs from the current head                   | Writes a notice without changing the comment, even when the run has no comparison.                                                                                                                                                  |
-| The comment would have more than 65,536 characters             | Cuts the comparison at the last line boundary that fits, or inside the line when none fits. Links the workflow run and writes a UTF-8 summary capped at 1 MiB, including its final newline. GitHub refuses a longer body or summary |
-| The event has no pull request (`push`)                         | Writes a notice and ends with exit code 0                                                                                                                                                                                           |
-| The pull request is from a fork, under `pull_request`          | Writes a notice and ends with exit code 0: the token is read-only. Comments on fork pull requests need a `workflow_run` design, which this action does not have                                                                     |
-| A GitHub request fails or times out outside the head check     | Fails the step with the message of GitHub. A 403 `Resource not accessible by integration` says to give the job `permissions: pull-requests: write`                                                                                  |
+| Situation                                                      | Result                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No comment of the token's account has the marker as first line | Posts the comment: the marker, the comparison, and a line with the head and base commits of the pull request                                                                                                                         |
+| One has                                                        | Edits it (the oldest, when there are several). A comment that someone else wrote with the marker is left alone                                                                                                                       |
+| `file` is omitted, or the file is missing or blank             | Posts or replaces the comment with `Not compared` and a link to the workflow run, so the comment never shows an older push. Leave `file` empty when download was skipped or failed, even if a file reached the destination.          |
+| The event head differs from the current head                   | Writes a notice without changing the comment, even when the run has no comparison.                                                                                                                                                   |
+| The comment would have more than 65,536 characters             | Cuts the comparison at the last line boundary that fits, or inside the line when none fits. Links the workflow run and writes a UTF-8 summary capped at 1 MiB, including its final newline. GitHub refuses a longer body or summary. |
+| The event has no pull request (`push`)                         | Writes a notice and ends with exit code 0                                                                                                                                                                                            |
+| The pull request is from a fork, under `pull_request`          | Writes a notice and ends with exit code 0: the token is read-only. Comments on fork pull requests need a `workflow_run` design, which this action does not have                                                                      |
+| A GitHub request fails or times out outside the head check     | Fails the step with the message of GitHub. A 403 `Resource not accessible by integration` says to give the job `permissions: pull-requests: write`                                                                                   |
 
-If GitHub cannot verify the current PR head, the action writes the comparison to the job summary and warns without changing the comment. Other GitHub API failures still fail the step. A comparison that is too long for the comment goes to the job summary before any API request.
-
-To prevent tampering, the action edits only comments that its own account wrote. For a user token, `GET /user` identifies the account and ignores `author`; for an app token (`GET /user` returns 403), the action matches `author` (default `github-actions[bot]`, or e.g. `my-app[bot]` for another app). Any other `GET /user` error (such as 401 or 500) fails the step.
-
-When a newly posted comment has a different author from the expected account, the action warns that the next run cannot find it and names the `author` to set.
-
-When the summary is also truncated, both it and the comment say so. This standalone action does not upload a full-report artifact or promise one exists: publish the comparison file separately if you need the complete report. Generated workflows do upload that file as their comparison artifact.
+- If GitHub cannot verify the current PR head, the action writes the comparison to the job summary and warns, without changing the comment. Other GitHub API failures fail the step. A comparison too long for the comment goes to the job summary before any API request.
+- The action edits only comments that its own account wrote. For a user token, `GET /user` names the account and `author` is ignored. For an app token (`GET /user` returns 403), the action matches `author` (default `github-actions[bot]`). Any other `GET /user` error, such as 401 or 500, fails the step.
+- If a new comment has a different author than expected, the action warns that the next run cannot find it, and names the `author` to set.
+- If the summary is also truncated, both it and the comment say so. The action uploads no artifact: publish the comparison file separately when you need the complete report. Generated workflows upload that file as their comparison artifact.
 
 ## Pin the action by commit SHA
 

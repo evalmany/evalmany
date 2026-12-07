@@ -610,23 +610,17 @@ function vitestQuickstartLine(dir, packed, problems) {
   }
 }
 
-/** Read the checked-in procedure, not a separate copy of its eval or command arguments. */
+/** Read the checked-in procedure, not a separate copy of its eval or command arguments. The README owns it; the guide links there. */
 function readVitestQuickstart() {
-  const read = (doc) => readFileSync(join(import.meta.dirname, '..', doc), 'utf8');
-  const readme = read('README.md');
-  const guide = read('docs/guide.md');
+  const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8');
   const source = codeBlocks(readme, ['ts'])[0]?.code;
   const file = /^\/\/ ((?:[\w-]+\/)*[\w.-]+\.test\.ts)\n/.exec(source ?? '')?.[1];
-  if (!file || source !== codeBlocks(guide, ['ts'])[0]?.code)
-    throw new Error('the README and guide must show the same Vitest starter and its test path');
+  if (!file) throw new Error('the README must open with a Vitest starter that names its test path');
 
   const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
   const install = commands.find((line) => /^npm install .*\bTRIALKIT_DIST\b/.test(line));
   if (!install) throw new Error('the README must show how to install the packed Vitest packages');
   const { outputTitle: run } = readLanding(readme, (_file, url) => url);
-  const guideRun = codeBlocks(guide, ['sh']).find(({ code }) => code.startsWith('npx vitest run '));
-  if (run !== guideRun?.code)
-    throw new Error('the README and guide must show the same Vitest run command');
   const reportPattern = /^npx trialkit report eval-results --out (eval-results\/[\w.-]+\.html)$/;
   const report = commands.find((line) => reportPattern.test(line));
   if (!report) throw new Error('the README must show how to report eval-results as HTML');

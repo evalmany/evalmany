@@ -49,16 +49,44 @@ Both languages check the pairs against the [fixture inventory](fixtures/reporter
 - Python sends token counts and set-check integers with magnitude above $2^{53}$ as binary64 attributes, like recorded span attributes. This also keeps values outside signed 64-bit range on the OTLP wire. Smaller integer values stay integers, and the JSON Lines history stays unchanged.
 - `genAi` adds attributes and changes nothing else: `gen_ai.operation.name` (`unknown`, and `invoke_agent` for a trial), `gen_ai.usage.*_tokens`, `error.type` and the JSON text `_dd.ml_obs.metadata`.
 
-The parity check compares spans from in-memory exporters in the order the spans ended. It compares names, ancestor names, timestamps, attributes, events and status. It excludes generated span and trace IDs. If the reporter refuses an attribute key, the check compares the errors instead.
+The parity check compares spans from in-memory exporters in the order the spans ended.
 
-Both reporters replace lone surrogates with U+FFFD in span names, primitive string attributes, string-list elements, event text and status descriptions before calling the tracer. Supplementary Unicode characters stay intact. Source events and pre-serialized JSON-text attributes stay unchanged, including their escaped surrogates. `otel-wire.json` names the expected fields on each span and event; the SDK tests and both real OTLP encoders must preserve those fields and every sibling span.
+- It compares names, ancestor names, timestamps, attributes, events and status.
+- It excludes generated span and trace IDs.
+- If the reporter refuses an attribute key, the check compares the errors instead.
 
-Attribute keys must be lossless UTF-8 text. Both reporters refuse unpaired surrogates in label keys, scorer-name segments and recorded attribute keys. Python joins a valid native surrogate pair to its Unicode scalar spelling. It refuses two different native spellings of the same wire key while both are visible. Exact repeated scorer names still use the last value. A JSON reader can collapse alias keys or decode scorer names to identical text; a reporter cannot recover the original spellings from that result.
+Both reporters replace lone surrogates with U+FFFD in span names, primitive string attributes, string-list elements, event text and status descriptions before calling the tracer.
 
-Recorded attribute keys must not be empty. TypeScript also refuses the literal recorded key `__proto__`, which the JavaScript SDK cannot retain. Python exports it. Label keys get a prefix, so an empty label key or a label key named `__proto__` does not have this limit. `otel-wire-keys.json` pins the refusals and the supported keys.
+- Supplementary Unicode characters stay intact.
+- Source events and pre-serialized JSON-text attributes stay unchanged, including their escaped surrogates.
+- `otel-wire.json` names the expected fields on each span and event; the SDK tests and both real OTLP encoders must preserve those fields and every sibling span.
 
-An invalid scorer key aborts the run before the reporter writes any trial-completion attributes. The error trial retains its starting attributes, including `gen_ai.operation.name` in GenAI mode, and earlier log events. Open spans end in `ERROR`; this does not undo earlier SDK calls. `otel-wire-keys.json` pins the diagnosis and finished spans.
+Attribute keys must be lossless UTF-8 text.
 
-SDK limits apply to span events, span attributes and event attributes. Default SDKs retain 128 events and 128 span attributes; logs, large check lists, scores and labels can be dropped without a reporter error. Pass a tracer from a provider with an exporter, or register such a provider and use the default tracer. The reporter does not bypass limits or register, flush or shut down a provider. The app owns those settings and actions.
+- Both reporters refuse unpaired surrogates in label keys, scorer-name segments and recorded attribute keys.
+- Python joins a valid native surrogate pair to its Unicode scalar spelling.
+- It refuses two different native spellings of the same wire key while both are visible.
+- Exact repeated scorer names still use the last value.
+- A JSON reader can collapse alias keys or decode scorer names to identical text; a reporter cannot recover the original spellings from that result.
+
+Recorded attribute keys must not be empty.
+
+- TypeScript also refuses the literal recorded key `__proto__`, which the JavaScript SDK cannot retain.
+- Python exports it.
+- Label keys get a prefix, so an empty label key or a label key named `__proto__` does not have this limit.
+- `otel-wire-keys.json` pins the refusals and the supported keys.
+
+An invalid scorer key aborts the run before the reporter writes any trial-completion attributes.
+
+- The error trial retains its starting attributes, including `gen_ai.operation.name` in GenAI mode, and earlier log events.
+- Open spans end in `ERROR`; this does not undo earlier SDK calls.
+- `otel-wire-keys.json` pins the diagnosis and finished spans.
+
+SDK limits apply to span events, span attributes and event attributes.
+
+- Default SDKs retain 128 events and 128 span attributes; logs, large check lists, scores and labels can be dropped without a reporter error.
+- Pass a tracer from a provider with an exporter, or register such a provider and use the default tracer.
+- The reporter does not bypass limits or register, flush or shut down a provider.
+- The app owns those settings and actions.
 
 `otel-span-limits.json` pins real-SDK tests in both languages: default limits drop one of 129 logs and checks, and explicit limits retain all 1000 supported trial logs plus the app's checks, labels and score attributes. Set the event limit to at least `max(1000, check count)`, the span attribute limit above all run labels, score attributes (two per scorer), recorded attributes and reporter metadata, and the event attribute limit to at least four. Account for app instrumentation that adds more events or attributes.

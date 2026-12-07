@@ -4,42 +4,57 @@ The JSON Lines files that a reporter writes, and the readers that take them back
 
 Set [`redact`](redaction.md) to replace private evidence before it reaches any reporter. The dataset, case input and config hashes still identify the original values.
 
-For a generated filename, the eval-name slug keeps letters and numbers of any script plus `_`, `.` and `-`, and replaces other runs of characters with `-`. The slug stops at a whole character within 200 UTF-8 bytes. Python also stops at 100 characters, so long ASCII slugs need not match TypeScript. The run id and extension follow the slug. `fixtures/run-file-slugs.json` pins both limits.
+For a generated filename, the eval-name slug keeps letters and numbers of any script plus `_`, `.` and `-`, and replaces other runs of characters with `-`.
+
+- The slug stops at a whole character within 200 UTF-8 bytes.
+- Python also stops at 100 characters, so long ASCII slugs need not match TypeScript.
+- The run id and extension follow the slug.
+- `fixtures/run-file-slugs.json` pins both limits.
 
 File reporters finish each UTF-8 event line before starting the next one. A short byte write is continued; a later write failure disables and closes that run's file and is reported as a reporter error.
 
 After the reporter's drain deadline, JSON Lines does not dispatch queued lines or remaining chunks. An issued open, write or flush may finish; its owner then closes that run's file. An open that completes after abandonment does not start a write. The reporter does not roll back a terminal line already written. Readers can report `complete` even without a final newline if the terminal record is valid. A write error takes precedence over a subsequent close error.
 
-`RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run. Core omits the field when there are no such cases. Already published trial evidence stays in the file, but the open cases do not enter the summary case counts. `finish()` neither waits for those trials nor admits later work events.
+`RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run.
+
+- Core omits the field when there are no such cases.
+- Already published trial evidence stays in the file, but the open cases do not enter the summary case counts.
+- `finish()` neither waits for those trials nor admits later work events.
 
 `RunStarted.form` is `definition` when the eval passes the task output to its scorers, and `test` when a test body calls the task and scorers. Older run files may omit it. The field is not part of case or dataset identity.
 
-`RunStarted.sample`, when present, records `{cases, seed, total, ids}` from the
-[case sampling rule](sampling.md). `total` equals `dataset.size`. `ids` lists
-the selected case ids in dataset order and contains exactly the smaller of `cases`
-and `total` distinct non-empty strings. The dataset size and hash still identify
-the full dataset. `ids` is a plan, not evidence that every selected case ran.
-Sampled-out cases have no events. Without the option, the events do not change.
+`RunStarted.sample`, when present, records `{cases, seed, total, ids}` from the [case sampling rule](sampling.md).
+
+- `total` equals `dataset.size`.
+- `ids` lists the selected case ids in dataset order and contains exactly the smaller of `cases` and `total` distinct non-empty strings.
+- The dataset size and hash still identify the full dataset.
+- `ids` is a plan, not evidence that every selected case ran.
+- Sampled-out cases have no events.
+- Without the option, the events do not change.
 
 For a sampled case that completes without `CaseStarted`, `CaseCompleted.tags`
 records any tags for the gate. A reader uses completion tags when it has no
 `CaseStarted` tags. Unsampled runs do not add this field.
 
-`CaseCompleted.test`, when present, identifies the original runner test: `runner` (`vitest`,
-`jest`, `node-test`, or `pytest`), `file` (relative to the runner's working directory or pytest
-root), and `name` (the full runner name in Jest and Vitest, the pytest node id, or the leaf test
-name in node:test). For node:test, `ancestors` lists the suite names outermost first. The adapter
-omits the target if its runner exposes only a flattened name that it cannot split reliably.
-Jest records `exact: true` only when no case-only name or unrelated test would match its filter.
-`selectorMatches`, when present, counts the tests with the same selector in the recorded file,
-including the test that produced the result.
-Programmatic runs and older files may omit these fields. They are not part of case or dataset identity.
+`CaseCompleted.test`, when present, identifies the original runner test: `runner` (`vitest`, `jest`, `node-test`, or `pytest`), `file` (relative to the runner's working directory or pytest root), and `name` (the full runner name in Jest and Vitest, the pytest node id, or the leaf test name in node:test).
+
+- For node:test, `ancestors` lists the suite names outermost first.
+- The adapter omits the target if its runner exposes only a flattened name that it cannot split reliably.
+- Jest records `exact: true` only when no case-only name or unrelated test would match its filter.
+- `selectorMatches`, when present, counts the tests with the same selector in the recorded file, including the test that produced the result.
+- Programmatic runs and older files may omit these fields.
+- They are not part of case or dataset identity.
 
 `attachmentNamesForCase` / `attachment_names_for_case` selects attachment headers for one
 nonempty case id, without retaining the attachment values. Attachments explicitly requested
 by name still retain their values. This option does not change file problems.
 
-The reader's `check` callback is synchronous. Async functions fail when the reader is created. TypeScript observes and refuses returned promises and thenables. Python refuses returned awaitables under the [disposal rule](scenarios.md#guards-late-work-and-late-reporters). An awaitable cannot be a problem reason.
+The reader's `check` callback is synchronous.
+
+- Async functions fail when the reader is created.
+- TypeScript observes and refuses returned promises and thenables.
+- Python refuses returned awaitables under the [disposal rule](scenarios.md#guards-late-work-and-late-reporters).
+- An awaitable cannot be a problem reason.
 
 Path selection follows [Folders that a reader reads](#folders-that-a-reader-reads).
 
@@ -47,7 +62,13 @@ The JavaScript file reporter works in Node.js, Bun and Deno without a global Nod
 
 ## The corpus of odd files
 
-`fixtures/read-runs/expected.json` lists the runs and problems that both readers must produce for each corpus file. The readers validate the envelope (`type`, `runId`, `schemaVersion`) and required-field presence for known types, not payload types. Future types are kept. In both languages, `check` may reject a selected non-attachment event after these validations.
+`fixtures/read-runs/expected.json` lists the runs and problems that both readers must produce for each corpus file.
+
+- The readers validate the envelope (`type`, `runId`, `schemaVersion`) and required-field presence for known types, not payload types.
+- Future types are kept.
+- In both languages, `check` may reject a selected non-attachment event after these validations.
+
+### What the corpus pins
 
 - A line ends with `\n`, `\r\n` or `\r`. U+2028, U+2029 and U+0085 do not end a line: JSON allows them in a string.
 - A line is blank when it holds only spaces and tabs. A non-blank line must pass JSON parsing and the reader's event checks; a line containing only a no-break space or a byte order mark after the file start is a problem.
@@ -63,13 +84,27 @@ The JavaScript file reporter works in Node.js, Bun and Deno without a global Nod
 
 ## Folders that a reader reads
 
-Discover `.jsonl` files at any depth under a named folder. Include links to files but do not enter directory symlinks or Windows junctions found inside it. Ignore nonregular targets such as named pipes, including links to them. A target that cannot be inspected, including a broken link, remains a candidate so the reader reports its file problem. Count each directory's candidates before deduplication.
+Discover `.jsonl` files at any depth under a named folder.
 
-Sort candidate paths in UTF-16 code-unit order. For example, U+1F600 sorts as `U+D83D U+DE00`, before U+FF01. The corpus's `order` and `unicode-order-*.jsonl` files pin the order. Read each **resolved path** once, under its first spelling in that order. Skip later spellings of the same resolved path without a problem.
+- Include links to files but do not enter directory symlinks or Windows junctions found inside it.
+- Ignore nonregular targets such as named pipes, including links to them.
+- A target that cannot be inspected, including a broken link, remains a candidate so the reader reports its file problem.
+- Count each directory's candidates before deduplication.
+
+Sort candidate paths in UTF-16 code-unit order.
+
+- For example, U+1F600 sorts as `U+D83D U+DE00`, before U+FF01.
+- The corpus's `order` and `unicode-order-*.jsonl` files pin the order.
+- Read each **resolved path** once, under its first spelling in that order.
+- Skip later spellings of the same resolved path without a problem.
 
 Two hard links can have distinct resolved paths. Read both; if they contain the same run, the first yields it and the later reports a duplicate run. This discovery rule is separate from the CLI's [output-alias check](cli.md#output-paths), which refuses a destination hard linked to an input.
 
-An explicitly named path with `..` must first be traversable as supplied. POSIX rejects a path through a regular file even if collapsing `..` would reach a readable file. Report directory children relative to the traversed parent and an explicit file under its traversed location. Other aliases keep their original spelling.
+An explicitly named path with `..` must first be traversable as supplied.
+
+- POSIX rejects a path through a regular file even if collapsing `..` would reach a readable file.
+- Report directory children relative to the traversed parent and an explicit file under its traversed location.
+- Other aliases keep their original spelling.
 
 `fixtures/read-folders.json` has `description` and `cases`. A test makes a new folder for each case, reads it with `readRuns` or `read_runs`, and compares what the reader yields with `expected`. A case has these fields:
 
