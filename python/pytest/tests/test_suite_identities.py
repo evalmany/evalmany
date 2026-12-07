@@ -92,7 +92,13 @@ record = RecordLabels()
     )
     result.assert_outcomes(passed=2)
     recorded = (pytester.path / "labels.jsonl").read_text().splitlines()
-    assert [json.loads(line) for line in recorded] == [row["base"], row["head"]]
+    # Each suite records the labels it had at declaration; pytest may run the two suites in
+    # either order, so compare the recorded set, not the sequence.
+    recorded_labels = sorted(json.dumps(json.loads(line), sort_keys=True) for line in recorded)
+    expected_labels = sorted(
+        json.dumps(labels, sort_keys=True) for labels in (row["base"], row["head"])
+    )
+    assert recorded_labels == expected_labels
 
 
 def test_labels_do_not_accept_a_list_of_pairs(pytester: pytest.Pytester) -> None:
