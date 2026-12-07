@@ -48,6 +48,7 @@ import {
 import {
   abstentionV1,
   advicePolicyV1,
+  answerCorrectnessV1,
   answerRelevanceV1,
   biasV1,
   citationGroundingV1,
@@ -547,6 +548,11 @@ export const RECIPES: readonly Recipe[] = [
   // The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
   picks('entity-coverage', entityCoverageV1, referenced),
   picks('transcript-fidelity', transcriptFidelityV1, ({ expected }, output) => ({
+    reference: expected?.referenceAnswer,
+    answer: output.answer,
+  })),
+  picks('answer-correctness', answerCorrectnessV1, ({ input, expected }, output) => ({
+    request: input.question,
     reference: expected?.referenceAnswer,
     answer: output.answer,
   })),

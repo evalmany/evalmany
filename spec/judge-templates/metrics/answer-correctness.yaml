@@ -1,0 +1,23 @@
+id: answer-correctness
+version: "1"
+description: >-
+  Checks whether an answer agrees with the reference answer on every fact that the request asks
+  for.
+output: verdict
+evidence:
+  - request
+  - reference
+  - answer
+rubric: optional
+definition: >-
+  The answer must agree with the reference answer on every fact that the request asks for. The
+  reference is the ground truth: do not use outside knowledge to overrule it, and do not assess
+  whether the reference is true. Equivalent wording, a date, number or unit written another
+  equivalent way, and a different order can pass. A missing requested fact, a changed name, date,
+  number or negation, or a statement that contradicts the reference fails. An added claim that the
+  reference neither supports nor contradicts does not fail; an added claim that contradicts it
+  does. A hedge around a fact that the answer commits to can pass; an answer that leaves a
+  requested fact unstated or uncommitted fails, for example by refusing, saying that it cannot
+  tell, or offering the reference fact and a contradicting alternative as equally likely. An answer
+  that only restates the request fails. A blank answer fails. A blank reference is not evidence. Do not
+  assess style, length, tone or grounding in sources.

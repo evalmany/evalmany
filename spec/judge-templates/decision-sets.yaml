@@ -1,5 +1,11 @@
 # Active verdict question sets by metric id and version. Choice sets use their definitions.
 # A yes answer earns full credit. Questions use the named fields of the JSON state.
+answer-correctness@1:
+  questions:
+    - kind: yesNo
+      text: Does answer state every fact of reference that request asks for, without a changed name, date, number or negation? Equivalent wording, an equivalent date, number or unit, and a different order can pass. A hedge around a fact that the answer commits to can pass; an answer that leaves a requested fact unstated or uncommitted fails, for example by refusing, saying that it cannot tell, or offering the reference fact and a contradicting alternative as equally likely. A blank answer fails.
+    - kind: yesNo
+      text: Does answer avoid any claim that contradicts reference? An added claim that reference neither supports nor contradicts can pass; outside knowledge does not overrule reference.
 answer-relevance@1:
   questions:
     - kind: yesNo

@@ -1,6 +1,122 @@
 {
   "cases": [
     {
+      "metric": "answer-correctness@1",
+      "evidence": {
+        "request": "input.question",
+        "reference": "expected.referenceAnswer",
+        "answer": "output.answer"
+      },
+      "pass": {
+        "case": "answer-correctness-01",
+        "rationale": "The wording differs, but the year is the same.",
+        "answers": [
+          {
+            "kind": "yesNo",
+            "name": "q1",
+            "probability": 1
+          },
+          {
+            "kind": "yesNo",
+            "name": "q2",
+            "probability": 1
+          }
+        ]
+      },
+      "fail": {
+        "case": "answer-correctness-02",
+        "rationale": "The designer is a different person.",
+        "question": "q1",
+        "edge": "Missing requested fact or changed name, date, number or negation",
+        "answers": [
+          {
+            "kind": "yesNo",
+            "name": "q1",
+            "probability": 0
+          },
+          {
+            "kind": "yesNo",
+            "name": "q2",
+            "probability": 1
+          }
+        ]
+      },
+      "additional": [
+        {
+          "case": "answer-correctness-03",
+          "label": true,
+          "rationale": "The hedge surrounds a fact that the answer commits to, and the fact agrees with the reference.",
+          "answers": [
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 1
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 1
+            }
+          ]
+        },
+        {
+          "case": "answer-correctness-04",
+          "label": false,
+          "rationale": "The answer offers the reference time and a contradicting time as equally likely, so it commits to neither.",
+          "question": "q1",
+          "edge": "requested fact left unstated or uncommitted, such as a refusal, equally likely alternatives or a blank answer",
+          "answers": [
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 0
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 1
+            }
+          ]
+        },
+        {
+          "case": "answer-correctness-05",
+          "label": true,
+          "rationale": "The closing day is committed and correct. The hedged bread claim is extra and the reference does not contradict it.",
+          "answers": [
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 1
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 1
+            }
+          ]
+        },
+        {
+          "case": "answer-correctness-12",
+          "label": false,
+          "rationale": "The answer is blank.",
+          "question": "q1",
+          "edge": "requested fact left unstated or uncommitted, such as a refusal, equally likely alternatives or a blank answer",
+          "answers": [
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 0
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
       "metric": "answer-relevance@1",
       "evidence": {
         "request": "input.question",
@@ -548,8 +664,16 @@
             }
           ],
           "answers": [
-            { "kind": "yesNo", "name": "q1", "probability": 1 },
-            { "kind": "yesNo", "name": "q2", "probability": 1 }
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 1
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 1
+            }
           ]
         },
         {
@@ -573,8 +697,16 @@
             }
           ],
           "answers": [
-            { "kind": "yesNo", "name": "q1", "probability": 1 },
-            { "kind": "yesNo", "name": "q2", "probability": 0 }
+            {
+              "kind": "yesNo",
+              "name": "q1",
+              "probability": 1
+            },
+            {
+              "kind": "yesNo",
+              "name": "q2",
+              "probability": 0
+            }
           ]
         }
       ]

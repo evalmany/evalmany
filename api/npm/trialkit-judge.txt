@@ -687,6 +687,11 @@ export declare const advicePolicyV1: Metric<{
     request: string;
     answer: string;
 }>;
+export declare const answerCorrectnessV1: Metric<{
+    request: string;
+    reference: string;
+    answer: string;
+}>;
 export declare const answerRelevanceV1: Metric<{
     request: string;
     answer: string;
@@ -2008,6 +2013,11 @@ export declare const abstentionV1: Metric<{
 }, "abstained" | "answered" | "fabricated" | "none">;
 export declare const advicePolicyV1: Metric<{
     request: string;
+    answer: string;
+}>;
+export declare const answerCorrectnessV1: Metric<{
+    request: string;
+    reference: string;
     answer: string;
 }>;
 export declare const answerRelevanceV1: Metric<{

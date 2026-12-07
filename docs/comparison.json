@@ -2450,23 +2450,29 @@
         "group": "Safety and text quality",
         "status": "parity",
         "tool": {
-          "value": "Python: the legacy helper `squad_score` asks an LLM whether the output is correct against the expected output, and returns 1 or 0. It is a helper function, not a metric class",
-          "source": "https://deepeval.com/docs/metrics-custom",
+          "value": "Python and TypeScript: the G-Eval documentation builds a `Correctness` metric with `GEval` (`GEval(...)` in Python, `new GEval({ ... })` in TypeScript): the criteria ask whether the actual output is factually correct based on the expected output, and the metric reads the input, actual output and expected output. It is a metric that you write, not a built-in class. Like every DeepEval metric it returns a `score` from 0 to 1 and a `reason`, and it succeeds when the score is at least `threshold`, which the documentation defaults to 0.5. Python: `threshold=None` runs score-only mode, and `strict_mode=True` makes the score binary, 1 for perfection and 0 otherwise, and sets the threshold to 1. TypeScript: the published 0.9.25 declarations spell these an optional `threshold` of type number or `null`, and an optional boolean `strictMode`; the documentation describes the two settings once for both languages, and this comparison did not run the TypeScript package. Python only: the legacy helper `squad_score` asks an LLM whether the output is correct against the expected output and returns 1 or 0",
+          "source": "https://deepeval.com/docs/metrics-llm-evals",
           "also": [
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/g-eval/g-eval.d.ts",
+            "https://deepeval.com/docs/metrics-custom",
             "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/scorer/scorer.py"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the DeepEval source of the helpers; feature description, not a live integration test",
+          "retrieved": "2026-12-07",
+          "method": "Read the cited G-Eval documentation page on 2026-12-07 (the Correctness example, the parameter list and the score and threshold paragraph) and the published TypeScript 0.9.25 GEval declarations; the `squad_score` description comes from the DeepEval source and custom-metrics page read on 2026-11-09. Feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "`rubricJudge` sends a string `expected` value to the judge by default, so a correctness rubric that you write can grade an output against a reference. The judge returns pass or fail with a reason, and `calibrate` measures its agreement with your labels",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`answerCorrectnessV1` (`answer_correctness_v1`) is a built-in metric for `metricJudge`. It takes the `request`, the `reference` answer (usually the string `expected` of the case) and the `answer`. The answer must agree with the reference on every fact that the request asks for. Equivalent wording, dates, numbers and units pass, and so does a hedge around a fact that the answer commits to. A missing or changed fact, a contradiction, and an answer that leaves a requested fact uncommitted (a refusal, equally likely alternatives, a blank answer) fail. A text model replies with a pass or fail verdict and a reason; the score is 1 or 0 and passes on a pass verdict. With a `DecisionClient` the score is the mean of two yes-probabilities, so it can be fractional, and it passes at 0.8. It has no `strict_mode`, and no mode that returns an unthresholded score. The version 1 template is uncalibrated: run `calibrate` on your own labels before you gate on it. It has no hybrid mode, because that mode covers only the faithfulness and answer relevance metrics",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/answer-correctness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/answer-correctness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md; documented behavior, not a live run",
+          "retrieved": "2026-12-07",
+          "method": "Read the cited sections of spec/judge-templates/README.md, spec/decisions.md and packages/judge/README.md, and the cited template and fixture files, and ran a fake decision client to confirm the fractional score and the 0.8 threshold; documented behavior, not a live run",
           "verified": true
         }
       },

@@ -307,7 +307,7 @@ describe('trial counts through the command', () => {
           );
         }
       }
-      expect(await callsOf(directory)).toBe(712);
+      expect(await callsOf(directory)).toBe(724);
     });
   });
 

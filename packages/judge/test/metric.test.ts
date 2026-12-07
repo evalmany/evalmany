@@ -995,6 +995,7 @@ describe('every built-in metric', () => {
     expect([...new Set(shippedMetrics().map(({ template }) => template.id))]).toEqual([
       'abstention',
       'advice-policy',
+      'answer-correctness',
       'answer-relevance',
       'bias',
       'citation-grounding',

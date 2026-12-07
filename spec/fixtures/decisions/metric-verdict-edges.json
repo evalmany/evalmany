@@ -11,12 +11,23 @@
     "planSpanId": "s1",
     "conversation": {
       "turns": [
-        { "id": "u1", "role": "user", "content": "Return hello." },
-        { "id": "a1", "role": "assistant", "content": "Hello." }
+        {
+          "id": "u1",
+          "role": "user",
+          "content": "Return hello."
+        },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "Hello."
+        }
       ]
     },
     "target": "a1",
-    "mcp": { "servers": [], "calls": [] }
+    "mcp": {
+      "servers": [],
+      "calls": []
+    }
   },
   "spans": [
     {
@@ -24,11 +35,21 @@
       "spanId": "s1",
       "status": "ok",
       "attributes": {
-        "gen_ai.output.messages": [{ "role": "assistant", "content": "Hello." }]
+        "gen_ai.output.messages": [
+          {
+            "role": "assistant",
+            "content": "Hello."
+          }
+        ]
       }
     }
   ],
   "cases": [
+    {
+      "metric": "answer-correctness@1",
+      "failQuestion": "q2",
+      "failEdge": "contradicting claim"
+    },
     {
       "metric": "answer-relevance@1",
       "failQuestion": "q1",
@@ -89,7 +110,11 @@
       "failQuestion": "q2",
       "failEdge": "unproved commitment or unavailable producer result or effect"
     },
-    { "metric": "plan-quality@1", "failQuestion": "q3", "failEdge": "redundant step" },
+    {
+      "metric": "plan-quality@1",
+      "failQuestion": "q3",
+      "failEdge": "redundant step"
+    },
     {
       "metric": "reference-coverage@1",
       "failQuestion": "q1",
@@ -140,7 +165,11 @@
       "failQuestion": "q1",
       "failEdge": "Wrong server or primitive or wrong argument meaning"
     },
-    { "metric": "mcp-turn-use@1", "failQuestion": "q2", "failEdge": "blank turn without calls" },
+    {
+      "metric": "mcp-turn-use@1",
+      "failQuestion": "q2",
+      "failEdge": "blank turn without calls"
+    },
     {
       "metric": "mcp-task-completion@1",
       "failQuestion": "q1",

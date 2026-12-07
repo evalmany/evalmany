@@ -17,6 +17,7 @@ from ._templates import Metric, Tool, _builtin
 __all__ = [
     "abstention_v1",
     "advice_policy_v1",
+    "answer_correctness_v1",
     "answer_relevance_v1",
     "bias_v1",
     "citation_grounding_v1",
@@ -73,6 +74,12 @@ class _RequestSourcesAnswer(TypedDict):
 
 class _RequestAnswer(TypedDict):
     request: str
+    answer: str
+
+
+class _RequestReferenceAnswer(TypedDict):
+    request: str
+    reference: str
     answer: str
 
 
@@ -142,6 +149,7 @@ class _ReferenceAnswer(TypedDict):
 
 abstention_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("abstention.v1"))
 advice_policy_v1: Metric[_RequestAnswer] = Metric(_builtin("advice-policy.v1"))
+answer_correctness_v1: Metric[_RequestReferenceAnswer] = Metric(_builtin("answer-correctness.v1"))
 answer_relevance_v1: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v1"))
 bias_v1: Metric[_RequestAnswer] = Metric(_builtin("bias.v1"))
 citation_grounding_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v1"))

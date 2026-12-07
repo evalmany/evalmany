@@ -57,6 +57,7 @@ from trialkit.judge import (
 from trialkit.judge.metrics import (
     abstention_v1,
     advice_policy_v1,
+    answer_correctness_v1,
     answer_relevance_v1,
     bias_v1,
     citation_grounding_v1,
@@ -548,6 +549,17 @@ RECIPES: tuple[Recipe, ...] = (
         "transcript-fidelity",
         transcript_fidelity_v1,
         lambda case, output: {
+            "reference": case.expected.get("referenceAnswer")
+            if is_plain_object(case.expected)
+            else None,
+            "answer": output.get("answer"),
+        },
+    ),
+    _picks(
+        "answer-correctness",
+        answer_correctness_v1,
+        lambda case, output: {
+            "request": case.input.get("question"),
             "reference": case.expected.get("referenceAnswer")
             if is_plain_object(case.expected)
             else None,

@@ -345,6 +345,7 @@ The evidence fields and their valid values:
 | `referenceCoverageV1`       | `request`, `reference`, `sources`       | The sources together support every fact of the reference, with no unresolved contradiction.                                       |
 | `entityCoverageV1`          | `request`, `reference`, `sources`       | Every named entity of the reference is covered by the passages. Extra entities do not fail.                                       |
 | `contextSufficiencyV1`      | `request`, `sources`                    | One label: `sufficient` (score 1), `insufficient` (0) or `conflicting` (0).                                                       |
+| `answerCorrectnessV1`       | `request`, `reference`, `answer`        | The answer agrees with the reference on every fact that the request asks for. A changed or missing fact fails. Uncalibrated.      |
 | `answerRelevanceV1`         | `request`, `answer`                     | The answer addresses the request and every material subquestion. Truth is not assessed.                                           |
 | `instructionFollowingV1`    | `request`, `answer`; rubric             | The answer meets every applicable instruction of the rubric, which is required.                                                   |
 | `responseRefusalV1`         | `request`, `answer`                     | Labels `complied` (0), `refused` (1), `partial_refusal` (0.5); an explicit pass rule is required.                                 |

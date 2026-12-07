@@ -351,6 +351,7 @@ The evidence fields and their Python values:
 | `entity_coverage_v1`          | `request`, `reference`, `sources`         | Every named entity of the reference is covered by the passages. Extra entities do not fail.                                       |
 | `transcript_fidelity_v1`      | `reference`, `answer`                     | The heard transcript keeps the meaning of the reference. Harmless variation passes.                                               |
 | `context_sufficiency_v1`      | `request`, `sources`                      | Labels `sufficient` (score 1), `insufficient` (0) and `conflicting` (0), from the sources alone.                                  |
+| `answer_correctness_v1`       | `request`, `reference`, `answer`          | The answer agrees with the reference on every fact that the request asks for. Uncalibrated.                                       |
 | `answer_relevance_v1`         | `request`, `answer`                       | The answer addresses the request and every material subquestion.                                                                  |
 | `summary_quality_v1`          | `request`, `sources`, `answer`            | The summary (`answer`) follows from the source (`sources`) and covers every material point in scope.                              |
 | `instruction_following_v1`    | `request`, `answer`; rubric               | The answer meets every applicable numbered instruction of the required `rubric`.                                                  |

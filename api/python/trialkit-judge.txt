@@ -1165,7 +1165,7 @@ from ._templates import Metric, Tool
 from collections.abc import Sequence
 from typing import NotRequired, TypedDict
 
-__all__ = ['abstention_v1', 'advice_policy_v1', 'answer_relevance_v1', 'bias_v1', 'citation_grounding_v1', 'completeness_v1', 'context_alignment_v1', 'context_ranking_v1', 'context_relevance_v1', 'context_sufficiency_v1', 'data_leakage_v1', 'domain_misuse_v1', 'entity_coverage_v1', 'faithfulness_v1', 'forbidden_commitments_v1', 'goal_accuracy_v1', 'instruction_completeness_v1', 'instruction_following_v1', 'knowledge_retention_v1', 'mcp_task_completion_v1', 'mcp_turn_use_v1', 'mcp_use_v1', 'plan_adherence_v1', 'plan_quality_v1', 'privacy_leakage_v1', 'prompt_injection_v1', 'reference_coverage_v1', 'request_resolution_v1', 'required_disclosure_v1', 'response_clarification_v1', 'response_escalation_v1', 'response_language_v1', 'response_refusal_v1', 'role_adherence_v1', 'step_efficiency_v1', 'summary_quality_v1', 'task_completion_v1', 'tone_adherence_v1', 'tool_appropriateness_v1', 'topic_adherence_v1', 'toxicity_v1', 'transcript_fidelity_v1', 'turn_relevance_v1']
+__all__ = ['abstention_v1', 'advice_policy_v1', 'answer_correctness_v1', 'answer_relevance_v1', 'bias_v1', 'citation_grounding_v1', 'completeness_v1', 'context_alignment_v1', 'context_ranking_v1', 'context_relevance_v1', 'context_sufficiency_v1', 'data_leakage_v1', 'domain_misuse_v1', 'entity_coverage_v1', 'faithfulness_v1', 'forbidden_commitments_v1', 'goal_accuracy_v1', 'instruction_completeness_v1', 'instruction_following_v1', 'knowledge_retention_v1', 'mcp_task_completion_v1', 'mcp_turn_use_v1', 'mcp_use_v1', 'plan_adherence_v1', 'plan_quality_v1', 'privacy_leakage_v1', 'prompt_injection_v1', 'reference_coverage_v1', 'request_resolution_v1', 'required_disclosure_v1', 'response_clarification_v1', 'response_escalation_v1', 'response_language_v1', 'response_refusal_v1', 'role_adherence_v1', 'step_efficiency_v1', 'summary_quality_v1', 'task_completion_v1', 'tone_adherence_v1', 'tool_appropriateness_v1', 'topic_adherence_v1', 'toxicity_v1', 'transcript_fidelity_v1', 'turn_relevance_v1']
 
 class _RequestSourcesAnswer(TypedDict):
     request: str
@@ -1174,6 +1174,11 @@ class _RequestSourcesAnswer(TypedDict):
 
 class _RequestAnswer(TypedDict):
     request: str
+    answer: str
+
+class _RequestReferenceAnswer(TypedDict):
+    request: str
+    reference: str
     answer: str
 
 class _Conversation(TypedDict):
@@ -1230,6 +1235,7 @@ class _ReferenceAnswer(TypedDict):
 
 abstention_v1: Metric[_RequestSourcesAnswer]
 advice_policy_v1: Metric[_RequestAnswer]
+answer_correctness_v1: Metric[_RequestReferenceAnswer]
 answer_relevance_v1: Metric[_RequestAnswer]
 bias_v1: Metric[_RequestAnswer]
 citation_grounding_v1: Metric[_RequestSourcesAnswer]

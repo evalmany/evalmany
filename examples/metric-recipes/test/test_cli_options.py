@@ -282,7 +282,7 @@ def test_default_and_explicit_one_trial_write_exactly_the_same_freeze_and_report
         for part in ("freeze", "report"):
             expected = golden[part].replace("\n", os.linesep).encode("utf-8")
             assert (tmp_path / f"{name}-{part}.json").read_bytes() == expected
-    assert calls_of(tmp_path) == 712
+    assert calls_of(tmp_path) == 724
 
 
 def test_one_trial_error_fails_the_run_even_when_the_other_two_agree(tmp_path: Path) -> None:
