@@ -641,6 +641,55 @@ test('the footprint rows quote the versions and counts of the tool facts', () =>
   }
 });
 
+const footprintRow = (summary, name) =>
+  summary
+    .split('\n')
+    .find((line) => line.startsWith(`| ${name} `) || line.startsWith(`| **${name}** `));
+
+test('a footprint says whether its install count includes the runner', () => {
+  const summary = renderComparison(data);
+  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 37 \(incl\. runner\)\*\*/);
+  assert.match(footprintRow(summary, 'LangSmith'), /1 \/ 5 \(excl\. runner\)/);
+  assert.doesNotMatch(footprintRow(summary, 'promptfoo'), /runner\)/);
+  assert.match(footprintRow(summary, 'evalite'), /14 \/ 129 \(excl\. runner\)/);
+  assert.match(summary, /"incl\. runner" means the count includes the Vitest/);
+
+  const unverified = structuredClone(data);
+  unverified.tools.find(({ name }) => name === 'LangSmith').facts.installPackages.verified = false;
+  assert.doesNotMatch(footprintRow(renderComparison(unverified), 'LangSmith'), /runner\)/);
+  assert.match(renderComparisonPage(data), /\| installPackages \| 5 \(excl\. runner\) \|/);
+});
+
+test('the runner flag of an install count follows the Vitest peer of its tool', () => {
+  for (const { name, facts } of data.tools) {
+    const peer = facts.vitestPeer.value;
+    const { runnerCounted } = facts.installPackages;
+    if (name === 'evalite') continue; // Vitest is a separate install, but not a declared peer
+    if (/^(Not declared|Not applicable)/.test(peer)) continue;
+    assert.equal(runnerCounted, !peer.includes('(optional)'), `${name}: ${peer}`);
+  }
+  assert.equal(
+    data.tools.find(({ name }) => name === 'trialkit').facts.installPackages.runnerCounted,
+    true,
+  );
+});
+
+test('a deprecated tool is marked in its footprint row with its date and a link to its source', () => {
+  const { facts } = data.tools.find(({ name }) => name === 'evalite');
+  assert.equal(facts.deprecation.verified, true);
+  assert.match(facts.deprecation.short, /^archived \d{4}-\d{2}-\d{2}$/);
+  assert.ok(
+    footprintRow(renderComparison(data), 'evalite').startsWith(
+      `| evalite ([${facts.deprecation.short}](${facts.deprecation.source}))`,
+    ),
+  );
+
+  const unverified = structuredClone(data);
+  unverified.tools.find(({ name }) => name === 'evalite').facts.deprecation.verified = false;
+  assert.ok(footprintRow(renderComparison(unverified), 'evalite').startsWith('| evalite '));
+  assert.doesNotMatch(footprintRow(renderComparison(unverified), 'evalite'), /archived/);
+});
+
 /** A trialkit fact cites a file of this repository as its source. A pull request is extra evidence. */
 function linkProblems(where, fact) {
   const problems = [];

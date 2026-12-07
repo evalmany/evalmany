@@ -1,12 +1,13 @@
 // Type-checks the Python code blocks of the docs with `mypy --strict`, against the packages of this
 // repository, so that an example that a reader copies type-checks. The docs are the guide, the
-// migration notes and the README of each Python package (`pythonDocs`). Each ```python block is one
-// module in a scratch folder, checked as `pnpm typecheck` checks the library: every function has
-// types, and `await` is inside an `async def` function. A test that takes the fixtures `eval_run` and
-// `eval_score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
-// `asyncio.run`. Import app modules from `doc-code-python/`. A block that cannot type-check (the API
-// of another tool, a fragment) has `<!-- not type-checked: reason -->` above it. Run
-// `pnpm sync:replay-sdks` to fill the cache for the offline check.
+// migration notes, the contracts of `spec/`, and the README of each Python package and each example
+// (`pythonDocs`). Each ```python block is one module in a scratch folder, checked as `pnpm
+// typecheck` checks the library: every function has types, and `await` is inside an `async def`
+// function. A test that takes the fixtures `eval_run` and `eval_score` annotates them with the
+// types of `trialkit.pytest`, and a script runs its coroutine with `asyncio.run`. Import app
+// modules from `doc-code-python/`. A block that cannot type-check (the API of another tool, a
+// fragment) has `<!-- not type-checked: reason -->` above it. Run `pnpm sync:replay-sdks` to fill the
+// cache for the offline check.
 //
 // `doc-code-blocks.mjs` has what this check shares with the check of the TypeScript blocks, and
 // `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
@@ -14,20 +15,33 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { basename, delimiter, join, relative, resolve } from 'node:path';
 import { execFile } from './child-process.mjs';
 import { describeToolFailure, toolExit } from './compilers.mjs';
-import { keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
+import {
+  keptBlocks,
+  listDocs,
+  placeOf,
+  referenceDocs,
+  slashes,
+  writeBlocks,
+} from './doc-code-blocks.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
 /**
- * The docs whose blocks are checked, as paths below `root`: the guide, the migration notes and the
- * README of each Python package (a new package is in the list at once).
+ * The docs whose blocks are checked, as paths below `root`: the guide, the migration notes, the
+ * contracts of `spec/`, and the README of each Python package and each example (a new one is in the
+ * list at once).
  */
 export const pythonDocs = (root = repoRoot) =>
-  listDocs(root, { files: ['docs/guide.md', 'docs/migrating.md'], readmes: 'python' });
+  listDocs(root, {
+    files: ['docs/guide.md', 'docs/migrating.md'],
+    markdown: ['spec'],
+    readmes: ['python', 'examples'],
+  });
 
 /**
  * A doc that may have no Python block, and whose blocks the check still type-checks: the migration
- * notes are about TypeScript. Every other doc must have a block that the check keeps.
+ * notes are about TypeScript, and `referenceDocs` show data and commands. Every other doc must have
+ * a block that the check keeps.
  */
 const OPTIONAL = ['docs/migrating.md'];
 
@@ -150,7 +164,7 @@ export function pythonDocCodeProblems({
     sources,
     languages: LANGUAGES,
     label: 'Python',
-    optional: OPTIONAL,
+    optional: [...OPTIONAL, ...referenceDocs(Object.keys(sources))],
     fileName: (number) => `block_${number}.py`,
   });
   // Mypy has nothing to read without a block, and the problems say why.

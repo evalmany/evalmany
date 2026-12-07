@@ -26,24 +26,35 @@ const problemsOf = (sources, options = {}) =>
   pythonDocCodeProblems({ sources, app: appFolder(), ...options });
 
 describe('pythonDocs', () => {
-  it('lists the guide and the migration notes, then the README of each Python package', () => {
+  it('lists the guide and the migration notes, then the contracts of spec/, then the README of each Python package and each example', () => {
     const root = scratch('check-doc-code-python-docs-');
     writeFiles(root, {
       'python/scorers/README.md': '# trialkit-scorers\n',
       'python/core/README.md': '# trialkit-core\n',
       'python/AGENTS.md': 'Rules.\n',
+      'spec/values.md': '# Values\n',
+      'spec/CLAUDE.md': '@AGENTS.md\n',
+      'examples/minimal/README.md': '# minimal\n',
     });
 
     expect(pythonDocs(root)).toEqual([
       'docs/guide.md',
       'docs/migrating.md',
+      'spec/values.md',
       'python/core/README.md',
       'python/scorers/README.md',
+      'examples/minimal/README.md',
     ]);
   });
 
-  it('lists the docs of this repository, with the README of the core package', () => {
-    expect(pythonDocs()).toContain('python/core/README.md');
+  it('lists the docs of this repository, with the README of the core package, a contract of spec/ and the README of an example', () => {
+    expect(pythonDocs()).toEqual(
+      expect.arrayContaining([
+        'python/core/README.md',
+        'spec/values.md',
+        'examples/quickstart-pytest/README.md',
+      ]),
+    );
   });
 });
 
@@ -230,6 +241,23 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'docs/a.md': text })).toEqual([
       'docs/a.md: found no Python block to check',
     ]);
+  });
+
+  it('type-checks the blocks of a contract of spec/ and of the README of an example, and lets them have none', () => {
+    const wrong = 'wrong: int = "text"';
+
+    for (const file of ['spec/a.md', 'examples/a/README.md']) {
+      const problems = problemsOf({ [file]: doc(wrong) });
+
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(new RegExp(`^${file.replace('.', '\\.')}:4: assignment: `));
+    }
+    expect(
+      problemsOf({
+        'spec/a.md': '# Spec\n\nNo code.\n',
+        'examples/a/README.md': '# a\n\nNo code.\n',
+      }),
+    ).toEqual([]);
   });
 
   it('lets the migration notes have no block, and checks the blocks that they have', () => {

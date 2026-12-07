@@ -78,7 +78,7 @@ npx vitest run evals --reporter=verbose
 - **CLI (`trialkit`):** Install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4+) for HTML/Markdown reports and PR gates, or `trialkit` with pip (Python 3.11+) for Markdown/JSON reports and gates. Python scorers and judges install separately (`trialkit-scorers`, `trialkit-judge`).
 - **Bootstrap with `trialkit init`:** Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to create starter evals in `evals/` and a GitHub PR gate workflow.
 
-Note: `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before installing `@trialkit/vitest`. Writing your own adapter? See [Runner adapters](packages/core/README.md#runner-adapters) and [Packages](#packages).
+Note: `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before installing `@trialkit/vitest`. For `EBADENGINE`, a resolver error or an Anthropic `temperature` error, see the [FAQ](docs/migrating.md#faq). Writing your own adapter? See [Runner adapters](packages/core/README.md#runner-adapters) and [Packages](#packages).
 
 ## Before the first release
 
@@ -173,22 +173,22 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-23. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-07. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
 
-| Tool           | Runs in                                  | Repeats              | Error / fail     | Results / service                       | npm deps / installed |
-| -------------- | ---------------------------------------- | -------------------- | ---------------- | --------------------------------------- | -------------------- |
-| **trialkit**   | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict** | **Separate**     | **JSONL + HTML; No service**            | **0 / 37**           |
-| promptfoo      | Own CLI (TS/YAML)                        | --repeat             | Separate         | Local + viewer; Cloud optional          | 76 / 613             |
-| evalite        | Vitest-based CLI (TS)                    | trialCount           | ?                | Memory, SQLite opt-in; No service       | 14 / 129             |
-| vitest-evals   | Vitest + harness (TS)                    | ?                    | Errors kept      | JSON + viewer; No service               | 2 / 48               |
-| viteval        | Vitest-based CLI (TS)                    | retries on fail      | Errors fail      | Local + dashboard; No service           | 5 / 451              |
-| Braintrust     | SDK + CLI (TS/Py + more)                 | trialCount           | Errors + score 0 | Platform history; Local runs too        | 28 / 116             |
-| LangSmith      | Vitest/Jest/pytest (TS/Py)               | ?                    | ?                | Platform history; Untracked runs local  | 1 / 5                |
-| Arize Phoenix  | Vitest/Jest/pytest (TS/Py)               | repetitions          | ?                | Platform history; Untracked runs local  | 7 / 57               |
-| DeepEval       | pytest/Vitest (TS/Py)                    | --repeat (Py)        | Separate         | Local JSON/SQLite; Cloud optional       | 20 / 212             |
-| pydantic-evals | Library/CLI (Py)                         | repeat               | Separate         | ?; ?                                    | — / —                |
-| Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors    | JSON + viewer; No service               | — / —                |
-| Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
+| Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                       | npm deps / installed      |
+| ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | --------------------------------------- | ------------------------- |
+| **trialkit**                                                           | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict**             | **Separate**           | **JSONL + HTML; No service**            | **0 / 37 (incl. runner)** |
+| promptfoo                                                              | Own CLI (TS/YAML)                        | --repeat                         | Separate               | Local + viewer; Cloud optional          | 76 / 613                  |
+| evalite ([archived 2026-11-09](https://github.com/mattpocock/evalite)) | Vitest-based CLI (TS)                    | trialCount                       | Errors fail            | Memory, SQLite opt-in; No service       | 14 / 129 (excl. runner)   |
+| vitest-evals                                                           | Vitest + harness (TS)                    | Vitest `repeats` (no own option) | Errors kept            | JSON + viewer; No service               | 2 / 48 (incl. runner)     |
+| viteval                                                                | Vitest-based CLI (TS)                    | retries on fail                  | Errors fail            | Local + dashboard; No service           | 5 / 451 (incl. runner)    |
+| Braintrust                                                             | SDK + CLI (TS/Py + more)                 | trialCount                       | Errors + score 0       | Platform history; Local runs too        | 28 / 116                  |
+| LangSmith                                                              | Vitest/Jest/pytest (TS/Py)               | repetitions (TS)                 | Errors fail            | Platform history; Untracked runs local  | 1 / 5 (excl. runner)      |
+| Arize Phoenix                                                          | Vitest/Jest/pytest (TS/Py)               | repetitions                      | Task error marked (TS) | Platform history; Untracked runs local  | 7 / 57 (excl. runner)     |
+| DeepEval                                                               | pytest/Vitest (TS/Py)                    | --repeat (Py)                    | Separate               | Local JSON/SQLite; Cloud optional       | 20 / 212 (excl. runner)   |
+| pydantic-evals                                                         | Library/CLI (Py)                         | repeat                           | Separate               | Report object; Logfire optional         | — / —                     |
+| Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service               | — / —                     |
+| Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option | 4 / 153 (excl. runner)    |
 
 - [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 6. It leaves 6 out of scope.
 - [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 75 metrics with sources. trialkit is ahead on 2 and at parity on 67. It is behind on 4, each with a plan. It leaves 2 out of scope.

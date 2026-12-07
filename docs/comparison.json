@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-11-23",
+  "snapshot": "2026-12-07",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
@@ -118,8 +118,9 @@
           "value": 129,
           "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
           "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> evalite@1.0.0-beta.16; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> evalite@1.0.0-beta.16; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: the package declares @vitest/runner and @vitest/utils but not vitest, its CLI runs Vitest, and its quickstart (https://v1.evalite.dev/guides/quickstart/) says to install evalite and vitest (registry metadata of this version, install tree checked with npm 11.19.1 install --dry-run --json, quickstart read 2026-12-07).",
+          "verified": true,
+          "runnerCounted": false
         },
         "runner": {
           "value": "Own CLI/UI, built on Vitest",
@@ -138,11 +139,12 @@
           "verified": true
         },
         "outcome": {
-          "value": "How a throwing task is recorded is not stated",
-          "source": "https://v1.evalite.dev/api/evalite",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "A task or scorer that throws is stored as a result with status fail, the serialized error as its output and no scores, and the test then rethrows; a completed case is stored with status success and its scores",
+          "short": "Errors fail",
+          "source": "https://github.com/mattpocock/evalite/blob/4129d73fe5cbba256fe8db91ef3f475ea4a04389/packages/evalite/src/evalite.ts#L378-L413",
+          "retrieved": "2026-12-07",
+          "method": "Read the catch block of the eval runner in the last commit of the archived repository (4129d73f, 2026-11-09); source reading, not a live run",
+          "verified": true
         },
         "history": {
           "value": "In memory by default; SQLite only when evalite.config.ts sets storage (1.0 beta). npm latest 0.19.0 saves SQLite in node_modules/.evalite by default",
@@ -177,6 +179,7 @@
         },
         "deprecation": {
           "value": "Deprecated and no longer maintained since 2026-11-09: the repository is archived, its README names Langfuse as the replacement, and npm marks every release deprecated, including 0.19.0 (latest) and 1.0.0-beta.16 (beta)",
+          "short": "archived 2026-11-09",
           "source": "https://github.com/mattpocock/evalite",
           "retrieved": "2026-11-19",
           "method": "Read the repository README. The GitHub API reports archived: true, and the merge commit 4129d73f of the deprecation pull request is dated 2026-11-09 12:06 UTC. The npm registry (https://registry.npmjs.org/evalite) has a deprecated message on each of the 72 releases, with the latest and beta tags among them",
@@ -220,8 +223,9 @@
           "value": 48,
           "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
           "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> vitest-evals@0.17.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> vitest-evals@0.17.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count includes the runner: vitest@4.1.12 is a required peer (>=4 <5), and the install tree has it; confirmed with npm 11.19.1 install --dry-run --json on 2026-12-07.",
+          "verified": true,
+          "runnerCounted": true
         },
         "runner": {
           "value": "Vitest extension with harness/report CLI",
@@ -232,11 +236,12 @@
           "verified": true
         },
         "repeat": {
-          "value": "No repeat option documented; the harness runs once per eval test",
-          "source": "https://github.com/getsentry/vitest-evals/blob/main/docs/architecture.md",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "Vitest's own repeats and retry test options, and no option of its own: describeEval passes the extended Vitest test API to the suite, and the source has no repeat, retry or trial-count option; retries appears only as a usage count that a harness reports",
+          "short": "Vitest `repeats` (no own option)",
+          "source": "https://github.com/getsentry/vitest-evals/blob/v0.17.0/packages/vitest-evals/src/index.ts#L560-L587",
+          "retrieved": "2026-12-07",
+          "method": "Read describeEval at the v0.17.0 tag (commit 856095a, the version of this row): it calls define(it) with Vitest's TestAPI, extended with fixtures. Vitest documents repeats (\"How many times the test will run again\") and retry (\"The number of times to retry the test if it fails\") as test options (https://vitest.dev/api/test.html). Searched every TypeScript, Markdown, MDX and JSON file of the tag for repeat, retry, trialCount, repetition and iterations: no option of the package itself; source and documentation reading, not a live run",
+          "verified": true
         },
         "outcome": {
           "value": "Errors that the harness throws are kept as errors, with partial run data",
@@ -301,8 +306,9 @@
           "value": 451,
           "source": "https://registry.npmjs.org/viteval/0.5.9",
           "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> viteval@0.5.9; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> viteval@0.5.9; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count includes the runner: vitest@4.1.12 is a dependency, and the install tree has it; confirmed with npm 11.19.1 install --dry-run --json on 2026-12-07.",
+          "verified": true,
+          "runnerCounted": true
         },
         "runner": {
           "value": "Own viteval CLI, powered by Vitest",
@@ -479,8 +485,9 @@
           "value": 5,
           "source": "https://registry.npmjs.org/langsmith/0.11.8",
           "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> langsmith@0.11.8; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> langsmith@0.11.8; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: the package declares no Vitest, Jest or pytest dependency or peer (registry metadata of this version, read 2026-12-07).",
+          "verified": true,
+          "runnerCounted": false
         },
         "runner": {
           "value": "Vitest/Jest and pytest integrations; evaluate() SDK",
@@ -491,18 +498,20 @@
           "verified": true
         },
         "repeat": {
-          "value": "No repeat option in the test integrations; the docs show ls.test.each and pytest parametrize",
-          "source": "https://docs.langchain.com/langsmith/vitest-jest",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "repetitions per test in the Vitest and Jest integration (a field of the ls.test config); the pytest plugin was not checked",
+          "short": "repetitions (TS)",
+          "source": "https://unpkg.com/langsmith@0.11.8/lib/utils/jestlike/types.d.mts",
+          "retrieved": "2026-12-07",
+          "method": "Read the published type declarations and code of langsmith 0.11.8 (the version of this row): LangSmithJestlikeWrapperConfig declares repetitions, and lib/utils/jestlike/index.mjs runs the test config?.repetitions ?? 1 times. The documentation page (https://docs.langchain.com/langsmith/vitest-jest) does not mention it; source reading, not a live run",
+          "verified": true
         },
         "outcome": {
-          "value": "Assertions logged as pass/fail feedback; portable error policy not established",
-          "source": "https://docs.langchain.com/langsmith/vitest-jest",
-          "retrieved": "2026-11-03",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "A test that throws, by a failed assertion or any other error, logs pass = false and rethrows; no separate error outcome (Vitest and Jest integration)",
+          "short": "Errors fail",
+          "source": "https://unpkg.com/langsmith@0.11.8/lib/utils/jestlike/index.mjs",
+          "retrieved": "2026-12-07",
+          "method": "Read the catch block of the test wrapper in langsmith 0.11.8 (the version of this row): it logs the pass feedback with score false, then rethrows the error. The pytest plugin was not checked; source reading, not a live run",
+          "verified": true
         },
         "history": {
           "value": "Runner output locally; tracked datasets/experiments on platform",
@@ -559,8 +568,9 @@
           "value": 57,
           "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
           "retrieved": "2026-11-07",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest and jest are optional peers, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "verified": true,
+          "runnerCounted": false
         },
         "runner": {
           "value": "pytest plugin; Vitest and Jest integrations (TypeScript beta)",
@@ -579,11 +589,12 @@
           "verified": true
         },
         "outcome": {
-          "value": "Failed assertions and acceptance criteria fail the test; upload problems only warn; a separate task-error outcome is not stated",
-          "source": "https://arize.com/docs/phoenix/evaluation/integrations/pytest",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "A failing test body records pass = false. TypeScript (Vitest, Jest): a throw before logOutput() ends the task span is a task error and also sets the error field of the experiment run; an assertion that fails after logOutput() sets pass = false only. The record is posted when the test body ends, so a failure in a later hook leaves a passing record. Python (pytest): a failing body, a setup error and a teardown error each record pass = false, with the exception text as the error of the run and no task or assertion split",
+          "short": "Task error marked (TS)",
+          "source": "https://github.com/Arize-ai/phoenix/blob/8c23050cc8655ede8a1eadc7f066403cebea3868/js/packages/phoenix-client/src/testing/runner.ts#L260-L266",
+          "retrieved": "2026-12-07",
+          "method": "Read runTest in testing/runner.ts and runTaskWithTracing in testing/phoenix-test-tracking.ts (isTaskError is true when the task span has not ended; postExperimentRun runs inside the test body, and hooks.afterAll runs later) and pytest_runtest_makereport in the Python plugin, all at commit 8c23050c (2026-12-05); the documentation (https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest) says the same about assertions. Source reading, not a live run. Sources read besides the cited file: https://github.com/Arize-ai/phoenix/blob/8c23050cc8655ede8a1eadc7f066403cebea3868/js/packages/phoenix-client/src/testing/phoenix-test-tracking.ts#L474-L507 and https://github.com/Arize-ai/phoenix/blob/8c23050cc8655ede8a1eadc7f066403cebea3868/packages/phoenix-client/src/phoenix/client/pytest/plugin.py",
+          "verified": true
         },
         "history": {
           "value": "Each suite run becomes a Phoenix experiment",
@@ -640,8 +651,9 @@
           "value": 212,
           "source": "https://registry.npmjs.org/deepeval/0.9.25",
           "retrieved": "2026-11-09",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.25; added count; Windows x64, Node 24.22.1, npm 11.19.1 (npm 10.9.9 on Node 22.23.4 also added 212); default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.25; added count; Windows x64, Node 24.22.1, npm 11.19.1 (npm 10.9.9 on Node 22.23.4 also added 212); default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "verified": true,
+          "runnerCounted": false
         },
         "runner": {
           "value": "pytest/Vitest; deepeval test run advised",
@@ -711,11 +723,11 @@
       "name": "pydantic-evals",
       "facts": {
         "version": {
-          "value": "2.6.0",
-          "source": "https://pypi.org/project/pydantic-evals/",
-          "retrieved": "2026-11-02",
-          "method": "2026-11-02 market review snapshot; PyPI version not rechecked",
-          "verified": false
+          "value": "2.79.0",
+          "source": "https://pypi.org/pypi/pydantic-evals/2.79.0/json",
+          "retrieved": "2026-12-07",
+          "method": "Read the PyPI JSON of the latest release (uploaded 2026-12-04); not an install test",
+          "verified": true
         },
         "vitestPeer": {
           "value": "Not applicable (Python distribution)",
@@ -764,18 +776,20 @@
           "verified": true
         },
         "history": {
-          "value": "Local report objects; persistence not rechecked",
-          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
-          "retrieved": "2026-11-03",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "A report object that the app prints or serializes and stores; experiments also appear in Logfire when it is configured",
+          "short": "Report object",
+          "source": "https://pydantic.dev/docs/ai/evals/evals/",
+          "retrieved": "2026-12-07",
+          "method": "Read the Code-First Evaluation section of the cited documentation; feature description, not a live integration test",
+          "verified": true
         },
         "hosted": {
-          "value": "No; Logfire optional",
-          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
-          "retrieved": "2026-11-03",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "No; evals run in the app process, and Logfire is an optional web UI (the logfire extra)",
+          "short": "Logfire optional",
+          "source": "https://pydantic.dev/docs/ai/evals/evals/",
+          "retrieved": "2026-12-07",
+          "method": "Read the Installation and Code-First Evaluation sections of the cited documentation. The PyPI JSON of 2.79.0 (https://pypi.org/pypi/pydantic-evals/2.79.0/json) lists logfire only under extra == \"logfire\"; feature description, not a live integration test",
+          "verified": true
         },
         "languages": {
           "value": "Python",
@@ -898,8 +912,9 @@
           "value": 153,
           "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
           "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @mastra/evals@1.10.11; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @mastra/evals@1.10.11; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "verified": true,
+          "runnerCounted": false
         },
         "runner": {
           "value": "Mastra framework scorers and Vitest helpers",
@@ -910,11 +925,12 @@
           "verified": true
         },
         "repeat": {
-          "value": "No repeat option stated for runEvals",
-          "source": "https://mastra.ai/reference/evals/run-evals",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "value": "None: runEvals has no repeat or trial-count parameter. A dataset experiment retries an item that fails (maxRetries, default 0; abort errors are never retried); it does not run a passing item again",
+          "short": "None (retries on fail)",
+          "source": "https://mastra.ai/reference/datasets/startExperiment",
+          "retrieved": "2026-12-07",
+          "method": "Read the maxRetries parameter of startExperiment (https://mastra.ai/reference/datasets/startExperiment) and the complete Parameters section of runEvals (https://mastra.ai/reference/evals/run-evals), which lists target, data, scorers, gates, targetOptions, concurrency and onItemComplete; documentation reading, not a live run",
+          "verified": true
         },
         "outcome": {
           "value": "Execution errors count apart from low scores (failedCount)",
@@ -979,8 +995,9 @@
           "short": "37",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
           "retrieved": "2026-11-23",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh project> <core tarball> <vitest adapter tarball>; added count for the packed 0.1.0 packages on Windows x64, Node 24.22.2, npm 11.19.1; default peer and optional resolution, no installed runner or lockfile",
-          "verified": true
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh project> <core tarball> <vitest adapter tarball>; added count for the packed 0.1.0 packages on Windows x64, Node 24.22.2, npm 11.19.1; default peer and optional resolution, no installed runner or lockfile. The count includes Vitest 5.1.1, which the adapter declares as a peer",
+          "verified": true,
+          "runnerCounted": true
         },
         "runner": {
           "value": "Vitest, Jest, node:test and pytest adapters; standalone core",
@@ -1035,7 +1052,8 @@
   ],
   "checklistNotes": {
     "DeepEval": [
-      "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap."
+      "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap.",
+      "In the RAG and grounding rows, DeepEval in its default mode scores a share for Answer relevancy and Contextual relevancy and recall (relevant or attributable statements), Faithfulness (claims that the context does not contradict) and Hallucination (contexts that the output does not contradict). It scores a rank-weighted precision for Contextual precision, a binary score for Citation faithfulness, and a number from RAGAS for entity recall. With `strict_mode`, Answer relevancy, Faithfulness, Contextual relevancy, precision and recall, and Hallucination give a binary score instead: 1 for perfection and 0 otherwise ([Faithfulness](https://deepeval.com/docs/metrics-faithfulness), read 2026-12-07). A trialkit metric returns one pass or fail verdict from a judge call for each of these rows, except `contextSufficiencyV1`, which returns one of three labels. The experimental hybrid mode (`faithfulnessV1` and `answerRelevanceV1` only, not yet calibrated) scores the share of extracted statements that pass, as DeepEval does. Its verdict still needs every statement to pass, and `answerRelevanceV1` also needs the request coverage check, so a score of 1 can fail. See the hybrid row on the comparison page."
     ]
   },
   "checklists": {

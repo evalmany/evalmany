@@ -1,12 +1,13 @@
 // Type-checks the TypeScript code blocks of the docs against the built packages, so that an
 // example that a reader copies compiles. The docs are the README, the guide, the migration notes,
-// the design and the README of each package (`typeScriptDocs`). Each ```ts block is one module in a
-// scratch project. Import app modules from `doc-code-app/`, or use an import pattern declared in
-// `doc-code-prelude.d.ts`. A block that cannot compile (the API of another tool, a fragment) has
-// `<!-- not type-checked: reason -->` above it. The check reads `dist`: run `pnpm build` first. It
-// runs the lowest TypeScript that trialkit supports and the one that the repository builds with
-// (`findCompilers` of `compilers.mjs`). `doc-code-blocks.mjs` has what this check shares with the
-// check of the Python blocks, and `test/check-doc-code.test.mjs` feeds each rule a bad doc.
+// the design, the contracts of `spec/`, and the README of each package and each example
+// (`typeScriptDocs`). Each ```ts block is one module in a scratch project. Import app modules from
+// `doc-code-app/`, or use an import pattern declared in `doc-code-prelude.d.ts`. A block that
+// cannot compile (the API of another tool, a fragment) has `<!-- not type-checked: reason -->`
+// above it. The check reads `dist`: run `pnpm build` first. It runs the lowest TypeScript that
+// trialkit supports and the one that the repository builds with (`findCompilers` of
+// `compilers.mjs`). `doc-code-blocks.mjs` has what this check shares with the check of the Python
+// blocks, and `test/check-doc-code.test.mjs` feeds each rule a bad doc.
 import {
   existsSync,
   mkdirSync,
@@ -19,23 +20,33 @@ import {
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
 import { compile, describeToolFailure, findCompilers } from './compilers.mjs';
-import { keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
+import {
+  keptBlocks,
+  listDocs,
+  placeOf,
+  referenceDocs,
+  slashes,
+  writeBlocks,
+} from './doc-code-blocks.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
 /**
  * The docs whose blocks are checked, as paths below `root`: the ones that a new user reads first,
- * the design, and the README of each package (a new package is in the list at once).
+ * the design, the contracts of `spec/`, and the README of each package and each example (a new
+ * one is in the list at once).
  */
 export const typeScriptDocs = (root = repoRoot) =>
   listDocs(root, {
     files: ['README.md', 'docs/guide.md', 'docs/migrating.md', 'docs/design.md'],
-    readmes: 'packages',
+    markdown: ['spec'],
+    readmes: ['packages', 'examples'],
   });
 
 /**
  * A doc that may have no TypeScript block, and whose blocks the check still compiles: the design
- * explains and shows no code. Every other doc must have a block that the check keeps.
+ * explains and shows no code, and `referenceDocs` show data and commands. Every other doc must have
+ * a block that the check keeps.
  */
 const OPTIONAL = ['docs/design.md'];
 
@@ -192,7 +203,7 @@ export function docCodeProblems({
       sources,
       languages: LANGUAGES,
       label: 'TypeScript',
-      optional: OPTIONAL,
+      optional: [...OPTIONAL, ...referenceDocs(Object.keys(sources))],
       fileName: (number) => `block-${number}.ts`,
     });
     // `export {}` makes each block a module, so that two blocks can declare the same name.

@@ -12,6 +12,9 @@ import { parse } from '../site/scripts/markdown.mjs';
  */
 const NOT_CHECKED = /^<!--\s*not type-checked:\s*(\S.*?)\s*-->$/;
 
+/** The files of a folder that hold rules for agents, not docs. */
+const RULES = /^(AGENTS|CLAUDE)\.md$/;
+
 export const slashes = (path) => path.replaceAll('\\', '/');
 
 /**
@@ -39,20 +42,40 @@ export function codeBlocks(text, languages) {
 }
 
 /**
- * The docs that a check reads, as paths with `/` below `root`: the `files`, then the README of each
- * folder of `readmes` (`packages`, `python`) that has one, in the order of the folder names. A new
- * package is in the list with no edit here. A folder with no README is the business of
- * `check-docs.mjs`, which asks for one.
+ * The docs that a check reads, as paths with `/` below `root`: the `files`, then each Markdown file
+ * directly in a folder of `markdown` (`spec`), except the rules for agents, then the README of each
+ * folder inside a folder of `readmes` (`packages`, `python`, `examples`) that has one, in the order of
+ * the names. A new package or spec file is in the list with no edit here. A folder with no README
+ * is the business of `check-docs.mjs`, which asks for one.
  */
-export function listDocs(root, { files, readmes }) {
-  const folders = readdirSync(join(root, readmes), { withFileTypes: true })
-    .filter(
-      (entry) => entry.isDirectory() && existsSync(join(root, readmes, entry.name, 'README.md')),
-    )
-    .map((entry) => entry.name)
-    .sort();
-  return [...files, ...folders.map((name) => posix.join(readmes, name, 'README.md'))];
+export function listDocs(root, { files, markdown = [], readmes = [] }) {
+  const named = (folder) => readdirSync(join(root, folder), { withFileTypes: true });
+  const specs = markdown.flatMap((folder) =>
+    named(folder)
+      .filter((entry) => entry.isFile() && /\.md$/.test(entry.name) && !RULES.test(entry.name))
+      .map((entry) => entry.name)
+      .sort()
+      .map((name) => posix.join(folder, name)),
+  );
+  const packages = readmes.flatMap((folder) =>
+    named(folder)
+      .filter(
+        (entry) => entry.isDirectory() && existsSync(join(root, folder, entry.name, 'README.md')),
+      )
+      .map((entry) => entry.name)
+      .sort()
+      .map((name) => posix.join(folder, name, 'README.md')),
+  );
+  return [...files, ...specs, ...packages];
 }
+
+/**
+ * The docs of `docs` that teach no code: the contracts of `spec/` and the READMEs of `examples/` show
+ * data and commands, and a block of the language that they have is still checked. Pass them as
+ * `optional` to `keptBlocks`.
+ */
+export const referenceDocs = (docs) =>
+  docs.filter((doc) => doc.startsWith('spec/') || doc.startsWith('examples/'));
 
 /**
  * The blocks that a check keeps, as `{ name, doc, fence, code }` (`name` is the file that the check

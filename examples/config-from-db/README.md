@@ -78,6 +78,7 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 
 `pnpm studio` serves a page that edits the row `candidate` and the table `tickets`, runs the eval on your changes, and compares them with the saved row. The studio is alpha: its [package README](../../packages/studio/README.md) has the options and the limits. [`triage.studio.ts`](triage.studio.ts) connects the page to `src/db.ts`:
 
+<!-- not type-checked: a fragment of triage.studio.ts, which the typecheck of this example already covers with its own modules and dependencies -->
 ```ts
 export default studio({
   eval: (config: Config) => triageEval(clientFor('live').client, config, dataset),

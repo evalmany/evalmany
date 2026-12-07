@@ -23,12 +23,15 @@ const problemsOf = (sources, options = {}) =>
   docCodeProblems({ sources, compilers: native, ...options });
 
 describe('typeScriptDocs', () => {
-  it('lists the README, the guide, the migration notes and the design, then the README of each package', () => {
+  it('lists the README, the guide, the migration notes and the design, then the contracts of spec/, then the README of each package and each example', () => {
     const root = scratch('check-doc-code-docs-');
     writeFiles(root, {
       'packages/vitest/README.md': '# @trialkit/vitest\n',
       'packages/core/README.md': '# @trialkit/core\n',
       'packages/AGENTS.md': 'Rules.\n',
+      'spec/values.md': '# Values\n',
+      'spec/AGENTS.md': 'Rules.\n',
+      'examples/minimal/README.md': '# minimal\n',
     });
 
     expect(typeScriptDocs(root)).toEqual([
@@ -36,13 +39,21 @@ describe('typeScriptDocs', () => {
       'docs/guide.md',
       'docs/migrating.md',
       'docs/design.md',
+      'spec/values.md',
       'packages/core/README.md',
       'packages/vitest/README.md',
+      'examples/minimal/README.md',
     ]);
   });
 
-  it('lists the docs of this repository, with the README of the core package', () => {
-    expect(typeScriptDocs()).toContain('packages/core/README.md');
+  it('lists the docs of this repository, with the README of the core package, a contract of spec/ and the README of an example', () => {
+    expect(typeScriptDocs()).toEqual(
+      expect.arrayContaining([
+        'packages/core/README.md',
+        'spec/values.md',
+        'examples/config-from-db/README.md',
+      ]),
+    );
   });
 });
 
@@ -159,6 +170,23 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     expect(problemsOf({ 'packages/a/README.md': doc(code) })).toEqual([
       "packages/a/README.md:4: TS2322: Type 'string' is not assignable to type 'number'.",
     ]);
+  });
+
+  it('compiles the blocks of a contract of spec/ and of the README of an example, and lets them have none', () => {
+    const wrong = "const wrong: number = 'text';";
+
+    expect(problemsOf({ 'spec/a.md': doc(wrong) })).toEqual([
+      "spec/a.md:4: TS2322: Type 'string' is not assignable to type 'number'.",
+    ]);
+    expect(problemsOf({ 'examples/a/README.md': doc(wrong) })).toEqual([
+      "examples/a/README.md:4: TS2322: Type 'string' is not assignable to type 'number'.",
+    ]);
+    expect(
+      problemsOf({
+        'spec/a.md': '# Spec\n\nNo code.\n',
+        'examples/a/README.md': '# a\n\nNo code.\n',
+      }),
+    ).toEqual([]);
   });
 
   it('lets the design have no block or leave its blocks out, and compiles the blocks that it keeps', () => {

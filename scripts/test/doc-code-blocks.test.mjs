@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { codeBlocks, keptBlocks, listDocs, placeOf, writeBlocks } from '../doc-code-blocks.mjs';
+import {
+  codeBlocks,
+  keptBlocks,
+  listDocs,
+  placeOf,
+  referenceDocs,
+  writeBlocks,
+} from '../doc-code-blocks.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // The rules that the check of the TypeScript blocks and the check of the Python blocks share. Each
@@ -98,12 +105,34 @@ describe('listDocs', () => {
       'packages/AGENTS.md': 'Rules.\n',
     });
 
-    expect(listDocs(root, { files: ['README.md', 'docs/guide.md'], readmes: 'packages' })).toEqual([
-      'README.md',
-      'docs/guide.md',
-      'packages/a/README.md',
-      'packages/b/README.md',
-    ]);
+    expect(
+      listDocs(root, { files: ['README.md', 'docs/guide.md'], readmes: ['packages'] }),
+    ).toEqual(['README.md', 'docs/guide.md', 'packages/a/README.md', 'packages/b/README.md']);
+  });
+
+  it('lists the Markdown files of a folder, but not its rules for agents or its subfolders', () => {
+    const root = scratch('doc-code-blocks-markdown-');
+    writeFiles(root, {
+      'spec/b.md': '# b\n',
+      'spec/a.md': '# a\n',
+      'spec/AGENTS.md': 'Rules.\n',
+      'spec/CLAUDE.md': '@AGENTS.md\n',
+      'spec/schema.json': '{}',
+      'spec/templates/README.md': '# templates\n',
+      'examples/demo/README.md': '# demo\n',
+    });
+
+    expect(
+      listDocs(root, { files: ['README.md'], markdown: ['spec'], readmes: ['examples'] }),
+    ).toEqual(['README.md', 'spec/a.md', 'spec/b.md', 'examples/demo/README.md']);
+  });
+});
+
+describe('referenceDocs', () => {
+  it('picks the contracts of spec/ and the READMEs of the examples', () => {
+    const docs = ['README.md', 'docs/design.md', 'spec/a.md', 'examples/demo/README.md'];
+
+    expect(referenceDocs(docs)).toEqual(['spec/a.md', 'examples/demo/README.md']);
   });
 });
 

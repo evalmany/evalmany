@@ -14,6 +14,15 @@ const loadData = () => JSON.parse(read(dataFile));
 const cell = (value) => String(value).replaceAll('|', '\\|').replaceAll('<', '&lt;');
 const show = (fact) => `${cell(fact.value)}${fact.verified ? '' : ' (unverified)'}`;
 const brief = (fact) => (fact.verified ? cell(fact.short ?? fact.value) : '?');
+// An install count includes the test runner that the tool needs (Vitest), or leaves out the runner
+// of the project (an optional peer). A tool with its own runner has no `runnerCounted`.
+const runnerNote = ({ runnerCounted }) =>
+  runnerCounted === undefined ? '' : ` (${runnerCounted ? 'incl.' : 'excl.'} runner)`;
+// A deprecated tool is marked with its label (`short`, with the date) and links the source.
+const toolName = ({ name, facts: { deprecation } }) =>
+  deprecation?.verified
+    ? `${cell(name)} ([${cell(deprecation.short)}](${deprecation.source}))`
+    : cell(name);
 const table = (head, rows) =>
   [head, head.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n');
 
@@ -163,7 +172,7 @@ const toolSection = ({ name, facts }) => [
     ['Fact', 'Value', 'Source', 'Retrieved', 'Measurement'],
     Object.entries(facts).map(([key, fact]) => [
       cell(key),
-      show(fact),
+      `${show(fact)}${runnerNote(fact)}`,
       `[source](${fact.source})`,
       fact.retrieved,
       cell(fact.method),
@@ -178,6 +187,8 @@ const updatingTheEvidence = [
   'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
   '',
   'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
+  '',
+  'On `installPackages`, `runnerCounted` is true when the count includes the Vitest that the tool needs and false when it leaves out the test runner of the project (an optional peer). Omit it for a tool with its own runner. A verified `deprecation` fact marks its tool in the README table with its `short` label, which holds the date, and links its source.',
   '',
   'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
   '',
@@ -262,21 +273,22 @@ export function renderComparison(data) {
     ...data.tools.filter(({ name }) => name === 'trialkit'),
     ...data.tools.filter(({ name }) => name !== 'trialkit'),
   ];
-  const rows = tools.map(({ name, facts }) => {
+  const rows = tools.map((tool) => {
+    const { name, facts } = tool;
     const row = [
-      cell(name),
+      toolName(tool),
       `${brief(facts.runner)} (${brief(facts.languages)})`,
       brief(facts.repeat),
       brief(facts.outcome),
       `${brief(facts.history)}; ${brief(facts.hosted)}`,
-      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}`,
+      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}${facts.installPackages.verified ? runnerNote(facts.installPackages) : ''}`,
     ];
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
   return formatMarkdown(
     [
-      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
+      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
         ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'npm deps / installed'],

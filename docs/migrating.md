@@ -312,3 +312,21 @@ const summaryJudge = rubricJudge({
 ```
 
 Run it with `await score(summaryJudge, output)`. A malformed reply or a failed model call is `error`, never an invented verdict. Label real outputs, run [`calibrate`](../packages/judge/README.md#calibrate), and inspect agreement, Cohen's kappa, errors and disagreements; keep held-out cases. A changed rubric, template or judge model needs a new calibration and baseline.
+
+## FAQ
+
+### Why does trialkit need Node.js 22.23.4, Vitest 4 or pytest 9?
+
+Each floor is the lowest release of its major that has the APIs that trialkit uses and no known security advisory. A major with no such release is not supported ([dependency policy](design.md#dependency-policy)). The tests run the floor and the current release of each.
+
+### What do `EBADENGINE` and a resolver error mean?
+
+`EBADENGINE` means that your Node.js is older than the `engines.node` of a package. Run `node --version` and upgrade to 22.23.4 or later ([Requirements](../README.md#requirements-and-install)); npm only warns, and the npm setting `engine-strict` turns the warning into an error. `ERESOLVE` (npm) and `ResolutionImpossible` (pip) mean that two version ranges in your install conflict, and the output names the packages, for example your runner (Vitest 3 and older are not supported) or a `@trialkit/core` (`trialkit-core`) of another release: align the named package with the range of the adapter. Do not use `--force` or `--legacy-peer-deps`: the tests cover only the declared ranges.
+
+### Why does `anthropicModel` throw "refuses temperature"?
+
+Anthropic API version `2026-10-21` returns a 400 error for any `temperature` ([migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters-are-removed)). The Python client sends that version and Anthropic SDK 1.x uses it, so `anthropicModel` (Python: `anthropic_model`) refuses every `temperature`, also `0` and also with SDK 0.x, with a `TypeError` before any request. A judge then ends its trial in `error` with that `TypeError` as its cause: leave `temperature` unset on a judge that uses an Anthropic model.
+
+### How do I move a judge to another provider?
+
+Change its `model`. A judge with no `temperature` sends no sampling field, so the same definition runs against OpenAI, Anthropic or another [model client](../packages/judge/README.md#model-clients). Set `temperature` only when every model that the judge can use accepts it, and handle variance with `trials` and a `verdict` instead.
