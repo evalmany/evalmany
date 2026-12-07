@@ -6,7 +6,7 @@ import inspect
 import math
 from collections.abc import Awaitable, Sequence
 from dataclasses import astuple, dataclass
-from typing import Any
+from typing import Any, cast
 
 from trialkit.core import (
     CaseResult,
@@ -24,10 +24,11 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core.internal import call_in_thread, utf16_order, whole_number
+from trialkit.core.internal import call_in_thread, copy_input, utf16_order, whole_number
 from trialkit.core.util import describe_value
 
 from ._judge import PromptSource, is_prompt_source
+from ._label_file import LabelFile, read_label_file
 from ._snapshot import snapshot_spans
 
 Label = bool | str
@@ -193,7 +194,7 @@ def _key(label: Label, *, mixed: bool = False) -> str:
 
 async def calibrate(
     judge: Scorer[Any, Any, Any],
-    labeled: Sequence[LabeledOutput],
+    labeled: Sequence[LabeledOutput] | LabelFile,
     *,
     concurrency: int | float = 4,
     trial_timeout_ms: int = 120_000,
@@ -217,6 +218,19 @@ async def calibrate(
         raise ValueError(
             f"repeats must be an integer from 1 to {MAX_REPEATS}, got {describe_value(repeats)}"
         )
+    if isinstance(labeled, LabelFile):
+        from_file = True
+        labeled = [
+            LabeledOutput(
+                EvalCase(item.id, item.input),
+                item.output,
+                item.label,
+                cast(Sequence[Span] | None, item.spans),
+            )
+            for item in read_label_file(labeled)
+        ]
+    else:
+        from_file = False
     for item in labeled:
         if not isinstance(item.label, bool | str):
             raise TypeError(
@@ -258,7 +272,7 @@ async def calibrate(
         if item.spans is not None:
             for span in snapshot_spans(item.spans, "calibrate"):
                 ctx.span(span)
-        return item.output
+        return copy_input(item.output) if from_file else item.output
 
     definition = EvalDefinition(
         name="calibration",

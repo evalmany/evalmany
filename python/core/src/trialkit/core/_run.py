@@ -815,6 +815,7 @@ async def begin_run(
         checked = replace(checked, digest=digest, expected_snapshot=expected)
     started: dict[str, Any] = {
         "type": "RunStarted",
+        "form": "test" if isinstance(checked.dataset, InputlessDataset) else "definition",
         "evalName": checked.name,
         "dataset": {
             "id": checked.dataset_id,

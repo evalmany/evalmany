@@ -109,6 +109,7 @@ def metric_decision(
             value, passed = grade_decision_rows(
                 rows, strict=False, threshold=question_set["threshold"]
             )
+            data["threshold"] = question_set["threshold"]
             return ScoreValue(value, passed, decision_reason(rows, "score", passed=passed), data)
         probabilities: dict[str, float] = rows[0]["probabilities"]
         label = max(sorted(probabilities, key=utf16_order), key=lambda key: probabilities[key])

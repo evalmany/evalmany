@@ -313,6 +313,7 @@ export interface RunCompleted extends EventBase {
 }
 export interface RunStarted extends EventBase {
     type: 'RunStarted';
+    form?: 'definition' | 'test';
     evalName: string;
     dataset: {
         id: string;
@@ -396,7 +397,7 @@ export { Html, html, raw } from './html.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { addPassRateCase } from './stats.js';
 export { canonicalCases } from './hash.js';
-export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, plainJsonContainerKind, } from './json.js';
+export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, parseJsonLine, plainJsonContainerKind, snapshotPlainEvent, } from './json.js';
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
@@ -409,6 +410,7 @@ export { validateSpans } from './spans.js';
 export declare const ATTACHMENT_LEVELS = 1;
 export declare const CHECK_DATA_LEVELS = 1;
 export declare const CONFIG_LEVELS = 1;
+export declare const INVALID_JSON = "invalid JSON";
 export declare const MAX_CASE_FILE_DEPTH = 64;
 export declare const MAX_JSON_DEPTH = 500;
 export declare class NotJson extends TypeError {
@@ -431,8 +433,15 @@ export declare function isObject(value: unknown): value is Record<string, unknow
 export declare function isPlainObject(value: unknown): value is Record<string, unknown>;
 export declare function jsonLevels(value: unknown): number;
 export declare function nestsTooDeep(text: string): boolean;
-export declare function plainEventText(value: unknown): string;
+export declare function parseJsonLine(text: string, uniqueKeys?: boolean): {
+    value: unknown;
+    reason?: never;
+} | {
+    value?: never;
+    reason: string;
+};
 export declare function plainJsonContainerKind(value: unknown): 'array' | 'object' | undefined;
+export declare function snapshotPlainEvent(value: unknown): unknown;
 
 === dist/cjs/logs.d.ts ===
 export declare const LOG_ATTACHMENT = "trialkit.log.v1";
@@ -572,13 +581,6 @@ export declare function contentLines(file: string): AsyncGenerator<{
     text: string;
 }>;
 export declare function isSystemError(error: unknown): boolean;
-export declare function parseJsonLine(text: string): {
-    value: unknown;
-    reason?: never;
-} | {
-    value?: never;
-    reason: string;
-};
 export declare function readRuns(paths: readonly string[], options?: ReadRunsOptions): AsyncIterable<FileRuns>;
 
 === dist/cjs/node/run-file.d.ts ===
@@ -791,6 +793,7 @@ export interface Run<I, E> {
 }
 type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
 export interface RunForm<I, E> {
+    readonly kind: 'definition' | 'test';
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
 }
@@ -1709,6 +1712,7 @@ export interface RunCompleted extends EventBase {
 }
 export interface RunStarted extends EventBase {
     type: 'RunStarted';
+    form?: 'definition' | 'test';
     evalName: string;
     dataset: {
         id: string;
@@ -1792,7 +1796,7 @@ export { Html, html, raw } from './html.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { addPassRateCase } from './stats.js';
 export { canonicalCases } from './hash.js';
-export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, plainJsonContainerKind, } from './json.js';
+export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, parseJsonLine, plainJsonContainerKind, snapshotPlainEvent, } from './json.js';
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
@@ -1805,6 +1809,7 @@ export { validateSpans } from './spans.js';
 export declare const ATTACHMENT_LEVELS = 1;
 export declare const CHECK_DATA_LEVELS = 1;
 export declare const CONFIG_LEVELS = 1;
+export declare const INVALID_JSON = "invalid JSON";
 export declare const MAX_CASE_FILE_DEPTH = 64;
 export declare const MAX_JSON_DEPTH = 500;
 export declare class NotJson extends TypeError {
@@ -1827,8 +1832,15 @@ export declare function isObject(value: unknown): value is Record<string, unknow
 export declare function isPlainObject(value: unknown): value is Record<string, unknown>;
 export declare function jsonLevels(value: unknown): number;
 export declare function nestsTooDeep(text: string): boolean;
-export declare function plainEventText(value: unknown): string;
+export declare function parseJsonLine(text: string, uniqueKeys?: boolean): {
+    value: unknown;
+    reason?: never;
+} | {
+    value?: never;
+    reason: string;
+};
 export declare function plainJsonContainerKind(value: unknown): 'array' | 'object' | undefined;
+export declare function snapshotPlainEvent(value: unknown): unknown;
 
 === dist/esm/logs.d.ts ===
 export declare const LOG_ATTACHMENT = "trialkit.log.v1";
@@ -1968,13 +1980,6 @@ export declare function contentLines(file: string): AsyncGenerator<{
     text: string;
 }>;
 export declare function isSystemError(error: unknown): boolean;
-export declare function parseJsonLine(text: string): {
-    value: unknown;
-    reason?: never;
-} | {
-    value?: never;
-    reason: string;
-};
 export declare function readRuns(paths: readonly string[], options?: ReadRunsOptions): AsyncIterable<FileRuns>;
 
 === dist/esm/node/run-file.d.ts ===
@@ -2187,6 +2192,7 @@ export interface Run<I, E> {
 }
 type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
 export interface RunForm<I, E> {
+    readonly kind: 'definition' | 'test';
     trial(input: TrialInput<I, E>): Promise<TrialEnd>;
     inputText(evalCase: EvalCase<I, E>): string | undefined;
 }

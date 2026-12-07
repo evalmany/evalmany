@@ -1,0 +1,104 @@
+{
+  "rows": [
+    {
+      "id": "[\"labeled-run\",\"classes\",1]",
+      "caseId": "classes",
+      "trial": 1,
+      "input": "classify this",
+      "output": null,
+      "verdicts": [
+        { "name": "a", "version": "1", "label": "A", "value": 1 },
+        { "name": "b", "version": "1", "label": "B", "value": 1 }
+      ],
+      "label": null
+    },
+    {
+      "id": "[\"labeled-run\",\"close\",1]",
+      "caseId": "close",
+      "trial": 1,
+      "input": null,
+      "output": { "answer": { "text": "visible\u2028text" } },
+      "verdicts": [
+        { "name": "decision", "version": "2", "label": true, "value": 0.55, "threshold": 0.5 }
+      ],
+      "label": null
+    },
+    {
+      "id": "[\"labeled-run\",\"flip\",1]",
+      "caseId": "flip",
+      "trial": 1,
+      "input": "[redacted]",
+      "output": "first",
+      "verdicts": [{ "name": "judge", "version": "1", "label": false, "value": 0 }],
+      "label": null
+    },
+    {
+      "id": "[\"labeled-run\",\"flip\",2]",
+      "caseId": "flip",
+      "trial": 2,
+      "input": "[redacted]",
+      "output": "second",
+      "verdicts": [{ "name": "judge", "version": "1", "label": true, "value": 1 }],
+      "label": null
+    },
+    {
+      "id": "[\"labeled-run\",\"rounding\",1]",
+      "caseId": "rounding",
+      "trial": 1,
+      "input": "lower bound",
+      "output": "keep",
+      "verdicts": [
+        { "name": "decision", "version": "2", "label": false, "value": 0.15, "threshold": 0.2 }
+      ],
+      "label": null
+    }
+  ],
+  "refusals": [
+    { "suffix": "{", "message": "row 3: invalid JSON" },
+    { "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\"}", "message": "row 3: label" },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":null}",
+      "message": "row 3: label"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":\"\"}",
+      "message": "row 3: label"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":\"true\"}",
+      "message": "row 3: label"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"different-run\\\",\\\"flip\\\",2]\",\"label\":true}",
+      "message": "row 3: id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"not-close\\\",1]\",\"label\":true}",
+      "message": "row 3: id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",1]\",\"label\":true}",
+      "message": "row 3: duplicate id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"ambiguous\\\",1]\",\"label\":true}",
+      "message": "row 3: id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"bad-input\\\",1]\",\"label\":true}",
+      "message": "row 3: id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",1]\",\"\\u0069d\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":true}",
+      "message": "row 3: duplicate JSON object key"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":true,\"label\":false}",
+      "message": "row 3: duplicate JSON object key"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"flip\\\",2]\",\"label\":true,\"output\":[{\"nested\":1,\"nested\":2}]}",
+      "message": "row 3: duplicate JSON object key"
+    }
+  ]
+}

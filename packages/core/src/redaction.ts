@@ -1,5 +1,5 @@
 import type { EventInput } from './events.js';
-import { isPlainObject, plainEventText, plainJsonContainerKind } from './json.js';
+import { isPlainObject, plainJsonContainerKind, snapshotPlainEvent } from './json.js';
 import { isLogEntry, LOG_ATTACHMENT } from './logs.js';
 import { observePromiseRejection } from './promises.js';
 import { RUN_ATTACHMENT } from './recorder.js';
@@ -130,7 +130,7 @@ function snapshot(value: unknown, caseContext: CaseContext | undefined): Fields 
       }
       payload = Object.create(null, properties);
     }
-    const copy: unknown = JSON.parse(plainEventText(payload));
+    const copy = snapshotPlainEvent(payload);
     if (isPlainObject(copy)) return copy;
   } catch {
     observePromises(value);

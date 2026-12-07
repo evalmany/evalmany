@@ -12,6 +12,8 @@ After the reporter's drain deadline, JSON Lines does not dispatch queued lines o
 
 `RunCompleted.openCaseIds`, when present, lists the cases with a recorded `CaseStarted` but no `CaseCompleted` when `finish()` closed the run. Core omits the field when there are no such cases. Already published trial evidence stays in the file, but the open cases do not enter the summary case counts. `finish()` neither waits for those trials nor admits later work events.
 
+`RunStarted.form` is `definition` when the eval passes the task output to its scorers, and `test` when a test body calls the task and scorers. Older run files may omit it. The field is not part of case or dataset identity.
+
 `RunStarted.sample`, when present, records `{cases, seed, total, ids}` from the
 [case sampling rule](sampling.md). `total` equals `dataset.size`. `ids` lists
 the selected case ids in dataset order and contains exactly the smaller of `cases`

@@ -167,6 +167,7 @@ export function createTestSuite<I, O>(
     start: (signal, testTarget) => {
       const optionsWithSignal = { ...runOptions, signal };
       return openRun({ ...spec, testTarget }, optionsWithSignal, {
+        kind: 'test',
         trial: (input) =>
           runTrial(input, (frame) =>
             runBody(frame, {

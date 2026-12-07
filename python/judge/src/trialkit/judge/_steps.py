@@ -501,6 +501,7 @@ def _decision_steps(
                 "grade": grade,
                 "probabilities": probabilities,
                 "confidence": confidence_of(answer),
+                **({} if policy.strict else {"threshold": policy.threshold}),
                 "judge": {**identity, "replyModel": model},
             },
         )

@@ -769,8 +769,46 @@ print(report.agreement, report.agreement_interval, report.kappa_interval)
 # Even a judge that agrees on every output needs 9 of them for `agreement_interval.low >= 0.7`.
 ```
 
-- **Parameters and limits:** `labeled` (`Sequence[LabeledOutput]`) must be nonempty with unique case IDs (`TypeError` otherwise). `concurrency` is an `int >= 1` or `math.inf`; `trial_timeout_ms` is `1`–`2,147,483,647` (timed-out calls enter `errors`); `repeats` is `1`–`20` ([Judge stability](#judge-stability)).
+- **Parameters and limits:** `labeled` is a `Sequence[LabeledOutput]` with unique case IDs, or a `LabelFile`. It must be nonempty. `concurrency` is an `int >= 1` or `math.inf`; `trial_timeout_ms` is `1`–`2,147,483,647` (timed-out calls enter `errors`); `repeats` is `1`–`20` ([Judge stability](#judge-stability)).
 - **`LabeledOutput(eval_case, output, label, spans=None)`:** `label` is a `bool` (rubric) or `str` (classifier). `spans` (`Sequence[Span]`) replays through `ctx.span` in record order before scoring.
+
+### Label recorded outputs
+
+Use `export_labels` to review near-threshold scores and conflicting verdicts without calling the judge. Run this script, fill each `label` in `labels.jsonl`, then run it again to calibrate.
+For test-form runs and older recordings without a run form, pass `LabeledOutput` rows directly to `calibrate`: a test body can score a value other than the recorded task output.
+
+```python
+import asyncio
+from pathlib import Path
+
+from judge_model import model
+from trialkit.core import read_runs
+from trialkit.judge import LabelFile, calibrate, export_labels, rubric_judge
+
+runs = next(read_runs(["run.jsonl"], attachments=["run"])).runs
+if not runs:
+    raise ValueError("run.jsonl contains no recorded run")
+run = runs[0]
+path = Path("labels.jsonl")
+if path.exists():
+    judge = rubric_judge(model=model, rubric="The answer says refunds are possible within 30 days.")
+    print(asyncio.run(calibrate(judge, LabelFile(run, path.read_text(encoding="utf-8")))))
+else:
+    batch = export_labels(run)
+    if batch.rows:
+        with path.open("x", encoding="utf-8", newline="\n") as file:
+            file.write(batch.jsonl)
+    elif not batch.skipped:
+        print("No recorded output had a near-threshold score or conflicting verdicts.")
+    if batch.omitted:
+        print(f"{batch.omitted} eligible trials exceeded the export limit.")
+    if batch.skipped:
+        print(f"{batch.skipped} selected trials could not be exported as strict JSON.")
+```
+
+- **`export_labels(run, *, limit=100)`:** `limit` accepts whole numbers from `1` to `1000`. `LabelExport` holds the `jsonl` text and counts for exported rows (`rows`), rows left out by the limit (`omitted`), and rows that strict JSON cannot represent (`skipped`). The file contains recorded input and output, after any run redaction.
+- **`LabelFile(run, jsonl, labels=None)`:** Pass the original recorded run to `calibrate`. Keep the IDs and fill `label` with JSON `true` or `false`. For class labels, pass `labels=["candidate", "baseline", "tie"]` (or the label list your judge uses) and use those strings instead. This workflow cannot recover `expected` or metadata that the run did not record.
+- The [label file contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#label-recorded-outputs) defines selection and validation. Use these rows to review difficult outputs, not as a representative holdout for a gate.
 
 ### CalibrationReport fields
 

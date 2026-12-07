@@ -109,6 +109,8 @@ describe('shared decision scoring contract', () => {
         judge: Record<string, string>;
       };
       expect(data.confidence).toBeCloseTo(row.confidence, 12);
+      if (row.strict) expect(data).not.toHaveProperty('threshold');
+      else expect(data).toHaveProperty('threshold', 0.5);
       expect(data.questions).toHaveLength(3);
       expect(data.questions[2]?.applicable).toBe(row.id !== 'not-applicable');
       if (row.strict)

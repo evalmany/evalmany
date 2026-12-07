@@ -359,6 +359,7 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
         data: {
           questions: rows,
           confidence,
+          ...(!strict && { threshold }),
           judge: {
             template: `decision@${version}`,
             model,

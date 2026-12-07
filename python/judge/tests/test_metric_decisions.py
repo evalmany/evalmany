@@ -460,6 +460,9 @@ def test_shared_metric_cases(row: dict[str, Any]) -> None:
     if "label" in row:
         assert result.data["label"] == row["label"]
         assert result.data["questions"][0]["value"] == pytest.approx(row["expectedValue"])
+        assert "threshold" not in result.data
+    else:
+        assert result.data["threshold"] == SNAPSHOT[row["metric"]]["threshold"]
     identity = result.data["judge"]
     assert identity["template"] == row["metric"]
     assert identity["model"] == "fake:decisions"

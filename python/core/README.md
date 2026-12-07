@@ -102,7 +102,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
   - Core snapshots accepted scorer and set-check `data`, preserving dictionary insertion order; later edits cannot rewrite it.
   - An unreadable result (such as a failing dictionary access) is misuse, not a counted failure. A scorer's own `TypeError` stays a quality failure.
   - Distinct containers returned by dictionary reads keep their own values in score data and the automatic `run` attachment.
-  - Each scorer gets the task's output as its own argument. Reassigning it leaves other scorers unchanged, though nested application values stay shared.
+  - Each scorer receives the task output by reference and must treat it as read-only.
 - **Validation and registration:**
   - `rate` requires a non-empty `name` and validates it before `where` and `over`.
   - Baseline counts must fit finite double-precision numbers. Both interval rules assume independent observations.

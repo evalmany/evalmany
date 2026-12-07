@@ -108,6 +108,7 @@ export function metricDecision(
         data: {
           questions: rows,
           confidence,
+          ...(classifier === undefined && { threshold: set.threshold }),
           judge: {
             template: version,
             model,

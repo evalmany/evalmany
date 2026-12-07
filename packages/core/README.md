@@ -77,7 +77,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 - An unreadable result (a throwing getter or serialization hook) is misuse, not a counted failure.
 - A scorer's own `TypeError` remains a quality failure.
 - Distinct containers returned by property reads keep their own values in score data and the `run` attachment.
-- Each scorer gets its own argument record. Assigning to `output` does not change another scorer's argument, though nested values stay shared.
+- Each scorer gets its own argument record, but receives the task output by reference and must treat it as read-only.
 
 | `EvalCase` field | Default | Meaning                                                                                    |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------ |

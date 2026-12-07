@@ -106,6 +106,10 @@ def test_weighted_grades_and_modal_strict_mode(row: dict[str, Any]) -> None:
         assert result.data["grade"] == row["grade"]
         assert result.data["probabilities"] == row["probabilities"]
         assert result.data["confidence"] == row["confidence"]
+        if strict:
+            assert "threshold" not in result.data
+        else:
+            assert result.data["threshold"] == 0.5
         assert result.reason == (
             f"Expected grade: {canonical_json(row['grade'])}. "
             f"Decision score: {'pass' if result.passed else 'fail'}."

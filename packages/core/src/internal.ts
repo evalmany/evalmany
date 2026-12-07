@@ -10,7 +10,9 @@ export {
   configText,
   MAX_CASE_FILE_DEPTH,
   nestsTooDeep,
+  parseJsonLine,
   plainJsonContainerKind,
+  snapshotPlainEvent,
 } from './json.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { observePromiseRejection } from './promises.js';

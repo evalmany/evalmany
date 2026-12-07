@@ -55,6 +55,7 @@ async def test_a_run_of_the_definition_form_records_the_config_and_its_hash(
 
     started = reporter.events[0]
     assert started["type"] == "RunStarted"
+    assert started["form"] == "definition"
     assert started["config"] == row["config"]
     # The record keeps the keys in the order of the caller, and the hash does not depend on it.
     assert list(started["config"]) == list(row["config"])
@@ -122,6 +123,7 @@ async def test_a_run_of_the_test_form_records_the_config_and_its_hash(row: dict[
 
     started = reporter.events[0]
     assert started["type"] == "RunStarted"
+    assert started["form"] == "test"
     assert started["config"] == row["config"]
     assert list(started["config"]) == list(row["config"])
     assert started["configHash"] == row["configHash"]

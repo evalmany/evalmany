@@ -849,7 +849,7 @@ const report = await calibrate(metricJudge(toolAppropriatenessV1, { model }), la
 
 ## Calibrate
 
-`calibrate(judge, labeled, options?)` runs a scorer over human-labeled outputs and reports agreement with human labels. `labeled` must be nonempty with unique valid eval cases (`LabeledOutput`: `{ evalCase, output, label, spans? }`).
+`calibrate(judge, labeled, options?)` runs a scorer over human-labeled outputs and reports agreement with human labels. Pass a nonempty array of `LabeledOutput` (`{ evalCase, output, label, spans? }`) with unique case IDs, or a `LabelFile`.
 
 ```ts
 import { calibrate } from '@trialkit/judge';
@@ -891,6 +891,38 @@ const calibrated = report.judge; // keep it with the labels, and compare it with
 
 - **`LabeledOutput` inputs:** `label` is a `boolean` for rubric scores or a class string for classifiers. `spans` (default none) replays through `ctx.span` in record order before scoring (required for span-based metrics).
 - **Label validation:** Every human label is validated as `boolean` or `string` before scoring. See the [calibration contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report) for formulas, undefined values, sample-size examples, and simulations.
+
+### Label recorded outputs
+
+Use `exportLabels` to review near-threshold scores and conflicting verdicts without calling the judge. Run this script, fill each `label` in `labels.jsonl`, then run it again to calibrate.
+For test-form runs and older recordings without a run form, pass `LabeledOutput` rows directly to `calibrate`: a test body can score a value other than the recorded task output.
+
+```ts
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readRuns } from '@trialkit/core/node';
+import { calibrate, exportLabels } from '@trialkit/judge';
+import { summary } from './judges.ts';
+
+for await (const { runs } of readRuns(['run.jsonl'], { attachments: ['run'] })) {
+  const [run] = runs;
+  if (!run) throw new Error('run.jsonl contains no recorded run');
+  if (existsSync('labels.jsonl')) {
+    console.log(await calibrate(summary, { run, jsonl: readFileSync('labels.jsonl', 'utf8') }));
+  } else {
+    const { jsonl, rows, omitted, skipped } = exportLabels(run);
+    if (rows > 0) writeFileSync('labels.jsonl', jsonl, { flag: 'wx' });
+    else if (skipped === 0)
+      console.log('No recorded output had a near-threshold score or conflicting verdicts.');
+    if (omitted > 0) console.log(`${omitted} eligible trials exceeded the export limit.`);
+    if (skipped > 0)
+      console.log(`${skipped} selected trials could not be exported as strict JSON.`);
+  }
+}
+```
+
+- **`exportLabels(run, options?)`:** `ExportLabelsOptions.limit` defaults to `100` and accepts integers from `1` to `1000`. `LabelExport` holds the `jsonl` text and counts for exported rows (`rows`), rows left out by the limit (`omitted`), and rows that strict JSON cannot represent (`skipped`). The file contains recorded input and output, after any run redaction.
+- **`LabelFile`:** Pass `{ run, jsonl }` to `calibrate` with the original recorded run. Keep the IDs and fill `label` with `true` or `false`. For class labels, pass `labels: ['candidate', 'baseline', 'tie']` (or the label list your judge uses) and use those strings instead. This workflow cannot recover `expected` or metadata that the run did not record.
+- The [label file contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#label-recorded-outputs) defines selection and validation. Use these rows to review difficult outputs, not as a representative holdout for a gate.
 
 ### JudgeIdentity fields
 

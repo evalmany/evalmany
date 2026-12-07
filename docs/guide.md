@@ -531,6 +531,7 @@ These ten scripted examples agree in both classes (Wilson agreement lower bound 
 - **Label blind and hold out:** Label real outputs with the judge hidden, include boundary cases, and reserve a holdout set. Use booleans for rubric judges and strings for classifiers; case `expected` is not a human verdict.
 - **Gate on both metrics:** Read agreement and Cohen's kappa together so an always-pass judge cannot slip through. Gate on `agreementInterval.low` and `kappaInterval.low`, and use the [report contract](../spec/calibration.md#calibration-report) to choose sample size.
 - **Track judge versions and stability:** Verify `report.judge` matches the scores, and recalibrate after any rubric, template, or model change. Check [stability](../spec/calibration.md#stability) with `calibrate(judge, labeled, { repeats: 3 })`, and replay recorded judge replies in CI.
+- **Review difficult outputs from a recording:** Export near-threshold scores and conflicting verdicts for human labeling. See the label-file examples for [TypeScript](../packages/judge/README.md#label-recorded-outputs) and [Python](../python/judge/README.md#label-recorded-outputs). Use a separate holdout for the gate.
 
 ## Optional metric recipes
 

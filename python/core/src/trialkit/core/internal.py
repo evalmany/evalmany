@@ -11,7 +11,7 @@ separates these helpers in `@trialkit/core/internal`.
 from trialkit.core._context import TrialContext
 from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax
-from trialkit.core._jsonl import read_json_int
+from trialkit.core._jsonl import parse_json_line, read_json_int
 from trialkit.core._jsontext import (
     javascript_items,
     js_number,
@@ -23,6 +23,7 @@ from trialkit.core._jsontext import (
 )
 from trialkit.core._logs import MAX_LOG_BYTES
 from trialkit.core._spans import validate_spans
+from trialkit.core._trial import _copy_input as copy_input
 from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
     call_function,
@@ -52,12 +53,14 @@ __all__ = [
     "case_row_too_deep",
     "check_paths",
     "check_trial_dispatch",
+    "copy_input",
     "discover_jsonl_files",
     "javascript_items",
     "js_number",
     "json_problem",
     "json_text",
     "nests_too_deep",
+    "parse_json_line",
     "plain_result",
     "read_json_int",
     "require_plain_function",

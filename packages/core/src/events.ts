@@ -22,6 +22,8 @@ interface EventBase {
 
 export interface RunStarted extends EventBase {
   type: 'RunStarted';
+  /** The form that supplied the work. Absent in older recordings. */
+  form?: 'definition' | 'test';
   evalName: string;
   dataset: { id: string; hash: string; size: number };
   library: { name: string; version: string };

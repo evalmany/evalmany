@@ -86,6 +86,9 @@ def test_shared_scoring(row: dict[str, Any]) -> None:
         assert [item["passed"] for item in result.data["questions"]] == (
             [True, True, True] if row["pass"] else [True, False, True]
         )
+        assert "threshold" not in result.data
+    else:
+        assert result.data["threshold"] == 0.5
     assert result.data["judge"]["replyModel"] == "snapshot"
     assert result.data["judge"]["questionsHash"] == FIXTURE["questionsHash"]
     assert len(requests) == 1

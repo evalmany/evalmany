@@ -20,6 +20,7 @@ from ._dag_graph import DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode
 from ._decision import DecisionJudgeQuestion, decision_judge
 from ._decision_clients import openai_decisions, typesafe_decisions
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
+from ._label_file import LabelExport, LabelFile, export_labels
 from ._mcp import (
     McpCall,
     McpEvidence,
@@ -83,6 +84,8 @@ __all__ = [
     "JsonSchema",
     "JudgeIdentity",
     "JudgeTemplate",
+    "LabelExport",
+    "LabelFile",
     "LabeledOutput",
     "McpCall",
     "McpEvidence",
@@ -120,6 +123,7 @@ __all__ = [
     "dag_judge",
     "dag_verdict_v1",
     "decision_judge",
+    "export_labels",
     "from_function",
     "generate_steps",
     "load_template",

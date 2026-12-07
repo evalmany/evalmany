@@ -10,9 +10,10 @@ import {
   type TokenUsage,
   wilson,
 } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { optionNames, rejectUnknownKeys, snapshotPlainEvent } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
 import { isPromptSource, type PromptSource } from './engine.js';
+import { type LabelFile, readLabelFile } from './label-file.js';
 import { dataProperty, SnapshotProblem, snapshotSpans } from './snapshot.js';
 
 const DEFAULT_CONCURRENCY = 4;
@@ -247,7 +248,7 @@ interface Scored {
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
-  labeled: readonly LabeledOutput<I, O, E>[],
+  labeled: readonly LabeledOutput<I, O, E>[] | LabelFile,
   options: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
   rejectUnknownKeys('calibrate', options, OPTIONS);
@@ -257,13 +258,15 @@ export async function calibrate<I, O, E>(
       `repeats must be an integer from 1 to ${MAX_REPEATS}, got ${describeValue(repeats)}`,
     );
   }
-  for (const { evalCase, label } of labeled) {
+  const fromFile = 'jsonl' in labeled;
+  const items = fromFile ? (readLabelFile(labeled) as LabeledOutput<I, O, E>[]) : labeled;
+  for (const { evalCase, label } of items) {
     if (typeof label !== 'boolean' && typeof label !== 'string')
       throw new TypeError(
         `calibrate: case ${describeValue(evalCase.id)} label ${describeValue(label)} must be a boolean or string; pass a human verdict or class label`,
       );
   }
-  const outputs = new Map(labeled.map((item) => [item.evalCase.id, item] as const));
+  const outputs = new Map(items.map((item) => [item.evalCase.id, item] as const));
   // The trial where the judge threw, by case. Core ends that trial in `fail` unless the error is
   // about infrastructure or a misuse, with a failing score that is not the verdict of the judge.
   const threwAt = new Map<string, number>();
@@ -296,7 +299,7 @@ export async function calibrate<I, O, E>(
   const run = await runEval<I, unknown, E>(
     {
       name: 'calibration',
-      dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
+      dataset: { id: 'calibration', cases: items.map(({ evalCase }) => evalCase) },
       // The ids are unique (`runEval` checks), so each case finds its own output.
       task: (_input, ctx) => {
         const item = outputs.get(ctx.caseId) as LabeledOutput<I, O, E>;
@@ -309,7 +312,7 @@ export async function calibrate<I, O, E>(
           if (!(error instanceof SnapshotProblem)) throw error;
           throw misuseError(`calibrate: ${error.message}`);
         }
-        return item.output;
+        return fromFile ? snapshotPlainEvent(item.output) : item.output;
       },
       scorers: [watched],
       // Every call runs: an early stop would end the repeats of a case whose verdict is decided.
@@ -322,7 +325,7 @@ export async function calibrate<I, O, E>(
   // The cases that the abort cut short have no score. A report over the rest would mislead.
   signal?.throwIfAborted();
   const results = new Map(run.cases.map((result) => [result.caseId, result] as const));
-  const compared = labeled.map(({ evalCase, label }) =>
+  const compared = items.map(({ evalCase, label }) =>
     compare(evalCase.id, label, results.get(evalCase.id), threwAt.get(evalCase.id), repeats),
   );
   const scored = compared.filter((result): result is Scored => 'pair' in result);

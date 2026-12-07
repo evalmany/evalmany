@@ -102,7 +102,7 @@ const snapshot = JSON.parse(
     new URL('../../../spec/fixtures/decisions/metric-sets.json', import.meta.url),
     'utf8',
   ),
-) as Record<string, { version: string; hash: string }>;
+) as Record<string, { version: string; hash: string; threshold: number }>;
 const metricOf = (id: string) => {
   const metric = shippedMetrics().find(
     ({ template }) => `${template.id}@${template.version}` === id,
@@ -528,6 +528,9 @@ describe('metric decision sets', () => {
       if (row.label !== undefined) {
         expect(data.label).toBe(row.label);
         expect(data.questions[0]?.value).toBeCloseTo(row.expectedValue as number, 12);
+        expect(data).not.toHaveProperty('threshold');
+      } else {
+        expect(data).toHaveProperty('threshold', snapshot[row.metric]?.threshold);
       }
       expect(data.judge).toMatchObject({
         template: row.metric,

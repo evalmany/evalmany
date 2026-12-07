@@ -41,6 +41,12 @@ export {
   trajectoryJudge,
 } from './judge.js';
 export {
+  type ExportLabelsOptions,
+  exportLabels,
+  type LabelExport,
+  type LabelFile,
+} from './label-file.js';
+export {
   type McpCall,
   type McpEvidence,
   type McpPrompt,

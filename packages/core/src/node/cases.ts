@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { addCase, problem } from '../cases.js';
+import { parseJsonLine } from '../json.js';
 import { describeValue } from '../text.js';
 import type { EvalCase, Metadata } from '../types.js';
-import { parseJsonLine } from './read.js';
 
 /** Reads one JSON Lines or CSV file into cases, in file order. The extension chooses the format. */
 export function readCases<I = unknown, E = unknown>(path: string): EvalCase<I, E>[] {

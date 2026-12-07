@@ -220,9 +220,11 @@ export function eventText(value: unknown, inside: number, preserveOrder = false)
   return write(value, inside, false, new Set(), false, preserveOrder);
 }
 
-/** Event JSON that refuses conversion hooks, accessors and omitted members. */
-export function plainEventText(value: unknown): string {
-  return write(value, 0, false, new Set(), true, true, true);
+/** Copies event data into local plain containers without running conversion hooks or accessors. */
+export function snapshotPlainEvent(value: unknown): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value;
+  return JSON.parse(write(value, 0, false, new Set(), true, true, true)) as unknown;
 }
 
 /**
@@ -257,6 +259,62 @@ export function nestsTooDeep(text: string): boolean {
     } else if (char === ']' || char === '}') {
       depth--;
     }
+  }
+  return false;
+}
+
+export const INVALID_JSON = 'invalid JSON';
+
+/** A JSON Lines value or its refusal. Run and case readers allow duplicate keys by default. */
+export function parseJsonLine(
+  text: string,
+  uniqueKeys = false,
+): { value: unknown; reason?: never } | { value?: never; reason: string } {
+  if (nestsTooDeep(text)) return { reason: `${INVALID_JSON}: ${TOO_DEEP}` };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { reason: INVALID_JSON };
+  }
+  if (uniqueKeys && hasDuplicateJsonKeys(text)) return { reason: 'duplicate JSON object key' };
+  return { value };
+}
+
+/** The text already passed JSON.parse; only the keys of each open object need tracking. */
+function hasDuplicateJsonKeys(text: string): boolean {
+  const stack: (Set<string> | undefined)[] = [];
+  for (let index = 0; index < text.length; index += 1) {
+    switch (text[index]) {
+      case '{':
+        stack.push(new Set());
+        break;
+      case '[':
+        stack.push(undefined);
+        break;
+      case '}':
+      case ']':
+        stack.pop();
+        break;
+      case '"': {
+        const start = index;
+        index = endOfString(text, index);
+        const keys = stack.at(-1);
+        if (keys === undefined || !followedByColon(text, index + 1)) break;
+        const key = JSON.parse(text.slice(start, index + 1)) as string;
+        if (keys.has(key)) return true;
+        keys.add(key);
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+function followedByColon(text: string, index: number): boolean {
+  for (let at = index; at < text.length; at += 1) {
+    const char = text[at];
+    if (char !== ' ' && char !== '\t' && char !== '\n' && char !== '\r') return char === ':';
   }
   return false;
 }

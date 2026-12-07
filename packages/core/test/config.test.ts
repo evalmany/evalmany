@@ -89,6 +89,7 @@ describe('the config of a run', () => {
     await calls[name]({ config, reporters: [reporter] });
 
     const started = onlyStartedIn(reporter.events);
+    expect(started.form).toBe(name === 'describeEval' ? 'test' : 'definition');
     expect(started.config).toEqual(config);
     expect(started.configHash).toBe(hashOf(config));
     assertValidEvent(JSON.parse(JSON.stringify(started)));

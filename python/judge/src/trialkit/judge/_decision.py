@@ -372,6 +372,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
             {
                 "questions": rows,
                 "confidence": confidence,
+                **({} if strict else {"threshold": threshold}),
                 "judge": judge,
             },
         )

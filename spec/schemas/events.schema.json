@@ -101,6 +101,7 @@
       "required": ["type", "evalName", "dataset", "library", "policy", "labels"],
       "properties": {
         "type": { "const": "RunStarted" },
+        "form": { "enum": ["definition", "test"] },
         "evalName": { "type": "string" },
         "dataset": {
           "type": "object",

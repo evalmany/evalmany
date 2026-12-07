@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { SCHEMA_VERSION, type TrialkitEvent } from '../events.js';
-import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
+import { INVALID_JSON, isPlainObject, parseJsonLine } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
 import { optionNames, plainResult, rejectUnknownKeys, requirePlainFunction } from '../validate.js';
 import { discoverJsonlFiles } from './discover.js';
@@ -77,9 +77,7 @@ const READ_RUNS_OPTIONS = optionNames<ReadRunsOptions>({
   attachmentNamesForCase: true,
 });
 
-const INVALID_JSON = 'invalid JSON';
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
-const LINE_TOO_DEEP = `${INVALID_JSON}: ${TOO_DEEP}`;
 const NOT_AN_EVENT = 'not a trialkit event';
 
 /**
@@ -343,19 +341,6 @@ function keepAttachment(
       caseId,
       trial,
     });
-  }
-}
-
-/** A JSON Lines value, or why the line is invalid. Shared by the run and case readers. */
-export function parseJsonLine(
-  text: string,
-): { value: unknown; reason?: never } | { value?: never; reason: string } {
-  // Before the parse, and without it: the answer must not depend on how deep a parser can go.
-  if (nestsTooDeep(text)) return { reason: LINE_TOO_DEEP };
-  try {
-    return { value: JSON.parse(text) as unknown };
-  } catch {
-    return { reason: INVALID_JSON };
   }
 }
 

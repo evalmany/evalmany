@@ -136,6 +136,7 @@ class _EventBase(TypedDict):
 
 class RunStarted(_EventBase):
     type: Literal["RunStarted"]
+    form: NotRequired[Literal["definition", "test"]]
     evalName: str
     dataset: DatasetEvent
     library: LibraryEvent

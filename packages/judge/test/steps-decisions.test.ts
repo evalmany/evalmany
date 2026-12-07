@@ -102,6 +102,8 @@ it.each(weighted.cases)('weights $id and uses its modal level in strict mode', a
       probabilities: row.probabilities,
       confidence: row.confidence,
     });
+    if (strict) expect(result.data).not.toHaveProperty('threshold');
+    else expect(result.data).toHaveProperty('threshold', 0.5);
     expect(result.reason).toBe(
       `Expected grade: ${canonicalJson(row.grade)}. Decision score: ${result.pass ? 'pass' : 'fail'}.`,
     );

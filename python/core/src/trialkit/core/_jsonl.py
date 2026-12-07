@@ -2,7 +2,7 @@
 
 `read_runs` reads events and `read_cases` reads cases. Both skip the same blank lines, number the
 same lines, refuse a line that is too deep before they parse it, and read a number as TypeScript
-does, with the same reasons. TypeScript has these rules in `node/read.ts`.
+does, with the same reasons. TypeScript has these rules in `json.ts` and `node/read.ts`.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import json
 import math
 import re
 from collections.abc import Iterator
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from trialkit.core._jsontext import TOO_DEEP, nests_too_deep
 
@@ -45,20 +45,34 @@ def content_lines(file: str) -> Iterator[tuple[int, str]]:
         raise Unreadable(str(error)) from error
 
 
-def parse_json_line(text: str) -> tuple[object, str | None]:
+def parse_json_line(text: str, *, unique_keys: bool = False) -> tuple[object, str | None]:
     """One JSON Lines value, or its invalid-JSON reason, shared by both file readers."""
     # Before the parse, and without it: the answer must not depend on how deep `json` can go.
     if nests_too_deep(text):
         return None, LINE_TOO_DEEP
+    duplicate = False
+
+    object_hook = None
+    if unique_keys:
+
+        def keep_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            nonlocal duplicate
+            result = dict(pairs)
+            duplicate = duplicate or len(result) != len(pairs)
+            return result
+
+        object_hook = keep_keys
+
     try:
         value = json.loads(
             text,
             parse_constant=_no_constant,
             parse_int=read_json_int if _LONG_DIGITS.search(text) else None,
+            object_pairs_hook=object_hook,
         )
     except (ValueError, RecursionError):
         return None, INVALID_JSON
-    return value, None
+    return (None, "duplicate JSON object key") if duplicate else (value, None)
 
 
 def _no_constant(name: str) -> NoReturn:

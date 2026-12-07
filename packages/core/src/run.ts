@@ -104,6 +104,7 @@ type RunDiagnostics = Pick<RunResult, 'checks' | 'reporterErrors'>;
  * form calls the body of the test, and the input is the one of the first `run` call of the case.
  */
 export interface RunForm<I, E> {
+  readonly kind: 'definition' | 'test';
   trial(input: TrialInput<I, E>): Promise<TrialEnd>;
   /** The canonical JSON of the input of a case that started, or `undefined` when it has none. */
   inputText(evalCase: EvalCase<I, E>): string | undefined;
@@ -155,6 +156,7 @@ export function startDefinitionRun<I, O, E>(
   };
   const options = suiteSignal === undefined ? runOptions : { ...runOptions, signal: suiteSignal };
   return openRun(spec, options, {
+    kind: 'definition',
     trial: (input) =>
       runTrial(input, (frame) => {
         const evalCase = { ...input.evalCase, input: copyInput(input.evalCase.input) };
@@ -211,6 +213,7 @@ export async function openRun<I, E>(
     const { sample } = options;
     const event = {
       type: 'RunStarted',
+      form: form.kind,
       evalName: spec.name,
       dataset: { id: spec.datasetId, hash, size: spec.datasetCases.length },
       library: { name: '@trialkit/core', version: VERSION },

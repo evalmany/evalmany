@@ -121,6 +121,7 @@ export function decisionStepScorer<I, O, E>(
           grade,
           probabilities,
           confidence,
+          ...(!strict && { threshold }),
           judge: { ...(await record()), replyModel: model },
         },
       };
