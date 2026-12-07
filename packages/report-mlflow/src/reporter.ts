@@ -42,7 +42,7 @@ export type MlflowReporterOptions = Connection & {
     | { experimentName: string; experimentId?: undefined }
   );
 
-const OPTIONS = optionNames<MlflowReporterOptions>({
+const REPORTER_OPTIONS = optionNames<MlflowReporterOptions>({
   host: true,
   token: true,
   requestTimeoutMs: true,
@@ -59,6 +59,8 @@ interface RunState {
   warningId: string | undefined;
   /** Who made the assessment of an error: the library that ran the eval. */
   source: string;
+  /** The MLflow run that `skipExisting` found for this run: it gets no state in the reporter. */
+  existing?: { id: string; warningId: string | undefined } | undefined;
   /** The tags of the cases that started and have not completed. */
   caseTags: Map<string, readonly string[]>;
   rates: RateTally;
@@ -85,16 +87,28 @@ export function mlflowReporter(options: MlflowReporterOptions): Reporter {
   return createReporter(options, 'mlflowReporter');
 }
 
-/**
- * The reporter behind `mlflowReporter` and `uploadJsonl`. `onRun` gets the MLflow run id of each
- * run that the reporter started, so that the uploader can tell what it created.
- */
+/** The options of `uploadJsonl`: the reporter options and `skipExisting`. */
+export const UPLOAD_OPTIONS: readonly string[] = [...REPORTER_OPTIONS, 'skipExisting'];
+
+/** What the uploader asks of the reporter. */
+export interface UploadHooks {
+  /** Called with the run id and the MLflow run id of each run that the reporter started. */
+  onRun(runId: string, mlflowRunId: string): void;
+  /**
+   * Turns on `skipExisting`: the reporter searches the experiment for the run first, and calls this
+   * instead of creating a run when MLflow has it. The second argument is the MLflow run id, or
+   * undefined when it is not safe to show (see `warningId` of `createRun`).
+   */
+  onExisting?(runId: string, shownMlflowRunId: string | undefined): void;
+}
+
+/** The reporter behind `mlflowReporter` and `uploadJsonl`. */
 export function createReporter(
   options: MlflowReporterOptions,
   who: string,
-  onRun?: (runId: string, mlflowRunId: string) => void,
+  hooks?: UploadHooks,
 ): { onEvent(event: HistoryEvent | TrialkitEvent, signal?: AbortSignal): Promise<void> } {
-  const settings = checkOptions(options, who);
+  const settings = checkOptions(options, who, hooks !== undefined);
   const api = new MlflowApi(settings.base, settings.token, settings.fetch, settings.timeoutMs);
   const runs = new Map<string, RunState>();
   let cleanupApi: MlflowApi | undefined;
@@ -198,7 +212,9 @@ export function createReporter(
         signal.removeEventListener('abort', abort);
       }
     }
-    if (event.type === 'RunStarted') {
+    // This runs in the same step as the last abort check, as for any run: a run that MLflow
+    // already has is the one run that gets no state.
+    if (event.type === 'RunStarted' && run.existing === undefined) {
       runs.set(event.runId, run);
       watchIdle(event.runId, run);
     }
@@ -221,6 +237,11 @@ export function createReporter(
     await deliver(run, event, async () => {
       const experiment = await experimentId();
       signal?.throwIfAborted();
+      if (hooks?.onExisting) {
+        run.existing = await api.findRun(experiment, event.runId);
+        signal?.throwIfAborted();
+        if (run.existing !== undefined) return;
+      }
       const tags = new EntryCursor(await runTags(event));
       signal?.throwIfAborted();
       const created = await api.createRun({
@@ -233,8 +254,10 @@ export function createReporter(
       run.warningId = created.warningId;
       await log(run, { params: new EntryCursor(runParams(event)), tags });
       signal?.throwIfAborted();
-      onRun?.(event.runId, run.mlflowRunId);
+      hooks?.onRun(event.runId, run.mlflowRunId);
     });
+    // Later events of a run that MLflow already has find no state and do nothing.
+    if (run.existing !== undefined) hooks?.onExisting?.(event.runId, run.existing.warningId);
   }
 
   async function log(run: RunState, batch: Batch): Promise<void> {
@@ -337,8 +360,8 @@ export function createReporter(
 }
 
 /** Checks the options when the reporter is created, so that a mistake never waits for a run. */
-function checkOptions(options: MlflowReporterOptions, who: string): Settings {
-  rejectUnknownKeys(who, options, OPTIONS);
+function checkOptions(options: MlflowReporterOptions, who: string, upload: boolean): Settings {
+  rejectUnknownKeys(who, options, upload ? UPLOAD_OPTIONS : REPORTER_OPTIONS);
   const given = (options ?? {}) as Partial<Record<string, unknown>>;
   const { experimentId, experimentName, runName } = given;
 

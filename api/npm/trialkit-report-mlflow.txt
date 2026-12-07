@@ -55,6 +55,10 @@ export declare class MlflowApi {
         id: string;
         warningId: string | undefined;
     }>;
+    findRun(experimentId: string, trialkitRunId: string): Promise<{
+        id: string;
+        warningId: string | undefined;
+    } | undefined>;
     logBatch(body: string): Promise<void>;
     updateRun(runId: string, status: 'FINISHED' | 'FAILED', endTime: number): Promise<void>;
     modelVersion(name: string, version: number): Promise<ModelVersion>;
@@ -125,6 +129,9 @@ export { type MlflowReporterOptions, mlflowReporter } from './reporter.js';
 
 === dist/cjs/node/index.d.ts ===
 import { type MlflowReporterOptions } from '../reporter.js';
+export type UploadOptions = MlflowReporterOptions & {
+    skipExisting?: boolean | undefined;
+};
 export interface UploadResult {
     runs: {
         runId: string;
@@ -135,7 +142,7 @@ export interface UploadResult {
         reason: string;
     }[];
 }
-export declare function uploadJsonl(paths: readonly string[], options: MlflowReporterOptions): Promise<UploadResult>;
+export declare function uploadJsonl(paths: readonly string[], options: UploadOptions): Promise<UploadResult>;
 
 === dist/cjs/prompt.d.ts ===
 import { type Connection } from './connection.js';
@@ -168,7 +175,12 @@ export type MlflowReporterOptions = Connection & {
     experimentName: string;
     experimentId?: undefined;
 });
-export declare function createReporter(options: MlflowReporterOptions, who: string, onRun?: (runId: string, mlflowRunId: string) => void): {
+export declare const UPLOAD_OPTIONS: readonly string[];
+export interface UploadHooks {
+    onRun(runId: string, mlflowRunId: string): void;
+    onExisting?(runId: string, shownMlflowRunId: string | undefined): void;
+}
+export declare function createReporter(options: MlflowReporterOptions, who: string, hooks?: UploadHooks): {
     onEvent(event: HistoryEvent | TrialkitEvent, signal?: AbortSignal): Promise<void>;
 };
 export declare function mlflowReporter(options: MlflowReporterOptions): Reporter;
@@ -222,6 +234,10 @@ export declare class MlflowApi {
         id: string;
         warningId: string | undefined;
     }>;
+    findRun(experimentId: string, trialkitRunId: string): Promise<{
+        id: string;
+        warningId: string | undefined;
+    } | undefined>;
     logBatch(body: string): Promise<void>;
     updateRun(runId: string, status: 'FINISHED' | 'FAILED', endTime: number): Promise<void>;
     modelVersion(name: string, version: number): Promise<ModelVersion>;
@@ -292,6 +308,9 @@ export { type MlflowReporterOptions, mlflowReporter } from './reporter.js';
 
 === dist/esm/node/index.d.ts ===
 import { type MlflowReporterOptions } from '../reporter.js';
+export type UploadOptions = MlflowReporterOptions & {
+    skipExisting?: boolean | undefined;
+};
 export interface UploadResult {
     runs: {
         runId: string;
@@ -302,7 +321,7 @@ export interface UploadResult {
         reason: string;
     }[];
 }
-export declare function uploadJsonl(paths: readonly string[], options: MlflowReporterOptions): Promise<UploadResult>;
+export declare function uploadJsonl(paths: readonly string[], options: UploadOptions): Promise<UploadResult>;
 
 === dist/esm/prompt.d.ts ===
 import { type Connection } from './connection.js';
@@ -335,7 +354,12 @@ export type MlflowReporterOptions = Connection & {
     experimentName: string;
     experimentId?: undefined;
 });
-export declare function createReporter(options: MlflowReporterOptions, who: string, onRun?: (runId: string, mlflowRunId: string) => void): {
+export declare const UPLOAD_OPTIONS: readonly string[];
+export interface UploadHooks {
+    onRun(runId: string, mlflowRunId: string): void;
+    onExisting?(runId: string, shownMlflowRunId: string | undefined): void;
+}
+export declare function createReporter(options: MlflowReporterOptions, who: string, hooks?: UploadHooks): {
     onEvent(event: HistoryEvent | TrialkitEvent, signal?: AbortSignal): Promise<void>;
 };
 export declare function mlflowReporter(options: MlflowReporterOptions): Reporter;

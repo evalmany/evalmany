@@ -50,6 +50,9 @@ class _RunState:
     # Empty until create succeeds, and again after a terminal update is acknowledged.
     mlflow_run_id: str = ""
     warning_id: str | None = None
+    # The MLflow run that `skip_existing` found for this run, as its id and the id to show (or
+    # `None` when the id is not safe to show). That run gets no state in the reporter.
+    existing: tuple[str, str | None] | None = None
     cleanup_started: bool = False
     warned: bool = False
     # The tags of the cases that started and have not completed.
@@ -66,6 +69,7 @@ class MlflowReporter:
         self,
         settings: _Settings,
         on_run: Callable[[str, str], None] | None = None,
+        on_existing: Callable[[str, str | None], None] | None = None,
     ) -> None:
         self._settings = settings
         connection = settings.connection
@@ -75,6 +79,9 @@ class MlflowReporter:
         # `on_run` gets the MLflow run id of each run that the reporter started, so that the
         # uploader can tell what it created.
         self._on_run = on_run
+        # Giving `on_existing` turns on `skip_existing`: the reporter searches the experiment for
+        # the run first, and calls it instead of creating a run when MLflow has it.
+        self._on_existing = on_existing
         self._runs: dict[str, _RunState] = {}
         # The experiment that has the name: kept once found. One lookup serves every run, also
         # runs that start at the same time. A lookup that failed is not kept.
@@ -108,7 +115,11 @@ class MlflowReporter:
             work.add_done_callback(retrieve_exception)
             await asyncio.shield(work)
             if event["type"] == "RunStarted":
-                self._runs[run_id] = run
+                # A run that MLflow already has gets no state: its later events do nothing.
+                if run.existing is None:
+                    self._runs[run_id] = run
+                elif self._on_existing is not None:
+                    self._on_existing(run_id, run.existing[1])
         except asyncio.CancelledError:
             abandoned = True
             if run is not None:
@@ -222,6 +233,10 @@ class MlflowReporter:
         experiment_id = await self._experiment_id()
         if stopped():
             return
+        if self._on_existing is not None:
+            run.existing = await self._api.find_run(experiment_id, event["runId"])
+            if run.existing is not None or stopped():
+                return
         tags = EntryCursor(run_tags(event))
         run.mlflow_run_id, run.warning_id = await self._api.create_run(
             experiment_id=experiment_id,

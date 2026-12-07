@@ -38,7 +38,7 @@ result = asyncio.run(
 
 ## Options
 
-`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one.
+`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one. `upload_jsonl` also takes `skip_existing` ([below](#upload_jsonlpaths-)).
 
 | Option               | Default  | Meaning                                                                                                                       |
 | -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -92,13 +92,19 @@ import asyncio
 from trialkit.report_mlflow import upload_jsonl
 
 result = asyncio.run(
-    upload_jsonl(["eval-results"], host="http://localhost:5000", experiment_name="triage-evals")
+    upload_jsonl(
+        ["eval-results"],
+        host="http://localhost:5000",
+        experiment_name="triage-evals",
+        skip_existing=True,  # a second upload of the same files adds nothing
+    )
 )
 ```
 
-- **Signature:** `await upload_jsonl(paths, *, host, token=None, experiment_id=None, experiment_name=None, run_name=None, request_timeout_ms=30_000, transport=None)`.
+- **Signature:** `await upload_jsonl(paths, *, host, token=None, experiment_id=None, experiment_name=None, run_name=None, request_timeout_ms=30_000, transport=None, skip_existing=False)`.
 - **Input paths:** `paths` is a list or tuple of strings or path-like objects. [`read_runs`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files) searches directories recursively for `.jsonl` files, sorts paths, and reads each file once.
-- **Naming and duplicates:** Passing `run_name` names every uploaded run. Uploading the same file twice creates two MLflow runs.
+- **Naming and duplicates:** Passing `run_name` names every uploaded run. By default, uploading the same file twice creates two MLflow runs.
+- **`skip_existing`:** Default `False`. With `skip_existing=True`, the upload skips a run when an active run with the same `trialkit.run_id` tag already exists in the experiment at search time. Two uploads that run at the same time can both create the run. Before it creates a run, the upload searches the experiment (`POST /api/2.0/mlflow/runs/search`). A match goes into `UploadResult.skipped` as `run <id> is already in MLflow as run <mlflow_run_id> (skip_existing)`, and the upload logs that line at `INFO`; an unsafe server id shows as `a run with an unprintable ID`. **This needs the permission to search runs in the experiment**, in addition to the permissions of an upload. A failed search raises `RuntimeError` like any failed request and never skips a run. A reply that contradicts the search (another experiment or tag value, no tags, not an object) raises too. A deleted run does not count. A run id with a quote, a backslash or a control character cannot go into the filter, so it raises. If two runs share an id, the earliest one is reported. A non-bool value raises `TypeError`. See [skip existing runs](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#skip-existing-runs).
 - **Return value:** `UploadResult.runs` is a tuple of `UploadedRun(run_id, mlflow_run_id)`. `UploadResult.skipped` is a tuple of `Skipped(file, reason)`.
 - **Skipped items:** The uploader skips incomplete runs, empty or unusable files, and files with any invalid line.
 - **Usage and counts:** Omitted or `null` usage measurements emit no metrics; reported zeros emit `0`. Summary count maps accept outcome names only. Runs with only skipped cases have no pass rates.

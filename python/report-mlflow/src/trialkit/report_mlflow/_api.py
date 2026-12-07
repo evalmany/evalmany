@@ -406,10 +406,7 @@ class MlflowApi:
             value = _required(
                 _parse_reply("POST", path, reply), ("run", "info", "run_id"), f"POST {path}"
             )
-            printable = re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) and (
-                reply.token is None or reply.token.strip() not in value
-            )
-            return value, value if printable else None
+            return value, _printable_id(value, reply.token)
 
         return await self._request(
             "POST",
@@ -417,6 +414,51 @@ class MlflowApi:
             (prefix + ",".join(selected) + "]}").encode("ascii"),
             read=run_id,
         )
+
+    async def find_run(
+        self, experiment_id: str, trialkit_run_id: str
+    ) -> tuple[str, str | None] | None:
+        """The run in this experiment that has this `trialkit.run_id` tag, or `None`.
+
+        The result is the run id and the same id when it is safe to show (else `None`). With several
+        matches, the run that started first. Only active runs count. The reply must agree with the
+        search: a run of another experiment or with another tag value is an error, not a match.
+        https://mlflow.org/docs/latest/api_reference/rest-api.html#search-runs
+        """
+        path = "/api/2.0/mlflow/runs/search"
+        call = f"POST {path}"
+        body = _json(
+            {
+                "experiment_ids": [experiment_id],
+                "filter": f"tags.`trialkit.run_id` = '{_filter_text(trialkit_run_id)}'",
+                "run_view_type": "ACTIVE_ONLY",
+                "max_results": 1,
+                "order_by": ["attributes.start_time ASC"],
+            }
+        ).encode("ascii")
+
+        def hit(reply: _Reply) -> tuple[str, str | None] | None:
+            found = _success("POST", path, reply, blank_reply=False)
+            if not is_plain_object(found):
+                raise InfrastructureError(f"mlflow: the reply of {call} is not a JSON object")
+            # The server leaves out an empty list.
+            if "runs" not in found or found["runs"] == []:
+                return None
+            if not isinstance(found["runs"], list):
+                raise InfrastructureError(
+                    f'mlflow: the reply of {call} has "runs" that is not a list'
+                )
+            first = found["runs"][0]
+            run_id = _required(first, ("info", "run_id"), call)
+            contradiction = _search_contradiction(first, experiment_id, trialkit_run_id)
+            if contradiction is not None:
+                raise InfrastructureError(
+                    f"mlflow: the reply of {call} has a run that does not match the search: "
+                    f"{contradiction}; check the server"
+                )
+            return run_id, _printable_id(run_id, reply.token)
+
+        return await self._request("POST", path, body, read=hit)
 
     async def log_batch(self, body: bytes) -> None:
         await self._call("POST", "/api/2.0/mlflow/runs/log-batch", body)
@@ -741,14 +783,14 @@ def _decode_reply_json(text: str) -> Any:
     raise ValueError("replied with text that is not JSON")
 
 
-def _success(method: str, path: str, reply: _Reply) -> Any:
+def _success(method: str, path: str, reply: _Reply, *, blank_reply: bool = True) -> Any:
     if not reply.ok:
         raise _failure(method, path, reply)
-    return _parse_reply(method, path, reply)
+    return _parse_reply(method, path, reply, blank_reply=blank_reply)
 
 
-def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
-    if reply.text.strip() == "":
+def _parse_reply(method: str, path: str, reply: _Reply, *, blank_reply: bool = True) -> Any:
+    if blank_reply and reply.text.strip() == "":
         return {}
     try:
         return _decode_reply_json(reply.text)
@@ -802,6 +844,51 @@ def _redact(text: str, token: str | None) -> str:
 
     safe = re.sub(r'"(?:[^"\\]|\\[\s\S])*("|\\?$)', redact_string, text)
     return secret.sub(_REDACTED, safe)
+
+
+_UNSEARCHABLE = re.compile(r"['\\\x00-\x1f\x7f]")
+
+
+def _filter_text(run_id: str) -> str:
+    """The run id as the text of a filter string.
+
+    MLflow documents no escape for a quote, a backslash or a control character there, so a run id
+    with one cannot be searched.
+    """
+    if _UNSEARCHABLE.search(run_id):
+        raise ValueError(
+            f"mlflow: skip_existing cannot search for the run id {describe_value(run_id)}: a run "
+            "id with a quote, a backslash or a control character does not fit an MLflow filter; "
+            "upload without skip_existing"
+        )
+    return run_id
+
+
+def _printable_id(run_id: str, token: str | None) -> str | None:
+    """The id of a run that the server returned, when it is safe to show: the id is no token."""
+    printable = re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id) and (
+        token is None or token.strip() not in run_id
+    )
+    return run_id if printable else None
+
+
+def _search_contradiction(hit: Any, experiment_id: str, trialkit_run_id: str) -> str | None:
+    """What a search hit says that the search did not ask for, or `None` when it agrees."""
+    if _pick(hit, ("info", "experiment_id")) != experiment_id:
+        return "its experiment is not the one searched"
+    lifecycle = _pick(hit, ("info", "lifecycle_stage"))
+    if lifecycle is not None and lifecycle != "active":
+        return "it is not an active run"
+    tags = _pick(hit, ("data", "tags"))
+    if not isinstance(tags, list):
+        return "it lists no tags"
+    values = [
+        _pick(entry, ("value",)) for entry in tags if _pick(entry, ("key",)) == "trialkit.run_id"
+    ]
+    # A server that lists a tag twice must agree with itself.
+    if values and all(value == trialkit_run_id for value in values):
+        return None
+    return "its trialkit.run_id tag differs"
 
 
 def _pick(reply: Any, path: Sequence[str]) -> Any:

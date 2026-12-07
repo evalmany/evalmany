@@ -88,13 +88,40 @@ it('finishes a known run when abort arrives as start hands off to idle', async (
   const reporter = createReporter(
     { host, experimentId: '7', fetch: fake.fetch },
     'mlflowReporter',
-    () => queueMicrotask(() => queueMicrotask(() => abort.abort(reason))),
+    { onRun: () => queueMicrotask(() => queueMicrotask(() => abort.abort(reason))) },
   );
 
   await expect(reporter.onEvent(start, abort.signal)).rejects.toBe(reason);
   expect(fake.calls.map(({ path }) => path)).toEqual([CREATE, LOG, UPDATE]);
   expect(fake.runs[0]?.status).toBe('FAILED');
 });
+
+it.each(Array.from({ length: 24 }, (_, microtasks) => microtasks))(
+  'marks a created run FAILED when abort comes %i microtasks after its first log-batch reply',
+  async (microtasks) => {
+    const abort = new AbortController();
+    const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const later = (left: number): void =>
+      left === 0 ? abort.abort() : queueMicrotask(() => later(left - 1));
+    const reporter = createReporter(
+      {
+        host,
+        experimentId: '7',
+        fetch: async (url, init) => {
+          const reply = await fake.fetch(url, init);
+          if (url.endsWith(LOG)) queueMicrotask(() => later(microtasks));
+          return reply;
+        },
+      },
+      'mlflowReporter',
+    );
+
+    await reporter.onEvent(start, abort.signal).catch(() => undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(fake.runs[0]?.status).toBe('FAILED');
+  },
+);
 
 it('bounds the wait for a FAILED update begun during the handoff to idle', async () => {
   vi.useFakeTimers();
@@ -116,13 +143,15 @@ it('bounds the wait for a FAILED update begun during the handoff to idle', async
       },
     },
     'mlflowReporter',
-    () =>
-      queueMicrotask(() =>
-        queueMicrotask(() => {
-          abort.abort(reason);
-          vi.advanceTimersByTime(160);
-        }),
-      ),
+    {
+      onRun: () =>
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            abort.abort(reason);
+            vi.advanceTimersByTime(160);
+          }),
+        ),
+    },
   );
   let settled = false;
   const delivery = Promise.resolve(reporter.onEvent(start, abort.signal))
@@ -533,7 +562,7 @@ it.each(['token', 'late token rejection', 'timely token rejection', 'reply body'
         },
       },
       'mlflowReporter',
-      onRun,
+      { onRun },
     );
     const abort = new AbortController();
     const delivery = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(
@@ -610,7 +639,7 @@ it('does not remove a replacement with the same run ID while cleanup is still in
       },
     },
     'mlflowReporter',
-    onRun,
+    { onRun },
   );
   const abort = new AbortController();
   const abandoned = Promise.resolve(reporter.onEvent(start, abort.signal)).catch(

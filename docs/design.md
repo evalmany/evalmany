@@ -328,6 +328,8 @@ Live reporting and history upload use the same mapping for open-source MLflow an
 
 Only outcome counts become count metrics. A history cannot supply a derived rate as a summary count.
 
+Upload is not idempotent by default: a file that you send twice makes two MLflow runs. The option `skipExisting` (`skip_existing`) changes that. It sends one `runs/search` request for each run, and skips a run when its experiment already has a run with the tag `trialkit.run_id` set to that run's id. It is an option, not the default, because it costs a request for each run and needs the permission to search runs, which a token that may only create runs does not have. A failed search is an error and never a skip. See [skip existing runs](../spec/mlflow.md#skip-existing-runs).
+
 ## 12. Guidance: unit tests, component evals and black-box evals
 
 Component evals import the production call path, so the runner can select them when code changes. They do not need test-only routes or fields. The [guide](guide.md) shows when to use a unit test, a component eval or a black-box eval.
@@ -352,7 +354,6 @@ Live checks cover integrations that fakes and recordings cannot prove. Before a 
 
 - The npm scope `@trialkit`: register the org before the first publish.
 - MLflow evaluation datasets (Unity Catalog tables on Databricks) as a case source: in `report-mlflow`, or a separate `dataset-mlflow` package?
-- Idempotent MLflow upload: `uploadJsonl` does not check whether MLflow already has a run, so a file that you send twice makes two runs. The tag `trialkit.run_id` would let the uploader find and skip a run, at one `runs/search` request for each run and with the permission to search. Always, behind an option, or never?
 - Python runner adapters after pytest: none, or unittest?
 - The license terms for templates that copy another tool's prompt.
 - `run` records the output of every task call, so a history in a Git branch grows with it. Should a reporter leave out the outputs of trials that passed?

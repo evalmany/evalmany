@@ -1,0 +1,874 @@
+{
+  "description": "Upload with skipExisting. Each case gives the options added to the connection, the runs that exist, an optional reply that replaces the answer to the search (body is JSON, text is raw), and what the upload must do. {{runId}} is the run id of the events, and {{skipExisting}} is the name of the option in the language of the test. calls are the first requests, in order; body is checked when given.",
+  "source": "mlflow/passing-run.json",
+  "experiments": [
+    {
+      "id": "7",
+      "name": "evals"
+    },
+    {
+      "id": "8",
+      "name": "other"
+    }
+  ],
+  "cases": [
+    {
+      "name": "found",
+      "description": "The experiment has a run with the tag. The uploader sends only the search, creates no run and reports the existing run.",
+      "existing": [
+        {
+          "id": "existing-1",
+          "experimentId": "7",
+          "startTime": 1000,
+          "tags": {
+            "trialkit.run_id": "{{runId}}"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "uploaded": false,
+      "skipped": ["run {{runId}} is already in MLflow as run existing-1 ({{skipExisting}})"],
+      "runsOnServer": 1,
+      "options": {}
+    },
+    {
+      "name": "not found",
+      "description": "Other runs in the experiment have other run ids, and a run in another experiment has this id. The search finds none, so the upload goes on with create.",
+      "existing": [
+        {
+          "id": "existing-1",
+          "experimentId": "7",
+          "startTime": 1000,
+          "tags": {
+            "trialkit.run_id": "another-run"
+          }
+        },
+        {
+          "id": "elsewhere-1",
+          "experimentId": "8",
+          "startTime": 1000,
+          "tags": {
+            "trialkit.run_id": "{{runId}}"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/create"
+        }
+      ],
+      "uploaded": true,
+      "skipped": [],
+      "runsOnServer": 3,
+      "options": {}
+    },
+    {
+      "name": "empty list",
+      "description": "The reply has an empty runs list. This is no match.",
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": []
+        }
+      },
+      "existing": [],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/create"
+        }
+      ],
+      "uploaded": true,
+      "skipped": [],
+      "runsOnServer": 1,
+      "options": {}
+    },
+    {
+      "name": "two runs with the same id",
+      "description": "Two runs in the experiment have the tag. One match is enough to skip, and the reason names the run that started first. The server applies the order of the request.",
+      "existing": [
+        {
+          "id": "existing-2",
+          "experimentId": "7",
+          "startTime": 2000,
+          "tags": {
+            "trialkit.run_id": "{{runId}}"
+          }
+        },
+        {
+          "id": "existing-1",
+          "experimentId": "7",
+          "startTime": 1000,
+          "tags": {
+            "trialkit.run_id": "{{runId}}"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "uploaded": false,
+      "skipped": ["run {{runId}} is already in MLflow as run existing-1 ({{skipExisting}})"],
+      "runsOnServer": 2,
+      "options": {}
+    },
+    {
+      "name": "more runs than requested",
+      "description": "A server that ignores max_results returns two runs. The uploader skips and names the first run of the reply.",
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            },
+            {
+              "info": {
+                "run_id": "existing-8",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "uploaded": false,
+      "skipped": ["run {{runId}} is already in MLflow as run existing-9 ({{skipExisting}})"],
+      "runsOnServer": 0,
+      "options": {}
+    },
+    {
+      "name": "search refused",
+      "description": "The token may not search runs. The error names the status, redacts the token that the server echoes, and the upload creates nothing.",
+      "options": {
+        "token": "s3cret-token"
+      },
+      "existing": [],
+      "searchReply": {
+        "status": 403,
+        "body": {
+          "error_code": "PERMISSION_DENIED",
+          "message": "s3cret-token cannot search runs in experiment 7"
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": [
+          "POST /api/2.0/mlflow/runs/search returned 403",
+          "PERMISSION_DENIED",
+          "[redacted]"
+        ],
+        "excludes": ["s3cret-token"]
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "server error",
+      "description": "A 500 reply is an error, not a skip and not a missing run.",
+      "existing": [
+        {
+          "id": "existing-1",
+          "experimentId": "7",
+          "startTime": 1000,
+          "tags": {
+            "trialkit.run_id": "{{runId}}"
+          }
+        }
+      ],
+      "searchReply": {
+        "status": 500,
+        "body": {
+          "error_code": "INTERNAL_ERROR",
+          "message": "search is down"
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["POST /api/2.0/mlflow/runs/search returned 500", "search is down"],
+        "excludes": []
+      },
+      "runsOnServer": 1,
+      "options": {}
+    },
+    {
+      "name": "reply is not JSON",
+      "description": "A proxy page with status 200 is an error.",
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "text": "<html>login</html>"
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["not JSON"],
+        "excludes": []
+      },
+      "runsOnServer": 0,
+      "options": {}
+    },
+    {
+      "name": "runs is not a list",
+      "description": "The reply has a runs field that is not a list.",
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": "none"
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["runs/search", "\"runs\"", "not a list"],
+        "excludes": []
+      },
+      "runsOnServer": 0,
+      "options": {}
+    },
+    {
+      "name": "run without an id",
+      "description": "The reply has a run without info.run_id.",
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {}
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["runs/search", "info.run_id"],
+        "excludes": []
+      },
+      "runsOnServer": 0,
+      "options": {}
+    },
+    {
+      "name": "run id that a filter cannot hold",
+      "description": "A run id with a quote cannot go into the filter string. The upload rejects before any request, and names the run id and the option.",
+      "runId": "nightly'; drop",
+      "existing": [],
+      "calls": [],
+      "error": {
+        "contains": ["{{skipExisting}}", "nightly'; drop"],
+        "excludes": []
+      },
+      "runsOnServer": 0,
+      "options": {}
+    },
+    {
+      "name": "unsafe MLflow run id",
+      "description": "The server returns the bearer token as the id of the run. The reason and the log line do not show it.",
+      "options": {
+        "token": "s3cret-token"
+      },
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "s3cret-token",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "uploaded": false,
+      "skipped": [
+        "run {{runId}} is already in MLflow as a run with an unprintable ID ({{skipExisting}})"
+      ],
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit of another experiment",
+      "description": "The hit belongs to experiment 8, not 7. It is an error, not a skip, and the message shows no id of the reply.",
+      "options": {
+        "token": "s3cret-token"
+      },
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "s3cret-token",
+                "experiment_id": "8"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "experiment"],
+        "excludes": ["s3cret-token"]
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit with another tag value",
+      "description": "The hit has another trialkit.run_id value.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "another-run"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit without the tag",
+      "description": "The hit has tags, but none is trialkit.run_id.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "other",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit without tags",
+      "description": "The hit lists no tags.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7"
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "lists no tags"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit without experiment id",
+      "description": "The hit has no info.experiment_id.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "experiment"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "reply is a list",
+      "description": "The reply is a JSON list.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": []
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["not a JSON object"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "reply is null",
+      "description": "The reply is JSON null.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": null
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["not a JSON object"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "reply is empty",
+      "description": "A 200 reply with no body is not an empty search result.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "text": ""
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["not JSON"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "runs is null",
+      "description": "The runs field is present and null.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": null
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["\"runs\"", "not a list"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit with a second, different tag",
+      "description": "The hit lists trialkit.run_id twice: first with the run id searched for, then with another value. Every tag must agree.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  },
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "another-run"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    },
+    {
+      "name": "hit that is deleted",
+      "description": "The hit has info.lifecycle_stage deleted. A hit that is present and not active contradicts ACTIVE_ONLY.",
+      "options": {},
+      "existing": [],
+      "searchReply": {
+        "status": 200,
+        "body": {
+          "runs": [
+            {
+              "info": {
+                "run_id": "existing-9",
+                "experiment_id": "7",
+                "lifecycle_stage": "deleted"
+              },
+              "data": {
+                "tags": [
+                  {
+                    "key": "trialkit.run_id",
+                    "value": "{{runId}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/api/2.0/mlflow/runs/search",
+          "body": {
+            "experiment_ids": ["7"],
+            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "run_view_type": "ACTIVE_ONLY",
+            "max_results": 1,
+            "order_by": ["attributes.start_time ASC"]
+          }
+        }
+      ],
+      "error": {
+        "contains": ["does not match the search", "not an active run"],
+        "excludes": []
+      },
+      "runsOnServer": 0
+    }
+  ]
+}

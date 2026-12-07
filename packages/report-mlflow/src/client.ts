@@ -185,11 +185,51 @@ export class MlflowApi {
     const path = '/api/2.0/mlflow/runs/create';
     const { reply, token } = await this.#call('POST', path, `${prefix}${selected.join(',')}]}`);
     const id = required(reply, ['run', 'info', 'run_id'], `POST ${path}`);
-    const printable =
-      id.length <= 64 &&
-      !/[^A-Za-z0-9_-]/.test(id) &&
-      (token === undefined || !id.includes(token.trim()));
-    return { id, warningId: printable ? id : undefined };
+    return { id, warningId: printableId(id, token) };
+  }
+
+  /**
+   * The run in this experiment that has this `trialkit.run_id` tag, or undefined. With several
+   * matches, the one that started first. Only active runs count. The reply must agree with the
+   * search: a run of another experiment or with another tag value is an error, not a match.
+   * https://mlflow.org/docs/latest/api_reference/rest-api.html#search-runs
+   */
+  async findRun(
+    experimentId: string,
+    trialkitRunId: string,
+  ): Promise<{ id: string; warningId: string | undefined } | undefined> {
+    const path = '/api/2.0/mlflow/runs/search';
+    const call = `POST ${path}`;
+    const { reply, token } = await this.#call(
+      'POST',
+      path,
+      JSON.stringify({
+        experiment_ids: [experimentId],
+        filter: `tags.\`trialkit.run_id\` = '${filterText(trialkitRunId)}'`,
+        run_view_type: 'ACTIVE_ONLY',
+        max_results: 1,
+        order_by: ['attributes.start_time ASC'],
+      }),
+      { blankReply: false },
+    );
+    if (!isPlainObject(reply)) {
+      throw infrastructureError(`mlflow: the reply of ${call} is not a JSON object`);
+    }
+    const { runs } = reply;
+    // The server leaves out an empty list.
+    if (!('runs' in reply) || (Array.isArray(runs) && runs.length === 0)) return undefined;
+    if (!Array.isArray(runs)) {
+      throw infrastructureError(`mlflow: the reply of ${call} has "runs" that is not a list`);
+    }
+    const [hit] = runs as unknown[];
+    const id = required(hit, ['info', 'run_id'], call);
+    const contradiction = searchContradiction(hit, experimentId, trialkitRunId);
+    if (contradiction !== undefined) {
+      throw infrastructureError(
+        `mlflow: the reply of ${call} has a run that does not match the search: ${contradiction}; check the server`,
+      );
+    }
+    return { id, warningId: printableId(id, token) };
   }
 
   async logBatch(body: string): Promise<void> {
@@ -267,6 +307,7 @@ export class MlflowApi {
     method: 'GET' | 'POST',
     path: string,
     body?: string,
+    { blankReply = true }: { blankReply?: boolean } = {},
   ): Promise<{ reply: unknown; token: string | undefined }> {
     const timeoutMs = this.#timeoutMs;
     const deadline = performance.now() + timeoutMs;
@@ -335,7 +376,7 @@ export class MlflowApi {
     // Parsing and formatting diagnostics are not part of the exchange budget.
     const { ok, status, text, token } = response;
     if (!ok) throw httpFailure(method, path, status, text, token);
-    return { reply: parseReply(method, path, text, token), token };
+    return { reply: parseReply(method, path, text, token, blankReply), token };
   }
 }
 
@@ -421,8 +462,9 @@ function parseReply(
   path: string,
   text: string,
   token: string | undefined,
+  blankReply = true,
 ): unknown {
-  if (text.trim() === '') return {};
+  if (blankReply && text.trim() === '') return {};
   try {
     return JSON.parse(text);
   } catch {
@@ -481,6 +523,51 @@ function redact(text: string, token: string | undefined): string {
     return closed ? encoded : encoded.slice(0, -1);
   });
   return safe.replaceAll(secret, '[redacted]');
+}
+
+/** The id of a run that the server returned, when it is safe to show: the id is no token. */
+function printableId(id: string, token: string | undefined): string | undefined {
+  const printable =
+    id.length <= 64 &&
+    !/[^A-Za-z0-9_-]/.test(id) &&
+    (token === undefined || !id.includes(token.trim()));
+  return printable ? id : undefined;
+}
+
+/** What a search hit says that the search did not ask for, or undefined when it agrees. */
+function searchContradiction(
+  hit: unknown,
+  experimentId: string,
+  trialkitRunId: string,
+): string | undefined {
+  if (pick(hit, ['info', 'experiment_id']) !== experimentId) {
+    return 'its experiment is not the one searched';
+  }
+  const lifecycle = pick(hit, ['info', 'lifecycle_stage']);
+  if (lifecycle !== undefined && lifecycle !== 'active') return 'it is not an active run';
+  const tags = pick(hit, ['data', 'tags']);
+  if (!Array.isArray(tags)) return 'it lists no tags';
+  const values = tags
+    .filter((entry) => pick(entry, ['key']) === 'trialkit.run_id')
+    .map((entry) => pick(entry, ['value']));
+  // A server that lists a tag twice must agree with itself.
+  return values.length > 0 && values.every((value) => value === trialkitRunId)
+    ? undefined
+    : 'its trialkit.run_id tag differs';
+}
+
+/**
+ * The run id as the text of a filter string. MLflow documents no escape for a quote, a backslash
+ * or a control character there, so a run id with one cannot be searched.
+ */
+function filterText(runId: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a control character is what it refuses.
+  if (/['\\\u0000-\u001f\u007f]/.test(runId)) {
+    throw new RangeError(
+      `mlflow: skipExisting cannot search for the run id ${describeValue(runId)}: a run id with a quote, a backslash or a control character does not fit an MLflow filter; upload without skipExisting`,
+    );
+  }
+  return runId;
 }
 
 /** The value at the path in a JSON reply, or undefined. */

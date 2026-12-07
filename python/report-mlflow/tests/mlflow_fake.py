@@ -259,6 +259,8 @@ class FakeMlflow:
             return self._log_batch(body)
         if call.path == "/api/2.0/mlflow/runs/update":
             return self._update_run(body)
+        if call.path == "/api/2.0/mlflow/runs/search":
+            return self._search_runs(body)
         assessment = _ASSESSMENTS.fullmatch(call.path)
         if assessment is not None:
             return self._create_assessment(urllib.parse.unquote(assessment[1]), body)
@@ -392,6 +394,43 @@ class FakeMlflow:
         self.assessments.append(FakeAssessment(trace_id, assessment))
         return {"assessment": {**assessment, "assessment_id": f"a-{len(self.assessments)}"}}
 
+    def _search_runs(self, body: Json) -> Json:
+        """The part of `runs/search` that the uploader uses: one tag equality in the documented
+        filter syntax, the active runs of the listed experiments, and the order by start time.
+        Like the proto JSON of the real server, the reply has no `runs` field when nothing matches.
+        """
+        ids = _array(body.get("experiment_ids"), "experiment_ids")
+        if not ids:
+            raise Refusal("INVALID_PARAMETER_VALUE", "experiment_ids must list an experiment")
+        match = _SEARCH_FILTER.fullmatch(str(body.get("filter", "")))
+        if match is None:
+            raise Refusal("INVALID_PARAMETER_VALUE", f"Invalid filter '{body.get('filter')}'")
+        if body.get("run_view_type") != "ACTIVE_ONLY":
+            raise Refusal("INVALID_PARAMETER_VALUE", "the fake searches ACTIVE_ONLY runs")
+        limit = body.get("max_results")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 50_000:
+            raise Refusal("INVALID_PARAMETER_VALUE", f"Invalid max_results {limit}")
+        order = _array(body.get("order_by"), "order_by")
+        if len(order) > 1 or order not in ([], ["attributes.start_time ASC"]):
+            raise Refusal("INVALID_PARAMETER_VALUE", "the fake orders by attributes.start_time ASC")
+        key, value = match.groups()
+        found = sorted(
+            (run for run in self.runs if run.experiment_id in ids and run.tags.get(key) == value),
+            key=lambda run: run.start_time or 0,
+        )[:limit]
+        runs = [
+            {
+                "info": {
+                    "run_id": run.id,
+                    "experiment_id": run.experiment_id,
+                    "status": run.status,
+                },
+                "data": {"tags": [{"key": key, "value": value} for key, value in run.tags.items()]},
+            }
+            for run in found
+        ]
+        return {"runs": runs} if runs else {}
+
     def _find_run(self, id_: object) -> FakeRun:
         run = next((candidate for candidate in self.runs if candidate.id == id_), None)
         if run is None:
@@ -449,6 +488,9 @@ class FakeMlflow:
         if version is None:
             raise Refusal("INVALID_PARAMETER_VALUE", f"Registered model alias {alias} not found.")
         return {"model_version": _model_version_json(model, version)}
+
+
+_SEARCH_FILTER = re.compile(r"tags\.`([^`]+)` = '([^']*)'")
 
 
 def _no_endpoint(call: Call) -> Refusal:

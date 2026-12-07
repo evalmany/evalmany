@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from trialkit.core import read_runs
 from trialkit.core.internal import check_paths
-from trialkit.core.util import error_message
+from trialkit.core.util import describe_value, error_message
 
 from ._api import Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS
 from ._history import HistoryEvent, history_records
 from ._http import Transport
 from ._reporter import MlflowReporter, check_options
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,22 +58,35 @@ async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and
     run_name: str | None = None,
     request_timeout_ms: int | None = DEFAULT_REQUEST_TIMEOUT_MS,
     transport: Transport | None = None,
+    skip_existing: bool = False,
 ) -> UploadResult:
     """Sends the runs in finished JSON Lines files to MLflow, through the same mapping as
     `mlflow_reporter`.
 
     `paths` is a list of files and directories: each file, and the `.jsonl` files under each
     directory, at any depth, in the order of their paths. A file that you name twice is read once.
-    The options are those of `mlflow_reporter`.
+    The options are those of `mlflow_reporter`, and `skip_existing`.
+
+    With `skip_existing=True`, the upload searches the experiment for each run before it creates the
+    run, and skips a run that MLflow already has (the tag `trialkit.run_id` equals its run id). It
+    needs the permission to search runs. A search that fails raises. Default: `False`.
 
     A run that did not finish is skipped. So is a file that has a line that is not a valid trialkit
     event, because a run could miss that line. A path that does not exist (`FileNotFoundError`), a
     wrong option and a failed request raise. The message of a failed request starts with
     `upload_jsonl: <file>:`, and the error behind it is the `__cause__`. The runs that the upload
-    sent before the error stay in MLflow. Sending a file twice makes two MLflow runs.
+    sent before the error stay in MLflow. Sending a file twice makes two MLflow runs, unless
+    `skip_existing` is true: then the second upload skips each run that MLflow has.
     """
+    if not isinstance(skip_existing, bool):
+        raise TypeError(
+            "upload_jsonl: skip_existing must be True or False, "
+            f"got {describe_value(skip_existing)}"
+        )
     runs: list[UploadedRun] = []
     skipped: list[Skipped] = []
+    # The MLflow runs that exist already, by run id; `None` when the id is not safe to show.
+    existing: dict[str, str | None] = {}
     # The reporter comes first, so that a wrong option raises before the upload reads a file.
     reporter = MlflowReporter(
         check_options(
@@ -84,6 +100,7 @@ async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and
             transport=transport,
         ),
         on_run=lambda run_id, mlflow_run_id: runs.append(UploadedRun(run_id, mlflow_run_id)),
+        on_existing=existing.__setitem__ if skip_existing else None,
     )
     check_paths("upload_jsonl", paths)
 
@@ -107,6 +124,13 @@ async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and
                 skipped.append(Skipped(file, f"run {run.run_id}: {events}"))
             else:
                 await _send(reporter, file, events)
+                if run.run_id in existing:
+                    # Only the two ids go into the text, and `found` is `None` for an unsafe id.
+                    found = existing.pop(run.run_id)
+                    shown = "a run with an unprintable ID" if found is None else f"run {found}"
+                    reason = f"run {run.run_id} is already in MLflow as {shown} (skip_existing)"
+                    _LOG.info("%s", reason)
+                    skipped.append(Skipped(file, reason))
     return UploadResult(tuple(runs), tuple(skipped))
 
 

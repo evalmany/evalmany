@@ -214,6 +214,8 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
       return logBatch(server, body, options.truncateLongValues ?? true);
     case 'POST /api/2.0/mlflow/runs/update':
       return updateRun(server, body);
+    case 'POST /api/2.0/mlflow/runs/search':
+      return searchRuns(server, body);
     case 'GET /api/2.0/mlflow/model-versions/get':
       return getModelVersion(server, call.query);
     case 'GET /api/2.0/mlflow/registered-models/alias':
@@ -353,6 +355,48 @@ function updateRun(server: FakeMlflow, { run_id, status, end_time }: Json) {
   run.status = String(status);
   if (typeof end_time === 'number') run.endTime = end_time;
   return { run_info: { run_id: run.id, status: run.status } };
+}
+
+const SEARCH_FILTER = /^tags\.`([^`]+)` = '([^']*)'$/;
+
+/**
+ * The part of `runs/search` that the uploader uses: one tag equality in the documented filter
+ * syntax, the active runs of the listed experiments, and the order by start time. Like the proto
+ * JSON of the real server, the reply has no `runs` field when nothing matches.
+ */
+function searchRuns(server: FakeMlflow, body: Json) {
+  const ids = array(body, 'experiment_ids');
+  if (ids.length === 0) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'experiment_ids must list an experiment');
+  }
+  const { filter, run_view_type: view, max_results: limit } = body;
+  const match = SEARCH_FILTER.exec(String(filter ?? ''));
+  if (!match) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid filter '${filter}'`);
+  }
+  if (view !== 'ACTIVE_ONLY') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'the fake searches ACTIVE_ONLY runs');
+  }
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50_000) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid max_results ${limit}`);
+  }
+  const order = array(body, 'order_by');
+  if (order.length > 1 || (order.length === 1 && order[0] !== 'attributes.start_time ASC')) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'the fake orders by attributes.start_time ASC');
+  }
+  const [, key, value] = match;
+  const found = server.runs
+    .filter((run) => ids.includes(run.experimentId) && run.tags.get(key ?? '') === value)
+    .sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0))
+    .slice(0, limit);
+  return found.length === 0
+    ? {}
+    : {
+        runs: found.map((run) => ({
+          info: { run_id: run.id, experiment_id: run.experimentId, status: run.status },
+          data: { tags: [...run.tags].map(([name, text]) => ({ key: name, value: text })) },
+        })),
+      };
 }
 
 /** The first line of the check of the handlers: a parameter that the query lacks, or has empty. */

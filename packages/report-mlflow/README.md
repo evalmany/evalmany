@@ -32,9 +32,9 @@ await runEval(triageEval, {
 | Entry                          | Exports                                                                                |
 | ------------------------------ | -------------------------------------------------------------------------------------- |
 | `@trialkit/report-mlflow`      | `mlflowReporter`, `loadPrompt`, `MlflowReporterOptions`, `LoadPromptOptions`, `Prompt` |
-| `@trialkit/report-mlflow/node` | `uploadJsonl`, `UploadResult`                                                          |
+| `@trialkit/report-mlflow/node` | `uploadJsonl`, `UploadOptions`, `UploadResult`                                         |
 
-`mlflowReporter(options)` and `uploadJsonl(paths, options)` share `MlflowReporterOptions`.
+`mlflowReporter(options)` and `uploadJsonl(paths, options)` share `MlflowReporterOptions`. `uploadJsonl` also takes `skipExisting` ([below](#upload-json-lines)).
 
 | Option             | Default                           | Meaning                                                                                                        |
 | ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -104,11 +104,13 @@ import { uploadJsonl } from '@trialkit/report-mlflow/node';
 const result = await uploadJsonl(['eval-results'], {
   host: 'http://localhost:5000',
   experimentName: 'triage-evals',
+  skipExisting: true, // a second upload of the same files adds nothing
 });
 ```
 
 - **Input paths:** `uploadJsonl(paths, options)` takes an array of non-empty strings. It recursively reads files and directories with core `readRuns`.
-- **Ordering and duplicates:** It sends files and runs in order and reads each named file once. It does not deduplicate against prior uploads in MLflow.
+- **Ordering and duplicates:** It sends files and runs in order and reads each named file once. By default it does not check MLflow for earlier uploads: sending a file twice makes two MLflow runs.
+- **`skipExisting`:** Default `false`. With `skipExisting: true`, the uploader skips a run when an active run with the same `trialkit.run_id` tag already exists in the experiment at search time. Two uploads that run at the same time can both create the run. Before it creates a run, the uploader searches the experiment (`POST /api/2.0/mlflow/runs/search`). A match goes into `UploadResult.skipped` as `run <id> is already in MLflow as run <mlflowRunId> (skipExisting)`, and the uploader logs that line with `console.info`; an unsafe server id shows as `a run with an unprintable ID`. **This needs the permission to search runs in the experiment**, in addition to the permissions of an upload. A failed search rejects the upload and never skips a run. A reply that contradicts the search (another experiment or tag value, no tags, not an object) rejects too. A deleted run does not count. A run id with a quote, a backslash or a control character cannot go into the filter, so it rejects the upload. If two runs share an id, the earliest one is reported. See [skip existing runs](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#skip-existing-runs).
 - **Return value:** `UploadResult.runs` lists `{ runId, mlflowRunId }`. `UploadResult.skipped` lists `{ file, reason }`.
 - **Skipped items:** The uploader skips incomplete runs, duplicate run IDs in later files, empty or unreadable files, and files with any invalid event line.
 - **Rejections:** Missing paths, invalid options, and failed requests reject. Successful uploads before a later failure remain in MLflow.
