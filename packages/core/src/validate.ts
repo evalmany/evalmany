@@ -469,15 +469,20 @@ function validateReporters(reporters: unknown): void {
 }
 
 /** Checks the original container, then captures and checks each own label value once. */
-export function snapshotLabels(labels: unknown): Record<string, string> | undefined {
+export function snapshotLabels(
+  labels: unknown,
+  path = 'labels',
+): Record<string, string> | undefined {
   if (labels == null) return;
   if (!isPlainObject(labels)) {
-    throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
+    throw misuse(
+      new TypeError(`${path} must be an object of strings, got ${describeValue(labels)}`),
+    );
   }
   const snapshot = { ...labels };
   for (const [key, value] of Object.entries(snapshot)) {
     if (typeof value !== 'string') {
-      throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
+      throw misuse(new TypeError(`${path}.${key} must be a string, got ${describeValue(value)}`));
     }
   }
   return snapshot as Record<string, string>;

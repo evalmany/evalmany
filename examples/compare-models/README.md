@@ -2,6 +2,8 @@
 
 Compare models on the same cases and retain wrong answers as results. Use `compare-classify` by default, or select [`routing`](#routing) for the router comparison. Each set runs as a script, replays recordings in `pnpm test` and keeps JSON Lines history.
 
+The [comparison script](./compare-models.ts) uses `forConfigs` to run one eval per model and set the `model` label for reports.
+
 Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                                                                                                            | What it does                                                                                                                                 | Cost                           |

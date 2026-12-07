@@ -1,6 +1,7 @@
 // Runs an eval on each of its models. The script (`scripts/compare.ts`) and the test use it.
 import { fileURLToPath } from 'node:url';
 import {
+  forConfigs,
   type Reporter,
   type RunOptions,
   type RunResult,
@@ -87,21 +88,25 @@ export async function compareModels(
 ): Promise<Record<string, RunResult>> {
   const { models, run } = SETS[set];
   const { CI } = process.env;
+  const configs = models.map((model) => ({
+    model,
+    labels: {
+      // A replayed run says so, so that a report never mixes it with a real run.
+      model: mode === 'replay' ? `replay:${model}` : model,
+      env: CI ? 'ci' : 'local',
+    },
+  }));
   const results = await Promise.all(
-    models.map(async (model) => {
+    forConfigs(configs, async ({ model }, options) => {
       const { client, closeRecording } = clientFor(
         mode,
         modelPath('cassettes', set, model, '.json'),
         set,
       );
       const result = await run(client, model, {
+        ...options,
         concurrency: 4,
         reporters: reporters(model),
-        labels: {
-          // A replayed run says so, so that a report never mixes it with a real run.
-          model: mode === 'replay' ? `replay:${model}` : model,
-          env: CI ? 'ci' : 'local',
-        },
       });
       await closeRecording?.();
       return [model, result] as const;

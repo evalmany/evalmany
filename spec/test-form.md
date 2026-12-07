@@ -122,6 +122,14 @@ Enumerating the same suite in the same scope is safe. A suite cannot move to ano
 
 node:test `mock.timers` is not detected and can hold the trial deadline until its clock advances. Use real timers. Before Node.js 24, `--test-timeout` also limits the test file; the adapter can turn off test and hook timeouts, not that file deadline.
 
+## Config comparisons
+
+TypeScript `forConfigs(configs, run)` takes a nonempty array of configs. Each config must supply a `labels` map of string values. Maps can have different keys. The helper validates and snapshots all label maps before it calls `run`. It refuses duplicate maps, regardless of key order, and names both zero-based indexes. Full maps determine identity, as for suite declarations. An invalid label map throws a `TypeError` classified as misuse, not a quality failure if a trial calls the helper.
+
+For each config, in input order, the helper calls `run(config, { labels })` with the original config and its captured labels. A later change to the input labels does not change the captured labels. The helper returns the callback results in input order. It does not wait for promises or set trial policy. Pass the options to `describeEval`, `evalSuite`, or `runEval` to record the labels. `report --by` separates different label values. `compare --by` pairs matching label values across two histories; to compare two distinct configs, select one history per config and use `compare --by=` to pair by eval name alone.
+
+In Python, use `pytest.mark.parametrize` to run a standalone definition with distinct `labels` for each parameter. Separately declared `describe_eval` and `eval_suite` suites still refuse a duplicate eval name and label map in one file.
+
 ## Fixtures
 
 - `trial-counts.json`: the trial counts that the test of a case shows: `<passes>/<passes + failures> trials passed`, then `, 1 error` or `, <n> errors` when trials ended in `error`. The message of a failed or errored case adds the verdict, `, needs <k>`. Each row has `passes`, `failures`, `errors`, an optional `needs` and `text`.

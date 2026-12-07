@@ -201,6 +201,36 @@ eval_suite = _bound.eval_suite
 
 `with_defaults` validates only `trials`, `verdict`, `early_stop` and `error_retries`. A non-`None` value on `describe_eval` or on the definition passed to `eval_suite` wins for that field. Omitted fields and `None` keep the shared value, or the usual default (`1`, `"all"`, `True`, `0`) if none was shared.
 
+## Compare configs with pytest
+
+Use pytest's `parametrize` with `run_eval` to run the same definition for several configs. Give each config a distinct label:
+
+```python
+import asyncio
+
+import pytest
+from trialkit.core import Dataset, EvalCase, EvalDefinition, jsonl_file, run_eval
+from trialkit.scorers import includes
+
+
+@pytest.mark.parametrize(("style", "suffix"), [("plain", "."), ("excited", "!")])
+def test_greeting(style: str, suffix: str) -> None:
+    definition = EvalDefinition(
+        name="greeting",
+        dataset=Dataset(cases=[EvalCase(id="greeting", input="Hello", expected="Hello")]),
+        task=lambda text: text + suffix,
+        scorers=[includes()],
+    )
+    result = asyncio.run(
+        run_eval(definition, labels={"style": style}, reporters=[jsonl_file(dir="eval-results")])
+    )
+    assert result.summary.ok and not result.reporter_errors
+```
+
+Run `trialkit report eval-results --by style` to group the runs. This example checks each run as one pytest test. To keep one pytest test per case, declare one `eval_suite` per config with its own labels instead.
+
+[Suite declarations](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#config-comparisons) refuse a duplicate eval name and label map in one file. Plain `parametrize` does not check labels, so choose distinct values.
+
 ## Record and replay
 
 Install [`trialkit-replay[judge]`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.

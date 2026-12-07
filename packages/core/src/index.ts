@@ -1,5 +1,6 @@
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type MeanOptions, mean, type RateOptions, rate, tag } from './checks.js';
+export { forConfigs } from './configs.js';
 export {
   type DecisionAnswer,
   type DecisionClient,

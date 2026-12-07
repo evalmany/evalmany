@@ -120,8 +120,20 @@ function recordedCheck({
 it.each(Object.keys(SETS) as SetName[])(
   'replays the latest recorded run of each model in %s',
   async (set) => {
-    const results = await compareModels(set, 'replay');
+    const labels = new Map<string, Record<string, string>>();
+    const results = await compareModels(set, 'replay', (model) => [
+      {
+        onEvent(event) {
+          if (event.type === 'RunStarted') labels.set(model, event.labels);
+        },
+      },
+    ]);
+    expect(Object.keys(results)).toEqual(SETS[set].models);
     for (const [model, result] of Object.entries(results)) {
+      expect(labels.get(model)).toEqual({
+        model: `replay:${model}`,
+        env: process.env['CI'] ? 'ci' : 'local',
+      });
       expect(withoutVerdict(result), `the cases of ${model} without a verdict`).toEqual([]);
       expect(
         verdicts(result.cases, result.checks),

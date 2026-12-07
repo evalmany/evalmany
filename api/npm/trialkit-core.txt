@@ -154,6 +154,18 @@ export declare function rate(options: RateOptions): {
 export declare function tag(name: string): CasePredicate;
 export declare function trialSampleReason({ observed, requested }: TrialSample): string;
 
+=== dist/cjs/configs.d.ts ===
+export {};
+type LabelValues<T> = Partial<Labels> & (Labels | {
+    [K in keyof T]: string;
+});
+type Labels = Readonly<Record<string, string>>;
+export declare function forConfigs<C extends {
+    readonly labels: LabelValues<C['labels']>;
+}, T>(configs: readonly C[], run: (config: C, options: {
+    labels: Labels;
+}) => T): T[];
+
 === dist/cjs/decision.d.ts ===
 import type { TokenUsage } from './types.js';
 export type DecisionAnswer = {
@@ -356,6 +368,7 @@ export declare function raw(text: string): Html;
 export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, SampleOptions, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
 export type { RunOptions, StartRunOptions } from './options.js';
 export { defineEval, runEval } from './run.js';
+export { forConfigs } from './configs.js';
 export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, type ModelRequest, } from './model.js';
 export { fromStream } from './stream.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
@@ -1364,7 +1377,7 @@ export declare function rejectUnknownKeys<T>(call: string, options: T, names: re
 export declare function requirePlainFunction(path: string, value: unknown, fix?: string): void;
 export declare function requireText(path: string, value: unknown): asserts value is string;
 export declare function resolveConcurrency(value: number | undefined): number;
-export declare function snapshotLabels(labels: unknown): Record<string, string> | undefined;
+export declare function snapshotLabels(labels: unknown, path?: string): Record<string, string> | undefined;
 export declare function suggestion(key: string, names: readonly string[]): string;
 export declare function validate<I, O, E>(definition: EvalDefinition<I, O, E>, checkedOptions: ValidatedRunOptions, policyDefaults?: ResolvedPolicy): Validated<I, O, E>;
 export declare function validateCase(index: number, evalCase: unknown): {
@@ -1523,6 +1536,18 @@ export declare function rate(options: RateOptions): {
 };
 export declare function tag(name: string): CasePredicate;
 export declare function trialSampleReason({ observed, requested }: TrialSample): string;
+
+=== dist/esm/configs.d.ts ===
+export {};
+type LabelValues<T> = Partial<Labels> & (Labels | {
+    [K in keyof T]: string;
+});
+type Labels = Readonly<Record<string, string>>;
+export declare function forConfigs<C extends {
+    readonly labels: LabelValues<C['labels']>;
+}, T>(configs: readonly C[], run: (config: C, options: {
+    labels: Labels;
+}) => T): T[];
 
 === dist/esm/decision.d.ts ===
 import type { TokenUsage } from './types.js';
@@ -1726,6 +1751,7 @@ export declare function raw(text: string): Html;
 export type { Attachment, CaseOutcome, CasePredicate, CaseResult, CheckOutcome, CheckResult, Dataset, ErrorInfo, EvalCase, EvalDefinition, Metadata, RunResult, RunSummary, SampleOptions, Score, ScoreArgs, Scorer, ScoreValue, SetCheck, Task, TokenUsage, TrialContext, TrialOutcome, TrialPolicy, TrialResult, UsageBy, UsageInput, Verdict, } from './types.js';
 export type { RunOptions, StartRunOptions } from './options.js';
 export { defineEval, runEval } from './run.js';
+export { forConfigs } from './configs.js';
 export { fromFunction, type ModelClient, type ModelMessage, type ModelReply, type ModelRequest, } from './model.js';
 export { fromStream } from './stream.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
@@ -2734,7 +2760,7 @@ export declare function rejectUnknownKeys<T>(call: string, options: T, names: re
 export declare function requirePlainFunction(path: string, value: unknown, fix?: string): void;
 export declare function requireText(path: string, value: unknown): asserts value is string;
 export declare function resolveConcurrency(value: number | undefined): number;
-export declare function snapshotLabels(labels: unknown): Record<string, string> | undefined;
+export declare function snapshotLabels(labels: unknown, path?: string): Record<string, string> | undefined;
 export declare function suggestion(key: string, names: readonly string[]): string;
 export declare function validate<I, O, E>(definition: EvalDefinition<I, O, E>, checkedOptions: ValidatedRunOptions, policyDefaults?: ResolvedPolicy): Validated<I, O, E>;
 export declare function validateCase(index: number, evalCase: unknown): {

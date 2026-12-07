@@ -6,15 +6,15 @@ Writing tests in Vitest, Jest, or `node:test`? Start with the runner adapter ([V
 
 **Subpaths**
 
-| Subpath                  | Purpose                                                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/core`         | Definitions, `runEval`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `fromStream`, and `casesFromRows`.             |
-| `@trialkit/core/node`    | File reporters (`jsonlFile`, `junitFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                   |
-| `@trialkit/core/util`    | `canonicalJson`, `sha256Hex`, `trimText`, `describeValue`, `errorMessage`, `misuseError`, `isPlainObject`, and `scoreInterval`. |
-| `@trialkit/core/testing` | `trialContext` and `TestTrialContext` for scorer and task unit tests.                                                           |
-| `@trialkit/core/adapter` | `startRun`, `createSuite`, `createTestSuite`, and suite helpers for runner adapters.                                            |
-| `@trialkit/core/otel`    | `spansOf` to convert collected OpenTelemetry SDK 2.x spans.                                                                     |
-| `@trialkit/core/ai-sdk`  | `spansOfAiSdk` to convert AI SDK v6 or v7 results into spans.                                                                   |
+| Subpath                  | Purpose                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/core`         | Definitions, `runEval`, `forConfigs`, `TrialContext`, `rate`, `ModelClient`, `DecisionClient`, `fromStream`, and `casesFromRows`. |
+| `@trialkit/core/node`    | File reporters (`jsonlFile`, `junitFile`), `readCases`, `readRuns`, and `createEvalMatchers`.                                     |
+| `@trialkit/core/util`    | `canonicalJson`, `sha256Hex`, `trimText`, `describeValue`, `errorMessage`, `misuseError`, `isPlainObject`, and `scoreInterval`.   |
+| `@trialkit/core/testing` | `trialContext` and `TestTrialContext` for scorer and task unit tests.                                                             |
+| `@trialkit/core/adapter` | `startRun`, `createSuite`, `createTestSuite`, and suite helpers for runner adapters.                                              |
+| `@trialkit/core/otel`    | `spansOf` to convert collected OpenTelemetry SDK 2.x spans.                                                                       |
+| `@trialkit/core/ai-sdk`  | `spansOfAiSdk` to convert AI SDK v6 or v7 results into spans.                                                                     |
 
 ## Install
 
@@ -214,6 +214,71 @@ export const options: RunOptions = {
 - Core refuses members that JSON drops (`undefined`, functions, symbols). The materialized root must be a plain object; nested hooks like `Date` keep their JSON values.
 - Core serializes `config` once: at launch for `runEval` and `startRun`, and at declaration for suites.
 - That snapshot sets `RunStarted.config` and `configHash` (`sha256:` plus canonical JSON hash). The CLI groups and compares runs by `configHash`.
+
+#### Compare configs
+
+Use `forConfigs(configs, run)` to declare the same eval for different models or prompts. For Vitest, put this in `greeting.eval.test.ts`:
+
+```ts
+import { forConfigs } from '@trialkit/core';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+const configs = [
+  { suffix: '.', labels: { style: 'plain' } },
+  { suffix: '!', labels: { style: 'excited' } },
+];
+
+forConfigs(configs, ({ suffix }, options) =>
+  describeEval('greeting', { ...options, task: (text: string) => text + suffix }, (it) => {
+    it('keeps the greeting', async ({ run }) => {
+      expect(await run('Hello')).toContain('Hello');
+    });
+  }),
+);
+```
+
+Run `npx vitest run greeting.eval.test.ts`, then `npx trialkit report eval-results --by style`.
+
+For a script, pass the same options to `runEval`:
+
+```ts
+import { defineEval, forConfigs, runEval } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { includes } from '@trialkit/scorers';
+
+const configs = [
+  { suffix: '.', labels: { style: 'plain' } },
+  { suffix: '!', labels: { style: 'excited' } },
+];
+
+await Promise.all(
+  forConfigs(configs, ({ suffix }, options) =>
+    runEval(
+      defineEval({
+        name: 'greeting',
+        dataset: { cases: [{ id: 'greeting', input: 'Hello', expected: 'Hello' }] },
+        task: (text) => text + suffix,
+        scorers: [includes()],
+      }),
+      { ...options, reporters: [jsonlFile({ dir: 'eval-results' })] },
+    ),
+  ),
+);
+```
+
+- Both arguments are required. Each config needs a `labels` map of strings. The list must not be empty, and each map must be distinct. The helper copies all label maps before it calls `run`.
+- The helper returns one callback result per config in input order. It does not await promises or set trial policy. Use a runner's `withDefaults` to share trial policy.
+- Use `report --by style` for separate series. `compare --by style` pairs the same label values across two histories. To compare different values, pass one history per config and use `--by=` to pair by eval name. See the [config comparison contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#config-comparisons).
+
+For example, run this from the repository root to compare the two recorded classifier models:
+
+```sh
+pnpm --filter example-compare-models exec trialkit compare \
+  history/compare-classify/z-ai-glm-5.3-flash \
+  history/compare-classify/inclusionai-ling-3.0-flash \
+  --by= --format text --out -
+```
 
 ### Outcomes
 
