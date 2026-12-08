@@ -114,7 +114,11 @@ def test_the_base_url_keeps_its_path(suffix: str) -> None:
 @pytest.mark.parametrize(
     ("options", "error", "message"),
     [
-        ({"base_url": "ftp://api.example"}, ValueError, 'base_url must be an HTTP URL.*"ftp:'),
+        (
+            {"base_url": "ftp://api.example"},
+            ValueError,
+            "base_url must be an HTTP URL.*a redacted URL",
+        ),
         ({"base_url": "https://u:p@api.example"}, ValueError, "base_url must be an HTTP URL"),
         ({"model": ""}, TypeError, 'model must be a non-empty string, got ""'),
         ({"api_key": ""}, TypeError, "api_key must be a non-empty string"),

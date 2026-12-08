@@ -20,7 +20,7 @@ from trialkit.cli._args import UsageError, _number, _tokenize
 from trialkit.cli._json import loads_strict
 from trialkit.cli._output import _write
 from trialkit.core import EvalCase, ModelClient, read_cases
-from trialkit.core.internal import case_row, plain_result, require_plain_function
+from trialkit.core.internal import case_row, plain_result, redact_diagnostic, require_plain_function
 from trialkit.core.util import canonical_json, describe_value, error_message, trim_text
 
 if TYPE_CHECKING:
@@ -200,22 +200,8 @@ def _check_draft_key(name: str, key: str) -> None:
 
 
 def _hide_key(error: Exception, key: str) -> Exception:
-    if not key:
-        return error
     message = error_message(error)
-    spellings = sorted(
-        (json.dumps(key, ensure_ascii=False)[1:-1], repr(key)[1:-1], key), key=len, reverse=True
-    )
-
-    def redact(marker: str) -> str:
-        result = message
-        for spelling in spellings:
-            result = result.replace(spelling, marker)
-        return result
-
-    clean = redact("[redacted]")
-    if any(spelling in clean for spelling in spellings):
-        clean = redact("…")
+    clean = redact_diagnostic(message, key)
     if clean == message:
         return error
     return UsageError(clean) if isinstance(error, UsageError) else ValueError(clean)

@@ -224,6 +224,10 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 };
 export declare function fromDecisionFunction(id: string, decide: (request: DecisionRequest, signal?: AbortSignal) => DecisionReply | Promise<DecisionReply>): DecisionClient;
 
+=== dist/cjs/diagnostic.d.ts ===
+export declare function redactDiagnostic(text: string, key: string): string;
+export declare function redactError(error: unknown, key: string): unknown;
+
 === dist/cjs/errors.d.ts ===
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
@@ -404,6 +408,7 @@ export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlain
 export { observePromiseRejection } from './promises.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
+export { redactDiagnostic, redactError } from './diagnostic.js';
 export { validateSpans } from './spans.js';
 
 === dist/cjs/json.d.ts ===
@@ -1623,6 +1628,10 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 };
 export declare function fromDecisionFunction(id: string, decide: (request: DecisionRequest, signal?: AbortSignal) => DecisionReply | Promise<DecisionReply>): DecisionClient;
 
+=== dist/esm/diagnostic.d.ts ===
+export declare function redactDiagnostic(text: string, key: string): string;
+export declare function redactError(error: unknown, key: string): unknown;
+
 === dist/esm/errors.d.ts ===
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
@@ -1803,6 +1812,7 @@ export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlain
 export { observePromiseRejection } from './promises.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
+export { redactDiagnostic, redactError } from './diagnostic.js';
 export { validateSpans } from './spans.js';
 
 === dist/esm/json.d.ts ===

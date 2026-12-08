@@ -248,6 +248,7 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
             {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
             timeout,
             transport,
+            api_key=api_key,
         ),
     )
 

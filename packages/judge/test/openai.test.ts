@@ -561,13 +561,17 @@ describe('openaiModel with a hand-written client', () => {
   });
 
   // A string with no host would give an id such as `:double`. The error says to fix it or to set id.
-  it.each(['', 'localhost:8000/v1', 'not a url'])('rejects the baseURL %j', (baseURL) => {
+  it.each([
+    ['', '""'],
+    ['localhost:8000/v1', 'a redacted URL'],
+    ['not a url', 'a redacted URL'],
+  ])('rejects the baseURL %j', (baseURL, shown) => {
     const client = { ...double(), baseURL };
     const make = () => openaiModel({ client, model: 'double' });
 
     expect(make).toThrow(TypeError);
     expect(make).toThrow(
-      `openaiModel: the baseURL of the client must be a URL with a host, got ${JSON.stringify(baseURL)}. Fix it, or set id`,
+      `openaiModel: the baseURL of the client must be a URL with a host, got ${shown}. Fix it, or set id`,
     );
   });
 

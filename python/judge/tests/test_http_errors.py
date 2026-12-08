@@ -325,7 +325,11 @@ def test_error_body_does_not_wait_for_bytes_after_cap(transport: HttpTransport |
 
     with server(StalledError) as url:
         model = openai_decisions(
-            base_url=url, api_key="fake", model="m", transport=transport, request_timeout_ms=500
+            base_url=url,
+            api_key="fake",
+            model="m",
+            transport=transport,
+            request_timeout_ms=500,
         )
         request = DecisionRequest({}, [{"kind": "yesNo", "name": "q1", "text": "Check?"}])
         try:

@@ -33,6 +33,14 @@ def loads_strict(text: str | bytes, *, parse_int: Callable[[str], int | float] =
     return json.loads(text, parse_constant=_bad_constant, parse_int=parse_int)
 
 
+def wire_int(text: str) -> int | float:
+    """An integer of an HTTP reply as ECMAScript reads it: exact within ±2^53, else a double."""
+    # 2^53 has 16 digits: a longer text is out of range and is never parsed as an integer.
+    if len(text) <= 17 and abs(int(text)) <= 2**53:
+        return int(text)
+    return float(text)
+
+
 def is_model_client(model: object) -> bool:
     """True for an object with a string `id` and a callable `generate`: what a caller needs."""
     return isinstance(getattr(model, "id", None), str) and callable(

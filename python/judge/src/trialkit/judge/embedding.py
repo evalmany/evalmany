@@ -25,6 +25,7 @@ from trialkit.core.util import describe_value, error_message, trim_text
 from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
 from ._model import _timeout_seconds
+from ._openai_connection import check_openai_key, shown
 from ._reply import (
     MeteredResponseError,
     finite_number,
@@ -217,8 +218,7 @@ def _base_url(value: str) -> str:
                 return value.rstrip("/")
         except ValueError:
             pass
-    absent = value is None or (type(value) is str and not value)
-    received = describe_value(value) if absent else "a redacted URL"
+    received = shown(value, "a redacted URL")
     raise ValueError(
         "openai_embedding: base_url must be an ASCII HTTP(S) URL without credentials, query or "
         f"fragment, got {received}"
@@ -238,14 +238,7 @@ def openai_embedding(
     endpoint = f"{_base_url(base_url)}/embeddings"
     if not isinstance(model, str) or not trim_text(model):
         raise TypeError(f"{who}: model must be a nonblank string, got {describe_value(model)}")
-    if (
-        not isinstance(api_key, str)
-        or not api_key
-        or not all(32 < ord(char) < 127 for char in api_key)
-    ):
-        absent = api_key is None or (type(api_key) is str and not api_key)
-        received = describe_value(api_key) if absent else "a redacted value"
-        raise TypeError(f"{who}: api_key must be a nonempty visible ASCII string, got {received}")
+    check_openai_key(who, api_key)
     check_transport(who, transport)
     timeout = _timeout_seconds(who, request_timeout_ms)
     if request_timeout_ms > 2_147_483_647:
@@ -275,6 +268,7 @@ def _embedding_client(  # noqa: PLR0913 - validated settings and request headers
             timeout,
             transport,
             max_reply_bytes=_MAX_REPLY_BYTES,
+            api_key=api_key,
         ),
     )
 

@@ -3,6 +3,7 @@
 // imports it needs the same version of core, which its peer range already asks for. It uses only
 // ECMAScript and web APIs, so it runs in every runtime.
 export { checkTrialDispatch } from './deadline.js';
+export { redactDiagnostic, redactError } from './diagnostic.js';
 export { canonicalCases } from './hash.js';
 export { Html, html, raw } from './html.js';
 export {

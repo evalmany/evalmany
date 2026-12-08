@@ -218,6 +218,7 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
                 {**extra, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
                 timeout,
                 transport,
+                api_key=api_key,
             ),
         )
     if "embedding" in ids:

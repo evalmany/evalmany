@@ -33,6 +33,7 @@ from ._dialects import (
     responses_reply,
 )
 from ._http import Transport, check_transport
+from ._openai_connection import shown
 from .http import HttpTransport
 
 # The port is in `trialkit.core`: this module re-exports it for the modules of this package.
@@ -160,6 +161,7 @@ def _openai_model(  # noqa: PLR0913 - the documented options and the shared head
         {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         _timeout_seconds(who, request_timeout_ms),
         transport,
+        api_key=api_key,
     )
     return _OpenAIModel(
         selected_id, model, api, max_output_tokens_param or "max_completion_tokens", connection
@@ -195,6 +197,7 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
         },
         _timeout_seconds(who, request_timeout_ms),
         transport,
+        api_key=api_key,
     )
     return _AnthropicModel(selected_id, model, connection)
 
@@ -204,10 +207,15 @@ def _check_connection(who: str, base_url: str, api_key: str, model: str) -> tupl
 
     The port is `None` for the default port of the scheme.
     """
-    parsed = urllib.parse.urlsplit(base_url)
-    host = parsed.hostname
+    parsed: urllib.parse.SplitResult | None
+    try:
+        parsed = urllib.parse.urlsplit(base_url)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:
+        parsed = host = port = None
     if (
-        parsed.scheme not in ("http", "https")
+        parsed is None
+        or parsed.scheme not in ("http", "https")
         or not host
         or parsed.username
         or parsed.password
@@ -215,13 +223,13 @@ def _check_connection(who: str, base_url: str, api_key: str, model: str) -> tupl
         or parsed.fragment
     ):
         raise ValueError(
-            f"{who}: base_url must be an HTTP URL with a host, got {describe_value(base_url)}"
+            f"{who}: base_url must be an HTTP URL with a host, "
+            f"got {shown(base_url, 'a redacted URL')}"
         )
     if not isinstance(model, str) or not model:
         raise TypeError(f"{who}: model must be a non-empty string, got {describe_value(model)}")
     if not isinstance(api_key, str) or not api_key:
         raise TypeError(f"{who}: api_key must be a non-empty string")
-    port = parsed.port
     return host, None if (parsed.scheme, port) in (("http", 80), ("https", 443)) else port
 
 

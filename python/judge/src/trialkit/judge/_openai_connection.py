@@ -8,7 +8,7 @@ from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value
 
 
-def _shown(value: object, redacted: str) -> str:
+def shown(value: object, redacted: str) -> str:
     """An absent value as it is, since it holds no secret, and any other as `redacted`."""
     absent = value is None or (type(value) is str and not value)
     return describe_value(value) if absent else redacted
@@ -32,11 +32,11 @@ def openai_base_url(who: str, value: object) -> str:
                 return parsed.geturl().rstrip("/")
         except ValueError:
             pass
-    shown = _shown(value, "a redacted URL")
+    text = shown(value, "a redacted URL")
     raise misuse(
         TypeError(
             f"{who}: base_url must be an HTTP(S) URL with a host and without credentials, "
-            f"query or fragment, got {shown}"
+            f"query or fragment, got {text}"
         )
     )
 
@@ -45,5 +45,5 @@ def check_openai_key(who: str, value: object) -> str:
     """The key when it is a nonempty visible ASCII string. A rejected key is never shown."""
     if isinstance(value, str) and value and all(32 < ord(char) < 127 for char in value):
         return value
-    shown = _shown(value, "a redacted value")
-    raise misuse(TypeError(f"{who}: api_key must be a nonempty visible ASCII string, got {shown}"))
+    text = shown(value, "a redacted value")
+    raise misuse(TypeError(f"{who}: api_key must be a nonempty visible ASCII string, got {text}"))

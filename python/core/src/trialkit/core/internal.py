@@ -9,6 +9,7 @@ separates these helpers in `@trialkit/core/internal`.
 """
 
 from trialkit.core._context import TrialContext
+from trialkit.core._diagnostic import redact_diagnostic, redact_error
 from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import parse_json_line, read_json_int
@@ -63,6 +64,8 @@ __all__ = [
     "parse_json_line",
     "plain_result",
     "read_json_int",
+    "redact_diagnostic",
+    "redact_error",
     "require_plain_function",
     "retrieve_exception",
     "utf16_order",

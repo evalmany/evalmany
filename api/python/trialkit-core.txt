@@ -305,6 +305,10 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     checks: Sequence[SetCheck] = ...
     def __post_init__(self) -> None: ...
 
+=== core/_diagnostic.pyi ===
+def redact_diagnostic(text: str, key: str) -> str: ...
+def redact_error(error: BaseException, key: str) -> BaseException: ...
+
 === core/_discover.pyi ===
 import os
 from collections.abc import Callable as Callable, Sequence
@@ -1385,6 +1389,7 @@ class _Once(Generic[T]):
 
 === core/internal.pyi ===
 from trialkit.core._context import TrialContext
+from trialkit.core._diagnostic import redact_diagnostic as redact_diagnostic, redact_error as redact_error
 from trialkit.core._discover import discover_jsonl_files as discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax as valid_json_syntax
 from trialkit.core._jsonl import parse_json_line as parse_json_line, read_json_int as read_json_int
@@ -1395,7 +1400,7 @@ from trialkit.core._trial import _copy_input as copy_input
 from trialkit.core._util import MAX_CASE_FILE_DEPTH as MAX_CASE_FILE_DEPTH, call_function as call_function, call_in_thread as call_in_thread, case_row as case_row, case_row_too_deep as case_row_too_deep, check_paths as check_paths, plain_result as plain_result, require_plain_function as require_plain_function, retrieve_exception as retrieve_exception
 from trialkit.core.stats import _PassRateCounts as PassRateCounts
 
-__all__ = ['discover_jsonl_files', 'valid_json_syntax', 'parse_json_line', 'read_json_int', 'javascript_items', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'validate_spans', 'copy_input', 'MAX_CASE_FILE_DEPTH', 'call_function', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'plain_result', 'require_plain_function', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
+__all__ = ['redact_diagnostic', 'redact_error', 'discover_jsonl_files', 'valid_json_syntax', 'parse_json_line', 'read_json_int', 'javascript_items', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'validate_spans', 'copy_input', 'MAX_CASE_FILE_DEPTH', 'call_function', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'plain_result', 'require_plain_function', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
 
 def check_trial_dispatch(ctx: TrialContext) -> None: ...
 

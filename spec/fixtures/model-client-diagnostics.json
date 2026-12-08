@@ -1,0 +1,19 @@
+{
+  "apiKey": "fake-\"with'\\key",
+  "baseUrl": "https://example.invalid/v1",
+  "detail": "provider detail",
+  "spellings": ["fake-\"with'\\key", "fake-\\\"with'\\\\key", "fake-\"with\\'\\\\key"],
+  "keyLengths": [{ "key": "1234567", "hidden": false }, { "key": "12345678", "hidden": true }],
+  "copyPrefixes": { "typescript": "RangeError: ", "python": "builtins.ValueError: " },
+  "maxLinks": 100,
+  "urls": [
+    {
+      "value": "https://url-user:url-password@example.invalid/v1?token=query-secret&sig=signed-secret",
+      "hides": ["url-user", "url-password", "query-secret", "signed-secret"]
+    },
+    {
+      "value": "https://malformed-user:malformed-password@[invalid?token=malformed-secret",
+      "hides": ["malformed-user", "malformed-password", "malformed-secret"]
+    }
+  ]
+}

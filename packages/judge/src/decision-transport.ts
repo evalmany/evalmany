@@ -1,4 +1,5 @@
 import { infrastructureError, isInfrastructureError } from '@trialkit/core';
+import { redactDiagnostic, redactError } from '@trialkit/core/internal';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
 
 interface Options {
@@ -93,6 +94,20 @@ async function boundedJson(
     signal.removeEventListener('abort', cancel);
     if (!signal.aborted) cancel();
     reader.releaseLock();
+  }
+}
+
+/** Hides the key in the `error` objects that `chatProviderError` quotes: the reply's and the first choice's. */
+function redactReplyErrors(raw: unknown, apiKey: string): void {
+  if (!isPlainObject(raw)) return;
+  const choices = raw['choices'];
+  const first = Array.isArray(choices) ? choices[0] : undefined;
+  for (const holder of [raw['error'], isPlainObject(first) ? first['error'] : undefined]) {
+    if (!isPlainObject(holder)) continue;
+    for (const field of ['type', 'code', 'message']) {
+      const value = holder[field];
+      if (typeof value === 'string') holder[field] = redactDiagnostic(value, apiKey);
+    }
   }
 }
 
@@ -236,20 +251,28 @@ export async function decisionPost(options: Options): Promise<unknown> {
       controller.signal.throwIfAborted();
       if (!response.ok && attempt < 2 && retryable(response)) {
         const delay = retryDelay(response.headers, attempt);
-        await response.body?.cancel();
+        void response.body?.cancel().catch(() => {});
         await pause(delay, controller.signal);
         continue;
       }
       if (!response.ok) await httpFailure(id, response, controller);
-      return successJson(response, options, controller);
+      const reply = await successJson(response, options, controller);
+      redactReplyErrors(reply, apiKey);
+      return reply;
     }
   }
 
   try {
     return await Promise.race([request(), stopped]);
   } catch (error) {
-    if (controller.signal.aborted || isInfrastructureError(error)) throw error;
-    throw infrastructureError(`${id}: ${errorMessage(error)}`, { cause: error });
+    if (controller.signal.aborted && !isInfrastructureError(error)) throw error;
+    // Every error leaves here through one redaction, whoever made it.
+    throw redactError(
+      isInfrastructureError(error)
+        ? error
+        : infrastructureError(`${id}: ${errorMessage(error)}`, { cause: error }),
+      apiKey,
+    );
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);

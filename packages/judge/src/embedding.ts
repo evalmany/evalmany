@@ -3,6 +3,7 @@ import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
 import { decisionPost } from './decision-transport.js';
 import { readPortUsage, recordReplyUsage, tokenUsage } from './model-reply.js';
+import { checkOpenaiKey, describeRedacted } from './openai-connection.js';
 import {
   isMeteredResponseError,
   MeteredResponseError,
@@ -182,9 +183,7 @@ function embeddingEndpoint(who: string, baseUrl: string): string {
   const credentials = typeof baseUrl === 'string' && /^[^:]+:\/\/[^/?#]*@/u.test(baseUrl);
   if (!url || credentials || /[^!-~]|[?#\\]/u.test(baseUrl))
     throw new TypeError(
-      `${who}: baseUrl must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${
-        baseUrl == null || baseUrl === '' ? describeValue(baseUrl) : 'a redacted URL'
-      }`,
+      `${who}: baseUrl must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(baseUrl, 'a redacted URL')}`,
     );
   return `${baseUrl.replace(/\/+$/u, '')}/embeddings`;
 }
@@ -203,12 +202,7 @@ export function openaiEmbedding(options: OpenAIEmbeddingOptions): EmbeddingClien
   const endpoint = embeddingEndpoint(who, baseUrl);
   if (!nonblank(model))
     throw new TypeError(`${who}: model must be a nonblank string, got ${describeValue(model)}`);
-  if (typeof apiKey !== 'string' || apiKey === '' || /[^!-~]/u.test(apiKey))
-    throw new TypeError(
-      `${who}: apiKey must be a nonempty visible ASCII string, got ${
-        apiKey == null || apiKey === '' ? describeValue(apiKey) : 'a redacted value'
-      }`,
-    );
+  checkOpenaiKey(who, apiKey);
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);
   if (

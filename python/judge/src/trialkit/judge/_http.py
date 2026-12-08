@@ -27,10 +27,10 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 
 from trialkit.core import InfrastructureError
-from trialkit.core.internal import call_in_thread
+from trialkit.core.internal import call_in_thread, redact_diagnostic, redact_error
 from trialkit.core.util import describe_value, error_message
 
-from ._reply import loads_strict
+from ._reply import loads_strict, wire_int
 from ._text import escape_surrogates
 from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect, _read_error_body
 
@@ -48,9 +48,27 @@ class Transport:
     timeout: float
     inner: HttpTransport | None = field(default=None, repr=False)
     max_reply_bytes: int | None = None
+    # The key that the headers carry. Every diagnostic is redacted with it.
+    api_key: str = field(default="", repr=False)
 
     async def post(self, body: Mapping[str, Any]) -> Any:
-        """Sends `body` as JSON and returns the JSON of the reply."""
+        """Sends `body` as JSON and returns the JSON of the reply.
+
+        An error that leaves this method has no spelling of the key in its message or its causes.
+        """
+        try:
+            reply = await self._send(body)
+        except InfrastructureError as error:
+            failure = redact_error(error, self.api_key)
+            if failure is error:
+                raise
+        else:
+            _redact_reply_errors(reply, self.api_key)
+            return reply
+        # Outside the handler, so the original is not the context of the copy.
+        raise failure
+
+    async def _send(self, body: Mapping[str, Any]) -> Any:
         cancelled = threading.Event()
         failures: list[OSError] = []
         deadline = time.monotonic() + self.timeout
@@ -142,9 +160,8 @@ class Transport:
     def _json(self, content: bytes) -> Any:
         self._check_reply_size(len(content))
         try:
-            if self.max_reply_bytes is None:
-                return loads_strict(content)
-            return loads_strict(content.decode("utf-8-sig"), parse_int=float)
+            # Integers read as in ECMAScript: a huge one is a double and can overflow to `inf`.
+            return loads_strict(content.decode("utf-8-sig"), parse_int=wire_int)
         except (ValueError, RecursionError) as error:
             raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
 
@@ -193,6 +210,20 @@ def check_transport(who: str, transport: HttpTransport | None) -> None:
         raise TypeError(
             f"{who}: transport must be a synchronous function, got {describe_value(transport)}"
         )
+
+
+def _redact_reply_errors(reply: Any, api_key: str) -> None:
+    """Hides the key in the provider error objects of a reply. Chat and Responses read them."""
+    if not isinstance(reply, dict):
+        return
+    choices = reply.get("choices")
+    first = choices[0] if isinstance(choices, list) and choices else None
+    for holder in (reply.get("error"), first.get("error") if isinstance(first, dict) else None):
+        if isinstance(holder, dict):
+            for field_name in ("type", "code", "message"):
+                value = holder.get(field_name)
+                if isinstance(value, str):
+                    holder[field_name] = redact_diagnostic(value, api_key)
 
 
 async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureError:

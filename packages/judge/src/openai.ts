@@ -13,7 +13,7 @@ import { decisionHttp } from './decision-http.js';
 import { decisionPost } from './decision-transport.js';
 import { type EmbeddingClient, openaiEmbedding } from './embedding.js';
 import { addJson, tokenUsage } from './model-reply.js';
-import { checkOpenaiKey, openaiBaseUrl } from './openai-connection.js';
+import { checkOpenaiKey, describeRedacted, openaiBaseUrl } from './openai-connection.js';
 import { MeteredResponseError } from './reply.js';
 import type { VisionModelClient } from './vision.js';
 import { type TextPart, type VisionPart, visionPart } from './vision-parts.js';
@@ -423,7 +423,7 @@ function serverName(baseURL: string | undefined): string {
   const host = parsed?.hostname ?? '';
   if (host === '' || parsed === undefined) {
     throw new TypeError(
-      `openaiModel: the baseURL of the client must be a URL with a host, got ${describeValue(baseURL)}. Fix it, or set id`,
+      `openaiModel: the baseURL of the client must be a URL with a host, got ${describeRedacted(baseURL, 'a redacted URL')}. Fix it, or set id`,
     );
   }
   if (host.startsWith('[') || /^(?:[0-9]+\.){3}[0-9]+$/.test(host)) return parsed.host;

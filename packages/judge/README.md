@@ -1058,7 +1058,7 @@ export function judgeProvider(apiKey: string) {
 ```
 
 - **Required:** `baseURL` includes the API path. Pass `apiKey` explicitly; the library does not read the environment. Set at least one of `models.text`, `models.decisions`, `models.vision` and `models.embedding`. The result keys are `model`, `decisions`, `vision` and `embedding`, respectively. Omitted keys are absent at runtime and from the inferred type. The provider must support the selected routes and models.
-- **Optional:** `headers` defaults to no extra fields. The client sets `Authorization` and `Content-Type`. `fetch` defaults to global `fetch`. `requestTimeoutMs` defaults to `120000` and covers retries and body reads. See the [wire contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
+- **Optional:** `headers` defaults to no extra fields. The client sets `Authorization` and `Content-Type`. `fetch` defaults to global `fetch`. `requestTimeoutMs` defaults to `120000` and covers retries and body reads. Errors and their causes never show `apiKey` or URL credentials. See the [wire contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
 - **Vision:** Pass the `vision` port as `model` to `imageMetricJudge`. It sends PNG or JPEG bytes from the vision request as image data URLs to Chat Completions. Text also uses Chat Completions. Use the separate adapters to supply your own SDK client or select Responses.
 
 ### Separate adapters
@@ -1071,7 +1071,7 @@ export function judgeProvider(apiKey: string) {
 
 ### Rules
 
-- **SDK transport and retries:** All three adapters leave HTTP transport and retries to their underlying SDK, do not stream, preserve reply usage, and forward SDK errors to the judge (which wraps them as infrastructure errors).
+- **SDK transport and retries:** All three adapters leave HTTP transport and retries to their underlying SDK, do not stream, preserve reply usage, and forward SDK errors to the judge (which wraps them as infrastructure errors). Trialkit does not know your SDK's key, so redact its errors in your app.
 - **Anthropic rules:** Leading system messages join with a blank line (later system messages are misuse). Anthropic SDK 1.x uses API version `2026-10-21`, which rejects `temperature` on all models ([migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters-are-removed)). Leave `temperature` unset: `anthropicModel` refuses it before calling the SDK (including on 0.x) to match Python, and judges wrap that `TypeError` as an infrastructure error with cause.
 - **Reply validation:** Cut, refused, filtered, failed, or empty replies are infrastructure errors even with partial text. Invalid `model` or `id` options throw `TypeError` at client creation. See [model clients](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md).
 - **Usage reporting:** Missing input/output counts stay absent while reported `0` stays `0` (trial and run totals treat missing counts as `0`).

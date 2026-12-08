@@ -12,6 +12,7 @@ import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
+import { describeRedacted } from './openai-connection.js';
 import { MeteredResponseError } from './reply.js';
 
 export interface DecisionHttpOptions {
@@ -235,20 +236,17 @@ export function decisionHttp(
   const baseUrl =
     options.baseUrl ??
     (provider === 'typesafe' ? 'https://api.typesafe.ai' : 'https://api.openai.com');
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    throw new TypeError(`${who}: baseUrl must be an HTTP URL, got ${describeValue(baseUrl)}`);
-  }
+  const url = URL.parse(baseUrl);
   if (
-    !['http:', 'https:'].includes(url.protocol) ||
+    !(url && ['http:', 'https:'].includes(url.protocol)) ||
     url.username ||
     url.password ||
     url.search ||
     url.hash
   )
-    throw new TypeError(`${who}: baseUrl must be an HTTP URL, got ${describeValue(baseUrl)}`);
+    throw new TypeError(
+      `${who}: baseUrl must be an HTTP URL, got ${describeRedacted(baseUrl, 'a redacted URL')}`,
+    );
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);

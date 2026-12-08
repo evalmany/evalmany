@@ -307,3 +307,22 @@ def test_expected_only_case_edits_replay_the_same_reply_but_changed_requests_mis
             )
         )
         assert result.cases[0].outcome == outcome
+
+
+@pytest.mark.parametrize(
+    ("literal", "kind"),
+    [("9007199254740992", int), ("9007199254740993", float), ("1" + "0" * 400, type(None))],
+)
+def test_integers_in_a_reply_read_as_in_ecmascript(literal: str, kind: type) -> None:
+    body = (
+        b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"ok"}}],'
+        b'"usage":{"prompt_tokens":' + literal.encode() + b',"completion_tokens":4}}'
+    )
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(200, {}, body)
+
+    usage = asyncio.run(client(upstream).generate(ModelRequest(messages=[]))).usage
+    assert usage is not None
+    assert usage.output_tokens == 4
+    assert type(usage.input_tokens) is kind

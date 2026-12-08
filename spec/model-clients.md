@@ -6,6 +6,8 @@ A model client sends messages to a provider and returns a finished answer.
 - App-supplied SDKs own transport and retries for the TypeScript adapters that accept them.
 - The OpenAI-compatible factory, Python text clients and both languages' decision and embedding HTTP clients own the HTTP policy below.
 
+Trialkit does not know the key of an app-supplied SDK client or model port, so errors from those pass through as the SDK made them: redact them in the app.
+
 Image metrics use the separate [vision port](image-metrics.md). They reuse the same reply and usage rules.
 
 Embedding scorers use the separate app-owned port below. They do not send a text-generation request.
@@ -47,8 +49,7 @@ Invalid factory options fail at creation as misuse (`TypeError`), not as a quali
 - TypeScript accepts options from class instances as well as plain objects.
 - The factory rejects unknown top-level options by name: own enumerable keys in TypeScript, and extra keyword arguments in Python.
 - In Python this check runs before validating required options, so a misspelled required keyword reports `openai_compatible: <name> is not an option`.
-- Report invalid connection options without exposing header values, credentials, or any rejected nonempty URL or URL object.
-- Describe a redacted URL as `a redacted URL`.
+- Report invalid connection options without exposing header values or credentials. All HTTP clients describe a rejected nonempty URL or URL object as `a redacted URL`.
 
 For invalid `models`, the message starts with `openaiCompatible:` or `openai_compatible:`.
 
@@ -76,7 +77,7 @@ Send a system message with string `content`, followed by one user message with a
 - Encode the exact image bytes as standard padded base64 and send `{ "type": "image_url", "image_url": { "url": "data:<media type>;base64,<base64>" } }`.
 - Send the request's schema as Chat `response_format` with `strict: true`.
 - Do not send a temperature, token limit or image detail option.
-- Reuse Chat reply validation, including the reported model, structured JSON when the text parses, the original provider error, and metered errors for rejected replies with usage.
+- Reuse Chat reply validation, including the reported model, structured JSON when the text parses, redacted provider diagnostics, and metered errors for rejected replies with usage.
 
 Chat reply validation treats a provider `error` object at the top level or on the first choice as infrastructure, even with HTTP status 200 and partial text.
 
@@ -136,6 +137,13 @@ The model client owns HTTP behavior for every transport.
 - It returns the known status and headers with an empty body when the body is oversized or unreadable.
 - The status and retry headers still determine whether to retry.
 
+HTTP clients that take a key hide it in every diagnostic that comes from a provider reply, a transport error or a configured URL. They do this in one place, before the error reaches a message, a cause or a recorded trial.
+
+- The key goes in its raw, JSON-escaped and Python `repr` spellings. A key shorter than 8 characters is not redacted: it cannot be a real API key, and hiding it would blank client ids and error codes.
+- An HTTP(S) URL loses its user information and its query values.
+- The walk reads at most 100 links of an error's cause chain (`cause` in TypeScript, `__cause__` and `__context__` in Python). If a message among them holds the key or a URL secret, or more links follow, the chain is rebuilt from copies with redacted text, and links past the 100th are dropped. A copy of an `InfrastructureError` is one and keeps its message. Any other copy is a plain `Error` (TypeScript, with the original `name`) or `Exception` (Python) whose message starts with the class: `RangeError: <text>`, `builtins.ValueError: <text>`. A copy is never linked to the original through `cause`, `__cause__` or `__context__`. Other chains are left untouched.
+- Chat and Responses `error` objects in a successful reply are redacted too. Successful replies and reported usage do not change otherwise.
+
 Each Python attempt receives only the time remaining before that deadline, both as urllib's socket timeout and as `HttpRequest.timeout`. An attempt cannot reset the deadline, and no attempt starts after it.
 
 Decision and embedding HTTP clients retain at most 64 KiB of a final HTTP error body.
@@ -148,6 +156,7 @@ Decision and embedding HTTP clients retain at most 64 KiB of a final HTTP error 
 Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 120000: a finite number above 0 and at most 2147483647 milliseconds.
 
 - One deadline starts before the first attempt and covers every fetch, body read and retry delay.
+- TypeScript starts cancellation of an intermediate reply body without waiting for it. A body cancellation rejection does not prevent a retry.
 - Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice.
 - `x-should-retry: false` prevents retry; `true` enables retry for another non-success status.
 - A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds.
@@ -159,7 +168,7 @@ Zero, negative, blank and nonfinite `retry-after-ms` values do not select that h
 
 `fixtures/decisions/http.json` pins status sequences, retry hints, delays, one stalled-call deadline and invalid envelope constants in both languages.
 
-An `InfrastructureError` from an injected transport passes through unchanged and is not retried.
+An `InfrastructureError` from an injected transport keeps its classification and redacted message and is not retried.
 
 - The Python stdlib recorder uses it for save errors.
 - The Fetch and native HTTPX recorders report capture and save errors on the next request or close instead of failing a completed HTTP reply.
@@ -167,7 +176,7 @@ An `InfrastructureError` from an injected transport passes through unchanged and
 
 TypeScript retries only a current-realm `TypeError` with exact prototype `TypeError.prototype` and a recognized code on the error or its immediate cause: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`. A transparent proxy has the same observable type. If inspection throws, the error is terminal and retains the original thrown value as its cause.
 
-Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error passes through unchanged without retry, even with a connection failure as its cause.
+Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error is not retried, even with a connection failure as its cause.
 
 An app-supplied TypeScript SDK owns these HTTP policies around its injected fetch.
 
@@ -183,7 +192,7 @@ A client returns text only for a finished answer: Chat `stop`, Responses `comple
 - A refusal is an error even if text is also present.
 - Responses diagnostics quote a nonempty string refusal; an empty or non-string refusal is reported as `refusal: "refused"`, as in Python.
 - A non-success finish reason is an error even if text is present.
-- HTTP errors retain the provider's reason; TypeScript lets SDK errors propagate.
+- HTTP errors retain the provider's reason after redaction; TypeScript SDK adapters let SDK errors propagate.
 
 Chat reads the first choice's message text.
 
@@ -195,7 +204,7 @@ Chat reads the first choice's message text.
 - The AI SDK supplies its validated structured output when available.
 - Otherwise the judge decides whether the text is a valid verdict.
 
-Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading model text or decisions. A numeric overflow such as `1e400` is valid JSON syntax; usage validation drops its non-finite decoded count.
+Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading model text or decisions. Numbers read as in ECMAScript: an integer within ±2^53 stays exact and a larger one is a double. A numeric overflow such as `1e400`, or an integer with thousands of digits, is valid JSON syntax; usage validation drops its non-finite decoded count.
 
 | Usage        | Chat                                         | Responses                                | Anthropic                                                                  |
 | ------------ | -------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
@@ -307,3 +316,5 @@ A picker must return a string synchronously. A returned promise is misuse and is
 Both implementations replay every row through their actual transport: TypeScript through each tested SDK floor and current major with a fake fetch, and Python through a local HTTP server. No test makes a paid call. A person can run the manual recorder to replace examples with recorded replies; never run it in CI.
 
 `fixtures/custom-model-usage.json` pins usage validation for valid scoring and case-draft payloads. Tests pass `raw` values through as-is and map `counts` to `TokenUsage`. `recorded` pins the trial total; `draft` pins the unrounded port snapshot.
+
+`fixtures/model-client-diagnostics.json` pins diagnostic redaction in both languages. `apiKey` has quote and backslash characters; `spellings` lists its raw, JSON-escaped and `repr` forms. Put `detail` and every spelling into a provider error message, a transport exception and its cause, and a Chat `error` object (at the top level and on the first choice), then check that `detail` stays and no spelling does. Each row of `keyLengths` has a `key` that is hidden in text only when `hidden` is true (the limit is 8 characters). `copyPrefixes` holds the message prefix of the copy of a `RangeError` in TypeScript and of a `ValueError` in Python, and `maxLinks` the link limit. Each row of `urls` is a configured URL: creating a client with it fails with `a redacted URL` and none of its `hides` strings.

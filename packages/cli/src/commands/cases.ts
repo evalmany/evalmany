@@ -10,6 +10,7 @@ import type {
   TraceWhere,
 } from '@trialkit/cases/traces';
 import type { ModelClient } from '@trialkit/core';
+import { redactDiagnostic } from '@trialkit/core/internal';
 import { readCases } from '@trialkit/core/node';
 import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
 import type { SourceDocument } from '@trialkit/judge/generate';
@@ -213,17 +214,8 @@ function checkDraftKey(name: string, key: string): void {
 }
 
 function hideKey(error: unknown, key: string): unknown {
-  if (key === '') return error;
   const message = errorMessage(error);
-  const quote = key.includes("'") && !key.includes('"') ? '"' : "'";
-  const repr = key.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`);
-  const spellings = [JSON.stringify(key).slice(1, -1), repr, key].sort(
-    (a, b) => b.length - a.length,
-  );
-  const redact = (marker: string) =>
-    spellings.reduce((text, spelling) => text.replaceAll(spelling, marker), message);
-  const marked = redact('[redacted]');
-  const clean = spellings.some((spelling) => marked.includes(spelling)) ? redact('…') : marked;
+  const clean = redactDiagnostic(message, key);
   if (clean === message) return error;
   return error instanceof UsageError ? new UsageError(clean) : new Error(clean);
 }

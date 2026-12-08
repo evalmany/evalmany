@@ -262,6 +262,33 @@ for (const provider of ['openai', 'typesafe'] as const) {
   });
 }
 
+it.each(['pending', 'rejecting'])('retries despite %s body cancellation', async (behavior) => {
+  vi.useFakeTimers();
+  let calls = 0;
+  const cancel = vi.fn(() =>
+    behavior === 'pending'
+      ? Promise.withResolvers<void>().promise
+      : Promise.reject(new Error('body cancel failed')),
+  );
+  const client = openaiDecisions({
+    apiKey: 'fake',
+    model: 'm',
+    requestTimeoutMs: 20,
+    fetch: async () =>
+      ++calls === 1
+        ? new Response(new ReadableStream({ cancel }), {
+            status: 429,
+            headers: { 'retry-after-ms': '1' },
+          })
+        : Response.json(wire.openaiReply),
+  });
+  const reply = client.decide(wire.request).catch((error: unknown) => error);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(await reply).toMatchObject({ model: 'snapshot' });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(calls).toBe(2);
+});
+
 it.each([200, 400])('includes a stalled HTTP %s body in the request deadline', async (status) => {
   vi.useFakeTimers();
   let seen: AbortSignal | null | undefined;

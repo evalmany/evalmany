@@ -19,6 +19,7 @@ _MODULES = {
     "_context.py",
     "_decision.py",
     "_definitions.py",
+    "_diagnostic.py",
     "_discover.py",
     "_errors.py",
     "_events.py",

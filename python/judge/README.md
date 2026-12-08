@@ -975,7 +975,7 @@ def judge_provider(api_key: str) -> OpenAICompatiblePorts:
 
 - **Required:** `base_url` includes the API path. Pass `api_key` explicitly; the library does not read the environment. Pass `models` (`OpenAICompatibleModels`) and name at least one of `"text"`, `"decisions"`, `"vision"` and `"embedding"`. The result is a dictionary with the keys `model`, `decisions`, `vision` and `embedding`, respectively. A model you do not name has no key. The provider must support the selected routes and models.
 - **Optional:** `headers` defaults to no extra fields. The client sets `Authorization` and `Content-Type`. `transport` defaults to `None` (urllib). `request_timeout_ms` defaults to `120_000` and covers retries and body reads. Each port is built by the client that already owns it, so limits, errors and usage match. See the [wire contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
-- **Errors:** Invalid options raise `TypeError` at creation, before any request. Messages name the option and never show a key, a header value or a rejected URL.
+- **Errors:** Invalid options raise `TypeError` at creation, before any request. Messages name the option and never show a key, a header value or a rejected URL. Errors from the HTTP clients and their causes hide `api_key` and URL credentials too.
 - **Vision:** Pass the `vision` port as `model` to `image_metric_judge`. It sends PNG or JPEG bytes from the vision request as image data URLs to Chat Completions. Text also uses Chat Completions. Use `openai_model` to select Responses.
 
 ### Gateway, auth headers and proxy
