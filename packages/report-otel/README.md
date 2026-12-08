@@ -46,9 +46,9 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 | `trialkit.trial <case id> #<n>` | Case           | `trialkit.case_id`, `trialkit.trial`, `trialkit.outcome`, `trialkit.score.<name>.value` / `.pass`, optional `trialkit.tokens.input` / `.output` and `trialkit.task_trace_id`. |
 
 - **Span hierarchy and timestamps:**
-  - Event times set span start and end. RFC 3339 timestamps accept lowercase `t`, lowercase `z`, and numeric timezone offsets.
+  - Event times set span start and end. A time is an [RFC 3339 time with `Z` or an offset](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md#event-times); a completion dated before its start ends the span at its start.
   - Event times truncate to whole milliseconds; recorded relative offsets keep nanosecond precision.
-  - The reporter rejects event, span, or log timestamps outside OTLP's unsigned 64-bit nanosecond range (including nonfinite offsets in history). Invalid event times close open spans at their own start times with `ERROR` status.
+  - The reporter rejects event, span, or log timestamps outside OTLP's unsigned 64-bit nanosecond range (including nonfinite offsets in history). Event times that are no time close open spans at their own start times with `ERROR` status.
   - A case skipped before starting gets a zero-duration case span at completion time with `trialkit.reason` (when recorded) and no trial span.
   - A skipped open trial ends at `CaseCompleted` with outcome `skip`. It keeps `skip` in both outcome attributes even when earlier trials decided the case. The case span keeps that verdict, and the reporter invents no score or trial completion.
   - Recorded `TrialCompleted.spans` become trial descendants using recorded parent IDs (missing parents attach to the trial). Parents start first and children end first.

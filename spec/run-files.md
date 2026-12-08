@@ -60,6 +60,23 @@ Path selection follows [Folders that a reader reads](#folders-that-a-reader-read
 
 The JavaScript file reporter works in Node.js, Bun and Deno without a global Node `Buffer`. UTF-8 short-write offsets count bytes, not string characters.
 
+## Event times
+
+The `time` of an event is an RFC 3339 date-time with an explicit zone:
+
+```text
+YYYY-MM-DD ("T" | "t") HH:MM:SS ["." digit+] ("Z" | "z" | ("+" | "-") HH:MM)
+```
+
+- The digits are ASCII digits `0-9`.
+- The date is a real date of the proleptic Gregorian calendar, years `0000` to `9999`.
+- The hour is 00 to 23, the minute and the second 00 to 59 (no `24:00:00`, no leap second), the offset hour 00 to 23 and the offset minute 00 to 59.
+- Seconds and a zone are required. A date without a time, a time without a zone and a zone without a colon (`+0530`) are not times.
+- The fraction has any number of digits. A reader keeps the first three, so a time has whole milliseconds.
+- The value is the instant in UTC, in milliseconds since the epoch. `-00:00` is `Z`. The instant must fall in the years `0000` to `9999` of UTC, so `9999-12-31T23:59:59-23:59` is not a time.
+
+Core writes `YYYY-MM-DDTHH:MM:SS.mmmZ`. One parser in each language reads the other forms: `parseTime` in `@trialkit/core/internal` and `parse_time` in `trialkit.core.internal`. It returns `undefined` or `None` for text that is not a time. The command line (event `time`, `--since`), the MLflow upload and the OpenTelemetry reporter use it, and no package keeps its own parser. [times.json](fixtures/times.json) pins the rule: each row has the text and its milliseconds, or `null`.
+
 ## The corpus of odd files
 
 `fixtures/read-runs/expected.json` lists the runs and problems that both readers must produce for each corpus file.

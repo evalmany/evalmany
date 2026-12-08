@@ -26,10 +26,9 @@ from trialkit.cli._json import to_json
 from trialkit.cli._model._counts import safe_count
 from trialkit.cli._output import _write
 from trialkit.cli._rerun import rerun_hint
-from trialkit.cli._time import parse_time
 from trialkit.cli._util import compare_names, names_order
 from trialkit.core import ReadEvent, ReadRun
-from trialkit.core.internal import js_number
+from trialkit.core.internal import js_number, parse_time
 
 _LIMIT = 20
 _TEXT_LIMIT = 300

@@ -43,8 +43,8 @@ result = asyncio.run(run_eval(definition, reporters=reporters))
 
 - **Shared specification:** Python and TypeScript export identical names, parents, attributes, statuses, and nanosecond times per [`spec/reporters.md`](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md) and [TypeScript `Spans`](https://github.com/lzehrung/trialkit/blob/main/packages/report-otel/README.md#spans). For Datadog, follow [the TypeScript Datadog guide](https://github.com/lzehrung/trialkit/blob/main/packages/report-otel/README.md#send-to-datadog-llm-observability) with `gen_ai=True` and the Python OTLP exporter.
 - **Span hierarchy and timestamps:**
-  - RFC 3339 timestamps accept lowercase `t`, lowercase `z`, and numeric timezone offsets. Event times truncate to whole milliseconds; recorded relative offsets keep nanosecond precision.
-  - The reporter rejects event, span, or log timestamps outside OTLP's unsigned 64-bit nanosecond range (including nonfinite recorded offsets). Invalid event times close open spans at their own start times with `ERROR` status.
+  - A time is an [RFC 3339 time with `Z` or an offset](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md#event-times); a completion dated before its start ends the span at its start. Event times truncate to whole milliseconds; recorded relative offsets keep nanosecond precision.
+  - The reporter rejects event, span, or log timestamps outside OTLP's unsigned 64-bit nanosecond range (including nonfinite recorded offsets). Event times that are no time close open spans at their own start times with `ERROR` status.
   - A case skipped before starting gets a zero-duration case span at completion time with `trialkit.reason` (when recorded) and no trial span.
   - A skipped trial keeps `skip` in both outcome attributes even when earlier trials decided the case. The case span keeps that verdict, and no score or trial completion is invented.
 - **Attributes and events:**

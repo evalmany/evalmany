@@ -199,6 +199,13 @@
       "start": 0,
       "end": 0,
       "errorAt": "event time"
+    },
+    {
+      "name": "terminal event time has no zone",
+      "terminalTime": "2026-10-31T12:00:00.100",
+      "start": 0,
+      "end": 0,
+      "errorAt": "event time"
     }
   ],
   "spans": {

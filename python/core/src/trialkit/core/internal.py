@@ -24,6 +24,7 @@ from trialkit.core._jsontext import (
 )
 from trialkit.core._logs import MAX_LOG_BYTES
 from trialkit.core._spans import validate_spans
+from trialkit.core._time import parse_time
 from trialkit.core._trial import _copy_input as copy_input
 from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
@@ -62,6 +63,7 @@ __all__ = [
     "json_text",
     "nests_too_deep",
     "parse_json_line",
+    "parse_time",
     "plain_result",
     "read_json_int",
     "redact_diagnostic",

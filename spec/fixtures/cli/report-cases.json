@@ -826,5 +826,23 @@
       "trialkit: warning: hist/a.jsonl: run 00000000-0000-4000-8000-000000000001: 373 malformed or over-limit trialkit.log.v1 attachment(s); skipped"
     ],
     "expected": "expected/report-limit-log-bytes.txt"
+  },
+  {
+    "name": "report-time-range",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "time": "9999-12-31T23:59:59+23:59",
+        "labels": { "model": "late" },
+        "cases": [{ "id": "c1" }]
+      },
+      {
+        "time": "0000-01-01T00:00:00-23:59",
+        "labels": { "model": "early" },
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-time-range.txt"
   }
 ]

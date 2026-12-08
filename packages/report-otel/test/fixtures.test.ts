@@ -9,7 +9,7 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import type { TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
-import { otelReporter } from '../src/index.js';
+import { type OtelTracer, otelReporter } from '../src/index.js';
 
 // The events and the spans of spec/fixtures/otel-export are the ones that the Python tests read:
 // both reporters export the same spans for the same events.
@@ -128,6 +128,32 @@ describe('the shared OpenTelemetry export fixtures', () => {
     expect(withoutAttributes(rich)).toEqual(withoutAttributes(plain));
     for (const [index, span] of plain.entries()) {
       expect(rich[index]?.attributes).toMatchObject(span.attributes);
+    }
+  });
+
+  it('hands the tracer an end that is no earlier than the start, whatever the tracer does', async () => {
+    const provider = new BasicTracerProvider();
+    try {
+      const sdk: OtelTracer = provider.getTracer('fixture');
+      const spans: { name: string; start: number; end: number }[] = [];
+      const tracer: OtelTracer = {
+        startSpan(...args) {
+          const span = sdk.startSpan(...args);
+          const end = span.end.bind(span);
+          span.end = (time) => {
+            spans.push({ name: args[0], start: Number(args[1]?.startTime), end: Number(time) });
+            end(time);
+          };
+          return span;
+        },
+      };
+      const reporter = otelReporter({ tracer });
+      for (const event of eventsOf('timestamp-spellings')) await reporter.onEvent(event);
+      const backwards = spans.find((span) => span.name === 'trialkit.run backwards');
+      expect(backwards?.end).toBe(backwards?.start);
+      for (const span of spans) expect(span.end).toBeGreaterThanOrEqual(span.start);
+    } finally {
+      await provider.shutdown();
     }
   });
 

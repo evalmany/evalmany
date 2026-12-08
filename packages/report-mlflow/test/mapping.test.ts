@@ -6,12 +6,11 @@ import {
   type Score,
   type TrialCompleted,
 } from '@trialkit/core';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   assessmentsOf,
   judgeOf,
   judgeParams,
-  millis,
   RateTally,
   runMetrics,
   runParams,
@@ -91,22 +90,6 @@ describe('safeKey', () => {
     ['', ''],
   ])('turns %j into %j', (text, key) => {
     expect(safeKey(text)).toBe(key);
-  });
-});
-
-describe('millis', () => {
-  it('reads an ISO 8601 time', () => {
-    expect(millis('2026-01-01T00:00:00.250Z')).toBe(Date.UTC(2026, 0, 1, 0, 0, 0, 250));
-  });
-
-  it('gives the current time for text that is no time', () => {
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_767_225_600_123);
-    try {
-      expect(millis('not a time')).toBe(1_767_225_600_123);
-      expect(clock).toHaveBeenCalledOnce();
-    } finally {
-      clock.mockRestore();
-    }
   });
 });
 

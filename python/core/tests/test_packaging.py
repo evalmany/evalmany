@@ -42,6 +42,7 @@ _MODULES = {
     "_spans.py",
     "_stream.py",
     "_testform.py",
+    "_time.py",
     "_trial.py",
     "_usage.py",
     "_util.py",

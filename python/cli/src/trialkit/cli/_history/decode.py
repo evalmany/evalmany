@@ -15,9 +15,8 @@ from typing import Any, Literal
 from trialkit.cli._history.sample import InvalidSample, recorded_sample
 from trialkit.cli._history.types import CASE_OUTCOMES, RecordedError, RunPolicy, SampleRecord
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, safe_count
-from trialkit.cli._time import parse_time
 from trialkit.core import FileRuns, ReadEvent, read_runs
-from trialkit.core.internal import json_text
+from trialkit.core.internal import json_text, parse_time
 from trialkit.core.util import canonical_json, is_plain_object
 
 JUDGE_FIELDS = ("template", "model", "promptHash", "settingsHash", "promptSource")

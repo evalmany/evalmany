@@ -215,7 +215,7 @@ class _OtelReporter:
         spans = event.get("spans")
         if spans is not None:
             _record_spans(self._tracer, trial, spans, end // NS_PER_MS)
-        _end_span(trial.span, end, message)
+        _end_span(trial, end, message)
         # The trial stays known until its span has ended: after a tracer error, `_abandon_run`
         # ends it.
         del case.trials[event["trial"]]
@@ -241,7 +241,7 @@ class _OtelReporter:
             if self._gen_ai:
                 fields = {"case_id": event["caseId"], "trial": number, "outcome": "skip"}
                 trial.span.set_attributes(metadata(run.identity, fields))
-            _end_span(trial.span, end)
+            _end_span(trial, end)
             del case.trials[number]
         case.span.set_attribute("trialkit.outcome", outcome)
         if self._gen_ai:
@@ -251,7 +251,7 @@ class _OtelReporter:
         message = None
         if outcome == "error":
             message = case.error if case.error is not None else _error_reason(event)
-        _end_span(case.span, end, message)
+        _end_span(case, end, message)
         # The case stays known until its span has ended: after a tracer error, `_abandon_run`
         # ends it.
         del run.cases[event["caseId"]]
@@ -268,7 +268,7 @@ class _OtelReporter:
             fields["stopped_by"] = stopped_by
         if self._gen_ai:
             run.span.set_attributes(metadata(run.identity, fields))
-        _end_run(run, lambda opened: _end_span(opened.span, end))
+        _end_run(run, lambda opened: _end_span(opened, end))
 
     def _abandon_run(self, run: _Run, event: Event, error: Exception) -> None:
         """Ends a run after a tracer error.
@@ -373,10 +373,11 @@ def _record_spans(
         raise failure
 
 
-def _end_span(span: trace.Span, end: int, error: str | None = None) -> None:
+def _end_span(opened: _OpenSpan, end: int, error: str | None = None) -> None:
+    """Ends a span at `end`, or at its start when `end` is earlier."""
     if error is not None:
-        span.set_status(Status(StatusCode.ERROR, wire_text(error)))
-    span.end(end)
+        opened.span.set_status(Status(StatusCode.ERROR, wire_text(error)))
+    opened.span.end(max(end, opened.start_ns))
 
 
 def _stopped(error: BaseException) -> str:

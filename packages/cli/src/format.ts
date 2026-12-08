@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { percent, plural } from '@trialkit/core/internal';
+import { percent, plural, requireTime } from '@trialkit/core/internal';
 import type { CaseRecord, JudgeFields, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 
@@ -23,7 +23,7 @@ export function intervalText({ low, high }: RateEstimate): string | undefined {
 
 /** `2026-10-31 14:05`, in UTC. */
 export function timeText(iso: string): string {
-  return new Date(iso).toISOString().slice(0, 16).replace('T', ' ');
+  return new Date(requireTime(iso)).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 /** The `commit` label, shortened to 7 characters when it is a git hash, or `–`. */

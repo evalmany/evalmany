@@ -1,0 +1,18 @@
+## trialkit report
+
+1 eval, 2 runs, from 0000-01-01 23:59 to 9999-12-31 00:00 UTC. Series by model.
+
+### classify
+
+| Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
+| early | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 0000-01-01 23:59 |
+| late | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 9999-12-31 00:00 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No series has two completed runs to compare.
+
+Source JSONL for run 00000000-0000-4000-8000-000000000002: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000001: hist/a.jsonl

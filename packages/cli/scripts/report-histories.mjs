@@ -94,7 +94,7 @@ function runEvents(run, position) {
   const base = {
     schemaVersion: 1,
     runId: `00000000-0000-4000-8000-${String(position).padStart(12, '0')}`,
-    time: time(minute),
+    time: run.time ?? time(minute),
   };
   return [
     {

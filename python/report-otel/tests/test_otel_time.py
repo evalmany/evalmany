@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from trialkit.report_otel._time import epoch_ms, event_ns, js_round, offset_ns
+from trialkit.report_otel._time import event_ns, js_round, offset_ns
 
 # 2026-10-31T12:00:00.020Z, the start of a trial 20 ms into its run.
 ORIGIN_MS = 1_793_448_000_020
@@ -19,7 +19,6 @@ ORIGIN_MS = 1_793_448_000_020
 
 class TestEventTimes:
     def test_reads_the_time_that_core_writes_as_whole_milliseconds(self) -> None:
-        assert epoch_ms("2026-10-31T12:00:00.020Z") == ORIGIN_MS
         assert event_ns("2026-10-31T12:00:00.020Z") == ORIGIN_MS * 1_000_000
 
     @pytest.mark.parametrize(
@@ -34,11 +33,11 @@ class TestEventTimes:
         ],
     )
     def test_reads_every_form_of_a_time_with_a_zone(self, text: str, milliseconds: int) -> None:
-        assert epoch_ms(text) == milliseconds
+        assert event_ns(text) == milliseconds * 1_000_000
 
     def test_refuses_what_is_no_time(self) -> None:
-        with pytest.raises(ValueError, match="Invalid isoformat string"):
-            epoch_ms("yesterday")
+        with pytest.raises(ValueError, match="is not an RFC 3339 time"):
+            event_ns("2026-10-31T12:00:00")
 
 
 class TestOffsets:

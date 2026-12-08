@@ -134,7 +134,51 @@
     "args": ["report", "histories/head/head.jsonl", "--format", "json", "--since", "2026-02-30"],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --since must be an ISO 8601 date or date-time, got \"2026-02-30\"",
+      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-02-30\"",
+      "Run \"trialkit --help\" for usage."
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "invalid-since-no-zone",
+    "args": [
+      "report",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--since",
+      "2026-11-01T12:00"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00\"",
+      "Run \"trialkit --help\" for usage."
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "invalid-since-offset-24h",
+    "args": [
+      "report",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--since",
+      "2026-11-01T12:00:00+24:00"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00:00+24:00\"",
+      "Run \"trialkit --help\" for usage."
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "invalid-since-year-1",
+    "args": ["report", "histories/head/head.jsonl", "--format", "json", "--since", "0001-13-29"],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"0001-13-29\"",
       "Run \"trialkit --help\" for usage."
     ],
     "expected": "expected/empty.txt"

@@ -1,5 +1,5 @@
 import { infrastructureError, type Reporter, type TrialkitEvent } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { optionNames, rejectUnknownKeys, requireTime } from '@trialkit/core/internal';
 import { errorMessage } from '@trialkit/core/util';
 import { type Batch, batches, EntryCursor, MlflowApi } from './client.js';
 import {
@@ -22,7 +22,6 @@ import {
   type Judge,
   judgeOf,
   judgeParams,
-  millis,
   type PendingAssessment,
   RateTally,
   runMetrics,
@@ -179,7 +178,7 @@ export function createReporter(
         await work();
         signal?.throwIfAborted();
       } catch (error) {
-        await fail(run, millis(event.time));
+        await fail(run, requireTime(event.time));
         signal?.throwIfAborted();
         throw error;
       }
@@ -204,7 +203,7 @@ export function createReporter(
         const completed = await Promise.race([guarded().then(() => true), expired]);
         // Abort can arrive after guarded work succeeds but before this waiter resumes.
         if (completed && signal.aborted) {
-          await Promise.race([fail(run, millis(event.time)), expired]);
+          await Promise.race([fail(run, requireTime(event.time)), expired]);
         }
         signal.throwIfAborted();
       } finally {
@@ -247,7 +246,7 @@ export function createReporter(
       const created = await api.createRun({
         experimentId: experiment,
         name: settings.runName ?? `${event.evalName} ${event.time}`,
-        startTime: millis(event.time),
+        startTime: requireTime(event.time),
         tags,
       });
       run.mlflowRunId = created.id;
@@ -297,7 +296,7 @@ export function createReporter(
         tags: new EntryCursor(completionTags(event)),
       });
       run.signal?.throwIfAborted();
-      await api.updateRun(run.mlflowRunId, 'FINISHED', millis(event.time));
+      await api.updateRun(run.mlflowRunId, 'FINISHED', requireTime(event.time));
       run.mlflowRunId = '';
       await assess(run.assessments, run.signal);
     });
@@ -343,7 +342,7 @@ export function createReporter(
           } catch (error) {
             runs.delete(event.runId);
             run.detachIdle?.();
-            await fail(run, millis(event.time));
+            await fail(run, requireTime(event.time));
             (signal ?? run.signal)?.throwIfAborted();
             throw error;
           }

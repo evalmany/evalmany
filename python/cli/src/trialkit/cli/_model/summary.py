@@ -22,9 +22,9 @@ from trialkit.cli._model.types import (
     SummaryOptions,
 )
 from trialkit.cli._rates import PassKBudget, counted_trials, summarize_pass_k
-from trialkit.cli._time import iso_string, parse_time
+from trialkit.cli._time import iso_string
 from trialkit.cli._util import SEPARATOR, names_order, start_order
-from trialkit.core.internal import json_text
+from trialkit.core.internal import json_text, parse_time
 from trialkit.core.util import to_fixed
 
 _DEFAULT_BY = ["model", "prompt"]

@@ -25,7 +25,7 @@ from trialkit.cli._render._html_evidence import HtmlEvidence, _trace
 from trialkit.cli._render.limits import bounded, short_text, utf8_length
 from trialkit.cli._render.report import _source_path, render_report
 from trialkit.cli._render.trace import TraceBudget, trace_markdown
-from trialkit.cli._time import parse_time
+from trialkit.core.internal import parse_time
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROWS = json.loads((ROOT / "report-cases.json").read_text(encoding="utf-8"))
@@ -120,7 +120,7 @@ def _run_events(run: dict[str, Any], position: int) -> list[dict[str, Any]]:
     base = {
         "schemaVersion": 1,
         "runId": f"00000000-0000-4000-8000-{position:012d}",
-        "time": _time(run.get("minute", 600)),
+        "time": run.get("time", _time(run.get("minute", 600))),
     }
     dataset_hash = "sha256:" + run.get("dataset", "a") * 64
     started = {

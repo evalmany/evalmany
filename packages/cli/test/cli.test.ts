@@ -54,6 +54,7 @@ useFixtures('trialkit-cli-', async (made) => {
 describe('trialkit', () => {
   it('prints the usage for --help', async () => {
     expect(await cli('--help')).toEqual({ code: 0, stdout: USAGE, stderr: '' });
+    expect(USAGE).toContain('date-time with Z or an offset');
     expect((await cli('report', '-h')).code).toBe(0);
   });
 
@@ -74,6 +75,13 @@ describe('trialkit', () => {
     [['report', 'history', '--last', '0'], '--last must be an integer >= 1, got "0"'],
     [['report', 'history', '--last', 'two'], '--last must be an integer >= 1, got "two"'],
     [['report', 'history', '--since', 'yesterday'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-07-01T12:00'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-07-01 12:00:00Z'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '0001-13-29'], '--since must be an ISO 8601 date'],
+    [
+      ['report', 'history', '--since', '2026-07-01T12:00:00+24:00'],
+      '--since must be an ISO 8601 date',
+    ],
     // The month has no such day. `new Date('2026-02-30')` is valid in V8 (March 2): the option
     // must not take it for March 2.
     [['report', 'history', '--since', '2026-02-30'], '--since must be an ISO 8601 date'],
@@ -272,7 +280,6 @@ describe('trialkit', () => {
   it.each([
     ['a leap day', '2024-02-29'],
     ['the last day of a month', '2026-04-30'],
-    ['a date-time with a space', '2026-10-02 10:00'],
     ['a date-time with seconds and a zone', '2026-10-02T10:00:00.500+02:00'],
   ])('accepts %s for --since', async (_name, since) => {
     const { code } = await cli('report', join(dir, 'history'), '--format=json', '--since', since);
@@ -294,26 +301,13 @@ describe('trialkit', () => {
     ).toBe(2);
   });
 
-  // The zone is a property of the process, so the test runs the built bin with `TZ`. A zone that is
-  // not UTC makes local time differ from UTC, which a run on a UTC machine could not tell.
+  // The zone is a property of the process, so the test runs the built bin with `TZ`.
   it.each([
-    [
-      'a date-time without a zone is local time',
-      '2026-10-02T11:00',
-      'America/New_York',
-      '2026-10-02T15:00:00.000Z',
-    ],
-    [
-      'a date-time without a zone is local time',
-      '2026-10-02T11:00',
-      'Asia/Tokyo',
-      '2026-10-02T02:00:00.000Z',
-    ],
     ['a date is UTC, whatever the zone', '2026-10-02', 'Asia/Tokyo', '2026-10-02T00:00:00.000Z'],
-    ['a date-time with Z is UTC', '2026-10-02T11:00Z', 'Asia/Tokyo', '2026-10-02T11:00:00.000Z'],
+    ['a date-time with Z is UTC', '2026-10-02T11:00:00Z', 'Asia/Tokyo', '2026-10-02T11:00:00.000Z'],
     [
       'a date-time with an offset has that offset',
-      '2026-10-02T11:00+02:00',
+      '2026-10-02T11:00:00+02:00',
       'Asia/Tokyo',
       '2026-10-02T09:00:00.000Z',
     ],

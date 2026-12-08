@@ -17,6 +17,7 @@ import {
   isLogEntry,
   LOG_ATTACHMENT,
   optionNames,
+  parseTime,
   rejectUnknownKeys,
 } from '@trialkit/core/internal';
 import { describeValue, errorMessage } from '@trialkit/core/util';
@@ -210,7 +211,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       if (evalCase.error === undefined) evalCase.error = message;
     }
     if (event.spans !== undefined) recordSpans(tracer, trial, event.spans, time.getTime());
-    endSpan(trial.span, time, message);
+    endSpan(trial, time, message);
     // The trial stays known until its span has ended: after a tracer error, `abandonRun` ends it.
     evalCase.trials.delete(event.trial);
   }
@@ -241,7 +242,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
           trial,
           outcome: 'skip',
         });
-      endSpan(recorded.span, time);
+      endSpan(recorded, time);
       evalCase.trials.delete(trial);
     }
     evalCase.span.setAttribute('trialkit.outcome', event.outcome);
@@ -254,7 +255,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     let message: string | undefined;
     if (event.outcome === 'error')
       message = evalCase.error ?? event.reason ?? 'case ended in error';
-    endSpan(evalCase.span, time, message);
+    endSpan(evalCase, time, message);
     // The case stays known until its span has ended: after a tracer error, `abandonRun` ends it.
     run.cases.delete(event.caseId);
   }
@@ -284,7 +285,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
         ok: event.summary.ok,
         ...(event.summary.stoppedBy !== undefined && { stopped_by: event.summary.stoppedBy }),
       });
-    endRun(run, ({ span }) => endSpan(span, time));
+    endRun(run, (opened) => endSpan(opened, time));
   }
 
   /**
@@ -295,8 +296,8 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
    */
   function abandonRun(run: RunSpan, event: TrialkitEvent, error: unknown): void {
     runs.delete(event.runId);
-    const time = new Date(event.time);
-    const end = isOtlpDate(time) ? time.getTime() : 0;
+    const time = parseTime(event.time);
+    const end = time !== undefined && inOtlpRange(time) ? time : 0;
     const status = { code: SpanStatusCode.ERROR, message: stopped(error) };
     endRun(run, ({ span, start }) => settle(span, new Date(Math.max(start, end)), status));
   }
@@ -449,18 +450,21 @@ function recordSpans(
   if (failure !== undefined) throw failure.error;
 }
 
-function isOtlpDate(time: Date): boolean {
-  const epoch = time.getTime();
-  return epoch >= 0 && epoch <= OTLP_MAX_MILLIS;
+function inOtlpRange(milliseconds: number): boolean {
+  return milliseconds >= 0 && milliseconds <= OTLP_MAX_MILLIS;
 }
 
 function eventTime(text: string): Date {
-  const time = new Date(text);
-  if (!isOtlpDate(time))
+  const milliseconds = parseTime(text);
+  if (milliseconds === undefined)
+    throw new RangeError(
+      `OpenTelemetry event time ${describeValue(text)} is not an RFC 3339 time with Z or an offset, so it has no OTLP uint64 nanosecond timestamp; use a time such as 2026-11-01T10:00:00Z`,
+    );
+  if (!inOtlpRange(milliseconds))
     throw new RangeError(
       `OpenTelemetry event time ${describeValue(text)} is outside the OTLP uint64 nanosecond range; use a timestamp in range`,
     );
-  return time;
+  return new Date(milliseconds);
 }
 
 /** Add offsets before combining with epoch seconds, so nanoseconds survive. */
@@ -513,10 +517,11 @@ function wellFormedStrings(values: string[]): string[] {
     : values;
 }
 
-function endSpan(span: OtelSpan, time: Date, error?: string): void {
+/** Ends a span at `time`, or at its start when `time` is earlier. */
+function endSpan({ span, start }: OpenSpan, time: Date, error?: string): void {
   if (error !== undefined)
     span.setStatus({ code: SpanStatusCode.ERROR, message: error.toWellFormed() });
-  span.end(time);
+  span.end(new Date(Math.max(time.getTime(), start)));
 }
 
 interface SpanStatus {

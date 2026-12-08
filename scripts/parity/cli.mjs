@@ -47,13 +47,34 @@ const compareOptions = fc.record(
   },
   { requiredKeys: [] },
 );
+// Time text near the edges of the grammar: both CLIs accept the same texts for `--since`.
+const timePart = (max, width = 2) =>
+  fc.integer({ min: 0, max }).map((n) => String(n).padStart(width, '0'));
+const sinceText = fc
+  .tuple(
+    timePart(9999, 4),
+    timePart(13),
+    timePart(32),
+    fc.constantFrom('T', 't', ' ', ''),
+    timePart(25),
+    timePart(61),
+    timePart(61),
+    fc.constantFrom('', '.5', '.123456'),
+    fc.constantFrom('Z', 'z', '+00:00', '-05:30', '+24:00', '+0530', ''),
+  )
+  .map(([y, mo, d, sep, h, mi, s, fraction, zone]) =>
+    sep === '' ? `${y}-${mo}-${d}` : `${y}-${mo}-${d}${sep}${h}:${mi}:${s}${fraction}${zone}`,
+  );
 const reportOptions = fc.record(
   {
     by,
     k,
     eval: evalName,
     mark: fc.constantFrom('prompt', 'model', '', 'commit'),
-    since: fc.constantFrom('2026-11-02', '2026-11-01T12:00:00Z', '2026-11-01T10:30:00+02:00'),
+    since: fc.oneof(
+      fc.constantFrom('2026-11-02', '2026-11-01T12:00:00Z', '2026-11-01T10:30:00+02:00'),
+      sinceText,
+    ),
     last: fc.constantFrom('1', '2'),
   },
   { requiredKeys: [] },

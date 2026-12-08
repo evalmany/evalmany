@@ -1,5 +1,5 @@
 import { type ErrorInfo, type Score, wilson } from '@trialkit/core';
-import { addPassRateCase } from '@trialkit/core/internal';
+import { addPassRateCase, requireTime } from '@trialkit/core/internal';
 import { isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Entry, Metric } from './client.js';
 import {
@@ -125,12 +125,6 @@ function dimensionSegment(name: string, room: number): string | Promise<string> 
   return sha256Hex(JSON.stringify(name)).then((hash) => `${prefix}_h${hash}`);
 }
 
-/** Milliseconds since the epoch for an ISO 8601 time. The current time when the text is no time. */
-export function millis(time: string): number {
-  const ms = Date.parse(time);
-  return Number.isNaN(ms) ? Date.now() : ms;
-}
-
 export async function runTags({
   evalName,
   runId,
@@ -228,7 +222,7 @@ export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<E
  * A rate over no case, or over no trial, is left out.
  */
 export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Metric[] {
-  const timestamp = millis(time);
+  const timestamp = requireTime(time);
   // The event schema leaves `usage` and its two counts optional, so another writer may omit them.
   const usage = summary.usage ?? {};
   const values: [string, number | null | undefined][] = [

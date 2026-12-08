@@ -1,4 +1,4 @@
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { optionNames, rejectUnknownKeys, requireTime } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { evalText } from '../format.js';
 import { countedTrials, PassKBudget, passKs, summarizePassK } from '../rates.js';
@@ -117,7 +117,7 @@ function summarizeSeries(
 ): SeriesSummary {
   const all = markChanges([...runs].sort(byStartTime), mark);
   const recent =
-    since === undefined ? all : all.filter((run) => Date.parse(run.time) >= since.getTime());
+    since === undefined ? all : all.filter((run) => requireTime(run.time) >= since.getTime());
   const window = last === undefined ? recent : recent.slice(-last);
   const completed = window.filter((run) => run.completed);
   const latest = completed.at(-1);

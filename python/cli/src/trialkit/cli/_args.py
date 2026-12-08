@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from trialkit.cli._model.config import ConfigSelector, config_selectors
 from trialkit.cli._model.types import ComparisonSettings, SummaryOptions
-from trialkit.cli._time import parse_time
+from trialkit.core.internal import parse_time
 from trialkit.core.util import trim_text
 
 
@@ -65,6 +65,7 @@ _FLAGS = frozenset(
         "version",
     }
 )
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 _MULTIPLE = frozenset({"gate-flips", "base-config", "head-config", "allow-removed"})
 
 
@@ -140,6 +141,17 @@ def _by(value: str | None) -> list[str] | None:
                 f'--by "{name}" needs a field name after "config.", for example config.model'
             )
     return names
+
+
+def _since(text: str) -> int:
+    """`--since` as epoch milliseconds: an event time, or a date that means midnight UTC."""
+    moment = parse_time(f"{text}T00:00:00Z" if _DATE.fullmatch(text) else text)
+    if moment is None:
+        raise UsageError(
+            "--since must be an ISO 8601 date or a date-time with Z or an offset "
+            f'(2026-11-01T10:00:00Z), got "{text}"'
+        )
+    return moment
 
 
 def _integers(value: str, flag: str) -> list[int]:
@@ -300,9 +312,7 @@ def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
     if fmt not in ("html", "markdown", "json"):
         raise UsageError(f'--format must be html, markdown or json, got "{fmt}"')
     since = values.get("since")
-    moment = parse_time(since) if since is not None else None
-    if since is not None and moment is None:
-        raise UsageError(f'--since must be an ISO 8601 date or date-time, got "{since}"')
+    moment = _since(since) if since is not None else None
     last = values.get("last")
     k = values.get("k")
     options = SummaryOptions(

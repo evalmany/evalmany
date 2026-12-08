@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from trialkit.cli import main
-from trialkit.cli._args import parse
+from trialkit.cli._args import UsageError, parse
 from trialkit.cli._history.read import read_history
 from trialkit.cli._history.types import HistoryRun
 from trialkit.cli._model.compare import compare_runs
@@ -19,7 +19,6 @@ from trialkit.cli._model.gate import gate_failure
 from trialkit.cli._model.types import CompareOptions
 from trialkit.cli._output import _utf8_text
 from trialkit.cli._render.document import Table, escape_markdown, write_text
-from trialkit.cli._time import parse_time
 from trialkit.cli._util import compare_names, names_order
 from trialkit.core.util import to_fixed
 
@@ -406,14 +405,31 @@ def test_text_width_is_utf16(row: dict[str, Any]) -> None:
     assert write_text([Table(row["header"], row["align"], row["rows"])]) == row["text"]
 
 
-def test_since_uses_local_time_for_unzoned_datetime() -> None:
-    import datetime
+@pytest.mark.parametrize(
+    ("since", "milliseconds"),
+    [("2026-07-01", 1782864000000), ("2026-07-01T12:00:00+02:00", 1782900000000)],
+)
+def test_since_reads_a_date_as_utc_and_a_date_time_in_its_zone(
+    since: str, milliseconds: int
+) -> None:
+    result = parse(["report", "history", "--since", since])
+    assert result.summary is not None
+    assert result.summary.since == milliseconds
 
-    now = datetime.datetime(2026, 7, 1, 12, 0)
-    assert parse_time("2026-07-01T12:00") == int(now.timestamp() * 1000)
-    assert parse_time("2026-07-01") == 1782864000000
-    assert parse_time("2026-07-01T12:00+02:00") == 1782900000000
-    assert parse_time("2026-03-08T24:00") == parse_time("2026-03-09T00:00")
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        "2026-07-01T12:00",
+        "0001-13-29",
+        "2026-07-01T12:00:00+24:00",
+        "2026-07-01 12:00:00Z",
+        "yesterday",
+    ],
+)
+def test_since_refuses_other_text(since: str) -> None:
+    with pytest.raises(UsageError, match="--since must be an ISO 8601 date"):
+        parse(["report", "history", "--since", since])
 
 
 def test_output_file(

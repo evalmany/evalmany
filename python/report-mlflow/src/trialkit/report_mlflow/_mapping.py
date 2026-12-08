@@ -11,11 +11,9 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-import time
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from trialkit.core import (
@@ -31,6 +29,7 @@ from trialkit.core.internal import (
     javascript_items,
     js_number,
     json_text,
+    parse_time,
     utf16_order,
 )
 from trialkit.core.util import is_plain_object
@@ -56,11 +55,6 @@ _JUDGE_ROOM = _MAX_KEY - len("judge..promptHash")
 _TAG_ROOM = _MAX_KEY - len("tag..trials.pass_rate.high")
 
 _JUDGE_FIELDS = ("model", "template", "promptHash")
-_EPOCH = date(1970, 1, 1)
-_RFC_3339 = re.compile(
-    r"(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?"
-    r"(?:([Zz])|([+-])(\d{2}):(\d{2}))"
-)
 
 
 class Entry(TypedDict):
@@ -181,33 +175,10 @@ def _dimension_segment(name: str, room: int) -> str:
 
 
 def millis(text: str) -> int:
-    """Milliseconds since the epoch for an RFC 3339 time. The current time when it is no time."""
-    match = _RFC_3339.fullmatch(text)
-    if match is not None:
-        parsed = _parse(match)
-        if parsed is not None:
-            return parsed
-    return time.time_ns() // 1_000_000
-
-
-def _parse(match: re.Match[str]) -> int | None:
-    year, month, day, hour, minute, second = (int(match[index]) for index in range(1, 7))
-    if hour > 23 or minute > 59 or second > 59:
-        return None
-    try:
-        days = (date(year, month, day) - _EPOCH).days
-    except ValueError:
-        return None
-    offset = 0
-    if match[8] is None:
-        offset_hours, offset_minutes = int(match[10]), int(match[11])
-        if offset_hours > 23 or offset_minutes > 59:
-            return None
-        offset = (offset_hours * 3600 + offset_minutes * 60) * (-1 if match[9] == "-" else 1)
-    seconds = days * 86400 + hour * 3600 + minute * 60 + second - offset
-    # A fraction has any number of digits. The reader of a time in JavaScript keeps 3 of them.
-    fraction = int(((match[7] or "") + "000")[:3])
-    return seconds * 1000 + fraction
+    """Milliseconds since the epoch of an event time that core wrote or the history check passed."""
+    parsed = parse_time(text)
+    assert parsed is not None
+    return parsed
 
 
 def run_tags(event: RunStarted | HistoryStart) -> list[Entry]:

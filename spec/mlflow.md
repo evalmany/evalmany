@@ -68,7 +68,7 @@ Before any request for a completed history, check the fields used by the mapping
 - Require `CaseStarted` unless the case was skipped before starting with no observed trials.
 - A started trial can lack `TrialCompleted`; do not require a full trial schedule.
 
-Validate JSONL structure, not verdict policy: reject trial events after their case completion, duplicate completed trial numbers within a case and `pass`/`fail` cases with no counted trial verdict.
+Validate JSONL structure, not verdict policy: reject trial events after their case completion, duplicate completed trial numbers within a case and `pass`/`fail` cases with no counted trial verdict. Also reject an event whose `time` is not an [event time](run-files.md#event-times); the upload never replaces a time with the clock.
 
 - Do not recompute the outcome.
 - A missing or duplicate completion, missing required start, nonnumeric count or nonboolean `ok` skips that run with its file and event in the diagnostic.

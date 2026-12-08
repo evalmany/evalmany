@@ -282,7 +282,7 @@ interface HistoryMutation {
   replaceTrial?: string;
   voteLess?: string;
   field?: string;
-  fieldType?: 'TrialCompleted';
+  fieldType?: 'RunStarted' | 'TrialCompleted';
   value?: unknown;
   reason?: string;
 }

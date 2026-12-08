@@ -9,9 +9,7 @@ import pytest
 from trialkit.cli._history.decode import InvalidEvent, decode_event
 
 _ROWS = json.loads(
-    (Path(__file__).resolve().parents[3] / "spec/fixtures/read-runs/cli-times.json").read_text(
-        encoding="utf-8"
-    )
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/times.json").read_text(encoding="utf-8")
 )
 
 
@@ -28,7 +26,7 @@ def test_event_times(row: dict[str, Any]) -> None:
     }
     end = {**common, "type": "RunCompleted", "summary": {"ok": True}}
     for event in (start, end):
-        if row["valid"]:
+        if row["ms"] is not None:
             assert decode_event(event) is not None
         else:
             with pytest.raises(InvalidEvent, match="invalid time"):

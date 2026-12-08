@@ -14,8 +14,7 @@ import struct
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TypeVar
 
-from trialkit.cli._time import parse_time
-from trialkit.core.internal import javascript_items
+from trialkit.core.internal import javascript_items, parse_time
 
 # What the reports write for a label or a value that is missing.
 MISSING = "-"

@@ -42,6 +42,8 @@ Commands:
 doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
 report: --format html|markdown|json (default html), --by, --mark, --eval,
         --since, --last, --k, --out. --open requires the npm CLI.
+        --since takes an ISO 8601 date (UTC) or a date-time with Z or an offset,
+        as 2026-11-01T10:00:00Z.
 why: --format text|json (default text), --eval <name>, --run <id>
 compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
          --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,

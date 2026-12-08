@@ -1,4 +1,4 @@
-import { type Html, percent } from '@trialkit/core/internal';
+import { type Html, percent, requireTime } from '@trialkit/core/internal';
 import { rateText, timeText } from '../format.js';
 import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { RateEstimate } from '../read/types.js';
@@ -61,7 +61,7 @@ export function trendChart(items: readonly ChartSeries[], label: string): Html {
   let count = 0;
   for (const { runs } of plotted) {
     for (const { run, rate } of runs) {
-      const time = Date.parse(run.time);
+      const time = requireTime(run.time);
       minimum = Math.min(minimum, time);
       maximum = Math.max(maximum, time);
       lowest = Math.min(lowest, rate.low ?? rate.rate);
@@ -77,7 +77,7 @@ export function trendChart(items: readonly ChartSeries[], label: string): Html {
   const lines = plotted.map(({ series, colorIndex, runs }, index) => {
     const dx = (index - (plotted.length - 1) / 2) * step;
     const points = runs.map(({ run, rate }) => ({
-      x: scales.x(Date.parse(run.time)) + dx,
+      x: scales.x(requireTime(run.time)) + dx,
       run,
       rate,
     }));

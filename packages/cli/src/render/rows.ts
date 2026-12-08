@@ -1,5 +1,5 @@
 import { sep } from 'node:path';
-import { percent, plural } from '@trialkit/core/internal';
+import { percent, plural, requireTime } from '@trialkit/core/internal';
 import { caseText, commitText, evalText, policyValueText, rateText, timeText } from '../format.js';
 import type {
   EvalSummary,
@@ -480,7 +480,7 @@ function runOverview(evals: readonly EvalSummary[]): {
       for (const run of runs) {
         count++;
         if (!run.completed) incomplete++;
-        const time = Date.parse(run.time);
+        const time = requireTime(run.time);
         minimum = Math.min(minimum, time);
         maximum = Math.max(maximum, time);
       }

@@ -386,19 +386,15 @@ describe('shared CLI output rules', () => {
     expect(writeText([{ type: 'table', header, align, rows }])).toBe(text);
   });
 
-  it('interprets a zone-less since as local time and a date as UTC', () => {
+  it('reads a date as UTC and a zoned date-time in its zone, whatever TZ is', () => {
     const original = process.env['TZ'];
     process.env['TZ'] = 'America/New_York';
     try {
-      const local = parse(['report', 'history', '--since', '2026-07-01T12:00']);
       const date = parse(['report', 'history', '--since', '2026-07-01']);
-      const zoned = parse(['report', 'history', '--since', '2026-07-01T12:00+02:00']);
-      if (typeof local === 'string' || local.command !== 'report')
-        throw new Error('expected report');
+      const zoned = parse(['report', 'history', '--since', '2026-07-01T12:00:00+02:00']);
       if (typeof date === 'string' || date.command !== 'report') throw new Error('expected report');
       if (typeof zoned === 'string' || zoned.command !== 'report')
         throw new Error('expected report');
-      expect(local.options.since?.toISOString()).toBe('2026-07-01T16:00:00.000Z');
       expect(date.options.since?.toISOString()).toBe('2026-07-01T00:00:00.000Z');
       expect(zoned.options.since?.toISOString()).toBe('2026-07-01T10:00:00.000Z');
     } finally {

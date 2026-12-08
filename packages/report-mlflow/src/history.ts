@@ -7,6 +7,7 @@ import type {
   TrialCompleted,
   TrialStarted,
 } from '@trialkit/core';
+import { parseTime } from '@trialkit/core/internal';
 import type { ReadEvent } from '@trialkit/core/node';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
@@ -213,6 +214,11 @@ function text(value: unknown, path: string): void {
   if (typeof value !== 'string') invalid(path, value, 'a string');
 }
 
+function eventTime(value: unknown, path: string): void {
+  if (typeof value !== 'string' || parseTime(value) === undefined)
+    invalid(path, value, 'an RFC 3339 time with Z or an offset, as 2026-11-01T10:00:00Z');
+}
+
 function number(value: unknown, path: string, integer = false): void {
   if (
     typeof value !== 'number' ||
@@ -239,7 +245,7 @@ function checkOutcome(value: unknown, path: string, allowed: string[]): void {
 
 function checkEvent(event: ReadEvent): CheckedEvent | undefined {
   const { type: path, time, caseId, tags, outcome, name, trial } = event;
-  text(time, `${path}.time`);
+  eventTime(time, `${path}.time`);
   switch (path) {
     case 'RunStarted':
       checkStart(event);

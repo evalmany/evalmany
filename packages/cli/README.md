@@ -239,7 +239,7 @@ an interrupted run, or the evidence for a failed set check or case.
 | `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>` that define a series. `--by=` makes one series per eval. |
 | `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes inside a series are marked. `--mark=` marks none.                        |
 | `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                |
-| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date or date-time. A date is UTC; a zone-less date-time is local time.      |
+| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`. |
 | `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`; `n` is an integer at least 1.                            |
 | `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                          |
 | `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |

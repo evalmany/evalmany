@@ -1,19 +1,14 @@
+import { parseTime, requireTime } from '@trialkit/core/internal';
+
 /** What the reports write for a label or a value that is missing. */
 export const MISSING = '-';
 
 /** What the reports write between the values of a series name: `gpt-5.2 · low`. */
 export const SEPARATOR = ' · ';
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
-
-/** The date and date-time forms accepted for event times and `--since`. */
-export function isIsoTime(value: unknown): value is string {
-  if (typeof value !== 'string' || !ISO_DATE.test(value) || Number.isNaN(Date.parse(value)))
-    return false;
-  const fractionAtMidnight = /[T ]24:\d{2}:\d{2}\.(\d+)/.exec(value)?.[1];
-  if (fractionAtMidnight && /[1-9]/.test(fractionAtMidnight)) return false;
-  const day = value.slice(0, 10);
-  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
+/** Whether a value is an event time (`spec/run-files.md#event-times`). */
+export function isEventTime(value: unknown): value is string {
+  return typeof value === 'string' && parseTime(value) !== undefined;
 }
 
 /** Orders names by ASCII digit runs, then UTF-16 code units, without locale collation. */
@@ -82,7 +77,7 @@ export function byStartTime(
   a: { time: string; runId: string },
   b: { time: string; runId: string },
 ): number {
-  return Date.parse(a.time) - Date.parse(b.time) || compareNames(a.runId, b.runId);
+  return requireTime(a.time) - requireTime(b.time) || compareNames(a.runId, b.runId);
 }
 
 /** The value of a label, or undefined. Never reads inherited properties such as `constructor`. */

@@ -1,7 +1,7 @@
 // Comparing a studio run with a run of the saved config: which run is the base, and what the
 // comparison may claim (docs/design.md, "Comparing with the saved config").
 
-import { labelMapKey } from '@trialkit/core/internal';
+import { labelMapKey, requireTime } from '@trialkit/core/internal';
 import { canonicalJson } from '@trialkit/core/util';
 import { compareRuns, type HistoryRun } from 'trialkit';
 import { inputHash, selectedDatasetHash } from '../case-hash.js';
@@ -147,6 +147,7 @@ export function comparePair(
 
 function byStartTime(a: HistoryRun, b: HistoryRun): number {
   return (
-    Date.parse(a.time) - Date.parse(b.time) || (a.runId < b.runId ? -1 : Number(a.runId > b.runId))
+    requireTime(a.time) - requireTime(b.time) ||
+    (a.runId < b.runId ? -1 : Number(a.runId > b.runId))
   );
 }

@@ -12,9 +12,9 @@ from trialkit.cli._history.types import RateEstimate
 from trialkit.cli._model.types import SeriesRun, SeriesSummary
 from trialkit.cli._render._html_fragments import escaped, joined
 from trialkit.cli._render.rows import change_texts
-from trialkit.cli._time import iso_string, parse_time, time_text
+from trialkit.cli._time import iso_string, time_text
 from trialkit.cli._util import js_round, names_order
-from trialkit.core.internal import js_number
+from trialkit.core.internal import js_number, parse_time
 
 _TREND_TOP = 16
 _TREND_BOTTOM = 260

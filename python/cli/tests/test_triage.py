@@ -191,6 +191,8 @@ def test_python_does_not_open_the_browser(capsys: pytest.CaptureFixture[str]) ->
     assert main(["report", "unused", "--format", "markdown", "--open"]) == 2
     assert "HTML" in capsys.readouterr().err
     assert main(["report", "--help"]) == 0
-    assert "--open" in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert "--open" in help_text
+    assert "date-time with Z or an offset" in help_text
     assert main(["why", "--help"]) == 0
     assert "--run" in capsys.readouterr().out

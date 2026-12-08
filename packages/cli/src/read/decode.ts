@@ -2,7 +2,7 @@ import type { CaseOutcome, CheckOutcome, TrialOutcome, Verdict } from '@trialkit
 import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
-import { isIsoTime } from '../util.js';
+import { isEventTime } from '../util.js';
 import { validateRecordedSample } from './sample.js';
 import {
   type CaseRecord,
@@ -122,7 +122,7 @@ export function decodeEvent(json: ReadEvent): DecodedEvent | undefined {
   const { type, runId } = json;
   const sample = type === 'RunStarted' ? sampleOf(json) : undefined;
   try {
-    if (Object.hasOwn(json, 'time')) field(json, 'time', isIsoTime);
+    if (Object.hasOwn(json, 'time')) field(json, 'time', isEventTime);
     if (type === 'RunStarted')
       return { type, runId, ...runStarted(json), ...(sample && { sample }) };
     if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(json) };
@@ -172,7 +172,7 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId' | 'sample'
   const configHash = optionalHash(event, 'configHash');
   const size = field(dataset, 'size', safeCount, 'dataset.size');
   return {
-    time: field(event, 'time', isIsoTime),
+    time: field(event, 'time', isEventTime),
     evalName: field(event, 'evalName', isString),
     dataset: {
       id: field(dataset, 'id', isString, 'dataset.id'),

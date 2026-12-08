@@ -7,26 +7,28 @@ time as whole nanoseconds since the epoch.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
 
+from trialkit.core.internal import parse_time
 from trialkit.core.util import describe_value
 
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NS_PER_MS = 1_000_000
 _NS_PER_SECOND = 1_000_000_000
 _OTLP_MAX_NS = 2**64 - 1
 
 
-def epoch_ms(text: str) -> int:
-    """Milliseconds since the epoch of the `time` of an event, as in `2026-10-31T12:00:00.010Z`."""
-    if text.endswith("z"):
-        text = text[:-1] + "Z"
-    return (datetime.fromisoformat(text) - _EPOCH) // timedelta(milliseconds=1)
-
-
 def event_ns(text: str) -> int:
-    """Nanoseconds since the epoch of the `time` of an event: it has whole milliseconds."""
-    value = epoch_ms(text) * NS_PER_MS
+    """Nanoseconds since the epoch of the `time` of an event, as in `2026-10-31T12:00:00.010Z`.
+
+    The time has whole milliseconds.
+    """
+    milliseconds = parse_time(text)
+    if milliseconds is None:
+        raise ValueError(
+            f"OpenTelemetry event time {describe_value(text)} is not an RFC 3339 time with Z or "
+            "an offset, so it has no OTLP uint64 nanosecond timestamp; use a time such as "
+            "2026-11-01T10:00:00Z"
+        )
+    value = milliseconds * NS_PER_MS
     if not 0 <= value <= _OTLP_MAX_NS:
         raise ValueError(
             f"OpenTelemetry event time {describe_value(text)} is outside the OTLP uint64 "

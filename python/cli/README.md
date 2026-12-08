@@ -181,17 +181,17 @@ or the evidence for a failed set check or case.
 - Known input changes stay separate from outcome flips and are not pooled as case variability. Records without input hashes still match by case ID.
 - Score samples retain raw names and versions (`run["scores"][name][version]`). Distribution labels show `name@version` and escape `%` and `@` in components only to resolve collisions.
 
-| Option              | Default                                             | Meaning                                                                                               |
-| ------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>`. `--by=` uses one series per eval.               |
-| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes are marked. `--mark=` marks none.                                |
-| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                        |
-| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date or date-time (date is UTC; zone-less date-time is local time). |
-| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                  |
-| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                              |
-| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                        |
-| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                       |
-| `--open`            | Off                                                 | Not supported by this CLI. Open the HTML file in your browser.                                        |
+| Option              | Default                                             | Meaning                                                                                                       |
+| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>`. `--by=` uses one series per eval.                       |
+| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes are marked. `--mark=` marks none.                                        |
+| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                |
+| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`. |
+| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                          |
+| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                                      |
+| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |
+| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                               |
+| `--open`            | Off                                                 | Not supported by this CLI. Open the HTML file in your browser.                                                |
 
 - **Output path rules:**
   - Choose a separate `--out` path. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.

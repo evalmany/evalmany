@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { parseTime } from '@trialkit/core/internal';
 import { errorMessage } from '@trialkit/core/util';
 import {
   type ConfigSelector,
@@ -6,7 +7,6 @@ import {
   configSelectors as parseConfigSelectors,
 } from '../model/config.js';
 import type { CompareOptions, SummaryOptions } from '../model/types.js';
-import { isIsoTime } from '../util.js';
 
 export type ReportFormat = 'html' | 'markdown' | 'json';
 type CompareFormat = 'text' | 'markdown' | 'json';
@@ -76,7 +76,8 @@ trialkit report <paths...> [options]
   --mark <labels>    The labels whose changes inside a series are marked, comma-separated.
                      Default: prompt, when --by does not contain prompt. --mark= marks nothing.
   --eval <name>      Report only this eval.
-  --since <date>     Use only the runs that started at or after this ISO 8601 date or time.
+  --since <date>     Use only the runs that started at or after this ISO 8601 date (UTC) or
+                     date-time with Z or an offset, as 2026-11-01T10:00:00Z.
   --last <n>         Per series, use only the latest n runs.
   --k <list>         Comma-separated positive integers for pass@k and pass^k.
   --format <format>  html (default), markdown or json.
@@ -438,10 +439,13 @@ function splitList(text: string): string[] {
 }
 
 function parseSince(text: string): Date {
-  if (!isIsoTime(text)) {
-    throw new UsageError(`--since must be an ISO 8601 date or date-time, got "${text}"`);
+  const ms = parseTime(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T00:00:00Z` : text);
+  if (ms === undefined) {
+    throw new UsageError(
+      `--since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got "${text}"`,
+    );
   }
-  return new Date(text);
+  return new Date(ms);
 }
 
 function parseK(text: string): number[] {

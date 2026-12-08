@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Literal, NoReturn, NotRequired, TypedDict, cast
 
 from trialkit.core import ReadEvent, ScoreEvent
+from trialkit.core.internal import parse_time
 from trialkit.core.util import describe_value, is_plain_object
 
 CASE_OUTCOMES = ("pass", "fail", "error", "skip", "xfail", "xpass")
@@ -272,6 +273,11 @@ def _text(value: object, path: str) -> None:
         _invalid(path, value, "a string")
 
 
+def _event_time(value: object, path: str) -> None:
+    if not isinstance(value, str) or parse_time(value) is None:
+        _invalid(path, value, "an RFC 3339 time with Z or an offset, as 2026-11-01T10:00:00Z")
+
+
 def _texts(value: object, path: str) -> None:
     if not isinstance(value, list):
         _invalid(path, value, "an array of strings")
@@ -302,7 +308,7 @@ def _outcome(value: object, path: str, allowed: tuple[str, ...]) -> None:
 
 def _check_event(event: ReadEvent) -> HistoryEvent | _Check | _TrialStart | None:
     path = event["type"]
-    _text(event.get("time"), f"{path}.time")
+    _event_time(event.get("time"), f"{path}.time")
     if path == "RunStarted":
         _check_start(event, path)
         return cast("HistoryStart", event)

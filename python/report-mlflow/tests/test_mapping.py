@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from trialkit.core import RunCompleted, RunStarted, ScoreEvent, TrialCompleted
 from trialkit.core.internal import utf16_order
-from trialkit.report_mlflow import _mapping as mapping_module
 from trialkit.report_mlflow._mapping import (
     RateTally,
     _cut,
@@ -219,48 +217,8 @@ class TestKeySegment:
 
 
 class TestMillis:
-    def test_reads_an_rfc_3339_time_with_milliseconds(self) -> None:
+    def test_reads_an_event_time(self) -> None:
         assert millis("2026-01-01T00:00:00.250Z") == 1767225600250
-
-    def test_reads_a_time_without_a_fraction_and_with_a_lower_case_z(self) -> None:
-        assert millis("2026-01-01T00:00:05Z") == 1767225605000
-        assert millis("2026-01-01t00:00:05z") == 1767225605000
-
-    @pytest.mark.parametrize(
-        ("text", "ms"),
-        [
-            ("2026-01-01T02:00:00.000+02:00", 1767225600000),
-            ("2025-12-31T19:00:00.000-05:00", 1767225600000),
-            ("2026-01-01T05:30:00Z", 1767225600000 + 19_800_000),
-            ("2026-01-01T00:00:00.1234567Z", 1767225600123),
-            ("2026-01-01T00:00:00.5Z", 1767225600500),
-            ("2024-02-29T23:59:59.999Z", 1709251199999),
-            ("1969-12-31T23:59:59.000Z", -1000),
-        ],
-    )
-    def test_reads_an_offset_and_a_fraction_of_any_length(self, text: str, ms: int) -> None:
-        assert millis(text) == ms
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "not a time",
-            "",
-            "2026-01-01",
-            "2026-01-01T00:00:00",
-            "2026-02-30T00:00:00Z",
-            "2026-01-01T24:00:00Z",
-            "2026-01-01T00:60:00Z",
-            "2026-01-01T00:00:00+25:00",
-        ],
-    )
-    def test_gives_the_current_time_for_text_that_is_no_time(
-        self, text: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            mapping_module, "time", SimpleNamespace(time_ns=lambda: 1_767_225_600_123_456_789)
-        )
-        assert millis(text) == 1_767_225_600_123
 
 
 class TestRunTagsAndParams:

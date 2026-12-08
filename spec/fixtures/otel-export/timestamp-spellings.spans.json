@@ -13,7 +13,9 @@
         "trialkit.ok": false
       },
       "events": [],
-      "status": { "code": "UNSET" }
+      "status": {
+        "code": "UNSET"
+      }
     },
     {
       "name": "trialkit.run offset",
@@ -27,7 +29,25 @@
         "trialkit.ok": false
       },
       "events": [],
-      "status": { "code": "UNSET" }
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run backwards",
+      "parent": null,
+      "startNs": "1793448000090000000",
+      "endNs": "1793448000090000000",
+      "attributes": {
+        "trialkit.eval": "backwards",
+        "trialkit.run_id": "backwards",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
     }
   ]
 }

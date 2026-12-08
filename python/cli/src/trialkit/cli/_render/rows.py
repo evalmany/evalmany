@@ -23,8 +23,9 @@ from trialkit.cli._rates import series_early_stop_warning
 from trialkit.cli._render.document import Align, Inline, OutcomeMark, RateMark, RunMark, Span, Table
 from trialkit.cli._render.limits import MAX_FLIP_ROWS, short_text
 from trialkit.cli._render.pairwise import PAIRWISE_HEADERS, pairwise_cells
-from trialkit.cli._time import iso_string, parse_time, time_text
+from trialkit.cli._time import iso_string, time_text
 from trialkit.cli._util import MISSING, js_items, js_round, label
+from trialkit.core.internal import parse_time
 from trialkit.core.util import to_fixed
 
 _BLOCKS = "▁▂▃▄▅▆▇█"

@@ -406,6 +406,7 @@ export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
+export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
@@ -1071,6 +1072,10 @@ export declare function errorMessage(value: unknown): string;
 export declare function percent(fraction: number): string;
 export declare function plural(count: number, noun: string): string;
 export declare function trimText(value: string): string;
+
+=== dist/cjs/time.d.ts ===
+export declare function parseTime(text: string): number | undefined;
+export declare function requireTime(text: string): number;
 
 === dist/cjs/trial-types.d.ts ===
 import type { Attachment, EvalCase, TrialOutcome, TrialResult } from './types.js';
@@ -1816,6 +1821,7 @@ export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
+export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
@@ -2481,6 +2487,10 @@ export declare function errorMessage(value: unknown): string;
 export declare function percent(fraction: number): string;
 export declare function plural(count: number, noun: string): string;
 export declare function trimText(value: string): string;
+
+=== dist/esm/time.d.ts ===
+export declare function parseTime(text: string): number | undefined;
+export declare function requireTime(text: string): number;
 
 === dist/esm/trial-types.d.ts ===
 import type { Attachment, EvalCase, TrialOutcome, TrialResult } from './types.js';

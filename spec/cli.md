@@ -465,16 +465,11 @@ JavaScript key order, `1e+21` for 10^21).
 
 `report --since` keeps runs whose start time is at or after the parsed instant.
 
-- An ISO date without a time means midnight UTC.
-- A date-time with `Z` or a numeric offset uses that zone.
-- A date-time without a zone means local time on the machine running the CLI, including the local daylight-saving rules.
-- Reject an invalid calendar date or date-time.
-- The shared CLI cases use zoned date-times or dates, so their expected results do not depend on the machine's time zone.
-- Each implementation also tests zone-less date-times against local time.
+- The value is an [event time](run-files.md#event-times) or a date. A date (`YYYY-MM-DD`) means midnight UTC.
+- Any other text, including a date-time without a zone and an invalid calendar date, is a usage error (exit code 2). The message gives both forms.
 
-When a non-attachment event has a `time` field, it follows the same accepted date and date-time
-forms and calendar validation as `--since`. A malformed time is a file problem and the event is
-skipped. The shared `fixtures/read-runs/cli-times.json` rows pin the accepted forms.
+When a non-attachment event has a `time` field, it must be an event time. A malformed time is a file
+problem and the event is skipped. The shared [times.json](fixtures/times.json) rows pin the forms.
 
 A run with two `CaseCompleted` results for the same case id is malformed.
 
@@ -735,8 +730,8 @@ its number (from `from`, default 1), and a string exactly equal to `{n}` becomes
 lists expand first. The run at position p of the expanded `runs` (from 1) has id
 `00000000-0000-4000-8000-` followed by p in 12 digits.
 
-A run has `minute` (default 600: its start time is that many minutes after
-2026-11-01T00:00:00.000Z, for every event), `evalName` (`classify`), `labels` (none), `trials`
+A run has `time` (an event time for every event; it replaces `minute`) or `minute` (default 600: its
+start time is that many minutes after 2026-11-01T00:00:00.000Z, for every event), `evalName` (`classify`), `labels` (none), `trials`
 (1), `verdict` (`all`), `earlyStop` (false), `dataset` (`a`: hash is `sha256:` and 64 copies of
 that character), `size` (3), `complete` (true: a last `RunCompleted` whose summary is ok, with no
 cases, checks or usage), `file` (`a.jsonl`) and `cases`. Its events are `RunStarted` (dataset id
