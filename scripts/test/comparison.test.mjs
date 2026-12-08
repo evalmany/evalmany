@@ -241,7 +241,16 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   assert.match(jevHybrid.feature, /for Faithfulness and Answer Relevancy$/);
   assert.match(jevHybrid.trialkit.value, /hybrid faithfulness and answer relevance only/);
   assert.match(jevHybrid.trialkit.value, /never falls back/);
-  assert.match(jevHybrid.trialkit.value, /Real-model calibration has not been run/);
+  assert.match(jevHybrid.trialkit.value, /Real-model calibration \(Wave 3, TypeScript\)/);
+  assert.match(
+    jevHybrid.trialkit.value,
+    /answer relevance with a text-model decision step did not complete its holdout/,
+  );
+  assert.match(
+    jevHybrid.trialkit.value,
+    /Faithfulness is not calibrated: extraction fails on long answers/,
+  );
+  assert.doesNotMatch(jevHybrid.trialkit.value, /has not been run/);
 });
 
 test('scopes responsiveness and reliability parity to the local exchange definitions', () => {

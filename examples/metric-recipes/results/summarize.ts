@@ -5,9 +5,12 @@
 // file holds no text of a dataset, so Git keeps it. Its inputs are local, Git ignores them, and this
 // command is their only reader: `--check` rebuilds the file from them and compares.
 //
-// - `--wave 1|2` (default `1`): the table, known incomplete runs, report folder and output file.
+// - `--wave 1|2|3` (default `1`): the table, known incomplete runs, report folder and output file.
 // - `--reports DIR` (default `eval-results/w<N>/`): the report of each holdout run, named
 //   `holdout-<set>-<model>.json`, where `<set>` is the fixture folder and `<model>` is in `MODELS`.
+//   Wave 3 adds two kinds: a set that ends in `-hybrid` (`holdout-wikieval-hybrid-deepseek.json`) is
+//   a hybrid run of the fixture before the suffix, with the text decision step of the same model; the
+//   model `typesafe` is a decision-client run (`holdout-evouna-typesafe.json`).
 //   Python reports (`-py.json`), logs, development reports and freezes are not inputs.
 // - `--fixtures DIR` (default `eval-results/real/`): the fixtures that the converters rebuilt for the
 //   manifest-only sets. A committed set is read from `real/samples/`. A fixture must have the bytes
@@ -23,7 +26,7 @@
 // difference. A manifest-only set needs the rebuilt fixture in `--fixtures`, so only a machine that
 // has them can run it; the tests run the same check on the committed samples.
 //
-// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
+// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,14 +63,25 @@ export type Flag = (typeof FLAGS)[number];
 
 type Flags = Partial<Record<Flag, Label>>;
 
-/** What a report says of one case, the stored label and the verdict of the judge, with its flags. */
-export type CaseVerdict = { caseId: string; label: Label; verdict: Label } & Flags;
+/**
+ * What a report says of one case, the stored label and the verdict of the judge, with its flags.
+ * A decision-client run adds `yes`: the yes probability of each question, in the order of the set.
+ */
+export type CaseVerdict = {
+  caseId: string;
+  label: Label;
+  verdict: Label;
+  yes?: number[];
+} & Flags;
 
 interface Judge {
   template: string;
   model: string;
   promptHash: string;
   settingsHash: string;
+  /** Only a decision judge: the hash of its questions, and the model that answered. */
+  questionsHash?: string;
+  replyModel?: string;
 }
 
 interface RecipeReport {
@@ -85,6 +99,8 @@ interface RecipeReport {
   errors: { caseId: string; message: string }[];
   usage: Record<string, number>;
   cases: CaseVerdict[];
+  /** The yes probability of each question of each case that a decision or hybrid report scored. */
+  yes: Map<string, number[]>;
 }
 
 /** What the freeze of a run holds of a recipe: the hashes that a holdout run must find unchanged. */
@@ -96,6 +112,8 @@ interface Frozen {
 
 interface ReportFile {
   settings: Record<string, unknown>;
+  /** The ids of the clients of a hybrid or decision run; a text-model run has none. */
+  clients: { extractor?: string; decisions?: string };
   frozen: Map<string, Frozen>;
   reports: RecipeReport[];
 }
@@ -127,11 +145,18 @@ interface Estimates {
   subsets?: Subset[];
 }
 
+export type Mode = 'text' | 'hybrid' | 'decisions';
+
 export interface Entry extends Partial<Estimates> {
   id: string;
   set: string;
   recipe: string;
   model: string;
+  /** Absent for a text-model run. */
+  mode?: Exclude<Mode, 'text'>;
+  /** The extractor and the decision client of a hybrid run, or the decision client of a decision run. */
+  extractor?: string;
+  decisions?: string;
   status: Status;
   mapping: string;
   fixtureHash: string;
@@ -168,7 +193,7 @@ export interface Superseded {
 }
 
 export interface Config {
-  wave: 1 | 2;
+  wave: 1 | 2 | 3;
   /** The folder of the reports: `holdout-<set>-<model>.json`. */
   reports: string;
   /** The folder of the committed manifests. */
@@ -180,6 +205,8 @@ export interface Config {
   /** The recipes of the table as `<set>/<recipe>`, in the order of the README. */
   order: readonly string[];
   models: readonly string[];
+  /** The ids of the entries of the table in order; by default each recipe of `order` for each model. */
+  wanted?: readonly string[];
   /** The entries that are known to be incomplete, as `<set>/<recipe>/<model>`. */
   incomplete: readonly string[];
   superseded: readonly Superseded[];
@@ -278,6 +305,36 @@ const WAVE2: Omit<Config, 'reports' | 'fixtures'> = {
   ],
 };
 
+const WAVE3_ORDER = [
+  'evouna/answer-correctness',
+  'answer-equivalence/answer-correctness',
+  'wikieval/answer-relevance',
+] as const;
+
+/** The hybrid runs of Wave 3 stopped on the extraction check: their holdouts are incomplete, not retried. */
+const WAVE3_INCOMPLETE = [
+  'wikieval/answer-relevance/deepseek+hybrid',
+  'wikieval/answer-relevance/haiku+hybrid',
+] as const;
+
+const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
+  ...WAVE1,
+  wave: 3,
+  order: WAVE3_ORDER,
+  models: ['deepseek', 'haiku', 'typesafe'],
+  wanted: [
+    ...['evouna', 'answer-equivalence'].flatMap((set) =>
+      ['deepseek', 'haiku', 'typesafe'].map((model) => `${set}/answer-correctness/${model}`),
+    ),
+    'wikieval/answer-relevance/deepseek+hybrid',
+    'wikieval/answer-relevance/haiku+hybrid',
+  ],
+  incomplete: WAVE3_INCOMPLETE,
+  superseded: [],
+};
+
+const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3 } as const;
+
 const DEFAULT_FIXTURES = here('../../../eval-results/real/');
 
 // --- Reading ------------------------------------------------------------------------------------
@@ -351,6 +408,12 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
       model: stringAt(judge, 'model', `${where}.judge`),
       promptHash: stringAt(judge, 'promptHash', `${where}.judge`),
       settingsHash: stringAt(judge, 'settingsHash', `${where}.judge`),
+      ...(Object.hasOwn(judge, 'questionsHash')
+        ? {
+            questionsHash: stringAt(judge, 'questionsHash', `${where}.judge`),
+            replyModel: stringAt(judge, 'replyModel', `${where}.judge`),
+          }
+        : {}),
     },
     replyModels: stringsAt(row, 'replyModels', where),
     n: numberAt(row, 'n', where),
@@ -381,7 +444,44 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
         verdict: labelAt(found, 'judgeLabel', `${where}.results[${index}]`),
       };
     }),
+    yes: yesOf(row, where),
   };
+}
+
+/** The yes probability of each question of a scored case, in the order of the questions. */
+function questionsYes(result: Record<string, unknown>, at: string): number[] {
+  const questions = arrayAt(result, 'questions', at);
+  if (questions.length === 0) throw new TypeError(`${at}.questions must not be empty`);
+  return questions.map((question, position) => {
+    const where = `${at}.questions[${position}]`;
+    const probabilities = recordOf(
+      recordOf(question, where)['probabilities'],
+      `${where}.probabilities`,
+    );
+    const yes = numberAt(probabilities, 'yes', `${where}.probabilities`);
+    if (yes < 0 || yes > 1) {
+      throw new TypeError(`${where}.probabilities.yes must be from 0 to 1, got ${yes}`);
+    }
+    return yes;
+  });
+}
+
+/**
+ * The yes probability of each question of each scored case of a decision or hybrid report, by case.
+ * A malformed result stops the command with an error that names its case.
+ */
+function yesOf(row: Record<string, unknown>, where: string): Map<string, number[]> {
+  const found = new Map<string, number[]>();
+  if (row['decisionResults'] === undefined) return found;
+  for (const [index, item] of arrayAt(row, 'decisionResults', where).entries()) {
+    const result = recordOf(item, `${where}.decisionResults[${index}]`);
+    const caseId = stringAt(result, 'caseId', `${where}.decisionResults[${index}]`);
+    if (found.has(caseId)) {
+      throw new TypeError(`${where}.decisionResults has two results for ${caseId}`);
+    }
+    found.set(caseId, questionsYes(result, `${where}.decisionResults of ${caseId}`));
+  }
+  return found;
 }
 
 /** The hashes of each recipe in the freeze of a report file, by the id of the recipe. */
@@ -406,8 +506,13 @@ async function readReportFile(file: string): Promise<ReportFile> {
     throw new TypeError(`${file}.split must be "holdout", got ${describeValue(content['split'])}`);
   }
   const key = Array.isArray(content['reports']) ? 'reports' : 'completed';
+  const clients: ReportFile['clients'] = {};
+  for (const name of ['extractor', 'decisions'] as const) {
+    if (Object.hasOwn(content, name)) clients[name] = stringAt(content, name, file);
+  }
   return {
     settings: recordOf(content['settings'], `${file}.settings`),
+    clients,
     frozen: frozenOf(content, file),
     reports: arrayAt(content, key, file).map((item, index) =>
       recipeReportOf(item, `${file}.${key}[${index}]`),
@@ -512,7 +617,9 @@ async function flagsOf(
 export async function checkRequests(config: Config, summary: Summary): Promise<number> {
   let checked = 0;
   for (const entry of summary.entries) {
-    if (entry.status === 'superseded') continue; // Historical judges are not current results.
+    // Historical judges are not current results. The requests of a hybrid or decision run are not
+    // the text requests that `requestsHashOf` computes.
+    if (entry.status === 'superseded' || entry.mode !== undefined) continue;
     const where = entry.id;
     const manifest = await manifestFixture(config.manifests, entry.set, entry.recipe);
     const { file, bytes } = await fixtureFile(config, entry.set, entry.recipe, manifest);
@@ -713,6 +820,8 @@ function estimatesOf(report: RecipeReport): Estimates {
 interface Source {
   set: string;
   model: string;
+  mode: Mode;
+  clients: ReportFile['clients'];
   status: Status;
   mapping: string;
   frozen: Frozen;
@@ -722,13 +831,15 @@ interface Source {
 }
 
 function entryOf(source: Source): Entry {
-  const { set, model, status, mapping, frozen, settings, report, note } = source;
+  const { set, model, mode, clients, status, mapping, frozen, settings, report, note } = source;
   const version = mapping.slice(mapping.lastIndexOf('@'));
+  const variant = mode === 'hybrid' ? '+hybrid' : '';
   return {
-    id: `${set}/${report.id}/${model}${status === 'superseded' ? version : ''}`,
+    id: `${set}/${report.id}/${model}${variant}${status === 'superseded' ? version : ''}`,
     set,
     recipe: report.id,
     model,
+    ...(mode === 'text' ? {} : { mode, ...clients }),
     status,
     mapping,
     fixtureHash: frozen.fixtureHash,
@@ -779,17 +890,54 @@ function checkState(config: Config, set: string, report: RecipeReport, where: st
   return incomplete;
 }
 
-async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
+/** What the name of a report file says: its set, its model and the kind of run. */
+function kindOf(config: Config, name: string): { set: string; model: string; mode: Mode } {
   const models = config.models.join('|');
   const found = new RegExp(`^holdout-(.+)-(${models})\\.json$`).exec(name);
   if (found === null) {
     throw new Error(`${join(config.reports, name)} is no holdout report of ${models}`);
   }
-  const [, set = '', model = ''] = found;
+  const [, named = '', model = ''] = found;
+  // Wave 3: `<set>-hybrid` is a hybrid run of `<set>`, and the model `typesafe` a decision client.
+  if (config.wave === 3 && named.endsWith('-hybrid')) {
+    return { set: named.slice(0, -'-hybrid'.length), model, mode: 'hybrid' };
+  }
+  return { set: named, model, mode: model === 'typesafe' ? 'decisions' : 'text' };
+}
+
+/** The clients that a report of each kind of run names, in the order of their keys. */
+const CLIENTS: Record<Mode, readonly string[]> = {
+  text: [],
+  decisions: ['decisions'],
+  hybrid: ['decisions', 'extractor'],
+};
+
+function checkClients(name: string, mode: Mode, clients: ReportFile['clients']): void {
+  const wanted = CLIENTS[mode];
+  const found = Object.keys(clients).sort();
+  if (found.join() !== wanted.join()) {
+    throw new Error(
+      `${name}: a ${mode} run has ${wanted.join(' and ') || 'no extractor or decisions'}, the report has ${found.join(' and ') || 'neither'}`,
+    );
+  }
+}
+
+/** The cases of a decision-client report with the yes probabilities of the client. */
+function decisionCases(report: RecipeReport, where: string): CaseVerdict[] {
+  return report.cases.map((item) => {
+    const yes = report.yes.get(item.caseId);
+    if (yes === undefined) throw new TypeError(`${where}: no decision result for ${item.caseId}`);
+    return { ...item, yes };
+  });
+}
+
+async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
+  const { set, model, mode } = kindOf(config, name);
   const file = await readReportFile(join(config.reports, name));
+  checkClients(name, mode, file.clients);
   const entries: Entry[] = [];
   for (const report of file.reports) {
-    const where = `${set}/${report.id}/${model}`;
+    const where = `${set}/${report.id}/${model}${mode === 'hybrid' ? '+hybrid' : ''}`;
     const incomplete = checkState(config, set, report, where);
     modelOf(report, model, where);
     checkCounts(report, where);
@@ -797,11 +945,14 @@ async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
     const frozen = frozenFor(file, report.id, where);
     checkManifest(report, frozen.fixtureHash, fixture, where);
     const flags = await flagsOf(config, set, report.id, fixture);
-    const cases = report.cases.map((item) => ({ ...item, ...flags.get(item.caseId) }));
+    const scored = mode === 'decisions' ? decisionCases(report, where) : report.cases;
+    const cases = scored.map((item) => ({ ...item, ...flags.get(item.caseId) }));
     entries.push(
       entryOf({
         set,
         model,
+        mode,
+        clients: file.clients,
         status: incomplete ? 'incomplete' : 'complete',
         mapping: fixture.mapping,
         frozen,
@@ -830,6 +981,8 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
   return entryOf({
     set: item.set,
     model: item.model,
+    mode: 'text',
+    clients: {},
     status: 'superseded',
     mapping: item.mapping,
     frozen,
@@ -854,9 +1007,9 @@ export async function summarize(config: Config): Promise<Summary> {
     if (byId.has(entry.id)) throw new Error(`Two reports for ${entry.id}`);
     byId.set(entry.id, entry);
   }
-  const wanted = config.order.flatMap((recipe) =>
-    config.models.map((model) => `${recipe}/${model}`),
-  );
+  const wanted =
+    config.wanted ??
+    config.order.flatMap((recipe) => config.models.map((model) => `${recipe}/${model}`));
   const missing = wanted.filter((id) => !byId.has(id));
   if (missing.length > 0) throw new Error(`No holdout report for ${missing.join(', ')}`);
   const stale = config.incomplete.filter((id) => byId.get(id)?.status !== 'incomplete');
@@ -875,7 +1028,7 @@ export async function summarize(config: Config): Promise<Summary> {
 // --- The command --------------------------------------------------------------------------------
 
 interface Options {
-  wave: 1 | 2;
+  wave: 1 | 2 | 3;
   reports?: string;
   fixtures: string;
   out?: string;
@@ -897,11 +1050,13 @@ function optionValue(argv: readonly string[], index: number): string {
   return value;
 }
 
-function waveOf(value: string): 1 | 2 {
-  if (value !== '1' && value !== '2') {
-    throw new TypeError(`--wave needs 1 or 2, got ${describeValue(value)}`);
+const WAVE_OF = { '1': 1, '2': 2, '3': 3 } as const;
+
+function waveOf(value: string): 1 | 2 | 3 {
+  if (!Object.hasOwn(WAVE_OF, value)) {
+    throw new TypeError(`--wave needs 1, 2 or 3, got ${describeValue(value)}`);
   }
-  return value === '1' ? 1 : 2;
+  return WAVE_OF[value as keyof typeof WAVE_OF];
 }
 
 function optionsOf(argv: readonly string[]): Required<Options> {
@@ -971,7 +1126,7 @@ async function requestsCommand(config: Config, file: string): Promise<void> {
 async function main(argv: readonly string[]): Promise<void> {
   const options = optionsOf(argv);
   const config: Config = {
-    ...(options.wave === 1 ? WAVE1 : WAVE2),
+    ...WAVES[options.wave],
     reports: options.reports,
     fixtures: options.fixtures,
   };

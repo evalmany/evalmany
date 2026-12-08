@@ -221,7 +221,7 @@ trialkit has no equivalent for:
 - `columns` for the UI. `ctx.metric(name, value)` records a number for each trial, and the report shows its mean.
 - `EvaliteFile` and other values that are not JSON. Case fields are JSON.
 - A model cache. The 1.0 beta caches the replies of `wrapAISDKModel` by default ([docs](https://v1.evalite.dev/api/ai-sdk/)). To avoid repeated calls, record the HTTP replies once with `@trialkit/replay` ([Record and replay](guide.md#record-and-replay-model-replies)).
-- The scorers `answerSimilarity` and `noiseSensitivity`. For `answerCorrectness`, use `metricJudge` with `answerCorrectnessV1`; it is uncalibrated.
+- The scorers `answerSimilarity` and `noiseSensitivity`. For `answerCorrectness`, use `metricJudge` with `answerCorrectnessV1`; it is [calibrated on public data (Wave 3)](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results), not on yours.
 - A gate on the average score of the whole run. `mean({ name, scorer }).atLeast(0.8)` is a [set check](guide.md#set-checks-and-thresholds) on the mean of one scorer; `rate` gates a pass rate.
 
 ## From vitest-evals

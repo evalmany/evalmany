@@ -1282,15 +1282,17 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python pilot hybrid faithfulness and answer relevance only. A provider-neutral extractor returns verbatim answer excerpts, then a decision client grades them and checks coverage in one batch. Trialkit uses its own pass rules and never falls back. Real-model calibration has not been run",
+          "value": "TypeScript and Python pilot hybrid faithfulness and answer relevance only. A provider-neutral extractor returns verbatim answer excerpts, then a decision client grades them and checks coverage in one batch. Trialkit uses its own pass rules and never falls back. Real-model calibration (Wave 3, TypeScript): answer relevance with a text-model decision step did not complete its holdout, because 3 of 80 cases (DeepSeek) and 4 of 80 (Haiku) stopped on the extraction check, so no agreement is published. Faithfulness is not calibrated: extraction fails on long answers (development: 39/60, 50/60, 60/60 and 59/60 errors). A text-model decision step gives probabilities of 1 or 0, so it is not a probability-calibrated decision model",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#hybrid-metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#hybrid-metric-judges",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/decisions/hybrid.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/decisions/hybrid.json",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave3.json"
           ],
-          "retrieved": "2026-12-02",
-          "method": "Shared fixture tests with fake clients in both languages verify the two stages, scoring, error classes and calibration identity; no live model run",
+          "retrieved": "2026-12-08",
+          "method": "Shared fixture tests with fake clients in both languages verify the two stages, scoring, error classes and calibration identity; no live model run in those tests. The Wave 3 runs are recorded in examples/metric-recipes/results/wave3.json (a measured holdout run of 2026-12-08) and its README",
           "verified": true
         }
       },
@@ -2462,17 +2464,19 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`answerCorrectnessV1` (`answer_correctness_v1`) is a built-in metric for `metricJudge`. It takes the `request`, the `reference` answer (usually the string `expected` of the case) and the `answer`. The answer must agree with the reference on every fact that the request asks for. Equivalent wording, dates, numbers and units pass, and so does a hedge around a fact that the answer commits to. A missing or changed fact, a contradiction, and an answer that leaves a requested fact uncommitted (a refusal, equally likely alternatives, a blank answer) fail. A text model replies with a pass or fail verdict and a reason; the score is 1 or 0 and passes on a pass verdict. With a `DecisionClient` the score is the mean of two yes-probabilities, so it can be fractional, and it passes at 0.8. It has no `strict_mode`, and no mode that returns an unthresholded score. The version 1 template is uncalibrated: run `calibrate` on your own labels before you gate on it. It has no hybrid mode, because that mode covers only the faithfulness and answer relevance metrics",
+          "value": "`answerCorrectnessV1` (`answer_correctness_v1`) is a built-in metric for `metricJudge`. It takes the `request`, the `reference` answer (usually the string `expected` of the case) and the `answer`. The answer must agree with the reference on every fact that the request asks for. Equivalent wording, dates, numbers and units pass, and so does a hedge around a fact that the answer commits to. A missing or changed fact, a contradiction, and an answer that leaves a requested fact uncommitted (a refusal, equally likely alternatives, a blank answer) fail. A text model replies with a pass or fail verdict and a reason; the score is 1 or 0 and passes on a pass verdict. With a `DecisionClient` the score is the mean of two yes-probabilities, so it can be fractional, and it passes at 0.8. It has no `strict_mode`, and no mode that returns an unthresholded score. The version 1 template is calibrated on public data (Wave 3): holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: EVOUNA (n = 200) 93% (88 to 95) and 93% (89 to 96), Answer Equivalence (n = 200) 85% (79 to 89) and 84% (78 to 88). TypeSafe Jev 1.14 as a decision client agrees on 89% (83 to 92) of EVOUNA and 72% (65 to 77) of Answer Equivalence. These are public-data numbers: run `calibrate` on your own labels before you gate on it. It has no hybrid mode, because that mode covers only the faithfulness and answer relevance metrics",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/answer-correctness.v1.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/answer-correctness.v1.json",
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave3.json"
           ],
-          "retrieved": "2026-12-07",
-          "method": "Read the cited sections of spec/judge-templates/README.md, spec/decisions.md and packages/judge/README.md, and the cited template and fixture files, and ran a fake decision client to confirm the fractional score and the 0.8 threshold; documented behavior, not a live run",
+          "retrieved": "2026-12-08",
+          "method": "Read the cited sections of spec/judge-templates/README.md, spec/decisions.md and packages/judge/README.md, and the cited template and fixture files, and ran a fake decision client to confirm the fractional score and the 0.8 threshold, and read the calibration numbers in examples/metric-recipes/results/wave3.json (a measured holdout run of 2026-12-08); documented behavior and a recorded run, not a live run",
           "verified": true
         }
       },

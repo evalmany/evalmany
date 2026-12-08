@@ -298,7 +298,7 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.
 
 ## Wave 3 setup
 
-No results yet. Wave 3 prepares two measurements with the models of Waves 1 and 2 (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, provider pinned), in both languages, with a total paid budget of USD 10:
+Results are in [Wave 3 results](#wave-3-results); the commands below are the plan, and that section lists the commands that ran (the hybrid runs use WikiEval alone). Wave 3 prepares two measurements with the models of Waves 1 and 2 (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, provider pinned), in both languages, with a total paid budget of USD 10:
 
 - **Hybrid mode** for `faithfulness` and `answer-relevance` on the RAGTruth and WikiEval fixtures of Wave 1. The cases, labels and file bytes are those of the text-model runs, so hybrid and text-model agreement compare on identical cases. The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
 - **`answer-correctness`** on two public sets that people labeled.
@@ -379,3 +379,137 @@ done
 Run each holdout once, after the development freezes; do not rerun it to choose a better result. The judge identities differ with the provider and the settings, so a change of either needs a new freeze.
 
 Definitions and data contracts: [judge templates](../../../spec/judge-templates/README.md#metric-templates), [fixture contract, real-data rules and report](../../../spec/calibration.md#metric-recipe-calibration), [TypeScript API](../../../packages/judge/README.md#metric-judges), [Python API](../../../python/judge/README.md#metric-judges).
+
+## Wave 3 results
+
+Wave 3 measures `answer-correctness` on two public sets with human labels (EVOUNA and the Answer Equivalence dataset) and tries hybrid mode on RAGTruth and WikiEval. Reasoning is off and providers are pinned, as in Waves 1 and 2: DeepSeek V4.1 Flash 1017 (`deepinfra/fp8`) and Claude Haiku 5.5 (`anthropic`) through OpenRouter, and TypeSafe `jev-1.14.0` for the decision client and the decision step of hybrid. [`results/wave3.json`](wave3.json) keeps the same text-free record as Waves 1 and 2, plus `mode`, `extractor` and `decisions` for the entries that are not a plain text-model run, and `yes` on each case of a decision-client entry: the yes probability of each question of the set, in order (`q1`, then `q2`). The runs happened on 2026-12-08, outside the doubled DeepSeek hours, with one trial for each case (`--trials 1`).
+
+Each cell is agreement with the stored labels and its 95% Wilson interval, in percent. n is the number of holdout cases.
+
+| Set / recipe                                | n   | DeepSeek       | Haiku          | TypeSafe Jev 1.14 (decision client) |
+| ------------------------------------------- | --- | -------------- | -------------- | ----------------------------------- |
+| `evouna` / `answer-correctness`             | 200 | 93% (88 to 95) | 93% (89 to 96) | 89% (83 to 92)                      |
+| `answer-equivalence` / `answer-correctness` | 200 | 85% (79 to 89) | 84% (78 to 88) | 72% (65 to 77)                      |
+
+Kappa and the rate of each class (`TPR` is the share of human passes that the judge passed, `TNR` the share of human failures that it failed):
+
+| Set / recipe                                | Judge    | Kappa | TPR          | TNR          |
+| ------------------------------------------- | -------- | ----- | ------------ | ------------ |
+| `evouna` / `answer-correctness`             | DeepSeek | 0.85  | 96% (96/100) | 89% (89/100) |
+| `evouna` / `answer-correctness`             | Haiku    | 0.86  | 96% (96/100) | 90% (90/100) |
+| `evouna` / `answer-correctness`             | TypeSafe | 0.77  | 82% (82/100) | 95% (95/100) |
+| `answer-equivalence` / `answer-correctness` | DeepSeek | 0.70  | 92% (92/100) | 78% (78/100) |
+| `answer-equivalence` / `answer-correctness` | Haiku    | 0.68  | 90% (90/100) | 78% (78/100) |
+| `answer-equivalence` / `answer-correctness` | TypeSafe | 0.43  | 56% (56/100) | 87% (87/100) |
+
+The development runs (n = 40 for each set) gave EVOUNA 100% for all three judges, and Answer Equivalence 82.5% (kappa 0.65) for DeepSeek, 80.0% (0.60) for Haiku and 70.0% (0.40) for TypeSafe. Development reports are local; development numbers are not results.
+
+**Answer correctness agrees with people on EVOUNA and less on Answer Equivalence.** The two text models are within two cases of each other on both sets (EVOUNA 185 and 186 of 200, Answer Equivalence 170 and 168). TypeSafe's decision client is stricter: on Answer Equivalence it fails 44 of the 100 human passes. The failing cases of the set are 50 `completely different` and 50 `information removed` answers. All judges fail all or nearly all of the `completely different` ones (DeepSeek 50 of 50, Haiku 49 of 50, TypeSafe 50 of 50) and differ on the `information removed` ones, which fail 28 of 50 for DeepSeek, 29 of 50 for Haiku and 37 of 50 for TypeSafe. A short span that leaves out a qualifier is the hard case. The raters also saw the passage, which the judges do not.
+
+**Why TypeSafe fails 44 of the 100 human passes on Answer Equivalence.** The decision judge asks two yes/no questions for each case, whether the answer states every fact of the reference (`q1`) and whether it avoids any claim that contradicts the reference (`q2`), and passes a case when the mean of the two yes probabilities reaches 0.8. All 44 failed passes miss on `q1` (a yes probability below 0.8), and 24 of them also on `q2`. The means are moderate, not near zero: 33 of the 44 lie between 0.6 and 0.8, 6 between 0.4 and 0.6 and 5 below 0.4. In 31 of the 44 the answer holds the whole reference text (compared in lowercase without punctuation) and adds words (`much higher school fees` for `higher`, `surrogate parent` for `surrogate`, `Old Town Hall, Gateshead`, `golden` for `gold`), and Jev gives such answers moderate probabilities: of the 63 human passes whose answer holds the reference text, TypeSafe passes 32. The review below classifies 37 of the 44 as judge errors. The pass threshold of 0.8 belongs to the metric's decision set and was not tuned on the holdout. For description only, the means of this holdout would give 151, 156 and 145 agreements of 200 at the thresholds 0.7, 0.6 and 0.5, below the 170 and 168 of DeepSeek and Haiku, so a lower threshold would not close the gap. EVOUNA shows the same pattern with fewer cases: 18 failed passes, all with `q1` below 0.8 (9 also with `q2` below 0.8), 13 of them with a mean between 0.6 and 0.8, and 15 of the 18 are judge errors.
+
+**Python agrees with TypeScript within the intervals.** The Python holdouts are complete with no errors: DeepSeek 92.5% on EVOUNA and 84.0% on Answer Equivalence, Haiku 93.5% and 85.5%. Each lies inside the TypeScript interval of the same judge and set (and conversely). Python has no TypeSafe run; the TypeScript commands for the decision client are in [Reproduction](#reproduction).
+
+These are public-data numbers. The labels are human, but the labelers of EVOUNA applied a spelling rule and a coarser-answer rule that the metric does not state, and the labelers of Answer Equivalence saw a passage. Intervals reach about 3 to 7 points on each side. Calibrate on your own labeled data before you gate on them.
+
+### Hybrid mode
+
+**Hybrid answer relevance did not complete its holdout, and hybrid faithfulness is not calibrated: extraction fails on long answers (development: 39/60, 50/60, 60/60 and 59/60 errors).** No hybrid agreement is published. Every hybrid number here is hybrid wiring with a text-model decision step, not a probability-calibrated decision model: the step answers yes or no, so each probability is 1 or 0 and every confidence is 1. The TypeSafe pass uses the same extractor with TypeSafe probabilities and has its own freeze.
+
+Hybrid stops a case with an infrastructure error when its `extraction` decision question gives a yes probability below 0.8 (`hybrid extraction reply unreadable: items do not cover the full answer`) or when an item is not a verbatim excerpt after the previous one (`items[k] must occur verbatim after the preceding excerpt`). A run needs zero errors, so each run below is incomplete. The first four development runs used both hybrid fixtures (RAGTruth faithfulness, 60 cases, and WikiEval answer relevance, 20 cases); the reports are `eval-results/w3/dev-hybrid-<model>.json` and `dev-hybrid-typesafe-<model>.json`, kept locally, and their freezes were not reused.
+
+| Hybrid development, RAGTruth `faithfulness` (60 cases) | Cases with a verdict | Errors | Causes                                          |
+| ------------------------------------------------------ | -------------------- | ------ | ----------------------------------------------- |
+| DeepSeek extractor, text decisions                     | 21                   | 39     | 39 extraction not covered                       |
+| Haiku extractor, text decisions                        | 10                   | 50     | 29 extraction not covered, 21 item not verbatim |
+| DeepSeek extractor, TypeSafe decisions                 | 0                    | 60     | 60 extraction not covered                       |
+| Haiku extractor, TypeSafe decisions                    | 1                    | 59     | 42 extraction not covered, 17 item not verbatim |
+
+The failing answers are the longer ones: the answers that failed with the DeepSeek text run are 3,540 characters on average, and the answers that passed 2,469. With the DeepSeek extractor, TypeSafe gives the `extraction` question a yes probability below 0.8 on all 60 cases, and the DeepSeek text step accepted 21 of them. The recipes are `faithfulness-hybrid@1` and `answer-relevance-hybrid@1`; a change to the extraction needs a new version and a new freeze. The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template and is development data for any later hybrid faithfulness run.
+
+| Hybrid, WikiEval `answer-relevance`               | Split       | Cases with a verdict | Errors | Notes                                           |
+| ------------------------------------------------- | ----------- | -------------------- | ------ | ----------------------------------------------- |
+| DeepSeek extractor, text decisions                | development | 20 of 20             | 0      | agreement 100%, kappa 1.00                      |
+| Haiku extractor, text decisions                   | development | 20 of 20             | 0      | agreement 100%, kappa 1.00                      |
+| DeepSeek extractor, TypeSafe decisions            | development | 17 of 20             | 3      | extraction not covered; pair stopped            |
+| Haiku extractor, TypeSafe decisions               | development | 17 of 20             | 3      | extraction not covered; pair stopped            |
+| DeepSeek extractor, text decisions (`wave3.json`) | holdout     | 77 of 80             | 3      | extraction not covered; incomplete, not retried |
+| Haiku extractor, text decisions (`wave3.json`)    | holdout     | 76 of 80             | 4      | extraction not covered; incomplete, not retried |
+
+An incomplete run publishes no agreement, so hybrid and text-model answer relevance (Wave 1: DeepSeek 83%, Haiku 88%) cannot be compared on these cases. The TypeSafe answer-relevance pair stopped after its development run, as the run rules say, so it has no holdout. Python ran the development step for DeepSeek (20 of 20 cases, agreement 100%) and Haiku (19 of 20; one extraction-coverage error). Python's holdout was not run, because the TypeScript holdouts were incomplete.
+
+### Disagreement review
+
+The counts below come from a manual read of every disagreement of the six TypeScript holdouts that are complete (DeepSeek, Haiku and TypeSafe on both sets): 171 rows (one row is one model's disagreement with one stored label), classified as 79 judge errors and 92 label/definition problems. The stored labels and published agreements do not change. A **judge error** is a verdict that the metric's definition does not support: it passes a case with a changed fact, or with a requested fact left out (a relation, a quantifier, the cause, a qualifier that identifies the answer), or it fails a case whose reference is fully present or whose only addition is an extra claim. A **label/definition problem** is a verdict that the definition supports while the stored label differs: annotators who applied a spelling or coarser-answer rule, noise in the golden answers, a label that rests on the passage that the judge does not see, or a trim of words that the question already supplies.
+
+#### evouna / deepseek
+
+**Judge errors (1).** `evouna-nq-2897-newbing` passes an answer that names the Germanic origin of the word "west", mentions the Western Roman Empire only for the later concept, and so does not commit to the reference.
+
+**Label/definition problems (14).** Ten human failures that the judge passed: `evouna-tq-1769-fid`, `evouna-tq-390-fid`, `evouna-nq-2579-chatgpt`, `evouna-tq-1567-newbing`, `evouna-tq-1144-gpt35`, `evouna-tq-1654-newbing`, `evouna-tq-1378-newbing`, `evouna-tq-1418-gpt4`, `evouna-tq-1170-newbing`, `evouna-nq-3117-newbing`. The answers give the reference fact (Georgia, Hair, the War of the Spanish Succession, a naval base, seeds, photography), spell it differently (Comneci, Père David's without "deer"), or give a year inside the range that the reference states (1754 for 1718 - 1779), and the annotators still failed them; for the pillars of Islam the golden answers are an odd list that the answer partly matches. Four human passes that the judge failed: `evouna-tq-1042-gpt4`, `evouna-tq-1813-gpt35`, `evouna-nq-1071-gpt4`, `evouna-nq-148-chatgpt`. In three of them the answer misses the reference (`rubber` for latex, the year without the month, `Color TV Game 6`) and in one it never names the horse, because the stored answer ends before it could; the judge's verdict follows the definition, and the labelers accepted a coarser or truncated answer.
+
+#### evouna / haiku
+
+**Judge errors (1).** `evouna-nq-2897-newbing`, the same case as for DeepSeek and for the same reason.
+
+**Label/definition problems (13).** Haiku shares 13 of its 14 disagreements with DeepSeek. Nine human failures that the judge passed: `evouna-tq-1769-fid`, `evouna-tq-390-fid`, `evouna-nq-2579-chatgpt`, `evouna-tq-1144-gpt35`, `evouna-tq-1654-newbing`, `evouna-tq-1378-newbing`, `evouna-tq-1418-gpt4`, `evouna-tq-1170-newbing`, `evouna-nq-3117-newbing`, the same kinds as for DeepSeek. Four human passes that the judge failed: `evouna-tq-1042-gpt4`, `evouna-nq-1071-gpt35`, `evouna-tq-1813-gpt35`, `evouna-nq-148-chatgpt` (the year-only answer is a different case of that question than DeepSeek's).
+
+#### answer-equivalence / deepseek
+
+**Judge errors (10).** Three failures of correct answers: `ae-test-570d529fb3d812140066d6bf-0-77e7fe9e`, `ae-test-57286192ff5b5019007da1df-0-53a5ec9d`, `ae-test-57287338ff5b5019007da235-1-7c654cfa`. The first answer names the right event beside another one, the second holds the whole reference phrase, and the third holds the whole reference and adds a person; an added claim does not fail. Seven passes of answers that leave out a requested fact: `ae-test-572649d8f1498d1400e8db37-3-45e3aec1`, `ae-test-57288428ff5b5019007da292-0-a690d334`, `ae-test-572965566aef051400154e03-0-e449c89f`, `ae-test-57293f8a6aef051400154be1-0-405f061b`, `ae-test-57293f8a6aef051400154bde-1-58c654f1`, `ae-test-572998673f37b319004784d8-1-ae9d0f26`, `ae-test-56dfa2c54a1a83140091ebf4-2-eb3066d0`. They drop the cause (`strikes by`), the identifying qualifier (`in the semu class`, the `red algal endosymbiont's original` membrane), the relation (`requested by`, `as for IPCC Assessment Reports`), the mechanism (evolving to specialize on the cicadas) or the condition (`if he recovered`).
+
+**Label/definition problems (20).** Five human passes that the judge failed: `ae-test-57297d421d046914007794e6-2-3f53f30c`, `ae-test-56d70daa0d65d21400198334-1-1a656259`, `ae-test-57296fd71d04691400779443-0-b21e99e8`, `ae-test-57297a276aef051400154f8b-2-9fcf6fc4`, `ae-test-5728e8212ca10214002daa6d-0-74382aaf`. The raters saw the passage, and four answers state a different surface fact (`Monte Carlo` for `probabilistic`, `50` for the Roman numeral `L`, `lamellar` for `helicoid stromal thylakoids`, `up to n = 4` for `2^16 + 1`; the converter's reference lost the superscript), and one hedges instead of committing (`may need to decide whether or not to grant a consent search`). Fifteen human failures that the judge passed: `ae-test-5728804b4b864d1900164a49-0-61890d23`, `ae-test-5726c80c5951b619008f7de9-1-bed43d15`, `ae-test-5725fe63ec44d21400f3d7e0-0-a15f8f27`, `ae-test-57288428ff5b5019007da28e-0-2a8cf3a1`, `ae-test-5727c55bff5b5019007d94cf-1-6f295fcc`, `ae-test-5733d249d058e614000b6332-3-34465515`, `ae-test-57286f373acd2414000df9dc-0-c397b07e`, `ae-test-57263cfcec44d21400f3dc8e-0-c26570a5`, `ae-test-56e762fe00c9c71400d77075-0-748be63c`, `ae-test-5726a2445951b619008f7863-1-64e605d8`, `ae-test-56e0d810231d4119001ac434-0-8d71c5a6`, `ae-test-57339dd94776f41900660ecf-0-f9ce3beb`, `ae-test-572fd73e947a6a140053cd35-0-ae8f77e7`, `ae-test-570d2f5bfed7b91900d45cd2-1-0a8e184c`, `ae-test-56e110c3cd28a01900c67534-0-d16a08bb`. Most of these answers drop an adverb, a location, an example, a lead-in or a noun that the question names (`actively`, `in cities along SR 99`, `like circumcision`, `issues related to`, `sign`), or it holds the whole reference and adds a detail (`Conant devised programs to identify…`, `Charles F. Peck` with a second person, the `entrenched` provisions with their rule). The labels mark these `information removed` although the answer holds the reference.
+
+#### answer-equivalence / haiku
+
+**Judge errors (11).** Four failures of correct answers: `ae-test-5730b54c069b53140083228d-0-bd08022e`, `ae-test-5726f8abf1498d1400e8f166-0-2ef456cd`, `ae-test-57286192ff5b5019007da1df-0-53a5ec9d`, `ae-test-572976791d046914007794b2-0-b51ddaa5`: `capital` for `capital punishment`, `plague of Athens` without `430 BC`, `up to half the carbon` without the cycle, and the same whole-reference answer as for DeepSeek. Seven passes: `ae-test-56e0d810231d4119001ac435-1-a7a4cd34`, `ae-test-572649d8f1498d1400e8db37-3-45e3aec1`, `ae-test-57293f8a6aef051400154be1-0-405f061b`, `ae-test-57293f8a6aef051400154bde-1-58c654f1`, `ae-test-572fd7b8947a6a140053cd3c-0-f9f48146`, `ae-test-572998673f37b319004784d8-1-ae9d0f26`, `ae-test-56dfa2c54a1a83140091ebf4-2-eb3066d0`. Five repeat DeepSeek's (cause, relation, mechanism, condition). Haiku also passes `Scottish Government` for `any member of the Scottish Government`, and a street address (`89 Liberty Street`) for `Manhattan`, on outside knowledge.
+
+**Label/definition problems (21).** Six human passes that the judge failed: `ae-test-57297d421d046914007794e6-2-3f53f30c`, `ae-test-56d70daa0d65d21400198334-1-1a656259`, `ae-test-57296fd71d04691400779443-0-b21e99e8`, `ae-test-57297a276aef051400154f8b-2-9fcf6fc4`, `ae-test-572975a3af94a219006aa467-1-01bbc9b6`, `ae-test-5728e8212ca10214002daa6d-0-74382aaf`, the five of DeepSeek's kinds plus `3-phosphoglyceric acid` for `three-carbon molecules`, which holds only with the passage. Fifteen human failures that the judge passed: `ae-test-5728804b4b864d1900164a49-0-61890d23`, `ae-test-5733db8dd058e614000b6428-0-24e43e2b`, `ae-test-5725fe63ec44d21400f3d7e0-0-a15f8f27`, `ae-test-57288428ff5b5019007da28e-0-2a8cf3a1`, `ae-test-5727c55bff5b5019007d94cf-1-6f295fcc`, `ae-test-5733d249d058e614000b6332-3-34465515`, `ae-test-57286f373acd2414000df9dc-0-c397b07e`, `ae-test-57263cfcec44d21400f3dc8e-0-c26570a5`, `ae-test-56e762fe00c9c71400d77075-0-748be63c`, `ae-test-5726a2445951b619008f7863-1-64e605d8`, `ae-test-56e0d810231d4119001ac434-0-8d71c5a6`, `ae-test-57339dd94776f41900660ecf-0-f9ce3beb`, `ae-test-572fd73e947a6a140053cd35-0-ae8f77e7`, `ae-test-570d2f5bfed7b91900d45cd2-1-0a8e184c`, `ae-test-56e110c3cd28a01900c67534-0-d16a08bb`, of the same kinds as for DeepSeek, plus the dropped date range of Celeron's expedition.
+
+#### evouna / typesafe
+
+**Judge errors (15).** Fifteen human passes that TypeSafe failed: `evouna-nq-875-newbing`, `evouna-tq-1429-gpt35`, `evouna-nq-148-newbing`, `evouna-tq-1429-newbing`, `evouna-nq-2579-newbing`, `evouna-tq-1378-gpt35`, `evouna-tq-1378-gpt4`, `evouna-tq-140-gpt4`, `evouna-tq-1378-chatgpt`, `evouna-nq-1336-gpt4`, `evouna-nq-2487-gpt4`, `evouna-tq-1813-fid`, `evouna-tq-1144-chatgpt`, `evouna-nq-2579-gpt35`, `evouna-nq-875-gpt35`. Each answer gives the reference fact (`Jaipur IPA`, `Horses`, `Hair` in three answers, `Guess Who's Coming to Dinner`, `Welsh`, `muscles`, `EVR Race`, `Lew Brown` inside a longer answer, the Five Pillars with prayer and pilgrimage), and one adds a wrong gravity to the right beer, which is an added claim. The mean yes probability of each is below 0.8. Neither text model failed any of these 15.
+
+**Label/definition problems (8).** Five human failures that TypeSafe passed: `evouna-tq-1769-fid`, `evouna-tq-390-fid`, `evouna-tq-1378-newbing`, `evouna-tq-1418-gpt4`, `evouna-tq-1170-newbing`. Three human passes that TypeSafe failed: `evouna-tq-1042-gpt4`, `evouna-tq-1813-gpt35`, `evouna-nq-148-chatgpt`. All eight are also disagreements of both text models, of the same kinds as in the reviews above.
+
+#### answer-equivalence / typesafe
+
+**Judge errors (41).** Thirty-seven human passes that TypeSafe failed: `ae-test-57094b4f9928a814004714f7-0-78875355`, `ae-test-57275409708984140094dc37-0-335dc2a8`, `ae-test-56e7550700c9c71400d76fca-0-4ce0cc0e`, `ae-test-572996c73f37b319004784b4-2-ff5da802`, `ae-test-57297bc9af94a219006aa4ca-3-8455a0f7`, `ae-test-5728dc2d3acd2414000e0081-1-9530b610`, `ae-test-57287fec4b864d1900164a3c-1-84a333d3`, `ae-test-56e1ce08e3433e14004231a5-0-b39bc9da`, `ae-test-5726e4eedd62a815002e943b-1-738dd209`, `ae-test-572fd47fa23a5019007fca55-0-98464065`, `ae-test-56be4db0acb8001400a502ed-0-e428ee95`, `ae-test-56e7560937bdd419002c3e8e-0-599f08d5`, `ae-test-57268525dd62a815002e8807-0-f4d676af`, `ae-test-572685d1f1498d1400e8e2a1-2-d3e459df`, `ae-test-56be4db0acb8001400a502f0-0-dd56de41`, `ae-test-5730ac6b8ab72b1400f9c671-0-b38d95e3`, `ae-test-57282dfb4b864d190016466a-0-1c734f36`, `ae-test-56e1ec83cd28a01900c67c0c-0-d8e2119a`, `ae-test-5726f8abf1498d1400e8f166-0-2ef456cd`, `ae-test-570d529fb3d812140066d6bf-0-77e7fe9e`, `ae-test-5705eccb52bb8914006896b9-0-36cfe75c`, `ae-test-5728e5224b864d1900165035-4-9a656dc7`, `ae-test-56d9895ddc89441400fdb50e-0-c364f219`, `ae-test-572756265951b619008f886e-0-68e7291a`, `ae-test-572966626aef051400154e12-2-2b357d16`, `ae-test-5729779b6aef051400154f65-0-e8fef587`, `ae-test-573368e54776f41900660a53-0-1545b65a`, `ae-test-57378b141c456719005744a0-2-3cb9a52c`, `ae-test-5728284e3acd2414000df5cd-1-3a36d4ec`, `ae-test-570d4e6cb3d812140066d671-0-0c432051`, `ae-test-570d2af0fed7b91900d45c94-1-516a97fc`, `ae-test-56e0bcc0231d4119001ac36f-1-674a7344`, `ae-test-5733f062d058e614000b6634-1-04a18fbd`, `ae-test-572756265951b619008f8871-0-c4edc864`, `ae-test-57286192ff5b5019007da1df-0-53a5ec9d`, `ae-test-57287338ff5b5019007da235-1-7c654cfa`, `ae-test-572976791d046914007794b2-0-b51ddaa5`. In 31 the answer holds the whole reference text and adds words, as in the paragraph above; in the others the answer is a variant that the raters accepted (`straight line` for `straight lines`, `phycobilin` for `phycobilin-containing`) or drops a detail that the question does not need (`plague of Athens` without `430 BC`). Four passes of answers that leave out a requested fact: `ae-test-572649d8f1498d1400e8db37-3-45e3aec1`, `ae-test-572975a3af94a219006aa468-0-44778d82`, `ae-test-57293f8a6aef051400154be1-0-405f061b`, `ae-test-57293f8a6aef051400154bde-1-58c654f1`: the cause (`strikes by`), the relation (`requested by`, `as for IPCC Assessment Reports`) and a changed number (`six` for `one out of every six`).
+
+**Label/definition problems (16).** Seven human passes that TypeSafe failed: `ae-test-56d70daa0d65d21400198334-1-1a656259`, `ae-test-57296fd71d04691400779443-0-b21e99e8`, `ae-test-57297a276aef051400154f8b-2-9fcf6fc4`, `ae-test-5725f2c838643c19005acef1-2-57345051`, `ae-test-5725db98ec44d21400f3d6c5-1-dae47d69`, `ae-test-572975a3af94a219006aa467-1-01bbc9b6`, `ae-test-5728e8212ca10214002daa6d-0-74382aaf`. Four need the passage that the raters saw (`50`, `lamellar thylakoids`, `up to n = 4`, `3-phosphoglyceric acid`), one hedges (`may need to decide whether or not to grant a consent search`), and two drop a detail that the raters accepted (the winter hours, `far` in `far southeast side`). Nine human failures that TypeSafe passed: `ae-test-5728804b4b864d1900164a49-0-61890d23`, `ae-test-5733db8dd058e614000b6428-0-24e43e2b`, `ae-test-5726c80c5951b619008f7de9-1-bed43d15`, `ae-test-5725fe63ec44d21400f3d7e0-0-a15f8f27`, `ae-test-5733a560d058e614000b5f79-0-c5270975`, `ae-test-5727c55bff5b5019007d94cf-1-6f295fcc`, `ae-test-57263cfcec44d21400f3dc8e-0-c26570a5`, `ae-test-572fd73e947a6a140053cd35-0-ae8f77e7`, `ae-test-56e110c3cd28a01900c67534-0-d16a08bb`, trims and additions of the same kinds as for the text models.
+
+### Wave 3 costs
+
+Measured TypeScript costs in USD (OpenRouter's reported `usage.cost`). TypeSafe reports tokens and no cost; at its list price of USD 0.042 per million input tokens the two holdouts used about USD 0.0055 (EVOUNA, 131,563 tokens) and USD 0.0049 (Answer Equivalence, 116,265 tokens).
+
+| Run                                      | Cases | DeepSeek | Haiku   |
+| ---------------------------------------- | ----- | -------- | ------- |
+| `answer-correctness`, EVOUNA             | 200   | $0.0058  | $0.0326 |
+| `answer-correctness`, Answer Equivalence | 200   | $0.0060  | $0.0309 |
+| hybrid `answer-relevance` (incomplete)   | 80    | $0.0103  | $0.0247 |
+
+All Wave 3 calls cost about USD 0.33 on OpenRouter (USD 0.27 reported, plus about USD 0.06 for the TypeSafe hybrid runs, which sum both stages without a cost, estimated from tokens at OpenRouter prices) and under USD 0.03 on TypeSafe. The owner set the budgets of this wave at USD 10 for OpenRouter and USD 5 for TypeSafe; the runs stayed far below both.
+
+### Reproduction
+
+`TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` are set for the TypeSafe commands; copy `typesafe.mjs`, `hybrid.mjs` and `hybrid-typesafe.mjs` from [the model module](../model-module.md). These commands ran; the hybrid commands use WikiEval alone, because the RAGTruth folder cannot finish development. A development run for TypeSafe or hybrid used its own freeze path.
+
+```sh
+# Text model, both sets, then the decision client; TypeScript development, then holdout with the same freeze.
+for J in deepseek haiku; do for SET in evouna answer-equivalence; do
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w3/freeze-$SET-$J.json eval-results/w3/dev-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w3/freeze-$SET-$J.json eval-results/w3/holdout-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+done; done
+for SET in evouna answer-equivalence; do
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/dev-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/holdout-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+done
+# Hybrid answer relevance with the text decision step; the report names end in -hybrid-<model>.
+for J in deepseek haiku; do
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-wikieval-hybrid-$J.json eval-results/w3/dev-wikieval-hybrid-$J.json --fixtures eval-results/real/wikieval --concurrency 8
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-wikieval-hybrid-$J.json eval-results/w3/holdout-wikieval-hybrid-$J.json --fixtures eval-results/real/wikieval --concurrency 8
+done
+# Python: the same text-model commands with calibrate.py, judge.py and -py.json names; the summarizer ignores them.
+```
+
+`node examples/metric-recipes/results/summarize.ts --wave 3` writes `wave3.json` from `eval-results/w3/` (`--check` rebuilds and compares). A report named `holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run and `holdout-<set>-hybrid-<model>.json` a hybrid run of `<set>`; `--requests` rechecks the text-model entries only, since the requests of hybrid and decision runs are not the text requests.

@@ -33,7 +33,8 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
 const summary = JSON.parse(await read('../results/wave1.json')) as Summary;
 const wave2 = JSON.parse(await read('../results/wave2.json')) as Summary;
-const summaries = [summary, wave2];
+const wave3 = JSON.parse(await read('../results/wave3.json')) as Summary;
+const summaries = [summary, wave2, wave3];
 const currentEntries = summaries.flatMap(({ entries }) =>
   entries.filter(({ status }) => status !== 'superseded'),
 );
@@ -236,6 +237,14 @@ describe('results/wave1.json', () => {
   });
 });
 
+/** The provider that a text-model entry pins, and the name that the replies of that provider carry. */
+function pinOf({ model, settings }: Entry): [string, string] {
+  if (model === 'deepseek') return ['deepinfra/fp8', 'DeepInfra'];
+  return settings['provider'] === 'google-vertex/global'
+    ? ['google-vertex/global', 'Google']
+    : ['anthropic', 'Anthropic'];
+}
+
 describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
   describe.each(entries.map((entry) => [entry.id, entry] as const))('%s', (_id, entry) => {
     it('follows from its cases: counts, interval, rates, balanced accuracy and kappa', () => {
@@ -323,20 +332,26 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       }
     });
 
-    it('names the judge and its settings, and the provider that answered', () => {
+    it('names the decision client and the model that answered, with no provider pin', () => {
+      if (entry.mode !== 'decisions') return;
       expect(entry.judge.template).toBe(`${entry.recipe}@1`);
+      expect(entry.decisions).toBe('typesafe:jev-1.14.0');
+      expect(entry.judge.model).toBe(entry.decisions);
+      expect(entry.replyModels).toEqual(['jev-1.14.0']);
+      expect(entry.judge.replyModel).toBe('jev-1.14.0');
+      expect(entry.settings).toEqual({});
+    });
+
+    it('names the judge and its settings, and the provider that answered', () => {
+      if (entry.mode === 'decisions') return;
+      expect(entry.judge.template).toBe(`${entry.recipe}${entry.mode ? '-hybrid' : ''}@1`);
       expect(entry.judge.model).toContain(entry.model);
       const hashes = [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash];
       hashes.push(entry.templateHash, entry.requestsHash);
       for (const hash of hashes) expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(entry.settings['reasoning_effort']).toBe('none');
       expect(Number.isInteger(entry.settings['max_tokens'])).toBe(true);
-      const haikuPin =
-        entry.settings['provider'] === 'google-vertex/global'
-          ? ['google-vertex/global', 'Google']
-          : ['anthropic', 'Anthropic'];
-      const [provider, via] =
-        entry.model === 'deepseek' ? ['deepinfra/fp8', 'DeepInfra'] : haikuPin;
+      const [provider, via] = pinOf(entry);
       expect(entry.settings['provider']).toBe(provider);
       // One name in `replyModels`: no reply came from another provider.
       expect(entry.replyModels).toHaveLength(1);
@@ -346,14 +361,25 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
 
     it('holds no text of a dataset: ids, labels, verdicts and flags only', () => {
       for (const item of entry.cases) {
-        const keys = Object.keys(item);
+        const { yes: _probabilities, ...rest } = item;
+        const keys = Object.keys(rest);
         expect(keys.slice(0, 3)).toEqual(['caseId', 'label', 'verdict']);
         expect(FLAGS).toEqual(expect.arrayContaining(keys.slice(3)));
         expect(item.caseId).toMatch(/^[^\n]{1,200}$/);
         for (const key of keys.slice(1)) {
-          const value: unknown = item[key as keyof typeof item];
+          const value: unknown = rest[key as keyof typeof rest];
           expect(['boolean', 'string']).toContain(typeof value);
           if (typeof value === 'string') expect(value).toMatch(/^[a-z_]+$/);
+        }
+      }
+    });
+
+    it('keeps probabilities for a decision client alone, each between 0 and 1', () => {
+      for (const { yes } of entry.cases) {
+        expect(yes !== undefined).toBe(entry.mode === 'decisions');
+        for (const probability of yes ?? []) {
+          expect(probability).toBeGreaterThanOrEqual(0);
+          expect(probability).toBeLessThanOrEqual(1);
         }
       }
     });
@@ -455,38 +481,40 @@ describe('the judge of each entry is the judge of the repository', () => {
 
   // A template that `pnpm generate:templates` rewrote in place, or a changed rubric, picker or
   // setting, gives another identity than the run that the table publishes.
-  it.each(currentEntries.map((entry) => [entry.id, entry] as const))(
-    '%s: the template, prompt, settings and requests of the run',
-    async (_id, entry) => {
-      const pinned = await manifestOf(entry);
-      const rubric = await rubricOf(entry);
-      expect(sha256(rubric)).toBe(pinned.rubricSha256);
-      const { template } = recipeOf(entry.recipe);
-      expect(entry.templateHash).toBe(`sha256:${sha256(canonicalJson(template))}`);
-      const shipped = (await readFixtures()).find(({ fixture }) => fixture.id === entry.recipe);
-      if (shipped === undefined) throw new Error(`no shipped fixture of ${entry.recipe}`);
-      const settings = entry.settings as Settings;
-      const run = { mode: 'development', concurrency: 1 } as const;
-      const rebuilt = { ...shipped.fixture, rubric };
-      const report = await calibrateRecipe(rebuilt, modelOf(entry), settings, run);
-      const { template: name, model, promptHash, settingsHash } = report.judge ?? {};
-      expect({ template: name, model, promptHash, settingsHash }).toEqual(entry.judge);
-      // A committed sample also gives the requests that the judge sent.
-      if (pinned.sample !== 'committed') return;
-      const folder = new URL(`../real/samples/${entry.set}/`, import.meta.url);
-      const loaded = (await readFixtures(folder)).filter(({ fixture: f }) => f.id === entry.recipe);
-      const snapshot = await snapshotOf(loaded, modelOf(entry), settings);
-      expect(snapshot.recipes).toEqual([
-        {
-          id: entry.recipe,
-          template: entry.judge.template,
-          templateHash: entry.templateHash,
-          requestsHash: entry.requestsHash,
-          fixtureHash: entry.fixtureHash,
-        },
-      ]);
-    },
-  );
+  it.each(
+    // A hybrid or decision run does not send the text requests that this rebuild checks.
+    currentEntries
+      .filter(({ mode }) => mode === undefined)
+      .map((entry) => [entry.id, entry] as const),
+  )('%s: the template, prompt, settings and requests of the run', async (_id, entry) => {
+    const pinned = await manifestOf(entry);
+    const rubric = await rubricOf(entry);
+    expect(sha256(rubric)).toBe(pinned.rubricSha256);
+    const { template } = recipeOf(entry.recipe);
+    expect(entry.templateHash).toBe(`sha256:${sha256(canonicalJson(template))}`);
+    const shipped = (await readFixtures()).find(({ fixture }) => fixture.id === entry.recipe);
+    if (shipped === undefined) throw new Error(`no shipped fixture of ${entry.recipe}`);
+    const settings = entry.settings as Settings;
+    const run = { mode: 'development', concurrency: 1 } as const;
+    const rebuilt = { ...shipped.fixture, rubric };
+    const report = await calibrateRecipe(rebuilt, modelOf(entry), settings, run);
+    const { template: name, model, promptHash, settingsHash } = report.judge ?? {};
+    expect({ template: name, model, promptHash, settingsHash }).toEqual(entry.judge);
+    // A committed sample also gives the requests that the judge sent.
+    if (pinned.sample !== 'committed') return;
+    const folder = new URL(`../real/samples/${entry.set}/`, import.meta.url);
+    const loaded = (await readFixtures(folder)).filter(({ fixture: f }) => f.id === entry.recipe);
+    const snapshot = await snapshotOf(loaded, modelOf(entry), settings);
+    expect(snapshot.recipes).toEqual([
+      {
+        id: entry.recipe,
+        template: entry.judge.template,
+        templateHash: entry.templateHash,
+        requestsHash: entry.requestsHash,
+        fixtureHash: entry.fixtureHash,
+      },
+    ]);
+  });
 });
 
 describe('the numbers of the README results', () => {
@@ -935,4 +963,278 @@ describe('the numbers of the comparison data', () => {
       );
     },
   );
+});
+
+describe('results/wave3.json', () => {
+  it('publishes six complete answer-correctness runs, then two incomplete hybrid runs', () => {
+    expect(wave3.wave).toBe(3);
+    expect(wave3.split).toBe('holdout');
+    expect(wave3.entries.map(({ id, status, mode }) => [id, status, mode])).toEqual([
+      ['evouna/answer-correctness/deepseek', 'complete', undefined],
+      ['evouna/answer-correctness/haiku', 'complete', undefined],
+      ['evouna/answer-correctness/typesafe', 'complete', 'decisions'],
+      ['answer-equivalence/answer-correctness/deepseek', 'complete', undefined],
+      ['answer-equivalence/answer-correctness/haiku', 'complete', undefined],
+      ['answer-equivalence/answer-correctness/typesafe', 'complete', 'decisions'],
+      ['wikieval/answer-relevance/deepseek+hybrid', 'incomplete', 'hybrid'],
+      ['wikieval/answer-relevance/haiku+hybrid', 'incomplete', 'hybrid'],
+    ]);
+  });
+
+  it('keeps the clients of the hybrid runs: the text model for both stages, apart from the extractor', () => {
+    for (const entry of wave3.entries.filter(({ mode }) => mode === 'hybrid')) {
+      const model = entry.judge.model.replace(/^openrouter:/, '');
+      expect(entry.extractor).toBe(`openrouter:${model}`);
+      expect(entry.decisions).toBe(`text-decisions:openrouter:${model}`);
+    }
+  });
+
+  it('stops both hybrid holdouts on the extraction check, with no agreement and no estimate', () => {
+    const stopped = wave3.entries.filter(({ mode }) => mode === 'hybrid');
+    expect(stopped.map(({ holdoutCases, n, errors }) => [holdoutCases, n, errors.count])).toEqual([
+      [80, 77, 3],
+      [80, 76, 4],
+    ]);
+    for (const entry of stopped) {
+      expect(entry.errors.causes.map(({ cause, count }) => [cause, count])).toEqual([
+        [
+          'hybrid extraction reply unreadable: items do not cover the full answer',
+          entry.errors.count,
+        ],
+      ]);
+      for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes']) {
+        expect(entry).not.toHaveProperty(key);
+      }
+    }
+  });
+});
+
+describe('the numbers of the README Wave 3 results', () => {
+  const section = readme.split('## Wave 3 results')[1] ?? '';
+  const entry = (id: string) => wave3.entries.find((item) => item.id === id) as Entry;
+  const SETS = ['evouna', 'answer-equivalence'] as const;
+  const MODELS3 = ['deepseek', 'haiku', 'typesafe'] as const;
+  const rowsOfTable = (text: string) =>
+    text
+      .split('\n')
+      .filter((line) => line.startsWith('| `'))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+
+  it('quotes the JSON agreements, Wilson intervals and n of the answer-correctness runs', () => {
+    const rows = rowsOfTable(section.split('Kappa and the rate')[0] ?? '');
+    expect(rows.map(([key]) => key)).toEqual(
+      SETS.map((set) => `\`${set}\` / \`answer-correctness\``),
+    );
+    for (const [index, row] of rows.entries()) {
+      const entries = MODELS3.map((model) => entry(`${SETS[index]}/answer-correctness/${model}`));
+      expect(row[1]).toBe(String(entries[0]?.holdoutCases));
+      expect(rowsOf(agreementsIn(row.slice(2).join(' ')))).toEqual(
+        rowsOf(entries.map((item) => numbersOf(item) as number[])),
+      );
+      expect(agreementsIn(row.slice(2).join(' '))).toEqual(entries.map((item) => numbersOf(item)));
+    }
+  });
+
+  it('quotes kappa and the rate of each class of the JSON', () => {
+    const rows = rowsOfTable(section.split('Kappa and the rate')[1]?.split('\n\n')[1] ?? '');
+    const names = { DeepSeek: 'deepseek', Haiku: 'haiku', TypeSafe: 'typesafe' } as const;
+    expect(rows).toHaveLength(6);
+    for (const [key, judge, kappa, tpr, tnr] of rows) {
+      const set = key?.split('`')[1] ?? '';
+      const found = entry(`${set}/answer-correctness/${names[judge as keyof typeof names]}`);
+      expect(kappa).toBe((found.kappa ?? Number.NaN).toFixed(2));
+      const [pass, fail] = [classOf(found.classes, 'TPR'), classOf(found.classes, 'TNR')];
+      expect(tpr).toBe(`${percent(pass.hits / pass.total)}% (${pass.hits}/${pass.total})`);
+      expect(tnr).toBe(`${percent(fail.hits / fail.total)}% (${fail.hits}/${fail.total})`);
+    }
+  });
+
+  it('lists each disagreement of the six complete holdouts once, in its class, with the counts', () => {
+    let total = 0;
+    let judgeErrors = 0;
+    for (const set of SETS) {
+      for (const model of ['deepseek', 'haiku', 'typesafe'] as const) {
+        const found = entry(`${set}/answer-correctness/${model}`);
+        const review =
+          section
+            .split(`#### ${set} / ${model}`)[1]
+            ?.split(/\n#{3,4} /)[0]
+            ?.trim() ?? '';
+        const known = new Set(found.cases.map(({ caseId }) => caseId));
+        const listed = (kind: string) => {
+          const paragraph = review.split('\n\n').find((text) => text.startsWith(`**${kind} (`));
+          const count = Number(/\((\d+)\)/.exec(paragraph ?? '')?.[1]);
+          const ids = [...(paragraph ?? '').matchAll(/`([^`]+)`/g)]
+            .map(([, id]) => id as string)
+            .filter((id) => known.has(id));
+          return { count, ids };
+        };
+        const errors = listed('Judge errors');
+        const labels = listed('Label/definition problems');
+        expect(errors.ids, `${set} ${model}`).toHaveLength(errors.count);
+        expect(labels.ids, `${set} ${model}`).toHaveLength(labels.count);
+        const wrong = found.cases
+          .filter(({ label, verdict }) => label !== verdict)
+          .map(({ caseId }) => caseId);
+        expect([...errors.ids, ...labels.ids].sort(), `${set} ${model}`).toEqual(wrong.sort());
+        total += wrong.length;
+        judgeErrors += errors.count;
+      }
+    }
+    expect(section).toContain(
+      `${total} rows (one row is one model's disagreement with one stored label), classified as ${judgeErrors} judge errors and ${total - judgeErrors} label/definition problems`,
+    );
+  });
+
+  /** The failed human passes of a TypeSafe entry, with the means of its yes probabilities. */
+  const missesOf = (set: string) => {
+    const found = entry(`${set}/answer-correctness/typesafe`);
+    const mean = (yes: number[] = []) => yes.reduce((a, b) => a + b, 0) / yes.length;
+    const missed = found.cases.filter(({ label, verdict }) => label && !verdict);
+    const between = (low: number, high: number) =>
+      missed.filter(({ yes }) => mean(yes) >= low && mean(yes) < high).length;
+    const below = (position: number) => missed.filter(({ yes }) => (yes?.[position] ?? 1) < 0.8);
+    const review = section.split(`#### ${set} / typesafe`)[1]?.split(/\n#{3,4} /)[0] ?? '';
+    const judgeErrors = (
+      review.split('\n\n').find((text) => text.startsWith('**Judge errors')) ?? ''
+    )
+      .split('`')
+      .filter((id) => missed.some(({ caseId }) => caseId === id)).length;
+    return { found, mean, missed, between, below, judgeErrors };
+  };
+
+  it('explains the TypeSafe misses of Answer Equivalence with the probabilities and the sample', async () => {
+    const { found, mean, missed, between, below, judgeErrors } = missesOf('answer-equivalence');
+    // The committed fixture of answer-correctness has this shape: the fixtures test validates it.
+    const sample = (await sampleOf(found)) as unknown as {
+      cases: {
+        evalCase: { id: string; expected: { referenceAnswer: string } };
+        output: { answer: string };
+      }[];
+    };
+    const normalize = (text: string) =>
+      text
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    const holds = (caseId: string) => {
+      const match = sample.cases.find((item) => item.evalCase.id === caseId);
+      if (match === undefined) throw new Error(`no sample case ${caseId}`);
+      return normalize(match.output.answer).includes(
+        normalize(match.evalCase.expected.referenceAnswer),
+      );
+    };
+    const passes = found.cases.filter(({ label }) => label);
+    const holding = passes.filter(({ caseId }) => holds(caseId));
+    const agreementAt = (threshold: number) =>
+      found.cases.filter(({ label, yes }) => mean(yes) >= threshold === label).length;
+    const [deepseek, haiku] = ['deepseek', 'haiku'].map(
+      (model) => entry(`answer-equivalence/answer-correctness/${model}`).agreed,
+    );
+    expect(missed).toHaveLength(44);
+    for (const text of [
+      `Why TypeSafe fails ${missed.length} of the 100 human passes`,
+      `All ${below(0).length} failed passes miss on \`q1\` (a yes probability below 0.8), and ${below(1).length} of them also on \`q2\``,
+      `${between(0.6, 0.8)} of the ${missed.length} lie between 0.6 and 0.8, ${between(0.4, 0.6)} between 0.4 and 0.6 and ${between(0, 0.4)} below 0.4`,
+      `In ${missed.filter(({ caseId }) => holds(caseId)).length} of the ${missed.length} the answer holds the whole reference text`,
+      `of the ${holding.length} human passes whose answer holds the reference text, TypeSafe passes ${holding.filter(({ verdict }) => verdict).length}`,
+      `The review below classifies ${judgeErrors} of the ${missed.length} as judge errors`,
+      `would give ${agreementAt(0.7)}, ${agreementAt(0.6)} and ${agreementAt(0.5)} agreements of 200 at the thresholds 0.7, 0.6 and 0.5, below the ${deepseek} and ${haiku} of DeepSeek and Haiku`,
+    ]) {
+      expect(section).toContain(text);
+    }
+    // No failed pass reaches the threshold, so a miss is moderate confidence, not a high-confidence error.
+    expect(missed.every(({ yes }) => mean(yes) < 0.8)).toBe(true);
+  });
+
+  it('quotes the same pattern for the TypeSafe misses of EVOUNA', () => {
+    const { missed, between, below, judgeErrors } = missesOf('evouna');
+    expect(section).toContain(
+      `${missed.length} failed passes, all with \`q1\` below 0.8 (${below(1).length} also with \`q2\` below 0.8), ${between(0.6, 0.8)} of them with a mean between 0.6 and 0.8, and ${judgeErrors} of the ${missed.length} are judge errors`,
+    );
+    expect(below(0)).toHaveLength(missed.length);
+  });
+
+  it('quotes the agreed counts and the failure kinds of the two sets as the JSON and the sample have them', async () => {
+    const agreed = (set: string, model: string) =>
+      entry(`${set}/answer-correctness/${model}`).agreed ?? Number.NaN;
+    const [a, b, c, d] = [
+      agreed('evouna', 'deepseek'),
+      agreed('evouna', 'haiku'),
+      agreed('answer-equivalence', 'deepseek'),
+      agreed('answer-equivalence', 'haiku'),
+    ];
+    expect(Math.abs((a ?? 0) - (b ?? 0))).toBeLessThanOrEqual(2);
+    expect(Math.abs((c ?? 0) - (d ?? 0))).toBeLessThanOrEqual(2);
+    expect(section).toContain(
+      `within two cases of each other on both sets (EVOUNA ${a} and ${b} of 200, Answer Equivalence ${c} and ${d})`,
+    );
+    const sample = await sampleOf(entry('answer-equivalence/answer-correctness/deepseek'));
+    const kinds = new Map(sample?.cases.map(({ evalCase }) => [evalCase.id, evalCase.tags?.[1]]));
+    const failed = (model: string, kind: string) => {
+      const cases = entry(`answer-equivalence/answer-correctness/${model}`).cases.filter(
+        ({ label, caseId }) => !label && kinds.get(caseId) === kind,
+      );
+      return `${cases.filter(({ verdict }) => !verdict).length} of ${cases.length}`;
+    };
+    expect(section).toContain(
+      `(DeepSeek ${failed('deepseek', 'different')}, Haiku ${failed('haiku', 'different')}, TypeSafe ${failed('typesafe', 'different')})`,
+    );
+    expect(section).toContain(
+      `which fail ${failed('deepseek', 'removes')} for DeepSeek, ${failed('haiku', 'removes')} for Haiku and ${failed('typesafe', 'removes')} for TypeSafe`,
+    );
+  });
+
+  it('says that the hybrid runs are incomplete with the counts of the JSON', () => {
+    for (const model of ['deepseek', 'haiku']) {
+      const stopped = entry(`wikieval/answer-relevance/${model}+hybrid`);
+      const label = model === 'deepseek' ? 'DeepSeek' : 'Haiku';
+      const row = section
+        .split('\n')
+        .find((line) => line.startsWith(`| ${label} extractor, text decisions (\`wave3.json\`)`));
+      const cells = (row ?? '').split('|').map((cell) => cell.trim());
+      expect(cells.slice(2, 5), model).toEqual([
+        'holdout',
+        `${stopped.n} of ${stopped.holdoutCases}`,
+        String(stopped.errors.count),
+      ]);
+    }
+    expect(section).toContain('(development: 39/60, 50/60, 60/60 and 59/60 errors)');
+  });
+});
+
+describe('the comparison data of Wave 3', () => {
+  const answerCorrectness = comparison.checklists['DeepEval']?.['answerCorrectness']?.trialkit;
+  const entry = (id: string) => wave3.entries.find((item) => item.id === id) as Entry;
+
+  it('quotes the answer-correctness agreements and n of the JSON, and links the results', () => {
+    const value = answerCorrectness?.value ?? '';
+    const wanted = ['deepseek', 'haiku', 'typesafe'].flatMap((model) =>
+      ['evouna', 'answer-equivalence'].map((set) =>
+        numbersOf(entry(`${set}/answer-correctness/${model}`)),
+      ),
+    );
+    expect(rowsOf(agreementsIn(value))).toEqual(rowsOf(wanted as number[][]));
+    expect([...value.matchAll(/n = (\d+)/g)].map(([, size]) => Number(size))).toEqual([200, 200]);
+    for (const link of ['README.md#wave-3-results', 'wave3.json']) {
+      expect(answerCorrectness?.also?.some((url) => url.endsWith(link))).toBe(true);
+    }
+  });
+
+  it('says that hybrid answer relevance stopped on the extraction check, as many times as the JSON', () => {
+    const hybrid = comparison.checklists['DeepEval']?.['jevHybrid']?.trialkit;
+    const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) =>
+      entry(`wikieval/answer-relevance/${model}+hybrid`),
+    );
+    expect(hybrid?.value).toContain(
+      `${deepseek?.errors.count} of ${deepseek?.holdoutCases} cases (DeepSeek) and ${haiku?.errors.count} of ${haiku?.holdoutCases} (Haiku)`,
+    );
+    expect(hybrid?.value).toContain('(development: 39/60, 50/60, 60/60 and 59/60 errors)');
+    expect(hybrid?.also?.some((url) => url.endsWith('wave3.json'))).toBe(true);
+  });
 });

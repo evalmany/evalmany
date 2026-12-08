@@ -254,6 +254,156 @@ describe('summarize', () => {
     },
   );
 
+  describe('wave 3 runs that are not a plain text model', () => {
+    const decisionJudge = {
+      template: 'faithfulness@1',
+      model: 'typesafe:toy-1',
+      promptHash: HASH,
+      settingsHash: HASH,
+      promptSource: 'built-in',
+      questionsHash: HASH,
+      replyModel: 'toy-1',
+    };
+    const clients = {
+      hybrid: {
+        extractor: 'openrouter:deepseek/toy',
+        decisions: 'text-decisions:openrouter:deepseek/toy',
+      },
+      decisions: { decisions: 'typesafe:toy-1' },
+    };
+    const wave3 = {
+      wave: 3,
+      models: ['deepseek', 'haiku', 'typesafe'],
+      wanted: ['toy/faithfulness/typesafe', 'toy/faithfulness/deepseek+hybrid'],
+    } as const;
+    /** What a decision client scored, as `calibrate` keeps it: the questions of each case. */
+    const decisionResults = IDS.map((caseId, index) => ({
+      caseId,
+      questions: [0.9, 0.5 + index / 20].map((yes, position) => ({
+        name: `q${position + 1}`,
+        probabilities: { yes, no: 1 - yes },
+      })),
+    }));
+    /** A question of a decision result with any value as its yes probability. */
+    const yesOf = (yes: unknown) => ({ name: 'q1', probabilities: { yes, no: 0 } });
+    const decided = (results: unknown = decisionResults) =>
+      runFile(
+        recipeReport({
+          verdicts: ONE_WRONG,
+          extra: { judge: decisionJudge, decisionResults: results },
+        }),
+        clients.decisions,
+      );
+    const reports = (hybrid: Record<string, unknown> = clients.hybrid) => ({
+      'holdout-toy-typesafe.json': decided(),
+      'holdout-toy-hybrid-deepseek.json': runFile(recipeReport({ verdicts: AGREE }), hybrid),
+    });
+
+    it('publishes a decision-client run and a hybrid run as their own entries, with their clients', async () => {
+      const config = await setup(reports(), wave3);
+      const summary = await summarize(config);
+      expect(summary.entries.map(({ id, mode }) => [id, mode])).toEqual([
+        ['toy/faithfulness/typesafe', 'decisions'],
+        ['toy/faithfulness/deepseek+hybrid', 'hybrid'],
+      ]);
+      const [decisions, hybrid] = summary.entries;
+      expect(decisions).toMatchObject({ decisions: 'typesafe:toy-1', agreed: 7 });
+      // The yes probability of each question, for the decision client alone, before the flags.
+      expect(decisions?.cases[3]).toEqual({
+        caseId: 'toy-3',
+        label: true,
+        verdict: false,
+        yes: [0.9, 0.65],
+        repeatsSentence: false,
+      });
+      expect(hybrid?.cases[0]).not.toHaveProperty('yes');
+      expect(decisions).not.toHaveProperty('extractor');
+      expect(decisions?.judge).toMatchObject({ questionsHash: HASH, replyModel: 'toy-1' });
+      expect(hybrid).toMatchObject(clients.hybrid);
+      // A text-model run has no mode: wave 1 and 2 files keep their bytes.
+      expect((await summarize(await setup(both()))).entries[0]).not.toHaveProperty('mode');
+      // The requests of these runs are not the text requests that the check recomputes.
+      expect(await checkRequests(config, summary)).toBe(0);
+    });
+
+    it('refuses a hybrid or decision report whose clients are not those of its kind', async () => {
+      await expect(summarize(await setup(reports({}), wave3))).rejects.toThrow(
+        /a hybrid run has decisions and extractor, the report has neither/,
+      );
+      await expect(
+        summarize(
+          await setup(
+            {
+              ...reports(),
+              'holdout-toy-typesafe.json': runFile(recipeReport({ verdicts: AGREE })),
+            },
+            wave3,
+          ),
+        ),
+      ).rejects.toThrow(/a decisions run has decisions, the report has neither/);
+    });
+
+    it('refuses a decision report that has no decision result for a case', async () => {
+      const missing = decisionResults.slice(1);
+      await expect(
+        summarize(
+          await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(missing) }, wave3),
+        ),
+      ).rejects.toThrow(/toy\/faithfulness\/typesafe: no decision result for toy-0/);
+    });
+
+    it.each([
+      [
+        'a question without probabilities',
+        { questions: [{ name: 'q1' }] },
+        /questions\[0\]\.probabilities/,
+      ],
+      ['a yes probability above 1', { questions: [yesOf(1.5)] }, /must be from 0 to 1, got 1\.5/],
+      [
+        'a yes that is not a number',
+        { questions: [yesOf('high')] },
+        /\.yes must be a finite number/,
+      ],
+      ['no questions', { questions: [] }, /questions must not be empty/],
+    ])('stops with a TypeError that names the case on %s', async (_what, broken, message) => {
+      const results = decisionResults.map((result) =>
+        result.caseId === 'toy-2' ? { ...result, ...broken } : result,
+      );
+      const summarized = summarize(
+        await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(results) }, wave3),
+      );
+      await expect(summarized).rejects.toThrow(TypeError);
+      await expect(summarized).rejects.toThrow(/decisionResults of toy-2/);
+      await expect(summarized).rejects.toThrow(message);
+    });
+
+    it('stops with a TypeError that names the case that has two decision results', async () => {
+      const twice = [...decisionResults, decisionResults[5]];
+      const summarized = summarize(
+        await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(twice) }, wave3),
+      );
+      await expect(summarized).rejects.toThrow(TypeError);
+      await expect(summarized).rejects.toThrow(/has two results for toy-5/);
+    });
+
+    it('refuses an incomplete hybrid report that nothing names as incomplete', async () => {
+      const stopped = recipeReport({
+        verdicts: AGREE,
+        extra: {
+          complete: false,
+          errors: [{ caseId: 'toy-0', message: 'hybrid extraction reply unreadable: items' }],
+        },
+      });
+      const files = {
+        ...reports(),
+        'holdout-toy-hybrid-deepseek.json': runFile(stopped, clients.hybrid),
+      };
+      await expect(summarize(await setup(files, wave3))).rejects.toThrow(
+        /toy\/faithfulness\/deepseek\+hybrid: the report is incomplete/,
+      );
+    });
+  });
+
   it('copies the flags of each case from its fixture, with the estimates of each value', async () => {
     const haiku = recipeReport({ verdicts: ONE_WRONG, model: 'haiku' });
     const entry = (await summarize(await setup(both(undefined, haiku)))).entries[1];
