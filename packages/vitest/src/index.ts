@@ -10,6 +10,7 @@ import {
   createTrialHooks,
   type EvalIt,
   type EvalOptions,
+  SelectorNames,
   type Suite,
   type SuiteOptions,
   type TestReport,
@@ -50,7 +51,7 @@ const activeExpect = new AsyncLocalStorage<typeof expect>();
 const scopeForFile = createSuiteScopes();
 const requireHere = createRequire(import.meta.url);
 const evalTask = Symbol('Trialkit eval test');
-const fileCounts = new WeakMap<RunnerTestSuite, Map<string, number | null>>();
+const fileNames = new WeakMap<RunnerTestSuite, SelectorNames>();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
@@ -143,12 +144,13 @@ function testTarget(
   const { version } = requireHere('vitest/package.json') as { version: string };
   const separator = version.startsWith('4.') ? ' ' : ' > ';
   const prefix = groupName(parent, separator) + separator;
-  const counts = fileCounts.get(parent.file) ?? collectNames(parent.file, separator);
+  const names = fileNames.get(parent.file) ?? collectNames(parent.file, separator);
   return (caseId) => {
     const name = prefix + caseId;
-    const count = counts.get(name);
-    if (count === null) return undefined;
-    return { runner: 'vitest', file, name, ...(count && count > 1 && { selectorMatches: count }) };
+    const selected = names.get(name);
+    if (!selected) return undefined;
+    const { count } = selected;
+    return { runner: 'vitest', file, name, ...(count > 1 && { selectorMatches: count }) };
   };
 }
 
@@ -159,8 +161,8 @@ function groupName(group: RunnerTestSuite, separator: string): string {
   return names.join(separator);
 }
 
-function collectNames(file: RunnerTestSuite, separator: string): Map<string, number | null> {
-  const counts = new Map<string, number | null>();
+function collectNames(file: RunnerTestSuite, separator: string): SelectorNames {
+  const names = new SelectorNames();
   const queue = [{ suite: file, prefix: '' }];
   for (let group = queue.pop(); group; group = queue.pop()) {
     for (const task of group.suite.tasks) {
@@ -170,12 +172,11 @@ function collectNames(file: RunnerTestSuite, separator: string): Map<string, num
         continue;
       }
       if (task.mode !== 'run' && task.mode !== 'only') continue;
-      const count = counts.get(name);
-      counts.set(name, evalTask in task.meta && count !== null ? (count ?? 0) + 1 : null);
+      names.add(name, evalTask in task.meta ? name : undefined);
     }
   }
-  fileCounts.set(file, counts);
-  return counts;
+  fileNames.set(file, names);
+  return names;
 }
 
 /** Maps the report to the test: the trial counts as an annotation, then the outcome. */

@@ -182,8 +182,6 @@ def error_of_start_run(definition: EvalDefinition[Any, Any, Any], **options: Any
 class TestModule:
     def test_exports_the_documented_names_and_nothing_else(self) -> None:
         assert sorted(adapter_module.__all__) == [
-            "ASSERT_SCORE",
-            "ASSERT_VERSION",
             "Body",
             "CHECKS_TEST",
             "CaseMarks",

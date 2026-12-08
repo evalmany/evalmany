@@ -64,3 +64,42 @@ it('redacts an escaped token before clipping a server body', async () => {
   expect((error as Error).message).toContain('[redacted]');
   expect((error as Error).message).not.toContain('\\u0073ynthetic');
 });
+
+describe('an error body that is longer than 64 KiB', () => {
+  const token = 'syntheticcredential';
+  const failureOf = async (body: string) =>
+    (
+      (await create(async () => ({ ok: false, status: 500, text: async () => body }), token).catch(
+        (failure: unknown) => failure,
+      )) as Error
+    ).message;
+
+  it('is shown up to its first 65,536 characters, with an ellipsis', async () => {
+    expect(await failureOf(`${'x'.repeat(100)}${' '.repeat(70_000)}tail`)).toBe(
+      `mlflow: POST /api/2.0/mlflow/runs/create returned 500: ${'x'.repeat(100)}…`,
+    );
+  });
+
+  it.each([
+    [65_536, 'x'],
+    [65_537, 'x…'],
+  ])('is cut only above 65,536 characters: %i characters', async (length, shown) => {
+    expect(await failureOf(`x${' '.repeat(length - 1)}`)).toBe(
+      `mlflow: POST /api/2.0/mlflow/runs/create returned 500: ${shown}`,
+    );
+  });
+
+  it('never shows the start of a token that the limit cuts', async () => {
+    expect(await failureOf(`${' '.repeat(65_536 - 10)}${token}`)).toBe(
+      'mlflow: POST /api/2.0/mlflow/runs/create returned 500: …',
+    );
+  });
+});
+
+it('cuts the text of a reply that is not JSON like an error body', async () => {
+  const error: unknown = await create(
+    async () => ({ ok: true, status: 200, text: async () => `x${' '.repeat(70_000)}tail` }),
+    'syntheticcredential',
+  ).catch((failure: unknown) => failure);
+  expect((error as Error).message.endsWith('replied with text that is not JSON: x…')).toBe(true);
+});

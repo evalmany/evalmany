@@ -115,6 +115,8 @@ export interface ModelVersion {
 }
 
 const MAX_BODY_SHOWN = 300;
+/** How much of an error body the client reads to show it: the first 65,536 characters. */
+const MAX_BODY_READ = 65_536;
 const EXPIRED = Symbol('MLflow request expired');
 
 /**
@@ -437,8 +439,7 @@ function httpFailure(
   text: string,
   token: string | undefined,
 ): Error {
-  const flat = redact(text, token).replace(/\s+/g, ' ').trim();
-  const shown = flat.length > MAX_BODY_SHOWN ? `${flat.slice(0, MAX_BODY_SHOWN)}…` : flat;
+  const shown = shownBody(text, token);
   const message = `mlflow: ${method} ${path} returned ${status}: ${shown === '' ? '(no body)' : shown}`;
   let sent: string | undefined;
   try {
@@ -450,6 +451,19 @@ function httpFailure(
   const failure = infrastructureError(message);
   answers.set(failure, sent);
   return failure;
+}
+
+/**
+ * The start of an error body that is safe to show: at most 300 characters of the first 65,536, with
+ * the token redacted. A token that the read limit cuts survives as its start, so the characters at
+ * the end that a token could fill (an escaped character takes up to six) go with it.
+ */
+function shownBody(text: string, token: string | undefined): string {
+  const cut = text.length > MAX_BODY_READ;
+  let safe = redact(cut ? text.slice(0, MAX_BODY_READ) : text, token);
+  if (cut && token !== undefined) safe = safe.slice(0, Math.max(0, safe.length - 6 * token.length));
+  const flat = safe.replace(/\s+/g, ' ').trim();
+  return cut || flat.length > MAX_BODY_SHOWN ? `${flat.slice(0, MAX_BODY_SHOWN)}…` : flat;
 }
 
 /** The `error_code` of an HTTP failure as the server sent it, or undefined for any other value. */
@@ -468,10 +482,8 @@ function parseReply(
   try {
     return JSON.parse(text);
   } catch {
-    const safe = redact(text, token);
-    const shown = safe.length > MAX_BODY_SHOWN ? `${safe.slice(0, MAX_BODY_SHOWN)}…` : safe;
     throw infrastructureError(
-      `mlflow: ${method} ${path} replied with text that is not JSON: ${shown}`,
+      `mlflow: ${method} ${path} replied with text that is not JSON: ${shownBody(text, token)}`,
     );
   }
 }

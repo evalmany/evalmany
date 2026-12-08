@@ -38,6 +38,8 @@ MAX_TOTAL = 1000
 _REDACTED = "[redacted]"
 
 _MAX_BODY_SHOWN = 300
+# How much of an error body the client reads to show it: the first 65,536 characters.
+_MAX_BODY_READ = 65_536
 # The characters that `encodeURIComponent` of JavaScript leaves as they are, besides letters,
 # digits and `-_.~`, so that the URL is the same text in both languages.
 _URL_SAFE = "!*'()"
@@ -747,11 +749,25 @@ def batches(
 
 
 def _failure(method: str, path: str, reply: _Reply) -> InfrastructureError:
-    flat = " ".join(reply.safe.split())
-    shown = flat[:_MAX_BODY_SHOWN] + "…" if len(flat) > _MAX_BODY_SHOWN else flat
+    shown = _shown_body(reply)
     return InfrastructureError(
         f"mlflow: {method} {path} returned {reply.status}: {shown or '(no body)'}"
     )
+
+
+def _shown_body(reply: _Reply) -> str:
+    """The start of an error body that is safe to show: at most 300 characters of the first 65,536,
+    with the token redacted.
+
+    A token that the read limit cuts survives as its start, so the characters at the end that a
+    token could fill (an escaped character takes up to six) go with it.
+    """
+    cut = len(reply.text) > _MAX_BODY_READ
+    safe = _redact(reply.text[:_MAX_BODY_READ], reply.token)
+    if cut and reply.token is not None:
+        safe = safe[: max(0, len(safe) - 6 * len(reply.token))]
+    flat = " ".join(safe.split())
+    return flat[:_MAX_BODY_SHOWN] + "…" if cut or len(flat) > _MAX_BODY_SHOWN else flat
 
 
 def _error_code(text: str) -> str | None:
@@ -795,9 +811,9 @@ def _parse_reply(method: str, path: str, reply: _Reply, *, blank_reply: bool = T
     try:
         return _decode_reply_json(reply.text)
     except ValueError as error:
-        text = reply.safe
-        shown = text[:_MAX_BODY_SHOWN] + "…" if len(text) > _MAX_BODY_SHOWN else text
-        raise InfrastructureError(f"mlflow: {method} {path} {error}: {shown}") from None
+        raise InfrastructureError(
+            f"mlflow: {method} {path} {error}: {_shown_body(reply)}"
+        ) from None
 
 
 def _token_pattern(token: str) -> str:

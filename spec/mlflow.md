@@ -10,9 +10,13 @@
 
 Both packages validate `host` and literal `token` options before any request.
 
-- Use an HTTP(S) URL without user info or a literal query or fragment delimiter, even a bare `?` or `#`.
-- `%3F` and `%23` are allowed in proxy paths.
-- [Host cases](fixtures/mlflow-hosts.json) cover both refusals and encoded paths.
+The `host` is `http` or `https` (any case), `://`, a server and an optional path. Both packages apply this one rule, with no URL library:
+
+- Spaces, tabs and line breaks at either end are removed. Inside the text, every character is printable ASCII (`!` to `~`) and not `\`. Write a host name in punycode and percent-encode a path.
+- The server is a name of ASCII letters, digits, `_`, `-` and `.`, a dotted quad, or an IPv6 literal in brackets, with an optional `:` and port of 0 to 65535. A name made of digits and dots only must be a dotted quad: four numbers of 0 to 255 without a leading zero. An IPv6 literal must be a valid address, without a zone; each platform's standard library decides (`URL` in TypeScript, `ipaddress` in Python).
+- The server has no user info (`@`).
+- The text has no query or fragment delimiter, even a bare `?` or `#`. `%3F` and `%23` are allowed in proxy paths.
+- [Host cases](fixtures/mlflow-hosts.json) pin each refusal, with the text after `got` in the message, and each accepted form with its base URL.
 
 Omit `token`, set it to `undefined` in TypeScript, or set it to `None` in Python for anonymous requests.
 
@@ -22,9 +26,12 @@ Omit `token`, set it to `undefined` in TypeScript, or set it to `None` in Python
 
 Errors about `host` or `token` identify the kind of value, not the value.
 
+The text options `experimentId`, `experimentName`, `runName`, and the `name` and `alias` of the prompt loader must be non-empty and well formed. A literal `token` must be well formed too. A lone surrogate is a `TypeError` when the function is called, because a request cannot carry it; the message for a token never shows the token.
+
 - In server error text and TypeScript transport error text, replace exact and trimmed tokens with `[redacted]` before clipping the displayed body, including within decoded JSON strings (also complete strings in malformed replies).
 - Redact percent-encoded credentials with either hex case and form-encoded spaces (`+`).
 - Leave unrelated encoded text unchanged.
+- Redact and show only the first 65,536 characters of a reply body: the body of a non-2xx reply, and the body of a successful reply that is not JSON. The client still reads the whole body from the transport. Show at most 300 characters, with `…` when any text is left out. A body of exactly 65,536 characters is not cut; one more character cuts it. When the limit cuts the body, drop six characters per token character from the end of the redacted text, so no start of a cut token shows.
 - [Redaction cases](fixtures/mlflow-redaction.json) pin those rules.
 
 The client builds authorization headers per request. A transport failure becomes an infrastructure error without the original exception, its cause chain, or a traceback into the transport.
@@ -120,7 +127,7 @@ The guarantee is narrow: the uploader skips a run when an active run with the sa
 
 ## Keys and metrics
 
-In user-derived key segments, every character except Unicode letters or numbers, `_`, `-`, `.`, and space becomes `_`, including `/` and `:`. Keys fit within 250 UTF-16 code units without cutting a surrogate pair. [Odd names](fixtures/mlflow/odd-names.json) include an astral character at the cut.
+In user-derived key segments, every character except the ASCII letters `A-Z` and `a-z`, the digits `0-9`, `_`, `-`, `.` and space becomes `_`, one for each code point, including `/`, `:` and every letter that is not ASCII. The set is fixed text, so a key does not depend on the Unicode version of the runtime. Keys fit within 250 characters. [Odd names](fixtures/mlflow/odd-names.json) include characters that are not ASCII.
 
 Label and judge keys depend only on the original name, not sibling names or observation order.
 

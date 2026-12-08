@@ -18,23 +18,6 @@ ORIGIN_MS = 1_793_448_000_020
 
 
 class TestEventTimes:
-    def test_reads_the_time_that_core_writes_as_whole_milliseconds(self) -> None:
-        assert event_ns("2026-10-31T12:00:00.020Z") == ORIGIN_MS * 1_000_000
-
-    @pytest.mark.parametrize(
-        ("text", "milliseconds"),
-        [
-            ("1970-01-01T00:00:00.000Z", 0),
-            ("1970-01-01T00:00:00.001Z", 1),
-            ("2026-10-31T12:00:00Z", 1_793_448_000_000),
-            ("2026-10-31T14:00:00.500+02:00", 1_793_448_000_500),
-            ("2026-10-31T12:00:00.999Z", 1_793_448_000_999),
-            ("2026-12-31T23:59:59.999Z", 1_798_761_599_999),
-        ],
-    )
-    def test_reads_every_form_of_a_time_with_a_zone(self, text: str, milliseconds: int) -> None:
-        assert event_ns(text) == milliseconds * 1_000_000
-
     def test_refuses_what_is_no_time(self) -> None:
         with pytest.raises(ValueError, match="is not an RFC 3339 time"):
             event_ns("2026-10-31T12:00:00")

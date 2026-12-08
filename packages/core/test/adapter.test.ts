@@ -57,6 +57,7 @@ const checked = defineEval({
 describe('@trialkit/core/adapter', () => {
   it('exports the runner-neutral suite and hook helpers', () => {
     expect(Object.keys(adapter).sort()).toEqual([
+      'SelectorNames',
       'bindSuiteDefaults',
       'createSuite',
       'createSuiteScopes',

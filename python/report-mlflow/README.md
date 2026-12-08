@@ -40,17 +40,17 @@ result = asyncio.run(
 
 `mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one. `upload_jsonl` also takes `skip_existing` ([below](#upload_jsonlpaths-)).
 
-| Option               | Default  | Meaning                                                                                                                       |
-| -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no user name, password, query or fragment, optional path.         |
-| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                 |
-| `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                        |
-| `token`              | `None`   | A nonblank bearer token, or a plain or async function that returns one. The reporter calls the function before every request. |
-| `run_name`           | `None`   | Name of each MLflow run. Default: `<eval name> <RunStarted time>`.                                                            |
-| `request_timeout_ms` | `30_000` | Budget for one request, including token lookup: 1 to 2,147,483,647 ms. An integral float is accepted.                         |
-| `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                |
+| Option               | Default  | Meaning                                                                                                                        |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace in ASCII; no user name, password, query or fragment, optional path. |
+| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                  |
+| `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                         |
+| `token`              | `None`   | A nonblank bearer token, or a plain or async function that returns one. The reporter calls the function before every request.  |
+| `run_name`           | `None`   | Name of each MLflow run. Default: `<eval name> <RunStarted time>`.                                                             |
+| `request_timeout_ms` | `30_000` | Budget for one request, including token lookup: 1 to 2,147,483,647 ms. An integral float is accepted.                          |
+| `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                 |
 
-- **Validation and concurrency:** Calling the function checks options. One reporter serves concurrent runs. A stopped eval can still report `FINISHED`; read `trialkit.ok` and `trialkit.stopped_by`.
+- **Validation and concurrency:** Calling the function checks options. Experiment selectors and `run_name` must be non-empty strings without a lone surrogate. One reporter serves concurrent runs. A stopped eval can still report `FINISHED`; read `trialkit.ok` and `trialkit.stopped_by`.
 - **Request budget:** `request_timeout_ms` covers token lookup, executor queue time, and transport. Timeouts raise `InfrastructureError`.
 - **Threads and async:** Sync token providers and transports run on an executor thread, and the client awaits any returned awaitable. The client accepts replies returned before the deadline even if the event loop receives them later. The Python executor cannot stop a blocked thread.
 - **Provider errors:** Exceptions from a token provider or transport (including its own cancellation) become `InfrastructureError` with fixed text. The client omits the original message and exception.
@@ -68,7 +68,7 @@ See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main
 ## What it sends
 
 - The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#mlflow-mapping) lists all tags, params, metrics, names, and assessments. Identical events produce identical requests.
-- **Sanitized keys:** A label or judge name that MLflow cannot store as written, or that already ends in `_h` plus 64 lowercase hex digits, is sanitized or shortened and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
+- **Sanitized keys:** A key keeps only ASCII letters, digits, `_`, `-`, `.` and spaces, so a name with a `/`, a `:` or a letter that is not ASCII changes. A label or judge name that changes, is too long, or already ends in `_h` plus 64 lowercase hex digits, gets a safe prefix and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds inappropriate for adaptive-sampling inference (including tag groups). Use fixed trials (`early_stop=False`) for trial-based inference.
 - **Omitted data:** Keep JSON Lines for run config, trial metrics, and trial log attachments; the reporter omits them and expected values. Keep the versioned dataset for expected values (the run file records its id, hash, and size only).
 

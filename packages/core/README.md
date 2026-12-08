@@ -698,6 +698,7 @@ console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
 - **For adapter authors:**
   - Create one `createSuiteScopes()` lookup per collecting context. Pass the file path (or `undefined` for fileless runners) to get its scope for `suite.testsFor(scope)`. See [registration contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports) for duplicate identities.
   - Call `select()` before tests run when selection is known, await each `run()`, map `TestReport`, and call `close()` in an unbounded after-tests hook (`close()` aborts abandoned trials).
+  - To put a runner selector into `CaseCompleted.test`, add each test the runner will run to a `SelectorNames` (identity: the case, or `undefined` for a test that is no case), then look up the name of a case. A name is unusable for good once two different cases or a non-case test share it; `count` becomes `selectorMatches`.
   - Disable runner retries, timeouts and reordering. If `suite.concurrent` is true, schedule the case tests together and wait for all of them before the test marked `setChecks`.
   - `startRun(definition, options?)` is the low-level entry for adapters managing cases directly. Its `Run<I, E>` exposes `id`, the selected `cases` in dataset order, `runCase`, and idempotent `finish`. Pass a case from `run.cases` to `runCase`.
   - `runCase` looks up the registered case by id (ignoring replacement inputs, expected answers, or marks) and takes an optional case-only signal. Duplicate or unknown ids, and calls after `finish()`, fail without marking the run.
@@ -742,12 +743,13 @@ console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
 - `CaseMarks` has optional `tags`, `metadata`, `skip`, and `xfail` (all absent by default).
 - `EvalTestBody<I, O>` receives `EvalTestContext<I, O>`: `TrialContext` plus `run(input)` and `score(scorer, output, expected?)`. `score` accepts the scorer's output type; await both promises. In TypeScript, `run(input)` starts the task at the call; in Python it starts when awaited.
 
-| Export           | Contract                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `EvalIt<I, O>`   | Declares `it(name, body)`, marks, `for(rows)`, `only`, and `skip`; names become case ids.                      |
-| `MatcherContext` | Matcher bridge for adapters: `score` follows the same pipeline; `reject` creates a misuse error.               |
-| `TrialHooks`     | Optional `withinTrial(matcher, body)` and `afterTrial()`; without hooks, core calls the body directly.         |
-| `RefusedFeature` | `'expect.soft' \| 'expect.assertions' \| 'snapshot'`; return one from `afterTrial` to end the case in `error`. |
+| Export           | Contract                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `EvalIt<I, O>`   | Declares `it(name, body)`, marks, `for(rows)`, `only`, and `skip`; names become case ids.                          |
+| `MatcherContext` | Matcher bridge for adapters: `score` follows the same pipeline; `reject` creates a misuse error.                   |
+| `TrialHooks`     | Optional `withinTrial(matcher, body)` and `afterTrial()`; without hooks, core calls the body directly.             |
+| `RefusedFeature` | `'expect.soft' \| 'expect.assertions' \| 'snapshot'`; return one from `afterTrial` to end the case in `error`.     |
+| `SelectorNames`  | `add(name, identity)` records a test that the runner selects by `name`; `get(name)` returns `{ identity, count }`. |
 
 - `createEvalMatchers()` in `@trialkit/core/node` creates an opt-in `toPass` matcher and its `withinTrial` hook. Call it once per adapter copy so concurrent and timed-out trials keep separate matcher contexts.
 - The Python twin is `trialkit.core.adapter`; [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) documents its runner integration.

@@ -69,6 +69,7 @@ async def load_prompt(  # noqa: PLR0913 - the options of the prompt and of the c
 
     - `host`: the URL of the tracking server, for example `http://localhost:5000`. It has no user
       name, no password, no query and no fragment. It may have a path, for a server behind a proxy.
+      It is ASCII: write a host name in punycode and percent-encode a path.
     - `name`: the name of the prompt in the registry.
     - `alias`: an alias of the prompt, such as `production`. MLflow reserves `latest` for the
       highest version.

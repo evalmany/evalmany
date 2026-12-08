@@ -370,7 +370,7 @@ class TestTheMetrics:
         assert metrics["tag.a_.cases.pass_rate"] == pytest.approx(2 / 3, abs=1e-10)
         assert metrics["tag.c___edge case.cases.pass_rate"] == 1
         assert metrics["tag._draft_.cases.pass_rate"] == 1
-        assert metrics["tag.naïve.cases.pass_rate"] == 1
+        assert metrics["tag.na_ve.cases.pass_rate"] == 1
 
     @asynctest
     async def test_are_all_finite_numbers(self) -> None:
@@ -404,8 +404,20 @@ class TestTheLabels:
             ]
             == "x"
         )
-        assert tags["trialkit.label.naïve"] == "y"
-        assert tags["trialkit.label.日本語"] == "z"
+        assert (
+            tags[
+                "trialkit.label.na_ve_h"
+                "ec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf"
+            ]
+            == "y"
+        )
+        assert (
+            tags[
+                "trialkit.label.____h"
+                "d2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4"
+            ]
+            == "z"
+        )
 
     @asynctest
     async def test_are_all_on_the_run_when_there_are_more_than_one_call_takes(self) -> None:

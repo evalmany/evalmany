@@ -9,6 +9,7 @@ import asyncio
 import contextvars
 import dataclasses
 import json
+import re
 import threading
 import traceback
 import urllib.parse
@@ -961,21 +962,25 @@ async def test_rejects_a_missing_token_callback_result(*, asynchronous: bool) ->
     json.loads(
         (Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-hosts.json").read_text("utf-8")
     ),
-    ids=lambda row: row["host"],
+    ids=lambda row: ascii(row["host"]),
 )
 @asynctest
-async def test_checks_host_delimiters_before_transport(row: dict[str, Any]) -> None:
-    fake = FakeMlflow(experiments=EXPERIMENTS, prefix=row["prefix"])
+async def test_checks_the_host_before_transport(row: dict[str, Any]) -> None:
+    fake = FakeMlflow(experiments=EXPERIMENTS, prefix=row.get("prefix", ""))
     options: dict[str, Any] = {
         "host": row["host"],
         "experiment_id": "7",
         "transport": fake.transport,
     }
     if not row["valid"]:
-        with pytest.raises(TypeError, match="query or a fragment"):
+        message = (
+            "mlflow_reporter: host must be the http(s) URL of the server, such as "
+            f"https://mlflow.example.com, got {row['got']}"
+        )
+        with pytest.raises(TypeError, match=f"^{re.escape(message)}$"):
             mlflow_reporter(**options)
         assert fake.calls == []
     else:
         _, result = await run_with(mlflow_reporter(**options), tiny())
         assert result.reporter_errors == ()
-        assert fake.calls[0].url == f"{row['host']}/api/2.0/mlflow/runs/create"
+        assert fake.calls[0].url == f"{row.get('base', row['host'])}/api/2.0/mlflow/runs/create"

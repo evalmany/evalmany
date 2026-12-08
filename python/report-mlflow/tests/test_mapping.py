@@ -13,7 +13,6 @@ from typing import Any, cast
 import pytest
 
 from trialkit.core import RunCompleted, RunStarted, ScoreEvent, TrialCompleted
-from trialkit.core.internal import utf16_order
 from trialkit.report_mlflow._mapping import (
     RateTally,
     _cut,
@@ -28,7 +27,6 @@ from trialkit.report_mlflow._mapping import (
     run_params,
     run_tags,
     safe_key,
-    utf16_length,
 )
 
 BASE: dict[str, Any] = {"schemaVersion": 1, "runId": "run-a", "time": "2026-01-01T00:00:00.000Z"}
@@ -119,17 +117,18 @@ class TestSafeKey:
             ("plain", "plain"),
             ("with space", "with space"),
             ("dots.and-dashes_and_underscores", "dots.and-dashes_and_underscores"),
-            ("café", "café"),
-            ("日本語 123", "日本語 123"),
+            ("café", "caf_"),
+            ("日本語 123", "___ 123"),
+            # A letter of a new Unicode version is no more a key character than an old one.
+            ("a\u1c89b", "a_b"),
             ("a/b", "a_b"),
             ("a:b", "a_b"),
             ("c++", "c__"),
             ("(draft) 100%", "_draft_ 100_"),
             ("emoji 🎉", "emoji _"),
-            # A combining mark is no letter: MLflow's `\w` does not match it either.
             ("e\u0301", "e_"),
-            # An astral letter is a letter, and an astral emoji is one character: one `_`.
-            (f"{ASTRAL}b", f"{ASTRAL}b"),
+            # One `_` for each code point, not for each UTF-16 unit.
+            (f"a{ASTRAL}b", "a_b"),
             ("", ""),
         ],
     )
@@ -141,11 +140,7 @@ class TestSafeKey:
 
 
 class TestUtf16:
-    """The length, the hash and the order of a key are those of JavaScript: UTF-16 code units."""
-
-    def test_counts_an_astral_character_as_two_units(self) -> None:
-        assert utf16_length("abc") == 3
-        assert utf16_length(f"a{ASTRAL}") == 3
+    """The hash of a name is that of JavaScript: of the UTF-16 code units."""
 
     def test_cuts_without_splitting_a_pair_of_surrogates(self) -> None:
         assert _cut("abc", 2) == "ab"
@@ -168,12 +163,6 @@ class TestUtf16:
     def test_hashes_the_utf16_units_like_javascript(self, text: str, digits: str) -> None:
         assert _short_hash(text) == digits
 
-    def test_orders_by_code_unit_not_by_code_point(self) -> None:
-        # U+FF5E is above the surrogates D800-DFFF in UTF-16, but below U+1D49C as a code point.
-        names = ["\uff5e", ASTRAL, "a"]
-        assert sorted(names) == ["a", "\uff5e", ASTRAL]
-        assert sorted(names, key=utf16_order) == ["a", ASTRAL, "\uff5e"]
-
     def test_hashes_a_lone_surrogate_without_failing(self) -> None:
         assert len(_short_hash("a\ud800")) == 8
 
@@ -193,13 +182,7 @@ class TestKeySegment:
     def test_shortens_a_name_that_is_too_long_to_the_room_with_its_hash(self) -> None:
         segment = key_segment("k" * 300, 40, set())
         assert segment == f"{'k' * 31}_{_short_hash('k' * 300)}"
-        assert utf16_length(segment) == 40
-
-    def test_counts_the_room_in_utf16_units(self) -> None:
-        segment = key_segment(ASTRAL * 30, 25, set())
-        # 25 units: 9 for the hash, 16 for 8 letters of 2 units each.
-        assert segment == f"{ASTRAL * 8}_{_short_hash(ASTRAL * 30)}"
-        assert utf16_length(segment) == 25
+        assert len(segment) == 40
 
     def test_numbers_the_segment_when_two_hashes_clash(self) -> None:
         name = "a:b"
@@ -272,7 +255,7 @@ class TestRunTagsAndParams:
         keys = [tag["key"] for tag in run_tags(started(labels=labels))[3:]]
 
         assert len(set(keys)) == 2
-        assert all(utf16_length(key) <= 250 for key in keys)
+        assert all(len(key) <= 250 for key in keys)
 
     @pytest.mark.parametrize(
         ("verdict", "text"),
@@ -403,7 +386,7 @@ class TestJudge:
 
         assert len(keys) == 4
         assert len(set(keys)) == 4
-        assert all(utf16_length(key) <= 250 for key in keys)
+        assert all(len(key) <= 250 for key in keys)
 
 
 class TestRunMetrics:
@@ -487,12 +470,9 @@ class TestRunMetrics:
         assert metrics["tag.a_.cases.pass_rate"] == pytest.approx(2 / 3, abs=1e-10)
         assert metrics["tag.c___edge case.cases.pass_rate"] == 1
         assert metrics["tag._draft_.cases.pass_rate"] == 1
-        assert metrics["tag.naïve.cases.pass_rate"] == 1
+        assert metrics["tag.na_ve.cases.pass_rate"] == 1
 
-    def test_orders_the_tags_by_their_keys_in_utf16_units_as_javascript_does(self) -> None:
-        # U+FF21 is a letter in the BMP, above the surrogates. U+1D49C is a letter outside the BMP:
-        # its first UTF-16 unit is D835. By code point U+FF21 comes first, by UTF-16 unit U+1D49C
-        # does.
+    def test_gives_every_tag_with_other_than_ascii_characters_one_key(self) -> None:
         tally = RateTally()
         for key in ("\uff21", ASTRAL, "a"):
             tally.add("pass", 1, 0, (key,))
@@ -503,7 +483,7 @@ class TestRunMetrics:
             for key in keys
             if key.startswith("tag.") and key.endswith("cases.pass_rate")
         ]
-        assert tags == ["a", ASTRAL, "\uff21"]
+        assert tags == ["_", "a"]
 
     def test_shortens_the_metric_names_of_a_long_case_tag_and_keeps_two_long_tags_apart(
         self,
@@ -515,7 +495,7 @@ class TestRunMetrics:
 
         assert len([key for key in keys if key.startswith("tag.")]) == 12
         assert len(set(keys)) == len(keys)
-        assert all(utf16_length(key) <= 250 for key in keys)
+        assert all(len(key) <= 250 for key in keys)
 
     def test_stores_one_counter_for_repeated_spellings_of_a_sanitized_tag(self) -> None:
         tally = RateTally()

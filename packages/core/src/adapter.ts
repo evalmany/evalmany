@@ -29,6 +29,7 @@ import {
 } from './validate.js';
 
 export { type Run, startRun } from './run.js';
+export { type SelectedTests, SelectorNames } from './selector-names.js';
 export {
   createSuiteScopes,
   type MatcherContext,

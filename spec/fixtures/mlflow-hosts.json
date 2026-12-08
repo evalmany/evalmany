@@ -1,6 +1,224 @@
 [
-  { "host": "http://mlflow.test/proxy?", "valid": false, "prefix": "/proxy" },
-  { "host": "http://mlflow.test/proxy#", "valid": false, "prefix": "/proxy" },
+  { "host": "http://h", "valid": true, "prefix": "" },
+  { "host": "HTTP://H", "valid": true, "prefix": "" },
+  { "host": "HtTpS://h", "valid": true, "prefix": "" },
+  { "host": "https://h:443/", "valid": true, "prefix": "", "base": "https://h:443" },
+  { "host": "  http://h  ", "valid": true, "prefix": "", "base": "http://h" },
+  { "host": "http://h.", "valid": true, "prefix": "" },
+  { "host": "http://localhost", "valid": true, "prefix": "" },
+  { "host": "http://mlflow_server:5000", "valid": true, "prefix": "" },
+  { "host": "http://xn--9ca", "valid": true, "prefix": "" },
+  { "host": "http://h:0", "valid": true, "prefix": "" },
+  { "host": "http://h:65535", "valid": true, "prefix": "" },
+  { "host": "http://h:08", "valid": true, "prefix": "" },
+  { "host": "http://h:00080", "valid": true, "prefix": "" },
+  { "host": "http://h:80/path;params", "valid": true, "prefix": "/path;params" },
+  { "host": "http://0x7f.1", "valid": true, "prefix": "" },
+  { "host": "http://0.0.0.0", "valid": true, "prefix": "" },
+  {
+    "host": "http://127.0.0.1:5000/prefix/",
+    "valid": true,
+    "prefix": "/prefix",
+    "base": "http://127.0.0.1:5000/prefix"
+  },
+  { "host": "http://255.255.255.255", "valid": true, "prefix": "" },
+  { "host": "http://[::1]", "valid": true, "prefix": "" },
+  { "host": "http://[::1]:8080", "valid": true, "prefix": "" },
+  { "host": "http://[2001:db8::1]:5000", "valid": true, "prefix": "" },
+  { "host": "http://[::ffff:1.2.3.4]", "valid": true, "prefix": "" },
+  { "host": "http://[1:2:3:4:5:6:7::]", "valid": true, "prefix": "" },
+  { "host": "http://h/a//", "valid": true, "prefix": "/a", "base": "http://h/a" },
+  { "host": "https://h/a/b/c///", "valid": true, "prefix": "/a/b/c", "base": "https://h/a/b/c" },
+  { "host": "http://h/%zz", "valid": true, "prefix": "/%zz" },
+  { "host": "http://h/%", "valid": true, "prefix": "/%" },
+  { "host": "http://h/%E0%A4%A", "valid": true, "prefix": "/%E0%A4%A" },
   { "host": "http://mlflow.test/proxy%3F", "valid": true, "prefix": "/proxy%3F" },
-  { "host": "http://mlflow.test/proxy%23", "valid": true, "prefix": "/proxy%23" }
+  { "host": "http://mlflow.test/proxy%23", "valid": true, "prefix": "/proxy%23" },
+  { "host": "http://h/%3f", "valid": true, "prefix": "/%3f" },
+  { "host": " \n http://h/ \t", "valid": true, "prefix": "", "base": "http://h" },
+  { "host": "http://h\t", "valid": true, "prefix": "", "base": "http://h" },
+  {
+    "host": "http://mlflow.test/proxy?",
+    "valid": false,
+    "got": "a URL with a query or a fragment"
+  },
+  {
+    "host": "http://mlflow.test/proxy#",
+    "valid": false,
+    "got": "a URL with a query or a fragment"
+  },
+  { "host": "http://h/?", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://h/#", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://h?a", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://h#a", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://h/p?", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://h/p#", "valid": false, "got": "a URL with a query or a fragment" },
+  { "host": "http://u@h", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "http://u:p@h", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "http://@h", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "http://:@h", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "http://h@", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "http://user%40x@h", "valid": false, "got": "a URL with a user name or password" },
+  { "host": "", "valid": false, "got": "a blank string" },
+  { "host": "   ", "valid": false, "got": "a blank string" },
+  { "host": "http://[::1", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://[]", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://[v1.x]", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://[fe80::1%eth0]", "valid": false, "got": "a string that is not an http(s) URL" },
+  {
+    "host": "http://[fe80::1%25eth0]",
+    "valid": false,
+    "got": "a string that is not an http(s) URL"
+  },
+  { "host": "http://[:::1]", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://[1::2::3]", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://[g::1]", "valid": false, "got": "a string that is not an http(s) URL" },
+  {
+    "host": "http://[1:2:3:4:5:6:7:8:9]",
+    "valid": false,
+    "got": "a string that is not an http(s) URL"
+  },
+  { "host": "http://[::1.2.3.4.5]", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:99999", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:65536", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://:80", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:80:80", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:x", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:+80", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:-1", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:1_0", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h:1e3", "valid": false, "got": "a string that is not an http(s) URL" },
+  {
+    "host": "http://h:\u0661",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://256.256.256.256",
+    "valid": false,
+    "got": "a string that is not an http(s) URL"
+  },
+  { "host": "http://1.2.3", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://1.2.3.4.5", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://01.2.3.4", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://999", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http:///x", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http:h", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http:/h", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "ftp://h", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "localhost:5000", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "//h", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h%41", "valid": false, "got": "a string that is not an http(s) URL" },
+  { "host": "http://h!x", "valid": false, "got": "a string that is not an http(s) URL" },
+  {
+    "host": "http://h\t/x",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://a b",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/a b",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u0000",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/\u0000",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/\u007f",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u2028",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/\u2028x",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u00a0",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "\u00a0http://h",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u0085",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u1680",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u200b",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\ufeff",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "\ufeffhttp://h",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\\x",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/\\",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\\@x",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h\u00e9",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://\u00e9.com",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://H\u00c9",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  },
+  {
+    "host": "http://h/\u00e9",
+    "valid": false,
+    "got": "a string with a space, a control character, a backslash or a non-ASCII character inside (write a host name in punycode and percent-encode a path)"
+  }
 ]

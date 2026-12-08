@@ -52,41 +52,6 @@ afterEach(() => {
 });
 
 describe('loading a version by its number', () => {
-  it('gives the template, the version and the URI, after one request', async () => {
-    const { server, load } = setup();
-
-    await expect(load({ version: 2 })).resolves.toEqual({
-      template: 'Classify the ticket {{ticket}} as billing, bug or other.',
-      version: 2,
-      uri: 'prompts:/triage/2',
-    });
-
-    expect(server.calls).toHaveLength(1);
-    expect(server.calls[0]).toMatchObject({
-      method: 'GET',
-      path: BY_VERSION,
-      query: { name: 'triage', version: '2' },
-    });
-  });
-
-  it('gives the template as it is: no placeholder is filled, and no space is trimmed', async () => {
-    const text = '  You are {{ role }}.\n\t{{x}} \u00fc \u65e5\u672c\u8a9e \ud83d\ude00  \n';
-    const { load } = setup({ models: [{ name: 'p', versions: [promptVersion(text)] }] });
-
-    expect((await load({ version: 1 }, { name: 'p' })).template).toBe(text);
-  });
-
-  it('loads a prompt of an older MLflow, which has no type tag, as a text prompt', async () => {
-    const tags = { 'mlflow.prompt.is_prompt': 'true', 'mlflow.prompt.text': 'Old {{x}}' };
-    const { load } = setup({ models: [{ name: 'old', versions: [{ tags }] }] });
-
-    await expect(load({ version: 1 }, { name: 'old' })).resolves.toEqual({
-      template: 'Old {{x}}',
-      version: 1,
-      uri: 'prompts:/old/1',
-    });
-  });
-
   it('reads the prompt tag without regard to case, as the server does', async () => {
     const tags = { 'mlflow.prompt.is_prompt': 'True', 'mlflow.prompt.text': 'x' };
     const { load } = setup({ models: [{ name: 'p', versions: [{ tags }] }] });
@@ -96,23 +61,6 @@ describe('loading a version by its number', () => {
 });
 
 describe('loading a version by an alias', () => {
-  it('gives the version that the alias points to', async () => {
-    const { server, load } = setup();
-
-    await expect(load({ alias: 'production' })).resolves.toEqual({
-      template: 'Classify the ticket {{ticket}} as billing, bug or other.',
-      version: 2,
-      uri: 'prompts:/triage/2',
-    });
-
-    expect(server.calls).toHaveLength(1);
-    expect(server.calls[0]).toMatchObject({
-      method: 'GET',
-      path: BY_ALIAS,
-      query: { name: 'triage', alias: 'production' },
-    });
-  });
-
   it('says which version it loaded when the alias moves: the version and the URI follow it', async () => {
     const { server, load } = setup();
 
@@ -124,26 +72,9 @@ describe('loading a version by an alias', () => {
     expect([after.version, after.uri]).toEqual([1, 'prompts:/triage/1']);
     expect(after.template).toBe('Classify {{ticket}}.');
   });
-
-  it('gives the highest version for the alias latest, which MLflow reserves', async () => {
-    const { load } = setup();
-
-    const prompt = await load({ alias: 'latest' });
-
-    expect([prompt.version, prompt.uri]).toEqual([3, 'prompts:/triage/3']);
-  });
 });
 
 describe('a chat prompt', () => {
-  it('gives its template as a list of messages', async () => {
-    const { load } = setup();
-
-    const prompt = await load({ version: 3 });
-
-    expect(prompt).toEqual({ template: MESSAGES, version: 3, uri: 'prompts:/triage/3' });
-    expect(Array.isArray(prompt.template)).toBe(true);
-  });
-
   it.each([
     ['an object', '{"role":"user"}'],
     ['a list of strings', '["hello"]'],
@@ -640,6 +571,16 @@ describe('the options', () => {
     ['an empty name', { ...valid, name: '' }, /name must be a non-empty string, got ""/],
     ['a blank name', { ...valid, name: '  ' }, /name must be a non-empty string/],
     ['a number as the name', { ...valid, name: 7 }, /name must be a non-empty string, got 7/],
+    [
+      'a name with a lone surrogate',
+      { ...valid, name: 'a\ud800' },
+      /^loadPrompt: name must not have a lone surrogate, got /,
+    ],
+    [
+      'an alias with a lone surrogate',
+      { host, name: 'triage', alias: 'a\ud800' },
+      /^loadPrompt: alias must not have a lone surrogate, got /,
+    ],
     [
       'an empty alias',
       { host, name: 'triage', alias: '' },

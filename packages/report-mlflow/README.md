@@ -36,17 +36,17 @@ await runEval(triageEval, {
 
 `mlflowReporter(options)` and `uploadJsonl(paths, options)` share `MlflowReporterOptions`. `uploadJsonl` also takes `skipExisting` ([below](#upload-json-lines)).
 
-| Option             | Default                           | Meaning                                                                                                        |
-| ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `host`             | Required                          | HTTP(S) tracking-server or Databricks workspace URL; no user name, password, query or fragment, optional path. |
-| `experimentId`     | Required without `experimentName` | Existing experiment id; give exactly one experiment selector.                                                  |
-| `experimentName`   | Required without `experimentId`   | Existing experiment name, or a name to create.                                                                 |
-| `token`            | No `Authorization` header         | Nonblank bearer token, or a function returning one for each request.                                           |
-| `runName`          | `<eval name> <RunStarted time>`   | Name of each MLflow run.                                                                                       |
-| `requestTimeoutMs` | `30000`                           | Per-request integer milliseconds from 1 through 2147483647: token function, `fetch` and reply body.            |
-| `fetch`            | Global `fetch`                    | Fetch implementation for retries, proxying, or custom headers.                                                 |
+| Option             | Default                           | Meaning                                                                                                                 |
+| ------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `host`             | Required                          | HTTP(S) tracking-server or Databricks workspace URL in ASCII; no user name, password, query or fragment, optional path. |
+| `experimentId`     | Required without `experimentName` | Existing experiment id; give exactly one experiment selector.                                                           |
+| `experimentName`   | Required without `experimentId`   | Existing experiment name, or a name to create.                                                                          |
+| `token`            | No `Authorization` header         | Nonblank bearer token, or a function returning one for each request.                                                    |
+| `runName`          | `<eval name> <RunStarted time>`   | Name of each MLflow run.                                                                                                |
+| `requestTimeoutMs` | `30000`                           | Per-request integer milliseconds from 1 through 2147483647: token function, `fetch` and reply body.                     |
+| `fetch`            | Global `fetch`                    | Fetch implementation for retries, proxying, or custom headers.                                                          |
 
-- **Validation:** Construction checks options. Experiment selectors and `runName` must be non-empty strings. Invalid options throw `TypeError` or `RangeError`.
+- **Validation:** Construction checks options. Experiment selectors and `runName` must be non-empty strings without a lone surrogate. Invalid options throw `TypeError` or `RangeError`.
 - **Unknown keys:** The reporter, uploader, and prompt loader reject undeclared option keys before sending any request.
 - **Concurrency:** One reporter serves concurrent runs. It looks up a named experiment once, retrying lookup if another process creates it first.
 - **Deadlines:** The client must observe the complete reply body before `requestTimeoutMs`. Parsing and reporter delivery can finish later.
@@ -88,7 +88,7 @@ All metrics use step 0 and the `RunCompleted` time.
 | `tag.<tag>.cases.pass_rate`, `tag.<tag>.trials.pass_rate`                    | The same rates and bounds for each case tag.                      |
 
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds (including tag-group bounds) as inappropriate for inference. Use fixed trials (`earlyStop: false`) for trial-based inference.
-- **Sanitized keys:** A label or judge name that MLflow cannot store as written, or that already ends in `_h` plus 64 lowercase hex digits, is sanitized or shortened and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
+- **Sanitized keys:** A key keeps only ASCII letters, digits, `_`, `-`, `.` and spaces, so a name with a `/`, a `:` or a letter that is not ASCII changes. A label or judge name that changes, is too long, or already ends in `_h` plus 64 lowercase hex digits, gets a safe prefix and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
 - **Omitted data:** Keep JSON Lines for run config and trial metrics; the reporter omits them, JSONL artifacts, datasets, and expected values. Keep your versioned dataset for expected values (the run file records its id, hash, and size only).
 - **Trace assessments:** A trial with `traceId` sends one assessment per score. It records scorer name, source (`LLM_JUDGE` or `CODE`), `<name>@<version>`, value, rationale, and time. Metadata adds `mlflow.assessment.sourceRunId`, core run id, case id, trial number, and pass.
 - **Error trials with traces:** Error trials with a trace send `trialkit_error` (`CODE` source, no value), plus error name, message, and up to 1000 stack characters.

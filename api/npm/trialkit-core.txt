@@ -26,6 +26,7 @@ export type { TestReport };
 export { createSuiteScopes, type MatcherContext, type RefusedFeature, type Suite, type SuiteOptions, type SuiteScope, type SuiteTest, type TrialHooks, } from './suite.js';
 export { type CaseMarks, createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';
 export { type Run, startRun } from './run.js';
+export { type SelectedTests, SelectorNames } from './selector-names.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
 import { type EvalIt, type EvalOptions } from './test-form.js';
 import { type RefusedFeature, type Suite, type SuiteOptions, type TrialHooks } from './suite.js';
@@ -833,6 +834,17 @@ export interface CasePlan<I, E> {
 }
 export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
 
+=== dist/cjs/selector-names.d.ts ===
+export interface SelectedTests {
+    readonly identity: string;
+    readonly count: number;
+}
+export declare class SelectorNames {
+    #private;
+    add(name: string, identity: string | undefined): void;
+    get(name: string): SelectedTests | undefined;
+}
+
 === dist/cjs/spans.d.ts ===
 export {};
 type Json = null | boolean | number | string | readonly Json[] | {
@@ -1441,6 +1453,7 @@ export type { TestReport };
 export { createSuiteScopes, type MatcherContext, type RefusedFeature, type Suite, type SuiteOptions, type SuiteScope, type SuiteTest, type TrialHooks, } from './suite.js';
 export { type CaseMarks, createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';
 export { type Run, startRun } from './run.js';
+export { type SelectedTests, SelectorNames } from './selector-names.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
 import { type EvalIt, type EvalOptions } from './test-form.js';
 import { type RefusedFeature, type Suite, type SuiteOptions, type TrialHooks } from './suite.js';
@@ -2247,6 +2260,17 @@ export interface CasePlan<I, E> {
     caseById(id: string): EvalCase<I, E> | undefined;
 }
 export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
+
+=== dist/esm/selector-names.d.ts ===
+export interface SelectedTests {
+    readonly identity: string;
+    readonly count: number;
+}
+export declare class SelectorNames {
+    #private;
+    add(name: string, identity: string | undefined): void;
+    get(name: string): SelectedTests | undefined;
+}
 
 === dist/esm/spans.d.ts ===
 export {};

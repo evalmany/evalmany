@@ -2,8 +2,8 @@
 
 This is the Python twin of `mapping.ts` in `@trialkit/report-mlflow`. The files in
 `spec/fixtures/mlflow` pin the result, so the two languages send the same requests. A name that
-comes from your data is made safe for MLflow in the same way in both languages: the length of a
-key, the hash and the order are those of UTF-16 code units, as in JavaScript.
+comes from your data is made safe for MLflow in the same way in both languages: a key keeps only
+ASCII characters, and a hash covers the UTF-16 code units of the name, as in JavaScript.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypedDict
@@ -30,7 +29,6 @@ from trialkit.core.internal import (
     js_number,
     json_text,
     parse_time,
-    utf16_order,
 )
 from trialkit.core.util import is_plain_object
 
@@ -55,6 +53,7 @@ _JUDGE_ROOM = _MAX_KEY - len("judge..promptHash")
 _TAG_ROOM = _MAX_KEY - len("tag..trials.pass_rate.high")
 
 _JUDGE_FIELDS = ("model", "template", "promptHash")
+_UNSAFE_KEY_CHARACTER = re.compile(r"[^A-Za-z0-9_ .-]")
 
 
 class Entry(TypedDict):
@@ -100,20 +99,12 @@ class RateTally:
 def safe_key(text: str) -> str:
     """The text as a key that MLflow accepts.
 
-    MLflow accepts letters, digits, `_`, `-`, `.` and spaces in the key of a metric, a param and a
-    tag. It also accepts `/` and `:`, but a server on Windows rejects `:`, and `/` can make a key
-    that stands for another path. Any other character, and `/` and `:`, becomes `_`. A letter or a
-    digit of any script stays: the check is the Unicode category, for each code point.
+    MLflow accepts ASCII letters, digits, `_`, `-`, `.` and spaces in the key of a metric, a param
+    and a tag. It also accepts `/` and `:`, but a server on Windows rejects `:`, and `/` can make a
+    key that stands for another path. Any other character becomes `_`, one for each code point. The
+    set is fixed text, so a key never depends on the Unicode version of the runtime.
     """
-    return "".join(
-        char if char in "_ .-" or unicodedata.category(char)[0] in ("L", "N") else "_"
-        for char in text
-    )
-
-
-def utf16_length(text: str) -> int:
-    """The length of the text in UTF-16 code units: what `String.length` of JavaScript counts."""
-    return len(text) + sum(1 for char in text if ord(char) > 0xFFFF)
+    return _UNSAFE_KEY_CHARACTER.sub("_", text)
 
 
 def _cut(text: str, units: int) -> str:
@@ -152,14 +143,14 @@ def key_segment(name: str, room: int, taken: set[str]) -> str:
     """
     safe = safe_key(name)
     segment = safe
-    if utf16_length(safe) > room or safe in taken:
+    if len(safe) > room or safe in taken:
         suffix = f"_{_short_hash(name)}"
-        segment = _cut(safe, max(0, room - len(suffix))) + suffix
+        segment = safe[: max(0, room - len(suffix))] + suffix
         # Only a clash of two 32-bit hashes gets here: a counter settles it.
         counter = 2
         while segment in taken:
             numbered = f"{suffix}_{counter}"
-            segment = _cut(safe, max(0, room - len(numbered))) + numbered
+            segment = safe[: max(0, room - len(numbered))] + numbered
             counter += 1
     taken.add(segment)
     return segment
@@ -168,10 +159,10 @@ def key_segment(name: str, room: int, taken: set[str]) -> str:
 def _dimension_segment(name: str, room: int) -> str:
     """Label and judge dimensions do not depend on other observed names."""
     safe = safe_key(name)
-    if safe == name and utf16_length(safe) <= room and re.search(r"_h[0-9a-f]{64}\Z", safe) is None:
+    if safe == name and len(safe) <= room and re.search(r"_h[0-9a-f]{64}\Z", safe) is None:
         return safe
     suffix = "_h" + hashlib.sha256(json_text(name).encode("utf-8")).hexdigest()
-    return _cut(safe, room - len(suffix)) + suffix
+    return safe[: room - len(suffix)] + suffix
 
 
 def millis(text: str) -> int:
@@ -293,9 +284,9 @@ def run_metrics(tally: RateTally, event: RunCompleted | HistoryEnd) -> list[Metr
         *_rates("", tally.total),
     ]
     taken: set[str] = set()
-    for tag, group in sorted(tally.groups.items(), key=lambda item: utf16_order(item[0])):
+    for tag in sorted(tally.groups):
         segment = key_segment(tag, _TAG_ROOM, taken)
-        values.extend(_rates(f"tag.{segment}.", group))
+        values.extend(_rates(f"tag.{segment}.", tally.groups[tag]))
     return [
         {"key": key, "value": value, "timestamp": stamp, "step": 0}
         for key, value in values

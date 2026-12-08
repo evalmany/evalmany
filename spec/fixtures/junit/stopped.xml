@@ -10,6 +10,7 @@
       <property name="label.trialkit.ok" value="label-ok"/>
       <property name="label.trialkit.run_id" value="label-id"/>
       <property name="label.dataset.hash" value="label-dataset"/>
+      <property name="label.label.trialkit.ok" value="nested-label"/>
     </properties>
     <testcase classname="limited" name="run" time="1.500"/>
     <testcase classname="limited [set checks]" name="set checks &gt; skipped">

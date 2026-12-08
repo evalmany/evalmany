@@ -341,6 +341,7 @@ def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword
     - `host`: the URL of the tracking server or of the Databricks workspace, for example
       `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no user
       name, no password, no query and no fragment. It may have a path, for a server behind a proxy.
+      It is ASCII: write a host name in punycode and percent-encode a path.
     - `token`: a string, or a function that returns one or an awaitable producing one. The client
       calls the function before every request, on a worker thread if synchronous.
       Default: no `Authorization` header.

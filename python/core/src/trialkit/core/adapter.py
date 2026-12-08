@@ -64,8 +64,6 @@ from trialkit.core._results import CaseResult
 from trialkit.core._run import Run, begin_run, start_run
 from trialkit.core._sampling import SampleOptions
 from trialkit.core._testform import (
-    ASSERT_SCORE,
-    ASSERT_VERSION,
     Body,
     BodyProgram,
     CaseMarks,
@@ -93,8 +91,6 @@ from trialkit.core._validate import (
 )
 
 __all__ = [
-    "ASSERT_SCORE",
-    "ASSERT_VERSION",
     "CHECKS_TEST",
     "DEFAULT_TRIAL_TIMEOUT_MS",
     "LOG_ATTACHMENT",

@@ -354,8 +354,14 @@
             "key": "trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
             "value": "2"
           },
-          { "key": "trialkit.label.naïve", "value": "y" },
-          { "key": "trialkit.label.日本語", "value": "z" },
+          {
+            "key": "trialkit.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf",
+            "value": "y"
+          },
+          {
+            "key": "trialkit.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4",
+            "value": "z"
+          },
           {
             "key": "trialkit.label.emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96",
             "value": "x"
@@ -548,33 +554,33 @@
             "timestamp": 1768469409373,
             "step": 0
           },
-          { "key": "tag.naïve.cases.pass_rate", "value": 1, "timestamp": 1768469409373, "step": 0 },
+          { "key": "tag.na_ve.cases.pass_rate", "value": 1, "timestamp": 1768469409373, "step": 0 },
           {
-            "key": "tag.naïve.cases.pass_rate.low",
+            "key": "tag.na_ve.cases.pass_rate.low",
             "value": 0.20654931437723745,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
-            "key": "tag.naïve.cases.pass_rate.high",
+            "key": "tag.na_ve.cases.pass_rate.high",
             "value": 1,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
-            "key": "tag.naïve.trials.pass_rate",
+            "key": "tag.na_ve.trials.pass_rate",
             "value": 1,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
-            "key": "tag.naïve.trials.pass_rate.low",
+            "key": "tag.na_ve.trials.pass_rate.low",
             "value": 0.20654931437723745,
             "timestamp": 1768469409373,
             "step": 0
           },
           {
-            "key": "tag.naïve.trials.pass_rate.high",
+            "key": "tag.na_ve.trials.pass_rate.high",
             "value": 1,
             "timestamp": 1768469409373,
             "step": 0

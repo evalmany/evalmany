@@ -78,14 +78,17 @@ describe('safeKey', () => {
     ['plain', 'plain'],
     ['with space', 'with space'],
     ['dots.and-dashes_and_underscores', 'dots.and-dashes_and_underscores'],
-    ['café', 'café'],
-    ['日本語 123', '日本語 123'],
+    ['café', 'caf_'],
+    ['日本語 123', '___ 123'],
+    // A letter of a new Unicode version is no more a key character than an old one.
+    ['a\u1c89b', 'a_b'],
+    // One `_` for each code point, not for each UTF-16 unit.
+    ['a\u{10400}b', 'a_b'],
     ['a/b', 'a_b'],
     ['a:b', 'a_b'],
     ['c++', 'c__'],
     ['(draft) 100%', '_draft_ 100_'],
     ['emoji 🎉', 'emoji _'],
-    // A combining mark is no letter: MLflow's `\w` does not match it either.
     ['e\u0301', 'e_'],
     ['', ''],
   ])('turns %j into %j', (text, key) => {

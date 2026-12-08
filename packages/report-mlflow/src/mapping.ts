@@ -64,12 +64,13 @@ const MAX_STACK = 1000;
 const SOURCE_RUN = 'mlflow.assessment.sourceRunId';
 
 /**
- * MLflow accepts letters, digits, `_`, `-`, `.` and spaces in the key of a metric, a param and a
- * tag. It also accepts `/` and `:`, but a server on Windows rejects `:`, and `/` can make a key
- * that stands for another path. Any other character, and `/` and `:`, becomes `_`.
+ * MLflow accepts ASCII letters, digits, `_`, `-`, `.` and spaces in the key of a metric, a param and
+ * a tag. It also accepts `/` and `:`, but a server on Windows rejects `:`, and `/` can make a key
+ * that stands for another path. Any other character becomes `_`, one for each code point. The set
+ * is fixed text, so a key never depends on the Unicode version of the runtime.
  */
 export function safeKey(text: string): string {
-  return text.replace(/[^\p{L}\p{N}_ .-]/gu, '_');
+  return text.replace(/[^A-Za-z0-9_ .-]/gu, '_');
 }
 
 /** MLflow refuses a key of more than 250 characters: `MAX_ENTITY_KEY_LENGTH` in `mlflow/utils/validation.py`. */
@@ -92,7 +93,7 @@ function shortHash(text: string): string {
 /**
  * The longest start of the text that has at most `units` UTF-16 code units. It never cuts a pair
  * of surrogates in two: the pair stays whole or goes. This is `_cut` of the Python package. A cut
- * pair is a lone surrogate, which MLflow refuses in a key and which is no valid UTF-8 text.
+ * pair is a lone surrogate, which is no valid UTF-8 text.
  */
 function cutUnits(text: string, units: number): string {
   const last = text.charCodeAt(units - 1);
@@ -106,11 +107,11 @@ function keySegment(safe: string, room: number, taken: Set<string>): string {
   let segment = safe;
   if (safe.length > room || taken.has(safe)) {
     const hash = `_${shortHash(safe)}`;
-    segment = `${cutUnits(safe, Math.max(0, room - hash.length))}${hash}`;
+    segment = `${safe.slice(0, Math.max(0, room - hash.length))}${hash}`;
     // Only a clash of two 32-bit hashes gets here: a counter settles it.
     for (let n = 2; taken.has(segment); n++) {
       const counter = `${hash}_${n}`;
-      segment = `${cutUnits(safe, Math.max(0, room - counter.length))}${counter}`;
+      segment = `${safe.slice(0, Math.max(0, room - counter.length))}${counter}`;
     }
   }
   taken.add(segment);
@@ -121,7 +122,7 @@ function keySegment(safe: string, room: number, taken: Set<string>): string {
 function dimensionSegment(name: string, room: number): string | Promise<string> {
   const safe = safeKey(name);
   if (safe === name && safe.length <= room && !DIMENSION_HASH_SUFFIX.test(safe)) return safe;
-  const prefix = cutUnits(safe, room - 66);
+  const prefix = safe.slice(0, room - 66);
   return sha256Hex(JSON.stringify(name)).then((hash) => `${prefix}_h${hash}`);
 }
 

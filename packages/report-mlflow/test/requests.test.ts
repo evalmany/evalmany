@@ -784,6 +784,21 @@ describe('the options', () => {
       /experimentName must be a non-empty string/,
     ],
     [
+      'an experimentName with a lone surrogate',
+      { host, experimentName: 'a\ud800' },
+      /^mlflowReporter: experimentName must not have a lone surrogate, got "a\\ud800"$/,
+    ],
+    [
+      'an experimentId with a lone surrogate',
+      { host, experimentId: '7\udc00' },
+      /^mlflowReporter: experimentId must not have a lone surrogate, got /,
+    ],
+    [
+      'a runName with a lone surrogate',
+      { host, experimentId: '7', runName: '\ud800' },
+      /^mlflowReporter: runName must not have a lone surrogate, got /,
+    ],
+    [
       'no host',
       { experimentId: '7' },
       /host must be the http\(s\) URL of the server.*, got undefined/,
@@ -817,6 +832,11 @@ describe('the options', () => {
       'a host with a user name',
       { host: 'http://user@mlflow.test', experimentId: '7' },
       /host must be.*, got a URL with a user name or password/,
+    ],
+    [
+      'a token with a lone surrogate',
+      { ...valid, token: 'secret\ud800' },
+      /^mlflowReporter: token must not have a lone surrogate$/,
     ],
     [
       'an empty token',
@@ -1021,19 +1041,27 @@ it.each([false, true])(
   },
 );
 
+type HostRow =
+  | { host: string; valid: true; prefix: string; base?: string }
+  | { host: string; valid: false; got: string };
+
 it.each(
   JSON.parse(
     readFileSync(new URL('../../../spec/fixtures/mlflow-hosts.json', import.meta.url), 'utf8'),
-  ) as { host: string; valid: boolean; prefix: string }[],
-)('checks host delimiters before transport: $host', async (row) => {
+  ) as HostRow[],
+)('checks the host before transport: $host', async (row) => {
+  if (!row.valid) {
+    const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const options = { host: row.host, experimentId: '7', fetch: fake.fetch };
+    expect(() => mlflowReporter(options)).toThrow(
+      `mlflowReporter: host must be the http(s) URL of the server, such as https://mlflow.example.com, got ${row.got}`,
+    );
+    expect(fake.calls).toEqual([]);
+    return;
+  }
   const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }], prefix: row.prefix });
   const options = { host: row.host, experimentId: '7', fetch: fake.fetch };
-  if (!row.valid) {
-    expect(() => mlflowReporter(options)).toThrow(/query or a fragment/);
-    expect(fake.calls).toEqual([]);
-  } else {
-    const { result } = await runWith(mlflowReporter(options), tiny());
-    expect(result.reporterErrors).toEqual([]);
-    expect(fake.calls[0]?.url).toBe(`${row.host}/api/2.0/mlflow/runs/create`);
-  }
+  const { result } = await runWith(mlflowReporter(options), tiny());
+  expect(result.reporterErrors).toEqual([]);
+  expect(fake.calls[0]?.url).toBe(`${row.base ?? row.host}/api/2.0/mlflow/runs/create`);
 });

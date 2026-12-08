@@ -138,3 +138,54 @@ async def test_redacts_before_clipping() -> None:
         )
     assert "[redacted]" in str(raised.value)
     assert r"\u0073ynthetic" not in str(raised.value)
+
+
+@asynctest
+@pytest.mark.parametrize(
+    ("body", "shown"),
+    [
+        ("x" * 100 + " " * 70_000 + "tail", "x" * 100 + "…"),
+        # The limit cuts the token after its first ten characters.
+        (" " * (65_536 - 10) + "syntheticcredential", "…"),
+    ],
+    ids=["text past the limit", "a token that the limit cuts"],
+)
+async def test_shows_an_error_body_only_up_to_its_first_65536_characters(
+    body: str, shown: str
+) -> None:
+    def transport(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(500, body.encode())
+
+    api = MlflowApi("http://mlflow.test", "syntheticcredential", transport, 1000)
+    with pytest.raises(InfrastructureError) as raised:
+        await api.create_run(
+            experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
+        )
+    assert str(raised.value) == f"mlflow: POST /api/2.0/mlflow/runs/create returned 500: {shown}"
+
+
+@asynctest
+@pytest.mark.parametrize(("length", "shown"), [(65_536, "x"), (65_537, "x…")])
+async def test_cuts_an_error_body_only_above_65536_characters(length: int, shown: str) -> None:
+    def transport(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(500, ("x" + " " * (length - 1)).encode())
+
+    api = MlflowApi("http://mlflow.test", "syntheticcredential", transport, 1000)
+    with pytest.raises(InfrastructureError) as raised:
+        await api.create_run(
+            experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
+        )
+    assert str(raised.value) == f"mlflow: POST /api/2.0/mlflow/runs/create returned 500: {shown}"
+
+
+@asynctest
+async def test_cuts_the_text_of_a_reply_that_is_not_json_like_an_error_body() -> None:
+    def transport(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(200, ("x" + " " * 70_000 + "tail").encode())
+
+    api = MlflowApi("http://mlflow.test", "syntheticcredential", transport, 1000)
+    with pytest.raises(InfrastructureError) as raised:
+        await api.create_run(
+            experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
+        )
+    assert str(raised.value).endswith("replied with text that is not JSON: x…")

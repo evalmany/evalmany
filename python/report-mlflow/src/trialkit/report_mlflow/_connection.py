@@ -6,7 +6,8 @@ This is the Python twin of `connection.ts` in `@trialkit/report-mlflow`.
 
 from __future__ import annotations
 
-import urllib.parse
+import ipaddress
+import re
 from dataclasses import dataclass, field
 from typing import TypeGuard, cast
 
@@ -42,6 +43,9 @@ def check_connection(
         raise TypeError(
             f"{who}: token must be a non-empty string or a function, got {describe_kind(token)}"
         )
+    if isinstance(token, str) and not _is_well_formed(token):
+        # The message never shows the token.
+        raise TypeError(f"{who}: token must not have a lone surrogate")
     if transport is not None and not callable(transport):
         raise TypeError(f"{who}: transport must be a function, got {describe_value(transport)}")
     if request_timeout_ms is None:
@@ -65,25 +69,60 @@ def is_text(value: object) -> TypeGuard[str]:
 
 
 def check_text(value: object, option: str, who: str) -> str:
-    """The string, when it is not empty. Raises a `TypeError` that names the option otherwise."""
-    if is_text(value):
-        return value
-    raise TypeError(f"{who}: {option} must be a non-empty string, got {describe_value(value)}")
+    """The string, when it is not empty and UTF-8 can encode it. Raises a `TypeError` that names
+    the option otherwise: a lone surrogate would fail later, in the URL of a request."""
+    if not is_text(value):
+        raise TypeError(f"{who}: {option} must be a non-empty string, got {describe_value(value)}")
+    if not _is_well_formed(value):
+        raise TypeError(
+            f"{who}: {option} must not have a lone surrogate, got {describe_value(value)}"
+        )
+    return value
+
+
+def _is_well_formed(text: str) -> bool:
+    """Whether UTF-8 can encode the text: it has no lone surrogate."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+_NOT_URL = "a string that is not an http(s) URL"
+_NOT_PRINTABLE_ASCII = (
+    "a string with a space, a control character, a backslash or a non-ASCII character inside "
+    "(write a host name in punycode and percent-encode a path)"
+)
+_PRINTABLE_ASCII = re.compile(r"[!-~]+")
+_AUTHORITY = re.compile(r"https?://([^/?#]*)", re.IGNORECASE)
+_SERVER = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(?::([0-9]+))?")
+_DOTTED_QUAD = re.compile(
+    r"(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}"
+    r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+)
 
 
 def _check_host(host: object, who: str) -> str:
-    """The server URL without the slashes at its end."""
+    """The server URL without the slashes at its end. `spec/mlflow.md` has the rule."""
     # The messages say what is wrong with the host, never what it is: a host can hold a password.
-    if not is_text(host):
+    if not isinstance(host, str):
         raise _bad_host(who, describe_kind(host))
-    text = host.strip()
-    url = _web_url(text)
-    if url is None:
-        raise _bad_host(who, "a string that is not an http(s) URL")
-    if url.username or url.password:
+    text = host.strip(" \t\n\r")
+    if text == "":
+        raise _bad_host(who, "a blank string")
+    if _PRINTABLE_ASCII.fullmatch(text) is None or "\\" in text:
+        raise _bad_host(who, _NOT_PRINTABLE_ASCII)
+    match = _AUTHORITY.match(text)
+    if match is None:
+        raise _bad_host(who, _NOT_URL)
+    authority = match.group(1)
+    if "@" in authority:
         raise _bad_host(who, "a URL with a user name or password")
     if "?" in text or "#" in text:
         raise _bad_host(who, "a URL with a query or a fragment")
+    if not _is_server(authority):
+        raise _bad_host(who, _NOT_URL)
     return text.rstrip("/")
 
 
@@ -94,14 +133,22 @@ def _bad_host(who: str, got: str) -> TypeError:
     )
 
 
-def _web_url(text: str) -> urllib.parse.SplitResult | None:
-    """The URL that the text is, when it is an http(s) URL that has a host."""
-    if any(char.isspace() for char in text):
-        return None
+def _is_server(authority: str) -> bool:
+    """Whether the text is `host` or `host:port`: a name, a dotted quad or a valid IPv6 literal."""
+    match = _SERVER.fullmatch(authority)
+    if match is None:
+        return False
+    host, port = match.groups()
+    if port is not None and int(port) > 65535:
+        return False
+    if host.startswith("["):
+        return _is_ipv6(host[1:-1])
+    return re.fullmatch(r"[0-9.]+", host) is None or _DOTTED_QUAD.fullmatch(host) is not None
+
+
+def _is_ipv6(literal: str) -> bool:
     try:
-        url = urllib.parse.urlsplit(text)
-        # Reading the port checks it: a port that is no number, or too big, raises a `ValueError`.
-        _ = url.port
+        ipaddress.IPv6Address(literal)
     except ValueError:
-        return None
-    return url if url.scheme in ("http", "https") and url.hostname else None
+        return False
+    return True

@@ -1330,11 +1330,11 @@ from trialkit.core._report import TestReport as TestReport, named_cases as named
 from trialkit.core._results import CaseResult
 from trialkit.core._run import Run as Run, start_run as start_run
 from trialkit.core._sampling import SampleOptions
-from trialkit.core._testform import ASSERT_SCORE as ASSERT_SCORE, ASSERT_VERSION as ASSERT_VERSION, Body as Body, CaseMarks as CaseMarks, EvalTestContext as EvalTestContext
+from trialkit.core._testform import Body as Body, CaseMarks as CaseMarks, EvalTestContext as EvalTestContext
 from trialkit.core._validate import CheckedDefinition, DEFAULT_TRIAL_TIMEOUT_MS as DEFAULT_TRIAL_TIMEOUT_MS, RunOptions, check_case_marks as check_case_marks
 from typing import Any, Generic, TypeVar
 
-__all__ = ['Metadata', 'misuse', 'RunnerTest', 'LOG_ATTACHMENT', 'format_logs', 'is_log_entry', 'TrialPolicy', 'resolve_policy', 'TestReport', 'named_cases', 'trial_counts', 'Run', 'start_run', 'ASSERT_SCORE', 'ASSERT_VERSION', 'Body', 'CaseMarks', 'EvalTestContext', 'DEFAULT_TRIAL_TIMEOUT_MS', 'check_case_marks', 'CHECKS_TEST', 'SuiteTest', 'EvalTest', 'Suite', 'EvalSuite', 'create_suite', 'EvalSettings', 'eval_settings', 'create_eval_suite']
+__all__ = ['Metadata', 'misuse', 'RunnerTest', 'LOG_ATTACHMENT', 'format_logs', 'is_log_entry', 'TrialPolicy', 'resolve_policy', 'TestReport', 'named_cases', 'trial_counts', 'Run', 'start_run', 'Body', 'CaseMarks', 'EvalTestContext', 'DEFAULT_TRIAL_TIMEOUT_MS', 'check_case_marks', 'CHECKS_TEST', 'SuiteTest', 'EvalTest', 'Suite', 'EvalSuite', 'create_suite', 'EvalSettings', 'eval_settings', 'create_eval_suite']
 
 T = TypeVar('T')
 CHECKS_TEST: str

@@ -1,13 +1,8 @@
 import { relative, sep } from 'node:path';
-import type { Suite } from '@trialkit/core/adapter';
+import { SelectorNames, type Suite } from '@trialkit/core/adapter';
 
 const evalBlocks = new WeakSet<object>();
-interface Match {
-  name: string;
-  evalOnly: boolean;
-  count: number;
-}
-const byFile = new WeakMap<object, Map<string, Match | null> | undefined>();
+const byFile = new WeakMap<object, SelectorNames | undefined>();
 
 /** Jest Circus uses a local symbol, not a Symbol.for key or an expect state field. */
 function circusState(): Record<string, unknown> | undefined {
@@ -44,14 +39,14 @@ export function testTarget(
   const prefix = current.slice(0, -firstCase.length);
   return (caseId) => {
     const name = prefix + caseId;
-    const match = collected.get(caseKey(name));
-    if (match?.name !== name || !match.evalOnly) return undefined;
+    const selected = collected.get(caseKey(name));
+    if (selected?.identity !== name) return undefined;
     return {
       runner: 'jest',
       file,
       name,
       exact: true,
-      ...(match.count > 1 && { selectorMatches: match.count }),
+      ...(selected.count > 1 && { selectorMatches: selected.count }),
     };
   };
 }
@@ -74,8 +69,8 @@ function isEntry(
   );
 }
 
-function collect(root: object): Map<string, Match | null> | undefined {
-  const matches = new Map<string, Match | null>();
+function collect(root: object): SelectorNames | undefined {
+  const names = new SelectorNames();
   const todo: { block: object; prefix: string }[] = [{ block: root, prefix: '' }];
   for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
     const children = childrenOf(next.block);
@@ -89,21 +84,15 @@ function collect(root: object): Map<string, Match | null> | undefined {
       }
       const name = next.prefix + child.name;
       if (child.type === 'describeBlock') todo.push({ block: child, prefix: `${name} ` });
-      else addName(matches, name, evalBlocks.has(next.block));
+      else addTest(names, name, evalBlocks.has(next.block));
     }
   }
-  return matches;
+  return names;
 }
 
-function addName(matches: Map<string, Match | null>, name: string, inEval: boolean): void {
-  const key = caseKey(name);
-  const old = matches.get(key);
-  if (old === undefined) matches.set(key, { name, evalOnly: inEval, count: 1 });
-  else if (old === null || old.name !== name) matches.set(key, null);
-  else {
-    old.evalOnly &&= inEval;
-    old.count++;
-  }
+/** Jest matches names without regard to case; only a test of an eval can be selected. */
+function addTest(names: SelectorNames, name: string, inEval: boolean): void {
+  names.add(caseKey(name), inEval ? name : undefined);
 }
 
 /** Canonicalize code units as Jest's non-Unicode, case-insensitive regular expression does. */

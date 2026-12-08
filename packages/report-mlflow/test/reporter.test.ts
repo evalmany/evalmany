@@ -336,7 +336,7 @@ describe('the metrics', () => {
     expect(metrics['tag.a_.cases.pass_rate']).toBeCloseTo(2 / 3, 10);
     expect(metrics['tag.c___edge case.cases.pass_rate']).toBe(1);
     expect(metrics['tag._draft_.cases.pass_rate']).toBe(1);
-    expect(metrics['tag.naïve.cases.pass_rate']).toBe(1);
+    expect(metrics['tag.na_ve.cases.pass_rate']).toBe(1);
   });
 });
 
@@ -354,8 +354,8 @@ describe('the labels', () => {
       'trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679':
         '7',
       'trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e': 'x',
-      'trialkit.label.naïve': 'y',
-      'trialkit.label.日本語': 'z',
+      'trialkit.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf': 'y',
+      'trialkit.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4': 'z',
     });
   });
 

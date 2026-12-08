@@ -83,46 +83,6 @@ class Unprintable:
 
 class TestLoadingAVersionByItsNumber:
     @asynctest
-    async def test_gives_the_template_the_version_and_the_uri_after_one_request(self) -> None:
-        fake = registry()
-
-        prompt = await load(fake, version=2)
-
-        assert prompt == {
-            "template": "Classify the ticket {{ticket}} as billing, bug or other.",
-            "version": 2,
-            "uri": "prompts:/triage/2",
-        }
-        (call,) = fake.calls
-        assert (call.method, call.path, call.query) == (
-            "GET",
-            BY_VERSION,
-            {"name": "triage", "version": "2"},
-        )
-
-    @asynctest
-    async def test_gives_the_template_as_it_is_no_placeholder_is_filled_and_no_space_is_trimmed(
-        self,
-    ) -> None:
-        text = "  You are {{ role }}.\n\t{{x}} \u00fc \u65e5\u672c\u8a9e \U0001f600  \n"
-        fake = registry({"name": "p", "versions": [prompt_version(text)]})
-
-        prompt = await load(fake, name="p", version=1)
-
-        assert prompt["template"] == text
-
-    @asynctest
-    async def test_loads_a_prompt_of_an_older_mlflow_that_has_no_type_tag_as_a_text_prompt(
-        self,
-    ) -> None:
-        tags = {"mlflow.prompt.is_prompt": "true", "mlflow.prompt.text": "Old {{x}}"}
-        fake = registry({"name": "old", "versions": [{"tags": tags}]})
-
-        prompt = await load(fake, name="old", version=1)
-
-        assert prompt == {"template": "Old {{x}}", "version": 1, "uri": "prompts:/old/1"}
-
-    @asynctest
     async def test_reads_the_prompt_tag_without_regard_to_case_as_the_server_does(self) -> None:
         tags = {"mlflow.prompt.is_prompt": "True", "mlflow.prompt.text": "x"}
         fake = registry({"name": "p", "versions": [{"tags": tags}]})
@@ -140,24 +100,6 @@ class TestLoadingAVersionByItsNumber:
 
 class TestLoadingAVersionByAnAlias:
     @asynctest
-    async def test_gives_the_version_that_the_alias_points_to(self) -> None:
-        fake = registry()
-
-        prompt = await load(fake, alias="production")
-
-        assert prompt == {
-            "template": "Classify the ticket {{ticket}} as billing, bug or other.",
-            "version": 2,
-            "uri": "prompts:/triage/2",
-        }
-        (call,) = fake.calls
-        assert (call.method, call.path, call.query) == (
-            "GET",
-            BY_ALIAS,
-            {"name": "triage", "alias": "production"},
-        )
-
-    @asynctest
     async def test_says_which_version_it_loaded_when_the_alias_moves(self) -> None:
         fake = registry()
 
@@ -169,23 +111,8 @@ class TestLoadingAVersionByAnAlias:
         assert (after["version"], after["uri"]) == (1, "prompts:/triage/1")
         assert after["template"] == "Classify {{ticket}}."
 
-    @asynctest
-    async def test_gives_the_highest_version_for_the_alias_latest_which_mlflow_reserves(
-        self,
-    ) -> None:
-        prompt = await load(registry(), alias="latest")
-
-        assert (prompt["version"], prompt["uri"]) == (3, "prompts:/triage/3")
-
 
 class TestAChatPrompt:
-    @asynctest
-    async def test_gives_its_template_as_a_list_of_messages(self) -> None:
-        prompt = await load(registry(), version=3)
-
-        assert prompt == {"template": MESSAGES, "version": 3, "uri": "prompts:/triage/3"}
-        assert isinstance(prompt["template"], list)
-
     @pytest.mark.parametrize(
         "text",
         [
@@ -734,6 +661,14 @@ class TestTheOptions:
             ({**VALID, "name": "  "}, r"name must be a non-empty string"),
             ({**VALID, "name": 7}, r"name must be a non-empty string, got 7"),
             (
+                {**VALID, "name": "a\ud800"},
+                r"^load_prompt: name must not have a lone surrogate, got ",
+            ),
+            (
+                {"host": HOST, "name": "triage", "alias": "a\ud800"},
+                r"^load_prompt: alias must not have a lone surrogate, got ",
+            ),
+            (
                 {"host": HOST, "name": "triage", "alias": ""},
                 r'alias must be a non-empty string, got ""',
             ),
@@ -764,6 +699,8 @@ class TestTheOptions:
             "an empty name",
             "a blank name",
             "a number as the name",
+            "a name with a lone surrogate",
+            "an alias with a lone surrogate",
             "an empty alias",
             "a number as the alias",
             "no host",

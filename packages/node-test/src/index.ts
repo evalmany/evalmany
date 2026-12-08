@@ -8,6 +8,7 @@ import {
   createTestSuite,
   type EvalIt,
   type EvalOptions,
+  SelectorNames,
   type Suite,
   type SuiteOptions,
   type SuiteScope,
@@ -31,12 +32,8 @@ const NO_TIMEOUT = 2 ** 31 - 1;
 const CASES_SUITE = 'cases';
 
 const scopeForFile = createSuiteScopes();
-interface RegisteredName {
-  identity: string;
-  count: number;
-}
 interface RegisteredTitles {
-  names: Map<string, RegisteredName | null>;
+  names: SelectorNames;
   ambiguousCaseSuites?: Set<string>;
 }
 const recordedNames = new WeakMap<SuiteScope, RegisteredTitles>();
@@ -129,7 +126,7 @@ function recordTargets(
   if (!file) return undefined;
   let registered = recordedNames.get(scope);
   if (registered === undefined) {
-    registered = { names: new Map() };
+    registered = { names: new SelectorNames() };
     recordedNames.set(scope, registered);
   }
   return recordTestNames(
@@ -159,10 +156,10 @@ function recordTestNames(
   if (concurrent) registerCaseSuite(registered, caseParent, ancestors !== undefined);
   for (const { name, mode, setChecks } of tests) {
     if (mode === 'skip') continue;
-    names.set(name, null);
+    names.add(name, undefined);
     const path = setChecks ? ancestors : caseAncestors;
     const title = `${setChecks ? parent : caseParent} ${name}`.trim();
-    registerName(names, title, path && JSON.stringify([...path, name]));
+    names.add(title, path && JSON.stringify([...path, name]));
   }
   return caseTargets(registered, file, caseParent, caseAncestors);
 }
@@ -190,9 +187,9 @@ function caseTargets(
 }
 
 function registerCaseSuite(registered: RegisteredTitles, title: string, exact: boolean): void {
-  registered.names.set(CASES_SUITE, null);
+  registered.names.add(CASES_SUITE, undefined);
   if (exact) {
-    registered.names.set(title.trim(), null);
+    registered.names.add(title.trim(), undefined);
   } else {
     registered.ambiguousCaseSuites ??= new Set();
     registered.ambiguousCaseSuites.add(ambiguousTitleKey(title));
@@ -204,29 +201,14 @@ function ambiguousTitleKey(title: string): string {
   return title.replace(/[\s>]/gu, '');
 }
 
-function registerAncestors(
-  names: Map<string, RegisteredName | null>,
-  ancestors: readonly string[],
-): void {
+function registerAncestors(names: SelectorNames, ancestors: readonly string[]): void {
   // Node matches each bare ancestor name and its full name, not just the leaf's full name.
   let prefix = '';
   for (const ancestor of ancestors) {
     prefix = prefix ? `${prefix} ${ancestor}` : ancestor;
-    names.set(ancestor, null);
-    names.set(prefix.trim(), null);
+    names.add(ancestor, undefined);
+    names.add(prefix.trim(), undefined);
   }
-}
-
-function registerName(
-  names: Map<string, RegisteredName | null>,
-  title: string,
-  identity: string | undefined,
-): void {
-  const old = names.get(title);
-  if (identity === undefined || old === null || (old && old.identity !== identity))
-    names.set(title, null);
-  else if (old) old.count++;
-  else names.set(title, { identity, count: 1 });
 }
 
 function suitePath(fullName: string, suiteName: string): string[] | undefined {

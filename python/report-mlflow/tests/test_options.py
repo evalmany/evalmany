@@ -111,6 +111,10 @@ class TestOptionsThatAreWrong:
             ),
             ({**VALID, "token": "  "}, r"token must be a non-empty string or a function"),
             (
+                {**VALID, "token": "secret\ud800"},
+                r"^mlflow_reporter: token must not have a lone surrogate$",
+            ),
+            (
                 {**VALID, "token": 5},
                 r"token must be a non-empty string or a function, got a number$",
             ),
@@ -119,6 +123,18 @@ class TestOptionsThatAreWrong:
                 r"token must be a non-empty string or a function, got an object$",
             ),
             ({**VALID, "run_name": ""}, r'run_name must be a non-empty string, got ""$'),
+            (
+                {"host": HOST, "experiment_name": "a\ud800"},
+                r"^mlflow_reporter: experiment_name must not have a lone surrogate, got ",
+            ),
+            (
+                {"host": HOST, "experiment_id": "7\udc00"},
+                r"^mlflow_reporter: experiment_id must not have a lone surrogate, got ",
+            ),
+            (
+                {**VALID, "run_name": "\ud800"},
+                r"^mlflow_reporter: run_name must not have a lone surrogate, got ",
+            ),
             ({**VALID, "run_name": 3}, r"run_name must be a non-empty string, got 3$"),
             ({**VALID, "transport": "nope"}, r'transport must be a function, got "nope"$'),
         ],
