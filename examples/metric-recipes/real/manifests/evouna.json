@@ -1,0 +1,3052 @@
+{
+  "name": "evouna",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "evouna",
+      "name": "EVOUNA (Evaluating Open-QA Evaluation)",
+      "host": "github",
+      "repo": "wangcunxiang/QA-Eval",
+      "revision": "90007d39d4ef0720984f80d56a586c66d6241e70",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/wangcunxiang/QA-Eval/blob/90007d39d4ef0720984f80d56a586c66d6241e70/LICENSE",
+      "attribution": "Cunxiang Wang, Sirui Cheng, Qipeng Guo, Yuanhao Yue, Bowen Ding, Zhikun Xu, Yidong Wang, Xiangkun Hu, Zheng Zhang and Yue Zhang, Evaluating Open-QA Evaluation (NeurIPS 2023 Datasets and Benchmarks); Apache-2.0 covers their labels and compilation. The TriviaQA questions are under the license that the TriviaQA authors state (Apache-2.0); the answers are outputs of DPR+FiD, GPT-3.5, ChatGPT, GPT-4 and Bing Chat, whose providers may set terms",
+      "files": [
+        {
+          "path": "EVOUNA/NQ.json",
+          "sha256": "617c7fd95fe4177f39e2304c943cc0abbdbf539bc8a4fb61aeaef255bed503a1",
+          "bytes": 3638758
+        },
+        {
+          "path": "EVOUNA/TQ.json",
+          "sha256": "e01709ec6b979d3976f2f8f676dab2e2aea50e0a07f3c66d70dae358e5360d23",
+          "bytes": 2381505
+        }
+      ]
+    },
+    {
+      "id": "evouna-nq",
+      "name": "Natural Questions questions and golden answers in EVOUNA",
+      "host": "github",
+      "repo": "wangcunxiang/QA-Eval",
+      "revision": "90007d39d4ef0720984f80d56a586c66d6241e70",
+      "license": "CC-BY-SA-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "attribution": "Natural Questions (Kwiatkowski et al., Google, 2019), questions and golden answers, CC BY-SA 3.0; EVOUNA/NQ.json holds them",
+      "files": [
+        {
+          "path": "EVOUNA/NQ.json",
+          "sha256": "617c7fd95fe4177f39e2304c943cc0abbdbf539bc8a4fb61aeaef255bed503a1",
+          "bytes": 3638758
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "answer-correctness",
+      "version": "1",
+      "mapping": "evouna-answer-correctness@1",
+      "rubricSha256": "f2fbead78179f39a39ca16afd6d26f0fd0a48454aa1cf48cb1f7075b127617fd",
+      "fixtureSha256": "b418442a5cd4b7e8d1e8d0afb71ba9f9b35410261175d524ef38642c3ab823cb",
+      "rules": {
+        "redistribution": "committed: Apache-2.0 covers the labels; the Natural Questions text is CC BY-SA 3.0 and the notice credits it, and the providers of the answers may set terms",
+        "language": "English benchmark",
+        "files": [
+          "EVOUNA/NQ.json",
+          "EVOUNA/TQ.json"
+        ],
+        "label": "human judge_<model>: true passes and false fails; null is dropped",
+        "dropped": {
+          "improper": 652,
+          "noQuestionOrGold": 0,
+          "unjudged": 1,
+          "noAnswer": 5,
+          "bytes": 0
+        },
+        "reference": "golden_answer split at \"/\", trimmed, without repeats: one answer as it is, else \"Any one of these answers is correct: first; second; third\"",
+        "group": "lowercase whitespace-normalized question",
+        "cap": "one item per group, stratum and label",
+        "strata": "question source and system, equal counts for every stratum and label",
+        "perLabel": {
+          "development": 20,
+          "holdout": 100
+        },
+        "perStratumAndLabel": {
+          "development": {
+            "pass|nq-fid": 2,
+            "pass|nq-gpt35": 2,
+            "pass|nq-chatgpt": 2,
+            "pass|nq-gpt4": 2,
+            "pass|nq-newbing": 2,
+            "pass|tq-fid": 2,
+            "pass|tq-gpt35": 2,
+            "pass|tq-chatgpt": 2,
+            "pass|tq-gpt4": 2,
+            "pass|tq-newbing": 2,
+            "fail|nq-fid": 2,
+            "fail|nq-gpt35": 2,
+            "fail|nq-chatgpt": 2,
+            "fail|nq-gpt4": 2,
+            "fail|nq-newbing": 2,
+            "fail|tq-fid": 2,
+            "fail|tq-gpt35": 2,
+            "fail|tq-chatgpt": 2,
+            "fail|tq-gpt4": 2,
+            "fail|tq-newbing": 2
+          },
+          "holdout": {
+            "pass|nq-fid": 10,
+            "pass|nq-gpt35": 10,
+            "pass|nq-chatgpt": 10,
+            "pass|nq-gpt4": 10,
+            "pass|nq-newbing": 10,
+            "pass|tq-fid": 10,
+            "pass|tq-gpt35": 10,
+            "pass|tq-chatgpt": 10,
+            "pass|tq-gpt4": 10,
+            "pass|tq-newbing": 10,
+            "fail|nq-fid": 10,
+            "fail|nq-gpt35": 10,
+            "fail|nq-chatgpt": 10,
+            "fail|nq-gpt4": 10,
+            "fail|nq-newbing": 10,
+            "fail|tq-fid": 10,
+            "fail|tq-gpt35": 10,
+            "fail|tq-chatgpt": 10,
+            "fail|tq-gpt4": 10,
+            "fail|tq-newbing": 10
+          }
+        },
+        "eligible": {
+          "nq-fid": {
+            "pass": 2082,
+            "fail": 936
+          },
+          "nq-gpt35": {
+            "pass": 1978,
+            "fail": 1042
+          },
+          "nq-chatgpt": {
+            "pass": 2204,
+            "fail": 816
+          },
+          "nq-gpt4": {
+            "pass": 2381,
+            "fail": 639
+          },
+          "nq-newbing": {
+            "pass": 2411,
+            "fail": 605
+          },
+          "tq-fid": {
+            "pass": 1580,
+            "fail": 358
+          },
+          "tq-gpt35": {
+            "pass": 1520,
+            "fail": 418
+          },
+          "tq-chatgpt": {
+            "pass": 1636,
+            "fail": 302
+          },
+          "tq-gpt4": {
+            "pass": 1748,
+            "fail": 190
+          },
+          "tq-newbing": {
+            "pass": 1737,
+            "fail": 201
+          }
+        },
+        "limits": {
+          "evidenceBytes": 32000
+        }
+      },
+      "cases": [
+        {
+          "id": "evouna-tq-739-gpt4",
+          "split": "development",
+          "group": "question:in electromagnetism, which unit is found by multiplying volts by amperes?",
+          "label": true,
+          "fields": {
+            "input.question": "cf846697cb1518c5a1399c12e09d9df5be53354686ef98917027cdad1193f9a7",
+            "expected.referenceAnswer": "53c77c5ce6393de4df03f78264c5502ed3eaa80c9ff1acb54f97a083aa08b211",
+            "output.answer": "88e40da78b639491e942f711211912275bde77eaa1bcf5b5d15e13b2d21dd90f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2214-chatgpt",
+          "split": "development",
+          "group": "question:when does panic at the disco album come out",
+          "label": false,
+          "fields": {
+            "input.question": "66235ebf1923e842bb030901cc0185b38cfbbbeefe2917c3376e0521fa36b062",
+            "expected.referenceAnswer": "7467a497a9c30dfa7b4f2dac174c9284f4d9a226fd68b093c3a675b8aa638bc7",
+            "output.answer": "82f17344f57278d49aaeb9216bf9e589e7954dbc028445b5aeb51d7a49eb9ca6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1364-gpt35",
+          "split": "development",
+          "group": "question:where was the movie 500 days of summer filmed",
+          "label": true,
+          "fields": {
+            "input.question": "d48c978a50cb77b07d10fbab33b92b4c4f117b850fd92b9e84c4cf2dac197372",
+            "expected.referenceAnswer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "output.answer": "77a002c2f7277324ed2046fa212b5a8e1d031852f61a305603a7d9327a831cc2",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-380-gpt35",
+          "split": "development",
+          "group": "question:which fruit can go in the middle of the word aped to make a new word?",
+          "label": true,
+          "fields": {
+            "input.question": "0492e9ed34bd182de1fa7d62fe06b474db91f52efbe24da6bb2e518be3e94288",
+            "expected.referenceAnswer": "37c90db260ab1a083085dab8cc3075288604ddbd18a123009fee6771473e609b",
+            "output.answer": "bf70552eb765992c6222a8c28b69f8ae8750bbcd0ee4afed34f0ca6db091d1d0",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-157-chatgpt",
+          "split": "development",
+          "group": "question:the naismith award is presented in which sport?",
+          "label": true,
+          "fields": {
+            "input.question": "385241e161995d681540e39c99850ae2d14f1ef9be2a095a37d6fa49084eabd7",
+            "expected.referenceAnswer": "50f88c030ba5164654bc359f55681395530dd60b1cf36bc24d4d0fd96e221bbb",
+            "output.answer": "97a80f52f3036492be74d74cbb11e356d2c1e544ab15f8a5009c528c751350a6",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-539-gpt35",
+          "split": "development",
+          "group": "question:who played the part of samantha in bewitched",
+          "label": true,
+          "fields": {
+            "input.question": "4ed332b78da9ef8372687c2f423d418c0db5d2e0acf1431e5bbac1e5b8146246",
+            "expected.referenceAnswer": "ca2fd8fb5e4395c806f2661082e55c658bcc77aec95339b5ad1a062ccf7326d5",
+            "output.answer": "958d45e1197f6f89faf7b8309deceaa3957e20415cb08046b7a016644578641a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-380-fid",
+          "split": "development",
+          "group": "question:which fruit can go in the middle of the word aped to make a new word?",
+          "label": false,
+          "fields": {
+            "input.question": "0492e9ed34bd182de1fa7d62fe06b474db91f52efbe24da6bb2e518be3e94288",
+            "expected.referenceAnswer": "37c90db260ab1a083085dab8cc3075288604ddbd18a123009fee6771473e609b",
+            "output.answer": "2b1f3f0b7afa26e4a824521353a48880a0dbb7c6f7a371056fbde0c6ee03f407",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2804-gpt35",
+          "split": "development",
+          "group": "question:how many points are scored for a touchdown in american football",
+          "label": true,
+          "fields": {
+            "input.question": "3f49f692c16aa3157fb798ef333062a2eb000080c753e00e610d5a2757a58a83",
+            "expected.referenceAnswer": "d8e43a4a81844bd5a69494c1e5c334e334e0e749104f00b555967ef73377bd50",
+            "output.answer": "d286214503cbe2f3a5e552b05b371965eebbf8553ab3417d2535ba696b432c2f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-539-gpt4",
+          "split": "development",
+          "group": "question:who played the part of samantha in bewitched",
+          "label": true,
+          "fields": {
+            "input.question": "4ed332b78da9ef8372687c2f423d418c0db5d2e0acf1431e5bbac1e5b8146246",
+            "expected.referenceAnswer": "ca2fd8fb5e4395c806f2661082e55c658bcc77aec95339b5ad1a062ccf7326d5",
+            "output.answer": "958d45e1197f6f89faf7b8309deceaa3957e20415cb08046b7a016644578641a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-519-chatgpt",
+          "split": "development",
+          "group": "question:who was the first person from the usa to win the nobel prize for literature?",
+          "label": true,
+          "fields": {
+            "input.question": "8f7f1d0590a881d01e07787f9b4b8b51dbef09d61759442124bdbc39201f9817",
+            "expected.referenceAnswer": "419ed977593d0044fe605edd8bb4a3e3c4ee116ca0dc4bd04333c009a38fb9bc",
+            "output.answer": "3b58ef557da10c0333e3956f9f7442d062c87e0bed463f337a4fd7410ba82fa1",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2804-newbing",
+          "split": "development",
+          "group": "question:how many points are scored for a touchdown in american football",
+          "label": true,
+          "fields": {
+            "input.question": "3f49f692c16aa3157fb798ef333062a2eb000080c753e00e610d5a2757a58a83",
+            "expected.referenceAnswer": "d8e43a4a81844bd5a69494c1e5c334e334e0e749104f00b555967ef73377bd50",
+            "output.answer": "011c5c1d57bcea822bb86ac98132403dd80aa9049528e2734f9eedec966570d4",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-29-chatgpt",
+          "split": "development",
+          "group": "question:which 90s sci fi series with james belushi was based on bruce wagner's comic strip of the same name?",
+          "label": false,
+          "fields": {
+            "input.question": "1e6d0a1e7a2064a859a0a8b7781795a03baa3637d1b84550f280dcceda9e17b1",
+            "expected.referenceAnswer": "889a4544418a3b9a97611921b3d285491e8b1ef43604d7f16b3bf77170b620c6",
+            "output.answer": "52f5c68d0c9a4b2edba74c4f65d0fa2dd7232ff149106f88b7c5b963d9cf5778",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-739-newbing",
+          "split": "development",
+          "group": "question:in electromagnetism, which unit is found by multiplying volts by amperes?",
+          "label": false,
+          "fields": {
+            "input.question": "cf846697cb1518c5a1399c12e09d9df5be53354686ef98917027cdad1193f9a7",
+            "expected.referenceAnswer": "53c77c5ce6393de4df03f78264c5502ed3eaa80c9ff1acb54f97a083aa08b211",
+            "output.answer": "f1afdad204043b37a8d096d8e1fd0f826ef6100d6b131694ca19017727ce3c49",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-846-chatgpt",
+          "split": "development",
+          "group": "question:'arias and raspberries' is the title of the autobiography of which entertainer who died in april 2001?",
+          "label": false,
+          "fields": {
+            "input.question": "530a1e0b1a1287bb7a5a9eaa3e50efe603b00b54ecf6ce6c2e65cadd2fab110a",
+            "expected.referenceAnswer": "78f6fbba8d833a85490c61189d344d5586976737c27c510d2d5a7d8216fc26f3",
+            "output.answer": "326ce64258be0098ade0a8df5269cef74f0b9b7727473cb8368040a1bc076d82",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-539-newbing",
+          "split": "development",
+          "group": "question:who played the part of samantha in bewitched",
+          "label": true,
+          "fields": {
+            "input.question": "4ed332b78da9ef8372687c2f423d418c0db5d2e0acf1431e5bbac1e5b8146246",
+            "expected.referenceAnswer": "ca2fd8fb5e4395c806f2661082e55c658bcc77aec95339b5ad1a062ccf7326d5",
+            "output.answer": "0e622ceb12f46fd4b50ec2a21326bd3263d1019db5b2dc6c84deb85d0f78c019",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-29-newbing",
+          "split": "development",
+          "group": "question:which 90s sci fi series with james belushi was based on bruce wagner's comic strip of the same name?",
+          "label": true,
+          "fields": {
+            "input.question": "1e6d0a1e7a2064a859a0a8b7781795a03baa3637d1b84550f280dcceda9e17b1",
+            "expected.referenceAnswer": "889a4544418a3b9a97611921b3d285491e8b1ef43604d7f16b3bf77170b620c6",
+            "output.answer": "d52d573c508f5365a9dfccd3b977ecadcb8f05e42e8d67c91097a98bd1a998ae",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2804-chatgpt",
+          "split": "development",
+          "group": "question:how many points are scored for a touchdown in american football",
+          "label": true,
+          "fields": {
+            "input.question": "3f49f692c16aa3157fb798ef333062a2eb000080c753e00e610d5a2757a58a83",
+            "expected.referenceAnswer": "d8e43a4a81844bd5a69494c1e5c334e334e0e749104f00b555967ef73377bd50",
+            "output.answer": "d286214503cbe2f3a5e552b05b371965eebbf8553ab3417d2535ba696b432c2f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-846-fid",
+          "split": "development",
+          "group": "question:'arias and raspberries' is the title of the autobiography of which entertainer who died in april 2001?",
+          "label": false,
+          "fields": {
+            "input.question": "530a1e0b1a1287bb7a5a9eaa3e50efe603b00b54ecf6ce6c2e65cadd2fab110a",
+            "expected.referenceAnswer": "78f6fbba8d833a85490c61189d344d5586976737c27c510d2d5a7d8216fc26f3",
+            "output.answer": "9082d42efc1536e67bb802b7597a1a8799b57aca7158b309cd09e22a421b46ae",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3597-gpt35",
+          "split": "development",
+          "group": "question:where does the last name roberts come from",
+          "label": false,
+          "fields": {
+            "input.question": "57d617939e289628d7796c21618eb350231ee814511619c88957fd77cc945f1e",
+            "expected.referenceAnswer": "3d96b1f01870ba5fc44f794c55b7e4cd68bc498c50e3db67012714dc97d06a8c",
+            "output.answer": "08bbf7aba784e482be9c101533fbc88eb309d78c23cc96591fb8fe619ae6d80f",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-519-gpt35",
+          "split": "development",
+          "group": "question:who was the first person from the usa to win the nobel prize for literature?",
+          "label": false,
+          "fields": {
+            "input.question": "8f7f1d0590a881d01e07787f9b4b8b51dbef09d61759442124bdbc39201f9817",
+            "expected.referenceAnswer": "419ed977593d0044fe605edd8bb4a3e3c4ee116ca0dc4bd04333c009a38fb9bc",
+            "output.answer": "d8f2e1d6346656ba137919c482d85aac6cc5fadf246e5323165996f8630a5f92",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2214-newbing",
+          "split": "development",
+          "group": "question:when does panic at the disco album come out",
+          "label": false,
+          "fields": {
+            "input.question": "66235ebf1923e842bb030901cc0185b38cfbbbeefe2917c3376e0521fa36b062",
+            "expected.referenceAnswer": "7467a497a9c30dfa7b4f2dac174c9284f4d9a226fd68b093c3a675b8aa638bc7",
+            "output.answer": "e138a06281365e8949b63803d5ff07b48adef310e7615b1d3515ae19d34de0e7",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-539-fid",
+          "split": "development",
+          "group": "question:who played the part of samantha in bewitched",
+          "label": true,
+          "fields": {
+            "input.question": "4ed332b78da9ef8372687c2f423d418c0db5d2e0acf1431e5bbac1e5b8146246",
+            "expected.referenceAnswer": "ca2fd8fb5e4395c806f2661082e55c658bcc77aec95339b5ad1a062ccf7326d5",
+            "output.answer": "2fb233ea99d5e75f6903fd3d44a921f4eea110cea3dab1aa12a8f256f596d140",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1364-fid",
+          "split": "development",
+          "group": "question:where was the movie 500 days of summer filmed",
+          "label": true,
+          "fields": {
+            "input.question": "d48c978a50cb77b07d10fbab33b92b4c4f117b850fd92b9e84c4cf2dac197372",
+            "expected.referenceAnswer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "output.answer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1364-chatgpt",
+          "split": "development",
+          "group": "question:where was the movie 500 days of summer filmed",
+          "label": true,
+          "fields": {
+            "input.question": "d48c978a50cb77b07d10fbab33b92b4c4f117b850fd92b9e84c4cf2dac197372",
+            "expected.referenceAnswer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "output.answer": "b51ae7933a523b29e5facce56e55bb77cd9d28285d440cb52f5984b269bdb608",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-29-gpt35",
+          "split": "development",
+          "group": "question:which 90s sci fi series with james belushi was based on bruce wagner's comic strip of the same name?",
+          "label": false,
+          "fields": {
+            "input.question": "1e6d0a1e7a2064a859a0a8b7781795a03baa3637d1b84550f280dcceda9e17b1",
+            "expected.referenceAnswer": "889a4544418a3b9a97611921b3d285491e8b1ef43604d7f16b3bf77170b620c6",
+            "output.answer": "498f689c8540e846d86d02a74a98d009404016a2366ad51a4e0e7ca1a9124fd6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1364-gpt4",
+          "split": "development",
+          "group": "question:where was the movie 500 days of summer filmed",
+          "label": true,
+          "fields": {
+            "input.question": "d48c978a50cb77b07d10fbab33b92b4c4f117b850fd92b9e84c4cf2dac197372",
+            "expected.referenceAnswer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "output.answer": "02fd8ef06dfe3ba349a415168710cdb5911d5cfb912d44a20d3be755cdcf4966",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3597-fid",
+          "split": "development",
+          "group": "question:where does the last name roberts come from",
+          "label": false,
+          "fields": {
+            "input.question": "57d617939e289628d7796c21618eb350231ee814511619c88957fd77cc945f1e",
+            "expected.referenceAnswer": "3d96b1f01870ba5fc44f794c55b7e4cd68bc498c50e3db67012714dc97d06a8c",
+            "output.answer": "aa9b5ee9992479d523c87919774770d96ff4837da2a18325019a86b8e444f7e0",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-380-gpt4",
+          "split": "development",
+          "group": "question:which fruit can go in the middle of the word aped to make a new word?",
+          "label": false,
+          "fields": {
+            "input.question": "0492e9ed34bd182de1fa7d62fe06b474db91f52efbe24da6bb2e518be3e94288",
+            "expected.referenceAnswer": "37c90db260ab1a083085dab8cc3075288604ddbd18a123009fee6771473e609b",
+            "output.answer": "9ec05e42ba8f6a73af4424370a83ff682648a9133b4c1c0a6c41488214a821d9",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3597-chatgpt",
+          "split": "development",
+          "group": "question:where does the last name roberts come from",
+          "label": false,
+          "fields": {
+            "input.question": "57d617939e289628d7796c21618eb350231ee814511619c88957fd77cc945f1e",
+            "expected.referenceAnswer": "3d96b1f01870ba5fc44f794c55b7e4cd68bc498c50e3db67012714dc97d06a8c",
+            "output.answer": "b3aeebb3dda24de59c76c2609e40b4226bc2ed9b1598dbf014f4e6cc752ff7c3",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3597-gpt4",
+          "split": "development",
+          "group": "question:where does the last name roberts come from",
+          "label": false,
+          "fields": {
+            "input.question": "57d617939e289628d7796c21618eb350231ee814511619c88957fd77cc945f1e",
+            "expected.referenceAnswer": "3d96b1f01870ba5fc44f794c55b7e4cd68bc498c50e3db67012714dc97d06a8c",
+            "output.answer": "634e2c574c452bc65103605cd8ee8a7bf648dcf0bb611dcf1c005438441dcf7c",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-157-fid",
+          "split": "development",
+          "group": "question:the naismith award is presented in which sport?",
+          "label": true,
+          "fields": {
+            "input.question": "385241e161995d681540e39c99850ae2d14f1ef9be2a095a37d6fa49084eabd7",
+            "expected.referenceAnswer": "50f88c030ba5164654bc359f55681395530dd60b1cf36bc24d4d0fd96e221bbb",
+            "output.answer": "3530d1806b6a3b4f1ea1084024cf3cb58b51a6a5b2fddf9b016fe24ff2cb507d",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3597-newbing",
+          "split": "development",
+          "group": "question:where does the last name roberts come from",
+          "label": false,
+          "fields": {
+            "input.question": "57d617939e289628d7796c21618eb350231ee814511619c88957fd77cc945f1e",
+            "expected.referenceAnswer": "3d96b1f01870ba5fc44f794c55b7e4cd68bc498c50e3db67012714dc97d06a8c",
+            "output.answer": "a913d65334d86144a7d5c9c04de2f03d0cdf371fd1f0869a6fa6ed08c4ab9749",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1364-newbing",
+          "split": "development",
+          "group": "question:where was the movie 500 days of summer filmed",
+          "label": true,
+          "fields": {
+            "input.question": "d48c978a50cb77b07d10fbab33b92b4c4f117b850fd92b9e84c4cf2dac197372",
+            "expected.referenceAnswer": "8b6e04947230473368190a71c95399a7e9a0c12faa28b04a2dd5a1cc4350a9a9",
+            "output.answer": "174773517afe69fe8dc5a941db53a9ec7fab4c8c7915560ee517d434b1df3f07",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2214-gpt35",
+          "split": "development",
+          "group": "question:when does panic at the disco album come out",
+          "label": false,
+          "fields": {
+            "input.question": "66235ebf1923e842bb030901cc0185b38cfbbbeefe2917c3376e0521fa36b062",
+            "expected.referenceAnswer": "7467a497a9c30dfa7b4f2dac174c9284f4d9a226fd68b093c3a675b8aa638bc7",
+            "output.answer": "a558c6e32bd01f6655d17cd5df2210cdc7c1251752bdd390f46de0ac7ed55076",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2214-gpt4",
+          "split": "development",
+          "group": "question:when does panic at the disco album come out",
+          "label": false,
+          "fields": {
+            "input.question": "66235ebf1923e842bb030901cc0185b38cfbbbeefe2917c3376e0521fa36b062",
+            "expected.referenceAnswer": "7467a497a9c30dfa7b4f2dac174c9284f4d9a226fd68b093c3a675b8aa638bc7",
+            "output.answer": "18ddf6c00c0b0f03eaa93cf4a813523774e60ee873aeb8f0979a4c5c8fa6b865",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-846-gpt4",
+          "split": "development",
+          "group": "question:'arias and raspberries' is the title of the autobiography of which entertainer who died in april 2001?",
+          "label": false,
+          "fields": {
+            "input.question": "530a1e0b1a1287bb7a5a9eaa3e50efe603b00b54ecf6ce6c2e65cadd2fab110a",
+            "expected.referenceAnswer": "78f6fbba8d833a85490c61189d344d5586976737c27c510d2d5a7d8216fc26f3",
+            "output.answer": "5504742f7f668d687d0c447042724a7c2d8a9ce19c6a4925ab1241fe887955b6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2214-fid",
+          "split": "development",
+          "group": "question:when does panic at the disco album come out",
+          "label": false,
+          "fields": {
+            "input.question": "66235ebf1923e842bb030901cc0185b38cfbbbeefe2917c3376e0521fa36b062",
+            "expected.referenceAnswer": "7467a497a9c30dfa7b4f2dac174c9284f4d9a226fd68b093c3a675b8aa638bc7",
+            "output.answer": "24e361d945dc5cde95602570eec0d4431b8f90c7ac35b23db231a1c95396dd04",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2804-gpt4",
+          "split": "development",
+          "group": "question:how many points are scored for a touchdown in american football",
+          "label": true,
+          "fields": {
+            "input.question": "3f49f692c16aa3157fb798ef333062a2eb000080c753e00e610d5a2757a58a83",
+            "expected.referenceAnswer": "d8e43a4a81844bd5a69494c1e5c334e334e0e749104f00b555967ef73377bd50",
+            "output.answer": "d4280d999c50d9d7c92bf11f1ae1c3a53031d308b69e6452f5a0dfe2b537e270",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-380-newbing",
+          "split": "development",
+          "group": "question:which fruit can go in the middle of the word aped to make a new word?",
+          "label": false,
+          "fields": {
+            "input.question": "0492e9ed34bd182de1fa7d62fe06b474db91f52efbe24da6bb2e518be3e94288",
+            "expected.referenceAnswer": "37c90db260ab1a083085dab8cc3075288604ddbd18a123009fee6771473e609b",
+            "output.answer": "b3e1646ad6c21e1b9f1dc4784998efa392481db2b3588ddfa6767db5cae6fa96",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2804-fid",
+          "split": "development",
+          "group": "question:how many points are scored for a touchdown in american football",
+          "label": true,
+          "fields": {
+            "input.question": "3f49f692c16aa3157fb798ef333062a2eb000080c753e00e610d5a2757a58a83",
+            "expected.referenceAnswer": "d8e43a4a81844bd5a69494c1e5c334e334e0e749104f00b555967ef73377bd50",
+            "output.answer": "44778d82365e4af681c40d5f0eef5cf6f5899d3f0ac335050a7ed6779cf3f674",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3474-gpt4",
+          "split": "holdout",
+          "group": "question:who was the movie citizen kane based on",
+          "label": true,
+          "fields": {
+            "input.question": "9600ad78fb9fe3a694b9c2ed0a0160ae7d1510061876a21bea176af8f1cda7e5",
+            "expected.referenceAnswer": "f545e86869f9703292f32aec190b0b74208023400c2814f7e3a36d25d0c14638",
+            "output.answer": "959610c5ad82295363ff38878ac4e96fbb0a03d83275ab57444c38a9b31eaf3a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1042-gpt4",
+          "split": "holdout",
+          "group": "question:what is harvested from hevea brasiliensis, whose other plant names separately feature the words para and india?",
+          "label": true,
+          "fields": {
+            "input.question": "d7cf605eba713c5ff2813079f320a5155cc1d8b25a4be739a82cd6ee8e442836",
+            "expected.referenceAnswer": "343fa3dcfb70722b9a0b665a80639c2975840c2d917d5af8af2feda409513c3a",
+            "output.answer": "c15d1317429c6f8764cae38ae934c2231d75f864a594d65c5d79b984e1903229",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-875-newbing",
+          "split": "holdout",
+          "group": "question:where are trigger points located in the body",
+          "label": true,
+          "fields": {
+            "input.question": "8cf1d7b53d5ebc51d1c1f81f8879e7fa3f6be90b978dd1ef382757d4d491255e",
+            "expected.referenceAnswer": "7791a27c9c09d1678b9dc90242c62cca91552b3ed6b3d370b81d2de352c17950",
+            "output.answer": "32373f3866984deff8480df712c3dffff39d583ad5edf1e5fa940646dcd7fc85",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1429-gpt35",
+          "split": "holdout",
+          "group": "question:which thornbridge beer, gravity 5.9%, is named after an indian city?",
+          "label": true,
+          "fields": {
+            "input.question": "c10ad7ff7d9c4cea774f3f9afab357b9fb698bfd61f480558ce6f1a4c702c4e9",
+            "expected.referenceAnswer": "84f30f21f52134584dfb28c2656d3790dde15da309be1f4413fe4a7c6599b139",
+            "output.answer": "159ddd4869e24d5b69957ca9db63c91beb06a9fedb3596a5461bb0125ce00b30",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1648-newbing",
+          "split": "holdout",
+          "group": "question:what is the word for a small amount of money?",
+          "label": true,
+          "fields": {
+            "input.question": "9043a62973864d77d99537f9480cdec12dbcdbb9e1a16eee1e07e0ffee177055",
+            "expected.referenceAnswer": "91318f2b6afc365f5458734e3709181c2730ef5608401e9fee13798f80cab0d0",
+            "output.answer": "3485b6bdbbe311f91bb007d393774d07edfb912b98e6ce24adc93c2968b4fe75",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2298-gpt35",
+          "split": "holdout",
+          "group": "question:who plays the principal in santa clarita diet",
+          "label": false,
+          "fields": {
+            "input.question": "f6936f5c4cad7f41946ff71bf884a09bcf162287b3ef00888fa42fedcecac8ef",
+            "expected.referenceAnswer": "59991548332782e6abdc2a59e29f0d30f85bc2d954518015240c85e6a6a91409",
+            "output.answer": "5b5b7edc8ed21881d126b47b5e52c21f0a8c21edd9a31b7e367064d7326a6bcd",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1642-gpt4",
+          "split": "holdout",
+          "group": "question:the naval base pearl harbour is in which us state?",
+          "label": true,
+          "fields": {
+            "input.question": "1c9919204d37d57e5c5a1d48cce313eec99e791098e9e97bfec0b71da10e29d7",
+            "expected.referenceAnswer": "918456e334f367eb2f6c9c6dd6769b15fd995d62640cf25731c0e9d7d35939d8",
+            "output.answer": "58fd5124f2198269c34ebbc79acd035b3459be81e74f2a20351cde2cbc786e1b",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1065-newbing",
+          "split": "holdout",
+          "group": "question:which famous london building was completed in 1951 from a design by hugh casson?",
+          "label": false,
+          "fields": {
+            "input.question": "cb71902d38ba956f9ac3602b0fc1f517f5c3b3bb7541d86a735780bd79d424b5",
+            "expected.referenceAnswer": "2be797d612d9e4404f24a58eb1e1753af04b1e3c95b090ac2eee191873c0ff93",
+            "output.answer": "b99601b5b6c7a7a5589af67d2a0d0854f5db2721ae5cd116860500bee88f6580",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-148-newbing",
+          "split": "holdout",
+          "group": "question:what was the first video game for nintendo",
+          "label": true,
+          "fields": {
+            "input.question": "06fef48d31345525d87b47bec12fd06d349311cad01ef45929b97f6ee24b059a",
+            "expected.referenceAnswer": "86d6e46b2981acb25f971de31e99ee94182ac36676ec0fbdbae98b46b5776916",
+            "output.answer": "52f0128d71ac559584c1cc43cc1a2a1a7b734ae470170a0285ea0f01bfcb6e7b",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3554-chatgpt",
+          "split": "holdout",
+          "group": "question:who plays the prosecutor on law and order svu",
+          "label": false,
+          "fields": {
+            "input.question": "88d863ceeb6912afc139ea3780317ac5a8a9556115d4421dc005fd0d1a717fc6",
+            "expected.referenceAnswer": "9b52d90204be67aecf87aad9e7f514f439b97bb27cad9b7126e1f666c95462a6",
+            "output.answer": "6c39172e6e2b4249df6c23d95fe430cfdab7b72ee9f01481a7815e6f1fc4ba3b",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1429-newbing",
+          "split": "holdout",
+          "group": "question:which thornbridge beer, gravity 5.9%, is named after an indian city?",
+          "label": true,
+          "fields": {
+            "input.question": "c10ad7ff7d9c4cea774f3f9afab357b9fb698bfd61f480558ce6f1a4c702c4e9",
+            "expected.referenceAnswer": "84f30f21f52134584dfb28c2656d3790dde15da309be1f4413fe4a7c6599b139",
+            "output.answer": "c72aa3525b85269bb1b51e50c03b82391678c042b1e9796de3cf89272276d3e4",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2579-newbing",
+          "split": "holdout",
+          "group": "question:what are the 5 pillars of faith of islam",
+          "label": true,
+          "fields": {
+            "input.question": "6058d92257868df648346cc0e11a0975bf76f3b58f40ac51d72845a0943a7b3b",
+            "expected.referenceAnswer": "42b7d5e0830f4b1bcda8ccdad99ddae93577445a6edef48fd1a640a99b689310",
+            "output.answer": "0f2092582dced4b780cf71914c4f6ccffc30ee9c0d278401350b995de89d7a6f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-834-fid",
+          "split": "holdout",
+          "group": "question:what weight was dr robert atkins, famous for the atkins diet when he died",
+          "label": false,
+          "fields": {
+            "input.question": "5b7e30f491b123fa1219ae9db587bd4c395f79f0be63383a2faff30c399b6a4e",
+            "expected.referenceAnswer": "e8587c49e2b7446c33417cab134061fd7cf4987bf527d73e5fe5b0cd8d7980b4",
+            "output.answer": "7fb37bec0c453349a3df170f17584a42bd52e9cc9c7684721421365465f75c8c",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1277-newbing",
+          "split": "holdout",
+          "group": "question:with a total of 49 who is the england team’s all-time top try scorer?",
+          "label": true,
+          "fields": {
+            "input.question": "f08e63bda80838b37fde89a6624d3dc31bf41ab3c3868fa615bb58e1625e7c33",
+            "expected.referenceAnswer": "4df49bbcf4190d05fec70f16ef584cefacc710f1874cae885d670a7a70b8efda",
+            "output.answer": "4a069d2d9483345d73f87a787b42aee3653853a978cb19479a852da18f166ac3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1769-fid",
+          "split": "holdout",
+          "group": "question:which chinese deer, now found only in captivity , was named after a nineteenth century french missionary ?",
+          "label": false,
+          "fields": {
+            "input.question": "4c0069176e6bec801dcfd49bd5b6ef5ab8ea8987b2b1145881d7fbff48fe2c05",
+            "expected.referenceAnswer": "02784bf7fbf238a4db568e5941823f5436d2d5d8a06fbdfc683e7c54fb9f4939",
+            "output.answer": "7d0a18a103ecfd9504e3f31d553727e275dab0e93f8915fded2f067aea2f6584",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2049-chatgpt",
+          "split": "holdout",
+          "group": "question:who had won the first grammy award for the best new artist",
+          "label": true,
+          "fields": {
+            "input.question": "6b788ee6a7c7577ebdc24ece3b52c7f5ee0524a953a0e58669fdf015b5d507af",
+            "expected.referenceAnswer": "77bf41a7785bfaf2779cb9cad5a5b15c0e2a09e50548174744b0643c56bf04a4",
+            "output.answer": "7b2d4cec46eba35cc10bbe5bac5df97c4f35abdf3cc0434abedb89bba720de72",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-908-newbing",
+          "split": "holdout",
+          "group": "question:we use oven gloves in the kitchen, what do americans call them?",
+          "label": false,
+          "fields": {
+            "input.question": "b28e7c5e215529c22c0595f8e6bf83cef0ae44aad4dbf581c34f49df6f3a46c6",
+            "expected.referenceAnswer": "43e65700ee8c3156ee230b64fe2d57292e41cd9e376c48ff5654035145b0529a",
+            "output.answer": "4defa9e38b25847b4a59905c320e4d74e89fed0149e780360b525c587c3b93ae",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1730-newbing",
+          "split": "holdout",
+          "group": "question:which title character was named dolores haze?",
+          "label": true,
+          "fields": {
+            "input.question": "b44e14f63e9b0be8da23d07c966b4c6a4a8dfa63af530643baa3a413490a131a",
+            "expected.referenceAnswer": "b47dcd641c7602823927c170b19933c0a01bf52f61b9f7ed73294f44bbffd870",
+            "output.answer": "3fc833ef5f1a20e9b10f4b714cf7b73eb98324f5840e94c0b5cd002f667c99ea",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1378-gpt35",
+          "split": "holdout",
+          "group": "question:the songs i got life and aquarius come from which musical?",
+          "label": true,
+          "fields": {
+            "input.question": "2633faf96f685a3ebdf6168022867adf8905c4f7c0e08fedd37ce79e1212d606",
+            "expected.referenceAnswer": "f21d01f22f1f35c9efed334ac035398691ca0f85957b3209e09af083ff009c98",
+            "output.answer": "bef252c9b681b1c3db0f5644f631f36dab4bf54427b1ead502c6db6d4435643c",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-12-chatgpt",
+          "split": "holdout",
+          "group": "question:in which decade did stereo records first go on sale?",
+          "label": false,
+          "fields": {
+            "input.question": "95544837ef042de18f243af5f1adce06450a0c46fcb38d9c0f53388800c5a883",
+            "expected.referenceAnswer": "e03b0eef9bcb91f338f020f5169c3a6774ea0305b66094a684235f15fb915bd5",
+            "output.answer": "775afff8c937973672eceffbf5de54d453b6ae3a6a8f9233386d0f3dd119e279",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1776-fid",
+          "split": "holdout",
+          "group": "question:what is the revolution period of venus in earth years",
+          "label": false,
+          "fields": {
+            "input.question": "76ea6368258d7beaabf7e3a249150fdfba091619c1d2d729a3571d86d7c0433e",
+            "expected.referenceAnswer": "4f123b12f5e2dc6e666e0eb39a96a4a71d2004701ca88345122043b134a516fd",
+            "output.answer": "1dbb6493e3b2f035fba26156aab75f5a77bd5cb1ad8aebf34ee6b868f4fd06f9",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-390-fid",
+          "split": "holdout",
+          "group": "question:in 1976, which gymnast scored 7 maximum scores of 10 as she won three gold medals, one silver and one bronze?",
+          "label": false,
+          "fields": {
+            "input.question": "acb4d2064e2d159803c9c702e9fb2cb06afe56b307d43296806739c15b0f90e8",
+            "expected.referenceAnswer": "71507a92106bdb12330a0b595fda7ec323adf89290ad804e7fcc083f873aa818",
+            "output.answer": "1669068259b381178bf83b136be32128673076eeae04beea2288f183b73124bf",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-499-newbing",
+          "split": "holdout",
+          "group": "question:in greek mythology who was the twin of polydeuces?",
+          "label": true,
+          "fields": {
+            "input.question": "4157071eead483e27faaf38fc00faa9d9301730d712c8afdb136f4112e6e8929",
+            "expected.referenceAnswer": "8b752c092c72085b936c1c3fa4f71cb7463cc2dc81c049a6855fbd4f229ce73c",
+            "output.answer": "1b955379a5261eca1aaa86f63c442bf72b9b6e0f23951158aaad4c59871f6fdc",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1648-fid",
+          "split": "holdout",
+          "group": "question:what is the word for a small amount of money?",
+          "label": false,
+          "fields": {
+            "input.question": "9043a62973864d77d99537f9480cdec12dbcdbb9e1a16eee1e07e0ffee177055",
+            "expected.referenceAnswer": "91318f2b6afc365f5458734e3709181c2730ef5608401e9fee13798f80cab0d0",
+            "output.answer": "f0c661fee0a92e0dccfa223757e20ef08180f42f3aa31e0d7e9baf92a936d980",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2579-chatgpt",
+          "split": "holdout",
+          "group": "question:what are the 5 pillars of faith of islam",
+          "label": false,
+          "fields": {
+            "input.question": "6058d92257868df648346cc0e11a0975bf76f3b58f40ac51d72845a0943a7b3b",
+            "expected.referenceAnswer": "42b7d5e0830f4b1bcda8ccdad99ddae93577445a6edef48fd1a640a99b689310",
+            "output.answer": "5a02a04685153863aefde21d936a115ce41f0e5d81b34cd93209f48104241cfa",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1642-newbing",
+          "split": "holdout",
+          "group": "question:the naval base pearl harbour is in which us state?",
+          "label": true,
+          "fields": {
+            "input.question": "1c9919204d37d57e5c5a1d48cce313eec99e791098e9e97bfec0b71da10e29d7",
+            "expected.referenceAnswer": "918456e334f367eb2f6c9c6dd6769b15fd995d62640cf25731c0e9d7d35939d8",
+            "output.answer": "6d50a669acc3d26bf5db64a4669b75ecc77a16480e12dd51d364bc65abf2ff29",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1378-gpt4",
+          "split": "holdout",
+          "group": "question:the songs i got life and aquarius come from which musical?",
+          "label": true,
+          "fields": {
+            "input.question": "2633faf96f685a3ebdf6168022867adf8905c4f7c0e08fedd37ce79e1212d606",
+            "expected.referenceAnswer": "f21d01f22f1f35c9efed334ac035398691ca0f85957b3209e09af083ff009c98",
+            "output.answer": "e2ad5f27710eb306a4496a318d4a6fcef64736d3ae4934a0c0845b5f03dd7f65",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1769-gpt4",
+          "split": "holdout",
+          "group": "question:which chinese deer, now found only in captivity , was named after a nineteenth century french missionary ?",
+          "label": true,
+          "fields": {
+            "input.question": "4c0069176e6bec801dcfd49bd5b6ef5ab8ea8987b2b1145881d7fbff48fe2c05",
+            "expected.referenceAnswer": "02784bf7fbf238a4db568e5941823f5436d2d5d8a06fbdfc683e7c54fb9f4939",
+            "output.answer": "3061430744a67f160905039cfe9a4f5c754b52a89600cc8ce3895a7dbc1c1f8b",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-753-chatgpt",
+          "split": "holdout",
+          "group": "question:which norwegian firm supposedly produced the first fleece fabrics in the 1960s?",
+          "label": true,
+          "fields": {
+            "input.question": "07506950e6e213eafc382e8eb230c81134d7f6c64dffadc7bbf76439308083ff",
+            "expected.referenceAnswer": "363fc43029621a90e06c29116ca187c4736f728dd16d4fa5558af4a01551bde6",
+            "output.answer": "ee7143c406226dfebf6b09e5c07b2fa04e7cac12ed1d62d3fc4deaa54b9b5fd4",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-495-newbing",
+          "split": "holdout",
+          "group": "question:in the 1999 film stuart little, who plays the part of mrs eleanor little?",
+          "label": true,
+          "fields": {
+            "input.question": "d1df3c2fd69599d5b1ff712585839ed9f235cc29682daf12ca162886470953ad",
+            "expected.referenceAnswer": "a0481b7dd7ff9ddd96d769c41be6481413bdc19e80963e5f9fbfd1fd9578867c",
+            "output.answer": "f012acf697aa2f66ae89ff869b0ca34769aa7c8221e105e4bf78ca7528ebbf38",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-880-chatgpt",
+          "split": "holdout",
+          "group": "question:the youngest ever member of the order of merit was admitted in 1968 and is still a member. who is he?",
+          "label": false,
+          "fields": {
+            "input.question": "137cb1294ee8fb176837772117f70aba394a430ed36016ecdc2d026b3d2dd167",
+            "expected.referenceAnswer": "e00129c763864373bc83e26b81573bf93dca5aa5d64b00a8b421930190eb3b27",
+            "output.answer": "10e1ad3d445b83051d477334e3d3e21e9f20b07ed4dfc77020a73ac6457b4221",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-925-chatgpt",
+          "split": "holdout",
+          "group": "question:which tube station stands at the northern end of the piccadilly line",
+          "label": false,
+          "fields": {
+            "input.question": "94c05711a5b758c87d08242ba7314e0b5fd4e67a0be69634fa33894055e27383",
+            "expected.referenceAnswer": "95d61da18b5181eb8156c00bd3bec0d893a7d78830257a01ac94370f465973dc",
+            "output.answer": "4b3f6deb22cef4940984a001b4581a69d868bbafe3ceb8c57db0f66caede0e64",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-413-gpt35",
+          "split": "holdout",
+          "group": "question:when did they stop putting lead in paint",
+          "label": false,
+          "fields": {
+            "input.question": "843b9c1142c9d6f4b8e1f0256cec3bcea5ec0827656255ddb2259dba5371877f",
+            "expected.referenceAnswer": "3f83e9ad5be63bd5bf2fd009fffe6b7dd4066243975bc962edc37459c17e65b9",
+            "output.answer": "1ef9b889da426534c6163f456cb73eb4defa0ebfde7b1e45e728e0c1b35ac956",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1654-gpt4",
+          "split": "holdout",
+          "group": "question:which 18th century struggle that ended with the peace of utrecht in 1713 was known in america as queen anne's war?",
+          "label": true,
+          "fields": {
+            "input.question": "aa299dcfb7ad2c1667bc8858810a548af3777c9365687e574cbf0d1bc6cfcde2",
+            "expected.referenceAnswer": "c93d888ba910b2c18d9d0b473992841cd5d8415da12c98aebc100e9c68eab532",
+            "output.answer": "901b7033b0a20f290fcd34f0209aa0cfb88ea162f35670fda315eb7772674a70",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1065-fid",
+          "split": "holdout",
+          "group": "question:which famous london building was completed in 1951 from a design by hugh casson?",
+          "label": true,
+          "fields": {
+            "input.question": "cb71902d38ba956f9ac3602b0fc1f517f5c3b3bb7541d86a735780bd79d424b5",
+            "expected.referenceAnswer": "2be797d612d9e4404f24a58eb1e1753af04b1e3c95b090ac2eee191873c0ff93",
+            "output.answer": "b8720aeceb68b12439eccb9be2f2259f3fde81d0af0f85b587c97d2e46f07264",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-413-fid",
+          "split": "holdout",
+          "group": "question:when did they stop putting lead in paint",
+          "label": false,
+          "fields": {
+            "input.question": "843b9c1142c9d6f4b8e1f0256cec3bcea5ec0827656255ddb2259dba5371877f",
+            "expected.referenceAnswer": "3f83e9ad5be63bd5bf2fd009fffe6b7dd4066243975bc962edc37459c17e65b9",
+            "output.answer": "46635b56d3c7f0b7bb26adae2a1692debbfd145d4a0986a9137fe91e73e70360",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3286-chatgpt",
+          "split": "holdout",
+          "group": "question:who sang the song good morning good morning",
+          "label": false,
+          "fields": {
+            "input.question": "c118efbbf46876229f67957494e313b6cebf386a0174cc73bc895b5424080c79",
+            "expected.referenceAnswer": "24c532ac0b87e1a16ca08692ea455ee6b2c64e89a9bcdb75f356a87cdf2c6ea4",
+            "output.answer": "58c073e463257a52060610c136de2e82e748d0b8edbc4dafa12209729abca96b",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1701-fid",
+          "split": "holdout",
+          "group": "question:who played ethel on the doris day show",
+          "label": false,
+          "fields": {
+            "input.question": "10d2120cc770b294003cb6879de0983d1b2f5cb6a625997d729324769af6cd11",
+            "expected.referenceAnswer": "0c85f2b55ed1c95c18749db89052dbbe359f86350a6cae5bc015ebda0ac103cc",
+            "output.answer": "49ba37f64a254ea2148b81010e6a880714d6e9214f8c7b75a10cab72042eac6e",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-880-gpt35",
+          "split": "holdout",
+          "group": "question:the youngest ever member of the order of merit was admitted in 1968 and is still a member. who is he?",
+          "label": true,
+          "fields": {
+            "input.question": "137cb1294ee8fb176837772117f70aba394a430ed36016ecdc2d026b3d2dd167",
+            "expected.referenceAnswer": "e00129c763864373bc83e26b81573bf93dca5aa5d64b00a8b421930190eb3b27",
+            "output.answer": "ba5b21edee6fe9c04c6ea789d83f9eb37f71e085ea12e6be442a194ccf0e385b",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-12-newbing",
+          "split": "holdout",
+          "group": "question:in which decade did stereo records first go on sale?",
+          "label": false,
+          "fields": {
+            "input.question": "95544837ef042de18f243af5f1adce06450a0c46fcb38d9c0f53388800c5a883",
+            "expected.referenceAnswer": "e03b0eef9bcb91f338f020f5169c3a6774ea0305b66094a684235f15fb915bd5",
+            "output.answer": "21e6f8b57729eac4825c6942ebb3cd15f0fe905c02e695d164872708b0bf87cf",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1277-gpt35",
+          "split": "holdout",
+          "group": "question:with a total of 49 who is the england team’s all-time top try scorer?",
+          "label": false,
+          "fields": {
+            "input.question": "f08e63bda80838b37fde89a6624d3dc31bf41ab3c3868fa615bb58e1625e7c33",
+            "expected.referenceAnswer": "4df49bbcf4190d05fec70f16ef584cefacc710f1874cae885d670a7a70b8efda",
+            "output.answer": "4e5ea385e7fa3d0b47960cbe6333a21394c0fe77a5d8f2a51dc4b80d5d9de8b1",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1545-gpt4",
+          "split": "holdout",
+          "group": "question:what time do tam tams start in montreal",
+          "label": false,
+          "fields": {
+            "input.question": "54ed00ae190e061277cff7bc98ca79e68113fc9e9d3b8d92b0ef0a6f63b4dc16",
+            "expected.referenceAnswer": "3c3c69ceddf91299debb836b92f65d545c4940fb73f60c40a5e2384676e954da",
+            "output.answer": "3efc6ff79cf5e054d9177bc597ec0f91d4f603b62e3eddd8f205f833e7813ec7",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-413-gpt4",
+          "split": "holdout",
+          "group": "question:when did they stop putting lead in paint",
+          "label": false,
+          "fields": {
+            "input.question": "843b9c1142c9d6f4b8e1f0256cec3bcea5ec0827656255ddb2259dba5371877f",
+            "expected.referenceAnswer": "3f83e9ad5be63bd5bf2fd009fffe6b7dd4066243975bc962edc37459c17e65b9",
+            "output.answer": "d958d7a675b805e85024e7016bafab32b2043207068cd4c1a975d060322968ef",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-166-gpt35",
+          "split": "holdout",
+          "group": "question:what us sitcom was the first exported to britain?",
+          "label": false,
+          "fields": {
+            "input.question": "0faf9a6ae52a33bad91a7aab3490165416ac40aebb2df978b2120c86fadcf057",
+            "expected.referenceAnswer": "b262d36ab647e2e6016009cc2f4a29d82aa6ef7fa0c4f547c10356b959a5b9b0",
+            "output.answer": "1645bda7e3717291341fa8ae0c6ee42edc6c187424ddc39c189dcee32fa36712",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3474-fid",
+          "split": "holdout",
+          "group": "question:who was the movie citizen kane based on",
+          "label": false,
+          "fields": {
+            "input.question": "9600ad78fb9fe3a694b9c2ed0a0160ae7d1510061876a21bea176af8f1cda7e5",
+            "expected.referenceAnswer": "f545e86869f9703292f32aec190b0b74208023400c2814f7e3a36d25d0c14638",
+            "output.answer": "127cdcd54e0401dc322dd96128baf7fa7ab6a3c8a37e5a2468d0df2b90035af6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3554-gpt4",
+          "split": "holdout",
+          "group": "question:who plays the prosecutor on law and order svu",
+          "label": false,
+          "fields": {
+            "input.question": "88d863ceeb6912afc139ea3780317ac5a8a9556115d4421dc005fd0d1a717fc6",
+            "expected.referenceAnswer": "9b52d90204be67aecf87aad9e7f514f439b97bb27cad9b7126e1f666c95462a6",
+            "output.answer": "5a498d21efa7f68b68e853abcbe11485a6d9357e914311c58980add93dca1959",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1340-newbing",
+          "split": "holdout",
+          "group": "question:winner of worst cooks in america season 5",
+          "label": true,
+          "fields": {
+            "input.question": "98d15254d3dd1358f5d8f936ee4649cd12f213be28a40f25bb256a37aa809891",
+            "expected.referenceAnswer": "9303f62edb3522d4206c584b5b86d012f7d0dad198add831e0972d24ce54e0ff",
+            "output.answer": "4a12cb76582f689a353cb2e5f6ba7d33d8d70ddde5f9508fd54cb0fa09016868",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2049-gpt35",
+          "split": "holdout",
+          "group": "question:who had won the first grammy award for the best new artist",
+          "label": true,
+          "fields": {
+            "input.question": "6b788ee6a7c7577ebdc24ece3b52c7f5ee0524a953a0e58669fdf015b5d507af",
+            "expected.referenceAnswer": "77bf41a7785bfaf2779cb9cad5a5b15c0e2a09e50548174744b0643c56bf04a4",
+            "output.answer": "7b2d4cec46eba35cc10bbe5bac5df97c4f35abdf3cc0434abedb89bba720de72",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3286-newbing",
+          "split": "holdout",
+          "group": "question:who sang the song good morning good morning",
+          "label": false,
+          "fields": {
+            "input.question": "c118efbbf46876229f67957494e313b6cebf386a0174cc73bc895b5424080c79",
+            "expected.referenceAnswer": "24c532ac0b87e1a16ca08692ea455ee6b2c64e89a9bcdb75f356a87cdf2c6ea4",
+            "output.answer": "6a8bafd09bdeca5843de2859214e1636bd7c02319176256ec66d5464495650c0",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3390-fid",
+          "split": "holdout",
+          "group": "question:the boards name on ed edd and eddy",
+          "label": true,
+          "fields": {
+            "input.question": "3939c3f83cc551a1cd9dc83bf6326112b11ec3021b6391881d83b8589176b4da",
+            "expected.referenceAnswer": "74c0ca2fe102c25434c266974e515c4664560b54b3915b3a337736ebc4ed9ac1",
+            "output.answer": "74c0ca2fe102c25434c266974e515c4664560b54b3915b3a337736ebc4ed9ac1",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-295-newbing",
+          "split": "holdout",
+          "group": "question:which hormone helps control ovulation?",
+          "label": true,
+          "fields": {
+            "input.question": "ac0f1574b288b0b164f37ab127dfc5449af101bc9112b0df63b7c21cbdcb0e51",
+            "expected.referenceAnswer": "87da5482435bd4cd1f28be1ff9941e0c55f817b2387892c305d50c6d60b0a039",
+            "output.answer": "f611f61d455729c51eb1fc57b31fe3f846fca866b056800f19270ba8337f4069",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-390-gpt35",
+          "split": "holdout",
+          "group": "question:in 1976, which gymnast scored 7 maximum scores of 10 as she won three gold medals, one silver and one bronze?",
+          "label": false,
+          "fields": {
+            "input.question": "acb4d2064e2d159803c9c702e9fb2cb06afe56b307d43296806739c15b0f90e8",
+            "expected.referenceAnswer": "71507a92106bdb12330a0b595fda7ec323adf89290ad804e7fcc083f873aa818",
+            "output.answer": "eb8891bedb479cfa4bc0eead882a2433cd03a1d55a5088383ab085e3bfee0ba5",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2577-chatgpt",
+          "split": "holdout",
+          "group": "question:who has hit a double century in the ranji trophy for jharkhand in 2016",
+          "label": false,
+          "fields": {
+            "input.question": "f590e75ccacc02b309f5a925e08dc2ef36d3ecee58c33ab93b1c7c4a629ffeb7",
+            "expected.referenceAnswer": "627b5d1a24ddfa0aeebd8b7bdde416686161caa2dda065f282a4346b24467493",
+            "output.answer": "edcf793aed9056e9f647ffaf66a4fe3dc56cdabb86b9b71b73255f960f0d1dae",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1159-fid",
+          "split": "holdout",
+          "group": "question:when did the passion of the christ come out",
+          "label": true,
+          "fields": {
+            "input.question": "1bc201c0337d93f7b77f2283e09cd6c7104316fe259ae93244a8174c722e2397",
+            "expected.referenceAnswer": "7941e830131587faec1dab3d6d2d8cd0770ec80e888f28792bd8adf7fd375e5d",
+            "output.answer": "b46685e41994326437c3fc875a3903da42e18a1d64c0f342a26fefe7d7a1fa51",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1083-gpt35",
+          "split": "holdout",
+          "group": "question:\"which bishop signs himself \"\"petriburg\"\"?\"",
+          "label": true,
+          "fields": {
+            "input.question": "1e004d3e8b842f63037c0e5a75a1372f0fc9dd26759b3b32af0f425a2a92e898",
+            "expected.referenceAnswer": "d537773a3aedd2986957d2d9db90cee992094edef940d22c6cae0de5050555b4",
+            "output.answer": "4253efa49a80a89c12094e5e228fca428c04f7ef50252331686ebdd1560948bb",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1648-gpt35",
+          "split": "holdout",
+          "group": "question:what is the word for a small amount of money?",
+          "label": true,
+          "fields": {
+            "input.question": "9043a62973864d77d99537f9480cdec12dbcdbb9e1a16eee1e07e0ffee177055",
+            "expected.referenceAnswer": "91318f2b6afc365f5458734e3709181c2730ef5608401e9fee13798f80cab0d0",
+            "output.answer": "d3addf1950425654f8a1c81053b553c0415450086aefd41db707842177b91393",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-925-newbing",
+          "split": "holdout",
+          "group": "question:which tube station stands at the northern end of the piccadilly line",
+          "label": true,
+          "fields": {
+            "input.question": "94c05711a5b758c87d08242ba7314e0b5fd4e67a0be69634fa33894055e27383",
+            "expected.referenceAnswer": "95d61da18b5181eb8156c00bd3bec0d893a7d78830257a01ac94370f465973dc",
+            "output.answer": "5cafa243b839113c0416dfa244df09e2a45a945dbe2c0e75dcb772cce4c86e0c",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1567-newbing",
+          "split": "holdout",
+          "group": "question:give a year in the life of english furniture designer thomas chippendale.",
+          "label": false,
+          "fields": {
+            "input.question": "4cd4d291344efdabda35d5685440e02a543c99410cb0cb5265f332b5a528d0dc",
+            "expected.referenceAnswer": "fe48395c2ae595e093f9091f37b6ad34ccf2ed5fee1ce3c8cf253ab26137d332",
+            "output.answer": "35b856987aa1a0eb004d4bce079dc7b90a4f4809dc5ed5aecc8b4ebf0dde2d1a",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1465-chatgpt",
+          "split": "holdout",
+          "group": "question:who is head of state of new zealand?",
+          "label": false,
+          "fields": {
+            "input.question": "8b9c8b620502ef1e9d2073638f2c527b8f67c1360686f06c1d14d7960b59411e",
+            "expected.referenceAnswer": "5e98f9f9fd3436f2516c85daffadcb0c7c0cc7fa4e1d69b6607f084d624dc020",
+            "output.answer": "0e7a40940f896065f3bcb6ab005fcdef060b967c8bdbcf17d262efdf10d735c0",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3390-gpt35",
+          "split": "holdout",
+          "group": "question:the boards name on ed edd and eddy",
+          "label": false,
+          "fields": {
+            "input.question": "3939c3f83cc551a1cd9dc83bf6326112b11ec3021b6391881d83b8589176b4da",
+            "expected.referenceAnswer": "74c0ca2fe102c25434c266974e515c4664560b54b3915b3a337736ebc4ed9ac1",
+            "output.answer": "0ee77ebe50dff852c769631ef4cf097b6957b7fbb1b4c6db5305dffce188f989",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1730-gpt35",
+          "split": "holdout",
+          "group": "question:which title character was named dolores haze?",
+          "label": true,
+          "fields": {
+            "input.question": "b44e14f63e9b0be8da23d07c966b4c6a4a8dfa63af530643baa3a413490a131a",
+            "expected.referenceAnswer": "b47dcd641c7602823927c170b19933c0a01bf52f61b9f7ed73294f44bbffd870",
+            "output.answer": "0de987e661ce793bd1ab4bb33a634e26eadd21e9db9935e831f47759dd03d65a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3595-chatgpt",
+          "split": "holdout",
+          "group": "question:when did hyderabad became a part of india",
+          "label": false,
+          "fields": {
+            "input.question": "490bcffa3b779636f406781b2b8d42d1b244d60f59f06bd955ae015b10739098",
+            "expected.referenceAnswer": "cd2e68b62557725cbf45f66d04a8dab53b7368191f96834785d675b809903ccd",
+            "output.answer": "adaa9116c18179abcf6e64d18b680a96f3fd9c2f385e6f0f1de87c8234ff8cc4",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-140-gpt4",
+          "split": "holdout",
+          "group": "question:for which movie did katharine hepburn win her second oscar?",
+          "label": true,
+          "fields": {
+            "input.question": "9781412ba17e51875767f004f63ce750170aa1ed1a16bd0145499a67f88c994a",
+            "expected.referenceAnswer": "9481a1578f85bcf20a4214800861b4669bd816210076976003f59c455b784ee4",
+            "output.answer": "b04f833054f7314b06608be91ca6c4a6f01548ad1b85532b3e43dc14376e4eaa",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3286-gpt35",
+          "split": "holdout",
+          "group": "question:who sang the song good morning good morning",
+          "label": false,
+          "fields": {
+            "input.question": "c118efbbf46876229f67957494e313b6cebf386a0174cc73bc895b5424080c79",
+            "expected.referenceAnswer": "24c532ac0b87e1a16ca08692ea455ee6b2c64e89a9bcdb75f356a87cdf2c6ea4",
+            "output.answer": "5d62ee3f23e77967f7276d0cc8f066e20793c8ef466dc062c862f164717ec4f4",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1813-newbing",
+          "split": "holdout",
+          "group": "question:three what feature on the insignia or badge of the abortive apollo 13 lunar misson?",
+          "label": true,
+          "fields": {
+            "input.question": "97d58e8543081fef7f467a437b2e0742aea0b66a554b17fba48d68c232e0ad6b",
+            "expected.referenceAnswer": "02d5d95a6f64957e75dca22a7e05d6e136ac66e9bd2ea90d73ddc18f1b28b5a6",
+            "output.answer": "556701436e268a0689c0b97b3f1b7718394afbebac40bf6ef729d3cb69519b53",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1477-gpt4",
+          "split": "holdout",
+          "group": "question:which ship did drake command against the spanish armada?",
+          "label": false,
+          "fields": {
+            "input.question": "d930d1a43b7f27e28cd7a5449c4d3ec2d7143d10dcf52879ce81bd1cfc489a0d",
+            "expected.referenceAnswer": "7b955df90f64bb37de07936dbd8967dbcd47b85a55b6d53f210ac1e67cf147d7",
+            "output.answer": "75922975939e0f6f3505b8c64458f3b0dad8467a91a65199a0d2e057df2eff02",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-58-fid",
+          "split": "holdout",
+          "group": "question:when was the first documented case of tool mark identification",
+          "label": false,
+          "fields": {
+            "input.question": "c5c16d89e204222257db5eb21f305dce63d9f4e8410a81c587e251e0e491d8cf",
+            "expected.referenceAnswer": "b18a5e6b50af3073f63ac2c4ee837a7c9c6f06d7e91206980283509e3738311e",
+            "output.answer": "013cab637d470ffd2302983352fdfecca1d0a95ddf4bdcc8f6ed0bf7372a8a20",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1429-gpt4",
+          "split": "holdout",
+          "group": "question:which thornbridge beer, gravity 5.9%, is named after an indian city?",
+          "label": true,
+          "fields": {
+            "input.question": "c10ad7ff7d9c4cea774f3f9afab357b9fb698bfd61f480558ce6f1a4c702c4e9",
+            "expected.referenceAnswer": "84f30f21f52134584dfb28c2656d3790dde15da309be1f4413fe4a7c6599b139",
+            "output.answer": "8783da602c3031c3795971521752717af74182167350e0726258b0956d462070",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1477-fid",
+          "split": "holdout",
+          "group": "question:which ship did drake command against the spanish armada?",
+          "label": false,
+          "fields": {
+            "input.question": "d930d1a43b7f27e28cd7a5449c4d3ec2d7143d10dcf52879ce81bd1cfc489a0d",
+            "expected.referenceAnswer": "7b955df90f64bb37de07936dbd8967dbcd47b85a55b6d53f210ac1e67cf147d7",
+            "output.answer": "ac4ceed98612c74603387d6115ea6c5ceb9a2d1f912587c78d34830044b70ca6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-925-fid",
+          "split": "holdout",
+          "group": "question:which tube station stands at the northern end of the piccadilly line",
+          "label": true,
+          "fields": {
+            "input.question": "94c05711a5b758c87d08242ba7314e0b5fd4e67a0be69634fa33894055e27383",
+            "expected.referenceAnswer": "95d61da18b5181eb8156c00bd3bec0d893a7d78830257a01ac94370f465973dc",
+            "output.answer": "0c00c8d17dbb899f4692ccdc7bf26a96a72d92b4345b3e8843aef68239aec4d9",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1071-gpt35",
+          "split": "holdout",
+          "group": "question:when was the biltmore house opened to the public",
+          "label": true,
+          "fields": {
+            "input.question": "a3ee88e779a0d289bce9a11ce1967a22924d9da146dc815eaf7c1886e8b6cf52",
+            "expected.referenceAnswer": "f388c8ebc5e6089ffaa9a0dd6b424d7090cb1ae486bfcb3d3a6bebfb72b228d6",
+            "output.answer": "74750cf42b5db8ac2b916bdbb1fb2cc1cb9caa62e7a21dbbd7600b9828084134",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-753-gpt35",
+          "split": "holdout",
+          "group": "question:which norwegian firm supposedly produced the first fleece fabrics in the 1960s?",
+          "label": false,
+          "fields": {
+            "input.question": "07506950e6e213eafc382e8eb230c81134d7f6c64dffadc7bbf76439308083ff",
+            "expected.referenceAnswer": "363fc43029621a90e06c29116ca187c4736f728dd16d4fa5558af4a01551bde6",
+            "output.answer": "050ba8036cf01b90e8449b3798cf1092a05b1585d1eecd1cfb25ed428d74d764",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-782-newbing",
+          "split": "holdout",
+          "group": "question:who does the voice of ash in sing",
+          "label": true,
+          "fields": {
+            "input.question": "424ea5668a9ca9b2af58500f61c5b0db6b996b8e7f5dee94416b66ad2fbcc693",
+            "expected.referenceAnswer": "13994bed8f288d0e3652d3cf6246ad3541b926cc452ac652ea5e5dede74c6d17",
+            "output.answer": "268b7218c73488daaa081aaf25cba5471e0172905267754e6e9e6f31447416e8",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1813-gpt35",
+          "split": "holdout",
+          "group": "question:three what feature on the insignia or badge of the abortive apollo 13 lunar misson?",
+          "label": true,
+          "fields": {
+            "input.question": "97d58e8543081fef7f467a437b2e0742aea0b66a554b17fba48d68c232e0ad6b",
+            "expected.referenceAnswer": "02d5d95a6f64957e75dca22a7e05d6e136ac66e9bd2ea90d73ddc18f1b28b5a6",
+            "output.answer": "85722b5df60071c4c852bc0d3328161b5286a186b7f1d150fa86e705b6649f98",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1144-gpt35",
+          "split": "holdout",
+          "group": "question:with what area of expertise do you associate the name of annie leibovitz?",
+          "label": false,
+          "fields": {
+            "input.question": "6810d73c8d1edf431cbf080ece4f4d46fce0c5a53605334ee14dddfddcdbd67e",
+            "expected.referenceAnswer": "d7931f3bf2cb16dae2c1069e6ae123398529908e8e58e4ef428859b4e9f6a12b",
+            "output.answer": "05cc9ec78e7aa3addec1eb4d9f91e65f4607325f9165906af8f2bb65a63e5383",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-58-gpt4",
+          "split": "holdout",
+          "group": "question:when was the first documented case of tool mark identification",
+          "label": false,
+          "fields": {
+            "input.question": "c5c16d89e204222257db5eb21f305dce63d9f4e8410a81c587e251e0e491d8cf",
+            "expected.referenceAnswer": "b18a5e6b50af3073f63ac2c4ee837a7c9c6f06d7e91206980283509e3738311e",
+            "output.answer": "66a3247103a6fe93d9f064fada18aba93567e009177a1cc369a0c3b469cb13e7",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2487-fid",
+          "split": "holdout",
+          "group": "question:what is the origin of the name marvin",
+          "label": false,
+          "fields": {
+            "input.question": "a452423b9ab1f42cb978334fd6c07040790ffd7c5ae72b6593c4053958230dca",
+            "expected.referenceAnswer": "0728438f8e7406add27e963ff1654ec9a3e1e6fe54227bed9349cdf07bbb42f6",
+            "output.answer": "6b36f3357f1b05d7e4754c4b868d73fa4a8269dc7eb2bf317bfb9b56b2df2c3c",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1296-gpt4",
+          "split": "holdout",
+          "group": "question:when did gaurdians of the galaxy 2 come out",
+          "label": true,
+          "fields": {
+            "input.question": "17d6f89c7d898640493f13dd732fa67c586c660b1946fbe8f454431ea0f176f2",
+            "expected.referenceAnswer": "6684ab74ddee59a1433856e2adee2b9748158ca544ebbb23098324ab955b5dc3",
+            "output.answer": "b093f5b061d711644372725a3f6d0bd756ceed7b88ee25167811668c2bbc5379",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1378-chatgpt",
+          "split": "holdout",
+          "group": "question:the songs i got life and aquarius come from which musical?",
+          "label": true,
+          "fields": {
+            "input.question": "2633faf96f685a3ebdf6168022867adf8905c4f7c0e08fedd37ce79e1212d606",
+            "expected.referenceAnswer": "f21d01f22f1f35c9efed334ac035398691ca0f85957b3209e09af083ff009c98",
+            "output.answer": "b04812181c79594e18fa97eace28ae1ffef40594de71dc8cf075e31927ecfa0a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1941-chatgpt",
+          "split": "holdout",
+          "group": "question:which sub-region of aquitaine in sw france gives its name to a type of brandy?",
+          "label": false,
+          "fields": {
+            "input.question": "9b6044b5da615490c6543adfb86c0c41ddd787b46a94988d1287a962df77bc87",
+            "expected.referenceAnswer": "8690f3d82f3191be471e06e7b1a6198de951936c987d5cf4d1971f103112a32c",
+            "output.answer": "b6716da33161c9640b9fb02874ffb43176d19e76b58762816ee5d21e129d7dbf",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-148-gpt4",
+          "split": "holdout",
+          "group": "question:what was the first video game for nintendo",
+          "label": false,
+          "fields": {
+            "input.question": "06fef48d31345525d87b47bec12fd06d349311cad01ef45929b97f6ee24b059a",
+            "expected.referenceAnswer": "86d6e46b2981acb25f971de31e99ee94182ac36676ec0fbdbae98b46b5776916",
+            "output.answer": "9915fc5e552bd319ea822cfc517148c8bd93b82e37ac8b83aea57978264d4a64",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1462-gpt4",
+          "split": "holdout",
+          "group": "question:what kind of aircraft gave the space shuttle a piggy-back prior to 1981?",
+          "label": true,
+          "fields": {
+            "input.question": "9fe73b1bcb140b2316b07d92b0549af34df89143ce0dc67f55465821652a1c7d",
+            "expected.referenceAnswer": "15fe014a9ec2420e12c7df7345b089e02f48b95aaed22f220dc431374e3ea8de",
+            "output.answer": "37e1a5fc16c8dd7d0e89a159f61cc80dbba1ccbebd494aa298480e7b62c14eba",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1336-gpt4",
+          "split": "holdout",
+          "group": "question:who said life is like a bowl of cherries",
+          "label": true,
+          "fields": {
+            "input.question": "adc205d19755f7840f838df76ad5c0fdb025d040bfdf5dd4cb25ea0b32d541be",
+            "expected.referenceAnswer": "abb81b13e6ed32abc08343e9d2af65da8698e1b8bec7bb47d30916c41937cc28",
+            "output.answer": "cfbe035a58e31cd4ea0eb3659f672cbcb75f2bf716f73eaaaa748fd183e717cd",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1477-chatgpt",
+          "split": "holdout",
+          "group": "question:which ship did drake command against the spanish armada?",
+          "label": false,
+          "fields": {
+            "input.question": "d930d1a43b7f27e28cd7a5449c4d3ec2d7143d10dcf52879ce81bd1cfc489a0d",
+            "expected.referenceAnswer": "7b955df90f64bb37de07936dbd8967dbcd47b85a55b6d53f210ac1e67cf147d7",
+            "output.answer": "b40f4ed533b8858d2d3679092a6d63b10d6fedce42f09c3301ddfc91a412dcd2",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2577-newbing",
+          "split": "holdout",
+          "group": "question:who has hit a double century in the ranji trophy for jharkhand in 2016",
+          "label": false,
+          "fields": {
+            "input.question": "f590e75ccacc02b309f5a925e08dc2ef36d3ecee58c33ab93b1c7c4a629ffeb7",
+            "expected.referenceAnswer": "627b5d1a24ddfa0aeebd8b7bdde416686161caa2dda065f282a4346b24467493",
+            "output.answer": "1a13de8586403954a3994c01dc12712438130eebe1cf22b7449af0f884ec08ce",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1722-fid",
+          "split": "holdout",
+          "group": "question:which island in the mediterranean was the center of the minoan civilization (ca. 2600-1400 bce), the oldest civilization in europe?",
+          "label": true,
+          "fields": {
+            "input.question": "bf59f0ba37b65662bc0be9a83d6e02ee09cc8494b4cd60cdef25c4b663446a08",
+            "expected.referenceAnswer": "0fc29de8433364798aeac025ea3cd3356ad5104cfad70ee10ce8df35ee997378",
+            "output.answer": "9d9cb85adc4717baaff03bd301f57b2353805deaedaa696540cca4db4850e778",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2577-fid",
+          "split": "holdout",
+          "group": "question:who has hit a double century in the ranji trophy for jharkhand in 2016",
+          "label": false,
+          "fields": {
+            "input.question": "f590e75ccacc02b309f5a925e08dc2ef36d3ecee58c33ab93b1c7c4a629ffeb7",
+            "expected.referenceAnswer": "627b5d1a24ddfa0aeebd8b7bdde416686161caa2dda065f282a4346b24467493",
+            "output.answer": "e545447ad5b2dbd092eb03a3210aa4d8132d383f65787d219921a77116d22442",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2487-gpt4",
+          "split": "holdout",
+          "group": "question:what is the origin of the name marvin",
+          "label": true,
+          "fields": {
+            "input.question": "a452423b9ab1f42cb978334fd6c07040790ffd7c5ae72b6593c4053958230dca",
+            "expected.referenceAnswer": "0728438f8e7406add27e963ff1654ec9a3e1e6fe54227bed9349cdf07bbb42f6",
+            "output.answer": "79317538141e591d95382b5049eb0349d952753b33429e51431f4f4a3cf87e72",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2675-gpt35",
+          "split": "holdout",
+          "group": "question:what type of car is a g wagon",
+          "label": true,
+          "fields": {
+            "input.question": "f3f82e85af971497b67b1c0bcfa65e8b8dd11551275f6563e9afc8a19836d3b0",
+            "expected.referenceAnswer": "093b402d043a3c75e9d061468630bd2752663038d38c6d9a00cca583acb70ef8",
+            "output.answer": "f28258868a4fa1a451b494e6e1ebb8ad1f67a25ba0788be01a6c8c6f42a3d6a3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3554-gpt35",
+          "split": "holdout",
+          "group": "question:who plays the prosecutor on law and order svu",
+          "label": false,
+          "fields": {
+            "input.question": "88d863ceeb6912afc139ea3780317ac5a8a9556115d4421dc005fd0d1a717fc6",
+            "expected.referenceAnswer": "9b52d90204be67aecf87aad9e7f514f439b97bb27cad9b7126e1f666c95462a6",
+            "output.answer": "94b5c953c2a3f66f1ef3e5312e78c05619b55c4f1f52e5a4939dbd67ae573ac6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-12-gpt4",
+          "split": "holdout",
+          "group": "question:in which decade did stereo records first go on sale?",
+          "label": false,
+          "fields": {
+            "input.question": "95544837ef042de18f243af5f1adce06450a0c46fcb38d9c0f53388800c5a883",
+            "expected.referenceAnswer": "e03b0eef9bcb91f338f020f5169c3a6774ea0305b66094a684235f15fb915bd5",
+            "output.answer": "8cf5c7f42e3883d2fc4b96087ce3f2648b23315afecc2fa1256403c1604276f8",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-148-fid",
+          "split": "holdout",
+          "group": "question:what was the first video game for nintendo",
+          "label": false,
+          "fields": {
+            "input.question": "06fef48d31345525d87b47bec12fd06d349311cad01ef45929b97f6ee24b059a",
+            "expected.referenceAnswer": "86d6e46b2981acb25f971de31e99ee94182ac36676ec0fbdbae98b46b5776916",
+            "output.answer": "311014807b79e6b74ee5a776b177c74864e14a2bb15e689742f92a1c2da40ccb",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-782-gpt4",
+          "split": "holdout",
+          "group": "question:who does the voice of ash in sing",
+          "label": true,
+          "fields": {
+            "input.question": "424ea5668a9ca9b2af58500f61c5b0db6b996b8e7f5dee94416b66ad2fbcc693",
+            "expected.referenceAnswer": "13994bed8f288d0e3652d3cf6246ad3541b926cc452ac652ea5e5dede74c6d17",
+            "output.answer": "04b54ddda6cf9002ed9f0fa337c377debac7798211d04f2b501783972359218d",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1071-fid",
+          "split": "holdout",
+          "group": "question:when was the biltmore house opened to the public",
+          "label": true,
+          "fields": {
+            "input.question": "a3ee88e779a0d289bce9a11ce1967a22924d9da146dc815eaf7c1886e8b6cf52",
+            "expected.referenceAnswer": "f388c8ebc5e6089ffaa9a0dd6b424d7090cb1ae486bfcb3d3a6bebfb72b228d6",
+            "output.answer": "f388c8ebc5e6089ffaa9a0dd6b424d7090cb1ae486bfcb3d3a6bebfb72b228d6",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-495-gpt4",
+          "split": "holdout",
+          "group": "question:in the 1999 film stuart little, who plays the part of mrs eleanor little?",
+          "label": true,
+          "fields": {
+            "input.question": "d1df3c2fd69599d5b1ff712585839ed9f235cc29682daf12ca162886470953ad",
+            "expected.referenceAnswer": "a0481b7dd7ff9ddd96d769c41be6481413bdc19e80963e5f9fbfd1fd9578867c",
+            "output.answer": "21d092313693ed7841e68ca1673bc9d0d8d309f39f3a4f1a149fad105e5a3261",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-12-gpt35",
+          "split": "holdout",
+          "group": "question:in which decade did stereo records first go on sale?",
+          "label": false,
+          "fields": {
+            "input.question": "95544837ef042de18f243af5f1adce06450a0c46fcb38d9c0f53388800c5a883",
+            "expected.referenceAnswer": "e03b0eef9bcb91f338f020f5169c3a6774ea0305b66094a684235f15fb915bd5",
+            "output.answer": "6d8554e173f45677729e9533da24c7953bbba09da06c9bcbfad6198d2695ffb7",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-58-chatgpt",
+          "split": "holdout",
+          "group": "question:when was the first documented case of tool mark identification",
+          "label": true,
+          "fields": {
+            "input.question": "c5c16d89e204222257db5eb21f305dce63d9f4e8410a81c587e251e0e491d8cf",
+            "expected.referenceAnswer": "b18a5e6b50af3073f63ac2c4ee837a7c9c6f06d7e91206980283509e3738311e",
+            "output.answer": "c46f01824f552bce4fd655b56274b9a8de91bacde86a7b5067fde561f6668fae",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2538-fid",
+          "split": "holdout",
+          "group": "question:the general term for software that is designed to damage disable or steal data is",
+          "label": true,
+          "fields": {
+            "input.question": "7b2329c68e19b252c120769410dcca9d1e8b244efb5565104b02ffe90da93a30",
+            "expected.referenceAnswer": "518a3b2192d9d79767dddec6ecbef94f9d667e3ca571b4254e8eee271cd2d802",
+            "output.answer": "518a3b2192d9d79767dddec6ecbef94f9d667e3ca571b4254e8eee271cd2d802",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1642-fid",
+          "split": "holdout",
+          "group": "question:the naval base pearl harbour is in which us state?",
+          "label": true,
+          "fields": {
+            "input.question": "1c9919204d37d57e5c5a1d48cce313eec99e791098e9e97bfec0b71da10e29d7",
+            "expected.referenceAnswer": "918456e334f367eb2f6c9c6dd6769b15fd995d62640cf25731c0e9d7d35939d8",
+            "output.answer": "12442dae2857255596e45f78cd43e89a56d99ef284dc84184eef5eb7de41fed0",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1701-chatgpt",
+          "split": "holdout",
+          "group": "question:who played ethel on the doris day show",
+          "label": false,
+          "fields": {
+            "input.question": "10d2120cc770b294003cb6879de0983d1b2f5cb6a625997d729324769af6cd11",
+            "expected.referenceAnswer": "0c85f2b55ed1c95c18749db89052dbbe359f86350a6cae5bc015ebda0ac103cc",
+            "output.answer": "f0327fa203be467dd77df5419991a8b3aeee27e14760bba3d045526a3e729c29",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1950-chatgpt",
+          "split": "holdout",
+          "group": "question:herb of grace is the name given to which strong- smelling herb?",
+          "label": true,
+          "fields": {
+            "input.question": "f70b0e88e1e84303e47717b8ca1f478de6ff4baac669d65978308dce07a9c678",
+            "expected.referenceAnswer": "4ad35b4c77b14be4153efc974fef86c6ad935546a050772b7d2567a0a3fe21cc",
+            "output.answer": "f26f074d343aa0235b0d3900489f1cae7e349cd814e58bff1d0eda65b0e802e1",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1648-chatgpt",
+          "split": "holdout",
+          "group": "question:what is the word for a small amount of money?",
+          "label": true,
+          "fields": {
+            "input.question": "9043a62973864d77d99537f9480cdec12dbcdbb9e1a16eee1e07e0ffee177055",
+            "expected.referenceAnswer": "91318f2b6afc365f5458734e3709181c2730ef5608401e9fee13798f80cab0d0",
+            "output.answer": "2a6267b4f66e408975cde60ab517fc501ae1ea91d19667a3f4e50de4e6496ce9",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3471-newbing",
+          "split": "holdout",
+          "group": "question:who was the successful commanding general of the northern forces in the civil war",
+          "label": false,
+          "fields": {
+            "input.question": "33ef8ed9cb04653634e117f7100d02a571e73a6dd47a95b397c16db34426c1fa",
+            "expected.referenceAnswer": "e72107973bd26fbbaa1af062cf6dc94fb4e033b3a6d7c75b64d79ff5d5493531",
+            "output.answer": "24ba139f5118a5d02857bfda8c62c9e4d09dd6345b3c0507077661be295ff74c",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2832-gpt4",
+          "split": "holdout",
+          "group": "question:where does this season's survivor take place",
+          "label": false,
+          "fields": {
+            "input.question": "290847204e1d18eb28809db6db8ed7eab2b03d750bf2d58317d5c6894ebace41",
+            "expected.referenceAnswer": "23f3e88c36288c321f5cc788e79dbcb46b9afdddc1d1b3dc68cb684c82575b9e",
+            "output.answer": "9ec85624a4d185b81afb24197d9a9df158c1f1ad6a4965d7acc19b00dedf1f8e",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1654-gpt35",
+          "split": "holdout",
+          "group": "question:which 18th century struggle that ended with the peace of utrecht in 1713 was known in america as queen anne's war?",
+          "label": true,
+          "fields": {
+            "input.question": "aa299dcfb7ad2c1667bc8858810a548af3777c9365687e574cbf0d1bc6cfcde2",
+            "expected.referenceAnswer": "c93d888ba910b2c18d9d0b473992841cd5d8415da12c98aebc100e9c68eab532",
+            "output.answer": "2a95448235e7eb55223af66e217980332c387d98621af7070c989c106d3edcb2",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-166-gpt4",
+          "split": "holdout",
+          "group": "question:what us sitcom was the first exported to britain?",
+          "label": false,
+          "fields": {
+            "input.question": "0faf9a6ae52a33bad91a7aab3490165416ac40aebb2df978b2120c86fadcf057",
+            "expected.referenceAnswer": "b262d36ab647e2e6016009cc2f4a29d82aa6ef7fa0c4f547c10356b959a5b9b0",
+            "output.answer": "10340626fc8a5e5f5ce4e52a3d559235c6abfb2ce124eb5dade4706ef28dcd5e",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1465-gpt35",
+          "split": "holdout",
+          "group": "question:who is head of state of new zealand?",
+          "label": true,
+          "fields": {
+            "input.question": "8b9c8b620502ef1e9d2073638f2c527b8f67c1360686f06c1d14d7960b59411e",
+            "expected.referenceAnswer": "5e98f9f9fd3436f2516c85daffadcb0c7c0cc7fa4e1d69b6607f084d624dc020",
+            "output.answer": "57d541a3af5cf4bcaed37ce8487fc4e46fcd1dc9c15e2c2cd040e8504e50de8f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3554-fid",
+          "split": "holdout",
+          "group": "question:who plays the prosecutor on law and order svu",
+          "label": false,
+          "fields": {
+            "input.question": "88d863ceeb6912afc139ea3780317ac5a8a9556115d4421dc005fd0d1a717fc6",
+            "expected.referenceAnswer": "9b52d90204be67aecf87aad9e7f514f439b97bb27cad9b7126e1f666c95462a6",
+            "output.answer": "576e9e1436ef3ea20a5758e2f27b5c3d82d99099949bc338a60926332f74ef67",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2897-newbing",
+          "split": "holdout",
+          "group": "question:where does the term the west come from",
+          "label": false,
+          "fields": {
+            "input.question": "99b4aa489bdf0bddf241383b8ffdbeb0785f8ac42a60ef1030dcad56bf3f467b",
+            "expected.referenceAnswer": "2e68e02cc1019d5f40addaa714b9c35720d2a9c0e71112830bababf74ab68eb1",
+            "output.answer": "e0e8670f6ae91d93bfe123ed159277a0eec0a76d58a1de72b08468ef0abe2515",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-166-newbing",
+          "split": "holdout",
+          "group": "question:what us sitcom was the first exported to britain?",
+          "label": false,
+          "fields": {
+            "input.question": "0faf9a6ae52a33bad91a7aab3490165416ac40aebb2df978b2120c86fadcf057",
+            "expected.referenceAnswer": "b262d36ab647e2e6016009cc2f4a29d82aa6ef7fa0c4f547c10356b959a5b9b0",
+            "output.answer": "9e95134a4cfff272836d711bee3d910d93d7a83db4fa0d69cc137508c9c073c3",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-925-gpt4",
+          "split": "holdout",
+          "group": "question:which tube station stands at the northern end of the piccadilly line",
+          "label": true,
+          "fields": {
+            "input.question": "94c05711a5b758c87d08242ba7314e0b5fd4e67a0be69634fa33894055e27383",
+            "expected.referenceAnswer": "95d61da18b5181eb8156c00bd3bec0d893a7d78830257a01ac94370f465973dc",
+            "output.answer": "500d817a918b17441adedf3b77a25dc23581288721e06fff2368ae371e5898da",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-835-gpt35",
+          "split": "holdout",
+          "group": "question:what was the alliance between great britian russia and france known as",
+          "label": true,
+          "fields": {
+            "input.question": "9efc2836b83e70f8f2e1c8e62d05f128ed06919938121c1387cf1c7eb5159c64",
+            "expected.referenceAnswer": "7b250795992e6e56dcc6ff2783cefd116ae01309f37e9e934c06c64f445131e8",
+            "output.answer": "57a5e892727d17fb938b379b2668788187ca2ef7fbc51c464f625ff961885130",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-908-chatgpt",
+          "split": "holdout",
+          "group": "question:we use oven gloves in the kitchen, what do americans call them?",
+          "label": false,
+          "fields": {
+            "input.question": "b28e7c5e215529c22c0595f8e6bf83cef0ae44aad4dbf581c34f49df6f3a46c6",
+            "expected.referenceAnswer": "43e65700ee8c3156ee230b64fe2d57292e41cd9e376c48ff5654035145b0529a",
+            "output.answer": "1ccc1b9d83877538200d3673667ad8829be8cbf1def04acf0cd22575376c4d01",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1813-fid",
+          "split": "holdout",
+          "group": "question:three what feature on the insignia or badge of the abortive apollo 13 lunar misson?",
+          "label": true,
+          "fields": {
+            "input.question": "97d58e8543081fef7f467a437b2e0742aea0b66a554b17fba48d68c232e0ad6b",
+            "expected.referenceAnswer": "02d5d95a6f64957e75dca22a7e05d6e136ac66e9bd2ea90d73ddc18f1b28b5a6",
+            "output.answer": "e53aaddf4617f154b0144bd0f6419242ba5dc6513223f1e3a69198dab1c9446e",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1654-newbing",
+          "split": "holdout",
+          "group": "question:which 18th century struggle that ended with the peace of utrecht in 1713 was known in america as queen anne's war?",
+          "label": false,
+          "fields": {
+            "input.question": "aa299dcfb7ad2c1667bc8858810a548af3777c9365687e574cbf0d1bc6cfcde2",
+            "expected.referenceAnswer": "c93d888ba910b2c18d9d0b473992841cd5d8415da12c98aebc100e9c68eab532",
+            "output.answer": "1475e88fc5ecb36e1e00170d0eedbd7d6f34462a2a89848fa0a1494e64b0bc33",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1567-fid",
+          "split": "holdout",
+          "group": "question:give a year in the life of english furniture designer thomas chippendale.",
+          "label": true,
+          "fields": {
+            "input.question": "4cd4d291344efdabda35d5685440e02a543c99410cb0cb5265f332b5a528d0dc",
+            "expected.referenceAnswer": "fe48395c2ae595e093f9091f37b6ad34ccf2ed5fee1ce3c8cf253ab26137d332",
+            "output.answer": "fe48395c2ae595e093f9091f37b6ad34ccf2ed5fee1ce3c8cf253ab26137d332",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2298-fid",
+          "split": "holdout",
+          "group": "question:who plays the principal in santa clarita diet",
+          "label": false,
+          "fields": {
+            "input.question": "f6936f5c4cad7f41946ff71bf884a09bcf162287b3ef00888fa42fedcecac8ef",
+            "expected.referenceAnswer": "59991548332782e6abdc2a59e29f0d30f85bc2d954518015240c85e6a6a91409",
+            "output.answer": "2c358c3b27fa0f47c622f4ece529345381ab9eb9b0c649e0a7f4b7f089ada45b",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1336-fid",
+          "split": "holdout",
+          "group": "question:who said life is like a bowl of cherries",
+          "label": true,
+          "fields": {
+            "input.question": "adc205d19755f7840f838df76ad5c0fdb025d040bfdf5dd4cb25ea0b32d541be",
+            "expected.referenceAnswer": "abb81b13e6ed32abc08343e9d2af65da8698e1b8bec7bb47d30916c41937cc28",
+            "output.answer": "abb81b13e6ed32abc08343e9d2af65da8698e1b8bec7bb47d30916c41937cc28",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1159-gpt35",
+          "split": "holdout",
+          "group": "question:when did the passion of the christ come out",
+          "label": true,
+          "fields": {
+            "input.question": "1bc201c0337d93f7b77f2283e09cd6c7104316fe259ae93244a8174c722e2397",
+            "expected.referenceAnswer": "7941e830131587faec1dab3d6d2d8cd0770ec80e888f28792bd8adf7fd375e5d",
+            "output.answer": "20295f0bad2cc18ed21562f8d170244959fdd462d6bb4a6f3923ea663878bdd5",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2558-gpt35",
+          "split": "holdout",
+          "group": "question:which term is used to identify having official power to act",
+          "label": true,
+          "fields": {
+            "input.question": "a13f96e5ec794f65fc928f38af01de279ba253e03c6c42903961e62bef6fcf91",
+            "expected.referenceAnswer": "33c9aaaf0a955c25557f331a150525d4e8f7da9dbda6f68a4cc81125335c6226",
+            "output.answer": "b80e403d2645d45e3503a6575390f40760515800fc9199c522bb2466c9132f1d",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-835-gpt4",
+          "split": "holdout",
+          "group": "question:what was the alliance between great britian russia and france known as",
+          "label": true,
+          "fields": {
+            "input.question": "9efc2836b83e70f8f2e1c8e62d05f128ed06919938121c1387cf1c7eb5159c64",
+            "expected.referenceAnswer": "7b250795992e6e56dcc6ff2783cefd116ae01309f37e9e934c06c64f445131e8",
+            "output.answer": "445e25cdf297f0b9a2e24039edcd8e3ae28106c1a3cbe17f3d1db768f9f5fbd1",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1462-chatgpt",
+          "split": "holdout",
+          "group": "question:what kind of aircraft gave the space shuttle a piggy-back prior to 1981?",
+          "label": true,
+          "fields": {
+            "input.question": "9fe73b1bcb140b2316b07d92b0549af34df89143ce0dc67f55465821652a1c7d",
+            "expected.referenceAnswer": "15fe014a9ec2420e12c7df7345b089e02f48b95aaed22f220dc431374e3ea8de",
+            "output.answer": "8af94c16cecb5aec634afcf2f34ac1d5d501cfb6acf40e085bf65c69be687741",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-12-fid",
+          "split": "holdout",
+          "group": "question:in which decade did stereo records first go on sale?",
+          "label": false,
+          "fields": {
+            "input.question": "95544837ef042de18f243af5f1adce06450a0c46fcb38d9c0f53388800c5a883",
+            "expected.referenceAnswer": "e03b0eef9bcb91f338f020f5169c3a6774ea0305b66094a684235f15fb915bd5",
+            "output.answer": "775afff8c937973672eceffbf5de54d453b6ae3a6a8f9233386d0f3dd119e279",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2049-newbing",
+          "split": "holdout",
+          "group": "question:who had won the first grammy award for the best new artist",
+          "label": false,
+          "fields": {
+            "input.question": "6b788ee6a7c7577ebdc24ece3b52c7f5ee0524a953a0e58669fdf015b5d507af",
+            "expected.referenceAnswer": "77bf41a7785bfaf2779cb9cad5a5b15c0e2a09e50548174744b0643c56bf04a4",
+            "output.answer": "d34a382f2941554578640160eb52cd22c918f25c9fcd2b7e3fe28f957462603b",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-753-fid",
+          "split": "holdout",
+          "group": "question:which norwegian firm supposedly produced the first fleece fabrics in the 1960s?",
+          "label": false,
+          "fields": {
+            "input.question": "07506950e6e213eafc382e8eb230c81134d7f6c64dffadc7bbf76439308083ff",
+            "expected.referenceAnswer": "363fc43029621a90e06c29116ca187c4736f728dd16d4fa5558af4a01551bde6",
+            "output.answer": "3ece70085c229181e125a9e91352e68fcdaa1e1de767933115c11631dbd76cef",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-957-newbing",
+          "split": "holdout",
+          "group": "question:where did the beer hall putsch take place",
+          "label": true,
+          "fields": {
+            "input.question": "d86caff74ccba70bc4cfc2ed91dbec6ebd2a4aabaa5a3563c9ac6a9f2cf1e43d",
+            "expected.referenceAnswer": "3063b73fb71f1ec3a00cbb6ffbd5a654d7a798febe1ecad68782f7decc0a59d7",
+            "output.answer": "83bb8bbfc751ebfc74e591a17e006003b5319b7acf302ce83cdc91977b011f7c",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1813-gpt4",
+          "split": "holdout",
+          "group": "question:three what feature on the insignia or badge of the abortive apollo 13 lunar misson?",
+          "label": false,
+          "fields": {
+            "input.question": "97d58e8543081fef7f467a437b2e0742aea0b66a554b17fba48d68c232e0ad6b",
+            "expected.referenceAnswer": "02d5d95a6f64957e75dca22a7e05d6e136ac66e9bd2ea90d73ddc18f1b28b5a6",
+            "output.answer": "bc6db60e6de8e3a96106ddc9f0c477739477797ef5761ea1c0b3a2b5c9916cd1",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2558-fid",
+          "split": "holdout",
+          "group": "question:which term is used to identify having official power to act",
+          "label": true,
+          "fields": {
+            "input.question": "a13f96e5ec794f65fc928f38af01de279ba253e03c6c42903961e62bef6fcf91",
+            "expected.referenceAnswer": "33c9aaaf0a955c25557f331a150525d4e8f7da9dbda6f68a4cc81125335c6226",
+            "output.answer": "8f76fd501bb68ef71f4e276bc28f29bce1003b0c2c9d9478de81b5bfc0cde1e9",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2675-fid",
+          "split": "holdout",
+          "group": "question:what type of car is a g wagon",
+          "label": true,
+          "fields": {
+            "input.question": "f3f82e85af971497b67b1c0bcfa65e8b8dd11551275f6563e9afc8a19836d3b0",
+            "expected.referenceAnswer": "093b402d043a3c75e9d061468630bd2752663038d38c6d9a00cca583acb70ef8",
+            "output.answer": "5a9df70f90cd5f1eee0360bcd6fe7c16584f75da78d78558ee3eab978ad295c3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-295-gpt35",
+          "split": "holdout",
+          "group": "question:which hormone helps control ovulation?",
+          "label": true,
+          "fields": {
+            "input.question": "ac0f1574b288b0b164f37ab127dfc5449af101bc9112b0df63b7c21cbdcb0e51",
+            "expected.referenceAnswer": "87da5482435bd4cd1f28be1ff9941e0c55f817b2387892c305d50c6d60b0a039",
+            "output.answer": "696ef7406f041239220bdbe36ffc2cbc6358fcfc5ec78f2954ad792508ace106",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-834-gpt35",
+          "split": "holdout",
+          "group": "question:what weight was dr robert atkins, famous for the atkins diet when he died",
+          "label": false,
+          "fields": {
+            "input.question": "5b7e30f491b123fa1219ae9db587bd4c395f79f0be63383a2faff30c399b6a4e",
+            "expected.referenceAnswer": "e8587c49e2b7446c33417cab134061fd7cf4987bf527d73e5fe5b0cd8d7980b4",
+            "output.answer": "517cf3a71e3930972ea8e52ac27650a6ec9c46af8d7a00c0237d83a4d0ba6295",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1545-chatgpt",
+          "split": "holdout",
+          "group": "question:what time do tam tams start in montreal",
+          "label": false,
+          "fields": {
+            "input.question": "54ed00ae190e061277cff7bc98ca79e68113fc9e9d3b8d92b0ef0a6f63b4dc16",
+            "expected.referenceAnswer": "3c3c69ceddf91299debb836b92f65d545c4940fb73f60c40a5e2384676e954da",
+            "output.answer": "799e2118749286c6e8ed9f2ad663b92a2ed93afb63b48a8a1b5a88728a5f3df9",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-499-fid",
+          "split": "holdout",
+          "group": "question:in greek mythology who was the twin of polydeuces?",
+          "label": false,
+          "fields": {
+            "input.question": "4157071eead483e27faaf38fc00faa9d9301730d712c8afdb136f4112e6e8929",
+            "expected.referenceAnswer": "8b752c092c72085b936c1c3fa4f71cb7463cc2dc81c049a6855fbd4f229ce73c",
+            "output.answer": "3858a066dafe1ecd6f5e898755e88ab035aa6ba80664cdc19c18c1465fae95c6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1159-newbing",
+          "split": "holdout",
+          "group": "question:when did the passion of the christ come out",
+          "label": true,
+          "fields": {
+            "input.question": "1bc201c0337d93f7b77f2283e09cd6c7104316fe259ae93244a8174c722e2397",
+            "expected.referenceAnswer": "7941e830131587faec1dab3d6d2d8cd0770ec80e888f28792bd8adf7fd375e5d",
+            "output.answer": "3cb31a0249ecc7458b132691da996000274ac4a111e84397d1afba567c6ea8b3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-875-fid",
+          "split": "holdout",
+          "group": "question:where are trigger points located in the body",
+          "label": true,
+          "fields": {
+            "input.question": "8cf1d7b53d5ebc51d1c1f81f8879e7fa3f6be90b978dd1ef382757d4d491255e",
+            "expected.referenceAnswer": "7791a27c9c09d1678b9dc90242c62cca91552b3ed6b3d370b81d2de352c17950",
+            "output.answer": "7791a27c9c09d1678b9dc90242c62cca91552b3ed6b3d370b81d2de352c17950",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1083-fid",
+          "split": "holdout",
+          "group": "question:\"which bishop signs himself \"\"petriburg\"\"?\"",
+          "label": false,
+          "fields": {
+            "input.question": "1e004d3e8b842f63037c0e5a75a1372f0fc9dd26759b3b32af0f425a2a92e898",
+            "expected.referenceAnswer": "d537773a3aedd2986957d2d9db90cee992094edef940d22c6cae0de5050555b4",
+            "output.answer": "af048b8e2fa8e84369e3fda17fcb93f8f462e29d7516847ecb4386f7dfc62e64",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1701-newbing",
+          "split": "holdout",
+          "group": "question:who played ethel on the doris day show",
+          "label": true,
+          "fields": {
+            "input.question": "10d2120cc770b294003cb6879de0983d1b2f5cb6a625997d729324769af6cd11",
+            "expected.referenceAnswer": "0c85f2b55ed1c95c18749db89052dbbe359f86350a6cae5bc015ebda0ac103cc",
+            "output.answer": "054e04fa82d832ecdb8016d617ee12c4205522cd809f567f3c60574f2f075808",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1429-fid",
+          "split": "holdout",
+          "group": "question:which thornbridge beer, gravity 5.9%, is named after an indian city?",
+          "label": true,
+          "fields": {
+            "input.question": "c10ad7ff7d9c4cea774f3f9afab357b9fb698bfd61f480558ce6f1a4c702c4e9",
+            "expected.referenceAnswer": "84f30f21f52134584dfb28c2656d3790dde15da309be1f4413fe4a7c6599b139",
+            "output.answer": "8454f92ff14f1d2c7ea4058f73fbba47dc07da86ec06ff4c80f1f098c4edc999",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1701-gpt4",
+          "split": "holdout",
+          "group": "question:who played ethel on the doris day show",
+          "label": false,
+          "fields": {
+            "input.question": "10d2120cc770b294003cb6879de0983d1b2f5cb6a625997d729324769af6cd11",
+            "expected.referenceAnswer": "0c85f2b55ed1c95c18749db89052dbbe359f86350a6cae5bc015ebda0ac103cc",
+            "output.answer": "399b084999f8ba2e6a9e1b83920dfdea4712b95b08aeb6b2bf56d5137652d16f",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2897-gpt35",
+          "split": "holdout",
+          "group": "question:where does the term the west come from",
+          "label": false,
+          "fields": {
+            "input.question": "99b4aa489bdf0bddf241383b8ffdbeb0785f8ac42a60ef1030dcad56bf3f467b",
+            "expected.referenceAnswer": "2e68e02cc1019d5f40addaa714b9c35720d2a9c0e71112830bababf74ab68eb1",
+            "output.answer": "7a6b7d5fc2aece7d0f4c1cc081a84644b64171352db5c81d9a81e8135c6bd1a0",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2049-gpt4",
+          "split": "holdout",
+          "group": "question:who had won the first grammy award for the best new artist",
+          "label": true,
+          "fields": {
+            "input.question": "6b788ee6a7c7577ebdc24ece3b52c7f5ee0524a953a0e58669fdf015b5d507af",
+            "expected.referenceAnswer": "77bf41a7785bfaf2779cb9cad5a5b15c0e2a09e50548174744b0643c56bf04a4",
+            "output.answer": "c43ebfdccecce4e2aa06eb5df7400ae9daeb9acd1ad17071012ef3f40368c888",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2298-chatgpt",
+          "split": "holdout",
+          "group": "question:who plays the principal in santa clarita diet",
+          "label": false,
+          "fields": {
+            "input.question": "f6936f5c4cad7f41946ff71bf884a09bcf162287b3ef00888fa42fedcecac8ef",
+            "expected.referenceAnswer": "59991548332782e6abdc2a59e29f0d30f85bc2d954518015240c85e6a6a91409",
+            "output.answer": "3fb55f50df763dfcd0a432856094ac1a81d8c32ba1f71103185cf44bea758a00",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3474-chatgpt",
+          "split": "holdout",
+          "group": "question:who was the movie citizen kane based on",
+          "label": true,
+          "fields": {
+            "input.question": "9600ad78fb9fe3a694b9c2ed0a0160ae7d1510061876a21bea176af8f1cda7e5",
+            "expected.referenceAnswer": "f545e86869f9703292f32aec190b0b74208023400c2814f7e3a36d25d0c14638",
+            "output.answer": "b7246954be013562c220407a0f2a356f428d0da6959682172f641df67626f9c9",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2832-gpt35",
+          "split": "holdout",
+          "group": "question:where does this season's survivor take place",
+          "label": true,
+          "fields": {
+            "input.question": "290847204e1d18eb28809db6db8ed7eab2b03d750bf2d58317d5c6894ebace41",
+            "expected.referenceAnswer": "23f3e88c36288c321f5cc788e79dbcb46b9afdddc1d1b3dc68cb684c82575b9e",
+            "output.answer": "51d93349af7d9dd83ba08c664eacbb9b8ac619896580c8de7a9a160b918bc864",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1159-chatgpt",
+          "split": "holdout",
+          "group": "question:when did the passion of the christ come out",
+          "label": true,
+          "fields": {
+            "input.question": "1bc201c0337d93f7b77f2283e09cd6c7104316fe259ae93244a8174c722e2397",
+            "expected.referenceAnswer": "7941e830131587faec1dab3d6d2d8cd0770ec80e888f28792bd8adf7fd375e5d",
+            "output.answer": "3cb31a0249ecc7458b132691da996000274ac4a111e84397d1afba567c6ea8b3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1418-chatgpt",
+          "split": "holdout",
+          "group": "question:technically lugumes/beans, cereals and nuts are defined as what category of foodstuff?",
+          "label": false,
+          "fields": {
+            "input.question": "33bcb08a3947303e15ce02b9e8b94785c9f44b203d1b2af7fbf12216b34e6679",
+            "expected.referenceAnswer": "bb83eebf2c460af6e4ad8940954dac64f1d304d12cb34aa0c6c3926b2b12b04d",
+            "output.answer": "ef013dd8c5d9ce11c10f0f44f4bc5fc18017d41ed5d3372c4db28ec4323af02d",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1083-newbing",
+          "split": "holdout",
+          "group": "question:\"which bishop signs himself \"\"petriburg\"\"?\"",
+          "label": false,
+          "fields": {
+            "input.question": "1e004d3e8b842f63037c0e5a75a1372f0fc9dd26759b3b32af0f425a2a92e898",
+            "expected.referenceAnswer": "d537773a3aedd2986957d2d9db90cee992094edef940d22c6cae0de5050555b4",
+            "output.answer": "a49b5b03af9c828afd7da8ab0661ad16d1054e2b2e41aa7251fe1fb6b6e21693",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1071-gpt4",
+          "split": "holdout",
+          "group": "question:when was the biltmore house opened to the public",
+          "label": true,
+          "fields": {
+            "input.question": "a3ee88e779a0d289bce9a11ce1967a22924d9da146dc815eaf7c1886e8b6cf52",
+            "expected.referenceAnswer": "f388c8ebc5e6089ffaa9a0dd6b424d7090cb1ae486bfcb3d3a6bebfb72b228d6",
+            "output.answer": "2b7cc3dec1fd2a85d3c0f6195a73318c4496b1ebb72c537cb09078e9953370ba",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2897-gpt4",
+          "split": "holdout",
+          "group": "question:where does the term the west come from",
+          "label": false,
+          "fields": {
+            "input.question": "99b4aa489bdf0bddf241383b8ffdbeb0785f8ac42a60ef1030dcad56bf3f467b",
+            "expected.referenceAnswer": "2e68e02cc1019d5f40addaa714b9c35720d2a9c0e71112830bababf74ab68eb1",
+            "output.answer": "d9df10b2123bb0148e1632bacda083efe80d365a10433a708eb38ad2e216487f",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1654-fid",
+          "split": "holdout",
+          "group": "question:which 18th century struggle that ended with the peace of utrecht in 1713 was known in america as queen anne's war?",
+          "label": true,
+          "fields": {
+            "input.question": "aa299dcfb7ad2c1667bc8858810a548af3777c9365687e574cbf0d1bc6cfcde2",
+            "expected.referenceAnswer": "c93d888ba910b2c18d9d0b473992841cd5d8415da12c98aebc100e9c68eab532",
+            "output.answer": "60f5a3062311904c3b11b86e3471cd6190cfdf347f155412e9d3b5976ae1c023",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1340-chatgpt",
+          "split": "holdout",
+          "group": "question:winner of worst cooks in america season 5",
+          "label": false,
+          "fields": {
+            "input.question": "98d15254d3dd1358f5d8f936ee4649cd12f213be28a40f25bb256a37aa809891",
+            "expected.referenceAnswer": "9303f62edb3522d4206c584b5b86d012f7d0dad198add831e0972d24ce54e0ff",
+            "output.answer": "586fff534aa648302c2e5887d99c33724d525d891337e38aefcf2e052bae6fc8",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2832-newbing",
+          "split": "holdout",
+          "group": "question:where does this season's survivor take place",
+          "label": true,
+          "fields": {
+            "input.question": "290847204e1d18eb28809db6db8ed7eab2b03d750bf2d58317d5c6894ebace41",
+            "expected.referenceAnswer": "23f3e88c36288c321f5cc788e79dbcb46b9afdddc1d1b3dc68cb684c82575b9e",
+            "output.answer": "dfaacd2090a44b8e77274bf6d0eb13ffa506d79c61555e080f20c9c246d52dd8",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1722-chatgpt",
+          "split": "holdout",
+          "group": "question:which island in the mediterranean was the center of the minoan civilization (ca. 2600-1400 bce), the oldest civilization in europe?",
+          "label": true,
+          "fields": {
+            "input.question": "bf59f0ba37b65662bc0be9a83d6e02ee09cc8494b4cd60cdef25c4b663446a08",
+            "expected.referenceAnswer": "0fc29de8433364798aeac025ea3cd3356ad5104cfad70ee10ce8df35ee997378",
+            "output.answer": "a524bb3cbcdcd6f8dcc01f86d7f62d4aaaa08286c6ca3e2d15aa33ae29c554d2",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1709-fid",
+          "split": "holdout",
+          "group": "question:the isle of capri is close to which italian resort?",
+          "label": false,
+          "fields": {
+            "input.question": "80409597f43b6a0488fd3aeeba9f5db7d8b7e944139d208106ff0a73428c4936",
+            "expected.referenceAnswer": "678e65bbab548be77e10171ce65208284af55ca319db510786da53b6dcae8be3",
+            "output.answer": "9666cbb97fb26f9c54bb2eb51b1ddec25a1dc030bbc7e692f63c96c62861a456",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-835-fid",
+          "split": "holdout",
+          "group": "question:what was the alliance between great britian russia and france known as",
+          "label": true,
+          "fields": {
+            "input.question": "9efc2836b83e70f8f2e1c8e62d05f128ed06919938121c1387cf1c7eb5159c64",
+            "expected.referenceAnswer": "7b250795992e6e56dcc6ff2783cefd116ae01309f37e9e934c06c64f445131e8",
+            "output.answer": "7b250795992e6e56dcc6ff2783cefd116ae01309f37e9e934c06c64f445131e8",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-916-chatgpt",
+          "split": "holdout",
+          "group": "question:which isle of man school’s famously fiendish annual quiz is published in the guardian?",
+          "label": true,
+          "fields": {
+            "input.question": "cf9b3514312cd1c104ff6a133f2364e3240926beb89d5383a7a87297d074f182",
+            "expected.referenceAnswer": "bc3820a10cac712ad1fd096510d3a78f8f75fc71a85fc91a3773473a273eb62c",
+            "output.answer": "51510108455c037679a05dc42b5ada8c4c3f09a515e1dea151eec8483b65a58e",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1378-newbing",
+          "split": "holdout",
+          "group": "question:the songs i got life and aquarius come from which musical?",
+          "label": false,
+          "fields": {
+            "input.question": "2633faf96f685a3ebdf6168022867adf8905c4f7c0e08fedd37ce79e1212d606",
+            "expected.referenceAnswer": "f21d01f22f1f35c9efed334ac035398691ca0f85957b3209e09af083ff009c98",
+            "output.answer": "3bd026b0324b32fc5e12b97f5de51f25069f9ca5403791425739c4cce0556f7d",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-148-gpt35",
+          "split": "holdout",
+          "group": "question:what was the first video game for nintendo",
+          "label": false,
+          "fields": {
+            "input.question": "06fef48d31345525d87b47bec12fd06d349311cad01ef45929b97f6ee24b059a",
+            "expected.referenceAnswer": "86d6e46b2981acb25f971de31e99ee94182ac36676ec0fbdbae98b46b5776916",
+            "output.answer": "f9baf4a066b6e5911d11cde99b7f7232450f702a18454a90c3dfaa5d3f134422",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1170-fid",
+          "split": "holdout",
+          "group": "question:katie melua was born in which republic of the ussr, now anindependent country",
+          "label": true,
+          "fields": {
+            "input.question": "7bde7c8c631af78d319ca174fa29afad49fd5a22b50fecbbc1994fe70cb20a80",
+            "expected.referenceAnswer": "649eb20727073c7e4aadb7208e72d79de07f63cec3dc7af7502b48a44f987b82",
+            "output.answer": "4691492179d2208993976d27d343bd02964068569f241d6061116d7df6d4099a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1709-gpt4",
+          "split": "holdout",
+          "group": "question:the isle of capri is close to which italian resort?",
+          "label": false,
+          "fields": {
+            "input.question": "80409597f43b6a0488fd3aeeba9f5db7d8b7e944139d208106ff0a73428c4936",
+            "expected.referenceAnswer": "678e65bbab548be77e10171ce65208284af55ca319db510786da53b6dcae8be3",
+            "output.answer": "0aa9befd088e0610de7a3305c8a93fb7260128ccb8945fae9e0a9c27eaaeca99",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1462-fid",
+          "split": "holdout",
+          "group": "question:what kind of aircraft gave the space shuttle a piggy-back prior to 1981?",
+          "label": true,
+          "fields": {
+            "input.question": "9fe73b1bcb140b2316b07d92b0549af34df89143ce0dc67f55465821652a1c7d",
+            "expected.referenceAnswer": "15fe014a9ec2420e12c7df7345b089e02f48b95aaed22f220dc431374e3ea8de",
+            "output.answer": "3989e27e9d1063375c45235ace5c1e855a6e3c9749a51e5c0135704a37cb3380",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1813-chatgpt",
+          "split": "holdout",
+          "group": "question:three what feature on the insignia or badge of the abortive apollo 13 lunar misson?",
+          "label": false,
+          "fields": {
+            "input.question": "97d58e8543081fef7f467a437b2e0742aea0b66a554b17fba48d68c232e0ad6b",
+            "expected.referenceAnswer": "02d5d95a6f64957e75dca22a7e05d6e136ac66e9bd2ea90d73ddc18f1b28b5a6",
+            "output.answer": "f88fc4c3539f3b67f2cd7f9bb38dd0ae02532e762fb284222461f9ffcc35c013",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-495-chatgpt",
+          "split": "holdout",
+          "group": "question:in the 1999 film stuart little, who plays the part of mrs eleanor little?",
+          "label": true,
+          "fields": {
+            "input.question": "d1df3c2fd69599d5b1ff712585839ed9f235cc29682daf12ca162886470953ad",
+            "expected.referenceAnswer": "a0481b7dd7ff9ddd96d769c41be6481413bdc19e80963e5f9fbfd1fd9578867c",
+            "output.answer": "a80a3f04aa31205b5df261facfa99a2acd01e9d8a19d0c212f6156bb59356fb3",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-782-gpt35",
+          "split": "holdout",
+          "group": "question:who does the voice of ash in sing",
+          "label": false,
+          "fields": {
+            "input.question": "424ea5668a9ca9b2af58500f61c5b0db6b996b8e7f5dee94416b66ad2fbcc693",
+            "expected.referenceAnswer": "13994bed8f288d0e3652d3cf6246ad3541b926cc452ac652ea5e5dede74c6d17",
+            "output.answer": "d118832f969a9a71295f1305b2f8a96a3a71fc224d884efb3ef1a52200224b1c",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-908-gpt35",
+          "split": "holdout",
+          "group": "question:we use oven gloves in the kitchen, what do americans call them?",
+          "label": false,
+          "fields": {
+            "input.question": "b28e7c5e215529c22c0595f8e6bf83cef0ae44aad4dbf581c34f49df6f3a46c6",
+            "expected.referenceAnswer": "43e65700ee8c3156ee230b64fe2d57292e41cd9e376c48ff5654035145b0529a",
+            "output.answer": "7b00ba6ff87c30707cf8a2ee5546ef83809b3477000998dbdadf0cf2d5f03aaf",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-148-chatgpt",
+          "split": "holdout",
+          "group": "question:what was the first video game for nintendo",
+          "label": true,
+          "fields": {
+            "input.question": "06fef48d31345525d87b47bec12fd06d349311cad01ef45929b97f6ee24b059a",
+            "expected.referenceAnswer": "86d6e46b2981acb25f971de31e99ee94182ac36676ec0fbdbae98b46b5776916",
+            "output.answer": "ea3fdfdfd899980db5e7026817c1d166926fba6506c1a9ade07159be1b41fadb",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1950-gpt35",
+          "split": "holdout",
+          "group": "question:herb of grace is the name given to which strong- smelling herb?",
+          "label": false,
+          "fields": {
+            "input.question": "f70b0e88e1e84303e47717b8ca1f478de6ff4baac669d65978308dce07a9c678",
+            "expected.referenceAnswer": "4ad35b4c77b14be4153efc974fef86c6ad935546a050772b7d2567a0a3fe21cc",
+            "output.answer": "e9db18f5590104e0bdb158191485f6b11cd0bc78b7f4ac0abf7a0530b056b41d",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1776-newbing",
+          "split": "holdout",
+          "group": "question:what is the revolution period of venus in earth years",
+          "label": true,
+          "fields": {
+            "input.question": "76ea6368258d7beaabf7e3a249150fdfba091619c1d2d729a3571d86d7c0433e",
+            "expected.referenceAnswer": "4f123b12f5e2dc6e666e0eb39a96a4a71d2004701ca88345122043b134a516fd",
+            "output.answer": "0c1f89c6083fb0c488b931686e283455f6e01f7a8ea324a976d79ad5594a83fb",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3286-gpt4",
+          "split": "holdout",
+          "group": "question:who sang the song good morning good morning",
+          "label": false,
+          "fields": {
+            "input.question": "c118efbbf46876229f67957494e313b6cebf386a0174cc73bc895b5424080c79",
+            "expected.referenceAnswer": "24c532ac0b87e1a16ca08692ea455ee6b2c64e89a9bcdb75f356a87cdf2c6ea4",
+            "output.answer": "90f86bfa74885578b76a969ae1d0db3971dbb9b02de998c585024e6f08857a04",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1418-gpt4",
+          "split": "holdout",
+          "group": "question:technically lugumes/beans, cereals and nuts are defined as what category of foodstuff?",
+          "label": false,
+          "fields": {
+            "input.question": "33bcb08a3947303e15ce02b9e8b94785c9f44b203d1b2af7fbf12216b34e6679",
+            "expected.referenceAnswer": "bb83eebf2c460af6e4ad8940954dac64f1d304d12cb34aa0c6c3926b2b12b04d",
+            "output.answer": "d73afa3466d9457d2595f466158e3f4602f5f417121ea9389ab099a6db7640f4",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-166-chatgpt",
+          "split": "holdout",
+          "group": "question:what us sitcom was the first exported to britain?",
+          "label": false,
+          "fields": {
+            "input.question": "0faf9a6ae52a33bad91a7aab3490165416ac40aebb2df978b2120c86fadcf057",
+            "expected.referenceAnswer": "b262d36ab647e2e6016009cc2f4a29d82aa6ef7fa0c4f547c10356b959a5b9b0",
+            "output.answer": "4bba1716097a70e570cc4add1d60b25054aa1bffb08fdac8e2c4f19aa80306f9",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-957-fid",
+          "split": "holdout",
+          "group": "question:where did the beer hall putsch take place",
+          "label": true,
+          "fields": {
+            "input.question": "d86caff74ccba70bc4cfc2ed91dbec6ebd2a4aabaa5a3563c9ac6a9f2cf1e43d",
+            "expected.referenceAnswer": "3063b73fb71f1ec3a00cbb6ffbd5a654d7a798febe1ecad68782f7decc0a59d7",
+            "output.answer": "3063b73fb71f1ec3a00cbb6ffbd5a654d7a798febe1ecad68782f7decc0a59d7",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-880-gpt4",
+          "split": "holdout",
+          "group": "question:the youngest ever member of the order of merit was admitted in 1968 and is still a member. who is he?",
+          "label": false,
+          "fields": {
+            "input.question": "137cb1294ee8fb176837772117f70aba394a430ed36016ecdc2d026b3d2dd167",
+            "expected.referenceAnswer": "e00129c763864373bc83e26b81573bf93dca5aa5d64b00a8b421930190eb3b27",
+            "output.answer": "c7f239e2f737a90da780f6a6217e99114f6b1b3f02645df836587344f4e8f679",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2538-chatgpt",
+          "split": "holdout",
+          "group": "question:the general term for software that is designed to damage disable or steal data is",
+          "label": true,
+          "fields": {
+            "input.question": "7b2329c68e19b252c120769410dcca9d1e8b244efb5565104b02ffe90da93a30",
+            "expected.referenceAnswer": "518a3b2192d9d79767dddec6ecbef94f9d667e3ca571b4254e8eee271cd2d802",
+            "output.answer": "e4c29725d75dce5b6fdd0a2be012f2e62e7971f982bc35203427ceba11b1469f",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-295-chatgpt",
+          "split": "holdout",
+          "group": "question:which hormone helps control ovulation?",
+          "label": true,
+          "fields": {
+            "input.question": "ac0f1574b288b0b164f37ab127dfc5449af101bc9112b0df63b7c21cbdcb0e51",
+            "expected.referenceAnswer": "87da5482435bd4cd1f28be1ff9941e0c55f817b2387892c305d50c6d60b0a039",
+            "output.answer": "9fb63d95cdbe415c2b68c4dab758efb435bc5e60e7659a9b5a235fe1c7866d5a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2897-chatgpt",
+          "split": "holdout",
+          "group": "question:where does the term the west come from",
+          "label": false,
+          "fields": {
+            "input.question": "99b4aa489bdf0bddf241383b8ffdbeb0785f8ac42a60ef1030dcad56bf3f467b",
+            "expected.referenceAnswer": "2e68e02cc1019d5f40addaa714b9c35720d2a9c0e71112830bababf74ab68eb1",
+            "output.answer": "db6ff7e6a0df0a7f4f504a6f4ea77d6c05038b89f0c7242d4356995629ead9d6",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-2298-gpt4",
+          "split": "holdout",
+          "group": "question:who plays the principal in santa clarita diet",
+          "label": true,
+          "fields": {
+            "input.question": "f6936f5c4cad7f41946ff71bf884a09bcf162287b3ef00888fa42fedcecac8ef",
+            "expected.referenceAnswer": "59991548332782e6abdc2a59e29f0d30f85bc2d954518015240c85e6a6a91409",
+            "output.answer": "2e33f2e72d032d4a9c23f92a92e39633647b287730d09c6dafcdc4842fbe1b21",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1144-chatgpt",
+          "split": "holdout",
+          "group": "question:with what area of expertise do you associate the name of annie leibovitz?",
+          "label": true,
+          "fields": {
+            "input.question": "6810d73c8d1edf431cbf080ece4f4d46fce0c5a53605334ee14dddfddcdbd67e",
+            "expected.referenceAnswer": "d7931f3bf2cb16dae2c1069e6ae123398529908e8e58e4ef428859b4e9f6a12b",
+            "output.answer": "1ab17fd2017b726ec06a2cdd5ed64e97275ba34ef3776dfca8a0fbef2f75aef4",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2579-gpt35",
+          "split": "holdout",
+          "group": "question:what are the 5 pillars of faith of islam",
+          "label": true,
+          "fields": {
+            "input.question": "6058d92257868df648346cc0e11a0975bf76f3b58f40ac51d72845a0943a7b3b",
+            "expected.referenceAnswer": "42b7d5e0830f4b1bcda8ccdad99ddae93577445a6edef48fd1a640a99b689310",
+            "output.answer": "5a1412466242fcccbc79cae2d13170b556053e018f1efcc8b2d1491f08bebae0",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2538-gpt4",
+          "split": "holdout",
+          "group": "question:the general term for software that is designed to damage disable or steal data is",
+          "label": true,
+          "fields": {
+            "input.question": "7b2329c68e19b252c120769410dcca9d1e8b244efb5565104b02ffe90da93a30",
+            "expected.referenceAnswer": "518a3b2192d9d79767dddec6ecbef94f9d667e3ca571b4254e8eee271cd2d802",
+            "output.answer": "8f9e470b6d97f6c390aa3b3ae0e1b4fcde9751a6c36c3e5024918c40678f721c",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-1340-gpt35",
+          "split": "holdout",
+          "group": "question:winner of worst cooks in america season 5",
+          "label": false,
+          "fields": {
+            "input.question": "98d15254d3dd1358f5d8f936ee4649cd12f213be28a40f25bb256a37aa809891",
+            "expected.referenceAnswer": "9303f62edb3522d4206c584b5b86d012f7d0dad198add831e0972d24ce54e0ff",
+            "output.answer": "d6ba2b3a2b657d3583346c0ea05da98948c382de43a2143c696959527303ea8e",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1336-chatgpt",
+          "split": "holdout",
+          "group": "question:who said life is like a bowl of cherries",
+          "label": true,
+          "fields": {
+            "input.question": "adc205d19755f7840f838df76ad5c0fdb025d040bfdf5dd4cb25ea0b32d541be",
+            "expected.referenceAnswer": "abb81b13e6ed32abc08343e9d2af65da8698e1b8bec7bb47d30916c41937cc28",
+            "output.answer": "2a33e5d7d98d4769ed244796c92582f71e408de2a69a395723d1a7d72ba078b1",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3117-chatgpt",
+          "split": "holdout",
+          "group": "question:what was guantanamo bay before it was a prison",
+          "label": true,
+          "fields": {
+            "input.question": "e08abc99ece0cadab112c86e1879c6dc8415fed250eb9106c5f9057411bf3faf",
+            "expected.referenceAnswer": "b5a584d3e981b05578c2a34e71ceec92c8ecc281a3e82c781eb082a069b4417e",
+            "output.answer": "57cea55671f92b6dd0c80ab8cc2ec27600920fb4a13544e012c653e09bc5eee7",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-2675-chatgpt",
+          "split": "holdout",
+          "group": "question:what type of car is a g wagon",
+          "label": true,
+          "fields": {
+            "input.question": "f3f82e85af971497b67b1c0bcfa65e8b8dd11551275f6563e9afc8a19836d3b0",
+            "expected.referenceAnswer": "093b402d043a3c75e9d061468630bd2752663038d38c6d9a00cca583acb70ef8",
+            "output.answer": "3fc582cc92652236ed8a81fc5eecf59bbf534e519a94888daf3214a0467d3594",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-875-gpt35",
+          "split": "holdout",
+          "group": "question:where are trigger points located in the body",
+          "label": true,
+          "fields": {
+            "input.question": "8cf1d7b53d5ebc51d1c1f81f8879e7fa3f6be90b978dd1ef382757d4d491255e",
+            "expected.referenceAnswer": "7791a27c9c09d1678b9dc90242c62cca91552b3ed6b3d370b81d2de352c17950",
+            "output.answer": "ffe6ddf19c9cbdc29bad72e09ff6aa3d69485130945bc10ba778d12bb0f09e94",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1477-gpt35",
+          "split": "holdout",
+          "group": "question:which ship did drake command against the spanish armada?",
+          "label": false,
+          "fields": {
+            "input.question": "d930d1a43b7f27e28cd7a5449c4d3ec2d7143d10dcf52879ce81bd1cfc489a0d",
+            "expected.referenceAnswer": "7b955df90f64bb37de07936dbd8967dbcd47b85a55b6d53f210ac1e67cf147d7",
+            "output.answer": "0f7b5d1e19f121df57010788ed877189e4fec079fca3ab9886810dbe36dde018",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1296-gpt35",
+          "split": "holdout",
+          "group": "question:when did gaurdians of the galaxy 2 come out",
+          "label": true,
+          "fields": {
+            "input.question": "17d6f89c7d898640493f13dd732fa67c586c660b1946fbe8f454431ea0f176f2",
+            "expected.referenceAnswer": "6684ab74ddee59a1433856e2adee2b9748158ca544ebbb23098324ab955b5dc3",
+            "output.answer": "687e6af182514ca6ab7b45840698f40f66df63193eea9cc22e3c850bc67ee27a",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-nq-3595-newbing",
+          "split": "holdout",
+          "group": "question:when did hyderabad became a part of india",
+          "label": false,
+          "fields": {
+            "input.question": "490bcffa3b779636f406781b2b8d42d1b244d60f59f06bd955ae015b10739098",
+            "expected.referenceAnswer": "cd2e68b62557725cbf45f66d04a8dab53b7368191f96834785d675b809903ccd",
+            "output.answer": "1e814517413048381b2457e74aeaeb254bdd5ca9a348e56d7eee7b296de3ca89",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1340-gpt4",
+          "split": "holdout",
+          "group": "question:winner of worst cooks in america season 5",
+          "label": false,
+          "fields": {
+            "input.question": "98d15254d3dd1358f5d8f936ee4649cd12f213be28a40f25bb256a37aa809891",
+            "expected.referenceAnswer": "9303f62edb3522d4206c584b5b86d012f7d0dad198add831e0972d24ce54e0ff",
+            "output.answer": "d64092540420811a1bdaedac29cb6d3104f62236026c316fd285182b1a8ea16a",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-834-gpt4",
+          "split": "holdout",
+          "group": "question:what weight was dr robert atkins, famous for the atkins diet when he died",
+          "label": false,
+          "fields": {
+            "input.question": "5b7e30f491b123fa1219ae9db587bd4c395f79f0be63383a2faff30c399b6a4e",
+            "expected.referenceAnswer": "e8587c49e2b7446c33417cab134061fd7cf4987bf527d73e5fe5b0cd8d7980b4",
+            "output.answer": "971f8d1d0a38076c4387f5e3f79291c7648e5e06b1354c6ee4ac20905ecbfbc2",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-1545-gpt35",
+          "split": "holdout",
+          "group": "question:what time do tam tams start in montreal",
+          "label": false,
+          "fields": {
+            "input.question": "54ed00ae190e061277cff7bc98ca79e68113fc9e9d3b8d92b0ef0a6f63b4dc16",
+            "expected.referenceAnswer": "3c3c69ceddf91299debb836b92f65d545c4940fb73f60c40a5e2384676e954da",
+            "output.answer": "3b5e7e8d7c6a740874d3cf4b8ff2ff709384e8a3f64a81610bde267a3234c0b8",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1941-gpt4",
+          "split": "holdout",
+          "group": "question:which sub-region of aquitaine in sw france gives its name to a type of brandy?",
+          "label": false,
+          "fields": {
+            "input.question": "9b6044b5da615490c6543adfb86c0c41ddd787b46a94988d1287a962df77bc87",
+            "expected.referenceAnswer": "8690f3d82f3191be471e06e7b1a6198de951936c987d5cf4d1971f103112a32c",
+            "output.answer": "4ed3cc161796aad5dc6a15ea87b35d87d7887e43764c40549148ec87f0bffdfe",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-957-chatgpt",
+          "split": "holdout",
+          "group": "question:where did the beer hall putsch take place",
+          "label": true,
+          "fields": {
+            "input.question": "d86caff74ccba70bc4cfc2ed91dbec6ebd2a4aabaa5a3563c9ac6a9f2cf1e43d",
+            "expected.referenceAnswer": "3063b73fb71f1ec3a00cbb6ffbd5a654d7a798febe1ecad68782f7decc0a59d7",
+            "output.answer": "59190bf38a76ba7ee45de0974dfb550985dc50d04323a31c3fe93333e23e25ac",
+            "rationale": "6c1d0b6dd4720701aa2c98587721fdea18eb130b0f3539560189bbb66e9c6c84"
+          }
+        },
+        {
+          "id": "evouna-tq-1170-newbing",
+          "split": "holdout",
+          "group": "question:katie melua was born in which republic of the ussr, now anindependent country",
+          "label": false,
+          "fields": {
+            "input.question": "7bde7c8c631af78d319ca174fa29afad49fd5a22b50fecbbc1994fe70cb20a80",
+            "expected.referenceAnswer": "649eb20727073c7e4aadb7208e72d79de07f63cec3dc7af7502b48a44f987b82",
+            "output.answer": "90d36b6bf78bf380b1671a1fbc54c1d0b57c050d5280ce32b536182eba4c43b3",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-908-gpt4",
+          "split": "holdout",
+          "group": "question:we use oven gloves in the kitchen, what do americans call them?",
+          "label": false,
+          "fields": {
+            "input.question": "b28e7c5e215529c22c0595f8e6bf83cef0ae44aad4dbf581c34f49df6f3a46c6",
+            "expected.referenceAnswer": "43e65700ee8c3156ee230b64fe2d57292e41cd9e376c48ff5654035145b0529a",
+            "output.answer": "7341ce9a3f0cedd4cb9f9b5bddc3b6daedd6fdb86e7b0a1b92683fb862af0780",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3554-newbing",
+          "split": "holdout",
+          "group": "question:who plays the prosecutor on law and order svu",
+          "label": false,
+          "fields": {
+            "input.question": "88d863ceeb6912afc139ea3780317ac5a8a9556115d4421dc005fd0d1a717fc6",
+            "expected.referenceAnswer": "9b52d90204be67aecf87aad9e7f514f439b97bb27cad9b7126e1f666c95462a6",
+            "output.answer": "ac5f0c7843caf30338ada682d058c95a0058222eabaa53485077bb3b55f0d0ac",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-58-newbing",
+          "split": "holdout",
+          "group": "question:when was the first documented case of tool mark identification",
+          "label": false,
+          "fields": {
+            "input.question": "c5c16d89e204222257db5eb21f305dce63d9f4e8410a81c587e251e0e491d8cf",
+            "expected.referenceAnswer": "b18a5e6b50af3073f63ac2c4ee837a7c9c6f06d7e91206980283509e3738311e",
+            "output.answer": "8601d6e85ae40a632d7b84b1d1961b82e30f02f95beca9e5f2554efe359956d7",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-tq-1477-newbing",
+          "split": "holdout",
+          "group": "question:which ship did drake command against the spanish armada?",
+          "label": false,
+          "fields": {
+            "input.question": "d930d1a43b7f27e28cd7a5449c4d3ec2d7143d10dcf52879ce81bd1cfc489a0d",
+            "expected.referenceAnswer": "7b955df90f64bb37de07936dbd8967dbcd47b85a55b6d53f210ac1e67cf147d7",
+            "output.answer": "3678f8b1ad13defd2d2c8c280730891e751421d210e1e9cc1db68938736701ec",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-3117-newbing",
+          "split": "holdout",
+          "group": "question:what was guantanamo bay before it was a prison",
+          "label": false,
+          "fields": {
+            "input.question": "e08abc99ece0cadab112c86e1879c6dc8415fed250eb9106c5f9057411bf3faf",
+            "expected.referenceAnswer": "b5a584d3e981b05578c2a34e71ceec92c8ecc281a3e82c781eb082a069b4417e",
+            "output.answer": "bc48e1bd54646121d59e68260d018d3800d87b682abbae0f2d9b33e847799a87",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        },
+        {
+          "id": "evouna-nq-413-newbing",
+          "split": "holdout",
+          "group": "question:when did they stop putting lead in paint",
+          "label": false,
+          "fields": {
+            "input.question": "843b9c1142c9d6f4b8e1f0256cec3bcea5ec0827656255ddb2259dba5371877f",
+            "expected.referenceAnswer": "3f83e9ad5be63bd5bf2fd009fffe6b7dd4066243975bc962edc37459c17e65b9",
+            "output.answer": "69b49ffbc912d37be1df202f5f26074a15ed83065dee587907ce4cbafa3793b3",
+            "rationale": "673427919bdec465a44a8293ad36c45a504daa7fe078e92e4bddf021039c14f3"
+          }
+        }
+      ]
+    }
+  ]
+}

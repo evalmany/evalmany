@@ -12,10 +12,13 @@ import {
   sha256Hex,
 } from '@trialkit/core/util';
 import {
+  type Client,
   calibrateRecipe,
   checkDecisionFixture,
   checkFixture,
+  checkHybridFixture,
   type DecisionSetIdentity,
+  type HybridIdentity,
   type LoadedRecipe,
   type Mode,
   pilotFixtures,
@@ -64,6 +67,7 @@ export function settingsFrom(value: unknown): Settings {
 /** What a holdout run must find unchanged: the model, the settings, and for each recipe its template, the requests that its judge sends and its fixture. */
 export interface Snapshot {
   model?: string;
+  extractor?: string;
   decisions?: string;
   settings: Settings;
   trials?: number;
@@ -74,7 +78,9 @@ export interface Snapshot {
     requestsHash: string;
     fixtureHash: string;
     replyModels?: string[];
-  } & Partial<DecisionSetIdentity>)[];
+    extractorReplyModels?: string[];
+  } & Partial<DecisionSetIdentity> &
+    Partial<HybridIdentity>)[];
 }
 
 const sha256 = async (text: string) => `sha256:${await sha256Hex(text)}`;
@@ -89,10 +95,22 @@ export async function requestsHashOf(fixture: RecipeFixture, settings: Settings)
   return sha256(canonicalJson(await checkFixture(fixture, settings)));
 }
 
+/** The local check of the decision or hybrid path of a fixture; a text model has none. */
+function checkedFixture(model: Client, fixture: RecipeFixture, settings: Settings) {
+  if ('extractor' in model) return checkHybridFixture(fixture, settings);
+  return 'decide' in model ? checkDecisionFixture(fixture, settings) : undefined;
+}
+
+/** The ids that a freeze records for the clients of a run. */
+function clientIds(model: Client): Pick<Snapshot, 'model' | 'extractor' | 'decisions'> {
+  if ('extractor' in model) return { extractor: model.extractor.id, decisions: model.decisions.id };
+  return 'decide' in model ? { decisions: model.id } : { model: model.id };
+}
+
 /** Checks every fixture, then hashes what the judges would send: the requests, not a copy of the prompt. */
 export async function snapshotOf(
   fixtures: readonly LoadedRecipe[],
-  model: ModelClient | DecisionClient,
+  model: Client,
   settings: Settings,
   trials = 1,
 ): Promise<Snapshot> {
@@ -101,9 +119,9 @@ export async function snapshotOf(
   canonicalJson(settings); // Programmatic callers also pass JSON settings.
   const recipes: Snapshot['recipes'] = [];
   for (const { fixture, fixtureHash } of fixtures) {
-    const decision = 'decide' in model ? await checkDecisionFixture(fixture, settings) : undefined;
-    const requestsHash = decision
-      ? await sha256(canonicalJson(decision.requests))
+    const checked = await checkedFixture(model, fixture, settings);
+    const requestsHash = checked
+      ? await sha256(canonicalJson(checked.requests))
       : await requestsHashOf(fixture, settings);
     const { template } = recipeOf(fixture.id);
     recipes.push({
@@ -112,15 +130,43 @@ export async function snapshotOf(
       templateHash: await sha256(canonicalJson(template)),
       requestsHash,
       fixtureHash,
-      ...decision?.decisionSet,
+      ...checked?.decisionSet,
+      ...checked?.hybrid,
     });
   }
   return {
-    ...('decide' in model ? { decisions: model.id } : { model: model.id }),
+    ...clientIds(model),
     ...(count > 1 && { trials: count }),
     settings,
     recipes,
   };
+}
+
+/** Reply models become known only after development calls. Copy only a validated pin. */
+function copyPins(compared: Snapshot, frozen: unknown): void {
+  if (!(isPlainObject(frozen) && Array.isArray(frozen['recipes']))) return;
+  for (const [index, row] of compared.recipes.entries()) {
+    const saved: unknown = frozen['recipes'][index];
+    for (const field of ['replyModels', 'extractorReplyModels'] as const) {
+      const models: unknown = isPlainObject(saved) ? saved[field] : undefined;
+      if (
+        row[field] === undefined &&
+        Array.isArray(models) &&
+        models.every((value) => typeof value === 'string')
+      ) {
+        row[field] = models;
+      }
+    }
+  }
+}
+
+/** A hybrid freeze pins the reply models of both stages. */
+function missingPins(snapshot: Snapshot, rows: Snapshot['recipes']): boolean {
+  return rows.some(
+    (row) =>
+      row.replyModels === undefined ||
+      (snapshot.extractor !== undefined && row.extractorReplyModels === undefined),
+  );
 }
 
 /**
@@ -136,24 +182,7 @@ export async function checkFreeze(
   if (split === 'development' && !existsSync(freezePath)) return snapshot;
   const frozen: unknown = JSON.parse(await readFile(freezePath, 'utf8'));
   const compared = { ...snapshot, recipes: snapshot.recipes.map((row) => ({ ...row })) };
-  // Reply models become known only after development calls. Copy only a validated pin.
-  if (
-    snapshot.decisions !== undefined &&
-    isPlainObject(frozen) &&
-    Array.isArray(frozen['recipes'])
-  ) {
-    for (const [index, row] of compared.recipes.entries()) {
-      const saved: unknown = frozen['recipes'][index];
-      if (
-        row.replyModels === undefined &&
-        isPlainObject(saved) &&
-        Array.isArray(saved['replyModels']) &&
-        saved['replyModels'].every((value) => typeof value === 'string')
-      ) {
-        row.replyModels = saved['replyModels'];
-      }
-    }
-  }
+  if (snapshot.decisions !== undefined) copyPins(compared, frozen);
   if (canonicalJson(frozen) !== canonicalJson(compared)) {
     throw new Error(
       'Frozen model, settings, templates, requests or fixtures changed; do not tune on holdout',
@@ -162,7 +191,7 @@ export async function checkFreeze(
   if (
     split === 'holdout' &&
     snapshot.decisions !== undefined &&
-    compared.recipes.some((row) => row.replyModels === undefined)
+    missingPins(snapshot, compared.recipes)
   ) {
     throw new Error(
       'Frozen decision reply models are missing; complete development before holdout',
@@ -185,10 +214,32 @@ export interface RunReport extends Snapshot {
   reports: RecipeReport[];
 }
 
+/** A pin is the list of models that answered; a complete run must match it exactly. */
+function changedPin(pinned: string[] | undefined, observed: string[], complete: boolean): boolean {
+  if (pinned === undefined) return false;
+  return complete
+    ? canonicalJson(pinned) !== canonicalJson(observed)
+    : observed.some((replyModel) => !pinned.includes(replyModel));
+}
+
+/** The client whose frozen reply models changed, the decision client first. */
+function changedClient(
+  row: Snapshot['recipes'][number] | undefined,
+  report: RecipeReport,
+): 'decision' | 'extractor' | undefined {
+  if (changedPin(row?.replyModels, report.replyModels, report.complete)) return 'decision';
+  const extractor = changedPin(
+    row?.extractorReplyModels,
+    report.extractorReplyModels ?? [],
+    report.complete,
+  );
+  return extractor ? 'extractor' : undefined;
+}
+
 /** Calibrates the snapshot's judges as `run` says, calling `onRecipe` as each recipe finishes. */
 export async function calibrateRecipes(
   fixtures: readonly LoadedRecipe[],
-  model: ModelClient | DecisionClient,
+  model: Client,
   snapshot: Snapshot,
   run: Run,
   onRecipe?: (report: RecipeReport) => void,
@@ -202,32 +253,35 @@ export async function calibrateRecipes(
     const report = await calibrateRecipe(fixture, model, snapshot.settings, run);
     reports.push(report);
     onRecipe?.(report);
-    const pinned = snapshot.recipes.find((row) => row.id === fixture.id)?.replyModels;
-    if (
-      snapshot.decisions !== undefined &&
-      pinned !== undefined &&
-      (report.complete
-        ? canonicalJson(pinned) !== canonicalJson(report.replyModels)
-        : report.replyModels.some((replyModel) => !pinned.includes(replyModel)))
-    ) {
+    const changed =
+      snapshot.decisions === undefined
+        ? undefined
+        : changedClient(
+            snapshot.recipes.find((candidate) => candidate.id === fixture.id),
+            report,
+          );
+    if (changed !== undefined) {
       const incomplete = report.complete
         ? ''
         : '; Calibration is incomplete: require full n and zero errors; inspect the saved report';
       throw new Error(
-        `${fixture.id}: frozen decision reply models changed; do not tune on holdout${incomplete}`,
+        `${fixture.id}: frozen ${changed} reply models changed; do not tune on holdout${incomplete}`,
       );
     }
   }
   return {
     ...snapshot,
-    recipes: snapshot.recipes.map((row) =>
-      snapshot.decisions === undefined
-        ? row
-        : {
-            ...row,
-            replyModels: reports.find((report) => report.id === row.id)?.replyModels ?? [],
-          },
-    ),
+    recipes: snapshot.recipes.map((row) => {
+      if (snapshot.decisions === undefined) return row;
+      const done = reports.find((report) => report.id === row.id);
+      return {
+        ...row,
+        replyModels: done?.replyModels ?? [],
+        ...(snapshot.extractor !== undefined && {
+          extractorReplyModels: done?.extractorReplyModels ?? [],
+        }),
+      };
+    }),
     split: run.mode,
     complete: reports.every((report) => report.complete),
     reports,
@@ -235,6 +289,9 @@ export async function calibrateRecipes(
 }
 
 // --- The command line --------------------------------------------------------------------------
+
+/** The id prefix of a decision client that asks a text model: its probabilities are 1 or 0. */
+const TEXT_DECISIONS = 'text-decisions:';
 
 /** The most calls at the same time: more makes rate-limit errors likely, and a run needs none. */
 export const MAX_CONCURRENCY = 32;
@@ -443,7 +500,12 @@ export function summaryLines(report: RecipeReport): string[] {
 }
 
 /** What a complete run prints: the summary of each recipe, the order flips and where the report is. */
-function printSummary(completed: readonly RecipeReport[], reportPath: string, smoke: boolean) {
+function printSummary(
+  completed: readonly RecipeReport[],
+  reportPath: string,
+  smoke: boolean,
+  snapshot: Snapshot,
+) {
   for (const done of completed) {
     for (const line of summaryLines(done)) process.stdout.write(`${line}\n`);
   }
@@ -451,6 +513,11 @@ function printSummary(completed: readonly RecipeReport[], reportPath: string, sm
   for (const done of completed.filter(({ id }) => recipeOf(id).calls > 1)) {
     const ids = done.orderFlips.length > 0 ? `: ${done.orderFlips.join(', ')}` : '';
     process.stdout.write(`${done.id}: ${done.orderFlips.length} order flips${ids}\n`);
+  }
+  if (snapshot.extractor !== undefined && snapshot.decisions?.startsWith(TEXT_DECISIONS)) {
+    process.stdout.write(
+      `Hybrid wiring: extractor ${snapshot.extractor}, decisions ${snapshot.decisions}. A text-model decision step gives probabilities of 1 or 0; it is not a probability-calibrated decision model.\n`,
+    );
   }
   const note = smoke ? ' This is smoke calibration, not accuracy validation.' : '';
   process.stdout.write(`Saved ${reportPath}. Inspect every disagreement.${note}\n`);
@@ -466,9 +533,7 @@ async function fixturesOf({ fixtures, run }: Arguments): Promise<LoadedRecipe[]>
  * The model and the settings that the supplied module exports. A person selects the module at run
  * time, so a static import cannot name it.
  */
-async function suppliedModule(
-  modulePath: string,
-): Promise<{ client: ModelClient | DecisionClient; settings: Settings }> {
+async function suppliedModule(modulePath: string): Promise<{ client: Client; settings: Settings }> {
   const imported: object = await import(pathToFileURL(resolve(modulePath)).href);
   const hasModel = 'model' in imported;
   const hasDecisions = 'decisions' in imported;
@@ -477,12 +542,24 @@ async function suppliedModule(
       `The supplied module must export exactly one of model or decisions; got ${hasModel ? 'both' : 'neither'}`,
     );
   }
+  const hybrid = 'extractor' in imported;
+  if (hybrid && hasModel) {
+    throw new TypeError(
+      'The supplied module exports extractor with model; hybrid mode needs extractor and decisions',
+    );
+  }
   if (!('settings' in imported)) throw new TypeError('The supplied module must export settings');
-  const supplied = imported as { model: ModelClient; decisions: DecisionClient; settings: unknown };
-  return {
-    client: hasModel ? supplied.model : supplied.decisions,
-    settings: settingsFrom(supplied.settings),
+  const supplied = imported as {
+    model: ModelClient;
+    extractor: ModelClient;
+    decisions: DecisionClient;
+    settings: unknown;
   };
+  const settings = settingsFrom(supplied.settings);
+  if (hybrid) {
+    return { client: { extractor: supplied.extractor, decisions: supplied.decisions }, settings };
+  }
+  return { client: hasModel ? supplied.model : supplied.decisions, settings };
 }
 
 async function main() {
@@ -536,7 +613,7 @@ async function main() {
     }
     await stream.writeFile(`${text}\n`);
     if (failure) throw failure;
-    printSummary(completed, reportPath, smoke);
+    printSummary(completed, reportPath, smoke, snapshot);
   } finally {
     await stream.close();
   }

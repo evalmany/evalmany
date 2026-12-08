@@ -1,7 +1,7 @@
 // The model module of `model-module.md`, run against a fake `fetch`: no network, no key, no paid
 // call. The test writes the first `js` block of that file as a module and imports it, so a doc that
 // breaks the module breaks the test.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -326,4 +326,146 @@ describe('the documented decision modules', () => {
         ]);
     },
   );
+});
+
+interface HybridModule {
+  extractor: ModelClient;
+  decisions: DecisionClient;
+  settings: Record<string, unknown>;
+}
+
+/** Imports the hybrid module of the doc (block 3, or block 4 for TypeSafe) next to the judge module. */
+async function loadHybrid(block: 3 | 4, env: Record<string, string> = {}): Promise<HybridModule> {
+  vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-key');
+  vi.stubEnv('DECISION_MODEL', 'test-decision');
+  vi.stubEnv('JUDGE', undefined);
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  folder ??= await mkdtemp(join(scratch, '.model-module-'));
+  loads += 1;
+  const directory = join(folder, `hybrid-${loads}`);
+  await mkdir(directory);
+  await writeFile(join(directory, 'judge.mjs'), await moduleSource(0));
+  await writeFile(join(directory, 'hybrid.mjs'), await moduleSource(3));
+  const name = block === 3 ? 'hybrid.mjs' : 'hybrid-typesafe.mjs';
+  if (block === 4) await writeFile(join(directory, name), await moduleSource(4));
+  return (await import(pathToFileURL(join(directory, name)).href)) as HybridModule;
+}
+
+/** What OpenRouter answers when the model replies with `content` as JSON. */
+function answering(content: unknown) {
+  const reply = chatReply();
+  return {
+    ...reply,
+    choices: [
+      {
+        finish_reason: 'stop',
+        message: { role: 'assistant', content: JSON.stringify(content) },
+      },
+    ],
+  };
+}
+
+const QUESTIONS: DecisionRequest = {
+  state: { answer: 'Blue.' },
+  questions: [
+    { kind: 'yesNo', name: 'q1', text: 'Is it blue?' },
+    { kind: 'yesNo', name: 'q2', text: 'Is it green?' },
+  ],
+};
+
+describe('the documented hybrid modules', () => {
+  it.each([
+    ['deepseek', { temperature: 0 }],
+    ['haiku', {}],
+  ])(
+    '%s: the extractor is the text model and sends the temperature of settings',
+    async (judge, sentTemperature) => {
+      const sent = fakeFetch(chatReply());
+      const supplied = await loadHybrid(3, { JUDGE: judge });
+      expect(supplied).not.toHaveProperty('model');
+      expect(supplied.extractor.id).toBe(
+        judge === 'deepseek'
+          ? 'openrouter:deepseek/deepseek-v4.1-flash-1017'
+          : 'openrouter:anthropic/claude-haiku-5.5',
+      );
+      await supplied.extractor.generate(REQUEST);
+      expect(sent[0]?.body).toMatchObject(sentTemperature);
+      if (judge === 'haiku') expect(sent[0]?.body).not.toHaveProperty('temperature');
+    },
+  );
+
+  it('asks the text model one question for every yes/no and reports 1 or 0 with its usage', async () => {
+    const sent = fakeFetch(
+      answering({
+        answers: [
+          { name: 'q2', answer: false },
+          { name: 'q1', answer: true },
+        ],
+      }),
+    );
+    const { decisions } = await loadHybrid(3);
+    expect(decisions.id).toBe('text-decisions:openrouter:deepseek/deepseek-v4.1-flash-1017');
+    await expect(decisions.decide(QUESTIONS)).resolves.toEqual({
+      model: 'deepseek/deepseek-v4.1-flash-1017 via DeepInfra',
+      answers: [
+        { kind: 'yesNo', name: 'q1', probability: 1 },
+        { kind: 'yesNo', name: 'q2', probability: 0 },
+      ],
+      usage: { inputTokens: 200, outputTokens: 80, reasoningTokens: 60, cost: 0.0002 },
+    });
+    expect(sent).toHaveLength(1);
+    const request = sent[0]?.body as {
+      temperature: number;
+      messages: { role: string; content: string }[];
+      response_format: { json_schema: { name: string; strict: boolean } };
+    };
+    expect(request.temperature).toBe(0);
+    expect(request.response_format.json_schema).toMatchObject({ name: 'decisions', strict: true });
+    expect(request.messages[1]?.content).toContain('{"answer":"Blue."}');
+    expect(request.messages[1]?.content).toContain('"text":"Is it green?"');
+  });
+
+  it.each([
+    ['leaves a question unanswered', { answers: [{ name: 'q1', answer: true }] }],
+    [
+      'answers with a word, not a boolean',
+      {
+        answers: [
+          { name: 'q1', answer: true },
+          { name: 'q2', answer: 'no' },
+        ],
+      },
+    ],
+  ])('refuses a reply that %s', async (_name, content) => {
+    fakeFetch(answering(content));
+    const { decisions } = await loadHybrid(3);
+    await expect(decisions.decide(QUESTIONS)).rejects.toThrow('No answer for q2');
+  });
+
+  it('lets TypeSafe decide behind the same extractor, with its own client id', async () => {
+    const sent: { url: string }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        sent.push({ url });
+        return new Response(
+          JSON.stringify({
+            model: 'decision-snapshot',
+            answers: { q1: { type: 'noul', noul: 0.8 }, q2: { type: 'noul', noul: 0.3 } },
+          }),
+        );
+      }),
+    );
+    const supplied = await loadHybrid(4);
+    expect(supplied.decisions.id).toBe('typesafe:test-decision');
+    expect(supplied.extractor.id).toBe('openrouter:deepseek/deepseek-v4.1-flash-1017');
+    expect(supplied.settings).toMatchObject({ temperature: 0, provider: 'deepinfra/fp8' });
+    const reply = await supplied.decisions.decide(QUESTIONS);
+    expect(reply.answers).toEqual([
+      { kind: 'yesNo', name: 'q1', probability: 0.8 },
+      { kind: 'yesNo', name: 'q2', probability: 0.3 },
+    ]);
+    expect(sent.map(({ url }) => url)).toEqual(['https://api.typesafe.ai/v1/systemone']);
+  });
 });

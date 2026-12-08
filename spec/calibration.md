@@ -249,6 +249,30 @@ A decision recipe report keeps `replyModels` and includes the decision identity'
 - Agreement, kappa, class rates and error exclusion do not change.
 - Usage comes from the decision client, including cost only when reported; the command never estimates a price.
 
+### Hybrid recipe runs
+
+The supplied module exports `extractor`, `decisions` and `settings`, and no `model`. This is hybrid mode: a text `ModelClient` extracts verbatim items from the answer and a `DecisionClient` decides on them in one batch, as [the hybrid metric recipes](decisions.md#hybrid-metric-recipes) define. It works for `faithfulness` and `answer-relevance` only, on the same fixture files and cases as a text-model run, so the two modes compare on identical cases.
+
+Hybrid wiring with a text-model decision step is not a probability-calibrated decision model: such a client answers each yes/no question with probability 1 or 0, so every confidence is 1. Say so wherever you publish its numbers. A text-model decision client has an id that starts with `text-decisions:`, as the decision clients of [the hybrid modules](../examples/metric-recipes/model-module.md#hybrid-modules) do. Only then, after the summary of a complete hybrid run, the command prints `Hybrid wiring: extractor <id>, decisions <id>. A text-model decision step gives probabilities of 1 or 0; it is not a probability-calibrated decision model.` A decision client with another id, such as TypeSafe, gets no such line.
+
+- `extractor` with `decisions` selects hybrid. `extractor` with `model` refuses the run before the `settings` check and report reservation: `The supplied module exports extractor with model; hybrid mode needs extractor and decisions`. `extractor` with neither or both of `model` and `decisions` keeps the `got neither` and `got both` messages of [Decision recipe runs](#decision-recipe-runs).
+- Any other recipe in the fixture folders refuses the run before reservation or any supplied-client call: `<id>: no hybrid path; use --fixtures with only supported recipes`. The pilot runs recipes without a hybrid path, so it refuses hybrid mode: run development first.
+- The judge is `metricJudge(metric, { hybrid: { extractor, decisions } })` with the recipe's picker. Hybrid refuses a rubric and a temperature, so the rubric of the fixture and `settings.temperature` reach neither client. `settings` stays in the freeze for the module to apply in its own clients.
+
+Preflight runs both splits through the real hybrid scorer with local fakes.
+
+- The fake extractor returns the items of `fixtures/metric-recipes/hybrid-items.json`: the sentences of the answer, trimmed of ECMAScript whitespace, with every sentence from the 16th on joined with the 16th. A sentence is a run of characters other than `.`, `!` and `?`, then any `.`, `!` and `?`, then any spaces, tabs and line breaks. The fake decision client answers yes with probability 1.
+- Each case makes one extractor request and one decision request, hashed in call order and limited to 65,536 bytes each like any request. `requestsHash` covers both, so a changed extractor prompt, question text or evidence refuses holdout.
+- The freeze has `extractor` and `decisions` (the client ids) instead of `model`, and each recipe row has `hybridTemplate` and `hybridPromptHash` (`template` and `promptHash` of the scorer's `data.judge`). Another extractor or decision client, including a different decision client behind the same extractor, is a different freeze: holdout refuses it before reservation.
+- Development saves each recipe's `replyModels` (decision client replies) and `extractorReplyModels` after a complete run. Holdout without both lists is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`. After scoring, a decision reply-model change stops the recipe with `<id>: frozen decision reply models changed; do not tune on holdout`, and an extractor change with `<id>: frozen extractor reply models changed; do not tune on holdout`. The incomplete-run rules of decision runs apply to each list, and the decision list is checked first.
+
+The report keeps the fields of a decision recipe report and adds `extractor` and, in each recipe, `extractorReplyModels`.
+
+- `judge` is the hybrid identity of the scorer: `template` is `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`, `model` is the extractor id, and `settingsHash` covers both reply models.
+- `decisionResults` has the question breakdown and confidence of each scored case, as for a decision recipe.
+- Usage sums both stages, with cost only when both report it.
+- Agreement, kappa, class rates, error exclusion and `--trials` follow the rules of the other runs. The score of a case is the share of passing items, and its verdict needs every item and coverage question to pass.
+
 
 ## Real-data fixtures
 
@@ -385,9 +409,9 @@ faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
 
 ### The model module
 
-The module that a person supplies exports `model` or `decisions`, plus `settings`; the exclusive-export checks and decision report fields are in [Decision recipe runs](#decision-recipe-runs).
+The module that a person supplies exports `model` or `decisions`, plus `settings`, or `extractor` with `decisions` for [hybrid mode](#hybrid-recipe-runs); the exclusive-export checks and decision report fields are in [Decision recipe runs](#decision-recipe-runs).
 
 - A reply that carries `usage.cost` and `usage.reasoningTokens` lets the report show dollars and hidden tokens: `usage` of a recipe report has them when every reply gave them.
 - OpenRouter reports both on every reply (`usage.cost` and `usage.completion_tokens_details.reasoning_tokens`).
-- [The supplied-module examples](../examples/metric-recipes/model-module.md) include text models, TypeSafe and OpenAI Decisions.
+- [The supplied-module examples](../examples/metric-recipes/model-module.md) include text models, TypeSafe, OpenAI Decisions and hybrid modules.
 - The application module reads the key from its environment; no library reads it.

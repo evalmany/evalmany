@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import re
+import sys
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -352,3 +353,138 @@ def test_documented_decision_modules_use_the_real_adapter_and_application_key(
         assert sent[0]["body"]["input"] == [
             {"role": "user", "content": [{"type": "input_json", "data": request.state}]}
         ]
+
+
+def load_hybrid(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, block: int = 3, judge: str | None = None
+) -> ModuleType:
+    """Imports the hybrid module of the doc (block 3, or block 4 for TypeSafe) next to the judge."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_MODEL", "test-decision")
+    if judge is None:
+        monkeypatch.delenv("JUDGE", raising=False)
+    else:
+        monkeypatch.setenv("JUDGE", judge)
+    # The modules import each other by name and put their folder on `sys.path`.
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    for name in ("judge", "hybrid"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    (tmp_path / "judge.py").write_text(module_source(0), encoding="utf-8")
+    (tmp_path / "hybrid.py").write_text(module_source(3), encoding="utf-8")
+    name = "hybrid.py" if block == 3 else "hybrid_typesafe.py"
+    if block == 4:
+        (tmp_path / name).write_text(module_source(4), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("readme_hybrid", tmp_path / name)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+QUESTIONS = DecisionRequest(
+    {"answer": "Blue."},
+    [
+        {"kind": "yesNo", "name": "q1", "text": "Is it blue?"},
+        {"kind": "yesNo", "name": "q2", "text": "Is it green?"},
+    ],
+)
+
+
+@pytest.mark.parametrize(("judge", "temperature"), [("deepseek", 0), ("haiku", None)])
+def test_the_hybrid_extractor_is_the_text_model_and_sends_the_temperature_of_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, judge: str, temperature: int | None
+) -> None:
+    sent = fake_urlopen(monkeypatch, chat_reply())
+    module = load_hybrid(monkeypatch, tmp_path, judge=judge)
+    assert not hasattr(module, "model")
+    assert module.extractor.id == (
+        "openrouter:deepseek/deepseek-v4.1-flash-1017"
+        if judge == "deepseek"
+        else "openrouter:anthropic/claude-haiku-5.5"
+    )
+    asyncio.run(module.extractor.generate(REQUEST))
+    assert sent[0]["body"].get("temperature") == temperature
+
+
+def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_or_zero(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    body = chat_reply()
+    body["choices"][0]["message"]["content"] = json.dumps(
+        {"answers": [{"name": "q2", "answer": False}, {"name": "q1", "answer": True}]}
+    )
+    sent = fake_urlopen(monkeypatch, body)
+    module = load_hybrid(monkeypatch, tmp_path)
+    assert module.decisions.id == "text-decisions:openrouter:deepseek/deepseek-v4.1-flash-1017"
+    reply = asyncio.run(module.decisions.decide(QUESTIONS))
+    assert reply.model == "deepseek/deepseek-v4.1-flash-1017 via DeepInfra"
+    assert reply.answers == [
+        {"kind": "yesNo", "name": "q1", "probability": 1},
+        {"kind": "yesNo", "name": "q2", "probability": 0},
+    ]
+    assert reply.usage == TokenUsage(
+        input_tokens=200, output_tokens=80, reasoning_tokens=60, cost=0.0002
+    )
+    assert len(sent) == 1
+    request = sent[0]["body"]
+    assert request["temperature"] == 0
+    assert request["response_format"]["json_schema"]["name"] == "decisions"
+    assert request["response_format"]["json_schema"]["strict"] is True
+    assert '{"answer": "Blue."}' in request["messages"][1]["content"]
+    assert '"text": "Is it green?"' in request["messages"][1]["content"]
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [{"name": "q1", "answer": True}],
+        [{"name": "q1", "answer": True}, {"name": "q2", "answer": "no"}],
+        [{"name": "q1", "answer": True}, {"name": "q2", "answer": None}],
+    ],
+    ids=["unanswered", "a word", "null"],
+)
+def test_a_hybrid_reply_without_a_boolean_for_every_question_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: list[dict[str, Any]]
+) -> None:
+    body = chat_reply()
+    body["choices"][0]["message"]["content"] = json.dumps({"answers": answers})
+    fake_urlopen(monkeypatch, body)
+    module = load_hybrid(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="No answer for q2"):
+        asyncio.run(module.decisions.decide(QUESTIONS))
+
+
+def test_typesafe_decides_behind_the_same_extractor_with_its_own_client_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sent: list[str] = []
+
+    class FakeOpener:
+        def open(self, request: urllib.request.Request, **_options: object) -> io.BytesIO:
+            sent.append(request.full_url)
+            return io.BytesIO(
+                json.dumps(
+                    {
+                        "model": "decision-snapshot",
+                        "answers": {
+                            "q1": {"type": "noul", "noul": 0.8},
+                            "q2": {"type": "noul", "noul": 0.3},
+                        },
+                    }
+                ).encode()
+            )
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: FakeOpener())
+    module = load_hybrid(monkeypatch, tmp_path, block=4)
+    assert module.decisions.id == "typesafe:test-decision"
+    assert module.extractor.id == "openrouter:deepseek/deepseek-v4.1-flash-1017"
+    assert module.settings["temperature"] == 0
+    assert module.settings["provider"] == "deepinfra/fp8"
+    reply = asyncio.run(module.decisions.decide(QUESTIONS))
+    assert reply.answers == [
+        {"kind": "yesNo", "name": "q1", "probability": 0.8},
+        {"kind": "yesNo", "name": "q2", "probability": 0.3},
+    ]
+    assert sent == ["https://api.typesafe.ai/v1/systemone"]

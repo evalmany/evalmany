@@ -57,7 +57,24 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesa
 - **Identity and results.** The freeze records the decision client, question-set version and hashes before calls, then pins reply models after complete development. Holdout refuses a changed client or set before calls, and a changed reply model after scoring. Scoring errors do not hide an observed reply-model change, but missing replies alone do not prove one. The report keeps per-case question probabilities and minimum confidence in `decisionResults`. Verdicts use the set's threshold; choices use the most probable label. Agreement, kappa and rates use those labels.
 - **Usage.** Tokens come from the client. Cost is unknown unless the client reports it. Preflight checks both splits with a local fake decision client and hashes complete requests with the same byte limit. See [the contract](../../spec/calibration.md#decision-recipe-runs).
 
+## Calibrate a hybrid judge
+
+Hybrid mode (`faithfulness` and `answer-relevance`) takes `extractor` (a text model) and `decisions` (a decision client) instead of `model`. **With a text-model decision step this is hybrid wiring, not a probability-calibrated decision model**: the step answers yes or no, so every probability is 1 or 0. [The hybrid modules](model-module.md#hybrid-modules) use one OpenRouter model for both stages, or TypeSafe for decisions behind the same extractor.
+
+```sh
+# The RAGTruth folder also holds context-alignment, which has no hybrid path: copy faithfulness alone.
+mkdir -p eval-results/hybrid/ragtruth
+cp eval-results/real/ragtruth/faithfulness.v1.json eval-results/hybrid/ragtruth/
+node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/hybrid-freeze.json eval-results/hybrid-development.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/hybrid-freeze.json eval-results/hybrid-holdout.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+# Python takes the same arguments, with its own freeze and report paths.
+```
+
+- **Same cases.** The folders hold the files of the text-model runs, so hybrid and text-model results compare on identical cases. Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
+- **Selection.** A recipe without a hybrid path (any other recipe, including `preference`) is refused before calls or report reservation. So is `extractor` with `model`. The pilot has no hybrid mode: run development first.
+- **Identity and results.** The freeze records both client ids and, after complete development, the reply models of both stages. A different extractor or decision client is a different freeze. Hybrid refuses a rubric and a temperature, so the fixture rubric and `settings.temperature` reach neither client; the report keeps `decisionResults` and `extractorReplyModels`. Usage sums both stages. See [the contract](../../spec/calibration.md#hybrid-recipe-runs).
+
 
 ## Public-data calibration
 
-[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality, and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal, and a constructed response-language probe (parallel sentences, not observed model replies). The evidence page keeps agreement tables, limitations, disagreement reviews, and reproduction commands. Human labels, verifier labels, and constructed probes are not interchangeable; calibrate on held-out application data before gating.
+[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality, and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal, and a constructed response-language probe (parallel sentences, not observed model replies). [Wave 3](results/README.md#wave-3-setup) prepares hybrid runs and `answer-correctness` on EVOUNA and the Answer Equivalence dataset; it has no results yet. The evidence page keeps agreement tables, limitations, disagreement reviews, and reproduction commands. Human labels, verifier labels, and constructed probes are not interchangeable; calibrate on held-out application data before gating.

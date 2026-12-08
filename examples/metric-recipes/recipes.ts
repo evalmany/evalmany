@@ -26,6 +26,7 @@ import {
   type CalibrationReport,
   type Conversation,
   calibrate,
+  type HybridOptions,
   type JudgeTemplate,
   type LabeledOutput,
   type McpCall,
@@ -115,6 +116,8 @@ export const MIN_REAL_CASES = 20;
 export const PILOT_CASES = 20;
 /** The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels. */
 export const PILOT_RECIPES = ['faithfulness', 'citation-grounding', 'context-sufficiency'] as const;
+/** The recipes with a hybrid judge: the metrics with a built-in extraction recipe. */
+export const HYBRID_RECIPES = ['faithfulness', 'answer-relevance'] as const;
 /** The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings. */
 const PROVENANCE_KEYS = [
   'dataset',
@@ -126,6 +129,13 @@ const PROVENANCE_KEYS = [
 ] as const;
 /** Flat JSON that the person who runs the command supplies; `temperature` also goes to each judge. */
 export type Settings = Record<string, unknown> & { temperature?: number | null };
+
+/** What a run supplies: a text model, a decision client, or the two clients of a hybrid judge. */
+export type Client = ModelClient | DecisionClient | HybridOptions;
+
+/** True when a decision client decides, alone or after an extractor. */
+export const usesDecisions = (client: Client): client is DecisionClient | HybridOptions =>
+  'decide' in client || 'extractor' in client;
 
 interface RecipeInput {
   question?: string;
@@ -180,11 +190,30 @@ export interface LoadedRecipe {
 type Case = EvalCase<RecipeInput, RecipeExpected>;
 
 /** What every judge of a recipe is made with. */
-type JudgeSetup = {
-  name: string;
-  rubric: string;
-  temperature?: number;
-} & ({ model: ModelClient; decisions?: never } | { decisions: DecisionClient; model?: never });
+type JudgeSetup = { name: string } & (
+  | {
+      rubric: string;
+      temperature?: number;
+      model: ModelClient;
+      decisions?: never;
+      hybrid?: never;
+    }
+  | {
+      rubric: string;
+      temperature?: number;
+      decisions: DecisionClient;
+      model?: never;
+      hybrid?: never;
+    }
+  // Hybrid refuses a rubric and a temperature.
+  | {
+      hybrid: HybridOptions;
+      rubric?: never;
+      temperature?: never;
+      model?: never;
+      decisions?: never;
+    }
+);
 
 export interface Recipe {
   /** The id of the fixture file, and the name of the judge. */
@@ -234,17 +263,23 @@ const picks = <Ev, Label extends string>(
   template: metric.template,
   labels: metric.template.labels ?? [],
   calls: 1,
-  judge: (setup) =>
-    metricJudge(metric, {
+  judge: (setup) => {
+    const pick = (evalCase: Case, output: RecipeOutput) => {
+      fieldsOf(evalCase.input);
+      return evidence(evalCase, output);
+    };
+    // Hybrid refuses a rubric, a temperature and expected labels.
+    if (setup.hybrid !== undefined) {
+      return metricJudge(metric, { hybrid: setup.hybrid, name: setup.name, evidence: pick });
+    }
+    return metricJudge(metric, {
       ...setup,
       ...(behavior && {
         expectedLabels: behavior as MetricJudgeOptions<Label, RecipeExpected>['expectedLabels'],
       }),
-      evidence: (evalCase: Case, output: RecipeOutput) => {
-        fieldsOf(evalCase.input);
-        return evidence(evalCase, output);
-      },
-    }),
+      evidence: pick,
+    });
+  },
   ...(check && { check }),
 });
 
@@ -279,8 +314,9 @@ const compares = (
     if (setup.decisions !== undefined) {
       throw new TypeError(`${id}: no decision path; use --fixtures with only supported recipes`);
     }
+    // `recipeJudge` refused a hybrid setup for this recipe before it came here.
     return pairwiseJudge({
-      ...setup,
+      ...(setup as Extract<typeof setup, { model: ModelClient }>),
       evidence: (evalCase: Case, output: RecipeOutput) => {
         fieldsOf(evalCase.input);
         return evidence(evalCase, output);
@@ -586,14 +622,22 @@ export function recipeOf(id: string): Recipe {
   return recipe;
 }
 
-/** The judge of a fixture: the metric of its recipe, with the rubric and the temperature of the run. */
-export function recipeJudge(
-  fixture: RecipeFixture,
-  client: ModelClient | DecisionClient,
-  settings: Settings = {},
-) {
+/**
+ * The judge of a fixture: the metric of its recipe, with the rubric and the temperature of the run.
+ * A hybrid judge has neither: hybrid refuses both.
+ */
+export function recipeJudge(fixture: RecipeFixture, client: Client, settings: Settings = {}) {
+  const recipe = recipeOf(fixture.id);
+  if ('extractor' in client) {
+    if (!HYBRID_RECIPES.some((id) => id === fixture.id)) {
+      throw new TypeError(
+        `${fixture.id}: no hybrid path; use --fixtures with only supported recipes`,
+      );
+    }
+    return recipe.judge({ hybrid: client, name: fixture.id });
+  }
   const { temperature } = settings;
-  return recipeOf(fixture.id).judge({
+  return recipe.judge({
     ...('decide' in client ? { decisions: client } : { model: client }),
     name: fixture.id,
     rubric: fixture.rubric,
@@ -823,7 +867,7 @@ export async function checkFixture(
   settings: Settings = {},
 ): Promise<ModelRequest[]> {
   const { recipe, labeled } = checkedCases(fixture);
-  return (await dryRun(recipe, fixture, labeled, settings, false)).requests as ModelRequest[];
+  return (await dryRun(recipe, fixture, labeled, settings, 'model')).requests as ModelRequest[];
 }
 
 export interface DecisionSetIdentity {
@@ -835,7 +879,35 @@ export interface DecisionSetIdentity {
 /** Checks the decision path locally, including unsupported recipes, without calling the supplied client. */
 export async function checkDecisionFixture(fixture: RecipeFixture, settings: Settings = {}) {
   const { recipe, labeled } = checkedCases(fixture);
-  return dryRun(recipe, fixture, labeled, settings, true);
+  return dryRun(recipe, fixture, labeled, settings, 'decisions');
+}
+
+export interface HybridIdentity {
+  hybridTemplate: string;
+  hybridPromptHash: string;
+}
+
+/** Checks the hybrid path locally, without calling the supplied clients. */
+export async function checkHybridFixture(fixture: RecipeFixture, settings: Settings = {}) {
+  const { recipe, labeled } = checkedCases(fixture);
+  return dryRun(recipe, fixture, labeled, settings, 'hybrid');
+}
+
+const SENTENCE = /[^.!?]+[.!?]*[ \t\r\n]*/g;
+/** The most items that a hybrid extraction can have. */
+const MAX_HYBRID_ITEMS = 16;
+
+/**
+ * The items of the local fake extractor ("Hybrid recipe runs" in spec/calibration.md): the
+ * sentences of the answer, with every sentence from the last allowed one on joined with it.
+ */
+export function dryItems(answer: string): string[] {
+  return [...answer.matchAll(SENTENCE)]
+    .slice(0, MAX_HYBRID_ITEMS)
+    .map((match, index) =>
+      trimText(index === MAX_HYBRID_ITEMS - 1 ? answer.slice(match.index) : match[0]),
+    )
+    .filter((item) => item !== '');
 }
 
 function checkedCases(fixture: RecipeFixture) {
@@ -859,8 +931,12 @@ async function dryRun(
   fixture: RecipeFixture,
   labeled: LabeledOutput[],
   settings: Settings,
-  decisions: boolean,
-): Promise<{ requests: (ModelRequest | DecisionRequest)[]; decisionSet?: DecisionSetIdentity }> {
+  mode: 'model' | 'decisions' | 'hybrid',
+): Promise<{
+  requests: (ModelRequest | DecisionRequest)[];
+  decisionSet?: DecisionSetIdentity;
+  hybrid?: HybridIdentity;
+}> {
   const requests: (ModelRequest | DecisionRequest)[] = [];
   // A reply that the template accepts.
   const [firstLabel] = recipe.template.labels ?? [];
@@ -875,41 +951,58 @@ async function dryRun(
       return { text: '', model: 'dry-run', json };
     },
   };
-  const client: ModelClient | DecisionClient = decisions
-    ? {
-        id: 'dry-run',
-        async decide(request) {
-          requests.push(request);
-          return {
-            model: 'dry-run',
-            answers: request.questions.map((question) => {
-              if (question.kind === 'yesNo') return { ...question, probability: 1 };
-              const labels = question.kind === 'score' ? question.levels : question.options;
-              const probabilities = labels.map((_, index) => (index === 0 ? 1 : 0));
-              return question.kind === 'score'
-                ? { ...question, probabilities }
-                : {
-                    ...question,
-                    probabilities: Object.fromEntries(
-                      labels.map((label, index) => [label, probabilities[index] as number]),
-                    ),
-                  };
-            }),
-          };
-        },
-      }
-    : model;
-  const judge = recipeJudge(fixture, client, settings);
+  const extractor: ModelClient = {
+    id: 'dry-run',
+    async generate(request) {
+      requests.push(request);
+      const { answer } = JSON.parse(request.messages[1]?.content as string) as { answer: string };
+      return { text: JSON.stringify({ items: dryItems(answer) }), model: 'dry-run' };
+    },
+  };
+  const decisions: DecisionClient = {
+    id: 'dry-run',
+    async decide(request) {
+      requests.push(request);
+      return {
+        model: 'dry-run',
+        answers: request.questions.map((question) => {
+          if (question.kind === 'yesNo') return { ...question, probability: 1 };
+          const labels = question.kind === 'score' ? question.levels : question.options;
+          const probabilities = labels.map((_, index) => (index === 0 ? 1 : 0));
+          return question.kind === 'score'
+            ? { ...question, probabilities }
+            : {
+                ...question,
+                probabilities: Object.fromEntries(
+                  labels.map((label, index) => [label, probabilities[index] as number]),
+                ),
+              };
+        }),
+      };
+    },
+  };
+  const clients: Record<typeof mode, Client> = {
+    model,
+    decisions,
+    hybrid: { extractor, decisions },
+  };
+  const judge = recipeJudge(fixture, clients[mode], settings);
   let decisionSet: DecisionSetIdentity | undefined;
+  let hybrid: HybridIdentity | undefined;
   const checked: Scorer<unknown, unknown> = {
     ...judge,
     async score(args) {
       const result = await judge.score(args);
-      if (decisions && decisionSet === undefined) {
+      if (mode === 'decisions' && decisionSet === undefined) {
         // Built-in metric decision scorers define these identity fields on every score.
         const data = result.data as { judge: DecisionSetIdentity };
         const { decisionSetVersion, decisionSetHash, questionsHash } = data.judge;
         decisionSet = { decisionSetVersion, decisionSetHash, questionsHash };
+      }
+      if (mode === 'hybrid' && hybrid === undefined) {
+        // Built-in hybrid scorers record their identity on every score.
+        const data = result.data as { judge: { template: string; promptHash: string } };
+        hybrid = { hybridTemplate: data.judge.template, hybridPromptHash: data.judge.promptHash };
       }
       return result;
     },
@@ -918,20 +1011,21 @@ async function dryRun(
   const [first] = errors;
   if (first) throw new Error(`${fixture.id}: ${first.caseId}: ${first.message}`);
   // Without an error, each case made the calls of its judge, in the order of the cases
-  // (concurrency 1).
-  if (requests.length !== labeled.length * recipe.calls) {
-    throw new Error(`${fixture.id}: expected ${recipe.calls} request(s) for each case`);
+  // (concurrency 1). A hybrid judge also calls its extractor.
+  const calls = recipe.calls * (mode === 'hybrid' ? 2 : 1);
+  if (requests.length !== labeled.length * calls) {
+    throw new Error(`${fixture.id}: expected ${calls} request(s) for each case`);
   }
   const encoder = new TextEncoder();
   for (const [index, request] of requests.entries()) {
     const bytes = encoder.encode(canonicalJson(request)).byteLength;
     if (bytes > MAX_REQUEST_BYTES) {
       throw new RangeError(
-        `${fixture.id}: ${labeled[Math.floor(index / recipe.calls)]?.evalCase.id} request has ${bytes} UTF-8 bytes (limit ${MAX_REQUEST_BYTES})`,
+        `${fixture.id}: ${labeled[Math.floor(index / calls)]?.evalCase.id} request has ${bytes} UTF-8 bytes (limit ${MAX_REQUEST_BYTES})`,
       );
     }
   }
-  return { requests, ...(decisionSet && { decisionSet }) };
+  return { requests, ...(decisionSet && { decisionSet }), ...(hybrid && { hybrid }) };
 }
 
 // --- Calibration of one recipe -----------------------------------------------------------------
@@ -950,6 +1044,8 @@ export interface Coverage {
 export interface RecipeReport extends CalibrationReport {
   id: string;
   replyModels: string[];
+  /** Only a hybrid run has it: the models that answered the extractor. */
+  extractorReplyModels?: string[];
   complete: boolean;
   coverage?: Coverage;
   decisionResults?: DecisionResult[];
@@ -1130,10 +1226,45 @@ async function scoreTrials(
   };
 }
 
+const watchedModel = (client: ModelClient, seen: Set<string>): ModelClient => ({
+  id: client.id,
+  async generate(request, signal) {
+    const reply = await client.generate(request, signal);
+    seen.add(reply.model);
+    return reply;
+  },
+});
+
+const watchedDecisions = (client: DecisionClient, seen: Set<string>): DecisionClient => ({
+  id: client.id,
+  async decide(request, signal) {
+    const reply = await client.decide(request, signal);
+    seen.add(reply.model);
+    return reply;
+  },
+});
+
+/** The clients of a run, which record the models that answered: the extractor's apart. */
+function observing(
+  model: Client,
+  replyModels: Set<string>,
+  extractorReplyModels: Set<string>,
+): Client {
+  if ('extractor' in model) {
+    return {
+      extractor: watchedModel(model.extractor, extractorReplyModels),
+      decisions: watchedDecisions(model.decisions, replyModels),
+    };
+  }
+  return 'decide' in model
+    ? watchedDecisions(model, replyModels)
+    : watchedModel(model, replyModels);
+}
+
 /** Errors stay out of agreement. The report is complete when the judge scored every selected case. */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
-  model: ModelClient | DecisionClient,
+  model: Client,
   settings: Settings,
   run: Run,
 ): Promise<RecipeReport> {
@@ -1145,24 +1276,8 @@ export async function calibrateRecipe(
       : fixture.cases.filter((item) => item.split === run.mode);
   const labeled = items.map((item) => projectedCase(recipe, item));
   const replyModels = new Set<string>();
-  const observed: ModelClient | DecisionClient =
-    'decide' in model
-      ? {
-          id: model.id,
-          async decide(request, signal) {
-            const reply = await model.decide(request, signal);
-            replyModels.add(reply.model);
-            return reply;
-          },
-        }
-      : {
-          id: model.id,
-          async generate(request, signal) {
-            const reply = await model.generate(request, signal);
-            replyModels.add(reply.model);
-            return reply;
-          },
-        };
+  const extractorReplyModels = new Set<string>();
+  const observed = observing(model, replyModels, extractorReplyModels);
   const judge = recipeJudge(fixture, observed, settings);
   const decisions = new Map<string, DecisionResult>();
   const trialLabels = new Map<string, (TrialLabel | null)[]>();
@@ -1175,9 +1290,9 @@ export async function calibrateRecipe(
       } else {
         const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
         trialLabels.set(args.evalCase.id, labels);
-        result = await scoreTrials(judge, recipe, args, labels, 'decide' in model);
+        result = await scoreTrials(judge, recipe, args, labels, usesDecisions(model));
       }
-      if ('decide' in model) {
+      if (usesDecisions(model)) {
         // Built-in metric decision scorers return this breakdown on every successful score.
         const { questions, confidence, trials: breakdowns } = result.data as DecisionResult;
         decisions.set(args.evalCase.id, {
@@ -1201,9 +1316,10 @@ export async function calibrateRecipe(
   return {
     id: fixture.id,
     replyModels: [...replyModels].sort(),
+    ...('extractor' in model && { extractorReplyModels: [...extractorReplyModels].sort() }),
     complete: report.n === labeled.length && report.errors.length === 0,
     ...(recipe.project && { coverage: coverageOf(items, report) }),
-    ...('decide' in model && {
+    ...(usesDecisions(model) && {
       decisionResults: report.results.map(({ caseId }) => decisions.get(caseId) as DecisionResult),
     }),
     ...(trials > 1 && {

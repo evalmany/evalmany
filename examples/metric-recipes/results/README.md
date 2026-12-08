@@ -296,4 +296,86 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.
 uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/w2/freeze-flores-deepseek-py.json eval-results/w2/holdout-flores-deepseek-py.json --fixtures examples/metric-recipes/real/samples/flores
 ```
 
+## Wave 3 setup
+
+No results yet. Wave 3 prepares two measurements with the models of Waves 1 and 2 (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, provider pinned), in both languages, with a total paid budget of USD 10:
+
+- **Hybrid mode** for `faithfulness` and `answer-relevance` on the RAGTruth and WikiEval fixtures of Wave 1. The cases, labels and file bytes are those of the text-model runs, so hybrid and text-model agreement compare on identical cases. The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
+- **`answer-correctness`** on two public sets that people labeled.
+
+**Label every hybrid number as hybrid wiring with a text-model decision step, not a probability-calibrated decision model.** The decision step of [the hybrid module](../model-module.md#hybrid-modules) asks the same text model for yes or no, so each probability is 1 or 0 and every confidence is 1. A second pass with TypeSafe decisions behind the same extractor has its own freeze, because its decision client id differs. Hybrid refuses a rubric and a temperature, so the fixture rubric does not reach it; the module sets the temperature of its settings in each request.
+
+| Folder               | Recipe                                  | Source (pinned)                                                                                  | Sample    | License and decision                                                                                                                            | Cases per label, development / holdout                                                     |
+| -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `evouna`             | `answer-correctness` (primary)          | `wangcunxiang/QA-Eval` 90007d3: `EVOUNA/NQ.json`, `TQ.json`; human labels of five systems        | committed | Apache-2.0; the questions are Natural Questions (CC BY-SA 3.0) and TriviaQA, and providers of the answers may set terms, credited in the notice | 20 / 100 of each of pass and fail; 2 / 10 per question source, system and label            |
+| `answer-equivalence` | `answer-correctness` (short-answer set) | `google-research-datasets/answer-equivalence-dataset` 5032298: `ae_dev` (development), `ae_test` | committed | Apache-2.0; the text is SQuAD (CC BY-SA 4.0), credited in the notice                                                                            | 20 pass, 10 + 10 fail / 100 pass, 50 + 50 fail (completely different, information removed) |
+
+- **EVOUNA labels.** The authors judged "correct according to the question and golden answers" (Cohen's kappa 0.86 to 0.92 on NQ and 0.97 to 1.00 on TriviaQA for 500 repeated items). With a direct answer followed by an explanation they judged the direct answer only: that is the pass rule, where an extra claim does not fail. They also mark spelling mistakes wrong and accept a coarser answer when the question allows it; the metric says neither. The reference lists all golden answers as `Any one of these answers is correct: A; B`, because half of the rows have alternatives and the first is not the main one. The converter drops 652 `improper` rows (time-sensitive questions and unusable golden answers) and six answers without a judgment or text.
+- **Answer Equivalence labels.** Raters see the question, the passage, the reference and a span that a reader predicted. A pair is equivalent when it is not completely different and conveys at least the same information. The converter maps equivalent to pass, and completely different or information removed to fail. It drops pairs whose raters disagree on the label (296), pairs failed for an added claim (1, which the metric allows) and failing pairs whose raters do not all give one reason, completely different or information removed (12: in the data, raters who disagree on why). The raters saw the passage and the judge does not, which the authors found to matter for 2% to 3% of the pairs. Raters passed some candidates that change a number (`£3,000 to £21,000` for `£21,000`), which the metric would fail.
+- **Not used.** MOCHA has hidden test labels and 1 to 5 scores with no pass threshold. The OpenQA-eval human labels of Kamalloo et al. cover only Natural Questions answers of language models, which EVOUNA already holds.
+
+The estimate below multiplies the request sizes of the fixtures by the Wave 1 prices (DeepSeek USD 0.098 and 0.294 per million input and output tokens, Haiku 0.10 and 0.50) at 4 bytes a token, Haiku taking 1.8 times the input tokens of DeepSeek as in Wave 1. These are estimates until the first development run measures them, and each cell is one language: the Python runs cost the same again.
+
+| Run (TypeScript)                               | Cases | DeepSeek | Haiku |
+| ---------------------------------------------- | ----- | -------- | ----- |
+| `faithfulness` hybrid, RAGTruth                | 360   | $0.12    | $0.24 |
+| `answer-relevance` hybrid, WikiEval            | 100   | $0.02    | $0.04 |
+| `answer-correctness`, EVOUNA                   | 240   | $0.02    | $0.05 |
+| `answer-correctness`, Answer Equivalence       | 240   | $0.02    | $0.05 |
+| **Both languages, all four rows, both judges** |       | $0.36    | $0.76 |
+
+The two judges and both languages cost about USD 1.1. The TypeSafe pass adds the extractor calls (about USD 0.05 and 0.10 for the two judges) and the TypeSafe fees, which no table here knows. The text-model decision step is the largest part of a hybrid case, because the decision request holds the request, the answer, the items and the sources.
+
+**The pilot is the development run.** The pilot command runs `faithfulness`, `citation-grounding` and `context-sufficiency` and nothing else, and hybrid mode has only the first, so it cannot run these sets. A development run has 40 to 120 cases and costs under USD 0.1: read its usage, reasoning tokens, cost and errors before holdout.
+
+The commands, in order. Make `eval-results/` as in [the paid smoke run](../README.md#run-the-paid-smoke-calibration), copy [the text model module](../model-module.md#text-model-through-openrouter) to `eval-results/judge.mjs` and `eval-results/judge.py`, and [the hybrid module](../model-module.md#hybrid-modules) to `eval-results/hybrid.mjs` and `eval-results/hybrid.py`. Run outside the doubled DeepSeek hours of Wave 1.
+
+```sh
+# 0. Once: rebuild the two manifest-only sets, and make a folder with faithfulness alone (hybrid has no path for context-alignment).
+mkdir -p eval-results/w3 eval-results/hybrid/ragtruth
+node examples/metric-recipes/real/ragtruth.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/wikieval.ts --cache ../trialkit-cache
+cp eval-results/real/ragtruth/faithfulness.v1.json eval-results/hybrid/ragtruth/
+
+# 1. TypeScript development: answer-correctness on both sets, then hybrid, for each judge. Read the reports.
+for J in deepseek haiku; do
+  for SET in evouna answer-equivalence; do
+    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w3/freeze-$SET-$J.json eval-results/w3/dev-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  done
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-hybrid-$J.json eval-results/w3/dev-hybrid-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+
+# 2. TypeScript holdout, once, with the same freezes.
+for J in deepseek haiku; do
+  for SET in evouna answer-equivalence; do
+    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w3/freeze-$SET-$J.json eval-results/w3/holdout-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  done
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-hybrid-$J.json eval-results/w3/holdout-hybrid-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+
+# 3. Python: the same two steps with their own freezes. The summarizer ignores -py.json files.
+for J in deepseek haiku; do
+  for SET in evouna answer-equivalence; do
+    JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/w3/freeze-$SET-$J-py.json eval-results/w3/dev-$SET-$J-py.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  done
+  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py development eval-results/w3/freeze-hybrid-$J-py.json eval-results/w3/dev-hybrid-$J-py.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+for J in deepseek haiku; do
+  for SET in evouna answer-equivalence; do
+    JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/w3/freeze-$SET-$J-py.json eval-results/w3/holdout-$SET-$J-py.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  done
+  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py holdout eval-results/w3/freeze-hybrid-$J-py.json eval-results/w3/holdout-hybrid-$J-py.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+
+# 4. TypeScript with TypeSafe decisions behind the same extractor (set TYPESAFE_API_KEY and DECISION_MODEL; copy hybrid-typesafe.mjs).
+for J in deepseek haiku; do
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-hybrid-typesafe-$J.json eval-results/w3/dev-hybrid-typesafe-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+for J in deepseek haiku; do
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/w3/freeze-hybrid-typesafe-$J.json eval-results/w3/holdout-hybrid-typesafe-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
+done
+```
+
+Run each holdout once, after the development freezes; do not rerun it to choose a better result. The judge identities differ with the provider and the settings, so a change of either needs a new freeze.
+
 Definitions and data contracts: [judge templates](../../../spec/judge-templates/README.md#metric-templates), [fixture contract, real-data rules and report](../../../spec/calibration.md#metric-recipe-calibration), [TypeScript API](../../../packages/judge/README.md#metric-judges), [Python API](../../../python/judge/README.md#metric-judges).

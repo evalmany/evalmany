@@ -671,7 +671,7 @@ describe('the numbers of the README results', () => {
 });
 
 describe('the numbers of the README Wave 2 results', () => {
-  const section = readme.split('## Wave 2 results')[1] ?? '';
+  const section = readme.split('## Wave 2 results')[1]?.split('## Wave 3')[0] ?? '';
   const current = wave2.entries.filter(({ status }) => status === 'complete');
   const wave2EntryOf = (recipe: string, model: string) =>
     current.find(
