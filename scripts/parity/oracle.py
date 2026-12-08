@@ -37,6 +37,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from case_ops import op_trace_file, op_write_draft
 from otel_ops import exported_spans, exported_wire, wire_fields
 from scorer_ops import score_request
 
@@ -493,6 +494,8 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "read": op_read,
     "caseFile": op_case_file,
     "scorer": op_scorer,
+    "traceFile": op_trace_file,
+    "writeDraft": op_write_draft,
     "scenario": op_scenario,
     "cli": op_cli,
     "junit": op_junit,

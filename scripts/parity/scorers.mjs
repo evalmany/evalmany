@@ -3,29 +3,67 @@ import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { isMisuse } from '../../packages/core/dist/esm/errors.js';
 import {
+  abruptCutoff,
+  agentResponsiveness,
+  audioClipping,
+  audioDropout,
+  audioGlitch,
+  audioIntegrity,
+  audioLoop,
+  deadStream,
+  heldTone,
+  responseLatency,
+  voiceReliability,
+} from '../../packages/scorers/dist/esm/audio.js';
+import {
+  bleu,
   editDistance,
   exact,
   includes,
+  jsonSimilarity,
+  listMatch,
+  loopCheck,
+  membership,
   numeric,
   regex,
+  rouge,
   schema,
   setMatch,
   toolCalls,
   toolPolicy,
 } from '../../packages/scorers/dist/esm/index.js';
 import { expectSame, okOf } from './check.mjs';
+import { lexicalRows, loopCheckRows, numericRows, structureRows } from './scorer-rows.mjs';
+import { audioScorerNames, callScorerNames, voiceCalls } from './voice-rows.mjs';
 import { wellFormedText } from './wire.mjs';
 
 const scorers = {
+  bleu,
   editDistance,
   exact,
   includes,
+  jsonSimilarity,
+  listMatch,
+  loopCheck,
+  membership,
   numeric,
   regex,
+  rouge,
   schema,
   setMatch,
   toolCalls,
   toolPolicy,
+  abruptCutoff,
+  agentResponsiveness,
+  audioClipping,
+  audioDropout,
+  audioGlitch,
+  audioIntegrity,
+  audioLoop,
+  deadStream,
+  heldTone,
+  responseLatency,
+  voiceReliability,
 };
 
 const scorerFixture = JSON.parse(
@@ -220,6 +258,14 @@ const limitRows = toolCallLimits.flatMap(({ options: mode, limit }) =>
   })),
 );
 
+// The samples of an audio clip travel as base64 text; a scorer takes bytes.
+function nodeAudio(value) {
+  if (Array.isArray(value)) return value.map(nodeAudio);
+  if (value === null || typeof value !== 'object') return value;
+  if ('pcm' in value) return { ...value, pcm: Buffer.from(value.pcm, 'base64') };
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, nodeAudio(item)]));
+}
+
 export async function scorerAnswer(row) {
   try {
     const settings = { ...row.options };
@@ -232,18 +278,27 @@ export async function scorerAnswer(row) {
     const scorer = scorers[row.scorer](settings);
     const result = await scorer.score({
       evalCase: { id: 'c', input: 'q', expected: row.expected },
-      output: row.output,
+      output: audioScorerNames.includes(row.scorer) ? nodeAudio(row.output) : row.output,
       ctx: { ...context, spans: row.spans ?? [] },
       spans: row.spans,
     });
-    return { ok: { value: result.value, pass: result.pass, reason: result.reason } };
+    return {
+      ok: {
+        value: result.value,
+        pass: result.pass,
+        reason: result.reason,
+        data: result.data ?? null,
+      },
+    };
   } catch (error) {
     return { error: { kind: isMisuse(error) ? 'misuse' : 'invalid', reason: error.message } };
   }
 }
 
 export function scorerProperties(oracle) {
-  async function compare(row) {
+  // Both languages get the row as the oracle reads it: `-0` is `0`, and a missing key is absent.
+  async function compare(generatedRow) {
+    const row = JSON.parse(JSON.stringify(generatedRow));
     const ts = await scorerAnswer(row);
     const py = okOf(await oracle.ask({ op: 'scorer', row }));
     expectSame(ts, py, JSON.stringify(row));
@@ -264,6 +319,45 @@ export function scorerProperties(oracle) {
       seed: 92,
       arbitrary: generated,
       predicate: compare,
+    },
+    {
+      name: 'scorers: generated rouge, bleu and membership',
+      runs: 150,
+      seed: 191,
+      arbitrary: lexicalRows,
+      predicate: compare,
+    },
+    {
+      name: 'scorers: generated list matches and JSON similarity',
+      runs: 150,
+      seed: 192,
+      arbitrary: structureRows,
+      predicate: compare,
+    },
+    {
+      name: 'scorers: generated loop checks',
+      runs: 150,
+      seed: 193,
+      arbitrary: loopCheckRows,
+      predicate: compare,
+    },
+    {
+      name: 'scorers: generated numeric scale and relative tolerance',
+      runs: 150,
+      seed: 194,
+      arbitrary: numericRows,
+      predicate: compare,
+    },
+    {
+      name: 'scorers: generated audio and voice calls',
+      runs: 100,
+      seed: 195,
+      arbitrary: voiceCalls,
+      async predicate({ call, replies, exchanges }) {
+        for (const scorer of callScorerNames) await compare({ scorer, output: call, options: {} });
+        await compare({ scorer: 'audioClipping', output: replies, options: {} });
+        await compare({ scorer: 'responseLatency', output: exchanges, options: {} });
+      },
     },
     {
       name: 'scorers: the tool call limits of the shared fixture',

@@ -333,6 +333,21 @@
         [100, [[1050], [525], [-1050], [-525], [0]]]
       ]
     },
+    "peaks512": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[100, [[512], [256], [-512], [-256], [0]]]]
+    },
+    "positivePeak511": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[100, [[511], [255], [-1000], [-500], [0]]]]
+    },
+    "negativePeak511": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [[100, [[1000], [500], [-511], [-255], [0]]]]
+    },
     "peakPastTolerance": {
       "sampleRateHz": 1000,
       "channels": 1,
@@ -776,6 +791,32 @@
         "sampleRateHz": 1000,
         "channel": 0
       }
+    },
+    {
+      "name": "held tone with peaks of 512 is at the peak limit",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "peaks512" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 400,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone with a positive peak of 511 is under the peak limit",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "positivePeak511" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone with a negative peak of 511 is under the peak limit",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "negativePeak511" }],
+      "eligible": 1
     },
     {
       "name": "peak change past one twentieth of the first peak restarts the run",

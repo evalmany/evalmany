@@ -5,8 +5,11 @@
 // description of a value, the check of a value in an event, the nesting check, the text of a
 // number, Wilson intervals, pass@k and the difference of two rates, the class of a thrown value,
 // the dataset hash, the readers of run files and folders and of JSON Lines, CSV, YAML and TOML case
-// files and their hashes, the scorers, Fisher tails, the text, Markdown and JSON of `trialkit
-// compare` and `trialkit report`, init workspace globs, JUnit XML, OpenTelemetry spans, and runs of scenarios (outcomes,
+// files and their hashes, the YAML and JSON Lines drafts that each language writes and both read,
+// the scorers (the shared corpus, and generated rows for text, list, JSON, loop, numeric, audio and
+// voice scorers), the traces and cases that `readTraces` and `casesFromTraces` make of changed
+// fixture files, Fisher tails, the text, Markdown and JSON of `trialkit compare` and `trialkit
+// report`, init workspace globs, JUnit XML, OpenTelemetry spans, and runs of scenarios (outcomes,
 // counts, set checks, summary, and whole events). The comparison of an event replaces only a run
 // id, a timestamp, a duration, the offset of a log line, an error stack and the package name of the
 // core. When concurrency is above 1, it groups events of cases that ran together by case. A serial
@@ -33,6 +36,7 @@ import { readerProperties } from './parity/reader.mjs';
 import { runProperties } from './parity/run.mjs';
 import { scenarioProperties } from './parity/scenarios.mjs';
 import { scorerProperties } from './parity/scorers.mjs';
+import { traceProperties } from './parity/traces.mjs';
 import { valueProperties } from './parity/values.mjs';
 
 const parts = process.argv.slice(2);
@@ -49,6 +53,7 @@ try {
       ...casesProperties(oracle, { directory }),
       ...caseFileProperties(oracle, { directory }),
       ...scorerProperties(oracle),
+      ...traceProperties(oracle, { directory }),
       ...cliProperties(oracle, { directory }),
       ...initGlobsProperties(oracle),
       ...junitProperties(oracle, { directory }),
