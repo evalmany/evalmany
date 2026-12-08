@@ -20,6 +20,20 @@
       "failure": "decoded-response cap"
     },
     {
+      "name": "empty-json",
+      "media": "application/json",
+      "hexChunks": [],
+      "failure": null,
+      "skipped": true
+    },
+    {
+      "name": "byte-order-mark-json",
+      "media": "application/json",
+      "hexChunks": ["efbbbf"],
+      "failure": null,
+      "skipped": true
+    },
+    {
       "name": "invalid-utf8-json",
       "media": "application/json",
       "hexChunks": ["22ff22"],

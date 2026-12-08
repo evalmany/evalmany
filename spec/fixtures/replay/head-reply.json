@@ -1,0 +1,4 @@
+[
+  { "name": "json", "media": "application/json", "body": "{\"ok\":1}" },
+  { "name": "stream", "media": "text/event-stream", "body": "data: ok\n\n" }
+]

@@ -184,48 +184,51 @@ describe('streaming responses', () => {
     });
   });
 
-  it('records newline-delimited JSON chunks and replays their byte chunk order', async () => {
-    const chunks = ['{"choice":{"text":"one"}}\n', '{"choice":{"text":"two"}}\n'];
-    const cassette: Cassette = [];
-    const encoder = new TextEncoder();
-    let saves = 0;
-    const real: typeof fetch = async () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-            controller.close();
+  it.each(['application/x-ndjson', 'application/ndjson', 'application/json-seq'])(
+    'records %s chunks and replays their byte chunk order',
+    async (media) => {
+      const chunks = ['{"choice":{"text":"one"}}\n', '{"choice":{"text":"two"}}\n'];
+      const cassette: Cassette = [];
+      const encoder = new TextEncoder();
+      let saves = 0;
+      const real: typeof fetch = async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+              controller.close();
+            },
+          }),
+          {
+            status: 202,
+            headers: {
+              'content-type': media,
+              'x-replay-id': 'json-1',
+            },
           },
-        }),
-        {
-          status: 202,
-          headers: {
-            'content-type': 'application/x-ndjson',
-            'x-replay-id': 'json-1',
-          },
+        );
+      const url = 'https://api.example.test/v1/stream';
+      const record = recordingFetch(real, cassette, {
+        save: () => {
+          saves += 1;
         },
-      );
-    const url = 'https://api.example.test/v1/stream';
-    const record = recordingFetch(real, cassette, {
-      save: () => {
-        saves += 1;
-      },
-    });
-    const live = await record(url);
+      });
+      const live = await record(url);
 
-    expect(await readChunks(live)).toEqual(chunks);
-    await record.close();
-    expect(cassette).toMatchObject([
-      {
-        request: { method: 'GET', url },
-        responses: [{ status: 202, chunks }],
-      },
-    ]);
-    expect(saves).toBe(1);
-    const replayed = await replayFetch(cassette)(url);
-    expect(replayed.headers.get('content-type')).toBe('application/x-ndjson');
-    expect(await readChunks(replayed)).toEqual(chunks);
-  });
+      expect(await readChunks(live)).toEqual(chunks);
+      await record.close();
+      expect(cassette).toMatchObject([
+        {
+          request: { method: 'GET', url },
+          responses: [{ status: 202, chunks }],
+        },
+      ]);
+      expect(saves).toBe(1);
+      const replayed = await replayFetch(cassette)(url);
+      expect(replayed.headers.get('content-type')).toBe(media);
+      expect(await readChunks(replayed)).toEqual(chunks);
+    },
+  );
 });
 
 for (const cancel of [false, true]) {

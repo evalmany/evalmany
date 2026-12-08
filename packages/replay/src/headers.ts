@@ -60,3 +60,28 @@ export function responseContentType(value: string): { field: string; media: stri
   }
   return first;
 }
+
+const STREAM_TYPES = new Set([
+  'text/event-stream',
+  'application/x-ndjson',
+  'application/ndjson',
+  'application/json-seq',
+]);
+
+/**
+ * How to record a reply to a request of this method and of this `Content-Type`, with the field that
+ * a stream cassette keeps, or `undefined` for a reply that is not recordable. A HEAD reply has no
+ * body to record.
+ */
+export function responseKind(
+  method: string,
+  value: string | null,
+): { kind: 'json' | 'stream'; field: string } | undefined {
+  const parsed = value === null || method === 'HEAD' ? undefined : responseContentType(value);
+  if (parsed === undefined) return undefined;
+  const { field, media } = parsed;
+  if (STREAM_TYPES.has(media)) return { kind: 'stream', field };
+  return media === 'application/json' || media.endsWith('+json')
+    ? { kind: 'json', field }
+    : undefined;
+}

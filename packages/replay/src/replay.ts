@@ -43,8 +43,6 @@ const OPTIONS = optionNames<ReplayOptions>({
   hint: true,
 });
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
-
 /**
  * Returns a `fetch` that answers from `cassette` and never calls the network. A request gets the
  * first response that the cassette holds for it, and the next call of the same request gets the
@@ -62,7 +60,15 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
  * aborted rejects, as `fetch` does.
  */
 export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch {
-  const who = 'replayFetch';
+  return createReplayFetch(cassette, options, 'replayFetch');
+}
+
+/** The Node setup replays with its own name in the errors. */
+export function createReplayFetch(
+  cassette: Cassette,
+  options: ReplayOptions | undefined,
+  who: string,
+): typeof globalThis.fetch {
   const {
     matchHeaders,
     redactQuery,
@@ -100,10 +106,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
 /** A 404 answer with the body `{ "error": { "message": … } }`, the shape that SDKs read. */
 function notFound(parts: (string | undefined)[]): Response {
   const message = parts.filter((part) => part !== undefined).join(' ');
-  return new Response(JSON.stringify({ error: { message } }), {
-    status: 404,
-    headers: JSON_HEADERS,
-  });
+  return responseFrom({ status: 404, body: { error: { message } } });
 }
 
 /** The 404 answer for a request whose `recorded` responses are all used. */

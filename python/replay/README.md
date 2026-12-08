@@ -151,7 +151,7 @@ In record mode, HTTPX uses its native transport without environment settings unl
 - **Plain JSON only:** Factories accept exact `list` and `dict` objects, strings, finite numbers, booleans, and `None`. Subclasses, non-string keys, callables, and cycles fail before upstream or save.
 - **Copies & overflow:** Wrappers use deep copies. Captured responses and file reads normalize numeric overflow outside request keys to `None`. Request-key depth limits do not apply to responses or the file envelope.
 - **Transport wiring:** Use `trialkit.replay.httpx2` with httpx2 and `trialkit.replay.httpx` with httpx. Upstream transports must match the client's sync or async interface; client contexts enter and exit the upstream context, and explicit close closes the upstream transport.
-- **Stdlib adapters:** Share matching, modes, and counters with HTTPX transports, but transfer complete bodies (non-empty streams become one text chunk). Each replayed stream reply gets its own header mapping, so edits do not mutate the cassette or later saves. Model clients keep their own status checks, retries, and deadlines.
+- **Stdlib adapters:** Share matching, modes, and counters with HTTPX transports, but transfer complete bodies (non-empty streams become one text chunk). Each replayed stream reply gets its own header mapping, so edits do not mutate the cassette or later saves. Model clients keep their own status checks, retries, and deadlines. A reply over the 16 MiB decoded-response cap is returned live and not recorded; `recording_http` stays silent about it, and `cassette_transport` fails its next request and `close()`.
 
 | Option          | Default    | Meaning                                                                                                                                       |
 | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -171,7 +171,7 @@ In record mode, HTTPX uses its native transport without environment settings unl
 
 ### Matching rules
 
-- **Methods & URLs:** Methods compare in uppercase. URLs drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order. Non-default ports, including `0`, stay distinct.
+- **Methods & URLs:** Methods compare in uppercase. URLs must be absolute `http://host/…` or `https://host/…` URLs; another scheme or spelling is misuse. Keys drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order. Non-default ports, including `0`, stay distinct.
 - **Bodies & depth:** Bodies must be buffered UTF-8; multipart fails before upstream access. JSON keys ignore whitespace and key order up to 500 body containers; deeper bodies match as exact text. No body matches only no body.
 - **Query UTF-8:** Query names and values must be valid UTF-8 after percent-decoding, even when redacted. Live requests with genuine U+FFFD still match.
 - **Hostnames & IPv6:** Use ASCII or valid WHATWG punycode hostnames. Python rejects hosts that are non-ASCII after percent-decoding (raw or escaped) in requests and cassettes; errors name only the host with the punycode hint, never the URL, path, or query. Native httpx2/httpx may pass pre-encoded ASCII names; stdlib transports see the raw host.
@@ -189,7 +189,7 @@ In record mode, HTTPX uses its native transport without environment settings unl
 
 ## Recording bounds and failures
 
-- **Eligible responses:** Saves 2xx JSON (without a non-null `error` member) and 2xx SSE, NDJSON, or JSON-sequence streams. Native recorders skip `HEAD` responses and empty JSON bodies; noneligible responses pass through.
+- **Eligible responses:** Saves 2xx JSON (without a non-null `error` member) and 2xx SSE, NDJSON, or JSON-sequence streams. Recorders skip `HEAD` responses and empty JSON bodies; noneligible responses pass through.
 - **Replayed JSON & hand-written streams:** Replayed JSON uses `content-type: application/json` instead of provider headers. Hand-written stream headers need HTTP token names and Latin-1 values without NUL, CR, or LF (omit `content-encoding` or use `identity` since chunks are decoded).
 - **`Content-Type` agreement:** Repeated or coalesced `Content-Type` fields must name the same eligible media type (`urllib_transport` joins repeated fields; commas inside quoted parameters do not split values). Conflicting values pass through unrecorded.
 - **Buffering & 16 MiB caps:** HTTPX and HTTPX2 buffer eligible replies up to a **16 MiB decoded-response cap** and a separate **16 MiB raw-read cap**. Buffered replies keep live headers and decoded bytes (including bytes after `[DONE]`); raw iteration raises `StreamConsumed`.

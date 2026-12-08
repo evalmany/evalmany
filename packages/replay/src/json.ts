@@ -1,3 +1,4 @@
+import { plainJsonContainerKind } from '@trialkit/core/internal';
 import { isPlainObject, misuseError } from '@trialkit/core/util';
 
 type Container = unknown[] | Record<string, unknown>;
@@ -46,9 +47,9 @@ function copyValue(item: unknown, state: CopyState): unknown {
   if (typeof item !== 'object')
     return refusePlainJson(state, 'expected an array, object, or finite JSON scalar');
   if (state.ancestors.has(item)) return refusePlainJson(state, 'cycles are not allowed');
-  const array = Array.isArray(item);
-  if (!plainPrototype(item, array))
+  if (plainJsonContainerKind(item) === undefined)
     return refusePlainJson(state, 'arrays and objects must not have custom prototypes');
+  const array = Array.isArray(item);
   const keys = Reflect.ownKeys(item);
   if (array && !indexedKeys(item, keys)) {
     return refusePlainJson(state, 'arrays must have consecutive indexed data elements only');
@@ -87,24 +88,6 @@ function copyMember(frame: CopyFrame, state: CopyState): void {
       writable: true,
     });
   } else target[key] = child;
-}
-
-function plainPrototype(value: object, array: boolean): boolean {
-  const prototype: object | null = Object.getPrototypeOf(value);
-  const builtin = array ? Array : Object;
-  if (prototype === builtin.prototype) return true;
-  if (prototype === null) return false;
-  // Plain containers may come from another realm; only its actual built-in prototype qualifies.
-  const prototypeConstructor: unknown = Object.getOwnPropertyDescriptor(
-    prototype,
-    'constructor',
-  )?.value;
-  return (
-    typeof prototypeConstructor === 'function' &&
-    Object.getOwnPropertyDescriptor(prototypeConstructor, 'prototype')?.value === prototype &&
-    Function.prototype.toString.call(prototypeConstructor) ===
-      Function.prototype.toString.call(builtin)
-  );
 }
 
 /** Parsed JSON may contain overflow doubles; normalize them without changing the live bytes. */

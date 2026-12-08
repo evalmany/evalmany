@@ -98,7 +98,7 @@ def test_protocol_record_replay_auto_and_save_share_the_cassette_contract(
 
 
 def test_auto_selection_does_not_keep_unrecorded_keys() -> None:
-    state = State([], recording=True, mode="auto")
+    state = State([], who="recording_http", recording=True, mode="auto")
     for path in ("a", "b", "a"):
         request, key = state.request("GET", f"{URL}/{path}", {}, b"")
         assert state.select(request, key) is None

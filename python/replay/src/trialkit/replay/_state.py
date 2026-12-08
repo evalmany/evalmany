@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from typing import Literal
 from urllib.parse import parse_qsl, urlsplit
 
-from trialkit.core import InfrastructureError
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._cassette import (
+    TOKEN,
     body_paths,
     canonical_url,
     credential,
@@ -38,18 +38,18 @@ MAX_STREAM_BYTES = 16 * 1024 * 1024
 MAX_RAW_STREAM_BYTES = 16 * 1024 * 1024
 
 
-def check_stream_bytes(size: int, *, raw: bool = False) -> None:
+def check_response_bytes(size: int, *, raw: bool = False) -> None:
+    """Raise `OverflowError` for a reply that a cassette must not keep."""
     if size > (MAX_RAW_STREAM_BYTES if raw else MAX_STREAM_BYTES):
         cap = "raw-read" if raw else "decoded-response"
-        raise InfrastructureError(
-            f"recording transport: stream exceeds the 16 MiB {cap} cap; "
+        raise OverflowError(
+            f"response exceeds the 16 MiB {cap} cap; "
             "the cassette was not saved. Re-record the response."
         )
 
 
 ResponseKind = Literal["json", "stream"]
-_TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
-_MEDIA = re.compile(f"{_TOKEN}/{_TOKEN}")
+_MEDIA = re.compile(f"{TOKEN}/{TOKEN}")
 
 
 def _media_fields(field: str) -> Iterator[str]:
@@ -72,8 +72,11 @@ def _media_fields(field: str) -> Iterator[str]:
     yield "" if quoted else field[start:].strip(" \t")
 
 
-def response_kind(status: int, fields: Iterable[str]) -> tuple[ResponseKind, str] | None:
-    if not 200 <= status <= 299 or status in (204, 205):
+def response_kind(
+    method: str, status: int, fields: Iterable[str]
+) -> tuple[ResponseKind, str] | None:
+    """How to record a reply, or None for a reply that no recorder keeps."""
+    if method == "HEAD" or not 200 <= status <= 299 or status in (204, 205):
         return None
     content_type = media = ""
     for field in fields:
@@ -91,7 +94,10 @@ def response_kind(status: int, fields: Iterable[str]) -> tuple[ResponseKind, str
 
 
 def json_response(status: int, text: str) -> CassetteResponse | None:
-    body = loads(text.removeprefix("\ufeff"))
+    text = text.removeprefix("\ufeff")
+    if not text:
+        return None
+    body = loads(text)
     if isinstance(body, dict) and body.get("error") is not None:
         return None
     return {"status": int.__int__(status), "body": normalize_numbers(body)}
@@ -127,6 +133,7 @@ class State:
         self,
         cassette: Cassette,
         *,
+        who: str,
         recording: bool,
         match_headers: Sequence[str] = (),
         redact_query: Sequence[str] = (),
@@ -134,7 +141,7 @@ class State:
         mode: str = "record",
         hint: str | None = None,
     ) -> None:
-        self.who = "recording transport" if recording else "replay transport"
+        self.who = who
         self.header_names = names(match_headers, "match_headers", self.who)
         self.redacted = names(redact_query, "redact_query", self.who)
         self.redacted_body = body_paths(redact_body, self.who)

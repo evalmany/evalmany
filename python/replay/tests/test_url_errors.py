@@ -56,16 +56,16 @@ def test_invalid_url_names_the_rule_without_values(row: dict[str, str], tmp_path
             lambda: replay_http([], redact_query=["token"])(
                 HttpRequest("GET", row["url"], {}, b"")
             ),
-            "replay transport: the request URL ",
+            "replay_http: the request URL ",
         ),
         (
             lambda: recording_http(unused, [], redact_query=["token"])(
                 HttpRequest("GET", row["url"], {}, b"")
             ),
-            "recording transport: the request URL ",
+            "recording_http: the request URL ",
         ),
-        (lambda: replay_http(rows), "replay transport: cassette[0].request.url "),
-        (lambda: recording_http(unused, rows), "recording transport: cassette[0].request.url "),
+        (lambda: replay_http(rows), "replay_http: cassette[0].request.url "),
+        (lambda: recording_http(unused, rows), "recording_http: cassette[0].request.url "),
         (lambda: read_cassette(path), f"read_cassette: {path}: cassette[0].request.url "),
     )
     for operation, prefix in operations:

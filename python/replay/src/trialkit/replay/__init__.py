@@ -88,10 +88,14 @@ def recording_http(  # noqa: PLR0913 - the same recording options as the httpx a
     save: Callable[[Cassette], None] | None = None,
 ) -> HttpTransport:
     """Wrap the synchronous byte transport of trialkit.judge without importing httpx."""
-    from ._http import HttpRecorder
+    from ._http import HttpRecorder, check_sync_function
 
+    check_sync_function(inner, "inner", "recording_http")
+    if save is not None:
+        check_sync_function(save, "save", "recording_http")
     state = State(
         cassette,
+        who="recording_http",
         recording=True,
         match_headers=match_headers,
         redact_query=redact_query,
@@ -115,6 +119,7 @@ def replay_http(
 
     state = State(
         cassette,
+        who="replay_http",
         recording=False,
         match_headers=match_headers,
         redact_query=redact_query,

@@ -13,7 +13,13 @@ const fixture = JSON.parse(
   ),
 ) as {
   limitBytes: number;
-  cases: { name: string; media: string; hexChunks: string[]; failure: string | null }[];
+  cases: {
+    name: string;
+    media: string;
+    hexChunks: string[];
+    failure: string | null;
+    skipped?: true;
+  }[];
 };
 vi.mock(import('../src/limits.js'), async (original) => ({
   ...(await original()),
@@ -48,8 +54,14 @@ it.each(fixture.cases)('keeps $name failure outside the HTTP exchange', async (r
   expect(Buffer.from(await response.arrayBuffer()).toString('hex')).toBe(row.hexChunks.join(''));
   // Let the completed capture report its failure while the recorder is still open.
   await nextTurn();
-  expect(save).toHaveBeenCalledTimes(row.failure === null || row.name === 'save-failure' ? 1 : 0);
-  if (row.failure === null) {
+  const saved = !row.skipped && (row.failure === null || row.name === 'save-failure');
+  expect(save).toHaveBeenCalledTimes(saved ? 1 : 0);
+  if (row.skipped) {
+    // An empty reply is not a capture failure: nothing is recorded and the next request is served.
+    expect(await (await record('https://model.test/later')).text()).toBe('');
+    await record.close();
+    expect(cassette).toEqual([]);
+  } else if (row.failure === null) {
     await record.close();
     expect(cassette[0]?.responses).toEqual([{ status: 202, body: { ok: 1 } }]);
   } else {
@@ -63,7 +75,7 @@ it.each(fixture.cases)('keeps $name failure outside the HTTP exchange', async (r
     await expect(record.close()).rejects.toBe(settled);
     if (row.name !== 'save-failure') expect(cassette).toEqual([]);
   }
-  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(upstream).toHaveBeenCalledTimes(row.skipped ? 2 : 1);
 });
 
 it('preserves request cancellation after a capture failure stops reading', async () => {

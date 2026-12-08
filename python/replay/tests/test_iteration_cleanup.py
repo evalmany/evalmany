@@ -329,7 +329,7 @@ def test_shutdown_formats_errors_outside_recorder_lock(
             "upstream transport close failed: ShutdownError: first shutdown failure",
         ]
     else:
-        assert str(nested[0]) == "recording transport: upstream transport close failed"
+        assert str(nested[0]) == "recording_transport: upstream transport close failed"
         assert str(outer.value).endswith(": ShutdownError: first shutdown failure")
         assert outer.value.__notes__ == [
             "upstream transport close failed: OSError: nested shutdown failure",

@@ -68,6 +68,7 @@ def test_native_recording_keeps_failures_outside_the_exchange(
     )
 
     message = row["failure"]
+    skipped = row.get("skipped", False)
     handoff = not cached and row["name"] in {
         "json-over-cap",
         "stream-over-cap",
@@ -132,7 +133,10 @@ def test_native_recording_keeps_failures_outside_the_exchange(
     live = asyncio.run(send_async()) if asynchronous else send_sync()
     assert type(live) is http.Response
     assert b"".join(live.iter_bytes(chunk_size=4)) == body
-    if message is None:
+    if skipped:
+        assert events == ["hook"]
+        assert rows == []
+    elif message is None:
         assert events == ["save", "hook"]
         assert rows[0]["responses"] == [{"status": 202, "body": {"ok": 1}}]
     elif row["name"] == "save-failure":

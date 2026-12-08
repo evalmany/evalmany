@@ -57,7 +57,7 @@ def read_cassette(path: str | os.PathLike[str]) -> Cassette:
 
 
 def _absolute_cassette(path: Path) -> Path:
-    parent = path.absolute().parent
+    parent = path.parent
     parts = [path.name]
     while True:
         try:
@@ -101,6 +101,7 @@ def open_state(  # noqa: PLR0913 - shared file and matching options of all the s
         cassette = []
     return target, State(
         cassette,
+        who=who,
         recording=mode == "record",
         mode="auto",
         match_headers=match_headers,

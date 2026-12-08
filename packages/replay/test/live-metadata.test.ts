@@ -26,10 +26,9 @@ async function checkMetadata(original: Response, requestUrl: string): Promise<vo
 }
 
 it('retains native data-response metadata on live streams and their clones', async () => {
-  const url = 'data:text/event-stream,data%3A%20ok%0A%0A';
-  const original = await globalThis.fetch(url);
+  const original = await globalThis.fetch('data:text/event-stream,data%3A%20ok%0A%0A');
   expect(original.type).toBe('basic');
-  await checkMetadata(original, url);
+  await checkMetadata(original, 'https://model.test/events');
 });
 
 it('preserves native abort while the upstream HTTP stream is open', async () => {

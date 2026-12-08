@@ -28,7 +28,7 @@ from ._json import dumps, utf8
 from ._state import (
     ResponseKind,
     State,
-    check_stream_bytes,
+    check_response_bytes,
     json_response,
     response_kind,
 )
@@ -39,10 +39,9 @@ _Exit = tuple[type[BaseException] | None, BaseException | None, TracebackType | 
 
 
 def _response_kind(response: Any, method: str) -> tuple[ResponseKind, str] | None:
-    if method == "HEAD":
-        return None
     headers: list[tuple[bytes, bytes]] = response.headers.raw
     return response_kind(
+        method,
         response.status_code,
         (value.decode("latin-1") for name, value in headers if name.lower() == b"content-type"),
     )
@@ -127,8 +126,8 @@ class _Body:
 
     def _cap(self, size: int, *, raw: bool = False) -> None:
         try:
-            check_stream_bytes(size, raw=raw)
-        except InfrastructureError as error:
+            check_response_bytes(size, raw=raw)
+        except OverflowError as error:
             self._discard("cannot capture response", error)
             raise _StopCapture from None
 
@@ -168,8 +167,6 @@ class _Body:
             self.decoder.decode(b"", final=True)
             if self.kind == "json":
                 content: bytes = response.content
-                if not content:
-                    return None
                 return json_response(response.status_code, content.decode("utf-8"))
         except UnicodeError as error:
             self._discard("response is not UTF-8", error)
@@ -346,13 +343,11 @@ class Transport:
             inner, client.BaseTransport | client.AsyncBaseTransport
         ):
             raise misuse_error(
-                f"recording_transport: inner must be an {client.__name__} transport, "
+                f"{state.who}: inner must be an {client.__name__} transport, "
                 f"got {describe_value(inner)}"
             )
         if save is not None and not callable(save):
-            raise misuse_error(
-                f"recording_transport: save must be a function, got {describe_value(save)}"
-            )
+            raise misuse_error(f"{state.who}: save must be a function, got {describe_value(save)}")
         self.client = client
         self.replay_stream, self.wire_stream = streams
         self.state = state
@@ -372,7 +367,7 @@ class Transport:
             failure = self.failure
             primary = failure is None
             if failure is None:
-                failure = _Failure(f"recording transport: {action}")
+                failure = _Failure(f"{self.state.who}: {action}")
                 self.failure = failure
             elif shutdown and failure.shutdown_note is None:
                 failure.shutdown_note = ""
@@ -396,7 +391,7 @@ class Transport:
             raise error from None
 
     def _save_sync(self) -> None:
-        if self.failure is not None or self.save is None:
+        if self.save is None:
             return
         try:
             result = self.save(self.state.cassette)
@@ -404,13 +399,13 @@ class Transport:
                 if inspect.iscoroutine(result):
                     result.close()
                 raise misuse_error(
-                    "recording_transport: save must be synchronous for a synchronous call"
+                    f"{self.state.who}: save must be synchronous for a synchronous call"
                 )
         except Exception as error:
             self._keep_failure("cannot save cassette", error)
 
     async def _save_async(self) -> None:
-        if self.failure is not None or self.save is None:
+        if self.save is None:
             return
         try:
             result = self.save(self.state.cassette)
@@ -447,7 +442,7 @@ class Transport:
             content = request.content
         except self.client.RequestNotRead as error:
             raise misuse_error(
-                "replay transport: cannot read an unbuffered request stream"
+                f"{self.state.who}: cannot read an unbuffered request stream"
             ) from error
         values: defaultdict[str, list[str]] = defaultdict(list)
         for raw_name, raw_value in request.headers.raw:
@@ -483,7 +478,7 @@ class Transport:
                 self._check_unread(response)
                 if not isinstance(response.stream, self.client.SyncByteStream):
                     raise misuse_error(
-                        "recording_transport: upstream response stream is not synchronous"
+                        f"{self.state.who}: upstream response stream is not synchronous"
                     )
                 source: Iterator[bytes] = iter(response.stream)
                 close = _iterator_close(source, response.stream, "close")
@@ -521,7 +516,7 @@ class Transport:
                 self._check_unread(response)
                 if not isinstance(response.stream, self.client.AsyncByteStream):
                     raise misuse_error(
-                        "recording_transport: upstream response stream is not asynchronous"
+                        f"{self.state.who}: upstream response stream is not asynchronous"
                     )
                 source: AsyncIterator[bytes] = aiter(response.stream)
                 close = _iterator_close(source, response.stream, "aclose")
@@ -564,7 +559,7 @@ class Transport:
             return self._response(selected)
         if not isinstance(self.inner, self.client.BaseTransport):
             raise misuse_error(
-                "recording_transport: inner must be a sync "
+                f"{self.state.who}: inner must be a sync "
                 f"{self.client.__name__} transport for Client"
             )
         started = time.perf_counter()
@@ -589,7 +584,7 @@ class Transport:
             return self._response(selected)
         if not isinstance(self.inner, self.client.AsyncBaseTransport):
             raise misuse_error(
-                "recording_transport: inner must be an async "
+                f"{self.state.who}: inner must be an async "
                 f"{self.client.__name__} transport for AsyncClient"
             )
         started = time.perf_counter()

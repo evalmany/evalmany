@@ -17,7 +17,8 @@ type Shape =
   | 'object-subclass'
   | 'toJSON'
   | 'getter'
-  | 'non-finite';
+  | 'non-finite'
+  | 'cycle';
 
 const refusals = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/plain-inputs.json', import.meta.url), 'utf8'),
@@ -68,6 +69,11 @@ function invalidCassette(shape: Shape, touched: () => void): Cassette {
       break;
     case 'non-finite':
       return [{ request, responses: [{ status: 200, body: Number.POSITIVE_INFINITY }] }];
+    case 'cycle': {
+      const rows: unknown[] = [];
+      rows.push({ request, responses: [{ status: 200, body: rows }] });
+      return rows as Cassette;
+    }
   }
   return [row];
 }
@@ -91,6 +97,16 @@ it.each(refusals)('refuses $shape before invoking any caller code', ({ shape, pa
   expect(touched).not.toHaveBeenCalled();
   expect(upstream).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
+});
+
+it('accepts a null-prototype object as plain JSON, as the file writer does', async () => {
+  const body = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1 });
+  const url = 'https://model.test/';
+  const replay = replayFetch([
+    { request: { method: 'POST', url, body }, responses: [{ status: 200, body: 'seed' }] },
+  ]);
+  const response = await replay(url, { method: 'POST', body: '{"a":1}' });
+  expect(await response.json()).toBe('seed');
 });
 
 const fixture = JSON.parse(

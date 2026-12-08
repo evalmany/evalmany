@@ -13,7 +13,7 @@ from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 from ._close import FileClose
 from ._errors import misuse_error
 from ._json import dumps, utf8
-from ._state import State, check_stream_bytes, json_response, response_kind
+from ._state import State, check_response_bytes, json_response, response_kind
 from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
 
 
@@ -55,8 +55,7 @@ class HttpReplayer:
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
         value, key = _request(self.state, request)
         recorded = self.state.select(value, key)
-        if recorded is None:
-            raise RuntimeError("replay_http: no replay response")
+        assert recorded is not None  # a replay state answers a miss with a 404 reply
         return _response(recorded)
 
 
@@ -96,9 +95,6 @@ class HttpRecorder:
         *,
         close_file: FileClose | None = None,
     ) -> None:
-        check_sync_function(inner, "inner", "recording_http")
-        if save is not None:
-            check_sync_function(save, "save", "recording_http")
         self.state = state
         self.inner = inner
         self.save = save
@@ -111,12 +107,12 @@ class HttpRecorder:
             result = self.save(self.state.cassette)
         except Exception as error:
             raise InfrastructureError(
-                f"recording_http: cannot save cassette: {error_message(error)}"
+                f"{self.state.who}: cannot save cassette: {error_message(error)}"
             ) from error
         if inspect.isawaitable(result):
             if inspect.iscoroutine(result):
                 result.close()
-            raise misuse_error("recording_http: save must return synchronously")
+            raise misuse_error(f"{self.state.who}: save must return synchronously")
 
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
         value, key = _request(self.state, request)
@@ -125,19 +121,19 @@ class HttpRecorder:
             return _response(selected)
         response = self.inner(request)
         eligible = response_kind(
+            value["method"],
             response.status,
             (value for name, value in response.headers.items() if name.lower() == "content-type"),
         )
         if eligible is None:
             return response
         kind, content_type = eligible
-        if kind == "stream":
-            try:
-                check_stream_bytes(len(response.body))
-            except InfrastructureError as error:
-                if self._close_file is not None:
-                    self._close_file.fail(error)
-                raise
+        try:
+            check_response_bytes(len(response.body))
+        except OverflowError as error:
+            if self._close_file is not None:
+                self._close_file.fail(error)
+            return response
         recorded: CassetteResponse | None
         try:
             text = response.body.decode("utf-8")

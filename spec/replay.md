@@ -50,7 +50,7 @@ Python file helpers, including `cassette_saver`, require non-empty string paths 
 
 Each entry has a `request` and a non-empty `responses` array. A request has a non-empty `method` compared in uppercase and an absolute `url`. Optional `headers` map names to strings; names compare in lowercase and cannot differ only by case. A request may have either `body` (any JSON value, including `null`) or `text` (a string), or neither. No body matches only no body.
 
-URL keys omit user information, fragments, and default ports. They lowercase the host and sort query names in UTF-16 order, retaining the order of repeated values. Scheme, host, path, non-default ports (including explicit `0`), and non-redacted query values count. HTTP(S) keys follow WHATWG spelling for percent-decoded hosts and numeric IPv4 forms such as `127.1`, hexadecimal, octal, and one-component addresses. IPv6 uses compressed lowercase hexadecimal including for IPv4-mapped addresses. Equivalent host spellings cannot appear as separate entries.
+Request and cassette URLs start with `http://` or `https://` and a host. Any other scheme, and a spelling without exactly two slashes (`http:host/x`, `http:///host/x`), is a misuse `TypeError`. URL keys omit user information, fragments, and default ports. They lowercase the host and sort query names in UTF-16 order, retaining the order of repeated values. Scheme, host, path, non-default ports (including explicit `0`), and non-redacted query values count. HTTP(S) keys follow WHATWG spelling for percent-decoded hosts and numeric IPv4 forms such as `127.1`, hexadecimal, octal, and one-component addresses. IPv6 uses compressed lowercase hexadecimal including for IPv4-mapped addresses. Equivalent host spellings cannot appear as separate entries.
 
 Omit leading zeros in each IPv6 group. Compress the longest run of two or more zero groups with `::`. If runs tie, compress the first.
 
@@ -66,7 +66,7 @@ Recorded hosts use ASCII, including punycode. Python refuses any non-ASCII host 
 
 TypeScript retains WHATWG behavior: `café.fr` maps to `xn--caf-dma.fr`, `faß.de` to `xn--fa-hia.de` (not `fass.de`), and `aᎠb.test` to `xn--ab-y8l.test`, whether raw or escaped. A leading combining mark such as `%CC%81a.test` has no valid WHATWG key. `fixtures/replay/urls.json` pins portable keys and distinct pairs, as well as TypeScript's `canonical` value (or `null`) for `nonAsciiHosts` refused by Python. `fixtures/replay/hosts.json` pins the adapter boundary.
 
-Malformed URL diagnostics name the request or cassette field and failed rule: `must be an absolute URL`, `has an invalid host`, or `has an invalid port`. This includes invalid numeric hosts. Diagnostics never echo the raw URL, query, or user information, including when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
+Malformed URL diagnostics name the request or cassette field and failed rule: `must be an absolute URL`, `must use the http or https scheme`, `has an invalid host`, or `has an invalid port`. This includes invalid numeric hosts. Diagnostics never echo the raw URL, query, or user information, including when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
 
 JSON request bodies use core's canonical JSON, ignoring object-key order and whitespace. The limit counts only body containers, not key or cassette envelopes. Bodies at 499 and 500 levels match canonically; at 501, or with lone surrogates or non-finite numbers, they match as exact text instead. An empty byte body means no body. Request bytes must be UTF-8; a BOM remains part of the text. `fixtures/replay/request-depths.json` pins the boundary through recording, file round trips, and replay. Name changing values in `redactBody` to keep them out of the key.
 
@@ -160,7 +160,7 @@ Saved stream header names must be nonempty HTTP tokens with no case-insensitive 
 
 Recorders store only successful JSON without a non-null `error` member, or successful SSE, NDJSON, and JSON-sequence streams.
 
-- Native Python skips HEAD responses and empty JSON bodies.
+- Recorders skip HEAD responses and empty JSON bodies. An empty body is not a capture failure: the reply passes through and later requests are served.
 - JSON media types are `application/json` and types ending in `+json`; stream media types are `text/event-stream`, `application/x-ndjson`, `application/ndjson`, and `application/json-seq`.
 - Media comparison strips parameters, trims ECMAScript whitespace, and ignores case.
 - `fixtures/replay/response-media.json` pins that U+0085 is not trimmed.
@@ -190,7 +190,7 @@ Capture strictly decodes UTF-8 and parses eligible JSON before saving.
 - A truncated final character is invalid.
 - `fixtures/replay/utf8.json` pins the exact bytes.
 
-Fetch and native Python cap capture of eligible JSON and streams at **16 MiB (16,777,216 bytes)** after content decoding.
+Every recorder caps capture of eligible JSON and streams at **16 MiB (16,777,216 bytes)** after content decoding. A reply over the cap goes to the caller and is not recorded.
 
 - Native Python also checks a separate 16 MiB raw-read cap when it can see wire bytes.
 - The caps limit recording, not the bytes returned to the caller.
@@ -347,9 +347,9 @@ Native recorder contexts delegate entry and exit to the matching inner transport
 
 For ordinary native Python shutdown failures, the first retained diagnostic stays primary. Only the first additional shutdown failure becomes a bounded note.
 
-The Python stdlib recorder passes invalid UTF-8 or invalid JSON through without recording. It has no close step or retained-error guarantee and reports save errors immediately as infrastructure. The stdlib model client does not retry those save errors.
+The Python stdlib recorder passes invalid UTF-8, invalid JSON, and a reply over the cap through without recording. `recording_http` has no close step or retained-error guarantee and reports save errors immediately as infrastructure. `cassette_transport` keeps an over-cap reply as a failure that its next request and `close()` report. The stdlib model client does not retry those save errors.
 
-Replay validation errors for options, cassettes, file paths, credentials, and request bodies are misuse `TypeError`s. Unknown options (including Python keywords) name the option, not its value. Eval cores report `error` / `misuse`, not quality failure. Exceptions from supplied upstream calls are not reclassified.
+Replay validation errors for options, cassettes, file paths, credentials, and request bodies are misuse `TypeError`s. Each error message starts with the name of the function that the caller used, such as `replay_http`, `cassette_async_transport` or `cassetteFetch`. Unknown options (including Python keywords) name the option, not its value. Eval cores report `error` / `misuse`, not quality failure. Exceptions from supplied upstream calls are not reclassified.
 
 ## Shared fixtures
 
@@ -366,6 +366,8 @@ Replay validation errors for options, cassettes, file paths, credentials, and re
 - No fixture calls a network or a model.
 
 `fixtures/replay/capture-failure.json` compares complete live bytes, capture and save counts, and deferred failure reporting in Fetch and both native Python integrations.
+
+`fixtures/replay/head-reply.json` holds a JSON and a stream body that every recorder must not record when the reply answers HEAD.
 
 `fixtures/replay/seeded-append.json` describes two in-memory alias cases: entries that share a response list, and a request body that references another entry. Both languages construct the aliases in memory and test replay after saving and reopening.
 

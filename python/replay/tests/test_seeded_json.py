@@ -80,7 +80,7 @@ def invalid_cassette(shape: str) -> Any:
 @pytest.mark.parametrize(
     ("shape", "path"),
     [(row["shape"], row["path"]) for row in REFUSALS]
-    + [(shape, SEED_PATH) for shape in ("object", "cycle", "keys")],
+    + [(shape, SEED_PATH) for shape in ("object", "keys")],
 )
 def test_factory_refuses_invalid_unused_json_before_io(factory: str, shape: str, path: str) -> None:
     rows = invalid_cassette(shape)

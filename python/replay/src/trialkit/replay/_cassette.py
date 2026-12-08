@@ -18,10 +18,12 @@ from ._json import loads
 from ._types import CassetteEntry, CassetteRequest
 
 _INDEX = re.compile(r"(0|[1-9][0-9]{0,15})\Z")
-_HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
+TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+_HEADER = re.compile(TOKEN)
 _NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
-_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21}
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+_NOT_HTTP = "must use the http or https scheme"
 _LEGACY_REPLACEMENT_ESCAPE = "%EF%BF%BD"
 _Slot = TypeVar("_Slot")
 
@@ -155,29 +157,19 @@ def canonical_url(text: str, redacted: Sequence[str] = ()) -> str | None:
                 )
             )
         parts = urlsplit(text)
-        if not parts.scheme:
-            return None
         scheme = parts.scheme.lower()
-        netloc = parts.netloc
-        if scheme in _DEFAULT_PORTS and not parts.hostname:
+        if scheme not in _DEFAULT_PORTS or not parts.hostname:
             return None
-        if parts.hostname is not None:
-            host = host.lower()
-            if ":" in parts.hostname:
-                host = f"[{_ipv6_host(host)}]"
-            else:
-                if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
-                    return None
-                if scheme in _DEFAULT_PORTS:
-                    host = _ipv4_host(host)
-            port = parts.port
-            netloc = host + (
-                f":{port}" if port is not None and port != _DEFAULT_PORTS.get(scheme) else ""
-            )
-        path = parts.path
-        if scheme in _DEFAULT_PORTS:
-            path = _path(path or "/")
-        path = quote(path, safe="/%:@!$&'()*+,;=-._~[]^|")
+        host = host.lower()
+        if ":" in parts.hostname:
+            host = f"[{_ipv6_host(host)}]"
+        else:
+            if any(ord(char) <= 32 or char in "#%/:<>?@[\\]^|" for char in host):
+                return None
+            host = _ipv4_host(host)
+        port = parts.port
+        netloc = host + (f":{port}" if port is not None and port != _DEFAULT_PORTS[scheme] else "")
+        path = quote(_path(parts.path or "/"), safe="/%:@!$&'()*+,;=-._~[]^|")
         params = [
             (name, "REDACTED" if query_key(name) in redacted else value)
             for name, value in parse_qsl(parts.query, keep_blank_values=True, errors="strict")
@@ -203,6 +195,8 @@ def url_problem(text: object) -> str:
     scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", clean)
     if scheme is None:
         return "must be an absolute URL"
+    if scheme[0].lower() not in ("http:", "https:"):
+        return _NOT_HTTP
     target_url, query_marker, _ = clean.partition("?")
     if query_marker and "#" not in target_url and canonical_url(target_url) is not None:
         return "query must be UTF-8"

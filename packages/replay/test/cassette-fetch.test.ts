@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { isInfrastructureError } from '@trialkit/core';
 import { expect, it, vi } from 'vitest';
+import { recordingFetch, replayFetch } from '../src/index.js';
 import {
   type CassetteFetchOptions,
   cassetteFetch,
@@ -83,16 +84,19 @@ it('validates mode, path, and option names without creating a cassette', () => {
 });
 
 it.each([
-  { kind: 'directory', suffix: '' },
-  { kind: 'separator', suffix: '/' },
-  { kind: 'dot', suffix: '/.' },
-  { kind: 'dot-dot', suffix: '/..' },
-])('rejects a $kind cassette path at setup', ({ kind, suffix }) => {
-  const file = join(temporary, `directory-spelling-${kind}.json`);
-  writeCassette(file, []);
+  { kind: 'directory', suffix: '', exists: true },
+  { kind: 'separator', suffix: '/', exists: true },
+  { kind: 'dot', suffix: '/.', exists: true },
+  { kind: 'dot-dot', suffix: '/..', exists: true },
+  { kind: 'separator after a new name', suffix: '/', exists: false },
+  { kind: 'dot-dot after a new name', suffix: '/..', exists: false },
+])('rejects a $kind cassette path at setup', ({ kind, suffix, exists }) => {
+  const file = join(temporary, `directory-spelling-${kind.replaceAll(' ', '-')}.json`);
+  if (exists) writeCassette(file, []);
   const path = suffix === '' ? temporary : `${file}${suffix}`;
-  expect(() => cassetteFetch({ mode: 'record', path })).toThrow(TypeError);
-  expect(readCassette(file)).toEqual([]);
+  expect(() => cassetteFetch({ mode: 'record', path })).toThrow(/path must name a file/);
+  if (exists) expect(readCassette(file)).toEqual([]);
+  else expect(existsSync(file)).toBe(false);
 });
 
 it('uses the same matching and redaction options for both modes', async () => {
@@ -131,22 +135,100 @@ it('redacts the named body paths in both modes and validates them in every mode'
   }
 });
 
-it('does not publish a cassette when capture is unfinished', async () => {
-  const path = join(temporary, 'unfinished.json');
-  writeCassette(path, []);
-  const before = readFileSync(path, 'utf8');
-  const transport = cassetteFetch({
+it.each([
+  {
+    kind: 'invalid-utf8',
+    reply: () =>
+      new Response(new Uint8Array([0x22, 0xff, 0x22]), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    read: true,
+    failure: /not UTF-8/,
+  },
+  {
+    kind: 'unfinished',
+    reply: () =>
+      new Response(new ReadableStream<Uint8Array>(), {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+    read: false,
+    failure: /fully read/,
+  },
+])(
+  'keeps the existing file after a failed capture: $kind',
+  async ({ kind, reply, read, failure }) => {
+    const path = join(temporary, `failed-${kind}.json`);
+    // Not the writer's format, so any rewrite of the file changes its bytes.
+    writeFileSync(path, '{"version":1,"entries":[]}');
+    const before = readFileSync(path, 'utf8');
+    const transport = cassetteFetch({
+      mode: 'record',
+      path,
+      fetch: async (input) => (String(input).endsWith('/bad') ? reply() : Response.json('ok')),
+    });
+    await (await transport(url)).text();
+    const response = await transport(`${url}bad`);
+    if (read) await response.arrayBuffer();
+    await expect(transport.close()).rejects.toThrow(failure);
+    if (!read) await response.body?.cancel();
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  },
+);
+
+it('starts the errors of a closed or unfinished recorder with cassetteFetch', async () => {
+  const closed = cassetteFetch({ mode: 'record', path: join(temporary, 'closed.json') });
+  await closed.close();
+  await expect(closed(url)).rejects.toThrow(/^cassetteFetch: the recorder is closed/);
+  const unfinished = cassetteFetch({
     mode: 'record',
-    path,
+    path: join(temporary, 'named-unfinished.json'),
     fetch: async () =>
       new Response(new ReadableStream<Uint8Array>(), {
         headers: { 'content-type': 'text/event-stream' },
       }),
   });
-  const response = await transport(url);
-  await expect(transport.close()).rejects.toThrow(/fully read/);
+  const response = await unfinished(url);
+  await expect(unfinished.close()).rejects.toThrow(/^cassetteFetch: GET .*not fully read/);
   await response.body?.cancel();
-  expect(readFileSync(path, 'utf8')).toBe(before);
+});
+
+it.each([
+  { name: 'recordingFetch', make: () => recordingFetch(async () => Response.json('ok'), []) },
+  {
+    name: 'cassetteFetch',
+    make: () =>
+      cassetteFetch({
+        mode: 'record',
+        path: join(temporary, 'request-errors.json'),
+        fetch: async () => Response.json('ok'),
+      }),
+  },
+])('starts the request errors of $name with its name', async ({ name, make }) => {
+  const used = new Request(url, { method: 'POST', body: 'text' });
+  await used.text();
+  await expect(make()(used)).rejects.toThrow(new RegExp(`^${name}: the Request body is already`));
+  await expect(make()('ftp://model.test/')).rejects.toThrow(
+    new RegExp(`^${name}: the request URL`),
+  );
+});
+
+it.each([
+  { name: 'replayFetch', make: () => replayFetch([]) },
+  {
+    name: 'cassetteFetch',
+    make: () => {
+      const path = join(temporary, 'replay-errors.json');
+      writeCassette(path, []);
+      return cassetteFetch({ mode: 'replay', path });
+    },
+  },
+])('starts the replay request errors of $name with its name', async ({ name, make }) => {
+  const used = new Request(url, { method: 'POST', body: 'text' });
+  await used.text();
+  await expect(make()(used)).rejects.toThrow(new RegExp(`^${name}: `));
+  await expect(make()('ftp://model.test/')).rejects.toThrow(
+    new RegExp(`^${name}: the request URL`),
+  );
 });
 
 it.each(['cwd', 'linked parent', 'missing linked parent'])(

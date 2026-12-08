@@ -86,7 +86,7 @@ Save this as `replay.test.ts`. With `OPENAI_API_KEY` set, run `RECORD_MODELS=1 n
 
 - **Targets:**
   - Methods compare in uppercase.
-  - Absolute URL keys drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order.
+  - URLs must be absolute `http://host/…` or `https://host/…` URLs; another scheme or spelling is misuse. Keys drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order.
   - Scheme, host, non-default port (including `0`), path, and non-redacted query values count.
   - Literal `^` in paths is distinct from `%5E`. Pass a string URL when the spelling matters: native `URL` and `Request` can already have escaped it. Re-record cassettes that used `%5E` for literal `^` from `[]`.
   - Malformed URL errors name the field and rule without echoing the input. Map stable test URLs to real hosts in your supplied fetch.
@@ -122,7 +122,7 @@ Save this as `replay.test.ts`. With `OPENAI_API_KEY` set, run `RECORD_MODELS=1 n
   - In `auto` mode, misses and exhausted entries call upstream and append in capture-completion order. Keep one unmutated recorder per cassette; saves can overlap.
   - The first append to a seeded request replaces that entry and its response list; read updates from the outer cassette.
 - **Capture rules & streams:**
-  - Saves 2xx JSON (without a non-null `error` member) and SSE, NDJSON, or JSON-sequence streams.
+  - Saves 2xx JSON (without a non-null `error` member) and SSE, NDJSON, or JSON-sequence streams. A reply to HEAD, and a JSON reply with an empty body, pass through unrecorded.
   - Conflicting repeated `Content-Type` media types pass through unrecorded.
   - Replay streams saved chunks and omits provider headers on JSON replies.
   - Hand-written stream headers require HTTP token names and Latin-1 values without NUL, CR, or LF (omit `content-encoding` or use `identity`).

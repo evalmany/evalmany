@@ -100,11 +100,11 @@ it('honors an effective non-multipart override on a Request body', async () => {
 
 it('forwards a sealed caller signal with native Fetch', async () => {
   const signal = Object.seal(new AbortController().signal);
-  const record = recordingFetch((input, init) => {
+  const record = recordingFetch((_input, init) => {
     expect(init?.signal).toBe(signal);
-    return globalThis.fetch(input, init);
+    return globalThis.fetch('data:text/plain,ok', init);
   }, []);
-  const response = await record('data:text/plain,ok', { signal });
+  const response = await record('https://model.test/', { signal });
   expect(await response.text()).toBe('ok');
   await record.close();
 });

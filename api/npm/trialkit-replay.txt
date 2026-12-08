@@ -89,6 +89,7 @@ export interface ReplayOptions {
     redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
+export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string): typeof globalThis.fetch;
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;
 
 === dist/esm/cassette.d.ts ===
@@ -174,4 +175,5 @@ export interface ReplayOptions {
     redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
+export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string): typeof globalThis.fetch;
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;

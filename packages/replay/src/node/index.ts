@@ -31,7 +31,7 @@ import {
   redactedPaths,
 } from '../options.js';
 import { createRecordingFetch } from '../recording.js';
-import { type ReplayOptions, replayFetch } from '../replay.js';
+import { createReplayFetch, type ReplayOptions } from '../replay.js';
 
 /** Options of `cassetteFetch`: the `ReplayOptions` plus where the cassette lives. */
 export interface CassetteFetchOptions extends ReplayOptions {
@@ -88,9 +88,12 @@ export function cassetteFetch(
   const target = cassettePath(setup.path, who);
   const cassette = loadCassette(target, mode, advice);
   if (mode === 'replay') {
-    return Object.assign(replayFetch(cassette, { matchHeaders, redactQuery, redactBody, hint }), {
-      async close() {},
-    });
+    const replay = createReplayFetch(
+      cassette,
+      { matchHeaders, redactQuery, redactBody, hint },
+      who,
+    );
+    return Object.assign(replay, { async close() {} });
   }
   const recording = { matchHeaders, redactQuery, redactBody, mode: 'auto' } as const;
   return createRecordingFetch(upstream, cassette, recording, () => writeCassette(target, cassette));

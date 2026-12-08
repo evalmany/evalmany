@@ -121,6 +121,18 @@
       "different": ["https://model.test/a~c%5Eb/%5E?q=%5E", "https://model.test/a^b/%5E?q=%5E"]
     },
     {
+      "url": "https://model.test/v1?%EF%AC%81=1&%F0%9F%98%80=2",
+      "canonical": "https://model.test/v1?%F0%9F%98%80=2&%EF%AC%81=1",
+      "equivalent": ["https://model.test/v1?%F0%9F%98%80=2&%EF%AC%81=1"],
+      "different": ["https://model.test/v1?%EF%AC%81=2&%F0%9F%98%80=1"]
+    },
+    {
+      "url": "https://model.test/a/%2e%2e/b/%2E/c",
+      "canonical": "https://model.test/b/c",
+      "equivalent": ["https://model.test/b/c"],
+      "different": ["https://model.test/a/b/c"]
+    },
+    {
       "url": "http://[2001:db8::1]:8000/v1",
       "canonical": "http://[2001:db8::1]:8000/v1",
       "equivalent": [],
@@ -284,6 +296,46 @@
       "name": "query-invalid-redacted-value",
       "url": "https://model.test/v1?token=private-url-marker%FF",
       "reason": "query must be UTF-8"
+    },
+    {
+      "name": "authority-missing-slashes",
+      "url": "http:host/x",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "authority-one-slash",
+      "url": "https:/host/x",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "authority-three-slashes",
+      "url": "http:///host/x",
+      "reason": "has an invalid host"
+    },
+    {
+      "name": "scheme-ftp",
+      "url": "ftp://model.test/v1",
+      "reason": "must use the http or https scheme"
+    },
+    {
+      "name": "scheme-websocket",
+      "url": "ws://model.test/v1",
+      "reason": "must use the http or https scheme"
+    },
+    {
+      "name": "scheme-file",
+      "url": "file://model.test/cassette.json",
+      "reason": "must use the http or https scheme"
+    },
+    {
+      "name": "scheme-opaque",
+      "url": "data:text/plain,ok",
+      "reason": "must use the http or https scheme"
+    },
+    {
+      "name": "scheme-unparsable",
+      "url": "custom://[not-ip]/v1",
+      "reason": "must use the http or https scheme"
     }
   ],
   "invalid": [

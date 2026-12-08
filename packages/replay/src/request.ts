@@ -60,7 +60,8 @@ export function orderedRequests<T>(
     const url = checkedUrl(text, redacted, who);
     const method = (snapshot.method ?? source?.method ?? 'GET').toUpperCase();
     const target = `${method} ${url}`;
-    const owned = recording !== undefined && !overrides ? cloneForForwarding(source) : undefined;
+    const owned =
+      recording !== undefined && !overrides ? cloneForForwarding(source, who) : undefined;
     const inputSnapshot = owned ?? source;
     const headers = owned?.headers ?? snapshotHeaders(snapshot, source);
     const forwardInit = owned === undefined || extensions ? snapshot : undefined;
@@ -209,9 +210,9 @@ function cloneRequest(source: Request, who: string): Request {
 }
 
 /** Keep the request-scoped dispatcher on Undici versions whose clone drops it. */
-function cloneForForwarding(source: Request | undefined): Request | undefined {
+function cloneForForwarding(source: Request | undefined, who: string): Request | undefined {
   if (source === undefined) return undefined;
-  const clone = cloneRequest(source, 'recordingFetch');
+  const clone = cloneRequest(source, who);
   const keys = Object.getOwnPropertySymbols(source);
   for (const key of keys) {
     const field = droppedDispatcher(key, source, clone);
@@ -219,7 +220,7 @@ function cloneForForwarding(source: Request | undefined): Request | undefined {
     if (key !== droppedUndiciField(source, keys, clone)) {
       discardRequest(clone)?.();
       throw misuseError(
-        "recordingFetch: cannot preserve this Request's dispatcher; pass the dispatcher in init instead.",
+        `${who}: cannot preserve this Request's dispatcher; pass the dispatcher in init instead.`,
       );
     }
     Object.defineProperty(clone, key, field);

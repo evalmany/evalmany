@@ -4,5 +4,6 @@
   { "shape": "object-subclass", "path": "cassette[0]" },
   { "shape": "toJSON", "path": "cassette[0].request" },
   { "shape": "getter", "path": "cassette[0].responses[0]" },
-  { "shape": "non-finite", "path": "cassette[0].responses[0].body" }
+  { "shape": "non-finite", "path": "cassette[0].responses[0].body" },
+  { "shape": "cycle", "path": "cassette[0].responses[0].body" }
 ]

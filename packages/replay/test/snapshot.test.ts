@@ -464,6 +464,25 @@ it.each(['record', 'auto'] as const)(
   },
 );
 
+it('forwards init extensions with a Request input and keeps its request key', async () => {
+  const send = async (init?: RequestInit) => {
+    const seen: unknown[] = [];
+    const rows: Cassette = [];
+    const record = recordingFetch(async (_input, given) => {
+      seen.push(given === undefined ? undefined : Reflect.get(given, 'extension'));
+      return Response.json('live');
+    }, rows);
+    await record(new Request('https://model.test/', { method: 'POST', body: 'hello' }), init);
+    await record.close();
+    return { seen, request: rows[0]?.request };
+  };
+  const plain = await send();
+  const extended = await send({ extension: 1 } as RequestInit);
+  expect(extended.seen).toEqual([1]);
+  expect(plain.seen).toEqual([undefined]);
+  expect(extended.request).toEqual(plain.request);
+});
+
 it('captures Fetch fields before own extension getters mutate inherited members', async () => {
   let method = 'POST';
   const reads: string[] = [];

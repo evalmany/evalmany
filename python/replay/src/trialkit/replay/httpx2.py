@@ -1,4 +1,7 @@
-"""Sync and async transport adapters for httpx2 2.12 and later 2.x releases."""
+"""Sync and async transport adapters for httpx2 2.12 and later 2.x releases.
+
+Generated from httpx.py by `pnpm generate:templates`; edit that file instead.
+"""
 
 from __future__ import annotations
 
@@ -152,6 +155,7 @@ def recording_transport(  # noqa: PLR0913 - one keyword per documented recording
     """
     state = State(
         cassette,
+        who="recording_transport",
         recording=True,
         match_headers=match_headers,
         redact_query=redact_query,
@@ -177,6 +181,7 @@ def replay_transport(
     """
     state = State(
         cassette,
+        who="replay_transport",
         recording=False,
         match_headers=match_headers,
         redact_query=redact_query,

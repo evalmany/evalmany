@@ -1,4 +1,5 @@
-// Regenerate both judge packages and the shared fixtures from the templates in spec/.
+// Regenerate both judge packages and the shared fixtures from the templates in spec/, and the
+// httpx2 adapter of trialkit-replay from its httpx adapter.
 // Validate template data and render prompt fixtures before writing. Replacements are atomic.
 // `--check` lists stale files without writing.
 // Run `pnpm build` first: validation and prompt rendering use the built judge.
@@ -36,6 +37,7 @@ function layout(root) {
     genericRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'cases.json'),
     source: join(root, 'packages', 'judge', 'src'),
     python: join(root, 'python', 'judge', 'src', 'trialkit', 'judge'),
+    replay: join(root, 'python', 'replay', 'src', 'trialkit', 'replay'),
   };
 }
 
@@ -108,6 +110,7 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
     ...made.map(({ file, template }) => ({ path: join(where.judgeSpec, file), json: template })),
     ...sourceOutputs(where, judge, generation),
     ...pythonOutputs(where, judge, generation),
+    httpx2Output(where, root),
     ...decisionOutputs(where, decisions),
     ...hybridOutputs(where, decisions, generation),
     ...visionOutputs(where),
@@ -593,6 +596,29 @@ function pythonOutputs({ python }, judge, generation) {
   }));
   const metrics = judge.filter(isMetric);
   return [...copies, { path: join(python, 'metrics.py'), text: pythonMetrics(metrics) }];
+}
+
+/**
+ * The Python adapter of httpx2 is the adapter of classic httpx with the module name replaced, so
+ * the two cannot drift. It keeps the signatures that mypy checks, which one factory could not.
+ */
+function httpx2Output({ replay }, root) {
+  const source = readFileSync(join(replay, 'httpx.py'), 'utf8');
+  const start = source.indexOf('\n\nfrom __future__');
+  if (start < 0) {
+    throw new Error(
+      `${displayed(root, join(replay, 'httpx.py'))}: cannot find "from __future__" to cut the module docstring`,
+    );
+  }
+  const body = source.slice(start);
+  const docstring = `"""Sync and async transport adapters for httpx2 2.12 and later 2.x releases.
+
+Generated from httpx.py by \`pnpm generate:templates\`; edit that file instead.
+"""`;
+  return {
+    path: join(replay, 'httpx2.py'),
+    text: docstring + body.replace(/\bhttpx\b/g, 'httpx2'),
+  };
 }
 
 /** The template copies in the Python folder that no template of spec has. */

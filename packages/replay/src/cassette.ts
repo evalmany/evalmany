@@ -91,7 +91,7 @@ export function nextResponse(slot: SeedSlot | undefined): CassetteResponse | und
  */
 export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): string | undefined {
   const url = parseUrl(text);
-  if (url === undefined || !isUtf8Query(url.search)) return undefined;
+  if (url === undefined || !hasAuthority(text) || !isUtf8Query(url.search)) return undefined;
   url.hash = '';
   url.username = '';
   url.password = '';
@@ -109,15 +109,30 @@ export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): stri
   return text.includes('^') ? preservePathCarets(text, url) : url.href;
 }
 
+/** The URL without tabs and line breaks, which parsing ignores, and without outer controls and spaces. */
+function cleanedUrl(text: string): string {
+  const noLineBreaks = text.replace(/[\t\r\n]/g, '');
+  let start = 0;
+  let end = noLineBreaks.length;
+  while (noLineBreaks.charCodeAt(start) <= 0x20) start++;
+  while (end > start && noLineBreaks.charCodeAt(end - 1) <= 0x20) end--;
+  return noLineBreaks.slice(start, end);
+}
+
+/**
+ * True for `http://host` and `https://host`. Fetch also reads `http:host` and `http:///host` as
+ * that, and Python does not, so neither language accepts them.
+ */
+function hasAuthority(text: string): boolean {
+  return /^https?:[/\\]{2}(?![/\\])/i.test(cleanedUrl(text));
+}
+
 function preservePathCarets(text: string, url: URL): string {
   // Tabs and newlines are ignored by URL parsing, including inside the authority.
   const source = text.replace(/[\t\r\n]/g, '');
   const schemeEnd = source.indexOf(':') + 1;
   const target = source.slice(schemeEnd);
-  let authority = /^\/\/[^/?#]*/;
-  if (url.protocol === 'file:') authority = /^[/\\]{2}[^/\\?#]*/;
-  else if (/^(?:https?|ftp|wss?):$/.test(url.protocol)) authority = /^[/\\]*[^/\\?#]*/;
-  const pathStart = schemeEnd + (authority.exec(target)?.[0].length ?? 0);
+  const pathStart = schemeEnd + (/^[/\\]*[^/\\?#]*/.exec(target)?.[0].length ?? 0);
   const suffix = source.slice(pathStart);
   // Parse with a reversible path marker. URL parsing keeps `~` literal and does not decode
   // percent escapes in the path, so a raw `^` survives without becoming the same key as `%5E`.
@@ -153,18 +168,16 @@ function isUtf8Query(search: string): boolean {
   }
 }
 
+const NOT_HTTP = 'must use the http or https scheme';
+
 /** Diagnose a rejected URL without copying any URL value into the error. */
 export function urlProblem(text: unknown): string {
   if (typeof text !== 'string') return 'must be an absolute URL';
-  if (parseUrl(text) !== undefined) return 'query must be UTF-8';
-  const noLineBreaks = text.replace(/[\t\r\n]/g, '');
-  let start = 0;
-  let end = noLineBreaks.length;
-  while (noLineBreaks.charCodeAt(start) <= 0x20) start++;
-  while (end > start && noLineBreaks.charCodeAt(end - 1) <= 0x20) end--;
-  const clean = noLineBreaks.slice(start, end);
+  const clean = cleanedUrl(text);
   const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(clean)?.[0];
   if (scheme === undefined) return 'must be an absolute URL';
+  if (!/^https?:$/i.test(scheme)) return NOT_HTTP;
+  if (hasAuthority(clean) && parseUrl(text) !== undefined) return 'query must be UTF-8';
   const target = clean.slice(scheme.length).replaceAll('\\', '/').replace(/^\/+/, '');
   const authority = target.split(/[/?#]/, 1)[0] ?? '';
   const hostPort = authority.slice(authority.lastIndexOf('@') + 1);

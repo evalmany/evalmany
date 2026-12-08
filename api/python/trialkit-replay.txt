@@ -24,6 +24,8 @@ from ._json import loads as loads
 from ._types import CassetteEntry as CassetteEntry, CassetteRequest as CassetteRequest
 from collections.abc import Callable as Callable, Sequence
 
+TOKEN: str
+
 def query_key(name: str) -> str: ...
 def credential(name: str) -> bool: ...
 def names(value: Sequence[str], option: str, who: str) -> tuple[str, ...]: ...
@@ -75,7 +77,7 @@ def cassette_saver(path: str | os.PathLike[str]) -> Callable[[Cassette], None]: 
 from ._close import FileClose as FileClose
 from ._errors import misuse_error as misuse_error
 from ._json import dumps as dumps, utf8 as utf8
-from ._state import State as State, check_stream_bytes as check_stream_bytes, json_response as json_response, response_kind as response_kind
+from ._state import State as State, check_response_bytes as check_response_bytes, json_response as json_response, response_kind as response_kind
 from ._types import Cassette as Cassette, CassetteRequest as CassetteRequest, CassetteResponse as CassetteResponse
 from _typeshed import Incomplete
 from collections.abc import Callable as Callable
@@ -112,7 +114,7 @@ def dumps(value: object, *, pretty: bool = False) -> str: ...
 def utf8(text: str) -> bytes: ...
 
 === replay/_state.pyi ===
-from ._cassette import body_paths as body_paths, canonical_url as canonical_url, credential as credential, index_cassette as index_cassette, names as names, portable_header_value as portable_header_value, query_key as query_key, redact_body_paths as redact_body_paths, request_key as request_key, url_problem as url_problem
+from ._cassette import TOKEN as TOKEN, body_paths as body_paths, canonical_url as canonical_url, credential as credential, index_cassette as index_cassette, names as names, portable_header_value as portable_header_value, query_key as query_key, redact_body_paths as redact_body_paths, request_key as request_key, url_problem as url_problem
 from ._errors import misuse_error as misuse_error
 from ._json import copy_plain_json as copy_plain_json, loads as loads, normalize_numbers as normalize_numbers
 from ._types import Cassette as Cassette, CassetteEntry as CassetteEntry, CassetteRequest as CassetteRequest, CassetteResponse as CassetteResponse
@@ -124,11 +126,11 @@ STREAM_TYPES: Incomplete
 MAX_STREAM_BYTES: Incomplete
 MAX_RAW_STREAM_BYTES: Incomplete
 
-def check_stream_bytes(size: int, *, raw: bool = False) -> None: ...
+def check_response_bytes(size: int, *, raw: bool = False) -> None: ...
 
 ResponseKind: Incomplete
 
-def response_kind(status: int, fields: Iterable[str]) -> tuple[ResponseKind, str] | None: ...
+def response_kind(method: str, status: int, fields: Iterable[str]) -> tuple[ResponseKind, str] | None: ...
 def json_response(status: int, text: str) -> CassetteResponse | None: ...
 def check_hint(hint: object, who: str) -> None: ...
 
@@ -150,7 +152,7 @@ class State:
     mode: Incomplete
     hint: Incomplete
     lock: Incomplete
-    def __init__(self, cassette: Cassette, *, recording: bool, match_headers: Sequence[str] = (), redact_query: Sequence[str] = (), redact_body: Sequence[str] = (), mode: str = 'record', hint: str | None = None) -> None: ...
+    def __init__(self, cassette: Cassette, *, who: str, recording: bool, match_headers: Sequence[str] = (), redact_query: Sequence[str] = (), redact_body: Sequence[str] = (), mode: str = 'record', hint: str | None = None) -> None: ...
     def request(self, method: str, url_text: str, headers: dict[str, str], content: bytes, *, content_type: str | None = None) -> tuple[CassetteRequest, str]: ...
     def select(self, request: CassetteRequest, key: str) -> CassetteResponse | None: ...
     def add(self, request: CassetteRequest, key: str, response: CassetteResponse) -> None: ...
@@ -160,7 +162,7 @@ from ._close import FileClose as FileClose
 from ._errors import failure_diagnostic as failure_diagnostic, misuse_error as misuse_error
 from ._files import open_state as open_state
 from ._json import dumps as dumps, utf8 as utf8
-from ._state import ResponseKind as ResponseKind, State as State, check_stream_bytes as check_stream_bytes, json_response as json_response, response_kind as response_kind
+from ._state import ResponseKind as ResponseKind, State as State, check_response_bytes as check_response_bytes, json_response as json_response, response_kind as response_kind
 from ._types import Cassette as Cassette, CassetteRequest as CassetteRequest, CassetteResponse as CassetteResponse
 from _typeshed import Incomplete
 from collections import deque

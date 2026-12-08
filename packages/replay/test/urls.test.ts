@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { canonicalUrl } from '../src/cassette.js';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';
 
@@ -61,6 +62,27 @@ it('preserves path carets without changing a WHATWG punycode host', async () => 
   await record.close();
   expect(cassette[0]?.request.url).toBe(url);
   expect(await (await replayFetch(cassette)(url)).json()).toBe('reply');
+});
+
+it('keeps a literal path caret when the runtime URL parser escapes it', () => {
+  // Node 22 keeps `^`; other runtimes write `%5E`. Stub the escaping parser to test both.
+  const escapeCaret = (text: string) => text.replaceAll('^', '%5E');
+  class EscapingUrl extends URL {}
+  for (const name of ['href', 'pathname'] as const) {
+    const read = Object.getOwnPropertyDescriptor(URL.prototype, name)?.get as () => string;
+    Object.defineProperty(EscapingUrl.prototype, name, {
+      get(this: URL) {
+        return escapeCaret(read.call(this));
+      },
+    });
+  }
+  vi.stubGlobal('URL', EscapingUrl);
+  try {
+    expect(canonicalUrl('https://model.test/a^b?q=^')).toBe('https://model.test/a^b?q=%5E');
+    expect(canonicalUrl('https://model.test/a%5Eb')).toBe('https://model.test/a%5Eb');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 for (const url of invalid) {

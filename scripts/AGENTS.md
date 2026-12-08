@@ -6,7 +6,7 @@ Pitfalls of the build, packaging, typecheck, contract and docs scripts, and of t
 
 - Gates: `check.mjs` (`pnpm check`, `pnpm check:merge`), `check-affected.mjs` (`pnpm check:affected`), and `changed-check.mjs` (`pnpm check:changed`).
 - Docs: `check-docs.mjs` (`pnpm check:docs`), `comparison.mjs` (`pnpm docs:comparison`), and `reports.mjs` (`pnpm docs:reports`).
-- Generators: `generate-templates.mjs` (`pnpm generate:templates`) and `node scripts/generate-init.mjs`.
+- Generators: `generate-templates.mjs` (`pnpm generate:templates`; it also writes `python/replay/.../httpx2.py` from `httpx.py`) and `node scripts/generate-init.mjs`.
 - Packaging: `verify-packages.mjs` (`pnpm verify:packages`), `smoke.mjs` (`pnpm smoke`), and `api-surface.mjs` (`pnpm check:api`, `pnpm api:update`).
 - Contracts: `contract.mjs` (`pnpm test:contract`; pass a runner or a workspace name to select it).
 - Parity: `parity.mjs` (`pnpm parity`; pass part of a property name to select it).

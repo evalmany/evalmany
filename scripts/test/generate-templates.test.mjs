@@ -27,6 +27,7 @@ const scratch = scratchFolders();
 const read = (root, path) => readFileSync(join(root, path), 'utf8');
 const write = (root, path, text) => writeFileSync(join(root, path), text);
 const PYTHON = 'python/judge/src/trialkit/judge';
+const REPLAY = 'python/replay/src/trialkit/replay';
 const ROWS = 'spec/fixtures/judge-prompts/metric-recipes.json';
 const SETS = 'spec/fixtures/decisions/metric-sets.json';
 const AUTHORED = 'spec/judge-templates/decision-sets.yaml';
@@ -58,6 +59,7 @@ function copyOfRepository() {
       copyFile(`${PYTHON}/${name}`);
     }
   }
+  for (const name of ['httpx.py', 'httpx2.py']) copyFile(`${REPLAY}/${name}`);
   copyFile('spec/fixtures/judge-template-hashes.json');
   copyFile(SETS);
   copyFile(ROWS);
@@ -414,6 +416,30 @@ describe('generateTemplates', () => {
     }
     expect(await generateTemplates({ root, check: true })).toEqual([]);
     expect(Object.keys(snapshot(root)).filter((path) => path.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('writes the httpx2 adapter from the httpx adapter', async () => {
+    const root = copyOfRepository();
+    const source = `${REPLAY}/httpx.py`;
+    write(root, source, read(root, source).replace('class _Transport(', 'class _Wrapper('));
+    expect(await generateTemplates({ root, check: true })).toEqual([`${REPLAY}/httpx2.py`]);
+    await generateTemplates({ root });
+    const generated = read(root, `${REPLAY}/httpx2.py`);
+    expect(generated).toContain('import httpx2\n');
+    expect(generated).toContain('class _Wrapper(httpx2.BaseTransport, httpx2.AsyncBaseTransport):');
+    expect(generated.split('from __future__')[1]).not.toMatch(/\bhttpx\b/);
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
+  it('refuses an httpx adapter without its import marker and leaves httpx2 as it was', async () => {
+    const root = copyOfRepository();
+    const source = `${REPLAY}/httpx.py`;
+    write(root, source, read(root, source).replace('from __future__ import annotations', ''));
+    const before = read(root, `${REPLAY}/httpx2.py`);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `${source}: cannot find "from __future__" to cut the module docstring`,
+    ]);
+    expect(read(root, `${REPLAY}/httpx2.py`)).toBe(before);
   });
 
   it('writes the pairwise template to templates.ts, not to the metrics, with its row, in one run', async () => {
