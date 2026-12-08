@@ -83,6 +83,10 @@ export interface Snapshot {
     Partial<HybridIdentity>)[];
 }
 
+/** What a failed run says when a recipe has an unscored case or an error. */
+const INCOMPLETE =
+  'Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors; inspect the saved report';
+
 const sha256 = async (text: string) => `sha256:${await sha256Hex(text)}`;
 
 /** With no fixture there is nothing to freeze, and an empty report would count as complete. */
@@ -261,9 +265,7 @@ export async function calibrateRecipes(
             report,
           );
     if (changed !== undefined) {
-      const incomplete = report.complete
-        ? ''
-        : '; Calibration is incomplete: require full n and zero errors; inspect the saved report';
+      const incomplete = report.complete ? '' : `; ${INCOMPLETE}`;
       throw new Error(
         `${fixture.id}: frozen ${changed} reply models changed; do not tune on holdout${incomplete}`,
       );
@@ -491,6 +493,19 @@ export function summaryLines(report: RecipeReport): string[] {
     `${id}: ${verdicts}`,
     `${id}: ${rates.join(', ')}`,
     `${id}: tokens in ${usage.inputTokens}, out ${usage.outputTokens}, reasoning ${usage.reasoningTokens ?? 'n/a'}, cost ${cost}`,
+    ...(report.unassessed
+      ? [
+          `${id}: unassessed ${report.unassessed.count}/${report.unassessed.selected} (${span(report.unassessed.interval.low, report.unassessed.interval.high)})`,
+          ...(report.unassessed.count > 0
+            ? [`${id}: unassessed cases: ${report.unassessed.caseIds.join(', ')}`]
+            : []),
+          ...(2 * n < report.unassessed.selected
+            ? [
+                `${id}: warning: only ${n} of ${report.unassessed.selected} cases were assessed; the agreement covers few cases`,
+              ]
+            : []),
+        ]
+      : []),
     ...(report.trialAgreement
       ? [
           `${id}: trials ${report.trials}, unanimous ${fixed(report.trialAgreement.rate)} (${report.trialAgreement.unanimous}/${report.trialAgreement.n})`,
@@ -591,10 +606,7 @@ async function main() {
       const report = await calibrateRecipes(fixtures, client, snapshot, run, (done) =>
         completed.push(done),
       );
-      if (!report.complete)
-        throw new Error(
-          'Calibration is incomplete: require full n and zero errors; inspect the saved report',
-        );
+      if (!report.complete) throw new Error(INCOMPLETE);
       if (freeze?.split === 'development' && snapshot.decisions !== undefined) {
         await checkFreeze(snapshot, 'development', freeze.path);
         await writeFile(

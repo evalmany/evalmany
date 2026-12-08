@@ -11,7 +11,7 @@ import {
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import OpenAI from 'openai';
 import { expect, it } from 'vitest';
-import { calibrate, metricJudge } from '../src/index.js';
+import { calibrate, isExtractionCheckError, metricJudge } from '../src/index.js';
 import { answerRelevanceV1, faithfulnessV1, toxicityV1 } from '../src/metrics.js';
 import { openaiModel } from '../src/openai.js';
 import { MeteredResponseError } from '../src/reply.js';
@@ -48,6 +48,7 @@ function spec<T>(file: string): T {
 const fixture = spec<{
   cases: Case[];
   blankAnswer: string;
+  extractionCheckMessage: string;
   extractionErrors: ({ id: string; redacted?: string } & ReplyObject)[];
   limits: {
     maxItems: number;
@@ -205,6 +206,7 @@ it.each(fixture.extractionErrors)(
     const error = await rejection(Promise.resolve(judge.score({ ...plain, output, ctx })));
     expect(error.message, id).toContain('hybrid extraction');
     expect(isInfrastructureError(error)).toBe(true);
+    expect(isExtractionCheckError(error)).toBe(false);
     if (redacted !== undefined) {
       expect(error.message).toBe('hybrid extraction reply unreadable: invalid JSON');
       expect(error.cause).toBeUndefined();
@@ -305,6 +307,8 @@ it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number', '
     const judge = metricJudge(answerRelevanceV1, { hybrid: { extractor, decisions } });
     const error = await rejection(Promise.resolve(judge.score({ ...plain, ctx })));
     expect(isInfrastructureError(error)).toBe(true);
+    expect(isExtractionCheckError(error)).toBe(failure === 'omission');
+    if (failure === 'omission') expect(error.message).toBe(fixture.extractionCheckMessage);
     expect(error.message).toContain(
       failure === 'extractor' || failure === 'omission' ? 'hybrid extraction' : 'hybrid decisions',
     );

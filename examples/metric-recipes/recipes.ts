@@ -14,6 +14,7 @@ import type {
   ScoreArgs,
   ScoreValue,
 } from '@trialkit/core';
+import { wilson } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -27,6 +28,7 @@ import {
   type Conversation,
   calibrate,
   type HybridOptions,
+  isExtractionCheckError,
   type JudgeTemplate,
   type LabeledOutput,
   type McpCall,
@@ -1041,11 +1043,23 @@ export interface Coverage {
   }[];
 }
 
+/** The hybrid cases without a verdict because the items failed the extraction check. */
+export interface Unassessed {
+  count: number;
+  /** The number of cases the run selected. */
+  selected: number;
+  /** `wilson(count, selected)`. */
+  interval: CalibrationReport['agreementInterval'];
+  caseIds: string[];
+}
+
 export interface RecipeReport extends CalibrationReport {
   id: string;
   replyModels: string[];
   /** Only a hybrid run has it: the models that answered the extractor. */
   extractorReplyModels?: string[];
+  /** Only a hybrid run has it: the cases whose extraction check failed, which `errors` leaves out. */
+  unassessed?: Unassessed;
   complete: boolean;
   coverage?: Coverage;
   decisionResults?: DecisionResult[];
@@ -1173,6 +1187,7 @@ async function scoreTrials(
   args: ScoreArgs<unknown, unknown>,
   labels: (TrialLabel | null)[],
   decision: boolean,
+  failures: unknown[],
 ): Promise<ScoreValue> {
   const scores: ScoreValue[] = [];
   let failure: Error | undefined;
@@ -1197,6 +1212,7 @@ async function scoreTrials(
       identity = current;
     } catch (error) {
       args.ctx.signal.throwIfAborted();
+      failures.push(error);
       failure ??= new Error(`trial ${index + 1}: ${errorMessage(error)}`, { cause: error });
     }
   }
@@ -1261,7 +1277,10 @@ function observing(
     : watchedModel(model, replyModels);
 }
 
-/** Errors stay out of agreement. The report is complete when the judge scored every selected case. */
+/**
+ * Errors stay out of agreement. A hybrid case whose extraction check failed is unassessed, not an
+ * error. The report is complete when the judge scored or left unassessed every selected case.
+ */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
   model: Client,
@@ -1281,16 +1300,27 @@ export async function calibrateRecipe(
   const judge = recipeJudge(fixture, observed, settings);
   const decisions = new Map<string, DecisionResult>();
   const trialLabels = new Map<string, (TrialLabel | null)[]>();
+  const unassessed = new Set<string>();
   const recorded: Scorer<unknown, unknown> = {
     ...judge,
     async score(args) {
       let result: ScoreValue;
-      if (trials === 1) {
-        result = await judge.score(args);
-      } else {
-        const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
-        trialLabels.set(args.evalCase.id, labels);
-        result = await scoreTrials(judge, recipe, args, labels, usesDecisions(model));
+      const failed: unknown[] = [];
+      try {
+        if (trials === 1) {
+          result = await judge.score(args);
+        } else {
+          const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
+          trialLabels.set(args.evalCase.id, labels);
+          result = await scoreTrials(judge, recipe, args, labels, usesDecisions(model), failed);
+        }
+      } catch (error) {
+        // A case is unassessed only when every trial that failed failed the extraction check.
+        if (trials === 1) failed.push(error);
+        if (failed.length > 0 && failed.every(isExtractionCheckError)) {
+          unassessed.add(args.evalCase.id);
+        }
+        throw error;
       }
       if (usesDecisions(model)) {
         // Built-in metric decision scorers return this breakdown on every successful score.
@@ -1313,11 +1343,18 @@ export async function calibrateRecipe(
           const labels = trialLabels.get(caseId);
           return labels?.every((label) => label === labels[0]);
         }).length;
+  const unassessedIds = labeled
+    .map(({ evalCase }) => evalCase.id)
+    .filter((caseId) => unassessed.has(caseId));
+  const errors = report.errors.filter(({ caseId }) => !unassessed.has(caseId));
   return {
     id: fixture.id,
     replyModels: [...replyModels].sort(),
     ...('extractor' in model && { extractorReplyModels: [...extractorReplyModels].sort() }),
-    complete: report.n === labeled.length && report.errors.length === 0,
+    complete:
+      report.n + unassessedIds.length === labeled.length &&
+      errors.length === 0 &&
+      (unassessedIds.length === 0 || report.n > 0),
     ...(recipe.project && { coverage: coverageOf(items, report) }),
     ...(usesDecisions(model) && {
       decisionResults: report.results.map(({ caseId }) => decisions.get(caseId) as DecisionResult),
@@ -1335,6 +1372,15 @@ export async function calibrateRecipe(
         rate: report.n === 0 ? null : unanimous / report.n,
       },
     }),
+    ...('extractor' in model && {
+      unassessed: {
+        count: unassessedIds.length,
+        selected: labeled.length,
+        interval: wilson(unassessedIds.length, labeled.length),
+        caseIds: unassessedIds,
+      },
+    }),
     ...report,
+    errors,
   };
 }

@@ -335,7 +335,9 @@ describe('trial counts through the command', () => {
       ]);
       expect(result.status).not.toBe(0);
       const failure = JSON.parse(await readFile(report, 'utf8'));
-      expect(failure.error).toContain('require full n and zero errors');
+      expect(failure.error).toContain(
+        'require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors',
+      );
       const first = failure.completed[0];
       expect(first.n).toBe(29);
       expect(first.errors).toHaveLength(1);

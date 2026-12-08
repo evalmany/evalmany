@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
 LOADED = read_fixtures()
 HYBRID = ["faithfulness", "answer-relevance"]
+# The recipe version of each hybrid scorer: the faithfulness recipe has a second version.
+HYBRID_VERSION = {"faithfulness": 2, "answer-relevance": 1}
 
 
 def with_answers(fixture: dict[str, Any]) -> dict[str, Any]:
@@ -33,7 +35,9 @@ def with_answers(fixture: dict[str, Any]) -> dict[str, Any]:
     return copied
 
 
-def fixtures_at(directory: Path, ids: list[str] | None = None) -> Path:
+def fixtures_at(
+    directory: Path, ids: list[str] | None = None, *, unique_answers: bool = False
+) -> Path:
     """A folder of real-form fixtures: 20 cases in each split, made from the shipped ones."""
     folder = directory / "fixtures"
     folder.mkdir()
@@ -55,6 +59,8 @@ def fixtures_at(directory: Path, ids: list[str] | None = None) -> Path:
                     "group": row["evalCase"]["id"],
                     "mapping": "test@1",
                 }
+                if unique_answers:
+                    row["output"]["answer"] = f"Answer {row['evalCase']['id']}."
                 fixture["cases"].append(row)
         (folder / f"{recipe_id}.v1.json").write_bytes((json.dumps(fixture) + "\n").encode())
     return folder
@@ -66,6 +72,7 @@ def module_at(
     *,
     priced: bool = True,
     decision_id: str = "fake:decision",
+    faults: dict[str, str] | None = None,
 ) -> Path:
     """A module with a fake extractor and a fake decision client. It records every call.
 
@@ -102,6 +109,11 @@ def log(stage, request):
             """
 def generate(request):
     answer = json.loads(request.messages[1].content)["answer"]
+    SEEN[answer] = SEEN.get(answer, 0) + 1
+    # A mixed case fails the extraction check in its first trial and the provider after that.
+    fault = FAULTS.get(answer)
+    if fault == "error" or (fault == "mixed" and SEEN[answer] > 1):
+        raise RuntimeError("provider down")
     log("extractor", {"messages": [m.content for m in request.messages],
                       "temperature": request.temperature})
     return ModelReply(text=json.dumps({"items": [answer]}), model="extractor-snapshot", usage=USAGE)
@@ -116,7 +128,9 @@ class FakeDecision:
     id = "DECISION_ID"
     async def decide(self, request):
         log("decisions", {"state": request.state, "questions": request.questions})
-        answers = [{"kind": q["kind"], "name": q["name"], "probability": 1}
+        failing = FAULTS.get(request.state["answer"]) in ("unassessed", "mixed")
+        answers = [{"kind": q["kind"], "name": q["name"],
+                    "probability": 0 if q["name"] == "extraction" and failing else 1}
                    for q in request.questions]
         return DecisionReply("decision-snapshot", answers, usage=DECISION_USAGE)
 
@@ -127,30 +141,32 @@ decisions = FakeDecision()
         parts.append("model = from_function('fake:model', lambda request: 1 / 0)\n")
     text = "".join(parts).replace("DECISION_ID", decision_id)
     text = text.replace("DECISION_USAGE", "USAGE" if priced else "UNPRICED")
+    text += f"\nFAULTS = {faults or {}!r}\nSEEN = {{}}\n"
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def run_at(
-    directory: Path,
     module: Path,
     *,
     mode: str = "development",
     report: str = "dev.json",
     fixtures: Path | None = None,
+    extra: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     args = [
         sys.executable,
         str(SCRIPT),
         str(module),
         mode,
-        str(directory / "freeze.json"),
-        str(directory / report),
+        str(module.parent / "freeze.json"),
+        str(module.parent / report),
         "--concurrency",
         "3",
     ]
     if fixtures is not None:
         args.extend(("--fixtures", str(fixtures)))
+    args.extend(extra or [])
     return subprocess.run(args, cwd=ROOT, capture_output=True, text=True, check=False, timeout=120)
 
 
@@ -168,7 +184,7 @@ def test_development_and_holdout_use_both_clients_and_keep_identity_usage_and_re
 ) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path)
-    development = run_at(tmp_path, module, fixtures=fixtures)
+    development = run_at(module, fixtures=fixtures)
     assert development.returncode == 0, development.stderr
     freeze = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert freeze["extractor"] == "fake:extractor"
@@ -177,12 +193,12 @@ def test_development_and_holdout_use_both_clients_and_keep_identity_usage_and_re
     # The module's `settings.temperature` reaches neither client, and the run still passes.
     assert freeze["settings"] == {"temperature": 0}
     for row in freeze["recipes"]:
-        assert row["hybridTemplate"] == f"{row['id']}-hybrid@1"
+        assert row["hybridTemplate"] == f"{row['id']}-hybrid@{HYBRID_VERSION[row['id']]}"
         assert row["replyModels"] == ["decision-snapshot"]
         assert row["extractorReplyModels"] == ["extractor-snapshot"]
         for field in ("hybridPromptHash", "requestsHash", "templateHash"):
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", row[field])
-    holdout = run_at(tmp_path, module, mode="holdout", report="holdout.json", fixtures=fixtures)
+    holdout = run_at(module, mode="holdout", report="holdout.json", fixtures=fixtures)
     assert holdout.returncode == 0, holdout.stderr
     for name in ("dev.json", "holdout.json"):
         report = json.loads((tmp_path / name).read_text(encoding="utf-8"))
@@ -193,7 +209,7 @@ def test_development_and_holdout_use_both_clients_and_keep_identity_usage_and_re
         for row in report["reports"]:
             assert row["n"] == 20
             assert row["errors"] == []
-            assert row["judge"]["template"] == f"{row['id']}-hybrid@1"
+            assert row["judge"]["template"] == f"{row['id']}-hybrid@{HYBRID_VERSION[row['id']]}"
             assert row["judge"]["model"] == "fake:extractor"
             assert row["replyModels"] == ["decision-snapshot"]
             assert row["extractorReplyModels"] == ["extractor-snapshot"]
@@ -225,7 +241,7 @@ def test_the_caveat_prints_only_for_a_decision_client_whose_id_says_a_text_model
 ) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path, decision_id="text-decisions:fake")
-    development = run_at(tmp_path, module, fixtures=fixtures)
+    development = run_at(module, fixtures=fixtures)
     assert development.returncode == 0, development.stderr
     assert (
         "Hybrid wiring: extractor fake:extractor, decisions text-decisions:fake. A text-model "
@@ -237,7 +253,7 @@ def test_the_caveat_prints_only_for_a_decision_client_whose_id_says_a_text_model
 def test_a_cost_is_reported_only_when_both_stages_report_one(tmp_path: Path) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path, priced=False)
-    development = run_at(tmp_path, module, fixtures=fixtures)
+    development = run_at(module, fixtures=fixtures)
     assert development.returncode == 0, development.stderr
     report = json.loads((tmp_path / "dev.json").read_text(encoding="utf-8"))
     for row in report["reports"]:
@@ -252,7 +268,7 @@ def test_a_changed_frozen_identity_is_refused_before_reservation_or_calls(
 ) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path)
-    assert run_at(tmp_path, module, fixtures=fixtures).returncode == 0
+    assert run_at(module, fixtures=fixtures).returncode == 0
     path = tmp_path / "freeze.json"
     frozen = json.loads(path.read_text(encoding="utf-8"))
     if field in ("extractor", "decisions"):
@@ -260,7 +276,7 @@ def test_a_changed_frozen_identity_is_refused_before_reservation_or_calls(
     else:
         frozen["recipes"][0][field] = "changed"
     path.write_text(json.dumps(frozen), encoding="utf-8")
-    refused = run_at(tmp_path, module, mode="holdout", report="holdout.json", fixtures=fixtures)
+    refused = run_at(module, mode="holdout", report="holdout.json", fixtures=fixtures)
     assert refused.returncode != 0
     assert "do not tune on holdout" in refused.stderr
     assert not (tmp_path / "holdout.json").exists()
@@ -308,7 +324,7 @@ def test_each_decision_client_has_its_own_freeze() -> None:
 def test_incompatible_exports_are_refused_before_reservation(
     tmp_path: Path, exports: str, message: str
 ) -> None:
-    refused = run_at(tmp_path, module_at(tmp_path, exports))
+    refused = run_at(module_at(tmp_path, exports))
     assert refused.returncode != 0
     assert message in refused.stderr
     assert not (tmp_path / "dev.json").exists()
@@ -327,7 +343,7 @@ def test_a_recipe_without_a_hybrid_path_is_refused_before_reservation_or_calls(
     tmp_path: Path, recipe_id: str, ids: list[str]
 ) -> None:
     module = module_at(tmp_path)
-    refused = run_at(tmp_path, module, fixtures=fixtures_at(tmp_path, ids))
+    refused = run_at(module, fixtures=fixtures_at(tmp_path, ids))
     assert refused.returncode != 0
     assert f"{recipe_id}: no hybrid path; use --fixtures with only supported recipes" in (
         refused.stderr
@@ -340,12 +356,12 @@ def test_a_recipe_without_a_hybrid_path_is_refused_before_reservation_or_calls(
 def test_a_freeze_without_both_reply_pins_is_refused_before_holdout(tmp_path: Path) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path)
-    assert run_at(tmp_path, module, fixtures=fixtures).returncode == 0
+    assert run_at(module, fixtures=fixtures).returncode == 0
     path = tmp_path / "freeze.json"
     frozen = json.loads(path.read_text(encoding="utf-8"))
     del frozen["recipes"][1]["extractorReplyModels"]
     path.write_text(json.dumps(frozen), encoding="utf-8")
-    refused = run_at(tmp_path, module, mode="holdout", report="holdout.json", fixtures=fixtures)
+    refused = run_at(module, mode="holdout", report="holdout.json", fixtures=fixtures)
     assert refused.returncode != 0
     assert (
         "Frozen decision reply models are missing; complete development before holdout"
@@ -362,12 +378,12 @@ def test_a_changed_reply_model_stops_the_run_after_scoring(
 ) -> None:
     fixtures = fixtures_at(tmp_path)
     module = module_at(tmp_path)
-    assert run_at(tmp_path, module, fixtures=fixtures).returncode == 0
+    assert run_at(module, fixtures=fixtures).returncode == 0
     module.write_text(
         module.read_text(encoding="utf-8").replace(f'"{snapshot}"', '"another-snapshot"'),
         encoding="utf-8",
     )
-    changed = run_at(tmp_path, module, mode="holdout", report="holdout.json", fixtures=fixtures)
+    changed = run_at(module, mode="holdout", report="holdout.json", fixtures=fixtures)
     assert changed.returncode != 0
     failure = json.loads((tmp_path / "holdout.json").read_text(encoding="utf-8"))
     assert failure["error"] == (
@@ -388,7 +404,8 @@ def test_every_shipped_hybrid_recipe_checks_locally_with_the_fake_extractor() ->
             requests, identity = await check_hybrid_fixture(with_answers(fixture))
             # One extractor request and one decision request for each case.
             assert len(requests) == 2 * len(fixture["cases"])
-            assert identity["hybridTemplate"] == f"{fixture['id']}-hybrid@1"
+            version = HYBRID_VERSION[fixture["id"]]
+            assert identity["hybridTemplate"] == f"{fixture['id']}-hybrid@{version}"
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", identity["hybridPromptHash"])
 
     asyncio.run(check())
@@ -406,3 +423,48 @@ def test_an_oversized_decision_request_is_refused_in_preflight() -> None:
 @pytest.mark.parametrize("row", read_spec("metric-recipes/hybrid-items.json")["cases"])
 def test_the_fake_extractor_splits_answers_as_the_shared_fixture_says(row: dict[str, Any]) -> None:
     assert dry_items(row["answer"]) == row["items"]
+
+
+_UNASSESSED = read_spec("metric-recipes/hybrid-unassessed.json")
+
+
+def _case_id(index: int) -> str:
+    return f"faithfulness-development-{index}"
+
+
+@pytest.mark.parametrize("run", _UNASSESSED["runs"], ids=lambda run: run["id"])
+def test_unassessed_cases_are_reported_apart_from_errors(
+    tmp_path: Path, run: dict[str, Any]
+) -> None:
+    fixtures = fixtures_at(tmp_path, ["faithfulness"], unique_answers=True)
+    faults = {f"Answer {_case_id(index)}.": "unassessed" for index in run["unassessed"]}
+    faults.update({f"Answer {_case_id(index)}.": "error" for index in run["extractorErrors"]})
+    faults.update({f"Answer {_case_id(index)}.": "mixed" for index in run.get("mixedTrials", [])})
+    module = module_at(tmp_path, faults=faults)
+    extra = ["--trials", str(run["trials"])] if "trials" in run else []
+    result = run_at(module, fixtures=fixtures, extra=extra)
+    assert (result.returncode == 0) is run["complete"], result.stderr
+    body = json.loads((tmp_path / "dev.json").read_text(encoding="utf-8"))
+    report = (body.get("reports") or body["completed"])[0]
+    count, selected = len(run["unassessed"]), _UNASSESSED["selected"]
+    assert report["complete"] is run["complete"]
+    assert report["n"] == run["n"]
+    assert [error["caseId"] for error in report["errors"]] == [
+        _case_id(index) for index in run["errors"]
+    ]
+    assert report["unassessed"] == {
+        "count": count,
+        "selected": selected,
+        "interval": report["unassessed"]["interval"],
+        "caseIds": [_case_id(index) for index in run["unassessed"]],
+    }
+    interval = report["unassessed"]["interval"]
+    assert interval["low"] == pytest.approx(run["interval"]["low"], abs=1e-12)
+    assert interval["high"] == pytest.approx(run["interval"]["high"], abs=1e-12)
+    unassessed = {_case_id(index) for index in run["unassessed"]}
+    assert not any(row["caseId"] in unassessed for row in report["results"])
+    assert len(report["decisionResults"]) == run["n"]
+    if run["complete"]:
+        assert f"faithfulness: unassessed {count}/{selected} (" in result.stdout
+        assert ("faithfulness: unassessed cases: " in result.stdout) is (count > 0)
+        assert ("faithfulness: warning: only " in result.stdout) is run["warning"]

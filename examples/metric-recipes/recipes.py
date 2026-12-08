@@ -27,6 +27,7 @@ from trialkit.core import (
     TrialContext,
     from_decision_function,
     scorer,
+    wilson,
 )
 from trialkit.core.adapter import misuse
 from trialkit.core.util import (
@@ -48,6 +49,7 @@ from trialkit.judge import (
     ModelRequest,
     calibrate,
     from_function,
+    is_extraction_check_error,
     mcp_evidence,
     metric_judge,
     pairwise_judge,
@@ -1211,6 +1213,14 @@ def _voted_label(recipe: Recipe, labels: Sequence[bool | str | None]) -> bool | 
     return max(choices, key=lambda label: counts.get(label, 0))
 
 
+class _TrialsFailed(ValueError):
+    """Trials of a case failed: `errors` has each one's error, and the message names the first."""
+
+    def __init__(self, first: int, errors: list[Exception]) -> None:
+        super().__init__(f"trial {first}: {error_message(errors[0])}")
+        self.errors = errors
+
+
 async def _score_trials(
     judge: Judge,
     recipe: Recipe,
@@ -1221,7 +1231,8 @@ async def _score_trials(
 ) -> ScoreValue:
     """Keep the original context so every reply counts usage, also before an error."""
     scores: list[ScoreValue] = []
-    failure: Exception | None = None
+    first = 0
+    errors: list[Exception] = []
     identity: str | None = None
     fields = ["template", "model", "promptHash", "settingsHash", "promptSource"]
     if decision:
@@ -1233,16 +1244,16 @@ async def _score_trials(
                 result = await result
             labels[index] = _trial_label(recipe, result)
             scores.append(result)
-            current = canonical_json([result.data["judge"][field] for field in fields])
+            # A hybrid identity has no `questionsHash`: it compares as missing, as in TypeScript.
+            current = canonical_json([result.data["judge"].get(field) for field in fields])
             if identity is not None and current != identity:
                 raise ValueError("the judge changed between trials")
             identity = current
         except Exception as error:
-            if failure is None:
-                failure = ValueError(f"trial {index + 1}: {error_message(error)}")
-                failure.__cause__ = error
-    if failure is not None:
-        raise failure
+            first = first or index + 1
+            errors.append(error)
+    if errors:
+        raise _TrialsFailed(first, errors) from errors[0]
     winner = _voted_label(recipe, labels)
     score = next(result for result in scores if _trial_label(recipe, result) == winner)
     if recipe.calls == 1 and not decision:
@@ -1261,7 +1272,10 @@ async def _score_trials(
 async def calibrate_recipe(
     fixture: Fixture, model: Client, settings: Mapping[str, Any], run: Run
 ) -> dict[str, Any]:
-    """Errors stay out of agreement. The report is complete when every selected case was scored."""
+    """Errors stay out of agreement. A hybrid case whose extraction check failed is unassessed.
+
+    The report is complete when every selected case was scored or left unassessed.
+    """
     trials = trial_count(run.trials)
     recipe = recipe_of(fixture["id"])
     rows = (
@@ -1303,19 +1317,27 @@ async def calibrate_recipe(
     judge = recipe_judge(fixture, observed, settings)
     decision_results: dict[str, dict[str, Any]] = {}
     trial_labels: dict[str, list[bool | str | None]] = {}
+    unassessed: set[str] = set()
 
     @scorer(name=judge.name, version=judge.version)
     async def recorded(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        if trials == 1:
-            result = judge.score(case, output, ctx)
-            if inspect.isawaitable(result):
-                result = await result
-        else:
-            labels: list[bool | str | None] = [None] * trials
-            trial_labels[case.id] = labels
-            result = await _score_trials(
-                judge, recipe, (case, output, ctx), labels, decision=decision
-            )
+        try:
+            if trials == 1:
+                result = judge.score(case, output, ctx)
+                if inspect.isawaitable(result):
+                    result = await result
+            else:
+                labels: list[bool | str | None] = [None] * trials
+                trial_labels[case.id] = labels
+                result = await _score_trials(
+                    judge, recipe, (case, output, ctx), labels, decision=decision
+                )
+        except Exception as error:
+            # A case is unassessed only when every trial that failed failed the extraction check.
+            failed = error.errors if isinstance(error, _TrialsFailed) else [error]
+            if all(is_extraction_check_error(item) for item in failed):
+                unassessed.add(case.id)
+            raise
         if decision:
             decision_results[case.id] = {
                 "caseId": case.id,
@@ -1334,6 +1356,11 @@ async def calibrate_recipe(
         if trials > 1
         else 0
     )
+    unassessed_ids = [item.eval_case.id for item in labeled if item.eval_case.id in unassessed]
+    kept = replace(
+        report, errors=[item for item in report.errors if item.case_id not in unassessed]
+    )
+    interval = wilson(len(unassessed_ids), len(labeled))
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
@@ -1342,7 +1369,9 @@ async def calibrate_recipe(
             if isinstance(model, HybridOptions)
             else {}
         ),
-        "complete": report.n == len(labeled) and not report.errors,
+        "complete": report.n + len(unassessed_ids) == len(labeled)
+        and not kept.errors
+        and (not unassessed_ids or report.n > 0),
         **({"coverage": _coverage(rows, report)} if recipe.project else {}),
         **(
             {"decisionResults": [decision_results[item.case_id] for item in report.results]}
@@ -1369,5 +1398,17 @@ async def calibrate_recipe(
             if trials > 1
             else {}
         ),
-        **report_json(report),
+        **(
+            {
+                "unassessed": {
+                    "count": len(unassessed_ids),
+                    "selected": len(labeled),
+                    "interval": {"low": interval.low, "high": interval.high},
+                    "caseIds": unassessed_ids,
+                }
+            }
+            if isinstance(model, HybridOptions)
+            else {}
+        ),
+        **report_json(kept),
     }

@@ -44,6 +44,16 @@ _MEMBER = re.compile(
 )
 
 
+class _ExtractionCheckError(InfrastructureError):
+    """The extraction check failed. The metric-recipes calibration example reports such a case as
+    unassessed; `calibrate` itself lists it in `errors`."""
+
+
+def is_extraction_check_error(error: object) -> bool:
+    """True for the error of a failed hybrid extraction check, and for no other error."""
+    return isinstance(error, _ExtractionCheckError)
+
+
 class _Patterns(TypedDict):
     item: str
     extraction: str
@@ -245,7 +255,9 @@ def _grade(
         p = answer["probability"]
         passed = p >= recipe["threshold"]
         if not passed and name == "extraction":
-            raise reply_unreadable(_EXTRACTION, "items do not cover the full answer")
+            raise reply_unreadable(
+                _EXTRACTION, "items do not cover the full answer", _ExtractionCheckError
+            )
         if not passed:
             failed.append(name)
         elif name.startswith("q"):

@@ -309,7 +309,7 @@ def test_one_trial_error_fails_the_run_even_when_the_other_two_agree(tmp_path: P
     )
     assert result.returncode != 0
     failure = json.loads(report.read_text(encoding="utf-8"))
-    assert "require full n and zero errors" in failure["error"]
+    assert "unassessed; at least one assessed case; zero errors" in failure["error"]
     first = failure["completed"][0]
     assert first["n"] == 29
     assert len(first["errors"]) == 1

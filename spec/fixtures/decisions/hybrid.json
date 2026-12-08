@@ -77,11 +77,12 @@
       "value": 0.5,
       "pass": false,
       "extractorRule": "Keep independent claims in separate excerpts.",
-      "extractionCheckRule": "Answer no if any item groups claims that can be split",
+      "extractionCheckRule": "Answer no only when a factual claim is missing from every item",
       "itemRule": "every factual claim"
     }
   ],
   "blankAnswer": " \n\ufeff",
+  "extractionCheckMessage": "hybrid extraction reply unreadable: items do not cover the full answer",
   "extractionErrors": [
     { "id": "extra field", "text": "{\"items\":[\"Alpha.\"],\"reason\":\"extra\"}" },
     { "id": "duplicate field", "text": "{\"items\":[],\"items\":[\"Alpha.\"]}" },

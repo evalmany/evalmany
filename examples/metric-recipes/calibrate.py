@@ -240,12 +240,7 @@ async def calibrate_recipes(
             else None
         )
         if changed_client is not None:
-            incomplete = (
-                ""
-                if report["complete"]
-                else "; Calibration is incomplete: require full n and zero errors; "
-                "inspect the saved report"
-            )
+            incomplete = "" if report["complete"] else f"; {_INCOMPLETE}"
             raise ValueError(
                 f"{item['fixture']['id']}: frozen {changed_client} reply models changed; "
                 f"do not tune on holdout{incomplete}"
@@ -281,6 +276,12 @@ async def calibrate_recipes(
 
 
 # --- The command line ---------------------------------------------------------------------------
+
+# What a failed run says when a recipe has an unscored case or an error.
+_INCOMPLETE = (
+    "Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; "
+    "at least one assessed case; zero errors; inspect the saved report"
+)
 
 TEXT_DECISIONS = "text-decisions:"
 """The id prefix of a decision client that asks a text model: its probabilities are 1 or 0."""
@@ -466,6 +467,26 @@ def _span(low: float, high: float) -> str:
     return f"{_fixed(low)} to {_fixed(high)}"
 
 
+def _unassessed_lines(report: Mapping[str, Any]) -> list[str]:
+    """The lines of a hybrid report about the cases whose extraction check failed."""
+    unassessed = report.get("unassessed")
+    if unassessed is None:
+        return []
+    interval = unassessed["interval"]
+    lines = [
+        f"{report['id']}: unassessed {unassessed['count']}/{unassessed['selected']} "
+        f"({_span(interval['low'], interval['high'])})"
+    ]
+    if unassessed["count"] > 0:
+        lines.append(f"{report['id']}: unassessed cases: {', '.join(unassessed['caseIds'])}")
+    if 2 * report["n"] < unassessed["selected"]:
+        lines.append(
+            f"{report['id']}: warning: only {report['n']} of {unassessed['selected']} cases were "
+            "assessed; the agreement covers few cases"
+        )
+    return lines
+
+
 def summary_lines(report: Mapping[str, Any]) -> list[str]:
     """The three lines that a command prints for a recipe: the agreement, the rates, the usage."""
     recipe_id = report["id"]
@@ -499,6 +520,7 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"{recipe_id}: {', '.join(rates)}",
         f"{recipe_id}: tokens in {usage['inputTokens']}, out {usage['outputTokens']}, "
         f"reasoning {reasoning}, cost {cost}",
+        *_unassessed_lines(report),
         *(
             [
                 f"{recipe_id}: trials {report['trials']}, "
@@ -606,10 +628,7 @@ async def main() -> None:
                 freeze_snapshot(snapshot, run.mode, freeze_path)
             report = await calibrate_recipes(fixtures, model, snapshot, run, completed.append)
             if not report["complete"]:
-                raise ValueError(
-                    "Calibration is incomplete: require full n and zero errors; "
-                    "inspect the saved report"
-                )
+                raise ValueError(_INCOMPLETE)
             if freeze_path is not None and run.mode == "development" and "decisions" in snapshot:
                 check_freeze(snapshot, "development", freeze_path)
                 freeze_path.write_text(

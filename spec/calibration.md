@@ -236,7 +236,7 @@ Scoring errors do not skip the reply-model comparison.
 - A complete recipe must have exactly the frozen reply-model list.
 - An incomplete recipe reports a model change only when an observed reply model is absent from the freeze.
 - Missing replies do not prove a model change: when every call fails before a reply, the run reports incomplete calibration only.
-- When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require full n and zero errors; inspect the saved report`.
+- When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors; inspect the saved report`.
 - The failure record keeps the recipe's observed `replyModels`, `complete: false` and per-case `errors` in `completed`, so neither problem hides the other.
 - The freeze stays unchanged.
 
@@ -268,10 +268,23 @@ Preflight runs both splits through the real hybrid scorer with local fakes.
 
 The report keeps the fields of a decision recipe report and adds `extractor` and, in each recipe, `extractorReplyModels`.
 
-- `judge` is the hybrid identity of the scorer: `template` is `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`, `model` is the extractor id, and `settingsHash` covers both reply models.
+- `judge` is the hybrid identity of the scorer: `template` is `faithfulness-hybrid@2` or `answer-relevance-hybrid@1`, `model` is the extractor id, and `settingsHash` covers both reply models.
 - `decisionResults` has the question breakdown and confidence of each scored case, as for a decision recipe.
 - Usage sums both stages, with cost only when both report it.
 - Agreement, kappa, class rates, error exclusion and `--trials` follow the rules of the other runs. The score of a case is the share of passing items, and its verdict needs every item and coverage question to pass.
+
+A hybrid case is **unassessed** when its scorer throws the extraction-check error (`isExtractionCheckError`, [Recipe request](decisions.md#recipe-request)): the items of the extractor failed the check that they state every factual claim, so the judge has no verdict for the case.
+
+- The kind of the error decides, never its message. With `--trials N`, the case is unassessed only when every trial that failed has that kind. A case where one trial fails the check and another has a provider error is an error. The case error still names the first failed trial.
+- Every other error stays in `errors` and keeps the zero-error rule: a transport, provider or decision error, an unreadable extractor reply, and an excerpt that breaks the verbatim rule.
+- An unassessed case is not in `errors`, `n`, `agreement`, `kappa`, `confusion`, `results`, `decisionResults` or `trialAgreement`. Read the agreement as the agreement on the assessed cases.
+- A hybrid recipe report adds `unassessed`: `{ count, selected, interval, caseIds }`. `selected` is the number of cases the run selected, `interval` is `wilson(count, selected)` of core as `{ low, high }`, and `caseIds` lists the unassessed cases in selected-case order for review. With none, `count` is 0 and `caseIds` is empty. Other recipes have no `unassessed`.
+- `complete` needs `n + unassessed.count = selected`, no errors, and, when a case is unassessed, `n > 0`: a run that assessed nothing is not evidence. It does not need a share of assessed cases.
+- When fewer than half of the selected cases were assessed (`2 × n < selected`), the summary adds `<id>: warning: only <n> of <selected> cases were assessed; the agreement covers few cases`. The run stays complete.
+- The summary prints `<id>: unassessed <count>/<selected> (<low> to <high>)`, then `<id>: unassessed cases: <ids>` when there are any.
+- An eval run does not change: the extraction-check error still ends the trial in `error`.
+
+`fixtures/metric-recipes/hybrid-unassessed.json` has runs of 20 development cases, the cases that fail the extraction check, raise an extractor error or fail the check in one trial and the provider in another, and the expected `n`, error case IDs, Wilson `interval`, `warning` and `complete` flag. Both commands read it.
 
 
 ## Real-data fixtures

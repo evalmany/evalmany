@@ -20,6 +20,8 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = join(root, 'examples/metric-recipes/calibrate.ts');
 const loaded = await readFixtures();
 const HYBRID = ['faithfulness', 'answer-relevance'];
+/** The recipe version of each hybrid scorer: the faithfulness recipe has a second version. */
+const HYBRID_VERSION: Record<string, number> = { faithfulness: 2, 'answer-relevance': 1 };
 
 /** The shipped fixtures hold a blank answer, which hybrid refuses as misuse: give it text. */
 function withAnswers(fixture: RecipeFixture): RecipeFixture {
@@ -40,7 +42,7 @@ async function inFolder(body: (directory: string) => Promise<void>) {
 }
 
 /** A folder of real-form fixtures: 20 cases in each split, made from the shipped ones. */
-async function fixturesAt(directory: string, ids = HYBRID) {
+async function fixturesAt(directory: string, ids = HYBRID, uniqueAnswers = false) {
   const folder = join(directory, 'fixtures');
   await mkdir(folder);
   for (const id of ids) {
@@ -61,6 +63,7 @@ async function fixturesAt(directory: string, ids = HYBRID) {
           group: row.evalCase.id,
           mapping: 'test@1',
         };
+        if (uniqueAnswers) row.output.answer = `Answer ${row.evalCase.id}.`;
         fixture.cases.push(row);
       }
     }
@@ -76,17 +79,27 @@ async function fixturesAt(directory: string, ids = HYBRID) {
 async function moduleAt(
   directory: string,
   exports = 'hybrid',
-  { priced = true, decisionId = 'fake:decision' } = {},
+  {
+    priced = true,
+    decisionId = 'fake:decision',
+    fail = [] as string[],
+    broken = [] as string[],
+    mixed = [] as string[],
+  } = {},
 ) {
   const path = join(directory, 'hybrid.mjs');
   const usageOf = (cost: boolean) =>
     `usage: { inputTokens: 10, outputTokens: 2, reasoningTokens: 1, ${cost ? 'cost: 0.001' : ''} }`;
   const extractor = `
+const seen = {};
 export const extractor = {
   id: 'fake:extractor',
   async generate(request) {
     log('extractor', request);
     const { answer } = JSON.parse(request.messages[1].content);
+    seen[answer] = (seen[answer] ?? 0) + 1;
+    // A mixed case fails the extraction check in its first trial and the provider after that.
+    if (${JSON.stringify(broken)}.includes(answer) || (${JSON.stringify(mixed)}.includes(answer) && seen[answer] > 1)) throw new Error('provider down');
     return { text: JSON.stringify({ items: [answer] }), model: 'extractor-snapshot', ${usageOf(true)} };
   },
 };`;
@@ -95,9 +108,14 @@ export const decisions = {
   id: '${decisionId}',
   async decide(request) {
     log('decisions', request);
+    const failing = ${JSON.stringify([...fail, ...mixed])}.includes(request.state.answer);
     return {
       model: 'decision-snapshot',
-      answers: request.questions.map(q => ({ kind: q.kind, name: q.name, probability: 1 })),
+      answers: request.questions.map(q => ({
+        kind: q.kind,
+        name: q.name,
+        probability: q.name === 'extraction' && failing ? 0 : 1,
+      })),
       ${usageOf(priced)},
     };
   },
@@ -129,6 +147,7 @@ function runAt(
   mode = 'development',
   report = 'dev.json',
   fixtures?: string,
+  extra: string[] = [],
 ) {
   const result = spawnSync(
     process.execPath,
@@ -141,6 +160,7 @@ function runAt(
       ...(fixtures ? ['--fixtures', fixtures] : []),
       '--concurrency',
       '3',
+      ...extra,
     ],
     { cwd: root, encoding: 'utf8', timeout: 120_000 },
   );
@@ -171,7 +191,7 @@ describe('hybrid recipe calibration', () => {
       // The module's `settings.temperature` reaches neither client, and the run still passes.
       expect(freeze.settings).toEqual({ temperature: 0 });
       for (const row of freeze.recipes) {
-        expect(row.hybridTemplate).toBe(`${row.id}-hybrid@1`);
+        expect(row.hybridTemplate).toBe(`${row.id}-hybrid@${HYBRID_VERSION[row.id]}`);
         expect(row.replyModels).toEqual(['decision-snapshot']);
         expect(row.extractorReplyModels).toEqual(['extractor-snapshot']);
         for (const field of ['hybridPromptHash', 'requestsHash', 'templateHash']) {
@@ -189,7 +209,7 @@ describe('hybrid recipe calibration', () => {
           expect(row.n).toBe(20);
           expect(row.errors).toEqual([]);
           expect(row.judge).toMatchObject({
-            template: `${row.id}-hybrid@1`,
+            template: `${row.id}-hybrid@${HYBRID_VERSION[row.id]}`,
             model: 'fake:extractor',
           });
           expect(row.replyModels).toEqual(['decision-snapshot']);
@@ -379,7 +399,7 @@ describe('hybrid recipe calibration', () => {
       // One extractor request and one decision request for each case.
       expect(checked.requests).toHaveLength(fixture.cases.length * 2);
       expect(checked.hybrid).toEqual({
-        hybridTemplate: `${fixture.id}-hybrid@1`,
+        hybridTemplate: `${fixture.id}-hybrid@${HYBRID_VERSION[fixture.id]}`,
         hybridPromptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
       });
     }
@@ -393,6 +413,63 @@ describe('hybrid recipe calibration', () => {
     if (!first) throw new Error('missing case');
     first.evalCase.input.question = 'x'.repeat(65_536);
     await expect(checkHybridFixture(broken)).rejects.toThrow('UTF-8 bytes (limit 65536)');
+  });
+});
+
+describe('unassessed hybrid cases', () => {
+  const { selected, runs } = readSpec<{
+    selected: number;
+    runs: {
+      id: string;
+      trials?: number;
+      unassessed: number[];
+      mixedTrials?: number[];
+      extractorErrors: number[];
+      n: number;
+      errors: number[];
+      interval: { low: number; high: number };
+      warning: boolean;
+      complete: boolean;
+    }[];
+  }>('metric-recipes/hybrid-unassessed.json');
+  const caseId = (index: number) => `faithfulness-development-${index}`;
+
+  it.each(runs.map((run) => [run.id, run] as const))('%s', async (_name, run) => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness'], true);
+      const answer = (index: number) => `Answer ${caseId(index)}.`;
+      const module = await moduleAt(directory, 'hybrid', {
+        fail: run.unassessed.map(answer),
+        broken: run.extractorErrors.map(answer),
+        mixed: (run.mixedTrials ?? []).map(answer),
+      });
+      const extra = run.trials === undefined ? [] : ['--trials', String(run.trials)];
+      const result = runAt(directory, module, 'development', 'dev.json', fixtures, extra);
+      expect(result.status === 0, result.stderr).toBe(run.complete);
+      const body = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
+      const report: RecipeReport & { unassessed: unknown } = (body.reports ?? body.completed)[0];
+      expect(report.complete).toBe(run.complete);
+      expect(report.n).toBe(run.n);
+      expect(report.errors.map((error) => error.caseId)).toEqual(run.errors.map(caseId));
+      expect(report.unassessed).toEqual({
+        count: run.unassessed.length,
+        selected,
+        interval: {
+          low: expect.closeTo(run.interval.low, 12),
+          high: expect.closeTo(run.interval.high, 12),
+        },
+        caseIds: run.unassessed.map(caseId),
+      });
+      const unassessed = new Set(run.unassessed.map(caseId));
+      expect(report.results.some((row) => unassessed.has(row.caseId))).toBe(false);
+      expect(report.decisionResults?.length).toBe(run.n);
+      if (run.complete) {
+        const count = run.unassessed.length;
+        expect(result.stdout).toContain(`faithfulness: unassessed ${count}/${selected} (`);
+        expect(result.stdout.includes('faithfulness: unassessed cases: ')).toBe(count > 0);
+        expect(result.stdout.includes('faithfulness: warning: only ')).toBe(run.warning);
+      }
+    });
   });
 });
 

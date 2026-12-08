@@ -33,7 +33,7 @@ from ._mcp import (
     mcp_evidence_of,
 )
 from ._metric import metric_judge
-from ._metric_hybrid import HybridOptions
+from ._metric_hybrid import HybridOptions, is_extraction_check_error
 from ._model import (
     JsonSchema,
     ModelClient,
@@ -126,6 +126,7 @@ __all__ = [
     "export_labels",
     "from_function",
     "generate_steps",
+    "is_extraction_check_error",
     "load_template",
     "mcp_evidence",
     "mcp_evidence_of",

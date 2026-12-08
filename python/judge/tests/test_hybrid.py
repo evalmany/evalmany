@@ -30,6 +30,7 @@ from trialkit.judge import (
     ModelRequest,
     calibrate,
     from_function,
+    is_extraction_check_error,
     metric_judge,
     openai_model,
     typesafe_decisions,
@@ -191,6 +192,7 @@ def test_rejects_extraction_before_decisions_and_keeps_usage(row: dict[str, Any]
     output = _EVIDENCE if redacted is None else {**_EVIDENCE, "answer": redacted}
     with pytest.raises(InfrastructureError, match="hybrid extraction") as caught:
         score_judge(judge, output=output, ctx=ctx)
+    assert not is_extraction_check_error(caught.value)
     if redacted is not None:
         assert str(caught.value) == "hybrid extraction reply unreadable: invalid JSON"
         assert caught.value.__cause__ is None
@@ -232,8 +234,11 @@ def test_classifies_stage_errors_without_fallback(failure: str) -> None:
     )
     ctx = trial_context()
     match = "hybrid extraction" if failure in {"extractor", "omission"} else "hybrid decisions"
-    with pytest.raises(InfrastructureError, match=match):
+    with pytest.raises(InfrastructureError, match=match) as caught:
         score_judge(metric_judge(answer_relevance_v1, hybrid=options), output=_EVIDENCE, ctx=ctx)
+    assert is_extraction_check_error(caught.value) == (failure == "omission")
+    if failure == "omission":
+        assert str(caught.value) == _FIXTURE["extractionCheckMessage"]
     assert calls == (["extractor"] if failure == "extractor" else ["extractor", "decisions"])
     assert ctx.usage == (TokenUsage(2, 0) if failure == "extractor" else TokenUsage(2, 3))
 

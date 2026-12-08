@@ -144,11 +144,12 @@ The [metric evidence rules](judge-templates/README.md#evidence) apply before eit
 - For faithfulness, keep independent claims in separate excerpts.
 - If claims cannot be split into disjoint verbatim excerpts without losing shared meaning, keep the shortest excerpt that preserves them together.
 - Use the whole sentence or the whole answer only if it is the shortest such excerpt, within the same limits.
-- The extraction check rejects avoidable grouping.
+- The faithfulness extractor also copies each excerpt exactly: no changed capitalization or punctuation, no merged text, no replaced pronoun.
+- The extraction check asks only whether every factual claim is stated by an item. It does not reject grouping or a dropped introduction such as "Based on the given passages"; the question of a grouped item covers each of its claims.
 
 ### Recipe request
 
-The [v1 recipes](judge-templates/hybrid/recipes.v1.json) send one decision request.
+The [recipes](judge-templates/hybrid/recipes.v1.json) send one decision request.
 
 - State holds only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`, and the original numbered `sources` for faithfulness.
 - All are untrusted JSON data.
@@ -160,8 +161,9 @@ Every yes/no check passes at a yes probability of at least 0.8.
 
 - `extraction` checks that the list represents the full answer.
 - A negative extraction check means unusable extraction, not a quality verdict.
+- It is an infrastructure error of its own kind: `isExtractionCheckError(error)` in TypeScript and `is_extraction_check_error(error)` in Python are true for it and for no other error of a hybrid judge. [Hybrid recipe runs](calibration.md#hybrid-recipe-runs) use this kind to report such cases as unassessed.
 - Faithfulness can accept zero items only when `extraction` confirms there is no factual claim, for example in an explicit nonfactual abstention.
-- A substantive answer omitted by the extractor produces an infrastructure error.
+- A substantive answer omitted by the extractor produces this error.
 - A nonblank answer-relevance answer requires at least one item, even if it is a refusal or a clarification.
 - Its `coverage` question separately checks whether the full answer addresses the request and all material subquestions.
 
@@ -180,7 +182,7 @@ The value is the share of items that pass (1 with no items after a valid extract
 
 ### Identity
 
-The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`.
+The scorer version and `data.judge.template` are `faithfulness-hybrid@2` or `answer-relevance-hybrid@1`.
 
 - The record has `promptSource: "built-in"` and uses `sha256:`-prefixed canonical JSON hashes.
 - Its template hash binds the original metric and the extractor template.

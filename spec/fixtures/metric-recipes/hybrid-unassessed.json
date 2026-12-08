@@ -1,0 +1,78 @@
+{
+  "selected": 20,
+  "runs": [
+    {
+      "id": "unassessed cases leave the agreement and keep the run complete",
+      "unassessed": [2, 5, 11],
+      "extractorErrors": [],
+      "n": 17,
+      "errors": [],
+      "interval": { "low": 0.05236874589621662, "high": 0.3604188647407569 },
+      "warning": false,
+      "complete": true
+    },
+    {
+      "id": "an extractor error is an error, not an unassessed case",
+      "unassessed": [2],
+      "extractorErrors": [6],
+      "n": 18,
+      "errors": [6],
+      "interval": { "low": 0.008881448800795402, "high": 0.23613119344674205 },
+      "warning": false,
+      "complete": false
+    },
+    {
+      "id": "a run that assessed nothing is incomplete",
+      "unassessed": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+      "extractorErrors": [],
+      "n": 0,
+      "errors": [],
+      "interval": { "low": 0.8388748419471806, "high": 1 },
+      "warning": false,
+      "complete": false
+    },
+    {
+      "id": "no unassessed case",
+      "unassessed": [],
+      "extractorErrors": [],
+      "n": 20,
+      "errors": [],
+      "interval": { "low": 0, "high": 0.16112515805281938 },
+      "warning": false,
+      "complete": true
+    },
+    {
+      "id": "fewer than half of the cases assessed is complete, with a warning",
+      "unassessed": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "extractorErrors": [],
+      "n": 9,
+      "errors": [],
+      "interval": { "low": 0.3420853424503424, "high": 0.7418021417443758 },
+      "warning": true,
+      "complete": true
+    },
+    {
+      "id": "three trials: every failed trial is the extraction check",
+      "trials": 3,
+      "unassessed": [4, 9],
+      "extractorErrors": [],
+      "n": 18,
+      "errors": [],
+      "interval": { "low": 0.027866481213768196, "high": 0.3010336452284873 },
+      "warning": false,
+      "complete": true
+    },
+    {
+      "id": "three trials: the extraction check in one trial and a provider error in another is an error",
+      "trials": 3,
+      "unassessed": [3],
+      "mixedTrials": [7],
+      "extractorErrors": [],
+      "n": 18,
+      "errors": [7],
+      "interval": { "low": 0.008881448800795402, "high": 0.23613119344674205 },
+      "warning": false,
+      "complete": false
+    }
+  ]
+}

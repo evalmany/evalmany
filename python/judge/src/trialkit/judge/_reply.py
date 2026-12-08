@@ -48,12 +48,15 @@ def is_model_client(model: object) -> bool:
     )
 
 
-def reply_unreadable(subject: str, detail: str) -> InfrastructureError:
+def reply_unreadable(
+    subject: str, detail: str, error_class: type[InfrastructureError] = InfrastructureError
+) -> InfrastructureError:
     """The error of a reply that cannot be read. It is about infrastructure, never a verdict.
 
     Raise it with `from` to keep the cause. `subject` names the caller in the message: `judge`.
+    `error_class` is a subclass of `InfrastructureError` that a caller can tell apart.
     """
-    return InfrastructureError(f"{subject} reply unreadable: {detail}")
+    return error_class(f"{subject} reply unreadable: {detail}")
 
 
 def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any:

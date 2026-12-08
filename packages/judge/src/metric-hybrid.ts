@@ -46,6 +46,15 @@ const hash = async (value: unknown) => `sha256:${await sha256Hex(canonicalJson(v
 const MEMBER =
   /^[ \t\r\n]*\{[ \t\r\n]*("(?:[^"\\]|\\[\s\S])*")[ \t\r\n]*:([\s\S]*)\}[ \t\r\n]*(?![\s\S])/;
 
+// The errors of a failed extraction check. The metric-recipes calibration example reports such a case
+// as unassessed; `calibrate` itself lists it in `errors`.
+const EXTRACTION_CHECK_ERRORS = new WeakSet<object>();
+
+/** True for the error of a failed hybrid extraction check, and for no other error. */
+export function isExtractionCheckError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && EXTRACTION_CHECK_ERRORS.has(error);
+}
+
 function boundedUtf8(text: string, max: number): boolean {
   return text.length <= max && ENCODER.encode(text).length <= max;
 }
@@ -226,8 +235,11 @@ function grade(
     const answer = answers.get(name) as Extract<DecisionAnswer, { kind: 'yesNo' }>;
     const p = answer.probability;
     const passed = p >= recipe.threshold;
-    if (!passed && name === 'extraction')
-      throw replyUnreadable(EXTRACTION, 'items do not cover the full answer');
+    if (!passed && name === 'extraction') {
+      const error = replyUnreadable(EXTRACTION, 'items do not cover the full answer');
+      EXTRACTION_CHECK_ERRORS.add(error);
+      throw error;
+    }
     if (!passed) failed.push(name);
     else if (name.startsWith('q')) passedItems++;
     const certainty = confidenceOf(answer);
