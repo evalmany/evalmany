@@ -251,7 +251,7 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       const { cases, n } = entry;
       expect(new Set(cases.map(({ caseId }) => caseId)).size).toBe(cases.length);
       expect(cases).toHaveLength(n);
-      expect(entry.holdoutCases).toBe(n + entry.errors.count);
+      expect(entry.holdoutCases).toBe(n + entry.errors.count + (entry.unassessed?.count ?? 0));
       if (entry.errors.count > 0) {
         for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes']) {
           expect(entry).not.toHaveProperty(key);
@@ -306,7 +306,10 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
           .filter(({ split }) => split === 'holdout')
           .map(({ id, label }) => [id, label]),
       );
-      const asked = [...entry.cases.map(({ caseId }) => caseId)];
+      const asked = [
+        ...entry.cases.map(({ caseId }) => caseId),
+        ...(entry.unassessed?.caseIds ?? []),
+      ];
       for (const { caseIds } of entry.errors.causes) asked.push(...caseIds);
       expect(asked.sort()).toEqual([...holdout.keys()].sort());
       for (const { caseId, label } of entry.cases) expect(holdout.get(caseId)).toBe(label);
@@ -342,21 +345,29 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       expect(entry.settings).toEqual({});
     });
 
-    it('names the judge and its settings, and the provider that answered', () => {
+    it('names the judge and its settings', () => {
       if (entry.mode === 'decisions') return;
-      expect(entry.judge.template).toBe(`${entry.recipe}${entry.mode ? '-hybrid' : ''}@1`);
+      const version = entry.recipe === 'faithfulness' && entry.mode === 'hybrid' ? 2 : 1;
+      expect(entry.judge.template).toBe(`${entry.recipe}${entry.mode ? '-hybrid' : ''}@${version}`);
       expect(entry.judge.model).toContain(entry.model);
       const hashes = [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash];
       hashes.push(entry.templateHash, entry.requestsHash);
       for (const hash of hashes) expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(entry.settings['reasoning_effort']).toBe('none');
       expect(Number.isInteger(entry.settings['max_tokens'])).toBe(true);
-      const [provider, via] = pinOf(entry);
-      expect(entry.settings['provider']).toBe(provider);
+      expect(entry.settings['provider']).toBe(pinOf(entry)[0]);
+    });
+
+    it('names the provider that answered, and the cost', () => {
+      if (entry.mode === 'decisions') return;
+      // TypeSafe reports no cost, and a hybrid run with it sums both stages.
+      const typesafe = entry.decisions?.startsWith('typesafe:') === true;
       // One name in `replyModels`: no reply came from another provider.
       expect(entry.replyModels).toHaveLength(1);
-      expect(entry.replyModels[0]).toMatch(new RegExp(` via ${via}$`));
-      if (entry.errors.count === 0) expect(entry.usage['cost']).toBeGreaterThan(0);
+      expect(entry.replyModels[0]).toMatch(
+        typesafe ? /^jev-1\.14\.0$/ : new RegExp(` via ${pinOf(entry)[1]}$`),
+      );
+      if (entry.errors.count === 0 && !typesafe) expect(entry.usage['cost']).toBeGreaterThan(0);
     });
 
     it('holds no text of a dataset: ids, labels, verdicts and flags only', () => {
@@ -966,7 +977,7 @@ describe('the numbers of the comparison data', () => {
 });
 
 describe('results/wave3.json', () => {
-  it('publishes six complete answer-correctness runs, then two incomplete hybrid runs', () => {
+  it('publishes six complete answer-correctness runs, two incomplete version 1 hybrid runs and four complete version 2 runs', () => {
     expect(wave3.wave).toBe(3);
     expect(wave3.split).toBe('holdout');
     expect(wave3.entries.map(({ id, status, mode }) => [id, status, mode])).toEqual([
@@ -978,24 +989,33 @@ describe('results/wave3.json', () => {
       ['answer-equivalence/answer-correctness/typesafe', 'complete', 'decisions'],
       ['wikieval/answer-relevance/deepseek+hybrid', 'incomplete', 'hybrid'],
       ['wikieval/answer-relevance/haiku+hybrid', 'incomplete', 'hybrid'],
+      ['ragtruth/faithfulness/deepseek+hybrid-v2', 'complete', 'hybrid'],
+      ['ragtruth/faithfulness/deepseek+hybrid-v2-typesafe', 'complete', 'hybrid'],
+      ['wikieval/answer-relevance/deepseek+hybrid-v2', 'complete', 'hybrid'],
+      ['wikieval/answer-relevance/deepseek+hybrid-v2-typesafe', 'complete', 'hybrid'],
     ]);
   });
 
-  it('keeps the clients of the hybrid runs: the text model for both stages, apart from the extractor', () => {
+  it('keeps the clients of the hybrid runs: the extractor model for both stages, or TypeSafe for the decisions', () => {
     for (const entry of wave3.entries.filter(({ mode }) => mode === 'hybrid')) {
       const model = entry.judge.model.replace(/^openrouter:/, '');
       expect(entry.extractor).toBe(`openrouter:${model}`);
-      expect(entry.decisions).toBe(`text-decisions:openrouter:${model}`);
+      expect(entry.decisions).toBe(
+        entry.id.endsWith('-typesafe')
+          ? 'typesafe:jev-1.14.0'
+          : `text-decisions:openrouter:${model}`,
+      );
     }
   });
 
-  it('stops both hybrid holdouts on the extraction check, with no agreement and no estimate', () => {
-    const stopped = wave3.entries.filter(({ mode }) => mode === 'hybrid');
+  it('stops both version 1 hybrid holdouts on the extraction check, with no agreement and no estimate', () => {
+    const stopped = wave3.entries.filter(({ id }) => id.endsWith('+hybrid'));
     expect(stopped.map(({ holdoutCases, n, errors }) => [holdoutCases, n, errors.count])).toEqual([
       [80, 77, 3],
       [80, 76, 4],
     ]);
     for (const entry of stopped) {
+      expect(entry).not.toHaveProperty('unassessed');
       expect(entry.errors.causes.map(({ cause, count }) => [cause, count])).toEqual([
         [
           'hybrid extraction reply unreadable: items do not cover the full answer',
@@ -1005,6 +1025,28 @@ describe('results/wave3.json', () => {
       for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes']) {
         expect(entry).not.toHaveProperty(key);
       }
+    }
+  });
+
+  it('keeps the unassessed cases of a version 2 run apart from its verdicts, errors and estimates', () => {
+    const runs = wave3.entries.filter(({ id }) => id.includes('+hybrid-v2'));
+    expect(runs).toHaveLength(4);
+    for (const entry of runs) {
+      const { unassessed } = entry;
+      expect(unassessed, entry.id).toBeDefined();
+      const { count, selected, interval, caseIds } = unassessed as NonNullable<typeof unassessed>;
+      expect(caseIds, entry.id).toHaveLength(count);
+      expect(selected).toBe(entry.holdoutCases);
+      expect(entry.n + count + entry.errors.count).toBe(selected);
+      expect(entry.errors.count).toBe(0);
+      const expected = wilson(count, selected);
+      expect(close(interval.low, expected.low) && close(interval.high, expected.high)).toBe(true);
+      const assessed = new Set(entry.cases.map(({ caseId }) => caseId));
+      expect(caseIds.some((caseId) => assessed.has(caseId))).toBe(false);
+      // The agreement covers the assessed cases alone.
+      const agreed = entry.cases.filter(({ label, verdict }) => label === verdict).length;
+      expect(entry.agreed).toBe(agreed);
+      expect(close(entry.agreement ?? Number.NaN, agreed / entry.n)).toBe(true);
     }
   });
 });
@@ -1205,6 +1247,170 @@ describe('the numbers of the README Wave 3 results', () => {
       ]);
     }
     expect(section).toContain('(development: 39/60, 50/60, 60/60 and 59/60 errors)');
+  });
+
+  describe('hybrid with extractor v2', () => {
+    const v2 = section.split('### Hybrid with extractor v2')[1]?.split('\n### ')[0] ?? '';
+    const tables = v2.split('\n\n').filter((part) => part.startsWith('| '));
+    const body = (text: string | undefined) =>
+      (text ?? '')
+        .split('\n')
+        .slice(2)
+        .map((line) =>
+          line
+            .split('|')
+            .slice(1, -1)
+            .map((cell) => cell.trim()),
+        );
+    const RUNS = [
+      ['`ragtruth` / `faithfulness`', 'text', 'ragtruth/faithfulness/deepseek+hybrid-v2'],
+      [
+        '`ragtruth` / `faithfulness`',
+        'TypeSafe',
+        'ragtruth/faithfulness/deepseek+hybrid-v2-typesafe',
+      ],
+      ['`wikieval` / `answer-relevance`', 'text', 'wikieval/answer-relevance/deepseek+hybrid-v2'],
+      [
+        '`wikieval` / `answer-relevance`',
+        'TypeSafe',
+        'wikieval/answer-relevance/deepseek+hybrid-v2-typesafe',
+      ],
+    ] as const;
+    const interval = ({ low, high }: { low: number; high: number }) =>
+      `${percent(low)} to ${percent(high)}`;
+    const agreedOf = (cases: Entry['cases']) =>
+      cases.filter(({ label, verdict }) => label === verdict).length;
+
+    it('quotes each agreement on the assessed cases next to its unassessed rate, as the JSON has them', () => {
+      const rows = body(tables[0]);
+      expect(rows.map(([set, step]) => [set, step])).toEqual(
+        RUNS.map(([set, step]) => [set, step]),
+      );
+      for (const [index, row] of rows.entries()) {
+        const found = entry(RUNS[index]?.[2] ?? '');
+        const u = found.unassessed as NonNullable<Entry['unassessed']>;
+        const [tpr, tnr] = [classOf(found.classes, 'TPR'), classOf(found.classes, 'TNR')];
+        expect(row.slice(2), found.id).toEqual([
+          `${found.n} of ${found.holdoutCases}`,
+          `${u.count}/${u.selected} = ${percent(u.count / u.selected)}% (${interval(u.interval)})`,
+          `${percent(found.agreement ?? Number.NaN)}% (${interval(found.agreementInterval ?? { low: 0, high: 0 })})`,
+          (found.kappa ?? Number.NaN).toFixed(2),
+          `${tpr.hits}/${tpr.total}`,
+          `${tnr.hits}/${tnr.total}`,
+        ]);
+      }
+    });
+
+    it('compares with Wave 1 on the same cases, and on the cases that hybrid did not assess', () => {
+      const rows = body(tables[1]);
+      expect(rows).toHaveLength(RUNS.length);
+      for (const [index, row] of rows.entries()) {
+        const found = entry(RUNS[index]?.[2] ?? '');
+        const base = summary.entries.find(
+          ({ set, recipe, model }) =>
+            set === found.set && recipe === found.recipe && model === 'deepseek',
+        ) as Entry;
+        const byId = new Map(base.cases.map((item) => [item.caseId, item]));
+        const pick = (ids: string[]) => ids.map((id) => byId.get(id) as Entry['cases'][number]);
+        const same = agreedOf(pick(found.cases.map(({ caseId }) => caseId)));
+        const unassessed = pick(found.unassessed?.caseIds ?? []);
+        const shown = (agreed: number, total: number) =>
+          `${agreed} of ${total} (${percent(agreed / total)}%)`;
+        expect(row.slice(2), found.id).toEqual([
+          shown(agreedOf(found.cases), found.n),
+          shown(same, found.n),
+          shown(agreedOf(unassessed), unassessed.length),
+        ]);
+      }
+    });
+
+    it('says that the assessed subset is selected, with the label shares of the JSON', () => {
+      const base = (
+        summary.entries.find(
+          ({ set, recipe, model }) =>
+            set === 'ragtruth' && recipe === 'faithfulness' && model === 'deepseek',
+        ) as Entry
+      ).cases;
+      const byId = new Map(base.map((item) => [item.caseId, item.label]));
+      const faithful = (ids: string[]) => ids.filter((id) => byId.get(id) === true).length;
+      const share = (count: number, total: number) => `${count} of the ${total}`;
+      const [text, typesafe] = [RUNS[0], RUNS[1]].map(([, , id]) => entry(id));
+      for (const [found, step] of [
+        [text, 'text'],
+        [typesafe, 'TypeSafe'],
+      ] as const) {
+        const assessed = faithful((found?.cases ?? []).map(({ caseId }) => caseId));
+        const u = found?.unassessed as NonNullable<Entry['unassessed']>;
+        const unassessed = faithful(u.caseIds);
+        const total = found?.n ?? 0;
+        expect(v2, step).toContain(
+          `${share(assessed, total)} assessed answers (${percent(assessed / total)}%) and ${share(unassessed, u.count)} unassessed answers (${percent(unassessed / u.count)}%) are stored as faithful`,
+        );
+      }
+      const failing = (found: Entry | undefined) => classOf(found?.classes, 'TNR');
+      expect(v2).toContain(
+        `scored only ${failing(text).total} answers that people failed (TNR ${failing(text).hits} of ${failing(text).total})`,
+      );
+      expect(v2).toContain(
+        `only ${failing(typesafe).total} failing answers were scored (TNR ${failing(typesafe).hits} of ${failing(typesafe).total})`,
+      );
+      const tpr = classOf(typesafe?.classes, 'TPR');
+      expect(v2).toContain(
+        `fails ${tpr.total - tpr.hits} of the ${tpr.total} faithful answers that it did assess (TPR ${tpr.hits} of ${tpr.total})`,
+      );
+      expect(v2).toContain('The assessed subset is selected');
+      expect(v2).toContain('the agreement above is not the agreement of the metric');
+    });
+
+    it('names the answer-relevance cases that version 1 did not leave without a verdict', () => {
+      const [first, second] = [entry(RUNS[2][2]), entry(RUNS[3][2])];
+      const v1 = new Set(
+        entry('wikieval/answer-relevance/deepseek+hybrid').errors.causes.flatMap(
+          ({ caseIds }) => caseIds,
+        ),
+      );
+      const un = first.unassessed?.caseIds ?? [];
+      const added = un.filter((id) => !v1.has(id));
+      const assessedNow = [...v1].filter((id) => !un.includes(id));
+      expect(added.length).toBeGreaterThan(0);
+      for (const id of [...v1, ...added]) expect(v2).toContain(`\`${id}\``);
+      for (const id of assessedNow) expect(v2).toContain(`it assesses \`${id}\``);
+      const fresh = (second.unassessed?.caseIds ?? []).filter((id) => !un.includes(id)).length;
+      expect(v2).toContain(
+        `With TypeSafe, ${fresh} of the ${second.unassessed?.count} unassessed cases are not unassessed with the text step`,
+      );
+    });
+
+    it('states the Wilson bounds of the development table from its counts of assessed cases', () => {
+      const rows = body(tables[2]).filter(([, , , , , agreement]) => agreement?.includes(' to '));
+      expect(rows).toHaveLength(6);
+      for (const row of rows) {
+        const n = Number(row[2]);
+        const shown = /^(\d+)% \((\d+) to (\d+)\)/
+          .exec(row[5] ?? '')
+          ?.slice(1)
+          .map(Number);
+        // Some number of agreed cases out of n gives the percent and the bounds of the row.
+        const fits = Array.from({ length: n + 1 }, (_, agreed) => agreed).some((agreed) => {
+          const { low, high } = wilson(agreed, n);
+          return (
+            JSON.stringify([percent(agreed / n), percent(low), percent(high)]) ===
+            JSON.stringify(shown)
+          );
+        });
+        expect(fits, row.join(' | ')).toBe(true);
+      }
+    });
+
+    it('says that the RAGTruth hybrid holdout was already development data for version 2', () => {
+      expect(section).toContain(
+        'the RAGTruth hybrid "holdout" below was already development data for version 2',
+      );
+      expect(section).toContain('treat its numbers as indicative, not as a clean holdout');
+      expect(v2).toContain(
+        'the version 2 fix was derived from the development failures on this folder, so the hybrid RAGTruth numbers are indicative and not a clean holdout of version 2',
+      );
+    });
   });
 });
 

@@ -402,6 +402,121 @@ describe('summarize', () => {
         /toy\/faithfulness\/deepseek\+hybrid: the report is incomplete/,
       );
     });
+
+    describe('a version 2 hybrid report that holds both folders', () => {
+      const unassessedOf = (caseIds: string[], selected = 8) => ({
+        count: caseIds.length,
+        selected,
+        interval: wilson(caseIds.length, selected),
+        caseIds,
+      });
+      /** Faithfulness with two cases left unassessed, and answer relevance with all eight assessed. */
+      const holdout = (
+        faithfulness: Record<string, unknown> = {},
+        relevance: Record<string, unknown> = {},
+      ) => {
+        const first = recipeReport({
+          verdicts: AGREE.slice(0, 6),
+          ids: IDS.slice(0, 6),
+          labels: LABELS.slice(0, 6),
+          extra: { unassessed: unassessedOf(['toy-6', 'toy-7']), ...faithfulness },
+        });
+        const second = recipeReport({
+          verdicts: AGREE,
+          extra: { id: 'answer-relevance', unassessed: unassessedOf([]), ...relevance },
+        });
+        return {
+          'holdout-hybrid-v2-deepseek.json': runFile(first, {
+            ...clients.hybrid,
+            recipes: [frozen(), { ...frozen(), id: second.id }],
+            reports: [first, second],
+          }),
+        };
+      };
+      const v2 = {
+        wave: 3,
+        models: ['deepseek'],
+        order: ['ragtruth/faithfulness', 'wikieval/answer-relevance'],
+        wanted: [
+          'ragtruth/faithfulness/deepseek+hybrid-v2',
+          'wikieval/answer-relevance/deepseek+hybrid-v2',
+        ],
+      } as const;
+      /** The two sets of the hybrid folders, each with the toy manifest and sample of one recipe. */
+      async function hybridFolders(files: Record<string, unknown>): Promise<Config> {
+        const config = await setup(files, v2);
+        const pinned = manifest();
+        const [fixture] = pinned.fixtures;
+        for (const [name, recipe] of [
+          ['ragtruth', 'faithfulness'],
+          ['wikieval', 'answer-relevance'],
+        ] as const) {
+          const body = { ...pinned, name, fixtures: [{ ...fixture, recipe }] };
+          await writeFile(join(config.manifests, `${name}.json`), JSON.stringify(body));
+          await mkdir(join(config.samples, name), { recursive: true });
+          await writeFile(join(config.samples, name, `${recipe}.v1.json`), FIXTURE);
+        }
+        return config;
+      }
+
+      it('splits the entries by recipe, each with the fixture set of its folder and its unassessed cases', async () => {
+        const { entries } = await summarize(await hybridFolders(holdout()));
+        expect(entries.map(({ id, set, recipe, mode }) => [id, set, recipe, mode])).toEqual([
+          ['ragtruth/faithfulness/deepseek+hybrid-v2', 'ragtruth', 'faithfulness', 'hybrid'],
+          [
+            'wikieval/answer-relevance/deepseek+hybrid-v2',
+            'wikieval',
+            'answer-relevance',
+            'hybrid',
+          ],
+        ]);
+        const [first, second] = entries;
+        // The agreement covers the six assessed cases; the two unassessed cases are in no total.
+        expect(first).toMatchObject({ holdoutCases: 8, n: 6, agreed: 6, agreement: 1 });
+        expect(first?.unassessed).toEqual(unassessedOf(['toy-6', 'toy-7']));
+        expect(first?.cases.map(({ caseId }) => caseId)).toEqual(IDS.slice(0, 6));
+        expect(first?.errors.count).toBe(0);
+        expect(second).toMatchObject({ holdoutCases: 8, n: 8, unassessed: unassessedOf([]) });
+      });
+
+      it('stops with a TypeError when the interval of the unassessed cases is not their Wilson interval', async () => {
+        const wrong = {
+          unassessed: { ...unassessedOf(['toy-6', 'toy-7']), interval: { low: 0, high: 1 } },
+        };
+        const summarized = summarize(await hybridFolders(holdout(wrong)));
+        await expect(summarized).rejects.toThrow(TypeError);
+        await expect(summarized).rejects.toThrow(/interval is not the Wilson interval of 2 of 8/);
+      });
+
+      it('refuses a report whose assessed and unassessed cases are not the holdout of the manifest', async () => {
+        // Seven cases are accounted for, and one of the manifest is missing.
+        const dropped = { unassessed: unassessedOf(['toy-6'], 7) };
+        await expect(summarize(await hybridFolders(holdout(dropped)))).rejects.toThrow(
+          /the cases of the report are not the holdout of the manifest/,
+        );
+      });
+
+      it('refuses a report whose selected cases are not n + errors + count', async () => {
+        const extra = { unassessed: unassessedOf(['toy-6', 'toy-7'], 9) };
+        await expect(summarize(await hybridFolders(holdout(extra)))).rejects.toThrow(
+          /ragtruth\/faithfulness\/deepseek\+hybrid-v2: the report disagrees with its cases: unassessed\.selected is 9, not n \+ errors \+ count = 8/,
+        );
+      });
+
+      it('stops with a TypeError when the count of the unassessed cases is not their number', async () => {
+        const counted = { unassessed: { ...unassessedOf(['toy-6', 'toy-7']), count: 3 } };
+        const summarized = summarize(await hybridFolders(holdout(counted)));
+        await expect(summarized).rejects.toThrow(TypeError);
+        await expect(summarized).rejects.toThrow(/unassessed\.count is 3, with 2 case ids/);
+      });
+
+      it('refuses a recipe of a version 2 report that no fixture set is known for', async () => {
+        const other = { id: 'summary-quality' };
+        await expect(summarize(await hybridFolders(holdout({}, other)))).rejects.toThrow(
+          /holdout-hybrid-v2-deepseek\.json: no fixture set is known for the recipe summary-quality/,
+        );
+      });
+    });
   });
 
   it('copies the flags of each case from its fixture, with the estimates of each value', async () => {

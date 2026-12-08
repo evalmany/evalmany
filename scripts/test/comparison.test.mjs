@@ -248,9 +248,57 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   );
   assert.match(
     jevHybrid.trialkit.value,
-    /Faithfulness is not calibrated: extraction fails on long answers/,
+    /Faithfulness v1 was not calibrated: extraction fails on long answers/,
   );
+  assert.match(
+    jevHybrid.trialkit.value,
+    /faithfulness extractor v2, the DeepSeek holdouts completed with unassessed cases/,
+  );
+  assert.match(jevHybrid.trialkit.value, /The assessed subset is selected/);
   assert.doesNotMatch(jevHybrid.trialkit.value, /has not been run/);
+});
+
+test('pins the hybrid version 2 numbers of the comparison row to wave3.json and wave1.json', () => {
+  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
+  const read = (name) => JSON.parse(readFileSync(new URL(name, results), 'utf8'));
+  const [wave1, wave3] = [read('wave1.json'), read('wave3.json')];
+  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
+  const percent = (number) => Math.round(number * 100);
+  const entry = (id) => wave3.entries.find((item) => item.id === id);
+  const clause = (id) => {
+    const { n, holdoutCases, unassessed, agreement, agreementInterval } = entry(id);
+    const { low, high } = agreementInterval;
+    return `${n} of ${holdoutCases} cases assessed (${unassessed.count} unassessed, ${percent(unassessed.count / unassessed.selected)}%), agreement on the assessed cases ${percent(agreement)}% (${percent(low)} to ${percent(high)})`;
+  };
+  for (const id of [
+    'ragtruth/faithfulness/deepseek+hybrid-v2',
+    'ragtruth/faithfulness/deepseek+hybrid-v2-typesafe',
+    'wikieval/answer-relevance/deepseek+hybrid-v2',
+    'wikieval/answer-relevance/deepseek+hybrid-v2-typesafe',
+  ]) {
+    assert.ok(value.includes(clause(id)), `${id}: ${clause(id)}`);
+  }
+  // The model alone on the same assessed RAGTruth cases, as Wave 1 has it.
+  const alone = new Map(
+    wave1.entries
+      .find((item) => item.id === 'ragtruth/faithfulness/deepseek')
+      .cases.map((item) => [item.caseId, item]),
+  );
+  const shares = [
+    'ragtruth/faithfulness/deepseek+hybrid-v2',
+    'ragtruth/faithfulness/deepseek+hybrid-v2-typesafe',
+  ].map((id) => {
+    const { cases } = entry(id);
+    const agreed = cases.filter((item) => alone.get(item.caseId).verdict === item.label);
+    return percent(agreed.length / cases.length);
+  });
+  assert.ok(
+    value.includes(
+      `the model alone agreed on ${shares[0]}% and ${shares[1]}% of the same assessed RAGTruth cases`,
+    ),
+  );
+  assert.match(value, /whose fix came from the development failures on that folder/);
+  assert.match(value, /indicative, not a clean holdout/);
 });
 
 test('scopes responsiveness and reliability parity to the local exchange definitions', () => {
