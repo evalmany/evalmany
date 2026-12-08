@@ -54,6 +54,7 @@ The reader's `check` callback is synchronous.
 - Async functions fail when the reader is created.
 - TypeScript observes and refuses returned promises and thenables.
 - Python refuses returned awaitables under the [disposal rule](scenarios.md#guards-late-work-and-late-reporters).
+- A result other than a reason string or no reason is a `TypeError` of misuse, not a problem line. No reason is `undefined` or `null` in TypeScript and `None` in Python. `false` is misuse.
 - An awaitable cannot be a problem reason.
 
 Path selection follows [Folders that a reader reads](#folders-that-a-reader-reads).

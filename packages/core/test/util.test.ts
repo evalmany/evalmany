@@ -166,6 +166,41 @@ describe('jsonLevels', () => {
   });
 });
 
+describe('canonicalJson reads', () => {
+  it('reads no value of a key that it refuses', () => {
+    const value = {
+      get '\ud800'(): unknown {
+        throw new Error('read the value of a refused key');
+      },
+    };
+    expect(() => canonicalJson(value)).toThrow('canonicalJson: a string has a lone surrogate');
+  });
+
+  it('reads no value that comes after the first problem', () => {
+    const value = {
+      a: Number.NaN,
+      get z(): unknown {
+        throw new Error('read after the first problem');
+      },
+    };
+    expect(() => canonicalJson(value)).toThrow('canonicalJson: NaN is not valid JSON');
+  });
+
+  it('reads the toJSON of a value once, and calls it on the value', () => {
+    let reads = 0;
+    const value = {
+      get toJSON() {
+        reads++;
+        return function (this: unknown) {
+          return { self: this === value };
+        };
+      },
+    };
+    expect(canonicalJson(value)).toBe('{"self":true}');
+    expect(reads).toBe(1);
+  });
+});
+
 describe('sha256Hex', () => {
   it('gives 64 lowercase hex digits, without a prefix', async () => {
     expect(await sha256Hex('abc')).toBe(

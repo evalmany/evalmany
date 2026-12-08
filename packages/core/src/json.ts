@@ -352,8 +352,9 @@ function write(
     if (Array.isArray(value)) {
       return writeArray(value, depth, strict, active, rejectOmitted, preserveOrder);
     }
-    if ('toJSON' in value && typeof value.toJSON === 'function') {
-      return write(value.toJSON(), depth, strict, active, rejectOmitted, preserveOrder);
+    const toJson = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJson === 'function') {
+      return write(toJson.call(value), depth, strict, active, rejectOmitted, preserveOrder);
     }
     if (isPlainObject(value)) {
       return writeObject(value, depth, strict, active, rejectOmitted, preserveOrder);
@@ -419,16 +420,10 @@ function writeObject(
   const ordered = preserveOrder ? new Map<string, string>() : undefined;
   const members: string[] = [];
   for (const key of preserveOrder ? keys.toSorted() : keys.sort()) {
+    const name = jsonString(key, strict);
     const value = object[key];
     if (isOmitted(value) && !rejectOmitted) continue;
-    const member = `${jsonString(key, strict)}:${write(
-      value,
-      inner,
-      strict,
-      active,
-      rejectOmitted,
-      preserveOrder,
-    )}`;
+    const member = `${name}:${write(value, inner, strict, active, rejectOmitted, preserveOrder)}`;
     if (ordered !== undefined) {
       ordered.set(key, member);
       continue;

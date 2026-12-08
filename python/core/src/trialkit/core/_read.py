@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Literal, NotRequired, TypedDict, cast
 
 from trialkit.core._discover import discover_jsonl_files
+from trialkit.core._errors import misuse
 from trialkit.core._events import SCHEMA_VERSION
 from trialkit.core._jsonl import INVALID_JSON, Unreadable, content_lines, parse_json_line
 from trialkit.core._jsontext import describe_value
@@ -277,6 +278,13 @@ def _add_line(
         _keep_attachment(runs, event, attachments)
         return None
     reason = None if check is None else plain_result("read_runs: check", check(event))
+    if reason is not None and not isinstance(reason, str):
+        raise misuse(
+            TypeError(
+                "read_runs: check must return a reason string or None, "
+                f"got {describe_value(reason)}"
+            )
+        )
     return reason if reason is not None else _add_event(runs, event)
 
 

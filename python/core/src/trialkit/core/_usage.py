@@ -3,8 +3,12 @@
 import math
 
 from trialkit.core._errors import misuse
-from trialkit.core._jsontext import describe_value, exceeds_doubles
+from trialkit.core._jsontext import describe_value
 from trialkit.core._results import TokenUsage
+
+
+def _add(total: float | None, added: float | None) -> float:
+    return float(total or 0) + float(added or 0)
 
 
 class UsageCounter:
@@ -26,19 +30,20 @@ class UsageCounter:
         """Stage a contribution without changing totals or missing-field flags."""
         if usage is None:
             return None
-        input_tokens = self.input_tokens + (usage.input_tokens or 0)
-        output_tokens = self.output_tokens + (usage.output_tokens or 0)
+        # Binary64 sums in the order of TypeScript: above 2**53 an added 1 rounds away in both.
+        input_tokens = _add(self.input_tokens, usage.input_tokens)
+        output_tokens = _add(self.output_tokens, usage.output_tokens)
         cached = (
             None
             if usage.cached_input_tokens is None
-            else ((self.cached_input_tokens or 0) + usage.cached_input_tokens)
+            else _add(self.cached_input_tokens, usage.cached_input_tokens)
         )
         reasoning = (
             None
             if usage.reasoning_tokens is None
-            else ((self.reasoning_tokens or 0) + usage.reasoning_tokens)
+            else _add(self.reasoning_tokens, usage.reasoning_tokens)
         )
-        cost = None if usage.cost is None else (self.cost or 0) + usage.cost
+        cost = None if usage.cost is None else _add(self.cost, usage.cost)
         for name, value in (
             ("input_tokens", input_tokens),
             ("output_tokens", output_tokens),
@@ -47,9 +52,7 @@ class UsageCounter:
             ("reasoning_tokens", reasoning),
             ("cost", cost),
         ):
-            if value is not None and (
-                exceeds_doubles(value) if isinstance(value, int) else not math.isfinite(value)
-            ):
+            if value is not None and not math.isfinite(value):
                 raise misuse(
                     ValueError(
                         f"add_usage: cumulative {name} must be finite, "
@@ -57,7 +60,13 @@ class UsageCounter:
                         "report smaller usage values"
                     )
                 )
-        return TokenUsage(input_tokens, output_tokens, cached, reasoning, cost)
+        return TokenUsage(
+            int(input_tokens),
+            int(output_tokens),
+            None if cached is None else int(cached),
+            None if reasoning is None else int(reasoning),
+            cost,
+        )
 
     def commit(self, usage: TokenUsage | None) -> None:
         if usage is None:

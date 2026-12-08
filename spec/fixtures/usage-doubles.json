@@ -1,0 +1,126 @@
+{
+  "description": "Token counts add as binary64, one addition at a time, in every counter and in the budget check. Above 2^53 an added 1 rounds away, and an odd sum rounds to even. Case a runs one trial for each entry of `trials`, and the trial adds the usage calls of its entry; cases b and c report no usage. `usage` is the run's total. `outcomes` (for a, b, c), `stoppedBy` and `trialsOfA` (the trials that case a ran) default to three passes, no stop and every trial. Rows that stop: the fourth trial is the first whose binary64 total reaches the budget (exact sums would stop after the third); input 2^53+2 plus output 1 is 2^53+4 in binary64, which reaches the budget (exact 2^53+3 does not).",
+  "rows": [
+    {
+      "name": "calls of one trial",
+      "trials": [
+        [
+          {
+            "inputTokens": 9007199254740992
+          },
+          {
+            "inputTokens": 1
+          },
+          {
+            "inputTokens": 1
+          }
+        ]
+      ],
+      "tokenBudget": 9007199254740994,
+      "usage": {
+        "inputTokens": 9007199254740992,
+        "outputTokens": 0
+      }
+    },
+    {
+      "name": "trials of one run",
+      "trials": [
+        [
+          {
+            "inputTokens": 9007199254740992
+          }
+        ],
+        [
+          {
+            "inputTokens": 1
+          }
+        ],
+        [
+          {
+            "inputTokens": 1
+          }
+        ]
+      ],
+      "tokenBudget": 9007199254740994,
+      "usage": {
+        "inputTokens": 9007199254740992,
+        "outputTokens": 0
+      }
+    },
+    {
+      "name": "input plus output",
+      "trials": [
+        [
+          {
+            "inputTokens": 9007199254740992
+          },
+          {
+            "inputTokens": 1
+          },
+          {
+            "outputTokens": 1
+          }
+        ]
+      ],
+      "tokenBudget": 9007199254740994,
+      "usage": {
+        "inputTokens": 9007199254740992,
+        "outputTokens": 1
+      }
+    },
+    {
+      "name": "the call that reaches the budget in binary64",
+      "trials": [
+        [
+          {
+            "inputTokens": 9007199254740992
+          }
+        ],
+        [
+          {
+            "inputTokens": 1
+          }
+        ],
+        [
+          {
+            "inputTokens": 1
+          }
+        ],
+        [
+          {
+            "inputTokens": 2
+          }
+        ],
+        []
+      ],
+      "tokenBudget": 9007199254740994,
+      "usage": {
+        "inputTokens": 9007199254740994,
+        "outputTokens": 0
+      },
+      "stoppedBy": "tokenBudget",
+      "outcomes": ["skip", "skip", "skip"],
+      "trialsOfA": 4
+    },
+    {
+      "name": "input plus output rounds up to the budget",
+      "trials": [
+        [
+          {
+            "inputTokens": 9007199254740994,
+            "outputTokens": 1
+          }
+        ],
+        []
+      ],
+      "tokenBudget": 9007199254740996,
+      "usage": {
+        "inputTokens": 9007199254740994,
+        "outputTokens": 1
+      },
+      "stoppedBy": "tokenBudget",
+      "outcomes": ["skip", "skip", "skip"],
+      "trialsOfA": 1
+    }
+  ]
+}

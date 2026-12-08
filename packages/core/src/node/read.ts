@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { misuse } from '../brands.js';
 import { SCHEMA_VERSION, type TrialkitEvent } from '../events.js';
 import { INVALID_JSON, isPlainObject, parseJsonLine } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
@@ -50,11 +51,11 @@ export interface FileRuns {
 /** Options of `readRuns`. */
 export interface ReadRunsOptions {
   /**
-   * Returns why an event cannot be used, or `undefined` when it can. The reader leaves such an event
+   * Returns why an event cannot be used, or `undefined` (or `null`) when it can. The reader leaves such an event
    * out and reports the reason with the number of its line. It calls `check` for every event except
    * `AttachmentAdded`, after checking the envelope and required-field presence.
    */
-  check?: ((event: ReadEvent) => string | undefined) | undefined;
+  check?: ((event: ReadEvent) => string | null | undefined) | undefined;
   /**
    * The names of the `AttachmentAdded` events to return in `ReadRun.attachments`, for example
    * `['run']`: the input and output of each task call. Default: none, because an attachment can be
@@ -318,6 +319,13 @@ function addLine(
     reason,
     'return a reason string or undefined from a synchronous check',
   );
+  if (reason != null && typeof reason !== 'string') {
+    throw misuse(
+      new TypeError(
+        `readRuns: check(event) must return a reason string, undefined or null, got ${describeValue(reason)}`,
+      ),
+    );
+  }
   return reason ?? addEvent(runs, event);
 }
 

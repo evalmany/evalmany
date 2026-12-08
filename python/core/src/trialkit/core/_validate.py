@@ -35,6 +35,7 @@ from trialkit.core._hashing import config_hash, dataset_digest
 from trialkit.core._jsontext import (
     CONFIG_LEVELS,
     describe_value,
+    exceeds_doubles,
     json_kind,
     json_text,
     snapshot_json,
@@ -590,7 +591,7 @@ def _token_budget(value: object) -> int | None:
     if value is None:
         return None
     budget = whole_number(value)
-    if budget is None or budget < 1:
+    if budget is None or budget < 1 or exceeds_doubles(budget):
         raise ValueError(f"token_budget must be a positive integer, got {describe_value(value)}")
     return budget
 

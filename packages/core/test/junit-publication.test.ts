@@ -83,6 +83,20 @@ it.each(['write', 'close'] as const)(
   },
 );
 
+it('leaves no final file or draft after a render error and permits a later run', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-render-'));
+  folders.push(folder);
+  const path = join(folder, 'report.xml');
+  const reporter = junitFile({ path });
+  const input = await events();
+  for (const event of input.slice(0, -1)) await reporter.onEvent(event);
+  const unrenderable = { ...input.at(-1), summary: null } as unknown as TrialkitEvent;
+  await expect(reporter.onEvent(unrenderable)).rejects.toThrow(TypeError);
+  expect(await readdir(folder)).toEqual([]);
+  for (const event of input) await reporter.onEvent(event);
+  expect(await readFile(path, 'utf8')).toContain('</testsuites>');
+});
+
 it('preserves a concurrent winner and removes the unpublished draft', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-winner-'));
   folders.push(folder);

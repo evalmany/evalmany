@@ -31,7 +31,43 @@ const fixture = readSpec<{
   }[];
 }>('fixtures/usage-overflow.json');
 
+const doubles = readSpec<{
+  rows: {
+    name: string;
+    trials: UsageInput[][];
+    tokenBudget: number;
+    usage: { inputTokens: number; outputTokens: number };
+    stoppedBy?: string;
+    outcomes?: string[];
+    trialsOfA?: number;
+  }[];
+}>('fixtures/usage-doubles.json');
+
 afterEach(() => vi.restoreAllMocks());
+
+it.each(doubles.rows)('adds tokens as doubles in $name', async (row) => {
+  let trial = 0;
+  const result = await runEval(
+    {
+      name: 'doubles',
+      dataset: { cases: ['a', 'b', 'c'].map((id) => ({ id, input: id })) },
+      trials: row.trials.length,
+      earlyStop: false,
+      task: (id: string, ctx: TrialContext) => {
+        if (id === 'a') for (const call of row.trials[trial++] ?? []) ctx.addUsage(call);
+        return 'ok';
+      },
+      scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+    },
+    { tokenBudget: row.tokenBudget },
+  );
+  expect(result.summary.usage).toMatchObject(row.usage);
+  expect(result.summary.stoppedBy).toBe(row.stoppedBy);
+  expect(result.cases[0]?.trials).toHaveLength(row.trialsOfA ?? row.trials.length);
+  expect(result.cases.map((item) => item.outcome)).toEqual(
+    row.outcomes ?? ['pass', 'pass', 'pass'],
+  );
+});
 
 it.each(fixture.fields.flatMap((field) => fixture.modes.map((mode) => ({ field, mode }))))(
   'refuses cumulative $field overflow across $mode without corrupting counters',

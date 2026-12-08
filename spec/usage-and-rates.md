@@ -34,6 +34,7 @@ Each contribution stages the total and all affected source counters, including t
 
 Every cumulative sum must remain a finite double, including input plus output tokens and optional details.
 
+- Counters and the token budget add binary64 numbers one addition at a time, in both languages: above 2^53 an added 1 rounds away. Python converts to an integer only to store the rounded count. `fixtures/usage-doubles.json` pins calls, trials and input plus output against a budget.
 - Core refuses an overflowing contribution as misuse before changing any total or attribution counter.
 - A trial-to-run overflow makes its case an error, including after a decided verdict, and omits the refused usage.
 - It stops running work and later trials or cases.
@@ -262,7 +263,8 @@ For a case with `n` passing or failing trials and `c` passes, pass@k estimates t
 
 - Both sample without replacement.
 - For whole numbers `0 <= c <= n` and `1 <= k <= n`, compute `allPass(good) = product((good - i) / (n - i), i = 0..k-1)`, multiplying from 1 in increasing `i`.
-- If `good < k`, `allPass(good)` is 0. pass^k is `allPass(c)`.
+- If `good < k`, `allPass(good)` is 0. If `good == n`, it is 1. The product stops once it is 0, because every later factor is finite and not negative. pass^k is `allPass(c)`.
+- Other counts take up to `k` multiplications. A direct call with a huge `k` and `c` just below `n` runs as long as that; only the CLI limits the work.
 
 For pass@k, return 0 if `c == 0`, `c / n` if `k == 1`, and 1 if `k > n - c` or `c > n - k`.
 
@@ -303,7 +305,7 @@ In JSON, unavailable estimates have `status: "not computed"`, a reason, and null
 - `usage-aggregation.json`: task usage, scorer usage and their expected total, including cached and reasoning tokens and USD cost. Both cores test the same row.
 - `usage-calls.json`: task and scorer usage calls, including empty calls, explicit zero and optional fields set to `null`. Each row pins the total and attribution fields of `TrialCompleted`; `null` for an expected field means absent.
 - `wilson.json`: 95% Wilson intervals, to 1e-12.
-- `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
+- `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4, and `exact` rows that pin the bits, including counts above 2^53.
 - `mean-check.json`: results with trial scores, and the value, reason and data of `mean(...).atLeast(x)`, or its misuse error.
 - `pass-at-k.json`: exact double results of the prescribed operations, invalid arguments, and aggregate cases. The `oracle` rows use the independently rounded ratio `(C(n,k) - C(n-c,k)) / C(n,k)`, with a maximum error of four ULPs, or exact 1 when the odds round to 1.
 - `cli/fisher-tail.json`: exact one-sided Fisher tails, unsafe sums and the enumeration limit.

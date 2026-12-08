@@ -396,6 +396,22 @@ def test_failed_publication_leaves_no_file_and_permits_retry(
     suite(written(path, events))
 
 
+def test_render_error_leaves_no_file_or_draft_and_permits_a_later_run(tmp_path: Path) -> None:
+    path = tmp_path / "report.xml"
+    events = events_of("identities")
+    reporter = junit_file(path=path)
+    for event in events[:-1]:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    unrenderable = {**events[-1], "summary": None}
+
+    with pytest.raises(AttributeError):
+        reporter.on_event(unrenderable)  # type: ignore[arg-type]
+    assert list(tmp_path.iterdir()) == []
+    for event in events:
+        reporter.on_event(event)  # type: ignore[arg-type]
+    suite(path.read_bytes())
+
+
 def test_publication_preserves_a_concurrent_winner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

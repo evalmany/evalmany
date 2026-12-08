@@ -153,6 +153,27 @@ class TestJsonProblem:
             reason = f"a {type(value).__name__} is not a JSON value"
         assert json_problem(value) == reason
 
+    @pytest.mark.parametrize("canonical", [False, True])
+    def test_reads_no_value_that_comes_after_the_first_problem(self, *, canonical: bool) -> None:
+        class ReadsLater(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                if key == "z":
+                    raise RuntimeError("read after the first problem")
+                return super().__getitem__(key)
+
+        assert json_problem(ReadsLater(a=float("nan"), z=0), canonical=canonical) == (
+            "NaN is not valid JSON"
+        )
+
+    def test_reads_no_value_of_a_refused_key(self) -> None:
+        class Reads(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                raise RuntimeError("read the value of a refused key")
+
+        assert json_problem(Reads({"\ud800": 0}), canonical=True) == (
+            "a string has a lone surrogate"
+        )
+
     def test_agrees_with_the_writer_about_each_value_that_it_refuses(self) -> None:
         # What json.dumps refuses, the check refuses too, so that the writer never fails later.
         for value in [

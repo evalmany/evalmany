@@ -581,7 +581,7 @@ export interface ReadRun {
     complete: boolean;
 }
 export interface ReadRunsOptions {
-    check?: ((event: ReadEvent) => string | undefined) | undefined;
+    check?: ((event: ReadEvent) => string | null | undefined) | undefined;
     attachments?: readonly string[] | undefined;
     attachmentNamesForCase?: string | undefined;
     runIds?: readonly string[] | undefined;
@@ -2009,7 +2009,7 @@ export interface ReadRun {
     complete: boolean;
 }
 export interface ReadRunsOptions {
-    check?: ((event: ReadEvent) => string | undefined) | undefined;
+    check?: ((event: ReadEvent) => string | null | undefined) | undefined;
     attachments?: readonly string[] | undefined;
     attachmentNamesForCase?: string | undefined;
     runIds?: readonly string[] | undefined;

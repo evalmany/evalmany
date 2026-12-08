@@ -151,9 +151,10 @@ def junit_file(
 
     - `dir`: creates the directory and writes `<dir>/<slug>.<run id>.xml`, with the slug of
       `jsonl_file`.
-    - `path`: writes exactly this file and creates its parent directories. The file is opened for
-      exclusive creation: when it exists, the reporter fails with a message that tells you to
-      delete it or to use `dir`, and the error is in `RunResult.reporter_errors`.
+    - `path`: writes exactly this file and creates its parent directories. The reporter never
+      replaces an existing file: it fails with a message that tells you to delete it or to use
+      `dir`, and the error is in `RunResult.reporter_errors`. A failed write leaves no file; see
+      the atomic publication rule in `spec/reporters.md`.
 
     A run that never completes writes no file. Each test case has the sum of the durations of its
     trials as its `time`, in seconds with three decimals; a set check has none. A `fail` case is a

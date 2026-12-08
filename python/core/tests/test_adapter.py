@@ -336,6 +336,7 @@ class TestDeclaration:
             {"trial_timeout_ms": float("inf")},
             {"token_budget": 0},
             {"token_budget": float("nan")},
+            {"token_budget": 10**400},
             {"partial_checks": "maybe"},
             {"labels": {"model": 1}},
             {"labels": "model=a"},

@@ -213,3 +213,41 @@ async def test_usage_overflow_stops_only_remaining_work(
     histories = list(read_runs([path]))
     assert histories[0].problems == []
     assert histories[0].runs[0].complete
+
+
+DOUBLES = json.loads((SPEC / "fixtures/usage-doubles.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("row", DOUBLES["rows"], ids=lambda row: row["name"])
+@asynctest
+async def test_tokens_add_as_doubles(row: dict[str, Any]) -> None:
+    trials = iter(row["trials"])
+
+    def task(case_id: str, ctx: TrialContext) -> str:
+        if case_id == "a":
+            for call in next(trials):
+                ctx.add_usage(
+                    input_tokens=call.get("inputTokens"), output_tokens=call.get("outputTokens")
+                )
+        return "ok"
+
+    @scorer(name="pass", version="1")
+    def passing(_: Any, __: Any, ___: TrialContext) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    result = await run_eval(
+        EvalDefinition(
+            "doubles",
+            Dataset(cases=[EvalCase(id=case_id, input=case_id) for case_id in "abc"]),
+            task,
+            [passing],
+            trials=len(row["trials"]),
+            early_stop=False,
+        ),
+        token_budget=row["tokenBudget"],
+    )
+    assert result.summary.usage.input_tokens == row["usage"]["inputTokens"]
+    assert result.summary.usage.output_tokens == row["usage"]["outputTokens"]
+    assert result.summary.stopped_by == row.get("stoppedBy")
+    assert len(result.cases[0].trials) == row.get("trialsOfA", len(row["trials"]))
+    assert [case.outcome for case in result.cases] == row.get("outcomes", ["pass"] * 3)

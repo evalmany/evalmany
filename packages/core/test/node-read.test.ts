@@ -579,6 +579,28 @@ describe('readRuns check', () => {
     expect(seen).toEqual([]);
   });
 
+  it.each([false, true, 0, 1, {}])(
+    'refuses %j from check: a reason is a string, undefined or null',
+    async (reason) => {
+      const { file } = await record(await tempDir());
+
+      await expect(
+        readAll([file], { check: (() => reason) as unknown as () => undefined }),
+      ).rejects.toThrow(
+        /readRuns: check\(event\) must return a reason string, undefined or null, got /,
+      );
+    },
+  );
+
+  it('reads null from check as no reason, like undefined', async () => {
+    const { file } = await record(await tempDir());
+
+    const [found] = await readAll([file], { check: () => null });
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs).toHaveLength(1);
+  });
+
   it('lets an error of check through, also when the error has a code like a file system error', async () => {
     const { file } = await record(await tempDir());
     const failure = Object.assign(new Error('check is broken'), { code: 'EACCES' });

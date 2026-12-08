@@ -19,6 +19,7 @@ The reasons are the same in both languages, and `canonical-json.json` pins them:
 - The items of an array come in order.
 - The members of an object come in the order of the sorted keys (UTF-16 code units), also for the value of an event: the order of the keys of a `dict` or of a JavaScript object does not count.
 - A key comes before its value, so a lone surrogate in a key is the problem of its member, found when the walk reaches the member, not before.
+- Core reads a member's value only when the walk reaches it, after it checked the key, and reads a `toJSON` property once. A getter later in the text, or under a refused key, never runs before the first problem.
 - A level that is too deep is a problem as soon as the walk enters it, before the items inside it.
 - `canonical-json.json` and `event-values.json` pin this order.
 - The dataset hash adds the order of the fields of a case: `id`, `input`, `expected`, `tags`, `metadata`, `skip`, `xfail` (`dataset-hash.json`, block `invalid`).

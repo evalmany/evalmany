@@ -104,8 +104,9 @@ function validatePassK(name: string, passes: number, n: number, k: number): void
 
 function allPass(good: number, n: number, k: number): number {
   if (good < k) return 0;
+  if (good === n) return 1;
   let product = 1;
-  for (let i = 0; i < k; i++) product *= (good - i) / (n - i);
+  for (let i = 0; product > 0 && i < k; i++) product *= (good - i) / (n - i);
   return product;
 }
 

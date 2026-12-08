@@ -1397,6 +1397,15 @@ class TestCheck:
         assert found.problems == []
         assert [run.complete for run in found.runs] == [True]
 
+    @pytest.mark.parametrize("reason", [False, True, 0, 1, {}])
+    def test_refuses_a_reason_that_is_not_a_string_or_none(
+        self, tmp_path: Path, reason: Any
+    ) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), event("RunCompleted")))
+
+        with pytest.raises(TypeError, match="check must return a reason string or None"):
+            list(read_runs([file], check=lambda _: reason))
+
     @pytest.mark.parametrize("check", ["no", 1, [], {}])
     def test_rejects_a_check_that_is_no_function_when_it_is_called(
         self, tmp_path: Path, check: Any

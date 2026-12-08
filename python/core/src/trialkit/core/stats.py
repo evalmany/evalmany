@@ -156,8 +156,12 @@ def _pass_k_counts(name: str, passes: int, n: int, k: int) -> tuple[float, float
 def _all_pass(good: float, n: float, k: int) -> float:
     if good < k:
         return 0.0
+    if good == n:
+        return 1.0
     product = 1.0
     for i in range(k):
+        if product == 0:
+            break
         product *= (good - i) / (n - i)
     return product
 
@@ -168,13 +172,18 @@ def _hypot(x: float, y: float) -> float:
     return math.sqrt(x * x + y * y)
 
 
+def _rate_and_interval(rate: Rate) -> tuple[float, Interval]:
+    """The rate and its Wilson interval from the same binary64 counts, as TypeScript has them."""
+    interval = wilson(rate.passes, rate.n)
+    return float(rate.passes) / float(rate.n), interval
+
+
 def rate_difference(a: Rate, b: Rate) -> RateDifference:
     """The difference of two independent pass rates, `a - b`, with its 95% interval
     (Newcombe's hybrid score method, from the two Wilson intervals)."""
     if a.n == 0 or b.n == 0:
         raise ValueError("rate_difference: each rate needs n > 0")
-    pa, pb = a.passes / a.n, b.passes / b.n
-    ia, ib = wilson(a.passes, a.n), wilson(b.passes, b.n)
+    (pa, ia), (pb, ib) = _rate_and_interval(a), _rate_and_interval(b)
     difference = pa - pb
     return RateDifference(
         difference=difference,

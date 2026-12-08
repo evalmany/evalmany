@@ -378,7 +378,9 @@ class Run(Generic[InputT, ExpectedT]):
 
     def _budget_reached(self) -> bool:
         budget = self._budget
-        return budget is not None and self._usage.input_tokens + self._usage.output_tokens >= budget
+        if budget is None:
+            return False
+        return float(self._usage.input_tokens) + float(self._usage.output_tokens) >= float(budget)
 
     def _budget_reason(self) -> str:
         return f"token budget of {self._budget} reached"

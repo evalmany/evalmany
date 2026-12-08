@@ -298,12 +298,16 @@ def _json_children(value: object, *, canonical: bool = False) -> Iterable[object
         problem = _key_problem(value)
         if problem is not None:
             return problem
-        if canonical:
-            return (
-                member for key in sorted(value, key=utf16_order) for member in (key, value[key])
-            )
-        return [value[key] for key in sorted(value, key=utf16_order)]
+        return _members(value, canonical=canonical)
     return f"{json_kind(value)} is not a JSON value"
+
+
+def _members(value: dict[Any, Any], *, canonical: bool) -> Iterator[object]:
+    """The members in key order, read when the walk reaches them: a key before its value."""
+    for key in sorted(value, key=utf16_order):
+        if canonical:
+            yield key
+        yield value[key]
 
 
 def _number_problem(number: int | float) -> str | None:

@@ -353,6 +353,27 @@ class TestCanonicalJson:
             canonical_json(revive(row["value"]))
         assert str(raised.value) == f"canonical_json: {row['reason']}"
 
+    @pytest.mark.parametrize(
+        ("members", "reason"),
+        [
+            ({"a": math.nan, "z": 0}, "NaN is not valid JSON"),
+            ({"\ud800": 0}, "a string has a lone surrogate"),
+        ],
+        ids=["a later member", "the key's own value"],
+    )
+    def test_reads_no_value_that_comes_after_the_first_problem(
+        self, members: dict[str, Any], reason: str
+    ) -> None:
+        class ReadsLater(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                if key in ("z", "\ud800"):
+                    raise RuntimeError("read after the first problem")
+                return super().__getitem__(key)
+
+        with pytest.raises(TypeError) as raised:
+            canonical_json(ReadsLater(members))
+        assert str(raised.value) == f"canonical_json: {reason}"
+
     def test_has_the_depth_limit_of_the_fixture(self) -> None:
         assert _CANONICAL["limit"]["levels"] == MAX_DEPTH
 

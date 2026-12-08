@@ -492,7 +492,7 @@ The decision port is separate from text generation. See [Decision models](https:
 
 - `wilson` and `rateDifference` throw `RangeError` (Python: `ValueError`) unless counts are whole numbers with `0 <= passes <= n`.
 - `passRates` counts passing trials out of counted trials for decided `pass` and `fail` cases. Cases ending in `error`, `skip`, `xfail`, or `xpass` are excluded.
-- `passAtK` and `passHatK` sample without replacement and require whole numbers `0 <= passes <= n` and `1 <= k <= n` (else `RangeError`).
+- `passAtK` and `passHatK` sample without replacement and require whole numbers `0 <= passes <= n` and `1 <= k <= n` (else `RangeError`). `passHatK` returns at once for `passes < k` and for `passes === n`; `passAtK` returns at once for `passes === 0`, `k === 1` and `k > n - passes`. Otherwise the work grows with `k`.
 - `passAtK` sums rare success chances directly to avoid rounding to zero when subtracting the failure chance from 1.
 - Do not apply `passAtK` or `passHatK` to multi-trial cases with `earlyStop`: stopping biases the sample. The CLI `--k` option refuses those estimates.
 
@@ -605,7 +605,7 @@ Case times are in seconds with three decimals. Checks have no time. Keep JSONL f
 
 | `ReadRunsOptions` field  | Default | Meaning                                                                                                                          |
 | ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `check`                  | None    | `(event) => reason \| undefined`; a rejected event becomes a line problem.                                                       |
+| `check`                  | None    | `(event) => reason \| null \| undefined`; a rejected event becomes a line problem.                                               |
 | `attachments`            | None    | Attachment names to keep; other attachments are omitted.                                                                         |
 | `runIds`                 | All     | Non-empty run ids to include; an empty list selects none. Excluded run ids are omitted silently before event fields are checked. |
 | `attachmentNamesForCase` | None    | Keep attachment headers for this case id without their payloads, unless `attachments` names them explicitly.                     |

@@ -264,11 +264,18 @@ class _Close(_Text):
     __slots__ = ()
 
 
-class _Key(str):
-    """The key of an object that `canonical_json` has still to write. The loop writes it when it
-    reaches it, so that a key with a lone surrogate is refused at its place in the text."""
+class _Member:
+    """A member of an object that `canonical_json` has still to write. The loop writes the key
+    when it reaches it and reads the value after that, so that a key with a lone surrogate is
+    refused at its place in the text, before its value is read."""
 
-    __slots__ = ()
+    __slots__ = ("key", "mapping")
+    key: str
+    mapping: Mapping[Any, Any]
+
+    def __init__(self, mapping: Mapping[Any, Any], key: str) -> None:
+        self.mapping = mapping
+        self.key = key
 
 
 _COMMA = _Text(",")
@@ -306,8 +313,9 @@ def canonical_json(value: Any) -> str:
             if isinstance(item, _Close):
                 depth -= 1
                 active.remove(path.pop())
-        elif isinstance(item, _Key):
-            out.append(_string(item) + ":")
+        elif isinstance(item, _Member):
+            out.append(_string(item.key) + ":")
+            todo.append(item.mapping[item.key])
         elif item is None or isinstance(item, bool):
             out.append(json.dumps(item))
         elif isinstance(item, str):
@@ -349,8 +357,7 @@ def _open_object(item: Mapping[Any, Any], depth: int, out: list[str], todo: list
     out.append("{")
     todo.append(_CLOSE_OBJECT)
     for index in range(len(keys) - 1, -1, -1):
-        todo.append(item[keys[index]])
-        todo.append(_Key(keys[index]))
+        todo.append(_Member(item, keys[index]))
         if index > 0:
             todo.append(_COMMA)
     return depth

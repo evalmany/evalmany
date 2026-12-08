@@ -380,7 +380,7 @@ result = asyncio.run(run_eval(definition))
 
 - `wilson(passes, n)` returns `Interval(low, high)`; `rate_difference(a, b)` takes `Rate(passes, n)` values and returns `RateDifference(difference, low, high)`; `pass_rates(results)` returns `PassRates(cases, trials)`. They match TypeScript and validate counts.
 - `dataset_hash(dataset)` returns `sha256:<hex>` of the canonical case JSON (omitting absent optional fields and empty tags or metadata), matching TypeScript hashes.
-- `pass_at_k(passes, n, k)` estimates at least one pass in `k` trials; `pass_hat_k(passes, n, k)` estimates all `k` pass. Both sample without replacement and require integers `0 <= passes <= n` and `1 <= k <= n` (else `ValueError`).
+- `pass_at_k(passes, n, k)` estimates at least one pass in `k` trials; `pass_hat_k(passes, n, k)` estimates all `k` pass. Both sample without replacement and require integers `0 <= passes <= n` and `1 <= k <= n` (else `ValueError`). `pass_hat_k` returns at once for `passes < k` and for `passes == n`; `pass_at_k` returns at once for `passes == 0`, `k == 1` and `k > n - passes`. Otherwise the work grows with `k`.
 - `pass_at_k` sums rare success chances directly to avoid rounding to zero when subtracting failure chances from `1`.
 - Do not apply `pass_at_k` or `pass_hat_k` to multi-trial cases with `early_stop`: stopping biases the sample. The CLI `--k` option refuses those estimates.
 
