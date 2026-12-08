@@ -1,7 +1,7 @@
 import { isInfrastructureError, type Scorer, type Span } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { expectedFrom, isArrayLength, pickOutput, recordedCalls } from './common.js';
+import { checkName, expectedFrom, isArrayLength, pickOutput, recordedCalls } from './common.js';
 
 const SPAN_ERROR = Symbol('tool span error');
 
@@ -156,6 +156,7 @@ export function toolCalls<O = unknown, E = unknown>(
     output,
     expected,
   } = options;
+  checkName('toolCalls', name);
   if (!Object.hasOwn(COMPARE, order)) {
     throw new TypeError(
       `${name}: order must be "exact", "inOrder" or "any", got ${describeValue(order)}`,

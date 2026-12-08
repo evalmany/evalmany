@@ -7,7 +7,7 @@ import {
   misuseError,
   trimText,
 } from '@trialkit/core/util';
-import { expectedFrom, isArrayLength, pickOutput } from './common.js';
+import { checkName, expectedFrom, isArrayLength, pickOutput } from './common.js';
 import { lowercase } from './lowercase.js';
 
 export interface ExactOptions<O, E, X> {
@@ -46,6 +46,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('exact', options, OPTIONS);
   const { name = 'exact', ignoreCase = false, trim = false, output, expected } = options;
+  checkName('exact', name);
   for (const [option, value] of [
     ['ignoreCase', ignoreCase],
     ['trim', trim],

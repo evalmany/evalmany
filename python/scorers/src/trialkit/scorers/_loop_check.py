@@ -2,54 +2,22 @@
 
 from __future__ import annotations
 
-import math
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any, NoReturn
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, Span, TrialContext, model_calls_of, scorer
 from trialkit.core.adapter import misuse
-from trialkit.core.util import describe_value, is_plain_object, trim_text
+from trialkit.core.util import describe_value, is_plain_object
 
+from ._common import ECMA_WHITESPACE, check_integer, check_name
 from ._lowercase import lowercase
 
-# ECMAScript whitespace, the set trim_text removes. U+0085 and U+001C-U+001F are not included.
-_OUTPUT_SPACE = frozenset(
-    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
-
-
-def _integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None:
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise TypeError(f"{name}: {option} must be a finite number, got {describe_value(value)}")
-    try:
-        valid = math.isfinite(value)
-    except OverflowError:
-        valid = False
-    if not valid or value < minimum or value != int(value):
-        raise ValueError(
-            f"{name}: {option} must be a finite integer of {minimum} or more, "
-            f"got {describe_value(value)}"
-        )
-    return int(value)
+_WHITESPACE_RUN = re.compile(f"[{re.escape(''.join(ECMA_WHITESPACE))}]+")
 
 
 def _normalized(text: str) -> str:
-    trimmed = lowercase(trim_text(text))
-    parts: list[str] = []
-    current: list[str] = []
-    for character in trimmed:
-        if character in _OUTPUT_SPACE:
-            if current:
-                parts.append("".join(current))
-                current = []
-        else:
-            current.append(character)
-    if current:
-        parts.append("".join(current))
-    return " ".join(parts)
+    return " ".join(part for part in _WHITESPACE_RUN.split(lowercase(text)) if part)
 
 
 def _bad(name: str, span_id: str, rule: str, value: object) -> NoReturn:
@@ -298,10 +266,9 @@ def loop_check(
     At least one limit is required. The score is pass or fail. Repeated tool calls stay on
     `tool_policy`.
     """
-    if not isinstance(name, str) or name == "":
-        raise TypeError(f"loop_check: name must be a non-empty string, got {describe_value(name)}")
-    stagnant_limit = _integer(name, "max_stagnant", max_stagnant, 1)
-    recursion_limit = _integer(name, "max_recursion", max_recursion, 1)
+    check_name("loop_check", name)
+    stagnant_limit = check_integer(name, "max_stagnant", max_stagnant, 1)
+    recursion_limit = check_integer(name, "max_recursion", max_recursion, 1)
     if stagnant_limit is None and recursion_limit is None:
         raise TypeError(f"{name}: set at least one check")
 

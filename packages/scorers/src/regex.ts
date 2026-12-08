@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { pickOutput, requireString } from './common.js';
+import { checkName, pickOutput, requireString } from './common.js';
 
 export interface RegexOptions<O> {
   /** Name of the scorer. Default: `regex`. */
@@ -18,6 +18,7 @@ const OPTIONS = optionNames<RegexOptions<unknown>>({ name: true, pattern: true, 
 export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown> {
   rejectUnknownKeys('regex', options, OPTIONS);
   const { name = 'regex', pattern: source, output } = options;
+  checkName('regex', name);
   // The brand, not `instanceof`: a RegExp from another realm (Jest, Vitest `vmThreads`) is no
   // instance of this realm's `RegExp`, and `new RegExp` copies it all the same.
   if (Object.prototype.toString.call(source) !== '[object RegExp]') {

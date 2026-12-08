@@ -140,6 +140,256 @@
       "sampleRateHz": 1000,
       "channels": 1,
       "runs": [[40, [[32767]]], [40, [[0]]], [40, [[1000]]]]
+    },
+    "tone1201Hz": { "sampleRateHz": 2402, "channels": 1, "runs": [[483, [[1000], [-1000]]]] },
+    "tone13Frames": {
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "runs": [
+        [
+          495,
+          [
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000]
+          ]
+        ]
+      ]
+    },
+    "tone14Frames": {
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "runs": [
+        [
+          460,
+          [
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000],
+            [-1000]
+          ]
+        ]
+      ]
+    },
+    "tone228Frames": {
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "runs": [
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]],
+        [114, [[1000]]],
+        [114, [[-1000]]]
+      ]
+    },
+    "tone229Frames": {
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "runs": [
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]],
+        [115, [[1000]]],
+        [114, [[-1000]]]
+      ]
+    },
+    "peakAtTolerance": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [1, [[1000], [500], [-1000], [-500], [0]]],
+        [100, [[1050], [525], [-1050], [-525], [0]]]
+      ]
+    },
+    "peakPastTolerance": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [1, [[1000], [500], [-1000], [-500], [0]]],
+        [100, [[1051], [525], [-1051], [-525], [0]]]
+      ]
+    },
+    "loop9Windows": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [20, [[1000]]],
+        [160, [[0]]],
+        [20, [[1000]]],
+        [160, [[0]]],
+        [20, [[1000]]],
+        [160, [[0]]],
+        [20, [[1000]]],
+        [160, [[0]]]
+      ]
+    },
+    "loop10Windows": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [20, [[1000]]],
+        [180, [[0]]],
+        [20, [[1000]]],
+        [180, [[0]]],
+        [20, [[1000]]],
+        [180, [[0]]]
+      ]
+    },
+    "loop50Windows": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [20, [[1000]]],
+        [980, [[0]]],
+        [20, [[1000]]],
+        [980, [[0]]],
+        [20, [[1000]]],
+        [980, [[0]]]
+      ]
+    },
+    "loop51Windows": {
+      "sampleRateHz": 1000,
+      "channels": 1,
+      "runs": [
+        [20, [[1000]]],
+        [1000, [[0]]],
+        [20, [[1000]]],
+        [1000, [[0]]],
+        [20, [[1000]]],
+        [1000, [[0]]]
+      ]
     }
   },
   "cases": [
@@ -465,6 +715,112 @@
       "name": "short periodic pattern is not a loop",
       "scorer": "loop",
       "turns": [{ "id": "r", "role": "assistant", "clip": "shortRepeat" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone at 1201 Hz is above 1200 Hz",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone1201Hz" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone with a period of 13 frames at 16 kHz is outside 70 to 1200 Hz",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone13Frames" }],
+      "eligible": 1
+    },
+    {
+      "name": "held tone with a period of 14 frames at 16 kHz is inside 70 to 1200 Hz",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone14Frames" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 6412,
+        "sampleRateHz": 16000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone with a period of 228 frames at 16 kHz is inside 70 to 1200 Hz",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone228Frames" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 6612,
+        "sampleRateHz": 16000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "held tone with a period of 229 frames at 16 kHz is outside 70 to 1200 Hz",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "tone229Frames" }],
+      "eligible": 1
+    },
+    {
+      "name": "peak change of one twentieth of the first peak keeps the run",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "peakAtTolerance" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 400,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "peak change past one twentieth of the first peak restarts the run",
+      "scorer": "held-tone",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "peakPastTolerance" }],
+      "eligible": 1,
+      "event": {
+        "code": "held-tone",
+        "id": "r",
+        "startFrame": 5,
+        "endFrame": 405,
+        "sampleRateHz": 1000,
+        "channel": 0
+      }
+    },
+    {
+      "name": "loop of 9 windows is outside 10 to 50 windows",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "loop9Windows" }],
+      "eligible": 1
+    },
+    {
+      "name": "loop of 10 windows is inside 10 to 50 windows",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "loop10Windows" }],
+      "eligible": 1,
+      "event": { "code": "loop", "id": "r", "startFrame": 0, "endFrame": 600, "sampleRateHz": 1000 }
+    },
+    {
+      "name": "loop of 50 windows is inside 10 to 50 windows",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "loop50Windows" }],
+      "eligible": 1,
+      "event": {
+        "code": "loop",
+        "id": "r",
+        "startFrame": 0,
+        "endFrame": 3000,
+        "sampleRateHz": 1000
+      }
+    },
+    {
+      "name": "loop of 51 windows is outside 10 to 50 windows",
+      "scorer": "loop",
+      "turns": [{ "id": "r", "role": "assistant", "clip": "loop51Windows" }],
       "eligible": 1
     }
   ]

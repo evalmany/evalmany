@@ -17,7 +17,8 @@ from trialkit.scorers import json_similarity
 @pytest.mark.parametrize("row", read_fixture("json-similarity.json"), ids=lambda row: row["why"])
 def test_shared_json_similarities(row: dict[str, Any]) -> None:
     result = score(json_similarity(), row["output"], row["expected"])
-    assert result.value == pytest.approx(row["value"], abs=1e-15)
+    expected_value = row["value"] if row.get("exact") else pytest.approx(row["value"], abs=1e-15)
+    assert result.value == expected_value
     assert result.passed is row.get("pass", row["value"] >= 0.8)
     assert result.reason is not None
     assert re.findall(r'"([^"]*)" =', result.reason) == row["paths"]
@@ -117,8 +118,6 @@ def test_depth_node_text_and_edit_work_limits() -> None:
 
 
 def test_bounded_path_and_fixed_snapshot() -> None:
-    with pytest.raises(TypeError, match=r'name.*""'):
-        json_similarity(name="")
     with pytest.raises(ValueError, match=r"threshold.*Infinity"):
         json_similarity(threshold=math.inf)
     with pytest.raises(TypeError, match=r'output.*"field"'):

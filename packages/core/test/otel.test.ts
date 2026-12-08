@@ -18,7 +18,9 @@ interface FixtureSpan {
 
 interface Fixture {
   originMs: number;
+  originNs: string;
   originAfterStartMs: number;
+  originAfterStartNs: string;
   source: FixtureSpan[];
   expected: { withoutOrigin: unknown[]; withOrigin: unknown[] };
   invalid: { title: string; spans: FixtureSpan[] }[];
@@ -135,6 +137,36 @@ describe('OpenTelemetry spansOf', () => {
     expect(spansOf(captured(fixture.source), { origin: fixture.originMs })).toEqual(
       fixture.expected.withOrigin,
     );
+  });
+
+  it('takes the origin in nanoseconds, like Python origin_ns', () => {
+    expect(spansOf(captured(fixture.source), { originNs: BigInt(fixture.originNs) })).toEqual(
+      fixture.expected.withOrigin,
+    );
+    const error = caught(() =>
+      spansOf(captured(fixture.source), { originNs: BigInt(fixture.originAfterStartNs) }),
+    );
+    expect(error.message).toContain('origin must not be after a span start');
+  });
+
+  it('rounds a relative time once, also when the offset is 2^53 nanoseconds or more', () => {
+    const span = (start: [number, number], end: [number, number]) =>
+      ({ ...readable(), startTime: start, endTime: end }) as never;
+    // 2^53 + 1 nanoseconds: converting to a double first would give 9007199254.740992.
+    const [first] = spansOf([span([1_700_000_000, 0], [1_709_007_199, 254_740_993])], {
+      originNs: 1_700_000_000_000_000_000n,
+    });
+    expect(first).toMatchObject({ start: 0, end: 9007199254.740993 });
+  });
+
+  it.each([
+    ['a number', { originNs: 1 }, 'originNs must be a bigint >= 0'],
+    ['negative', { originNs: -1n }, 'originNs must be a bigint >= 0'],
+    ['with origin', { origin: 1, originNs: 1n }, 'origin and originNs must be set one at a time'],
+  ])('refuses an origin in nanoseconds that is %s', (_, options, message) => {
+    const error = caught(() => spansOf([], options as never));
+    expect(isMisuse(error)).toBe(true);
+    expect(error.message).toContain(message);
   });
 
   it('keeps nonstandard and unrelated JSON-looking strings literal', () => {

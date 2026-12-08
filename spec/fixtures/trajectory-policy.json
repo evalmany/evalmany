@@ -2701,10 +2701,14 @@
       "error": "delete",
       "type": "TypeError"
     },
+    {
+      "options": { "maxCalls": 1, "name": "" },
+      "error": "name must be a nonblank string, got \"\""
+    },
+    { "options": { "maxCalls": 1, "name": "\u00a0" }, "error": "name must be a nonblank string" },
+    { "options": { "maxCalls": 1, "name": 4 }, "error": "name must be a nonblank string, got 4" },
     { "options": { "forbidden": [""] }, "error": "forbidden" },
     { "options": { "forbidden": [4] }, "error": "forbidden" },
-    { "options": { "maxCalls": 1, "name": "" }, "error": "name" },
-    { "options": { "maxCalls": 1, "name": 4 }, "error": "name" },
     { "options": { "maxConsecutive": 0 }, "error": "maxConsecutive" },
     { "options": { "maxConsecutive": -1 }, "error": "maxConsecutive" },
     { "options": { "maxConsecutive": 1.5 }, "error": "maxConsecutive" },

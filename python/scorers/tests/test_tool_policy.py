@@ -112,7 +112,6 @@ def test_consecutive_limit_is_a_restriction_and_integral_float_is_accepted() -> 
 @pytest.mark.parametrize(
     "options",
     [
-        {"name": None, "max_calls": 1},
         {"forbidden": [None]},
         {"max_calls": 1, "allow_repeated": None},
         {"max_calls": 1, "forbidden": None},

@@ -13,6 +13,7 @@ from trialkit.core.util import describe_value
 from ._common import (
     UNSET,
     _Unset,
+    check_name,
     expected_from,
     meets_similarity_threshold,
     pick,
@@ -36,8 +37,7 @@ def list_match(  # noqa: PLR0913 -- public scorer options are keyword-only.
     expected: _Unset | _List | Callable[[Any], _List | None] = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """Score the best one-to-one assignment of item similarities between lists."""
-    if not isinstance(name, str) or not name:
-        raise TypeError(f"list_match: name must be a non-empty string, got {describe_value(name)}")
+    check_name("list_match", name)
     unit(name, "threshold", threshold)
     if not isinstance(allow_extra, bool):
         raise TypeError(f"{name}: allow_extra must be a boolean, got {describe_value(allow_extra)}")

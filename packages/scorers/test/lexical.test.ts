@@ -1,5 +1,6 @@
 import { defineEval, runEval } from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
+import { ECMA_WHITESPACE } from '../src/common.js';
 import { bleu, membership, type RougeVariant, rouge } from '../src/index.js';
 import { normalizeMembership, rougeTokens } from '../src/lexical.js';
 import { bleuTokens } from '../src/lexical-tokens.js';
@@ -33,6 +34,7 @@ const fixture = readFixture<{
   membership: Row[];
   membershipReferenceLimit: { text: string; count: number; suffix: string };
   membershipRawPrecedence: { text: string; count: number };
+  weightSums: { weights: number[]; accepted: boolean }[];
   referenceSnapshots: {
     why: string;
     count: number;
@@ -81,6 +83,21 @@ describe('shared lexical contract', () => {
       }
     });
   }
+
+  it.each(fixture.weightSums)(
+    'bleu weights $weights: accepted $accepted',
+    ({ weights, accepted }) => {
+      if (accepted) expect(() => bleu({ weights })).not.toThrow();
+      else expect(() => bleu({ weights })).toThrow('weights must sum to 1');
+    },
+  );
+
+  it('keeps a subnormal brevity penalty instead of rounding it to zero', async () => {
+    const reference = ['x', ...Array.from({ length: 721 }, () => 'y')].join(' ');
+    const { value } = await scoreOf(bleu({ weights: [1] }), 'x', reference);
+    expect(value).toBeGreaterThan(0);
+    expect(value).toBeLessThan(1e-300);
+  });
 
   for (const factory of [bleu, membership]) {
     it.each(fixture.referenceSnapshots)(`${factory.name}: $why`, async (row) => {
@@ -181,13 +198,7 @@ describe('shared lexical contract', () => {
 for (const factory of [rouge, bleu, membership]) {
   describe(`${factory.name} options and limits`, () => {
     it('rejects unknown options and invalid common options at creation', () => {
-      for (const options of [
-        { typo: true },
-        { name: '' },
-        { name: null },
-        { output: 1 },
-        { expected: 1 },
-      ]) {
+      for (const options of [{ typo: true }, { output: 1 }, { expected: 1 }]) {
         expect(() => factory(options as never)).toThrow();
       }
     });
@@ -385,4 +396,15 @@ it('infers all public scorer pickers inside defineEval without generics or casts
   const result = await runEval(evaluation);
   expect(result.cases[0]?.outcome).toBe('pass');
   expect(result.cases[0]?.trials[0]?.scores.map((score) => score.value)).toEqual([1, 1, 1]);
+});
+
+it('splits on the characters that String.prototype.trim removes and no others', () => {
+  const different: string[] = [];
+  for (let code = 0; code <= 0xffff; code++) {
+    const character = String.fromCharCode(code);
+    if (ECMA_WHITESPACE.includes(character) !== (character.trim() === '')) {
+      different.push(`U+${code.toString(16).padStart(4, '0')}`);
+    }
+  }
+  expect(different).toEqual([]);
 });

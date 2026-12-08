@@ -11,6 +11,7 @@ const cases =
       expected: (number | string)[];
       weights?: number[][];
       allowExtra?: boolean;
+      exact?: boolean;
       pairs: number[][];
       value: number;
       pass: boolean;
@@ -19,7 +20,7 @@ const cases =
 
 it.each(cases)(
   'scores $why',
-  async ({ output, expected, weights, pairs, value, pass, allowExtra }) => {
+  async ({ output, expected, weights, pairs, value, pass, allowExtra, exact }) => {
     const calls: number[][] = [];
     const similarity = (a: unknown, b: unknown) => {
       if (typeof a !== 'number' || typeof b !== 'number') throw new TypeError('expected indices');
@@ -31,7 +32,8 @@ it.each(cases)(
       output,
       expected,
     );
-    expect(result.value).toBeCloseTo(value, 15);
+    if (exact) expect(result.value).toBe(value);
+    else expect(result.value).toBeCloseTo(value, 15);
     expect(result.pass).toBe(pass);
     expect(result.data).toEqual({ pairs });
     if (weights)
@@ -113,7 +115,6 @@ it('refuses oversize or sparse lists and an excessive default edit budget', asyn
 });
 
 it('validates options at creation and snapshots a fixed expected list', async () => {
-  expect(() => listMatch({ name: '' })).toThrow(/name.*""/);
   expect(() => listMatch({ allowExtra: 'yes' } as never)).toThrow(/allowExtra.*"yes"/);
   expect(() => listMatch({ similarity: 'levenshtein' } as never)).toThrow(
     /similarity.*"levenshtein"/,

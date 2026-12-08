@@ -469,12 +469,13 @@ The decision port is separate from text generation. See [Decision models](https:
 
 `spansOf(readableSpans, options?)` of `@trialkit/core/otel` converts finished OpenTelemetry SDK 2.x spans that you collected. It reads no global provider and needs no OpenTelemetry package.
 
-| Export or option            | Default | Contract                                                                                                                                                                                                     |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SpanContext`               | —       | `traceId` and `spanId`.                                                                                                                                                                                      |
-| `ReadableSpan`              | —       | A finished span: `name`, `spanContext()`, optional `parentSpanContext`, `startTime` and `endTime` tuples, `status`, `attributes`, and `ended`.                                                               |
-| `SpansOfOptions` / `origin` | Omitted | Non-negative finite epoch milliseconds (`origin <= span.start`). Sets trial-relative `start` and `end`; omit to leave times off.                                                                             |
-| `spansOf`                   | —       | Needs one trace, validates ids, times, and status, puts parents before children, detaches uncollected parents, ignores resources/events/links, and JSON-decodes the 6 standard `gen_ai.*` string attributes. |
+| Export or option              | Default | Contract                                                                                                                                                                                                     |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SpanContext`                 | —       | `traceId` and `spanId`.                                                                                                                                                                                      |
+| `ReadableSpan`                | —       | A finished span: `name`, `spanContext()`, optional `parentSpanContext`, `startTime` and `endTime` tuples, `status`, `attributes`, and `ended`.                                                               |
+| `SpansOfOptions` / `origin`   | Omitted | Non-negative finite epoch milliseconds (`origin <= span.start`). Sets trial-relative `start` and `end`; omit to leave times off.                                                                             |
+| `SpansOfOptions` / `originNs` | Omitted | The origin as a bigint in epoch nanoseconds (`originNs >= 0`), for an origin that milliseconds cannot hold exactly. Give `origin` or `originNs`, not both.                                                   |
+| `spansOf`                     | —       | Needs one trace, validates ids, times, and status, puts parents before children, detaches uncollected parents, ignores resources/events/links, and JSON-decodes the 6 standard `gen_ai.*` string attributes. |
 
 ### Statistics
 

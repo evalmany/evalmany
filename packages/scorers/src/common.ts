@@ -105,6 +105,35 @@ export function assertUnit(name: string, option: string, value: number): void {
   }
 }
 
+/**
+ * ECMAScript whitespace, the set `String.prototype.trim` removes: U+FEFF included, U+0085 and
+ * U+001C–U+001F excluded. Every scorer that splits or collapses text uses this set, in both
+ * languages.
+ */
+export const ECMA_WHITESPACE =
+  '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+
+/** Throws a TypeError unless `name` is a string with a character that is not whitespace. */
+export function checkName(who: string, name: unknown): void {
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new TypeError(`${who}: name must be a nonblank string, got ${describeValue(name)}`);
+  }
+}
+
+/** Throws a RangeError unless an option that is set is an integer of `minimum` or more. */
+export function checkInteger(
+  name: string,
+  option: string,
+  value: number | undefined,
+  minimum: number,
+): void {
+  if (value !== undefined && !(Number.isInteger(value) && value >= minimum)) {
+    throw new RangeError(
+      `${name}: ${option} must be a finite integer of ${minimum} or more, got ${describeValue(value)}`,
+    );
+  }
+}
+
 /** A length read from an array may have come from a proxy. */
 export function isArrayLength(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;

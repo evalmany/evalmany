@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { expectedFrom, pickOutput } from './common.js';
+import { checkName, expectedFrom, pickOutput } from './common.js';
 
 export interface NumericOptions<O, E> {
   /** Name of the scorer. Default: `numeric`. */
@@ -48,6 +48,7 @@ export function numeric<O = unknown, E = unknown>(
     output,
     expected,
   } = options;
+  checkName('numeric', name);
   nonNegative(name, 'tolerance', tolerance);
   nonNegative(name, 'relativeTolerance', relativeTolerance);
   if (scale !== undefined && scale !== 'relative' && !(Number.isFinite(scale) && scale > 0)) {

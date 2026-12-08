@@ -1,6 +1,10 @@
 {
   "membershipReferenceLimit": { "text": "éa", "count": 1000, "suffix": "é" },
   "membershipRawPrecedence": { "text": "x", "count": 10001 },
+  "weightSums": [
+    { "weights": [0.5, 0.5000000005], "accepted": true },
+    { "weights": [0.5, 0.500000005], "accepted": false }
+  ],
   "referenceSnapshots": [
     { "why": "empty snapshot", "count": 0, "matchAt": 0, "rejectedCount": "0" },
     { "why": "match at limit", "count": 100, "matchAt": 99, "rejectedCount": null },
@@ -623,6 +627,13 @@
     }
   ],
   "membership": [
+    {
+      "why": "the article an is dropped",
+      "output": "an apple",
+      "expected": ["apple"],
+      "value": 1,
+      "pass": true
+    },
     {
       "why": "U+088F is always an article boundary, independent of Unicode database version",
       "output": "the\u088fa",

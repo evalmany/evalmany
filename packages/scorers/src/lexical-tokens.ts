@@ -1,8 +1,8 @@
+import { ECMA_WHITESPACE } from './common.js';
+
 /** Limits bound tokenization, reference work and the quadratic ROUGE-L path. */
 const MAX_TOKENS = 1_000;
-const ECMA_WHITESPACE = new Set(
-  '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff',
-);
+const WHITESPACE = new Set(ECMA_WHITESPACE);
 
 export function checkText(text: string): void {
   let length = 0;
@@ -31,7 +31,7 @@ export function whitespaceTokens(text: string): string[] {
     current = '';
   };
   for (const character of text) {
-    if (ECMA_WHITESPACE.has(character)) flush();
+    if (WHITESPACE.has(character)) flush();
     else current += character;
   }
   flush();

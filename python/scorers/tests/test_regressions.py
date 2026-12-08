@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
 import threading
 from collections import defaultdict
@@ -22,14 +23,32 @@ from trialkit.scorers import (
     edit_distance,
     exact,
     includes,
+    json_similarity,
+    list_match,
+    loop_check,
     membership,
     numeric,
+    regex,
     rouge,
     schema,
     set_match,
     tool_calls,
+    tool_policy,
 )
 from trialkit.scorers._text import levenshtein
+from trialkit.scorers.audio import (
+    abrupt_cutoff,
+    agent_responsiveness,
+    audio_clipping,
+    audio_dropout,
+    audio_glitch,
+    audio_integrity,
+    audio_loop,
+    dead_stream,
+    held_tone,
+    response_latency,
+    voice_reliability,
+)
 
 FIXTURE = read_fixture("scorers.json")
 FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {
@@ -1030,3 +1049,43 @@ def test_tool_calls_do_not_read_ignored_args() -> None:
         assert result.value == 1
     with pytest.raises(AssertionError, match="ignored args was read"):
         tool_calls(expected=[call], args_match="equal")
+
+
+NAMED: list[tuple[str, Callable[..., Any]]] = [
+    ("exact", exact),
+    ("includes", includes),
+    ("regex", lambda **kw: regex(pattern=re.compile("x"), **kw)),
+    ("numeric", numeric),
+    ("set_match", set_match),
+    ("edit_distance", edit_distance),
+    ("schema", lambda **kw: schema(schema=int, **kw)),
+    ("tool_calls", tool_calls),
+    ("tool_policy", lambda **kw: tool_policy(max_calls=1, **kw)),
+    ("loop_check", lambda **kw: loop_check(max_stagnant=1, **kw)),
+    ("list_match", list_match),
+    ("json_similarity", json_similarity),
+    ("rouge", rouge),
+    ("bleu", bleu),
+    ("membership", membership),
+    ("audio_clipping", audio_clipping),
+    ("response_latency", response_latency),
+    ("dead_stream", dead_stream),
+    ("audio_dropout", audio_dropout),
+    ("held_tone", held_tone),
+    ("abrupt_cutoff", abrupt_cutoff),
+    ("audio_loop", audio_loop),
+    ("audio_glitch", audio_glitch),
+    ("audio_integrity", audio_integrity),
+    ("agent_responsiveness", agent_responsiveness),
+    ("voice_reliability", voice_reliability),
+]
+
+
+@pytest.mark.parametrize("name", ["", " \u00a0\t", None, 5], ids=repr)
+@pytest.mark.parametrize(("who", "create"), NAMED, ids=[who for who, _ in NAMED])
+def test_bad_scorer_name_is_refused_at_creation(
+    who: str, create: Callable[..., Any], name: object
+) -> None:
+    with pytest.raises(TypeError) as raised:
+        create(name=name)
+    assert str(raised.value) == f"{who}: name must be a nonblank string, got {describe_value(name)}"

@@ -6,6 +6,7 @@ See the [local audio contract](audio.md) for PCM16, clipping and response latenc
 
 ## Selection
 
+- Every scorer factory refuses a `name` that is not a string, or is empty or only ECMAScript whitespace, when it creates the scorer: `<factory>: name must be a nonblank string, got <value>`. `<factory>` is the export name of the factory: camelCase in TypeScript (`listMatch`, `audioClipping`, `deadStream`) and snake_case in Python (`list_match`, `audio_clipping`, `dead_stream`). When the eval starts, core also refuses a scorer name that is not a string or is empty; it does not refuse a whitespace-only name.
 - Where supported, `output` selects from the task output and defaults to the whole output.
 - `expected` defaults to the case reference.
 - A fixed value replaces the case reference; fixed JSON null is valid for `exact`.

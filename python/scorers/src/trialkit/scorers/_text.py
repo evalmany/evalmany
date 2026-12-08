@@ -19,7 +19,7 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import js_number, json_problem, utf16_order
 from trialkit.core.util import describe_value, error_message, to_fixed, trim_text
 
-from ._common import UNSET, expected_from, finite, pick, string, unit
+from ._common import UNSET, check_name, expected_from, finite, pick, string, unit
 from ._lowercase import lowercase
 
 _Members = list[str] | range
@@ -174,6 +174,7 @@ def exact(
     Trimming uses ECMAScript whitespace. `output` defaults to the task output; `expected`
     defaults to the case reference. An explicit `expected=None` means JSON null.
     """
+    check_name("exact", name)
     for option, value in (("ignore_case", ignore_case), ("trim", trim)):
         if not isinstance(value, bool):
             raise TypeError(
@@ -222,6 +223,7 @@ def includes(
     Default mode `all` scores the fraction found and passes when all occur.
     Mode `any` scores 1 when any occurs, else 0. `ignore_case` defaults to `False`.
     """
+    check_name("includes", name)
     if not isinstance(ignore_case, bool):
         raise TypeError(
             f"{name}: ignore_case must be a boolean, got {describe_value(ignore_case)}; "
@@ -257,6 +259,7 @@ def regex(
     The scorer does not trim. Use `\A(?:pattern)\Z` for a whole-string match.
     Python character classes are Unicode-aware unless `re.ASCII` is set.
     """
+    check_name("regex", name)
     if not isinstance(pattern, re.Pattern) or not isinstance(pattern.pattern, str):
         raise TypeError(
             f"{name}: pattern must be a compiled regular expression, got {describe_value(pattern)}"
@@ -349,6 +352,7 @@ def edit_distance(
     After optional lowercasing, strings are limited to 10,000 code points.
     `ignore_case` defaults to `False`.
     """
+    check_name("edit_distance", name)
     if not isinstance(ignore_case, bool):
         raise TypeError(
             f"{name}: ignore_case must be a boolean, got {describe_value(ignore_case)}; "

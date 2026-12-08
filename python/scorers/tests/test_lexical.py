@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
+from trialkit.core.util import trim_text
 from trialkit.scorers import _lexical, bleu, membership, rouge
+from trialkit.scorers._common import ECMA_WHITESPACE
 from trialkit.scorers._lexical import bleu_tokens, normalize_membership, rouge_tokens
 
 from .support import read_fixture, score
@@ -58,6 +60,21 @@ def test_shared_scores(kind: str) -> None:
             )
             assert run.cases[0].outcome == ("pass" if row["pass"] else "fail")
             assert run.cases[0].trials[0].scores[0].value == row["value"]
+
+
+@pytest.mark.parametrize("row", FIXTURE["weightSums"], ids=lambda row: str(row["weights"]))
+def test_bleu_weights_sum_tolerance(row: dict[str, Any]) -> None:
+    if row["accepted"]:
+        bleu(weights=row["weights"])
+    else:
+        with pytest.raises(ValueError, match="weights must sum to 1"):
+            bleu(weights=row["weights"])
+
+
+def test_subnormal_brevity_penalty_is_kept() -> None:
+    reference = " ".join(["x", *["y"] * 721])
+    value = score(bleu(weights=[1]), "x", reference).value
+    assert 0 < value < 1e-300
 
 
 def test_checks_all_raw_membership_references_before_normalization_and_output() -> None:
@@ -124,8 +141,6 @@ def test_missing_reference_precedes_text_limits(row: dict[str, Any]) -> None:
 def test_creation_validates_options(factory: Factory) -> None:
     invalid_options: list[dict[str, Any]] = [
         {"typo": True},
-        {"name": ""},
-        {"name": None},
         {"output": 1},
         {"expected": 1},
     ]
@@ -406,3 +421,12 @@ def test_weights_read_bounded_builtin_list_storage() -> None:
     with pytest.raises(ValueError, match="weights"):
         bleu(weights=LyingLength([0.2] * 5))
     assert score(bleu(weights=(0.5, 0.5)), "a b", "a b").value == 1
+
+
+def test_whitespace_set_is_the_set_that_core_trims() -> None:
+    different = [
+        f"U+{code:04X}"
+        for code in range(0x10000)
+        if (chr(code) in ECMA_WHITESPACE) != (trim_text(chr(code)) == "")
+    ]
+    assert different == []

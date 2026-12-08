@@ -206,6 +206,45 @@ it.each(['pcm', 'wav'] as const)(
   },
 );
 
+function wavOfSize(size: number): Uint8Array {
+  const wav = new Uint8Array(size);
+  const view = new DataView(wav.buffer);
+  view.setUint32(0, 0x5249_4646);
+  view.setUint32(4, size - 8, true);
+  view.setUint32(8, 0x5741_5645);
+  view.setUint32(12, 0x666d_7420);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 1000, true);
+  view.setUint32(28, 2000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  view.setUint32(36, 0x6461_7461);
+  view.setUint32(40, size - 44, true);
+  return wav;
+}
+
+it('accepts a WAV of exactly 8 MiB and rejects 1 byte more', () => {
+  const limit = 8 * 1024 * 1024;
+  expect(parseWav(wavOfSize(limit)).pcm.length).toBe(limit - 44);
+  expect(() => parseWav(wavOfSize(limit + 1))).toThrow('WAV: expected 12 bytes to 8 MiB');
+});
+
+it.each([
+  [1, true],
+  [192_000, true],
+  [0, false],
+  [192_001, false],
+])('sample rate %i is accepted: %s', async (sampleRateHz, accepted) => {
+  const evidence = [
+    { id: 'r', audio: { pcm: new Uint8Array(2), channels: 1 as const, sampleRateHz } },
+  ];
+  const result = scoreOf(audioClipping(), evidence);
+  if (accepted) expect(await result).toMatchObject({ pass: true });
+  else await expect(result).rejects.toThrow('sampleRateHz must be an integer from 1 to 192000');
+});
+
 it('rejects empty evidence, partial frames, and an unplaceable reply', async () => {
   await expect(scoreOf(audioClipping(), [])).rejects.toThrow('1 to 1000');
   const bad = { pcm: new Uint8Array(2), channels: 2 as const, sampleRateHz: 1000 };
@@ -242,13 +281,10 @@ it('validates output, name, limits and unknown options at creation', () => {
   expect(() => audioClipping({ minRunFrames: 0 })).toThrow('minRunFrames');
   const output = 1 as unknown as () => [];
   expect(() => audioClipping({ output })).toThrow(
-    'audio-clipping: output must be a function, got 1',
+    'audioClipping: output must be a function, got 1',
   );
   expect(() => responseLatency({ output })).toThrow(
-    'response-latency: output must be a function, got 1',
-  );
-  expect(() => audioClipping({ name: '' })).toThrow(
-    'audio-clipping: name must be a non-empty string, got ""',
+    'responseLatency: output must be a function, got 1',
   );
   expect(() => audioClipping({ evidence: () => [] } as AudioClippingOptions<unknown>)).toThrow(
     '"evidence" is not an option',

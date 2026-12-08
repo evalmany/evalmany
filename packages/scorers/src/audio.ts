@@ -2,7 +2,7 @@ import type { Scorer, ScoreValue } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
 import { audioOf, MAX_BYTES, type Pcm16, recordOf, viewOf } from './audio-pcm.js';
-import { pickOutput } from './common.js';
+import { checkName, pickOutput } from './common.js';
 import {
   CallClock,
   idOf,
@@ -97,11 +97,9 @@ type Observe = (
 ) => number;
 
 function checkOptions(factory: string, output: unknown, name: unknown): void {
+  checkName(factory, name);
   if (output !== undefined && typeof output !== 'function') {
     throw new TypeError(`${factory}: output must be a function, got ${describeValue(output)}`);
-  }
-  if (typeof name !== 'string' || name.length === 0) {
-    throw new TypeError(`${factory}: name must be a non-empty string, got ${describeValue(name)}`);
   }
 }
 
@@ -161,7 +159,7 @@ export function audioClipping<O = unknown>(
 ): Scorer<unknown, O> {
   rejectUnknownKeys('audioClipping', options, CLIPPING_OPTIONS);
   const { name = 'audio-clipping', output, minRunFrames = DEFAULT_MIN_RUN_FRAMES } = options;
-  checkOptions('audio-clipping', output, name);
+  checkOptions('audioClipping', output, name);
   const limit = limitOf(name, 'minRunFrames', minRunFrames, 1, MAX_BYTES / 2);
   const settings = { minRunFrames: limit };
   const observe: Observe = (entry, id, budget, events) =>
@@ -226,7 +224,7 @@ export function responseLatency<O = unknown>(
 ): Scorer<unknown, O> {
   rejectUnknownKeys('responseLatency', options, LATENCY_OPTIONS);
   const { name = 'response-latency', output, maxLatencyMs = 1000 } = options;
-  checkOptions('response-latency', output, name);
+  checkOptions('responseLatency', output, name);
   const limit = limitOf(name, 'maxLatencyMs', maxLatencyMs, 0, Number.MAX_SAFE_INTEGER);
   const settings = { maxLatencyMs: limit };
   const observe: Observe = (entry, id, budget, events) => {

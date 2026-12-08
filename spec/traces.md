@@ -12,7 +12,8 @@ A path that ends in `.json` is read as one document; every other file is read as
 - A folder that contributes none is a problem, with the folder as `file` and the reason `no .jsonl file in <folder>`, so a folder of `.json` exports gives a reason instead of an empty result.
 - A `TraceProblem` has `file` and `reason` and may have `line`, `traceId` (`trace_id` in Python), or both.
 - A path that does not exist is no problem: the file system error is thrown.
-- A trace whose earliest span starts in the year 10000 or later is a problem (`trace start must be before the year 10000`), because Python cannot print the date.
+- A span time is the offset from the earliest start in milliseconds, rounded once from the nanosecond difference, also for offsets of 2^53 ns or more (`fixtures/traces/large-offset.json`).
+- A trace whose earliest span starts, or whose span ends, in the year 10000 or later is a problem (`trace start must be before the year 10000`, `trace end must be before the year 10000`), because Python cannot print the date and the offsets of such times lose precision.
 - `fixtures/traces/problems.json` lists files and folders that are no trace (`{file}` stands for the path), including a line of 499 nested arrays, which is valid and gives no problem.
 - The `.json` rule and a folder next to a readable path are in the tests.
 
@@ -22,9 +23,10 @@ OTLP accepts JSON protobuf camelCase and proto snake_case field names.
 - A Phoenix page has `data` containing OTLP spans; its attributes use snake_case AnyValue fields.
 - A Langfuse row has `traceId`, `id`, `parentObservationId`, `name`, `startTime`, `endTime`, `input`, `output` and `level`.
 - Page `data` can also contain Langfuse rows.
-- IDs are nonzero 32-digit trace and 16-digit span hexadecimal strings; upper case is normalized.
+- IDs are nonzero 32-digit trace and 16-digit span hexadecimal strings; upper case is normalized. A parent span ID that is absent, null, empty or 16 zeros means no parent (`fixtures/traces/zero-parent.json`).
 - Times are OTLP nanoseconds or Langfuse ISO timestamps, with seconds and up to nine fractional digits; a timestamp without an offset is UTC.
 - Langfuse `ERROR` is an error status.
+- An OTLP `status.code` is `0`, `1`, `2` or its `STATUS_CODE_*` name. `2.0` and `2e0` are `2`. `fixtures/traces/status-code-numbers.json` pins it.
 - Parse Langfuse string input and output as JSON when possible.
 - Decode OTLP `input.value` and `output.value` as JSON only if the corresponding `.mime_type`, without parameters, is `application/json` or ends in `+json`.
 
@@ -81,6 +83,7 @@ Validate each observation, resource, scope and span independently.
 - An invalid span with a known trace ID invalidates that trace.
 - Report known-ID problems last, in the order the trace IDs first appeared.
 - A problem detected while decoding a span, such as an invalid name or an end time before the start, uses the first bad record's file and line.
+- A reason that shows a bad field value shows an absent field as `null`: `span name must be a non-empty string, got null`. `fixtures/traces/missing-fields.json` pins four reasons.
 - In JSON Lines this is the record's line number; a whole `.json` document uses line 1 rather than the physical line of a nested span.
 - If decoding succeeds but trace finalization rejects the group, such as when it has two roots, use the group's first source file and no line.
 - Keep valid siblings and surviving trace record order.

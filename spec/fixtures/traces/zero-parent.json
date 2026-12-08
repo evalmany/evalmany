@@ -1,0 +1,10 @@
+[
+  {
+    "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "spanId": "bbbbbbbbbbbbbbbb",
+    "parentSpanId": "0000000000000000",
+    "name": "root with the zero parent id",
+    "startTimeUnixNano": "1",
+    "endTimeUnixNano": "2"
+  }
+]

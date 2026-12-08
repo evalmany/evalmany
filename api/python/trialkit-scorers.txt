@@ -41,6 +41,7 @@ from trialkit.core import EvalCase as EvalCase, Span as Span, ToolCall as ToolCa
 from typing import Any, TypeVar
 
 T = TypeVar('T')
+ECMA_WHITESPACE: frozenset[str]
 
 def recorded_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]: ...
 
@@ -52,12 +53,14 @@ def expected_from(name: str, option: Any, check: Callable[[Any], T]) -> Callable
 def pick(value: Any, picker: Callable[[Any], Any] | None) -> Any: ...
 def string(name: str, label: str, value: Any) -> str: ...
 def finite(name: str, label: str, value: Any) -> float: ...
+def check_name(who: str, name: Any) -> None: ...
+def check_integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None: ...
 def unit(name: str, option: str, value: Any) -> None: ...
 def sum_similarities(values: list[float], start: int = 0) -> float: ...
 def meets_similarity_threshold(value: float, threshold: float) -> bool: ...
 
 === scorers/_json_similarity.pyi ===
-from ._common import UNSET as UNSET, expected_from as expected_from, finite as finite, meets_similarity_threshold as meets_similarity_threshold, pick as pick, sum_similarities as sum_similarities, unit as unit
+from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, finite as finite, meets_similarity_threshold as meets_similarity_threshold, pick as pick, sum_similarities as sum_similarities, unit as unit
 from ._numeric_set import relative_similarity as relative_similarity
 from ._text import MAX_EDIT_WORK as MAX_EDIT_WORK, edit_similarity as edit_similarity, edit_text as edit_text, levenshtein as levenshtein
 from collections.abc import Callable as Callable
@@ -81,7 +84,7 @@ class _Visit:
     path: _Path | None
 
 === scorers/_lexical.pyi ===
-from ._common import UNSET as UNSET, expected_from as expected_from, pick as pick, string as string, unit as unit
+from ._common import ECMA_WHITESPACE as ECMA_WHITESPACE, UNSET as UNSET, check_name as check_name, expected_from as expected_from, pick as pick, string as string, unit as unit
 from collections.abc import Callable, Sequence
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
 from typing import Any
@@ -99,7 +102,7 @@ def bleu(*, name: str = 'bleu', weights: list[float] | list[int] | tuple[float, 
 def membership(*, name: str = 'membership', output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_list_match.pyi ===
-from ._common import UNSET as UNSET, _Unset, expected_from as expected_from, meets_similarity_threshold as meets_similarity_threshold, pick as pick, sum_similarities as sum_similarities, unit as unit
+from ._common import UNSET as UNSET, _Unset, check_name as check_name, expected_from as expected_from, meets_similarity_threshold as meets_similarity_threshold, pick as pick, sum_similarities as sum_similarities, unit as unit
 from ._text import MAX_EDIT_WORK as MAX_EDIT_WORK, edit_similarity as edit_similarity, edit_text as edit_text, levenshtein as levenshtein
 from collections.abc import Callable as Callable
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
@@ -108,6 +111,7 @@ from typing import Any
 def list_match(*, name: str = 'list-match', threshold: float = 0.8, allow_extra: bool = False, similarity: Callable[[Any, Any], float] | None = None, output: Callable[[Any], _List | None] | None = None, expected: _Unset | _List | Callable[[Any], _List | None] = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_loop_check.pyi ===
+from ._common import ECMA_WHITESPACE as ECMA_WHITESPACE, check_integer as check_integer, check_name as check_name
 from ._lowercase import lowercase as lowercase
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, Span as Span, TrialContext as TrialContext
 from typing import Any
@@ -128,7 +132,7 @@ IGNORABLE: Incomplete
 EXPANDED: Incomplete
 
 === scorers/_numeric_set.pyi ===
-from ._common import UNSET as UNSET, expected_from as expected_from, finite as finite, pick as pick, unit as unit
+from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, finite as finite, pick as pick, unit as unit
 from collections.abc import Callable as Callable
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
 from typing import Any, Literal
@@ -138,7 +142,7 @@ def relative_similarity(a: float, b: float, d: float) -> float: ...
 def set_match(*, name: str = 'set-match', metric: Literal['f1', 'jaccard', 'precision', 'recall'] = 'f1', threshold: float = 1, output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_schema.pyi ===
-from ._common import pick as pick
+from ._common import check_name as check_name, pick as pick
 from collections.abc import Callable as Callable
 from dataclasses import dataclass
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
@@ -162,7 +166,7 @@ class _Location:
 
 === scorers/_text.pyi ===
 import re
-from ._common import UNSET as UNSET, expected_from as expected_from, finite as finite, pick as pick, string as string, unit as unit
+from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, finite as finite, pick as pick, string as string, unit as unit
 from ._lowercase import lowercase as lowercase
 from collections.abc import Callable as Callable
 from dataclasses import dataclass
@@ -188,7 +192,7 @@ def levenshtein(a: str, b: str) -> int: ...
 def edit_distance(*, name: str = 'edit-distance', threshold: float = 0.8, ignore_case: bool = False, output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_tool_calls.pyi ===
-from ._common import UNSET as UNSET, expected_from as expected_from, pick as pick, recorded_calls as recorded_calls
+from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, pick as pick, recorded_calls as recorded_calls
 from collections.abc import Callable as Callable
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, ToolCall as ToolCall, TrialContext as TrialContext
 from typing import Any, Literal
@@ -196,7 +200,7 @@ from typing import Any, Literal
 def tool_calls(*, name: str = 'tool-calls', order: Literal['exact', 'in_order', 'any'] = 'exact', args_match: Literal['equal', 'subset', 'ignore'] = 'equal', results_match: Literal['equal', 'subset', 'ignore'] = 'ignore', output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_tool_policy.pyi ===
-from ._common import finite as finite, recorded_calls as recorded_calls
+from ._common import check_integer as check_integer, check_name as check_name, recorded_calls as recorded_calls
 from collections.abc import Callable as Callable, Sequence
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, Span as Span, ToolCall as ToolCall, TrialContext as TrialContext
 from typing import Any

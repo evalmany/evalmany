@@ -3,6 +3,7 @@ import { optionNames, plainJsonContainerKind, rejectUnknownKeys } from '@trialki
 import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
 import {
   assertUnit,
+  checkName,
   expectedFrom,
   isArrayLength,
   meetsSimilarityThreshold,
@@ -48,11 +49,7 @@ export function jsonSimilarity<O = unknown, E = unknown, X = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('jsonSimilarity', options, OPTIONS);
   const { name = 'json-similarity', threshold = 0.8, output, expected } = options;
-  if (typeof name !== 'string' || name.length === 0) {
-    throw new TypeError(
-      `jsonSimilarity: name must be a non-empty string, got ${describeValue(name)}`,
-    );
-  }
+  checkName('jsonSimilarity', name);
   assertUnit(name, 'threshold', threshold);
   if (output !== undefined && typeof output !== 'function') {
     throw new TypeError(`${name}: output must be a function, got ${describeValue(output)}`);

@@ -18,7 +18,7 @@ from trialkit.core import (
 from trialkit.core.adapter import misuse
 from trialkit.core.internal import call_in_thread, js_number
 
-from ._common import pick
+from ._common import check_name, pick
 
 
 class _PydanticModel(Protocol):
@@ -47,6 +47,7 @@ def schema(
     attributes; any other result is misuse. Validator exceptions use the normal
     infrastructure/quality rule.
     """
+    check_name("schema", name)
     validator = _validator(name, schema)
 
     def validate(value: Any) -> ScoreValue | Awaitable[Any]:

@@ -12,7 +12,7 @@ from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value
 
 from ._audio_pcm import MAX_BYTES, ByteBudget, Pcm16, integer, parse_wav
-from ._common import pick
+from ._common import check_name, pick
 from ._voice_evidence import (
     MAX_SAFE_INTEGER,
     CallClock,
@@ -113,10 +113,9 @@ _FRAME = (struct.Struct("<H"), struct.Struct("<I"))
 
 
 def _check_options(factory: str, output: object, name: object) -> None:
+    check_name(factory, name)
     if output is not None and not callable(output):
         raise TypeError(f"{factory}: output must be a function, got {describe_value(output)}")
-    if not isinstance(name, str) or not name:
-        raise TypeError(f"{factory}: name must be a non-empty string, got {describe_value(name)}")
 
 
 def _limit_of(name: str, field: str, value: object, minimum: int, maximum: int) -> int:
@@ -176,7 +175,7 @@ def audio_clipping(
     name: str = "audio-clipping",
 ) -> Scorer[object, _Output, object]:
     """Fail an assistant reply with a consecutive run at either PCM16 rail."""
-    _check_options("audio-clipping", output, name)
+    _check_options("audio_clipping", output, name)
     limit = _limit_of(name, "min_run_frames", min_run_frames, 1, MAX_BYTES // 2)
     settings = {"minRunFrames": limit}
 
@@ -233,7 +232,7 @@ def response_latency(
     name: str = "response-latency",
 ) -> Scorer[object, _Output, object]:
     """Fail a late or wholly digitally silent reply on a caller-supplied clock."""
-    _check_options("response-latency", output, name)
+    _check_options("response_latency", output, name)
     limit = _limit_of(name, "max_latency_ms", max_latency_ms, 0, MAX_SAFE_INTEGER)
     settings = {"maxLatencyMs": limit}
 
@@ -647,13 +646,14 @@ def _score_voice(
 
 
 def _voice_scorer(
+    factory: str,
     output: _VoicePicker[_Output] | None,
     name: str,
-    default_name: str,
     codes: tuple[_VoiceCode, ...],
     unit: _VoiceUnit = "replies",
 ) -> Scorer[object, _Output, object]:
-    _check_options(default_name, output, name)
+    _check_options(factory, output, name)
+    default_name = factory.replace("_", "-")
 
     @scorer(name=name, version="1")
     def check(_case: EvalCase[object, object], raw: _Output, _ctx: TrialContext) -> ScoreValue:
@@ -666,35 +666,35 @@ def dead_stream(
     *, output: _VoicePicker[_Output] | None = None, name: str = "dead-stream"
 ) -> Scorer[object, _Output, object]:
     """Find an assistant clip with only zero PCM samples."""
-    return _voice_scorer(output, name, "dead-stream", ("dead-stream",))
+    return _voice_scorer("dead_stream", output, name, ("dead-stream",))
 
 
 def audio_dropout(
     *, output: _VoicePicker[_Output] | None = None, name: str = "audio-dropout"
 ) -> Scorer[object, _Output, object]:
     """Find an internal digital gap between sustained active windows."""
-    return _voice_scorer(output, name, "audio-dropout", ("dropout",))
+    return _voice_scorer("audio_dropout", output, name, ("dropout",))
 
 
 def held_tone(
     *, output: _VoicePicker[_Output] | None = None, name: str = "held-tone"
 ) -> Scorer[object, _Output, object]:
     """Find a held periodic waveform on one channel."""
-    return _voice_scorer(output, name, "held-tone", ("held-tone",))
+    return _voice_scorer("held_tone", output, name, ("held-tone",))
 
 
 def abrupt_cutoff(
     *, output: _VoicePicker[_Output] | None = None, name: str = "abrupt-cutoff"
 ) -> Scorer[object, _Output, object]:
     """Find an active clip edge with placement or call-end evidence of a cut-off."""
-    return _voice_scorer(output, name, "abrupt-cutoff", ("abrupt-cutoff",))
+    return _voice_scorer("abrupt_cutoff", output, name, ("abrupt-cutoff",))
 
 
 def audio_loop(
     *, output: _VoicePicker[_Output] | None = None, name: str = "audio-loop"
 ) -> Scorer[object, _Output, object]:
     """Find three adjacent copies of a modulated PCM segment."""
-    return _voice_scorer(output, name, "audio-loop", ("loop",))
+    return _voice_scorer("audio_loop", output, name, ("loop",))
 
 
 def audio_glitch(
@@ -702,7 +702,10 @@ def audio_glitch(
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible replies without a glitch."""
     return _voice_scorer(
-        output, name, "audio-glitch", ("held-tone", "dead-stream", "abrupt-cutoff", "clipping")
+        "audio_glitch",
+        output,
+        name,
+        ("held-tone", "dead-stream", "abrupt-cutoff", "clipping"),
     )
 
 
@@ -710,18 +713,18 @@ def audio_integrity(
     *, output: _VoicePicker[_Output] | None = None, name: str = "audio-integrity"
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible replies without a delivery defect."""
-    return _voice_scorer(output, name, "audio-integrity", _INTEGRITY_CODES)
+    return _voice_scorer("audio_integrity", output, name, _INTEGRITY_CODES)
 
 
 def agent_responsiveness(
     *, output: _VoicePicker[_Output] | None = None, name: str = "agent-responsiveness"
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible caller exchanges without a responsiveness defect."""
-    return _voice_scorer(output, name, "agent-responsiveness", ("silent-reply",), "exchanges")
+    return _voice_scorer("agent_responsiveness", output, name, ("silent-reply",), "exchanges")
 
 
 def voice_reliability(
     *, output: _VoicePicker[_Output] | None = None, name: str = "voice-reliability"
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible caller exchanges without a responsiveness or integrity defect."""
-    return _voice_scorer(output, name, "voice-reliability", _INTEGRITY_CODES, "exchanges")
+    return _voice_scorer("voice_reliability", output, name, _INTEGRITY_CODES, "exchanges")

@@ -1,7 +1,7 @@
 import { isInfrastructureError, type Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { misuseError } from '@trialkit/core/util';
-import { isArrayLength, pickOutput } from './common.js';
+import { checkName, isArrayLength, pickOutput } from './common.js';
 
 /**
  * The part of the Standard Schema v1 interface that trialkit uses (https://standardschema.dev).
@@ -44,6 +44,7 @@ const MAX_ISSUES = 5;
 export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown> {
   rejectUnknownKeys('schema', options, OPTIONS);
   const { name = 'schema', schema: target, output } = options;
+  checkName('schema', name);
   // A JavaScript caller can pass no schema: the message below names the option.
   const validator = target?.['~standard'];
   if (typeof validator?.validate !== 'function') {

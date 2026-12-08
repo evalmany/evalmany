@@ -1,5 +1,5 @@
 {
-  "description": "What writeCases and write_cases write for a .jsonl file, and what they refuse. `jsonl` is the whole text of the file: canonical JSON (keys sorted, ECMAScript numbers), one row on each line, each line ended by LF. A path is a file name in a new folder, except the empty path. {fn} stands for the name of the function, and {shownPath} for the path in the message, as describeValue writes it. The tags $number, $repeatString and $nested stand for values as in the other fixtures. `yamlStyles` lists texts for a .yaml draft: the writer writes each `text` as the `input` of one row, in the style that `style` names, and the reader of the same language reads it back as the same text. `block` is a literal block (`input: |`, with a chomping sign when the text needs one, and never an indentation indicator); `double-quoted` is a double-quoted scalar.",
+  "description": "What writeCases and write_cases write for a .jsonl file, and what they refuse. `jsonl` is the whole text of the file: canonical JSON (keys sorted, ECMAScript numbers), one row on each line, each line ended by LF. A path is a file name in a new folder, except the empty path. {fn} stands for the name of the function, and {shownPath} for the path in the message, as describeValue writes it. The tags $number, $repeatString and $nested stand for values as in the other fixtures. `yamlStyles` lists texts for a .yaml draft: the writer writes each `text` as the `input` of one row, in the style that `style` names, and the reader of the same language reads it back as the same text. `block` is a literal block (`input: |`, with a chomping sign when the text needs one, and never an indentation indicator); `double-quoted` is a double-quoted scalar. `plain` is an unquoted scalar on one line, however long. `escapedCharacters` lists characters that the writer escapes: the file holds none of them, and the reader gives back text that holds them.",
   "files": [
     {
       "why": "a row with only an id and an input",
@@ -411,6 +411,59 @@
       "why": "text of line breaks and spaces, with a line break first, is double-quoted",
       "text": "\n  \n",
       "style": "double-quoted"
+    },
+    {
+      "why": "Yes is double-quoted, because another reader takes it for a value",
+      "text": "Yes",
+      "style": "double-quoted"
+    },
+    {
+      "why": "NULL is double-quoted, because another reader takes it for a value",
+      "text": "NULL",
+      "style": "double-quoted"
+    },
+    {
+      "why": "True is double-quoted, because another reader takes it for a value",
+      "text": "True",
+      "style": "double-quoted"
+    },
+    {
+      "why": "tRuE is double-quoted, because another reader takes it for a value",
+      "text": "tRuE",
+      "style": "double-quoted"
+    },
+    {
+      "why": "On is double-quoted, because another reader takes it for a value",
+      "text": "On",
+      "style": "double-quoted"
+    },
+    {
+      "why": "oFf is double-quoted, because another reader takes it for a value",
+      "text": "oFf",
+      "style": "double-quoted"
+    },
+    {
+      "why": "~ is double-quoted, because another reader takes it for a value",
+      "text": "~",
+      "style": "double-quoted"
+    },
+    {
+      "why": "a long line of words is not folded",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "style": "plain"
     }
+  ],
+  "escapedCharacters": [
+    "\u2028",
+    "\u2029",
+    "\u0085",
+    "\u0080",
+    "\u009f",
+    "\ufeff",
+    "\ufffe",
+    "\uffff",
+    "\u0001",
+    "\u007f",
+    "\t"
   ]
 }

@@ -1,13 +1,17 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { assertUnit, expectedFrom, isArrayLength, pickOutput, requireString } from './common.js';
+import {
+  assertUnit,
+  checkName,
+  expectedFrom,
+  isArrayLength,
+  pickOutput,
+  requireString,
+} from './common.js';
 import { bleuTokens, checkCount, checkText, whitespaceTokens } from './lexical-tokens.js';
 
-function validateOptions(name: string, output: unknown): void {
-  if (typeof name !== 'string' || name.trim().length === 0) {
-    throw new TypeError(`lexical: name must be a non-empty string, got ${describeValue(name)}`);
-  }
+function validateOutput(name: string, output: unknown): void {
   if (output !== undefined && typeof output !== 'function') {
     throw new TypeError(`${name}: output must be a function, got ${describeValue(output)}`);
   }
@@ -297,10 +301,11 @@ export function rougeTokens(text: string, stem: boolean): string[] {
 
 /**
  * Fixed membership normalization: fold ASCII case, drop ASCII punctuation and articles,
- * then collapse ECMAScript whitespace. Non-ASCII code points stay unchanged.
+ * then collapse ECMAScript whitespace. Non-ASCII code points stay unchanged. The raw text has at
+ * most 10,000 code points and 1,000 tokens.
  */
 export function normalizeMembership(text: string): string {
-  checkText(text);
+  bleuTokens(text);
   let stripped = '';
   for (const character of text) {
     const code = character.charCodeAt(0);
@@ -458,7 +463,8 @@ export function rouge<O = unknown, E = unknown>(
     output,
     expected,
   } = options;
-  validateOptions(name, output);
+  checkName('rouge', name);
+  validateOutput(name, output);
   if (typeof stem !== 'boolean') {
     throw new TypeError(`${name}: stem must be a boolean, got ${describeValue(stem)}`);
   }
@@ -656,7 +662,8 @@ export function bleu<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('bleu', options, BLEU_OPTIONS);
   const { name = 'bleu', threshold = 0.5, output, expected } = options;
-  validateOptions(name, output);
+  checkName('bleu', name);
+  validateOutput(name, output);
   const weights = copyWeights(name, options.weights);
   assertUnit(name, 'threshold', threshold);
   const wanted = expectedFrom(name, expected, (value) => {
@@ -715,7 +722,8 @@ export function membership<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('membership', options, MEMBERSHIP_OPTIONS);
   const { name = 'membership', output, expected } = options;
-  validateOptions(name, output);
+  checkName('membership', name);
+  validateOutput(name, output);
   const wanted = expectedFrom(name, expected, (value) => {
     const references = stringsOf(name, value);
     return { references, normalized: references.map(normalizeMembership) };
@@ -726,7 +734,6 @@ export function membership<O = unknown, E = unknown>(
     score({ evalCase, output: raw }) {
       const { references, normalized: alternatives } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
-      bleuTokens(actual);
       const normalized = normalizeMembership(actual);
       const matched = actual.length > 0 && alternatives.includes(normalized);
       return {

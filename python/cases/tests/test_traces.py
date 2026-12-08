@@ -86,6 +86,8 @@ def test_shared_problems(file: str) -> None:
         assert [trace.spans[0]["attributes"] for trace in found.traces] == row["rootAttributes"]
     if "rootEnds" in row:
         assert [trace.spans[0]["end"] for trace in found.traces] == row["rootEnds"]
+    if "rootStatuses" in row:
+        assert [trace.spans[0]["status"] for trace in found.traces] == row["rootStatuses"]
     if "recordOrders" in row:
         assert [list(trace.record_order) for trace in found.traces] == row["recordOrders"]
     assert [
@@ -448,6 +450,17 @@ def test_numeric_payload_is_normalized_without_losing_timestamp_tokens() -> None
         "start_time_unix_nano": 9007199254740992,
         "nested": [9007199254740992],
     }
+
+
+def test_int_value_key_of_a_langfuse_payload_is_plain_data() -> None:
+    found = read_traces([FOLDER / "langfuse-int-value-payload.jsonl"])
+    assert found.problems == []
+    assert [trace.spans[0]["attributes"]["output.value"] for trace in found.traces] == [
+        {"intValue": 5},
+        {"a": {"intValue": 5}},
+        [{"int_value": 5}],
+        {"intValue": 5.5},
+    ]
 
 
 @pytest.mark.parametrize(

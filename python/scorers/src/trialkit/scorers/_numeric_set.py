@@ -10,7 +10,7 @@ from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.internal import js_number
 from trialkit.core.util import describe_value, to_fixed
 
-from ._common import UNSET, expected_from, finite, pick, unit
+from ._common import UNSET, check_name, expected_from, finite, pick, unit
 
 
 def numeric(  # noqa: PLR0913 -- public scorer options are keyword-only.
@@ -27,6 +27,7 @@ def numeric(  # noqa: PLR0913 -- public scorer options are keyword-only.
     No scale gives a binary value. A positive scale gives `max(0, 1 - d / scale)`;
     `"relative"` gives `1 - d / (|a| + |b|)`. Scale does not change the verdict.
     """
+    check_name("numeric", name)
     tolerance = _non_negative(name, "tolerance", tolerance)
     relative_tolerance = _non_negative(name, "relative_tolerance", relative_tolerance)
     if scale is not None and scale != "relative":
@@ -141,6 +142,7 @@ def set_match(
     With `f1`, 1 requires equal sets. Two empty sets score 1.
     Strings, bytes and mappings are not item iterables for this scorer.
     """
+    check_name("set_match", name)
     if metric not in ("f1", "jaccard", "precision", "recall"):
         raise TypeError(
             f"{name}: metric must be one of f1, jaccard, precision, recall, "

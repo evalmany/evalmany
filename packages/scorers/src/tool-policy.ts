@@ -1,7 +1,7 @@
 import type { Scorer, ToolCall } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
-import { recordedCalls } from './common.js';
+import { checkInteger, checkName, recordedCalls } from './common.js';
 
 export interface ToolPolicyOptions {
   /** Name of the scorer. Default: `tool-policy`. */
@@ -42,9 +42,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
     allowRepeated = true,
     maxConsecutive,
   } = options;
-  if (typeof name !== 'string' || name === '') {
-    throw new TypeError(`toolPolicy: name must be a non-empty string, got ${describeValue(name)}`);
-  }
+  checkName('toolPolicy', name);
   const permitted = allowed === undefined ? undefined : names(name, 'allowed', allowed);
   const blocked = names(name, 'forbidden', forbidden);
   if (permitted !== undefined) {
@@ -143,19 +141,6 @@ function violation(
   return undefined;
 }
 
-function checkInteger(
-  name: string,
-  option: string,
-  value: number | undefined,
-  minimum: number,
-): void {
-  if (value !== undefined && !(Number.isInteger(value) && value >= minimum)) {
-    throw new RangeError(
-      `${name}: ${option} must be a finite integer of ${minimum} or more, got ${describeValue(value)}`,
-    );
-  }
-}
-
 /** Per call, in order: a repeated call (`allowRepeated: false`), then a loop (`maxConsecutive`). */
 function repeatTracker(
   allowRepeated: boolean,
@@ -163,7 +148,7 @@ function repeatTracker(
   total: number,
 ): ((call: ToolCall, name: string, index: number) => string | undefined) | undefined {
   const seen = allowRepeated ? undefined : new Set<string>();
-  const loop = maxConsecutive === undefined ? undefined : loopCheck(maxConsecutive, total);
+  const loop = maxConsecutive === undefined ? undefined : blockLoops(maxConsecutive, total);
   if (seen === undefined && loop === undefined) return undefined;
   return (call, name, index) => {
     const identity = canonicalJson(call.hasArguments ? [name, call.arguments] : [name]);
@@ -184,7 +169,7 @@ function repeatTracker(
  * `max * period`. Of the blocks that end at `t`, the shortest is reported. A block cannot be longer
  * than `total / (max + 1)`, which bounds the work by `total` times that.
  */
-function loopCheck(
+function blockLoops(
   max: number,
   total: number,
 ): ((identity: string, name: string) => string | undefined) | undefined {

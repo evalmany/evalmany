@@ -132,6 +132,48 @@ def test_bad_recording_is_error_but_clipping_fails() -> None:
     assert result.cases[1].trials[0].scores[0].version == FIXTURE["clipping"]["version"]
 
 
+def _wav_of_size(size: int) -> bytes:
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        size - 8,
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,
+        1,
+        1000,
+        2000,
+        2,
+        16,
+        b"data",
+        size - 44,
+    )
+    return header + bytes(size - 44)
+
+
+def test_wav_of_exactly_8_mib_is_accepted_and_one_byte_more_is_not() -> None:
+    limit = 8 * 1024 * 1024
+    assert len(parse_wav(_wav_of_size(limit)).pcm) == limit - 44
+    with pytest.raises(ValueError, match="WAV: expected 12 bytes to 8 MiB"):
+        parse_wav(_wav_of_size(limit + 1))
+
+
+def _reply_at(rate: int) -> list[AudioReply]:
+    return [AudioReply(id="r", audio=Pcm16(pcm=b"\x00\x00", sample_rate_hz=rate, channels=1))]
+
+
+@pytest.mark.parametrize("rate", [1, 192_000])
+def test_sample_rate_limits_are_inclusive(rate: int) -> None:
+    assert score(audio_clipping(), _reply_at(rate)).passed
+
+
+@pytest.mark.parametrize("rate", [0, 192_001])
+def test_sample_rate_outside_the_limits_is_refused(rate: int) -> None:
+    with pytest.raises(ValueError, match="sample_rate_hz must be an integer from 1 to 192000"):
+        score(audio_clipping(), _reply_at(rate))
+
+
 def test_empty_partial_and_unplaceable_evidence() -> None:
     with pytest.raises(ValueError, match="1 to 1000"):
         score(audio_clipping(), [])
@@ -173,12 +215,10 @@ def test_invalid_limits(invalid: float) -> None:
 def test_invalid_factories() -> None:
     with pytest.raises(ValueError, match="min_run_frames"):
         audio_clipping(min_run_frames=0)
-    with pytest.raises(TypeError, match="audio-clipping: output must be a function, got 1"):
+    with pytest.raises(TypeError, match="audio_clipping: output must be a function, got 1"):
         audio_clipping(output=cast(Any, 1))
-    with pytest.raises(TypeError, match="response-latency: output must be a function, got 1"):
+    with pytest.raises(TypeError, match="response_latency: output must be a function, got 1"):
         response_latency(output=cast(Any, 1))
-    with pytest.raises(TypeError, match='audio-clipping: name must be a non-empty string, got ""'):
-        audio_clipping(name="")
     with pytest.raises(TypeError, match="unexpected keyword argument 'evidence'"):
         cast(Any, audio_clipping)(evidence=1)
 

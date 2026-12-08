@@ -1,6 +1,6 @@
 import { type Pcm16, viewOf } from './audio-pcm.js';
 
-export const energyWindowSize = (sampleRateHz: number): number =>
+const energyWindowSize = (sampleRateHz: number): number =>
   Math.max(1, Math.floor(sampleRateHz / 50));
 
 /** Classify windows as digital zero (0), quiet (1), or active (2). */

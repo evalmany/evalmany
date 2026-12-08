@@ -13,6 +13,7 @@ from trialkit.core.util import describe_value
 
 from ._common import (
     UNSET,
+    check_name,
     expected_from,
     finite,
     meets_similarity_threshold,
@@ -41,10 +42,7 @@ def json_similarity(
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """Score partial agreement over the keys, positions and leaves of plain JSON."""
-    if not isinstance(name, str) or not name:
-        raise TypeError(
-            f"json_similarity: name must be a non-empty string, got {describe_value(name)}"
-        )
+    check_name("json_similarity", name)
     unit(name, "threshold", threshold)
     if output is not None and not callable(output):
         raise TypeError(f"{name}: output must be callable, got {describe_value(output)}")

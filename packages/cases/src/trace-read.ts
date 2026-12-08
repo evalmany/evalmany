@@ -1,18 +1,21 @@
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import type { Span } from '@trialkit/core';
-import { nestsTooDeep, validateSpans } from '@trialkit/core/internal';
+import { nestsTooDeep } from '@trialkit/core/internal';
 import { discoverJsonlFiles } from '@trialkit/core/internal/node';
 import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { validJsonSyntax } from './json-syntax.js';
 
 /** The first nanosecond of the year 10000. A trace starts before it: Python cannot print a later date. */
 const YEAR_10000_NS = 253_402_300_800_000_000_000n;
 const MAX_BYTES = 128 * 1024 * 1024;
-const INT_TOKEN = Symbol('AnyValue integer token');
+/** The source text of each `intValue` number: the integer check reads it, not the rounded double. */
+const integerTokens = new WeakMap<object, string>();
 
 type ObjectValue = Record<string, unknown>;
+
+/** An absent field reads as `null`, as in OTLP JSON and in the Python reader. */
+const shown = (value: unknown): string => describeValue(value ?? null);
 
 /** One normalized trace. Spans use core order; recordOrder keeps source order. */
 export interface Trace {
@@ -150,7 +153,7 @@ function readLine(
           context?.source !== undefined
         ) {
           // Validate the token, not the rounded number; keep other JSON objects unchanged.
-          Object.defineProperty(this, INT_TOKEN, { value: context.source, configurable: true });
+          integerTokens.set(this, context.source);
         }
         if (isTimestampKey(key) && typeof member === 'number' && context?.source !== undefined) {
           let fields = timestamps.get(this);
@@ -332,7 +335,7 @@ function parseSpan(
   else status = statusCode(raw['status']);
   const name = raw['name'];
   if (typeof name !== 'string' || name === '') {
-    throw new TypeError(`span name must be a non-empty string, got ${describeValue(name)}`);
+    throw new TypeError(`span name must be a non-empty string, got ${shown(name)}`);
   }
   return {
     traceId,
@@ -368,7 +371,7 @@ function identifier(value: unknown, length: number, name: string): string {
     /^0+$/.test(value)
   ) {
     throw new TypeError(
-      `${name} must be a nonzero ${length}-digit hexadecimal id, got ${describeValue(value)}`,
+      `${name} must be a nonzero ${length}-digit hexadecimal id, got ${shown(value)}`,
     );
   }
   return value.toLowerCase();
@@ -390,9 +393,7 @@ function nanoTime(
     const integer = decimalInteger(token ?? String(value), 309);
     if (integer !== undefined && integer >= 0n) return integer;
   }
-  throw new TypeError(
-    `timestamp must be non-negative integer nanoseconds, got ${describeValue(value)}`,
-  );
+  throw new TypeError(`timestamp must be non-negative integer nanoseconds, got ${shown(value)}`);
 }
 
 function isoTime(value: unknown): bigint {
@@ -402,8 +403,7 @@ function isoTime(value: unknown): bigint {
           value,
         )
       : null;
-  if (match === null)
-    throw new TypeError(`timestamp must be an ISO date, got ${describeValue(value)}`);
+  if (match === null) throw new TypeError(`timestamp must be an ISO date, got ${shown(value)}`);
   const base = (match[1] as string).replace(/[t ]/, 'T');
   const date = new Date(`${base}Z`);
   const ms = Date.parse(`${base}${match[3] ?? 'Z'}`);
@@ -413,7 +413,7 @@ function isoTime(value: unknown): bigint {
     !Number.isFinite(date.getTime()) ||
     date.toISOString().slice(0, 19) !== base
   ) {
-    throw new TypeError(`timestamp must be an ISO date, got ${describeValue(value)}`);
+    throw new TypeError(`timestamp must be an ISO date, got ${shown(value)}`);
   }
   return BigInt(ms) * 1_000_000n + BigInt((match[2] ?? '').padEnd(9, '0'));
 }
@@ -438,15 +438,17 @@ function decodeMime(attributes: ObjectValue, prefix: string): void {
 
 function parseText(value: unknown): unknown {
   if (typeof value !== 'string') return value;
-  if (nestsTooDeep(value)) {
-    if (validJsonSyntax(value)) throw new TypeError('invalid JSON: nested deeper than 500 levels');
-    return value;
-  }
+  // Text that is not JSON stays text, however deep its brackets nest. JSON.parse reads valid JSON
+  // of any depth without recursion, so a parse tells the two apart.
+  const deep = nestsTooDeep(value);
+  let parsed: unknown;
   try {
-    return JSON.parse(value) as unknown;
+    parsed = JSON.parse(value);
   } catch {
     return value;
   }
+  if (deep) throw new TypeError('invalid JSON: nested deeper than 500 levels');
+  return parsed;
 }
 
 function eventScores(events: unknown): Record<string, number> {
@@ -469,7 +471,7 @@ function attributesOf(value: unknown): ObjectValue {
     const pair = object(entry, 'attribute');
     const key = pair['key'];
     if (typeof key !== 'string' || Object.hasOwn(result, key))
-      throw new TypeError(`attribute key must be a unique string, got ${describeValue(key)}`);
+      throw new TypeError(`attribute key must be a unique string, got ${shown(key)}`);
     result[key] = anyValue(pair['value'], 0);
   }
   return result;
@@ -495,7 +497,7 @@ function anyValue(value: unknown, depth: number): unknown {
       return member;
     case 'intValue':
     case 'int_value':
-      return anyInteger(typeof member === 'number' && INT_TOKEN in item ? item[INT_TOKEN] : member);
+      return anyInteger(typeof member === 'number' ? (integerTokens.get(item) ?? member) : member);
     case 'doubleValue':
     case 'double_value':
       return anyNumber(member);
@@ -588,8 +590,9 @@ function finishTrace(traceId: string, group: Group): Trace {
   }
   let first = root.start;
   for (const span of spans) if (span.start < first) first = span.start;
-  if (first >= YEAR_10000_NS) {
-    throw new TypeError('trace start must be before the year 10000');
+  if (first >= YEAR_10000_NS) throw new TypeError('trace start must be before the year 10000');
+  if (spans.some((span) => span.end >= YEAR_10000_NS)) {
+    throw new TypeError('trace end must be before the year 10000');
   }
   const originMs = first / 1_000_000n;
   const sources: ReadableSpan[] = spans.map((span) => ({
@@ -604,19 +607,7 @@ function finishTrace(traceId: string, group: Group): Trace {
     attributes: span.attributes,
     ended: true,
   }));
-  // Epoch milliseconds cannot represent sub-millisecond origins exactly. Import and order first,
-  // then validate times computed from integer nanosecond differences.
-  const converted = validateSpans(
-    spansOf(sources).map((span) => {
-      const source = byId.get(span.spanId) as SourceSpan;
-      return {
-        ...span,
-        start: Number(source.start - first) / 1_000_000,
-        end: Number(source.end - first) / 1_000_000,
-      };
-    }),
-    'readTraces',
-  );
+  const converted = spansOf(sources, { originNs: first });
   const scores: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const span of spans) Object.assign(scores, span.scores);
   return {

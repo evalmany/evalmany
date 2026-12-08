@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
+import { assertUnit, checkName, expectedFrom, pickOutput, requireString } from './common.js';
 import { lowercase } from './lowercase.js';
 
 /**
@@ -49,6 +49,7 @@ export function editDistance<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('editDistance', options, OPTIONS);
   const { name = 'edit-distance', threshold = 0.8, ignoreCase = false, output, expected } = options;
+  checkName('editDistance', name);
   if (typeof ignoreCase !== 'boolean') {
     throw new TypeError(
       `${name}: ignoreCase must be a boolean, got ${describeValue(ignoreCase)}; pass a boolean, not a string or container`,

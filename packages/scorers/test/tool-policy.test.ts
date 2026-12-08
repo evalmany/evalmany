@@ -117,13 +117,12 @@ describe('toolPolicy shared contract', () => {
   });
 
   it.each([
-    { name: null, maxCalls: 1 },
     { forbidden: new Array<string>(1) },
     { maxCalls: 1, allowRepeated: null },
     { maxCalls: 1, forbidden: null },
     { allowed: null, maxCalls: 1 },
     { allowed: new Array<string>(1) },
-  ])('rejects invalid names or option types $name', (options) => {
+  ])('rejects invalid option types', (options) => {
     expect(() => toolPolicy(options as ToolPolicyOptions)).toThrow(TypeError);
   });
 

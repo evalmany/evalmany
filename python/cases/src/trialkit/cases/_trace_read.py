@@ -443,6 +443,8 @@ def _status_code(value: Any) -> int:
     if code is None:
         return 0
     names = {"STATUS_CODE_UNSET": 0, "STATUS_CODE_OK": 1, "STATUS_CODE_ERROR": 2}
+    if isinstance(code, float) and code in (0, 1, 2):
+        return int(code)  # JSON `2.0` and `2e0` are the integer 2, as in TypeScript.
     return cast(int, names.get(code, code) if isinstance(code, str) else code)
 
 
@@ -616,6 +618,8 @@ def _finish_trace(trace_id: str, group: _Group) -> Trace:
     first = min(span.start for span in spans)
     if first >= _YEAR_10000_NS:
         raise TypeError("trace start must be before the year 10000")
+    if any(span.end >= _YEAR_10000_NS for span in spans):
+        raise TypeError("trace end must be before the year 10000")
     context_trace = int(trace_id, 16)
     sources = [
         _Readable(

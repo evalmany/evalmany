@@ -1,17 +1,36 @@
 import { defineEval, infrastructureError, runEval, type Scorer } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
+import {
+  abruptCutoff,
+  agentResponsiveness,
+  audioClipping,
+  audioDropout,
+  audioGlitch,
+  audioIntegrity,
+  audioLoop,
+  deadStream,
+  heldTone,
+  responseLatency,
+  voiceReliability,
+} from '../src/audio.js';
 import {
   bleu,
   editDistance,
   exact,
   includes,
+  jsonSimilarity,
+  listMatch,
+  loopCheck,
   membership,
   numeric,
+  regex,
   rouge,
   schema,
   setMatch,
   toolCalls,
+  toolPolicy,
 } from '../src/index.js';
 import { caseOf, readFixture, scoreCase, scoreOf } from './helpers.js';
 
@@ -534,5 +553,47 @@ describe.each(['expected', 'output'] as const)('exact with invalid %s array leng
     );
     expect(item?.reason).toContain(`exact: ${side} array length`);
     expect(outputReads).toBe(side === 'expected' ? 0 : 1);
+  });
+});
+
+const named: [string, (name: unknown) => unknown][] = [
+  ['exact', (name) => exact({ name } as never)],
+  ['includes', (name) => includes({ name } as never)],
+  ['regex', (name) => regex({ name, pattern: /x/ } as never)],
+  ['numeric', (name) => numeric({ name } as never)],
+  ['setMatch', (name) => setMatch({ name } as never)],
+  ['editDistance', (name) => editDistance({ name } as never)],
+  ['schema', (name) => schema({ name } as never)],
+  ['toolCalls', (name) => toolCalls({ name } as never)],
+  ['toolPolicy', (name) => toolPolicy({ name, maxCalls: 1 } as never)],
+  ['loopCheck', (name) => loopCheck({ name, maxStagnant: 1 } as never)],
+  ['listMatch', (name) => listMatch({ name } as never)],
+  ['jsonSimilarity', (name) => jsonSimilarity({ name } as never)],
+  ['rouge', (name) => rouge({ name } as never)],
+  ['bleu', (name) => bleu({ name } as never)],
+  ['membership', (name) => membership({ name } as never)],
+  ['audioClipping', (name) => audioClipping({ name } as never)],
+  ['responseLatency', (name) => responseLatency({ name } as never)],
+  ['deadStream', (name) => deadStream({ name } as never)],
+  ['audioDropout', (name) => audioDropout({ name } as never)],
+  ['heldTone', (name) => heldTone({ name } as never)],
+  ['abruptCutoff', (name) => abruptCutoff({ name } as never)],
+  ['audioLoop', (name) => audioLoop({ name } as never)],
+  ['audioGlitch', (name) => audioGlitch({ name } as never)],
+  ['audioIntegrity', (name) => audioIntegrity({ name } as never)],
+  ['agentResponsiveness', (name) => agentResponsiveness({ name } as never)],
+  ['voiceReliability', (name) => voiceReliability({ name } as never)],
+];
+
+describe.each(named)('%s name', (who, create) => {
+  it.each([
+    ['an empty string', ''],
+    ['only whitespace', ' \u00a0\t'],
+    ['null', null],
+    ['a number', 5],
+  ])('is refused at creation when it is %s', (_, name) => {
+    expect(() => create(name)).toThrow(
+      new TypeError(`${who}: name must be a nonblank string, got ${describeValue(name)}`),
+    );
   });
 });

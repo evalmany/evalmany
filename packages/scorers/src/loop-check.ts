@@ -1,6 +1,7 @@
 import { modelCallsOf, type Span } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
+import { checkInteger, checkName, ECMA_WHITESPACE } from './common.js';
 import { lowercase } from './lowercase.js';
 
 export interface LoopCheckOptions {
@@ -59,11 +60,7 @@ const OPTIONS = optionNames<LoopCheckOptions>({
   maxRecursion: true,
 });
 
-/**
- * ECMAScript whitespace, the set `trimText` removes: U+FEFF included, U+0085 and U+001C–U+001F
- * excluded. Collapsing uses the same set in both languages.
- */
-const OUTPUT_SPACE = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/;
+const WHITESPACE_RUN = new RegExp(`[${ECMA_WHITESPACE}]+`);
 
 interface OutputCall {
   spanId: string;
@@ -101,9 +98,7 @@ export function loopCheck(options: LoopCheckOptions = {}): {
 } {
   rejectUnknownKeys('loopCheck', options, OPTIONS);
   const { name = 'loop-check', maxStagnant, maxRecursion } = options;
-  if (typeof name !== 'string' || name === '') {
-    throw new TypeError(`loopCheck: name must be a non-empty string, got ${describeValue(name)}`);
-  }
+  checkName('loopCheck', name);
   checkInteger(name, 'maxStagnant', maxStagnant, 1);
   checkInteger(name, 'maxRecursion', maxRecursion, 1);
   if (maxStagnant === undefined && maxRecursion === undefined) {
@@ -366,8 +361,8 @@ function listed(ids: readonly string[]): string {
 }
 
 function normalized(text: string): string {
-  return lowercase(trimText(text))
-    .split(OUTPUT_SPACE)
+  return lowercase(text)
+    .split(WHITESPACE_RUN)
     .filter((part) => part !== '')
     .join(' ');
 }
@@ -438,17 +433,4 @@ function textPart(name: string, spanId: string, part: unknown): string | undefin
 
 function bad(name: string, spanId: string, rule: string, value: unknown): never {
   throw misuseError(`${name}: span ${describeValue(spanId)} ${rule}, got ${describeValue(value)}`);
-}
-
-function checkInteger(
-  name: string,
-  option: string,
-  value: number | undefined,
-  minimum: number,
-): void {
-  if (value !== undefined && !(Number.isInteger(value) && value >= minimum)) {
-    throw new RangeError(
-      `${name}: ${option} must be a finite integer of ${minimum} or more, got ${describeValue(value)}`,
-    );
-  }
 }

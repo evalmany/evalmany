@@ -146,7 +146,7 @@ if (draft.cases.length > 0) {
 - **Isolation:** Within a page or OTLP document, malformed observations, resources, scopes, or spans keep valid sibling traces. A malformed span with a known trace ID invalidates that trace. Surviving traces keep source order.
 - **Locations:** Invalid names or reversed intervals report the first bad JSONL file/line, or line 1 in `.json`. Two-root traces report at their first file without a line.
 - **OTLP/JSON details:** Null scope `spans` and null `values` in AnyValue arrays/key-value lists mean empty collections; other non-arrays fail. Span timestamps read as exact integer nanoseconds (zero fractions and exponents keep precision). AnyValue `intValue` requires a signed 64-bit integer (use `doubleValue` for fractions).
-- **Dates & MIME:** JSON MIME detection trims only HTTP space and tab (not U+FEFF or U+0085). Langfuse offsets need hours 00–23 and minutes 00–59; traces starting in year 10000+ fail.
+- **Dates & MIME:** JSON MIME detection trims only HTTP space and tab (not U+FEFF or U+0085). Langfuse offsets need hours 00–23 and minutes 00–59; traces that start or end in year 10000+ fail.
 - **Container & Unicode limits:** JSONL drafts allow 498 container levels for redacted input and 499 for evidence; YAML caps at 64. Span values must be canonical JSON without invalid Unicode (refused as `redact.spans` misuse before writing).
 
 ## Reference

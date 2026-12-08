@@ -105,6 +105,18 @@
       "runs": [[19, [[0]]], [1, [[512]]]],
       "energy": [1]
     },
-    "low-rate": { "sampleRateHz": 1, "channels": 1, "runs": [[1, [[32767]]]], "energy": [2] }
+    "low-rate": { "sampleRateHz": 1, "channels": 1, "runs": [[1, [[32767]]]], "energy": [2] },
+    "window-rounds-down": {
+      "sampleRateHz": 1025,
+      "channels": 1,
+      "runs": [[21, [[512]]]],
+      "energy": [2, 2]
+    },
+    "window-of-one-frame": {
+      "sampleRateHz": 49,
+      "channels": 1,
+      "runs": [[1, [[512]]], [1, [[0]]], [1, [[1]]]],
+      "energy": [2, 0, 1]
+    }
   }
 }

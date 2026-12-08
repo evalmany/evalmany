@@ -77,6 +77,7 @@ const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8'
     recordOrders?: string[][];
     rootAttributes?: Record<string, unknown>[];
     rootEnds?: number[];
+    rootStatuses?: string[];
     problems: { line?: number; traceId?: string; reason: string }[];
   }
 >;
@@ -152,6 +153,9 @@ describe('trace fixtures', () => {
       }
       if (row.rootEnds !== undefined) {
         expect(found.traces.map((trace) => trace.spans[0]?.end)).toEqual(row.rootEnds);
+      }
+      if (row.rootStatuses !== undefined) {
+        expect(found.traces.map((trace) => trace.spans[0]?.status)).toEqual(row.rootStatuses);
       }
       if (row.recordOrders !== undefined) {
         expect(found.traces.map((trace) => trace.recordOrder)).toEqual(row.recordOrders);
@@ -515,6 +519,19 @@ describe('trace fixtures', () => {
       start_time_unix_nano: 9007199254740992,
       nested: [9007199254740992],
     });
+  });
+
+  it('keeps an intValue key of a Langfuse payload as plain data', async () => {
+    const { traces, problems } = await readTraces([
+      join(folder, 'langfuse-int-value-payload.jsonl'),
+    ]);
+    expect(problems).toEqual([]);
+    expect(traces.map((trace) => trace.spans[0]?.attributes['output.value'])).toEqual([
+      { intValue: 5 },
+      { a: { intValue: 5 } },
+      [{ int_value: 5 }],
+      { intValue: 5.5 },
+    ]);
   });
 
   it.each(projection)('validates projection destinations: $why', async (row) => {

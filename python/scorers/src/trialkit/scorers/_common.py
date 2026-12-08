@@ -13,6 +13,14 @@ from trialkit.core.util import describe_value, error_message
 
 T = TypeVar("T")
 
+# ECMAScript whitespace, the set of JavaScript's `trim`: U+FEFF included, U+0085 and
+# U+001C-U+001F excluded. Every scorer that splits or collapses text uses this set, in both
+# languages.
+ECMA_WHITESPACE: frozenset[str] = frozenset(
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
 
 def recorded_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]:
     """The tool calls that the spans record.
@@ -106,6 +114,30 @@ def finite(name: str, label: str, value: Any) -> float:
     if not valid:
         raise TypeError(f"{name}: {label} must be a finite number, got {describe_value(value)}")
     return float(value)
+
+
+def check_name(who: str, name: Any) -> None:
+    """Raise a TypeError unless `name` is a string with a character that is not whitespace."""
+    if not isinstance(name, str) or not name.strip("".join(ECMA_WHITESPACE)):
+        raise TypeError(f"{who}: name must be a nonblank string, got {describe_value(name)}")
+
+
+def check_integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None:
+    """Return an option that is set as an integer of `minimum` or more; None stays None."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(f"{name}: {option} must be a finite number, got {describe_value(value)}")
+    try:
+        valid = math.isfinite(value)
+    except OverflowError:
+        valid = False
+    if not valid or value < minimum or value != int(value):
+        raise ValueError(
+            f"{name}: {option} must be a finite integer of {minimum} or more, "
+            f"got {describe_value(value)}"
+        )
+    return int(value)
 
 
 def unit(name: str, option: str, value: Any) -> None:

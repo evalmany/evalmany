@@ -31,7 +31,8 @@ def test_shared_list_matches(row: dict[str, Any]) -> None:
         row["output"],
         row["expected"],
     )
-    assert result.value == pytest.approx(row["value"], abs=1e-15)
+    expected_value = row["value"] if row.get("exact") else pytest.approx(row["value"], abs=1e-15)
+    assert result.value == expected_value
     assert result.passed is row["pass"]
     assert result.data == {"pairs": row["pairs"]}
     if weights:
@@ -119,8 +120,6 @@ def test_reason_and_data_are_bounded() -> None:
 
 
 def test_rejects_limits_and_bad_options_at_creation() -> None:
-    with pytest.raises(TypeError, match=r'name.*""'):
-        list_match(name="")
     assert score(list_match(expected=[]), ["a"] * 200).value == 0
     with pytest.raises(ValueError, match="200"):
         list_match(expected=["a"] * 201)

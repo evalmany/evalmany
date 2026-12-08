@@ -474,9 +474,13 @@ def test_writes_the_style_of_the_shared_fixtures(tmp_path: Path, row: dict[str, 
 
     write_cases(path, [{"id": "a", "input": row["text"]}])
 
-    # A block has a chomping sign at most, never an indentation indicator.
-    header = r"^ +input: \|[-+]?$" if row["style"] == "block" else r'^ +input: "'
-    assert re.search(header, path.read_text("utf-8"), re.MULTILINE)
+    written = path.read_text("utf-8")
+    if row["style"] == "plain":
+        assert f"input: {row['text']}\n" in written
+    else:
+        # A block has a chomping sign at most, never an indentation indicator.
+        header = r"^ +input: \|[-+]?$" if row["style"] == "block" else r'^ +input: "'
+        assert re.search(header, written, re.MULTILINE)
     assert read_yaml_cases(path)[0].input == row["text"]
 
 
@@ -495,9 +499,7 @@ def test_writes_an_object_that_appears_twice_twice_with_no_anchor_and_no_alias(
     assert [case.input for case in read_yaml_cases(path)] == [shared, shared]
 
 
-@pytest.mark.parametrize(
-    "char", ["\u2028", "\u2029", "\u0085", "\ufeff", "\x01", "\x7f", "\t"], ids=repr
-)
+@pytest.mark.parametrize("char", FIXTURE["escapedCharacters"], ids=repr)
 def test_escapes_the_character_that_another_yaml_reader_could_misread(
     tmp_path: Path, char: str
 ) -> None:

@@ -3,6 +3,7 @@ import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
 import {
   assertUnit,
+  checkName,
   expectedFrom,
   isArrayLength,
   meetsSimilarityThreshold,
@@ -51,9 +52,7 @@ export function listMatch<O = unknown, E = unknown>(
     output,
     expected,
   } = options;
-  if (typeof name !== 'string' || name.length === 0) {
-    throw new TypeError(`listMatch: name must be a non-empty string, got ${describeValue(name)}`);
-  }
+  checkName('listMatch', name);
   assertUnit(name, 'threshold', threshold);
   if (typeof allowExtra !== 'boolean') {
     throw new TypeError(`${name}: allowExtra must be a boolean, got ${describeValue(allowExtra)}`);

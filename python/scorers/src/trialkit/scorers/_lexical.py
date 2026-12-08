@@ -15,7 +15,7 @@ from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.internal import js_number
 from trialkit.core.util import describe_value, to_fixed
 
-from ._common import UNSET, expected_from, pick, string, unit
+from ._common import ECMA_WHITESPACE, UNSET, check_name, expected_from, pick, string, unit
 
 MAX_TOKENS = 1_000
 
@@ -30,9 +30,7 @@ def _check_count(length: int) -> None:
         raise ValueError(f"lexical: text exceeds {MAX_TOKENS} tokens")
 
 
-def _validate_options(name: str, output: Any) -> None:
-    if not isinstance(name, str) or not name.strip("".join(_ECMA_WHITESPACE)):
-        raise TypeError(f"lexical: name must be a non-empty string, got {describe_value(name)}")
+def _validate_output(name: str, output: Any) -> None:
     if output is not None and not callable(output):
         raise TypeError(f"{name}: output must be a function, got {describe_value(output)}")
 
@@ -56,10 +54,6 @@ _IRREGULAR = {
     "exceed": "exceed",
     "succeed": "succeed",
 }
-_ECMA_WHITESPACE = frozenset(
-    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
 _ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 _VARIANTS = frozenset({"rouge1", "rouge2", "rougeL"})
@@ -338,7 +332,7 @@ def _whitespace_tokens(text: str) -> list[str]:
             current.clear()
 
     for character in text:
-        if character in _ECMA_WHITESPACE:
+        if character in ECMA_WHITESPACE:
             flush()
         else:
             current.append(character)
@@ -347,8 +341,11 @@ def _whitespace_tokens(text: str) -> list[str]:
 
 
 def normalize_membership(text: str) -> str:
-    """Fold ASCII case, drop ASCII punctuation/articles, and collapse ECMAScript whitespace."""
-    _check_text(text)
+    """Fold ASCII case, drop ASCII punctuation/articles, and collapse ECMAScript whitespace.
+
+    The raw text has at most 10,000 code points and 1,000 tokens.
+    """
+    bleu_tokens(text)
     stripped = "".join(
         character
         for character in text.translate(_ASCII_LOWER)
@@ -448,7 +445,8 @@ def rouge(  # noqa: PLR0913 - Public scorer options are keyword-only.
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """ROUGE-1, ROUGE-2 or ROUGE-L F-measure. Stemming defaults to on."""
-    _validate_options(name, output)
+    check_name("rouge", name)
+    _validate_output(name, output)
     if not isinstance(stem, bool):
         raise TypeError(f"{name}: stem must be a boolean, got {describe_value(stem)}")
     if not isinstance(variant, str) or variant not in _VARIANTS:
@@ -599,7 +597,8 @@ def bleu(
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """Sentence BLEU. The default weights are uniform over n-gram orders 1 to 4."""
-    _validate_options(name, output)
+    check_name("bleu", name)
+    _validate_output(name, output)
     chosen = _weights(name, weights)
     unit(name, "threshold", threshold)
 
@@ -634,7 +633,8 @@ def membership(
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """1 when the normalized output equals one normalized reference, otherwise 0."""
-    _validate_options(name, output)
+    check_name("membership", name)
+    _validate_output(name, output)
 
     def check(value: Any) -> tuple[list[str], list[str]]:
         references = _strings(name, value)
@@ -647,7 +647,6 @@ def membership(
         del ctx
         references, alternatives = wanted(case)
         actual = string(name, "output", pick(raw, output))
-        bleu_tokens(actual)
         normalized = normalize_membership(actual)
         matched = bool(actual) and normalized in alternatives
         reason = (

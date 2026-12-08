@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { assertUnit, expectedFrom, pickOutput } from './common.js';
+import { assertUnit, checkName, expectedFrom, pickOutput } from './common.js';
 
 export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
 
@@ -54,6 +54,7 @@ export function setMatch<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('setMatch', options, OPTIONS);
   const { name = 'set-match', metric = 'f1', threshold = 1, output, expected } = options;
+  checkName('setMatch', name);
   if (!Object.hasOwn(METRICS, metric)) {
     throw new TypeError(
       `${name}: metric must be one of f1, jaccard, precision, recall, got ${describeValue(metric)}`,

@@ -9,19 +9,7 @@ from trialkit.core import EvalCase, Scorer, ScoreValue, Span, ToolCall, TrialCon
 from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value
 
-from ._common import finite, recorded_calls
-
-
-def _integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None:
-    if value is None:
-        return None
-    number = finite(name, option, value)
-    if number < minimum or number != int(number):
-        raise ValueError(
-            f"{name}: {option} must be a finite integer of {minimum} or more, "
-            f"got {describe_value(value)}"
-        )
-    return int(number)
+from ._common import check_integer, check_name, recorded_calls
 
 
 def _names(name: str, option: str, values: Sequence[str]) -> frozenset[str]:
@@ -54,7 +42,7 @@ def _allowlist_violation(
     return None
 
 
-def _loop_check(maximum: int, total: int) -> Callable[[str, str | None], str | None] | None:
+def _block_loops(maximum: int, total: int) -> Callable[[str, str | None], str | None] | None:
     """Read calls one at a time; return the reason at the first call that ends a loop.
 
     A block of `period` calls occurs `maximum + 1` times in a row, ending at call `t`, exactly when
@@ -98,7 +86,7 @@ def _violation(
     if max_calls is not None and len(calls) > max_calls:
         return f"tool calls {len(calls)} exceed maximum {max_calls}"
     seen: set[str] | None = None if allow_repeated else set()
-    loop = None if max_consecutive is None else _loop_check(max_consecutive, len(calls))
+    loop = None if max_consecutive is None else _block_loops(max_consecutive, len(calls))
     for index, call in enumerate(calls, 1):
         tool_name = call["name"]
         if tool_name in forbidden:
@@ -130,8 +118,7 @@ def tool_policy(  # noqa: PLR0913 - documented options
     max_consecutive: int | float | None = None,
 ) -> Scorer[Any, Any, Any]:
     """Enforce allowed or forbidden names, a call limit, no repeated calls, or no loops."""
-    if not isinstance(name, str) or name == "":
-        raise TypeError(f"tool_policy: name must be a non-empty string, got {describe_value(name)}")
+    check_name("tool_policy", name)
     permitted = _names(name, "allowed", allowed) if allowed is not None else None
     blocked = _names(name, "forbidden", forbidden)
     if allowed is not None and blocked:
@@ -140,12 +127,12 @@ def tool_policy(  # noqa: PLR0913 - documented options
                 raise TypeError(
                     f"{name}: tool {describe_value(tool_name)} cannot be both allowed and forbidden"
                 )
-    maximum = _integer(name, "max_calls", max_calls, 0)
+    maximum = check_integer(name, "max_calls", max_calls, 0)
     if not isinstance(allow_repeated, bool):
         raise TypeError(
             f"{name}: allow_repeated must be a boolean, got {describe_value(allow_repeated)}"
         )
-    consecutive = _integer(name, "max_consecutive", max_consecutive, 1)
+    consecutive = check_integer(name, "max_consecutive", max_consecutive, 1)
     if (
         permitted is None
         and not blocked

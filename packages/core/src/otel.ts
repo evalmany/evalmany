@@ -32,12 +32,16 @@ export interface ReadableSpan {
   readonly ended: boolean;
 }
 
-/** The optional epoch-millisecond origin of the trial that collected the spans. */
+/**
+ * The optional origin of the trial that collected the spans, in epoch milliseconds (`origin`) or
+ * in epoch nanoseconds (`originNs`). Give one of them. `originNs` keeps nanoseconds exact.
+ */
 export interface SpansOfOptions {
   readonly origin?: number | undefined;
+  readonly originNs?: bigint | undefined;
 }
 
-const SPANS_OF_OPTIONS = optionNames<SpansOfOptions>({ origin: true });
+const SPANS_OF_OPTIONS = optionNames<SpansOfOptions>({ origin: true, originNs: true });
 
 interface ImportedSpan {
   readonly index: number;
@@ -84,7 +88,12 @@ function originOf(options: SpansOfOptions): bigint | undefined {
     // A task calls spansOf: a wrong option is a misuse of trialkit, so the trial ends in error.
     throw misuse(error as TypeError);
   }
-  const { origin } = options;
+  const { origin, originNs } = options;
+  if (originNs !== undefined) {
+    if (origin !== undefined) bad('origin and originNs', 'set one at a time', options);
+    if (typeof originNs !== 'bigint' || originNs < 0n) bad('originNs', 'a bigint >= 0', originNs);
+    return originNs;
+  }
   if (origin === undefined) return undefined;
   if (typeof origin !== 'number' || !Number.isFinite(origin) || origin < 0) {
     bad('origin', 'a finite number >= 0', origin);
@@ -307,8 +316,13 @@ function coreSpan(
   return result;
 }
 
+/** One rounding, like Python's `int / int`; `Number(diff) / 1e6` would round twice. */
 function relativeMilliseconds(timeNs: bigint, originNs: bigint): number {
-  const milliseconds = Number(timeNs - originNs) / Number(NANOSECONDS_PER_MILLISECOND);
+  const scaled = (timeNs - originNs) << 128n;
+  const quotient = scaled / NANOSECONDS_PER_MILLISECOND;
+  // A sticky bit below the quotient keeps a tie from rounding to even when the rest is not zero.
+  const sticky = scaled % NANOSECONDS_PER_MILLISECOND === 0n ? 0n : 1n;
+  const milliseconds = Number(quotient * 2n + sticky) * 2 ** -129;
   if (!Number.isFinite(milliseconds)) {
     throw misuse(new TypeError('spansOf: relative time must be finite'));
   }

@@ -11,14 +11,16 @@ const cases =
       output: unknown;
       expected: unknown;
       value: number;
+      exact?: boolean;
       paths: string[];
       pass?: boolean;
     }[]
   >('json-similarity.json');
 
-it.each(cases)('scores $why', async ({ output, expected, value, paths, pass }) => {
+it.each(cases)('scores $why', async ({ output, expected, value, paths, pass, exact }) => {
   const result = await scoreOf(jsonSimilarity(), output, expected);
-  expect(result.value).toBeCloseTo(value, 15);
+  if (exact) expect(result.value).toBe(value);
+  else expect(result.value).toBeCloseTo(value, 15);
   expect(result.pass).toBe(pass ?? value >= 0.8);
   if (pass && value < 0.8) expect(result.reason).toContain('within rounding');
   expect([...(result.reason?.matchAll(/"([^"]*)" =/g) ?? [])].map((match) => match[1])).toEqual(
@@ -184,7 +186,6 @@ it('enforces depth, node, text and edit-work limits', async () => {
 });
 
 it('bounds pointer text and validates options and fixed references at creation', async () => {
-  expect(() => jsonSimilarity({ name: '' })).toThrow(/name.*""/);
   expect(() => jsonSimilarity({ threshold: Infinity })).toThrow(/threshold.*Infinity/);
   expect(() => jsonSimilarity({ output: 'field' } as never)).toThrow(/output.*"field"/);
   const expected = { x: 1 };

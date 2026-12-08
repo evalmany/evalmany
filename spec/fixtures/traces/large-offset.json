@@ -1,0 +1,9 @@
+[
+  {
+    "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "spanId": "bbbbbbbbbbbbbbbb",
+    "name": "ends 2^53 + 1 nanoseconds after it starts",
+    "startTimeUnixNano": "1700000000000000000",
+    "endTimeUnixNano": "1709007199254740993"
+  }
+]

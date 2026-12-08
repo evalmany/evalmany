@@ -17,7 +17,7 @@ from trialkit.core import (
 )
 from trialkit.core.util import canonical_json, describe_value
 
-from ._common import UNSET, expected_from, pick, recorded_calls
+from ._common import UNSET, check_name, expected_from, pick, recorded_calls
 
 _SPAN_ERROR = object()
 # Ordered successes scan the lists once. Mismatches use a longest common subsequence
@@ -291,6 +291,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
     """Compare call names, JSON arguments and optional JSON results without parsing strings."""
+    check_name("tool_calls", name)
     if order not in ("exact", "in_order", "any"):
         raise TypeError(
             f'{name}: order must be "exact", "in_order" or "any", got {describe_value(order)}'

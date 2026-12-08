@@ -12,6 +12,47 @@
       { "line": 1, "reason": "scope spans must be an array" }
     ]
   },
+  "missing-fields.json": {
+    "traces": 1,
+    "traceIds": ["eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"],
+    "problems": [
+      {
+        "line": 1,
+        "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reason": "spanId must be a nonzero 16-digit hexadecimal id, got null"
+      },
+      {
+        "line": 1,
+        "traceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "reason": "span name must be a non-empty string, got null"
+      },
+      {
+        "line": 1,
+        "traceId": "cccccccccccccccccccccccccccccccc",
+        "reason": "timestamp must be non-negative integer nanoseconds, got null"
+      },
+      {
+        "line": 1,
+        "traceId": "dddddddddddddddddddddddddddddddd",
+        "reason": "attribute key must be a unique string, got null"
+      }
+    ]
+  },
+  "status-code-numbers.json": {
+    "traces": 4,
+    "rootStatuses": ["error", "error", "ok", "ok"],
+    "problems": []
+  },
+  "large-offset.json": {
+    "traces": 1,
+    "rootEnds": [9007199254.740993],
+    "problems": []
+  },
+  "zero-parent.json": {
+    "traces": 1,
+    "traceIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    "problems": []
+  },
   "mixed-problem-order.json": {
     "traces": 2,
     "traceIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "cccccccccccccccccccccccccccccccc"],
@@ -163,6 +204,20 @@
       {
         "traceId": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
         "reason": "trace start must be before the year 10000"
+      }
+    ]
+  },
+  "end-year-10000.jsonl": {
+    "traces": 1,
+    "traceIds": ["4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a"],
+    "problems": [
+      {
+        "traceId": "3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a",
+        "reason": "trace end must be before the year 10000"
+      },
+      {
+        "traceId": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "reason": "trace end must be before the year 10000"
       }
     ]
   },

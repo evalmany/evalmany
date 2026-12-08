@@ -294,6 +294,45 @@
       }
     },
     {
+      "name": "byte order mark is a separator",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello\ufeffWorld" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "hello world" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat normalized-identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": false,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
       "name": "next-line stays distinct",
       "options": { "maxStagnant": 1 },
       "spans": [
@@ -1320,7 +1359,8 @@
     { "options": { "maxStagnant": "2" }, "error": "must be a finite" },
     { "options": { "maxStagnant": true }, "error": "must be a finite" },
     { "options": { "maxRecursion": -1 }, "error": "must be a finite" },
-    { "options": { "name": "" }, "error": "name must be a non-empty string" },
-    { "options": { "name": 1, "maxStagnant": 1 }, "error": "name must be a non-empty string" }
+    { "options": { "name": "" }, "error": "name must be a nonblank string, got \"\"" },
+    { "options": { "name": " ", "maxStagnant": 1 }, "error": "name must be a nonblank string" },
+    { "options": { "name": 1, "maxStagnant": 1 }, "error": "name must be a nonblank string" }
   ]
 }

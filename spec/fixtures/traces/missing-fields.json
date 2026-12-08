@@ -1,0 +1,35 @@
+[
+  {
+    "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "name": "no span id",
+    "startTimeUnixNano": "1",
+    "endTimeUnixNano": "2"
+  },
+  {
+    "traceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "spanId": "bbbbbbbbbbbbbbbb",
+    "startTimeUnixNano": "1",
+    "endTimeUnixNano": "2"
+  },
+  {
+    "traceId": "cccccccccccccccccccccccccccccccc",
+    "spanId": "cccccccccccccccc",
+    "name": "no start",
+    "endTimeUnixNano": "2"
+  },
+  {
+    "traceId": "dddddddddddddddddddddddddddddddd",
+    "spanId": "dddddddddddddddd",
+    "name": "no attribute key",
+    "startTimeUnixNano": "1",
+    "endTimeUnixNano": "2",
+    "attributes": [{ "value": { "stringValue": "x" } }]
+  },
+  {
+    "traceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "spanId": "eeeeeeeeeeeeeeee",
+    "name": "valid",
+    "startTimeUnixNano": "1",
+    "endTimeUnixNano": "2"
+  }
+]

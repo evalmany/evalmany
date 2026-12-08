@@ -1,7 +1,7 @@
 import type { Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { expectedFrom, pickOutput, requireString } from './common.js';
+import { checkName, expectedFrom, pickOutput, requireString } from './common.js';
 import { lowercase } from './lowercase.js';
 
 /** One string, or an array of strings. */
@@ -45,6 +45,7 @@ export function includes<O = unknown, E = unknown>(
 ): Scorer<unknown, O, E> {
   rejectUnknownKeys('includes', options, OPTIONS);
   const { name = 'includes', mode = 'all', ignoreCase = false, output, expected } = options;
+  checkName('includes', name);
   if (typeof ignoreCase !== 'boolean') {
     throw new TypeError(
       `${name}: ignoreCase must be a boolean, got ${describeValue(ignoreCase)}; pass a boolean, not a string or container`,

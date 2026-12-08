@@ -23,7 +23,12 @@ const fixture = JSON.parse(
     new URL('../../../spec/fixtures/write-cases/expected.json', import.meta.url),
     'utf8',
   ),
-) as { files: FileRow[]; errors: ErrorRow[]; yamlStyles: StyleRow[] };
+) as {
+  files: FileRow[];
+  errors: ErrorRow[];
+  yamlStyles: StyleRow[];
+  escapedCharacters: string[];
+};
 
 interface FileRow {
   why: string;
@@ -43,7 +48,7 @@ interface ErrorRow {
 interface StyleRow {
   why: string;
   text: string;
-  style: 'block' | 'double-quoted';
+  style: 'block' | 'double-quoted' | 'plain';
 }
 
 const requireFromTest = createRequire(import.meta.url);
@@ -524,8 +529,10 @@ describe('YAML', { timeout: 300_000 }, () => {
     await writeCases(path, [{ id: 'a', input: text }]);
 
     // A block has a chomping sign at most, never an indentation indicator.
-    const header = style === 'block' ? /^ +input: \|[-+]?\n/m : /^ +input: "/m;
-    expect(readFileSync(path, 'utf8')).toMatch(header);
+    const headers = { block: /^ +input: \|[-+]?\n/m, 'double-quoted': /^ +input: "/m };
+    const written = readFileSync(path, 'utf8');
+    if (style === 'plain') expect(written).toContain(`input: ${text}\n`);
+    else expect(written).toMatch(headers[style]);
     expect(readYamlCases(path)[0]?.input).toBe(text);
   });
 
@@ -543,18 +550,7 @@ describe('YAML', { timeout: 300_000 }, () => {
     expect(readYamlCases(path).map(({ input }) => input)).toEqual([shared, shared]);
   });
 
-  it.each([
-    '\u2028',
-    '\u2029',
-    '\u0085',
-    '\u0080',
-    '\u009f',
-    '\ufeff',
-    '\ufffe',
-    '\u0001',
-    '\u007f',
-    '\t',
-  ])(
+  it.each(fixture.escapedCharacters)(
     'escapes the character %j, which another YAML reader could take for a line break or a mark',
     async (char) => {
       const path = join(newFolder(), 'draft.yaml');
