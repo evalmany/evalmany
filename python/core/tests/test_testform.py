@@ -31,7 +31,7 @@ from python.core.tests.support import (
     loop_problems,
     nested,
 )
-from python.core.tests.test_lifecycle_regressions import start_trial_timeout_after
+from python.core.tests.test_lifecycle_regressions import start_trial_timeout_after, until_set
 from trialkit.core import (
     AtLeast,
     CaseResult,
@@ -90,8 +90,8 @@ def expire_first_trial_after(
             nonlocal armed, offset
             if timeout is not None and not armed:
                 armed = True
-                await entered.wait()
-                await expire.wait()
+                await until_set(entered)
+                await until_set(expire)
                 offset += timeout + 0.001
                 return set(), set(tasks)
             return await asyncio.wait(tasks, return_when=return_when)
@@ -1369,6 +1369,7 @@ class TestTheEndOfATrial:
         timed_out = threading.Event()
         stale: list[BaseException] = []
         finished = threading.Event()
+        idle_gate: list[threading.Event] = []
         entered = asyncio.Event()
         start_trial_timeout_after(monkeypatch, entered)
 
@@ -1378,6 +1379,7 @@ class TestTheEndOfATrial:
 
         def body(test: EvalTestContext) -> None:
             assert test.run_from_thread("before") == "before"
+            assert idle_gate[0].wait(LOOP_LIMIT_S)
             # The real trial timer starts now. This thread then waits for the test to release it.
             entered.set()
             assert timed_out.wait(LOOP_LIMIT_S)
@@ -1397,9 +1399,15 @@ class TestTheEndOfATrial:
         reporter = MemoryReporter()
         suite = suite_of("a", task=task, trial_timeout_ms=1000, reporters=[reporter])
 
+        # The body thread sets `entered` only after the loop has gone idle: `Event.set` from a
+        # thread does not wake a loop that sleeps, and a helper that waits on it would sleep for
+        # ever. The 0.1 s timer is real; the 30 s limit is a net that fails the test, not a bound.
+        loop_idle = threading.Event()
+        asyncio.get_running_loop().call_later(0.1, loop_idle.set)
+        idle_gate.append(loop_idle)
         # A real 1 s timer, long enough for the thread hops of the first call on a starved core: the
         # trial must end while its thread waits.
-        report = await run_all(suite, hangs_in_the_body)
+        report = await asyncio.wait_for(run_all(suite, hangs_in_the_body), 30)
         timed_out.set()
         assert await asyncio.to_thread(finished.wait, LOOP_LIMIT_S)
         await suite.close()
@@ -1415,6 +1423,41 @@ class TestTheEndOfATrial:
         # Only the call that settled in its trial recorded an attachment.
         runs = [e["value"] for e in reporter.events if e["type"] == "AttachmentAdded"]
         assert runs == [{"input": "before", "output": "before"}]
+
+    @asynctest
+    async def test_a_call_from_a_thread_after_the_trial_ended_refuses_without_the_event_loop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stale: list[BaseException] = []
+        finished = threading.Event()
+        timed_out = threading.Event()
+        entered = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        start_trial_timeout_after(monkeypatch, entered)
+
+        def body(test: EvalTestContext) -> None:
+            assert test.run_from_thread("before") == "before"
+            loop.call_soon_threadsafe(entered.set)
+            assert timed_out.wait(LOOP_LIMIT_S)
+            for call in (
+                lambda: test.run_from_thread("after"),
+                lambda: test.score_from_thread(exact, "x", "x"),
+            ):
+                try:
+                    call()
+                except RuntimeError as error:
+                    stale.append(error)
+            finished.set()
+
+        suite = suite_of("a", task=echo, trial_timeout_ms=1000)
+        await asyncio.wait_for(run_all(suite, body), 30)
+        timed_out.set()
+        # This blocks the event loop: a stale call that needs the loop could not finish. The wait
+        # is only a net; a call that refuses at once finishes long before it.
+        assert finished.wait(10), "a stale call waited for the event loop"
+        await suite.close()
+
+        assert [str(e) for e in stale] == ["run: the trial has ended", "score: the trial has ended"]
 
     @asynctest
     async def test_cancels_the_call_of_the_task_that_still_runs_when_the_trial_ends(

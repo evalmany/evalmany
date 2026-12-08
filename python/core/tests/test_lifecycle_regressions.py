@@ -39,6 +39,16 @@ def hold_cleanup_deadlines(
     return deadlines
 
 
+async def until_set(event: asyncio.Event) -> None:
+    """Waits for an event that a plain thread may set.
+
+    `Event.set` from another thread does not wake a loop that sleeps, so `event.wait()` can wait
+    for ever. This polls with a short real timer instead.
+    """
+    while not event.is_set():
+        await asyncio.sleep(0.005)
+
+
 def start_trial_timeout_after(monkeypatch: pytest.MonkeyPatch, entered: asyncio.Event) -> None:
     class TrialAsyncio:
         def __getattr__(self, name: str) -> Any:
@@ -52,7 +62,7 @@ def start_trial_timeout_after(monkeypatch: pytest.MonkeyPatch, entered: asyncio.
             return_when: Any = asyncio.ALL_COMPLETED,
         ) -> Any:
             if timeout is not None:
-                ready = asyncio.create_task(entered.wait())
+                ready = asyncio.create_task(until_set(entered))
                 try:
                     await asyncio.wait({ready, *tasks}, return_when=asyncio.FIRST_COMPLETED)
                 finally:

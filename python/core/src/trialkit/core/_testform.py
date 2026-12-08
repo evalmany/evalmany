@@ -308,14 +308,14 @@ class EvalTestContext:
     def run_from_thread(self, input: Any) -> Any:
         """`run` for a body that is a plain function: it blocks its thread until it is done."""
         __tracebackhide__ = True
-        return self._call_from_thread(self._run_awaited(input))
+        return self._call_from_thread(self._run_awaited(input), "run")
 
     def score_from_thread(
         self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
     ) -> Score:
         """`score` for a body that is a plain function: it blocks its thread until it is done."""
         __tracebackhide__ = True
-        score: Score = self._call_from_thread(self._scored(scorer, output, expected))
+        score: Score = self._call_from_thread(self._scored(scorer, output, expected), "score")
         return score
 
     def skip(self, reason: str) -> NoReturn:
@@ -447,8 +447,13 @@ class EvalTestContext:
             self._refuse(error)
             raise error
 
-    def _call_from_thread(self, coroutine: Any) -> Any:
+    def _call_from_thread(self, coroutine: Any, call: str) -> Any:
         __tracebackhide__ = True
+        if self._ended:
+            # A call of a trial that ended refuses here. It does not hop to the event loop, which
+            # may be busy, or closed, when this thread is a body that outlived its trial.
+            coroutine.close()
+            raise misuse(RuntimeError(f"{call}: the trial has ended"))
         try:
             running = asyncio.get_running_loop()
         except RuntimeError:
