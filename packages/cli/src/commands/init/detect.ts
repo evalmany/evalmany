@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import { UsageError } from '../args.js';
 import { BRAND } from './branding.js';
 import type { PackageManager, Runner, Syntax } from './options.js';
@@ -23,12 +24,40 @@ export function decodeInitText(path: string, bytes: Uint8Array): string {
 }
 
 export function readInitText(path: string): string | undefined {
+  let bytes: Uint8Array;
   try {
-    return decodeInitText(path, readFileSync(path));
+    bytes = readFileSync(path);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw cause;
+    throw new Error(`${path}: cannot be read (${errorMessage(cause)})`, { cause });
   }
+  return decodeInitText(path, bytes);
+}
+
+/** Parses JSON text as npm does: a leading byte order mark is allowed. */
+export function parseJson(text: string): unknown {
+  return JSON.parse(text.replace(/^\uFEFF/, ''));
+}
+
+/** Parses the text of a JSON file; an error names the file by its path, as every read error does. */
+export function parseJsonFile(file: string, text: string): unknown {
+  try {
+    return parseJson(text);
+  } catch (cause) {
+    throw new Error(`${file}: not valid JSON (${errorMessage(cause)})`, { cause });
+  }
+}
+
+/** Reads and parses a JSON file that exists. */
+export function readJsonFile(file: string): unknown {
+  const text = readInitText(file);
+  if (text === undefined) throw new Error(`${file}: not found`);
+  return parseJsonFile(file, text);
+}
+
+/** The value when it is an object, else an empty one. */
+export function object(value: unknown): Record<string, unknown> {
+  return isPlainObject(value) ? value : {};
 }
 
 export function project(path: string): Project {
@@ -37,10 +66,10 @@ export function project(path: string): Project {
   while (!existsSync(join(root, '.git')) && dirname(root) !== root) root = dirname(root);
   if (!existsSync(join(root, '.git'))) root = dir;
   const packageText = readInitText(join(dir, 'package.json'));
-  const parsed: unknown = packageText === undefined ? {} : JSON.parse(packageText);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error('package.json must contain an object');
-  return { dir, root, packageJson: parsed as Record<string, unknown>, packageText };
+  const parsed =
+    packageText === undefined ? {} : parseJsonFile(join(dir, 'package.json'), packageText);
+  if (!isPlainObject(parsed)) throw new Error('package.json must contain an object');
+  return { dir, root, packageJson: parsed, packageText };
 }
 
 const LOCKS: readonly [string, PackageManager][] = [
@@ -56,8 +85,7 @@ function declaredManager(p: Project): string | undefined {
   for (let folder = p.dir; ; folder = dirname(folder)) {
     const path = join(folder, 'package.json');
     let manifest = p.packageJson;
-    if (folder !== p.dir)
-      manifest = existsSync(path) ? object(JSON.parse(readFileSync(path, 'utf8'))) : {};
+    if (folder !== p.dir) manifest = existsSync(path) ? object(readJsonFile(path)) : {};
     const field = manifest['packageManager'];
     if (typeof field === 'string') return field;
     if (folder === p.root || dirname(folder) === folder) return undefined;
@@ -89,12 +117,6 @@ export function packageManager(
   if (name === 'npm' || name === 'pnpm' || name === 'yarn' || name === 'bun')
     return { value: name, source: 'launcher' };
   return { value: 'npm', source: 'default' };
-}
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 }
 
 export function runners(p: Project): Runner[] {
@@ -154,8 +176,7 @@ export function installedRunner(p: Project, runner: Runner): string | undefined 
   if (runner === 'node-test') return undefined;
   const file = installedManifest(p, runner);
   if (!file) return undefined;
-  const pkg: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  const version = object(pkg)['version'];
+  const version = object(readJsonFile(file))['version'];
   if (typeof version !== 'string') throw new Error(`${runner} has no installed version`);
   const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$/.exec(version);
   const numbers = match ? match.slice(1).map(Number) : [];

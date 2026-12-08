@@ -1,8 +1,14 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installedManifest, type Project, projectFolders, runners } from '../init/detect.js';
+import {
+  installedManifest,
+  type Project,
+  projectFolders,
+  readJsonFile,
+  runners,
+} from '../init/detect.js';
 import { type Check, passed, problem } from './check.js';
 import { isPrerelease, satisfies } from './range.js';
 
@@ -17,13 +23,14 @@ interface Manifest {
 /** A manifest and the `package.json` file that it came from. */
 type InstalledPackage = Manifest & { file: string };
 
-const readManifest = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Manifest;
+const readManifest = (file: string) => readJsonFile(file) as Manifest;
 
 /** The manifest of this CLI: the nearest `package.json` above this module that names `trialkit`. */
 function ownManifest(): Manifest {
   for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
     const file = join(dir, 'package.json');
-    if (existsSync(file) && readManifest(file).name === 'trialkit') return readManifest(file);
+    const manifest = existsSync(file) ? readManifest(file) : undefined;
+    if (manifest?.name === 'trialkit') return manifest;
     if (dirname(dir) === dir) throw new Error('cannot find the package.json of trialkit');
   }
 }

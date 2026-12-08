@@ -19,7 +19,11 @@ import uv_build
 
 _ROOT = Path(__file__).resolve().parent
 _VERSION = Path("src/trialkit/cli/_version.py")
-_REPORT = Path("src/trialkit/cli/_render/report-v1.html")
+# The shared files of `spec/` that the package carries, and where each one goes.
+_SHARED = {
+    "spec/report-v1.html": Path("src/trialkit/cli/_render/report-v1.html"),
+    "spec/workflow-template.yml": Path("src/trialkit/cli/_init/workflow-template.yml"),
+}
 _PIN = re.compile(r'^ACTION_COMMIT = "([a-f0-9]{40}|__TRIALKIT_ACTION_COMMIT__)"$', re.MULTILINE)
 _NO_PIN = (
     "cannot embed the CLI action commit: build from a Git checkout containing action/action.yml "
@@ -87,7 +91,8 @@ def _build(
             _PIN.sub(f'ACTION_COMMIT = "{commit}"', text), encoding="utf-8", newline="\n"
         )
         if (_ROOT.parent.parent / ".git").exists():
-            shutil.copyfile(_ROOT.parent.parent / "spec/report-v1.html", project / _REPORT)
+            for source, target in _SHARED.items():
+                shutil.copyfile(_ROOT.parent.parent / source, project / target)
         previous = Path.cwd()
         try:
             os.chdir(project)

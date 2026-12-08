@@ -1,0 +1,38 @@
+[
+  {
+    "why": "a slot gets its value",
+    "template": "a {{x}} b",
+    "values": { "x": "1" },
+    "result": "a 1 b"
+  },
+  {
+    "why": "one pass: a value that looks like a slot stays",
+    "template": "{{x}} {{y}}",
+    "values": { "x": "{{y}}", "y": "b" },
+    "result": "{{y}} b"
+  },
+  {
+    "why": "a slot without a value is named",
+    "template": "a {{x}} {{missing}}",
+    "values": { "x": "1" },
+    "error": "the workflow template has no value for {{missing}}"
+  },
+  {
+    "why": "a line that starts with {{?name}} stays, without that prefix, when the value is true",
+    "template": "a\n{{?on}}  b {{x}}\nc\n",
+    "values": { "on": "true", "x": "1" },
+    "result": "a\n  b 1\nc\n"
+  },
+  {
+    "why": "the line goes, with its slots, when the value is false",
+    "template": "a\n{{?on}}  b {{x}}\nc\n",
+    "values": { "on": "false" },
+    "result": "a\nc\n"
+  },
+  {
+    "why": "only true and false are values of a {{?name}} line",
+    "template": "{{?on}}a\n",
+    "values": { "on": "yes" },
+    "error": "the workflow template needs \"true\" or \"false\" for {{?on}}"
+  }
+]

@@ -671,6 +671,57 @@ describe('a failure of the API', () => {
     expect(error.message).toContain('with 502: <html>Bad gateway</html>');
   });
 
+  // GitHub answered 2xx, so the status alone says nothing: the body must be what the action reads.
+  it.each([
+    [
+      'a list of comments that is not a list',
+      `GET ${COMMENTS}`,
+      200,
+      '{"message":"x"}',
+      'a list of comments',
+    ],
+    [
+      'a list of comments that is not JSON',
+      `GET ${COMMENTS}`,
+      200,
+      '<html>proxy</html>',
+      'a list of comments',
+    ],
+    [
+      'a new comment without an html_url',
+      `POST ${COMMENTS}`,
+      201,
+      '{"id":1}',
+      'a comment with an html_url',
+    ],
+    ['a new comment with an empty body', `POST ${COMMENTS}`, 201, '', 'a comment with an html_url'],
+  ])('fails the step, with the answer, for %s', async (_name, key, status, text, shape) => {
+    const github = fakeGitHub({ failures: { [key]: { status, text } } });
+    const step = await failure({ github, comparison: 'text' });
+
+    // A list request carries its query, so the message is checked at both ends.
+    expect(step.error.message.startsWith(`GitHub answered ${key}`)).toBe(true);
+    expect(
+      step.error.message.endsWith(
+        `with ${status}, but the body is not ${shape}: ${text || 'empty'}.`,
+      ),
+    ).toBe(true);
+    expect(step.output()).toBeUndefined();
+    expect(step.log()).not.toContain('Posted the comment');
+  });
+
+  it('fails the step for an edited comment without an html_url', async () => {
+    const github = fakeGitHub({
+      comments: [botComment(`${MARKER}\n\nold`, { id: 5 })],
+      failures: { 'PATCH /repos/octo/repo/issues/comments/5': { status: 200, text: '{}' } },
+    });
+    const { error } = await failure({ github, comparison: 'text' });
+
+    expect(error.message).toBe(
+      'GitHub answered PATCH /repos/octo/repo/issues/comments/5 with 200, but the body is not a comment with an html_url: {}.',
+    );
+  });
+
   it('fails the step when no answer comes, and names the request and the cause', async () => {
     const cause = new Error('connect ECONNREFUSED 127.0.0.1:443');
     const refuse = () => Promise.reject(new TypeError('fetch failed', { cause }));

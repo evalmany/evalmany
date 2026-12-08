@@ -1,3 +1,5 @@
+import { parseJson } from './detect.js';
+
 interface Member {
   key: string;
   start: number;
@@ -182,7 +184,7 @@ export function packageScripts(
   force: boolean,
 ): { text: string; conflicts: string[] } {
   const text = original ?? '{}\n';
-  const parsed: unknown = JSON.parse(text);
+  const parsed: unknown = parseJson(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     throw new Error('package.json must contain an object');
   rejectDuplicateKeys(text);

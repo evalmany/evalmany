@@ -21,3 +21,7 @@ if (source.split(placeholder).length !== 2)
   throw new Error('CLI action pin placeholder is missing or repeated');
 writeFileSync(file, source.replace(placeholder, sha));
 copyFileSync(join(dir, '../../spec/report-v1.html'), join(dir, 'dist/esm/render/report-v1.html'));
+copyFileSync(
+  join(dir, '../../spec/workflow-template.yml'),
+  join(dir, 'dist/esm/commands/init/workflow-template.yml'),
+);

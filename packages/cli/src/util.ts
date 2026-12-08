@@ -11,6 +11,14 @@ export function isEventTime(value: unknown): value is string {
   return typeof value === 'string' && parseTime(value) !== undefined;
 }
 
+/** The first `limit` code points of the text, and the rest of it. Reads no further than the limit. */
+export function firstCodePoints(text: string, limit: number): { text: string; rest: string } {
+  let end = 0;
+  for (let count = 0; count < limit && end < text.length; count++)
+    end += (text.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
+  return { text: text.slice(0, end), rest: text.slice(end) };
+}
+
 /** Orders names by ASCII digit runs, then UTF-16 code units, without locale collation. */
 export function compareNames(a: string, b: string): number {
   let left = 0;

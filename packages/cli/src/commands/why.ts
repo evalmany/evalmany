@@ -9,7 +9,7 @@ import {
 } from '../read/decode.js';
 import { fileWarnings, readProjected } from '../read/projected.js';
 import type { CaseRecord, RunPolicy, TrialScore } from '../read/types.js';
-import { byStartTime, compareNames } from '../util.js';
+import { byStartTime, compareNames, firstCodePoints } from '../util.js';
 import { UsageError, type WhyArgs } from './args.js';
 import { type Io, toJson, warn } from './output.js';
 import { rerunHint } from './rerun.js';
@@ -271,14 +271,15 @@ function verdictText(verdict: RunPolicy['verdict']): string {
   return typeof verdict === 'string' ? verdict : `at least ${verdict.atLeast} passes`;
 }
 
-function clipped(text: string): string {
-  if (text.length <= TEXT_LIMIT) return text;
+function codePointCount(text: string): number {
   let count = 0;
-  let end = 0;
-  for (const char of text) {
-    if (count++ < TEXT_LIMIT) end += char.length;
-  }
-  return count <= TEXT_LIMIT ? text : `${text.slice(0, end)}… (+${count - TEXT_LIMIT} chars)`;
+  for (const _ of text) count++;
+  return count;
+}
+
+function clipped(text: string): string {
+  const { text: start, rest } = firstCodePoints(text, TEXT_LIMIT);
+  return rest === '' ? text : `${start}… (+${codePointCount(rest)} chars)`;
 }
 
 function shown(value: string): string {
@@ -302,13 +303,8 @@ function nearestCases(query: string, ids: Iterable<string>): string[] {
 }
 
 function idParts(id: string): { prefix: string[]; trailing: number } {
-  const prefix: string[] = [];
-  let trailing = 0;
-  for (const char of id) {
-    if (prefix.length < TEXT_LIMIT) prefix.push(char);
-    else trailing++;
-  }
-  return { prefix, trailing };
+  const { text, rest } = firstCodePoints(id, TEXT_LIMIT);
+  return { prefix: Array.from(text), trailing: codePointCount(rest) };
 }
 
 function editDistance(a: readonly string[], b: readonly string[]): number {

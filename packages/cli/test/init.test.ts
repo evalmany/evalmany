@@ -575,6 +575,57 @@ describe('detection', () => {
   });
 });
 
+describe('a package.json that cannot be read', () => {
+  it.each([
+    ['empty', ''],
+    ['with a trailing comma', '{"name":"demo",}'],
+  ])('names the file when it is %s', async (_name, text) => {
+    const root = scratch();
+    put(root, 'package.json', text);
+    const result = await run(root, ['--yes', '--dry-run']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`trialkit: ${join(root, 'package.json')}: not valid JSON (`);
+  });
+
+  it('names the file when it is a folder', async () => {
+    const root = scratch();
+    mkdirSync(join(root, 'package.json'));
+    const result = await run(root, ['--yes', '--dry-run']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`${join(root, 'package.json')}: cannot be read (EISDIR`);
+  });
+
+  it('names a file above the project', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    put(root, 'package.json', '{');
+    put(root, 'apps/demo/package.json', '{}');
+    const result = await run(join(root, 'apps/demo'), ['--yes', '--dry-run']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`${join(root, 'package.json')}: not valid JSON (`);
+  });
+
+  it('names the file of an installed runner', async () => {
+    const root = scratch();
+    put(root, 'node_modules/vitest/package.json', '');
+    const result = await run(root, ['--yes', '--runner', 'vitest', '--dry-run']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      `${join(root, 'node_modules', 'vitest', 'package.json')}: not valid JSON (`,
+    );
+  });
+
+  it('accepts a byte order mark, as npm does, and keeps it', async () => {
+    const root = scratch();
+    put(root, 'package.json', '\uFEFF{"name":"demo"}\n');
+    const result = await run(root, ['--yes']);
+    expect(result.code).toBe(0);
+    const text = readFileSync(join(root, 'package.json'), 'utf8');
+    expect(text.startsWith('\uFEFF{')).toBe(true);
+    expect(JSON.parse(text.slice(1)).scripts).toBeTypeOf('object');
+  });
+});
+
 describe('preserving edits', () => {
   it.each([false, true])(
     'preserves a manifest edited during a prompt (force=%s)',

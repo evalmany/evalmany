@@ -121,10 +121,10 @@ def _tokenize(
 
 
 def _unknown_option(token: str, *, hide_value: bool) -> str:
-    if hide_value:
-        name = token.partition("=")[0]
-        token = name if re.fullmatch(r"--?[A-Za-z0-9-]+", name) else "[redacted]"
-    return f"Unknown option '{token}'"
+    name = token.partition("=")[0]
+    if hide_value and not re.fullmatch(r"--?[A-Za-z0-9-]+", name):
+        name = "[redacted]"
+    return f"Unknown option '{name}'"
 
 
 def _list(value: str) -> list[str]:
@@ -255,8 +255,6 @@ def parse(argv: list[str]) -> Arguments:
         return _why(paths, values)
     if command not in ("report", "compare"):
         raise UsageError(f'unknown command "{command}"')
-    if "run" in values:
-        raise UsageError(f"--run is an option of why, not of {command}")
     other = (
         (
             "fail-on-regression",
@@ -277,6 +275,8 @@ def parse(argv: list[str]) -> Arguments:
         if option in values:
             owner = "compare" if command == "report" else "report"
             raise UsageError(f"--{option} is an option of {owner}, not of {command}")
+    if "run" in values:
+        raise UsageError(f"--run is an option of why, not of {command}")
     if command == "report":
         return _report(paths, values)
     return _compare(paths, values)

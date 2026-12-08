@@ -34,6 +34,23 @@ const histories = fc.record({ base: runList, head: runList });
 const by = fc.constantFrom('model', 'model,prompt', 'prompt', '', 'config.model', 'config');
 const k = fc.constantFrom('1', '1,2', '2,5');
 const evalName = fc.constantFrom('classify', 'eval-2');
+// What `--base-config` and `--head-config` take: a config hash or its first digits, and fields of
+// the configs of `histories.mjs` as JSON, as a string or as text that is not a selector at all.
+const configSelector = fc.constantFrom(
+  'model=a',
+  'model=b',
+  'model="a"',
+  'temperature=0.5',
+  'effort=low',
+  'nested.deep=[1,"x"]',
+  'model=null',
+  `sha256:${'1'.repeat(64)}`,
+  'sha256:2',
+  `sha256:${'3'.repeat(8)}…`,
+  'x',
+  '=1',
+);
+const selectors = fc.array(configSelector, { minLength: 1, maxLength: 2 });
 const compareOptions = fc.record(
   {
     'fail-on-regression': fc.boolean(),
@@ -44,6 +61,14 @@ const compareOptions = fc.record(
     eval: evalName,
     'gate-flips': fc.constantFrom('all', 'none', 'regression,plain'),
     'max-cost': fc.constantFrom('0', '0.01', '1'),
+    'min-coverage': fc.constantFrom('0.01', '0.5', '0.8', '1', '0', '1.5'),
+    'allow-dataset-change': fc.boolean(),
+    'allow-removed': fc.array(fc.constantFrom(...EVAL_NAMES, 'missing'), {
+      minLength: 1,
+      maxLength: 2,
+    }),
+    'base-config': selectors,
+    'head-config': selectors,
   },
   { requiredKeys: [] },
 );
@@ -80,9 +105,10 @@ const reportOptions = fc.record(
   { requiredKeys: [] },
 );
 
-/** `--name value` for each option, `--name=` for an empty value, and `--name` for a flag. */
+/** `--name value` for each option (once for each item of a list), `--name=` for an empty value, and `--name` for a flag. */
 function optionArguments(options) {
   return Object.entries(options).flatMap(([name, value]) => {
+    if (Array.isArray(value)) return value.flatMap((item) => [`--${name}`, item]);
     if (value === false) return [];
     if (value === true) return [`--${name}`];
     return value === '' ? [`--${name}=`] : [`--${name}`, value];

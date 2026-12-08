@@ -18,7 +18,7 @@ from trialkit.cli._init.detect import Project, workflow_path
 from trialkit.cli._init.gitignore import ignores_results, update_gitignore
 from trialkit.cli._init.options import parse_init
 from trialkit.cli._init.plan import FilePlan, diff
-from trialkit.cli._init.workflow import _selects, workflow_status
+from trialkit.cli._init.workflow import _selects, fill, workflow_status
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "init"
@@ -45,6 +45,7 @@ def fixture(name: str) -> Any:
 IGNORED = fixture("gitignore.json")
 UPDATES = fixture("gitignore-update.json")
 MARKERS = fixture("workflow-marker.json")
+FILLS = fixture("workflow-fill.json")
 NAMES = fixture("workflow-names.json")
 DIFFS = fixture("diff.json")
 PLAN = fixture("plan-states.json")
@@ -175,3 +176,12 @@ def test_a_workspace_pattern_selects_the_folders_that_the_rows_say(
     folder.mkdir(parents=True)
 
     assert _selects(tmp_path, [row["pattern"]], folder) is row["selects"]
+
+
+@pytest.mark.parametrize("row", FILLS, ids=lambda row: row["why"])
+def test_a_workflow_template_fills_as_the_rows_say(row: dict[str, Any]) -> None:
+    if "error" in row:
+        with pytest.raises(ValueError, match=re.escape(row["error"])):
+            fill(row["template"], row["values"])
+    else:
+        assert fill(row["template"], row["values"]) == row["result"]

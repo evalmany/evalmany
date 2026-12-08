@@ -1,6 +1,6 @@
 import { canonicalJson } from '@trialkit/core/util';
 import { SHORT_HASH, shortHash, shortHashes } from '../format.js';
-import { MISSING, SEPARATOR } from '../util.js';
+import { firstCodePoints, MISSING, SEPARATOR } from '../util.js';
 import type { Difference, DifferenceKind } from './types.js';
 
 /** A config value with more characters than this, or with a line break, shows as its short hash. */
@@ -63,7 +63,7 @@ function textOf(value: unknown): string {
 
 function shortened(text: string): string | undefined {
   // A character is one or two UTF-16 units, so count the characters only when `length` is above the limit.
-  const long = text.length > MAX_SHOWN && Array.from(text).length > MAX_SHOWN;
+  const long = text.length > MAX_SHOWN && firstCodePoints(text, MAX_SHOWN).rest !== '';
   return long || /[\r\n]/.test(text) ? shortHash(text) : undefined;
 }
 

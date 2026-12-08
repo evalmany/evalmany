@@ -24,6 +24,15 @@ async function replayApi(): Promise<typeof ReplayApi> {
   }
 }
 
+/** Whether the path is a regular file after following links; a cyclic or unreadable entry is not. */
+function isRegularFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The `*.json` files under a folder, at any depth. Only a regular file, after following links, is
  * read. Any other entry (a pipe, a device, a link to a folder) is skipped without being opened. A
@@ -45,8 +54,7 @@ function jsonFiles(folder: string) {
     for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) pending.push(path);
-      else if (entry.name.endsWith('.json'))
-        (statSync(path, { throwIfNoEntry: false })?.isFile() ? files : skipped).push(path);
+      else if (entry.name.endsWith('.json')) (isRegularFile(path) ? files : skipped).push(path);
     }
   }
   return { files: files.sort(), skipped: skipped.sort(), unreadable: unreadable.sort() };

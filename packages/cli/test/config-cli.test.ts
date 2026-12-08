@@ -644,7 +644,7 @@ describe('trialkit compare: candidate against production in one history', () => 
     it('exits 2 for an option without a value', async () => {
       const run = await cli('compare', historyDir, historyDir, '--base-config');
       expect(run.code).toBe(2);
-      expect(run.stderr).toContain("Option '--base-config <value>' argument missing");
+      expect(run.stderr).toContain("Option '--base-config' argument missing");
     });
 
     it('takes a value that has an equals sign: the field ends at the first one', async () => {

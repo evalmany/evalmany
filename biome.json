@@ -8,6 +8,7 @@
       "!**/.venv",
       "!pnpm-lock.yaml",
       "!spec/report-v1.html",
+      "!spec/workflow-template.yml",
       "!spec/fixtures/cli/expected/report-html.html",
       "!spec/fixtures/read-case-files/*.yaml",
       "!spec/fixtures/replay/typescript.json",

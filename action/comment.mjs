@@ -214,11 +214,26 @@ function refusal(method, path, status, reason) {
   return `GitHub answered ${method} ${path} with ${status}: ${reason || 'no message'}.${hint}`;
 }
 
-/** The data of an answer with a 2xx status. Another status is an error that says what GitHub said. */
-async function request(api, method, path, body) {
+/** What the action reads from the answer of GitHub: how to tell it, and whether a body is of that shape. */
+const COMMENT_LIST = { name: 'a list of comments', accepts: Array.isArray };
+const COMMENT = {
+  name: 'a comment with an html_url',
+  accepts: (data) => typeof data?.html_url === 'string',
+};
+
+/**
+ * The data of an answer with a 2xx status. Another status is an error that says what GitHub said,
+ * and so is a body that is not of the `shape` that the caller reads.
+ */
+async function request(api, method, path, body, shape) {
   const { status, text, data } = await send(api, method, path, body);
-  if (status >= 200 && status < 300) return data;
-  throw new Error(refusal(method, path, status, data?.message ?? text.slice(0, 200)));
+  if (status < 200 || status >= 300)
+    throw new Error(refusal(method, path, status, data?.message ?? text.slice(0, 200)));
+  if (shape?.accepts(data) === false)
+    throw new Error(
+      `GitHub answered ${method} ${path} with ${status}, but the body is not ${shape.name}: ${text.slice(0, 200) || 'empty'}.`,
+    );
+  return data;
 }
 
 /**
@@ -245,7 +260,13 @@ const sameLogin = (login, other) => login?.toLowerCase() === other.toLowerCase()
 /** The first comment of the pull request that the owner wrote and whose first line is the marker. */
 async function findComment(api, { path, marker, owner }) {
   for (let page = 1; ; page += 1) {
-    const comments = await request(api, 'GET', `${path}?per_page=${PAGE_SIZE}&page=${page}`);
+    const comments = await request(
+      api,
+      'GET',
+      `${path}?per_page=${PAGE_SIZE}&page=${page}`,
+      undefined,
+      COMMENT_LIST,
+    );
     const found = comments.find(
       (comment) => sameLogin(comment.user?.login, owner) && firstLine(comment.body) === marker,
     );
@@ -271,10 +292,16 @@ async function saveComment(api, { repository, number, headSha, marker, author, b
   }
   if (currentHead !== headSha) return undefined;
   if (existing !== undefined) {
-    const comment = await request(api, 'PATCH', `${issues}/comments/${existing.id}`, { body });
+    const comment = await request(
+      api,
+      'PATCH',
+      `${issues}/comments/${existing.id}`,
+      { body },
+      COMMENT,
+    );
     return { verb: 'Updated', comment, owner };
   }
-  const comment = await request(api, 'POST', `${issues}/${number}/comments`, { body });
+  const comment = await request(api, 'POST', `${issues}/${number}/comments`, { body }, COMMENT);
   return { verb: 'Posted', comment, owner };
 }
 

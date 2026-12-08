@@ -60,7 +60,6 @@ export declare function configDifferences(base: Configured, head: Configured): D
 export declare function configPath(name: string): string[] | undefined;
 export declare function configSelectors(label: string, given: readonly string[] | undefined): ConfigSelector[];
 export declare function configValue(config: Record<string, unknown> | undefined, path: readonly string[]): unknown;
-export declare function fieldMatch(text: string): FieldMatch;
 export declare function selectConfigs(all: readonly HistoryRun[], selectors: readonly ConfigSelector[], evalName?: string, path?: string): RunSelection;
 
 === dist/esm/model/summary.d.ts ===

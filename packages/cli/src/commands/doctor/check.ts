@@ -1,4 +1,4 @@
-export type Status = 'ok' | 'warn' | 'fail';
+type Status = 'ok' | 'warn' | 'fail';
 
 /** One line of the doctor report. Every status but `ok` has a one-line fix. */
 export interface Check {

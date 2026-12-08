@@ -20,6 +20,7 @@ import type { Syntax } from '../src/commands/init/options.js';
 import { scripts } from '../src/commands/init/plan.js';
 import { NODE_TEST_TAP_FLAGS } from '../src/commands/node-test-report.js';
 import type { Io } from '../src/commands/output.js';
+import { symlinkForTest } from './helpers.js';
 
 // A folder that the process may not read: `readdirSync` fails for a path with `locked` in it.
 vi.mock('node:fs', async (original) => {
@@ -49,6 +50,7 @@ const fixture = JSON.parse(
   rows: {
     name: string;
     files: Record<string, string>;
+    links?: Record<string, string>;
     dir?: string;
     git?: boolean;
     args: string[];
@@ -118,7 +120,7 @@ async function init(root: string, args: string[] = []) {
 }
 
 describe('trialkit doctor on the shared rows', () => {
-  it.each(fixture.rows)('$name', async (row) => {
+  it.for(fixture.rows)('$name', async (row, { skip }) => {
     const text = (value: string) =>
       value
         .replaceAll('$run', JSON.stringify(fixture.runStarted))
@@ -126,6 +128,8 @@ describe('trialkit doctor on the shared rows', () => {
     const root = scratch(
       Object.fromEntries(Object.entries(row.files).map(([k, v]) => [k, text(v)])),
     );
+    for (const [path, target] of Object.entries(row.links ?? {}))
+      symlinkForTest(target, join(root, path), 'file', skip);
     if (row.git) expect(spawnSync('git', ['init', '-q'], { cwd: root }).status).toBe(0);
     process.chdir(root);
     const { byName } = await checks(row.dir ? join(root, row.dir) : root, row.args);
@@ -440,18 +444,14 @@ describe('trialkit doctor runtime', () => {
 describe('trialkit doctor cassettes', () => {
   const cassette = JSON.stringify({ version: 1, entries: [] });
 
-  it('reads a symlinked cassette file, so a bad one fails', async () => {
+  it('reads a symlinked cassette file, so a bad one fails', async ({ skip }) => {
     const root = scratch({ 'target/bad.json': '{}', 'cassettes/placeholder.txt': 'x' });
-    try {
-      symlinkSync(join(root, 'target', 'bad.json'), join(root, 'cassettes', 'link.json'), 'file');
-    } catch (error) {
-      if (
-        ['EPERM', 'EACCES', 'ENOSYS'].includes((error as NodeJS.ErrnoException).code ?? '') &&
-        !process.env['CI']
-      )
-        return;
-      throw error;
-    }
+    symlinkForTest(
+      join(root, 'target', 'bad.json'),
+      join(root, 'cassettes', 'link.json'),
+      'file',
+      skip,
+    );
     process.chdir(root);
     const found = (await checks(root, ['--cassettes', 'cassettes'])).byName.get('cassettes');
     expect(found).toMatchObject({ status: 'fail' });
@@ -486,6 +486,26 @@ describe('trialkit doctor cassettes that are not regular files', () => {
     const found = (await checks(root, ['--cassettes', 'cassettes'])).byName.get('cassettes');
     expect(found).toMatchObject({ status: 'warn' });
     expect(found?.message).toContain('pipe.json');
+  });
+});
+
+describe('trialkit doctor on a package.json that is not valid JSON', () => {
+  it('names the file, and accepts a byte order mark', async () => {
+    const root = scratch({ 'package.json': '{"name":' });
+    const bad = await doctor(root);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain(`trialkit: ${join(root, 'package.json')}: not valid JSON (`);
+    writeFileSync(join(root, 'package.json'), '\uFEFF{}');
+    expect((await doctor(root)).stderr).toBe('');
+  });
+
+  it('names the manifest of an installed package', async () => {
+    const root = scratch({ 'package.json': '{}', 'node_modules/@trialkit/core/package.json': '' });
+    const bad = await doctor(root);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain(
+      `${join(root, 'node_modules', '@trialkit', 'core', 'package.json')}: not valid JSON (`,
+    );
   });
 });
 

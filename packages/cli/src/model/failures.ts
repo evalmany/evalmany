@@ -1,8 +1,8 @@
 import type { CaseRecord, CheckRecord } from '../read/types.js';
-import { compareNames } from '../util.js';
+import { compareNames, firstCodePoints } from '../util.js';
 import type { ErrorEvidence, FailureCategory, GateReasons, NotCompared } from './types.js';
 
-export const FAILURE_CATEGORIES: readonly FailureCategory[] = [
+const FAILURE_CATEGORIES: readonly FailureCategory[] = [
   'quality-regression',
   'errors-infrastructure',
   'errors-misuse',
@@ -62,8 +62,8 @@ function shortErrorMessage(message: string | undefined): string {
     const host = authority.slice(authority.lastIndexOf('@') + 1);
     safe = `${first.slice(0, cut.index)}${scheme}${host}[path]`;
   }
-  const chars = Array.from(safe || 'message not recorded');
-  return chars.length > 200 ? `${chars.slice(0, 200).join('')}…` : chars.join('');
+  const { text, rest } = firstCodePoints(safe || 'message not recorded', 200);
+  return rest === '' ? text : `${text}…`;
 }
 
 /** Copy only error-bearing flip fields; never change the input history. */
@@ -107,6 +107,11 @@ export function failureCategories(
     if (failure.cost) categories.add('cost');
   }
   for (const error of errors) categories.add(`errors-${error.errorClass}`);
+  return ordered(categories);
+}
+
+/** The categories of the set, in the order of `FAILURE_CATEGORIES`. */
+function ordered(categories: ReadonlySet<FailureCategory>): FailureCategory[] {
   return FAILURE_CATEGORIES.filter((category) => categories.has(category));
 }
 
@@ -127,12 +132,12 @@ export function unpairedCategories(series: NotCompared): FailureCategory[] {
   )
     categories.add('coverage');
   if (series.cost) categories.add('cost');
-  return FAILURE_CATEGORIES.filter((category) => categories.has(category));
+  return ordered(categories);
 }
 
 export function totalCategories(
   series: readonly { failureCategories: FailureCategory[] }[],
 ): FailureCategory[] {
   const categories = new Set(series.flatMap((item) => item.failureCategories));
-  return FAILURE_CATEGORIES.filter((category) => categories.has(category));
+  return ordered(categories);
 }

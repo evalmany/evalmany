@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from trialkit.cli import main
@@ -118,3 +122,18 @@ def test_double_dash_preserves_option_looking_paths() -> None:
     comparison = parse(["compare", "--format=json", "--", "--base", "--head"])
     assert comparison.paths == ["--base", "--head"]
     assert comparison.format == "json"
+
+
+_OPTION_ERRORS = json.loads(
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/option-errors.json").read_text(
+        "utf-8"
+    )
+)["rows"]
+
+
+@pytest.mark.parametrize("row", _OPTION_ERRORS, ids=lambda row: " ".join(row["argv"]))
+def test_option_errors_on_the_shared_rows(
+    row: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(row["argv"]) == 2
+    assert capsys.readouterr().err.split("\n")[0] == f"trialkit: {row['error']}"

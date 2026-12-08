@@ -95,7 +95,7 @@ describe('trialkit', () => {
     [['report', 'history', '--since', '2026/10/02'], '--since must be an ISO 8601 date'],
     [['report', 'history', '--since', 'Oct 2 2026'], '--since must be an ISO 8601 date'],
     [['report', 'history', '--bogus'], "Unknown option '--bogus'"],
-    [['report', 'history', '--eval'], "Option '--eval <value>' argument missing"],
+    [['report', 'history', '--eval'], "Option '--eval' argument missing"],
   ])('exits 2 for %j', async (argv, message) => {
     const { code, stderr } = await cli(...argv.map((arg) => (arg === 'history' ? dir : arg)));
     expect(code).toBe(2);
@@ -433,7 +433,7 @@ describe('trialkit compare', () => {
     [['compare', 'BASE', 'HEAD', '--since', '2026-10-01'], '--since is an option of report'],
     [['compare', 'BASE', 'HEAD', '--last', '3'], '--last is an option of report'],
     [['compare', 'BASE', 'HEAD', '--bogus'], "Unknown option '--bogus'"],
-    [['compare', 'BASE', 'HEAD', '--out'], "Option '--out <value>' argument missing"],
+    [['compare', 'BASE', 'HEAD', '--out'], "Option '--out' argument missing"],
     [
       ['report', 'BASE', '--fail-on-regression'],
       '--fail-on-regression is an option of compare, not of report',
@@ -912,7 +912,7 @@ describe('trialkit compare: the regression rule', () => {
       ['--gate-flips', 'billing', '--gate-flips', 'none'],
       '--gate-flips "none" cannot be combined with other values, got "billing", "none"',
     ],
-    [['--gate-flips'], "Option '--gate-flips <value>' argument missing"],
+    [['--gate-flips'], "Option '--gate-flips' argument missing"],
     [['--no-gate-rate=false'], "Option '--no-gate-rate' does not take an argument"],
   ])('exits 2 for %j', async (flags, message) => {
     const { code, stderr } = await compare('flaky', ...flags);

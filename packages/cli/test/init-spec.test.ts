@@ -8,7 +8,7 @@ import { main } from '../src/cli.js';
 import { type Project, workflowPath } from '../src/commands/init/detect.js';
 import { updateGitignore } from '../src/commands/init/gitignore.js';
 import { diff, type FilePlan } from '../src/commands/init/plan.js';
-import { workflowStatus } from '../src/commands/init/workflow.js';
+import { fill, workflowStatus } from '../src/commands/init/workflow.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const FIXTURES = new URL('../../../spec/fixtures/init/', import.meta.url);
@@ -33,6 +33,13 @@ const DIFFERENT: Record<Role, string> = {
   manifest: '{"name":"x"}\n',
 };
 
+const fillRows: {
+  why: string;
+  template: string;
+  values: Record<string, string>;
+  result?: string;
+  error?: string;
+}[] = fixture('workflow-fill.json');
 const markerRows: { why: string; text: string; status: string }[] = fixture('workflow-marker.json');
 const nameRows: { folder: string | null; file: string }[] = fixture('workflow-names.json');
 const updateRows: { why: string; before: string | null; after: string }[] =
@@ -94,6 +101,11 @@ function action(stdout: string, path: string): string | undefined {
 describe('the shared rules of trialkit init', () => {
   it.each(markerRows)('the marker and hash of a workflow: $why', ({ text, status }) => {
     expect(workflowStatus(text)).toBe(status);
+  });
+
+  it.each(fillRows)('fills a workflow template: $why', ({ template, values, result, error }) => {
+    if (error === undefined) expect(fill(template, values)).toBe(result);
+    else expect(() => fill(template, values)).toThrow(error);
   });
 
   it.each(nameRows)('names the workflow file $file', ({ folder, file }) => {

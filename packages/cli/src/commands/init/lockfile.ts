@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import type { Project } from './detect.js';
+import { object, type Project, readJsonFile } from './detect.js';
 import type { PackageManager } from './options.js';
 
 const LOCKFILES: Record<PackageManager, readonly string[]> = {
@@ -12,12 +12,6 @@ const LOCKFILES: Record<PackageManager, readonly string[]> = {
 
 const hasLockfile = (folder: string, pm: PackageManager): boolean =>
   LOCKFILES[pm].some((name) => existsSync(join(folder, name)));
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -211,8 +205,7 @@ function workspacePatterns(folder: string, pm: PackageManager): string[] {
   try {
     if (pm === 'pnpm')
       return pnpmPackages(readFileSync(join(folder, 'pnpm-workspace.yaml'), 'utf8'));
-    const manifest: unknown = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
-    const workspaces = object(manifest)['workspaces'];
+    const workspaces = object(readJsonFile(join(folder, 'package.json')))['workspaces'];
     return strings(Array.isArray(workspaces) ? workspaces : object(workspaces)['packages']);
   } catch {
     return [];

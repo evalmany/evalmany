@@ -1,6 +1,8 @@
 // How much of a history the reports show: the caps of each report, and how a long recorded text is
 // cut. The package README states the same numbers.
 
+import { firstCodePoints } from '../util.js';
+
 /** The Markdown report and the trace evidence in it, for `$GITHUB_STEP_SUMMARY` or a comment. */
 export const MARKDOWN_BYTES = 64 * 1024;
 /** The HTML report: one page. A bigger page is replaced by a notice. */
@@ -28,12 +30,12 @@ export function clip(text: string): {
   omitted: number;
 } {
   const limited = bounded(text, VALUE_BYTES);
-  const start = preview(limited.text, PREVIEW_CHARS);
+  const start = firstCodePoints(limited.text, PREVIEW_CHARS);
   const note =
     limited.omitted > 0 ? ` (${limited.omitted} characters omitted; see source JSONL)` : '';
   return {
     whole: `${limited.text}${note}`,
-    preview: start.clipped ? `${start.text}…` : undefined,
+    preview: start.rest === '' ? undefined : `${start.text}…`,
     omitted: limited.omitted,
   };
 }
@@ -41,18 +43,6 @@ export function clip(text: string): {
 /** The text, or the preview of a text of more than 300 characters (see `clip`). */
 export function shortText(text: string): string {
   return clip(text).preview ?? text;
-}
-
-/** The first `limit` characters of the text, and whether it has more. */
-function preview(text: string, limit: number): { text: string; clipped: boolean } {
-  let end = 0;
-  let count = 0;
-  for (const char of text) {
-    if (count === limit) return { text: text.slice(0, end), clipped: true };
-    end += char.length;
-    count++;
-  }
-  return { text, clipped: false };
 }
 
 /** Limit escaped value bytes, so markup expansion cannot evade the value limit. */

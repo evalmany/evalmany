@@ -1,6 +1,7 @@
 import { percent } from '@trialkit/core/internal';
 import type { EvalSummary, HistorySummary, PassKCase } from '../model/types.js';
 import type { TrialRecord, TrialRecordsByRun } from '../read/types.js';
+import { firstCodePoints } from '../util.js';
 import { type Block, escapeMarkdown, markdownRow, writeMarkdown } from './document.js';
 import { bounded, MARKDOWN_BYTES } from './limits.js';
 import { PAIRWISE_NOTE } from './pairwise.js';
@@ -343,8 +344,8 @@ function appendTrialTrace(
   budget: MarkdownTraceBudget,
 ): void {
   if (!(trial.spans?.length || trial.logs?.length)) return;
-  const run = escapeMarkdown(Array.from(runId).slice(0, 300).join(''));
-  const id = escapeMarkdown(Array.from(caseId).slice(0, 300).join(''));
+  const run = escapeMarkdown(firstCodePoints(runId, 300).text);
+  const id = escapeMarkdown(firstCodePoints(caseId, 300).text);
   const heading = `**Trace and logs** in run ${run}, case ${id}, trial ${trial.trial}${trial.outcome === undefined ? ' (No trial completion recorded)' : ''}:`;
   const headingBytes = encoder.encode(`${heading}\n\n\n`).byteLength;
   if (headingBytes + 128 > budget.remaining) {

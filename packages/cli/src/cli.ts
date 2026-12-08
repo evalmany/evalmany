@@ -71,12 +71,25 @@ function commandError(error: unknown, argv: readonly string[], io: Io): number {
     isParseArgsError(error)
   ) {
     io.stderr(
-      `trialkit: ${error.message}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
+      `trialkit: ${parseArgsMessage(error)}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
     );
     return 2;
   }
   io.stderr(`trialkit: ${errorMessage(error)}\n`);
   return 1;
+}
+
+/** `parseArgs` adds hints that change between Node versions; the Python CLI says it in one sentence. */
+function parseArgsMessage({ message }: Error): string {
+  // Node keeps the text after `=` in the name of an unknown option such as `--=value`.
+  const unknown = /^Unknown option '([^']+)'/.exec(message);
+  if (unknown) return `Unknown option '${(unknown[1] ?? '').split('=')[0]}'`;
+  const option =
+    /^Option '(?:-\w, )?(--[^' ]+?)(?: <value>)?' (argument missing|argument is ambiguous|does not take an argument)/.exec(
+      message,
+    );
+  if (!option) return message;
+  return `Option '${option[1]}' ${option[2] === 'does not take an argument' ? option[2] : 'argument missing'}`;
 }
 
 /** The errors that `parseArgs` throws for unknown options and missing values. */

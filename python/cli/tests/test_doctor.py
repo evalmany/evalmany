@@ -59,6 +59,7 @@ def test_shared_rows(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    symlink: Callable[[Path, Path, str], None],
 ) -> None:
     def text(value: str) -> str:
         return value.replace("$run", json.dumps(_FIXTURE["runStarted"])).replace(
@@ -66,6 +67,8 @@ def test_shared_rows(
         )
 
     _write(tmp_path, {name: text(value) for name, value in row["files"].items()})
+    for name, target in row.get("links", {}).items():
+        symlink(Path(target), tmp_path / name, "file")
     if row.get("git"):
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)

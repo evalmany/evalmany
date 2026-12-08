@@ -1,0 +1,32 @@
+{
+  "description": "Each row runs the command line `argv` and expects exit code 2 and the first line `trialkit: <error>` on the error stream. Both CLIs word these errors alike: the option as typed (never its value), and one sentence for a missing value.",
+  "rows": [
+    { "argv": ["report", "results", "--bogus"], "error": "Unknown option '--bogus'" },
+    { "argv": ["report", "results", "--bogus=secret"], "error": "Unknown option '--bogus'" },
+    { "argv": ["report", "results", "--=secret"], "error": "Unknown option '--'" },
+    { "argv": ["report", "results", "-q"], "error": "Unknown option '-q'" },
+    {
+      "argv": ["report", "results", "--help=secret"],
+      "error": "Option '--help' does not take an argument"
+    },
+    { "argv": ["report", "results", "--eval"], "error": "Option '--eval' argument missing" },
+    {
+      "argv": ["compare", "base", "head", "--k", "--no-gate-rate"],
+      "error": "Option '--k' argument missing"
+    },
+    {
+      "argv": ["compare", "base", "head", "--fail-on-regression=yes"],
+      "error": "Option '--fail-on-regression' does not take an argument"
+    },
+    { "argv": ["doctor", "--dir"], "error": "Option '--dir' argument missing" },
+    { "argv": ["init", "--wat"], "error": "Unknown option '--wat'" },
+    {
+      "argv": ["report", "results", "--base-config", "x", "--run", "y"],
+      "error": "--base-config is an option of compare, not of report"
+    },
+    {
+      "argv": ["compare", "base", "head", "--run", "y", "--last", "1"],
+      "error": "--last is an option of report, not of compare"
+    }
+  ]
+}

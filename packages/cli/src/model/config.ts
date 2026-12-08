@@ -172,7 +172,7 @@ function configAmbiguity(
  * So `x=1` is the number 1, `x="1"` is the string `1`, and `x=low` is the string `low`. Throws a
  * `TypeError` for JSON that no config can hold, such as a string with a lone surrogate.
  */
-export function fieldMatch(text: string): FieldMatch {
+function fieldMatch(text: string): FieldMatch {
   if (SHORT_HASH.test(text)) return { kind: 'shortHash', text };
   let json: unknown;
   try {

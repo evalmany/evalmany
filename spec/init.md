@@ -229,7 +229,7 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 
 ### Workflow agreement and workspace patterns
 
-The workflow is the only place where the two CLIs must agree on the structure of a job. The commands in its steps differ by ecosystem.
+The workflow is the only place where the two CLIs must agree on the structure of a job. Both fill [workflow-template.yml](workflow-template.yml): one pass replaces each `{{name}}` slot with a value that the CLI computes, and a slot without a value is an error. The slots hold what differs by ecosystem: the setup steps, the install, eval and check commands, and the quoted names. A line that starts with `{{?name}}` is part of the step only when the value is `true`: the base replay step has its `env:` lines in the TypeScript workflow and not in the Python one. [workflow-fill.json](fixtures/init/workflow-fill.json) pins the rules. [The golden workflows](../packages/cli/test/init/workflows) pin the bytes.
 
 Workspace patterns match path text case-sensitively on every operating system, not the contents of the filesystem.
 
@@ -291,7 +291,7 @@ The manifest rows differ in what an addition is and in what init cannot edit:
 
 - TypeScript adds two scripts. A script that exists with another text is a conflict that `--force` replaces, and so is a `scripts` value that is not an object. A duplicate key in `package.json` is an error (exit 1): init cannot tell which value counts.
 - Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the range of the lockstep release of `trialkit` (`>=0.1.0,<0.2`). A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
-- A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict.
+- A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict. The message names the file by its path (the TypeScript CLI uses an absolute path in every read error). A `package.json` may start with a byte order mark, as npm allows; `init` keeps it.
 
 ## Fixtures
 
@@ -301,6 +301,7 @@ The tests of both CLIs read [fixtures/init/](fixtures/init/). Each file is an ar
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [gitignore.json](fixtures/init/gitignore.json)               | `text` and whether it `ignored` `eval-results/`                                                                                                   |
 | [gitignore-update.json](fixtures/init/gitignore-update.json) | `before` (text, or `null` for no file) and the `after` text that init writes                                                                      |
+| [workflow-fill.json](fixtures/init/workflow-fill.json)       | a workflow `template`, its `values`, and the `result` or the `error`                                                                              |
 | [workflow-marker.json](fixtures/init/workflow-marker.json)   | `text` of a workflow file and its `status`                                                                                                        |
 | [workflow-names.json](fixtures/init/workflow-names.json)     | A project `folder` (`null` for the Git root) and the `file` of its workflow                                                                       |
 | [diff.json](fixtures/init/diff.json)                         | The `display` path, the `before` and `after` text (`null` for no file), `remove`, and the `diff` text                                             |

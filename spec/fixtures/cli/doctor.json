@@ -1,5 +1,5 @@
 {
-  "description": "Each row writes `files` (relative path to text) in a new folder and makes it the working folder; with `git`, it runs `git init` there first. In a file text, `$run` stands for the `runStarted` event as one JSON line and `$cassette` for the `cassette` as JSON. The row runs `doctor --dir <folder>/<dir> --format json` with `args` (`dir` defaults to the folder itself), then compares each check in `expect` with [status, fragment of the message]. A name in `absent` must not be listed.",
+  "description": "Each row writes `files` (relative path to text) in a new folder, then makes each `links` entry (relative path to link target text) a symbolic link, and makes the folder the working folder; a host that cannot make a link skips the row; with `git`, it runs `git init` there first. In a file text, `$run` stands for the `runStarted` event as one JSON line and `$cassette` for the `cassette` as JSON. The row runs `doctor --dir <folder>/<dir> --format json` with `args` (`dir` defaults to the folder itself), then compares each check in `expect` with [status, fragment of the message]. A name in `absent` must not be listed.",
   "runStarted": {
     "type": "RunStarted",
     "schemaVersion": 1,
@@ -175,6 +175,19 @@
       "args": ["--cassettes", "cassettes"],
       "expect": {
         "cassettes": ["fail", "b.json"]
+      }
+    },
+    {
+      "name": "a cassette entry that cannot be statted is skipped",
+      "files": {
+        "cassettes/a.json": "$cassette\n"
+      },
+      "links": {
+        "cassettes/loop.json": "loop.json"
+      },
+      "args": ["--cassettes", "cassettes"],
+      "expect": {
+        "cassettes": ["warn", "1 cassette read; skipped, not a regular file"]
       }
     },
     {
