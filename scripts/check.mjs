@@ -28,7 +28,12 @@ export function planCheck({ merge = false, cwd = process.cwd() } = {}) {
   const laneB = ['test:replay-sdks', 'verify:packages', 'smoke', 'parity', 'test:contract'];
   return {
     phases: [
-      [{ lane: 'setup', steps: ['lint', 'typecheck', 'build', 'check:api', 'sync:python'] }],
+      [
+        {
+          lane: 'setup',
+          steps: ['refresh:check', 'lint', 'typecheck', 'build', 'check:api', 'sync:python'],
+        },
+      ],
       [
         { lane: 'A', steps: ['test'] },
         { lane: 'B', steps: laneB.filter((step) => !skipped.includes(step)) },
@@ -40,9 +45,9 @@ export function planCheck({ merge = false, cwd = process.cwd() } = {}) {
 }
 
 function captureStep([bin, ...prefix], step) {
-  const command = step === 'test' ? 'test:prepared' : step;
+  const command = step === 'test' ? ['test:prepared'] : step.split(' ');
   return new Promise((resolve) => {
-    const child = spawn(bin, [...prefix, 'run', command], {
+    const child = spawn(bin, [...prefix, 'run', ...command], {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -59,10 +64,10 @@ function captureStep([bin, ...prefix], step) {
   });
 }
 
-const secondsSince = (start) => ((performance.now() - start) / 1000).toFixed(1);
+export const secondsSince = (start) => ((performance.now() - start) / 1000).toFixed(1);
 const status = (ok) => (ok ? 'ok' : 'FAILED');
 
-async function runLane({ lane, steps }, pnpm) {
+export async function runLane({ lane, steps }, pnpm) {
   const results = [];
   for (const step of steps) {
     const start = performance.now();
@@ -76,9 +81,12 @@ async function runLane({ lane, steps }, pnpm) {
   return results;
 }
 
-function printTimes(results, elapsed) {
+export function printTimes(results, elapsed) {
+  const width = (key, title) =>
+    Math.max(title.length, ...results.map((result) => result[key].length));
+  const [stepWidth, laneWidth] = [width('step', 'Step'), width('lane', 'Lane')];
   const row = (step, lane, seconds, state) =>
-    `${step.padEnd(18)}  ${lane.padEnd(6)}  ${seconds.padStart(7)}  ${state}`;
+    `${step.padEnd(stepWidth)}  ${lane.padEnd(laneWidth)}  ${seconds.padStart(7)}  ${state}`;
   console.log(`\n${row('Step', 'Lane', 'Seconds', 'Status')}`);
   for (const { step, lane, seconds, ok } of results)
     console.log(row(step, lane, seconds, status(ok)));

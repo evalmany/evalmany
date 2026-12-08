@@ -7,18 +7,18 @@ from pathlib import Path
 
 import pytest
 
-from python.core.tests.support import assert_wheel_license, assert_wheel_requirements, built_wheel
+from python.core.tests.support import (
+    assert_wheel_license,
+    assert_wheel_requirements,
+    built_wheel,
+    wheel_files,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_cases_wheel_contents_and_requirements(tmp_path: Path) -> None:
-    source = ROOT / "python/cases/src/trialkit/cases"
-    expected = {
-        f"trialkit/cases/{file.name}"
-        for file in source.iterdir()
-        if file.suffix in {".py", ".json"} or file.name == "py.typed"
-    }
+    expected = wheel_files(ROOT / "python/cases/src", "trialkit/cases")
     with built_wheel("trialkit-cases", tmp_path) as (archive, metadata):
         names = archive.namelist()
         assert {

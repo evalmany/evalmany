@@ -4,11 +4,13 @@ Instructions for coding agents and contributors in this repository. Layout, requ
 
 ## Commands
 
-Run `pnpm check:merge` before you merge and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
+Run `pnpm refresh` before every commit, `pnpm check:affected` while you work, `pnpm check:merge` before you merge and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
 
 ```sh
 pnpm install && uv sync
 pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the matrix itself is offline
+pnpm refresh            # before every commit: build, write every derived file, format (--check lists stale files and their fix)
+pnpm check:affected     # while you work: lints and tests what changed
 pnpm check:merge        # local merge gate; skips packaging and runner contracts when no release input changed
 pnpm check              # full release gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
@@ -23,7 +25,7 @@ pnpm docs:comparison    # write the README comparison block from docs/comparison
 pnpm test:comparison    # tests of the comparison generator and pages (also in pnpm test)
 pnpm test:replay-sdks    # real Python SDK generations and HTTPX floors/current on fake transports
 pnpm generate:templates # write what the templates of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)
-node scripts/generate-init.mjs # regenerate init goldens after a template change (build first; --check verifies)
+pnpm generate:init      # regenerate init goldens after a template change (build first; --check verifies)
 ```
 
 ## Areas
@@ -51,7 +53,14 @@ Each area has an `AGENTS.md` with the pitfalls of its code and a `CLAUDE.md` tha
 - **Version what you compare.** Change a scorer's `version` when its logic changes. A released judge template keeps its text: new text is a new version. Until the first publish, `pnpm generate:templates` rewrites a metric template in place.
 - **Contracts first.** A change to an event shape, a fixture or a judge template starts in `spec/`; update both implementations in the same change.
 - **Tests:** comprehensive, deterministic and isolated: realistic use, edge cases and each permutation of options that changes behavior. A fix gets a test that fails before it. A behavior that a doc promises gets a test that fails when it breaks: break the code once, see the test fail, and say so in the change. No wall-clock sleeps or bounds unless the test is about a real timer (say why in a comment). Test behavior a user can see; do not pin incidental text.
-- **Writing:** plain technical English in docs and comments (ASD-STE100 style): short sentences, active voice, one term for one thing. See [Communication](#communication).
+- **Writing:** plain technical English in docs and comments (ASD-STE100 style): short sentences, active voice, one term for one thing. See [Communication](#communication). A doc or comment states only what the code does. A guarantee word (never, always, every, only, cannot) needs a test that fails when it breaks. Never restructure spec text mechanically: a contract edit is a rule change, reviewed as code.
+
+## Review and fixes
+
+- **Reproduce first.** A finding needs a failure that you reproduced in realistic use. Adversarial callers of plain data (throwing getters, mutation while we read, cross-realm tricks, endless cause chains) are out of scope unless a doc promises otherwise.
+- **One rule, not patches.** When fixes keep spawning edge cases, replace them with one rule and delete the special cases.
+- **Two languages, one proof.** A rule that both languages implement is defined once in `spec/` and pinned once in `spec/fixtures/`; a hand-written test in one language is never the only proof.
+- **Derived files.** `pnpm refresh` regenerates every derived file ([table](CONTRIBUTING.md#derived-files)); never edit one by hand.
 
 ## Code
 
@@ -109,6 +118,8 @@ Mistakes made in this repository that span areas; check new code for them. Write
 - **Pitfall:** Wall-clock bounds fail under load. **Do this:** Compare `process.cpuUsage()` at two sizes, take the best of several rounds, set `timeout: 0` and prove sensitivity with a quadratic mutant. Vitest uses forks because tests call `process.chdir`. Root timeouts are safety nets.
 - **Pitfall:** `pnpm exec` in a mutation copy can rewrite shared `.bin` shims through a junction. **Do this:** Give the copy its own `dist`. Run Vitest by file and the venv Python with `PYTHONPATH` pointing to the copy. Never run `pnpm` or `uv` there; check that `node_modules/.modules.yaml` did not change.
 - **Pitfall:** A cleanup that swallows its own error (`unlink(path).catch(() => undefined)`, `contextlib.suppress(OSError)`) leaves a draft that blocks the next write, and nobody learns of it. **Do this:** Report the left-over path in an error with the first error as `cause` (`__cause__`); pass a Python interrupt on as it is, with the report as a note. Test it with a failing delete.
+- **Pitfall:** The gate fails on a file that you did not run: a stale snapshot, golden, template or format, or a test of another package. **Do this:** Run `pnpm refresh` and `pnpm check:affected` before you hand off.
+- **Pitfall:** Workers edit the main checkout through a relative path. **Do this:** Use absolute worktree paths in every task and edit.
 
 ## Keep the docs current
 

@@ -11,24 +11,9 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from python.core.tests.support import assert_wheel_license
+from python.core.tests.support import assert_wheel_license, wheel_files
 
 ROOT = Path(__file__).resolve().parents[3]
-MODULES = {
-    "__init__.py",
-    "_cassette.py",
-    "_close.py",
-    "_errors.py",
-    "_files.py",
-    "_http.py",
-    "_json.py",
-    "_state.py",
-    "_transport.py",
-    "_types.py",
-    "httpx.py",
-    "httpx2.py",
-    "py.typed",
-}
 
 
 def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
@@ -57,9 +42,9 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
     (wheel,) = tmp_path.glob("*.whl")
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
-        assert {name for name in names if not name.endswith("/") and ".dist-info/" not in name} == {
-            f"trialkit/replay/{name}" for name in MODULES
-        }
+        assert {
+            name for name in names if not name.endswith("/") and ".dist-info/" not in name
+        } == wheel_files(ROOT / "python/replay/src", "trialkit/replay")
         assert "trialkit/__init__.py" not in names
         (metadata_name,) = [name for name in names if name.endswith(".dist-info/METADATA")]
         metadata = email.message_from_bytes(archive.read(metadata_name))

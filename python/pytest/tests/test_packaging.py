@@ -1,7 +1,8 @@
 """The wheel of the distribution: what it holds, how pytest finds the plugin, and its metadata.
 
-The tests build the real wheel with `uv build` and open it. A list of files that a test builds from
-`src/` cannot see a wrong `module-name`, a missing `py.typed` or a changed entry point.
+The tests build the real wheel with `uv build` and open it. The expected files come from `src/`, so
+a new module needs no edit; the wheel shows a wrong `module-name`, a missing `py.typed` or a changed
+entry point.
 
 pytest marks the modules of an installed plugin for assertion rewriting from the file list of its
 distribution (`_iter_rewritable_modules` in `_pytest.config`). A namespace package such as
@@ -31,7 +32,7 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 
-from python.core.tests.support import assert_wheel_license
+from python.core.tests.support import assert_wheel_license, wheel_files
 from python.pytest.tests.environment import lacking
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -114,14 +115,10 @@ def relative_links(markdown: str) -> list[str]:
 def test_the_wheel_holds_the_api_and_the_plugin_and_nothing_else(wheel: Wheel) -> None:
     modules = {file for file in wheel.files if ".dist-info/" not in file}
 
-    assert modules == {
-        "trialkit/pytest/__init__.py",
-        "trialkit/pytest/py.typed",
-        "pytest_trialkit/__init__.py",
-        "pytest_trialkit/_form.py",
-        "pytest_trialkit/_runs.py",
-        "pytest_trialkit/py.typed",
-    }
+    source = ROOT / "python/pytest/src"
+    assert modules == wheel_files(source, "trialkit/pytest") | wheel_files(
+        source, "pytest_trialkit"
+    )
     # Core and the other trialkit packages share the namespace: no file may be at its top.
     assert "trialkit/__init__.py" not in wheel.files
 

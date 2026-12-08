@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { planCheck } from '../check.mjs';
 import { withTimeout } from '../child-process.mjs';
-import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
+import { pnpmEnv, scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 
 const script = join(import.meta.dirname, '..', 'check.mjs');
 const scratch = scratchFolders();
-const setup = ['lint', 'typecheck', 'build', 'check:api', 'sync:python'];
+const setup = ['refresh:check', 'lint', 'typecheck', 'build', 'check:api', 'sync:python'];
 const laneB = ['test:replay-sdks', 'verify:packages', 'smoke', 'parity', 'test:contract'];
 const finish = ['check:docs', 'check:changed'];
 
@@ -142,13 +142,9 @@ async function runGate(fail, { merge = false, native = false } = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
       killSignal: 'SIGKILL',
       cwd,
-      env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'npm_execpath'),
-        ),
-        npm_execpath: native ? process.execPath : join(cwd, dir, 'fake-pnpm.mjs'),
+      env: pnpmEnv(native ? process.execPath : join(cwd, dir, 'fake-pnpm.mjs'), {
         FAIL_STEPS: fail.join(','),
-      },
+      }),
     }),
   );
   let stdout = '';
@@ -238,5 +234,5 @@ it('lets lane A finish after lane B fails, and does not start the finish phase',
 it('does not start either lane when setup fails', async () => {
   const { status, stdout } = await runGate(['typecheck']);
   expect(status).toBe(1);
-  expect(startedSteps(stdout)).toEqual(['lint', 'typecheck']);
+  expect(startedSteps(stdout)).toEqual(['refresh:check', 'lint', 'typecheck']);
 });

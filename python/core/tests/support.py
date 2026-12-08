@@ -76,6 +76,19 @@ def built_wheel(distribution: str, destination: Path) -> Iterator[tuple[zipfile.
         yield archive, message_from_bytes(archive.read(metadata))
 
 
+def wheel_files(src: Path, package: str) -> set[str]:
+    """The files that a wheel holds for `package` (`trialkit/cases`), read from the source tree.
+
+    A module, data file or `py.typed` that is in `src/` and not in the wheel fails the test; a new
+    module needs no edit here.
+    """
+    return {
+        f"{package}/{file.name}"
+        for file in (src / package).iterdir()
+        if file.suffix in {".py", ".json"} or file.name == "py.typed"
+    }
+
+
 def assert_wheel_requirements(metadata: Message, *expected: str) -> None:
     """Compare normalized requirements without dropping duplicates or requiring a header order."""
     assert Counter(map(Requirement, metadata.get_all("Requires-Dist", []))) == Counter(

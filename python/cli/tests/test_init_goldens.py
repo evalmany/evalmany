@@ -289,7 +289,7 @@ def test_the_goldens_are_current(tmp_path: Path) -> None:
     )
 
     assert result.stderr == ""
-    assert result.returncode == 0, result.stdout
+    assert result.returncode == 0, f"stale goldens:\n{result.stdout}Run pnpm generate:init-python"
     assert "Init goldens are current." in result.stdout
 
 

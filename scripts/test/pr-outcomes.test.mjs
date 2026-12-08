@@ -53,14 +53,17 @@ it('rebuilds the committed cassette and histories offline, with distinct fail an
       results.base.cases.map(({ caseId, inputHash }) => ({ caseId, inputHash })),
     );
   }
-  expect(json(join(root, 'cassette.json'))).toEqual(json(join(outcomesDir, 'cassette.json')));
+  const stale = 'The committed outcomes are stale: run pnpm generate:outcomes';
+  expect(json(join(root, 'cassette.json')), stale).toEqual(
+    json(join(outcomesDir, 'cassette.json')),
+  );
 
   for (const name of histories) {
     const files = readdirSync(join(root, name));
-    expect(files).toEqual(readdirSync(join(outcomesDir, name)));
+    expect(files, stale).toEqual(readdirSync(join(outcomesDir, name)));
     for (const file of files) {
       const text = readFileSync(join(root, name, file), 'utf8');
-      expect(text).toBe(readFileSync(join(outcomesDir, name, file), 'utf8'));
+      expect(text, stale).toBe(readFileSync(join(outcomesDir, name, file), 'utf8'));
       expect(text).not.toContain('"stack"');
     }
   }

@@ -30,6 +30,20 @@ export function writeFiles(dir, files) {
   }
 }
 
+/**
+ * The environment of a child that runs `pnpm` as `execpath`. Windows keeps one casing of a
+ * variable, so remove every spelling of `npm_execpath` first, or the real pnpm may win.
+ */
+export function pnpmEnv(execpath, extra = {}) {
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'npm_execpath'),
+    ),
+    npm_execpath: execpath,
+    ...extra,
+  };
+}
+
 /** A Git fixture must not use the checkout, configuration or hooks of the caller. */
 export function scratchGit(dir, inherited = process.env) {
   const env = {

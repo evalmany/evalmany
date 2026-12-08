@@ -4,28 +4,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from python.core.tests.support import assert_wheel_license, assert_wheel_requirements, built_wheel
+from python.core.tests.support import (
+    assert_wheel_license,
+    assert_wheel_requirements,
+    built_wheel,
+    wheel_files,
+)
 
-_MODULES = {
-    "__init__.py",
-    "_api.py",
-    "_connection.py",
-    "_history.py",
-    "_http.py",
-    "_mapping.py",
-    "_prompt.py",
-    "_reporter.py",
-    "_upload.py",
-    "py.typed",
-}
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
     with built_wheel("trialkit-report-mlflow", tmp_path) as (archive, metadata):
         names = archive.namelist()
-        assert {name for name in names if not name.endswith("/") and ".dist-info/" not in name} == {
-            f"trialkit/report_mlflow/{module}" for module in _MODULES
-        }
+        assert {
+            name for name in names if not name.endswith("/") and ".dist-info/" not in name
+        } == wheel_files(ROOT / "python/report-mlflow/src", "trialkit/report_mlflow")
         assert "trialkit/__init__.py" not in names
         assert metadata["Name"] == "trialkit-report-mlflow"
         assert_wheel_requirements(metadata, "trialkit-core>=0.1.0,<0.2")

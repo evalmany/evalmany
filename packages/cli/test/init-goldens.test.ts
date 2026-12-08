@@ -66,7 +66,7 @@ describe('init golden matrix', () => {
       timeout: 120_000,
     });
     expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
+    expect(result.status, `stale goldens:\n${result.stdout}Run pnpm generate:init`).toBe(0);
     expect(result.stdout).toContain('Init goldens are current.');
   });
 
