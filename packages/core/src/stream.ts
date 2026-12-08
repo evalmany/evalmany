@@ -1,3 +1,4 @@
+import { checkTrialDispatch } from './deadline.js';
 import { misuseError } from './errors.js';
 import { describeValue } from './text.js';
 import { untilAborted } from './trial.js';
@@ -20,14 +21,16 @@ export function fromStream<I, C, O>(
   return async (input, ctx) => {
     const started = performance.now();
     const chunks: C[] = [];
+    // App listeners can stop propagation on the public signal, not on this private view.
+    const view = AbortSignal.any([ctx.signal]);
     const source = iteratorOf(stream(input, ctx));
     try {
       for (;;) {
-        ctx.signal.throwIfAborted();
+        checkTrialDispatch(ctx);
         // A `for await` loop cannot leave while the source is stuck in next(); this race can.
-        const step = await untilAborted(source.next(), ctx.signal);
-        // The read can settle first, and the abort land before this task resumes.
-        ctx.signal.throwIfAborted();
+        const step = await untilAborted(source.next(), view);
+        // The read can settle first, and the abort or the deadline land before this task resumes.
+        checkTrialDispatch(ctx);
         if ((typeof step !== 'object' && typeof step !== 'function') || step === null) {
           throw misuseError(
             `fromStream: stream next() must return an object, got ${describeValue(step)}`,
@@ -40,8 +43,8 @@ export function fromStream<I, C, O>(
     } finally {
       close(source);
     }
-    // The end of the stream, or the close of the source, can have aborted the signal.
-    ctx.signal.throwIfAborted();
+    // The end of the stream, or the close of the source, can have ended the trial.
+    checkTrialDispatch(ctx);
     return collect(chunks);
   };
 }

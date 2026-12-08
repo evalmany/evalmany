@@ -312,6 +312,26 @@ describe('OpenTelemetry spansOf', () => {
     expect(Object.isFrozen(imported.attributes)).toBe(true);
   });
 
+  it('refuses the span after the limit before it reads that span or any later one', () => {
+    let reads = 0;
+    const counted = Array.from({ length: 1002 }, (_, index) => ({
+      ...readable(),
+      spanContext: () => ({
+        traceId: TRACE_ID,
+        spanId: (index + 1).toString(16).padStart(16, '0'),
+      }),
+      get attributes() {
+        reads++;
+        return {};
+      },
+    }));
+
+    expect(caught(() => spansOf(counted)).message).toBe(
+      'spansOf: spans length must be at most 1000, got 1001',
+    );
+    expect(reads).toBe(1000);
+  });
+
   it('keeps core count, byte and depth limits after conversion', () => {
     const tooMany = Array.from({ length: 1001 }, (_, index) => new CapturedSpan(source(index + 1)));
     expect(caught(() => spansOf(tooMany)).message).toContain('at most 1000');

@@ -625,3 +625,18 @@ def test_a_chunk_that_arrives_after_dispatch_closed_records_no_metric_in_from_st
         from_stream(lambda _: _LateChunk(ctx), "".join)("in", ctx)
 
     assert ctx.metrics == {}
+
+
+def test_a_cancelled_close_does_not_replace_the_read_error_of_a_blocking_source() -> None:
+    class Source:
+        def __iter__(self) -> Source:
+            return self
+
+        def __next__(self) -> str:
+            raise ValueError("read failed")
+
+        def close(self) -> None:
+            raise asyncio.CancelledError("close cancelled")
+
+    with pytest.raises(ValueError, match="read failed"):
+        from_stream(lambda _: Source(), "".join)("in", trial_context())

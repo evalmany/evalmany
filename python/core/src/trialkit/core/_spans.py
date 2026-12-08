@@ -101,8 +101,7 @@ def validate_span(
     `prior` contains accepted IDs; `prior_bytes` is their array's byte count (2 for no span). A
     message starts with `label`, the call that the caller made: `ctx.span` by default.
     """
-    if len(prior) >= _MAX_SPANS:
-        _invalid(label, f"spans length must be at most {_MAX_SPANS}", len(prior) + 1)
+    check_span_count(label, len(prior) + 1)
     if not _is_plain_object(value):
         _invalid(label, "span must be an object", value)
     _reject_unexpected(value, label)
@@ -156,6 +155,12 @@ def validated_span_list(value: object, label: str) -> list[Span]:
         spans.append(span)
         ids.add(span["spanId"])
     return spans
+
+
+def check_span_count(label: str, count: int) -> None:
+    """Refuses a span list of `count` spans that is longer than the limit; `spans_of` asks first."""
+    if count > _MAX_SPANS:
+        _invalid(label, f"spans length must be at most {_MAX_SPANS}", count)
 
 
 def span_error(label: str, rule: str, value: object) -> TypeError:

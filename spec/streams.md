@@ -45,7 +45,7 @@ The trial can end while the task reads: a timeout or a stopped run.
 2. An abort that arrives as the last read ends (a chunk, or the end of the stream), or while the source closes, gives no `collect`.
 3. The task throws the abort: the signal's reason in TypeScript, `asyncio.CancelledError` in Python.
 
-TypeScript stops waiting for a read when its signal aborts. In Python the runner cancels the asyncio task, and the cancellation interrupts an async read. `from_stream` is blocking Python: it cannot interrupt `next()`, so a source stuck there ends with the worker thread, which core abandons at the trial deadline.
+Both languages treat a passed trial deadline as the end of the trial, also before the timer fires. TypeScript stops waiting for a read when the trial's signal aborts, even when an app listener stops that event for other listeners. In Python the runner cancels the asyncio task, and the cancellation interrupts an async read. `from_stream` is blocking Python: it cannot interrupt `next()`, so a source stuck there ends with the worker thread, which core abandons at the trial deadline.
 
 ## Fixture
 

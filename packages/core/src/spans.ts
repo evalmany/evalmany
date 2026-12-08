@@ -65,9 +65,7 @@ export function validateSpan(
   priorBytes: number,
   label = 'ctx.span',
 ): { span: Span; bytes: number } {
-  if (prior.size >= MAX_SPANS) {
-    invalid(label, `spans length must be at most ${MAX_SPANS}`, prior.size + 1);
-  }
+  checkSpanCount(label, prior.size + 1);
   requireSpanObject(value, label);
   const { name, spanId, parentSpanId: rawParent, start, end, attributes, status } = value;
   if (typeof name !== 'string' || name === '') {
@@ -99,6 +97,11 @@ export function validateSpan(
     invalid(label, `spans must not exceed ${MAX_SPAN_BYTES} UTF-8 bytes`, bytes);
   }
   return { span: Object.freeze(span), bytes };
+}
+
+/** Refuses a span list of `count` spans that is longer than the limit; the converters ask first. */
+export function checkSpanCount(label: string, count: number): void {
+  if (count > MAX_SPANS) invalid(label, `spans length must be at most ${MAX_SPANS}`, count);
 }
 
 function requireSpanObject(

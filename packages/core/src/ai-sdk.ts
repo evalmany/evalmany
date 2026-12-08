@@ -1,5 +1,11 @@
 import { isObject } from './json.js';
-import { type Span, type SpanAttributes, spanError, validateSpans } from './spans.js';
+import {
+  checkSpanCount,
+  type Span,
+  type SpanAttributes,
+  spanError,
+  validateSpans,
+} from './spans.js';
 
 type Json = SpanAttributes[string];
 
@@ -61,6 +67,7 @@ export async function spansOfAiSdk(result: Result): Promise<Span[]> {
   // SDK 7 has responseMessages on the result; its step messages are already local.
   const history: unknown[] | undefined = 'responseMessages' in result ? undefined : [];
   for (const item of steps) {
+    checkSpanCount('spansOfAiSdk', spans.length + 1);
     const step = asRecord(item, 'step');
     const response = recordField(step, 'response');
     const fresh = messagesOf(step, response, history);
@@ -123,6 +130,7 @@ function appendToolSpans(spans: Span[], step: object, parentSpanId: string, pref
   }
   const { results, errors } = toolObservations(step);
   for (const item of calls) {
+    checkSpanCount('spansOfAiSdk', spans.length + 1);
     const call = asRecord(item, 'tool call');
     const toolName = requiredString(call, 'toolName');
     const toolCallId = requiredString(call, 'toolCallId');

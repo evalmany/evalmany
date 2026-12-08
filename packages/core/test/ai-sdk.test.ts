@@ -72,6 +72,38 @@ const STEPS = [
 ] as const;
 
 describe('spansOf', () => {
+  it('refuses the tool call after the limit before it reads that call', async () => {
+    let reads = 0;
+    // The chat span and 999 tool spans fill the limit; the 1000th call would be span 1001.
+    const toolCalls = Array.from({ length: 1000 }, (_, index) => ({
+      get toolName() {
+        reads++;
+        return 'lookup';
+      },
+      toolCallId: `call-${index}`,
+    }));
+
+    await expect(spansOf({ steps: [{ toolCalls }] })).rejects.toThrow(
+      'spansOfAiSdk: spans length must be at most 1000, got 1001',
+    );
+    expect(reads).toBe(999);
+  });
+
+  it('refuses the step after the limit before it reads that step', async () => {
+    let reads = 0;
+    const steps = Array.from({ length: 1001 }, () => ({
+      get finishReason() {
+        reads++;
+        return 'stop';
+      },
+    }));
+
+    await expect(spansOf({ steps })).rejects.toThrow(
+      'spansOfAiSdk: spans length must be at most 1000, got 1001',
+    );
+    expect(reads).toBe(1000);
+  });
+
   it('converts generateText steps to validated model and ordered tool operations', async () => {
     const spans = await spansOf({ steps: STEPS });
     expect(validateSpans(spans)).toEqual(spans);

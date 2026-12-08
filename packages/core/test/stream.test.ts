@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isMisuse } from '../src/errors.js';
+import { runEval } from '../src/index.js';
 import { fromStream } from '../src/stream.js';
 import type { TrialContext } from '../src/types.js';
 import { readSpec } from './helpers.js';
@@ -130,6 +131,63 @@ describe('fromStream', () => {
     await expect(fromStream(iterable, (parts) => parts.join(''))('in', ctx)).rejects.toThrow(
       'the trial ended',
     );
+  });
+});
+
+describe('fromStream in a trial that runs out of time', () => {
+  const base = {
+    name: 'stream',
+    dataset: { cases: [{ id: 'a', input: 'in' }] },
+    scorers: [{ name: 'check', version: '1', score: () => ({ value: 1, pass: true }) }],
+  };
+
+  it('does not collect when the deadline passed while the last read ran, before the timer fired', async () => {
+    // The clock jumps past the limit inside next(), so no timer has had a turn to abort the signal.
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const collect = vi.fn((parts: string[]) => parts.join(''));
+      const task = fromStream((): AsyncIterable<string> => {
+        const iterator: AsyncIterator<string> = {
+          next: () => {
+            now = 25;
+            return Promise.resolve({ value: undefined, done: true });
+          },
+        };
+        return { [Symbol.asyncIterator]: () => iterator };
+      }, collect);
+
+      const result = await runEval({ ...base, task }, { trialTimeoutMs: 10 });
+
+      expect(result.cases[0]?.reason).toBe('TimeoutError: trial timed out after 10 ms');
+      expect(collect).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('closes a hanging source when an app listener stops the public signal event', async () => {
+    let closes = 0;
+    const task = fromStream(
+      (_input: string, ctx): AsyncIterable<string> => {
+        ctx.signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+        const iterator: AsyncIterator<string> = {
+          next: () => new Promise<IteratorResult<string>>(() => {}),
+          return: () => {
+            closes++;
+            return Promise.resolve({ value: undefined, done: true });
+          },
+        };
+        return { [Symbol.asyncIterator]: () => iterator };
+      },
+      (parts) => parts.join(''),
+    );
+
+    // A real timer: the trial's own timer must end the read.
+    const result = await runEval({ ...base, task }, { trialTimeoutMs: 20 });
+
+    expect(result.cases[0]?.reason).toBe('TimeoutError: trial timed out after 20 ms');
+    expect(closes).toBe(1);
   });
 });
 

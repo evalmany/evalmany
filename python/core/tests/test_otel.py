@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
@@ -161,6 +163,57 @@ def test_mapping_and_tuple_attributes_become_core_json_and_are_isolated() -> Non
         "nested": {"value": 1},
         "values": ["first", {"item": 1}],
     }
+
+
+class _FreshItems(dict[str, object]):
+    """A mapping that builds new containers on each read, as a lazy SDK attribute view can."""
+
+    def __init__(self, marker: int) -> None:
+        super().__init__()
+        self._marker = marker
+
+    def items(self) -> Any:
+        return [("marker", [self._marker])]
+
+
+def test_attributes_that_build_a_new_container_on_each_read_keep_their_own_values() -> None:
+    source = _captured([_source(1)])[0]
+    source.attributes = {str(index): _FreshItems(index) for index in range(32)}
+
+    imported = cast(
+        "dict[str, Any]", spans_of(cast("list[ReadableSpan]", [source]))[0]["attributes"]
+    )
+
+    assert {key: value["marker"][0] for key, value in imported.items()} == {
+        str(index): index for index in range(32)
+    }
+
+
+def test_the_span_after_the_limit_is_refused_before_it_is_read_from_an_endless_iterable() -> None:
+    reads = 0
+    pulled = 0
+
+    class Counted(_CapturedSpan):
+        @property
+        def attributes(self) -> object:
+            nonlocal reads
+            reads += 1
+            return {}
+
+        @attributes.setter
+        def attributes(self, _: object) -> None:
+            pass
+
+    def endless() -> Iterator[object]:
+        nonlocal pulled
+        for index in itertools.count(1):
+            pulled += 1
+            yield Counted(_source(index))
+
+    with pytest.raises(TypeError, match=r"spans_of: spans length must be at most 1000, got 1001"):
+        spans_of(cast("Iterator[ReadableSpan]", endless()))
+
+    assert (reads, pulled) == (1000, 1001)
 
 
 def test_core_count_byte_and_depth_limits_apply_after_import() -> None:

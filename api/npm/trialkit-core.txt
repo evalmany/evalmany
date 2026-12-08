@@ -876,6 +876,7 @@ export interface ToolCall {
     index: number;
     error?: true;
 }
+export declare function checkSpanCount(label: string, count: number): void;
 export declare function modelCallsOf(spans: readonly Span[]): ModelCall[];
 export declare function spanError(label: string, rule: string, value: unknown): TypeError;
 export declare function toolCallsOf(spans: readonly Span[]): ToolCall[];
@@ -2303,6 +2304,7 @@ export interface ToolCall {
     index: number;
     error?: true;
 }
+export declare function checkSpanCount(label: string, count: number): void;
 export declare function modelCallsOf(spans: readonly Span[]): ModelCall[];
 export declare function spanError(label: string, rule: string, value: unknown): TypeError;
 export declare function toolCallsOf(spans: readonly Span[]): ToolCall[];

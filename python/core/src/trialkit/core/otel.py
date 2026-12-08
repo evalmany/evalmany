@@ -12,7 +12,7 @@ from trialkit.core._errors import misuse
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import read_json_int
 from trialkit.core._jsontext import nests_too_deep
-from trialkit.core._spans import Span, span_error, validate_spans
+from trialkit.core._spans import Span, check_span_count, span_error, validate_spans
 
 __all__ = [
     "ReadableSpan",
@@ -106,6 +106,9 @@ SourceContainer = Mapping[Any, object] | list[object] | tuple[object, ...]
 TargetContainer = dict[Any, object] | list[object]
 
 
+_Memo = dict[int, tuple[SourceContainer, TargetContainer]]
+
+
 class _Copy(NamedTuple):
     source: SourceContainer
     target: TargetContainer
@@ -147,6 +150,7 @@ def _import_spans(
     by_id: dict[str, _ImportedSpan] = {}
     trace_id: int | None = None
     for index, source in enumerate(iterator):
+        check_span_count("spans_of", index + 1)
         span = _import_span(source, index)
         if trace_id is None:
             trace_id = span.trace_id
@@ -223,7 +227,8 @@ def _json_shape(value: object, *, decode_attributes: bool = False) -> object:
     if target is None:
         return value
     source = cast("SourceContainer", value)
-    memo: dict[int, TargetContainer] = {id(source): target}
+    # The memo holds each source, so that no id is reused by a container that a read made.
+    memo: _Memo = {id(source): (source, target)}
     pending = [_Copy(source, target, decode_attributes)]
     while pending:
         current = pending.pop()
@@ -242,7 +247,7 @@ def _target_for(value: object) -> TargetContainer | None:
     return None
 
 
-def _copy_mapping(current: _Copy, memo: dict[int, TargetContainer], pending: list[_Copy]) -> None:
+def _copy_mapping(current: _Copy, memo: _Memo, pending: list[_Copy]) -> None:
     target = cast("dict[Any, object]", current.target)
     source = cast("Mapping[Any, object]", current.source)
     for key, raw_member in source.items():
@@ -250,24 +255,23 @@ def _copy_mapping(current: _Copy, memo: dict[int, TargetContainer], pending: lis
         target[key] = _normalized_member(member, memo, pending)
 
 
-def _copy_array(current: _Copy, memo: dict[int, TargetContainer], pending: list[_Copy]) -> None:
+def _copy_array(current: _Copy, memo: _Memo, pending: list[_Copy]) -> None:
     target = cast("list[object]", current.target)
     source = cast("list[object] | tuple[object, ...]", current.source)
     for member in source:
         target.append(_normalized_member(member, memo, pending))
 
 
-def _normalized_member(
-    member: object, memo: dict[int, TargetContainer], pending: list[_Copy]
-) -> object:
+def _normalized_member(member: object, memo: _Memo, pending: list[_Copy]) -> object:
     target = _target_for(member)
     if target is None:
         return member
-    known = memo.get(id(member))
+    source = cast("SourceContainer", member)
+    known = memo.get(id(source))
     if known is not None:
-        return known
-    memo[id(member)] = target
-    pending.append(_Copy(cast("SourceContainer", member), target, decode_attributes=False))
+        return known[1]
+    memo[id(source)] = (source, target)
+    pending.append(_Copy(source, target, decode_attributes=False))
     return target
 
 

@@ -92,7 +92,7 @@ def from_stream(
                 _record_first_chunk(ctx, started, chunks)
                 chunks.append(chunk)
         except BaseException:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(Exception, asyncio.CancelledError):
                 _close(source)
             raise
         _close(source)

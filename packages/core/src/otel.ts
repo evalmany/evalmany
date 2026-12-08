@@ -1,6 +1,6 @@
 import { misuse } from './brands.js';
 import { isObject, isPlainObject } from './json.js';
-import { type Span, spanError, validateSpans } from './spans.js';
+import { checkSpanCount, type Span, spanError, validateSpans } from './spans.js';
 import { optionNames, rejectUnknownKeys } from './validate.js';
 
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
@@ -114,6 +114,7 @@ function importSpans(readableSpans: readonly ReadableSpan[]): {
   const byId = new Map<string, ImportedSpan>();
   let traceId: string | undefined;
   for (const [index, readable] of readableSpans.entries()) {
+    checkSpanCount('spansOf', index + 1);
     const span = importSpan(readable, index);
     if (traceId === undefined) traceId = span.traceId;
     else if (span.traceId !== traceId) bad('spanContext().traceId', 'one trace id', span.traceId);
