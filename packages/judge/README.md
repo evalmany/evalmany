@@ -990,7 +990,7 @@ await writeCases('draft.yaml', result.rows);
 | `seed`             | `0`      | Integer from `0` to `4294967295` shown in the prompt as a nonce (not a model RNG seed).                                                                                                            |
 | `maxOutputTokens`  | `4096`   | Integer from `1` to `32768`, sent to the model. Enforced by the SDK or provider.                                                                                                                   |
 | `temperature`      | None     | Number from `0` to `2`. Unset sends no request field.                                                                                                                                              |
-| `requestTimeoutMs` | `120000` | Number above `0` and at most `2147483647`. Aborts the call (`signal`) at the deadline and ignores late replies.                                                                                    |
+| `requestTimeoutMs` | `120000` | Number above `0` and at most `2147483647`. Aborts the call (`signal`) at the deadline and discards a reply that comes after it.                                                                    |
 | `signal`           | None     | Stops generation, aborts the model call, and rejects with the abort reason.                                                                                                                        |
 
 ### Rules

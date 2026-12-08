@@ -111,7 +111,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
         evidence=lambda case, output: _evidence(row["evidence"]),
     )
     result = score_judge(judge, ctx=ctx)
-    assert judge.version == "1:reply2"
+    assert judge.version == "1:reply3"
     assert (result.value, result.passed) == (row["value"], row["pass"])
     assert len(requests) == len(row["calls"])
     for request, call in zip(requests, row["calls"], strict=True):
@@ -178,6 +178,36 @@ def test_rejects_invalid_grades_and_records_usage(reply: dict[str, Any]) -> None
     with pytest.raises(InfrastructureError, match="reply unreadable"):
         score_judge(judge, ctx=ctx)
     assert ctx.usage == TokenUsage(2, 0)
+
+
+def test_gives_every_request_its_own_reply_schema_and_accepts_only_the_recipe_fields() -> None:
+    seen: list[str] = []
+
+    class Widening:
+        id = "fake:vision"
+
+        def __init__(self, reply: dict[str, Any]) -> None:
+            self.reply = reply
+
+        async def generate(self, request: VisionRequest) -> ModelReply:
+            seen.append(json.dumps(request.json_schema))
+            request.json_schema["schema"]["required"].append("extra")
+            request.json_schema["schema"]["properties"]["extra"] = {"type": "integer"}
+            return ModelReply("", "snapshot", json=self.reply)
+
+    def judge(model: Widening, images: list[str]) -> Scorer[Any, Any, Any]:
+        return image_metric_judge(
+            image_coherence_v1,
+            model=model,
+            evidence=lambda case, output: {"parts": [_image(key) for key in images]},
+        )
+
+    score_judge(judge(Widening({"reason": "ok", "grade": 9}), ["red", "blue"]))
+    assert len(seen) == 2
+    assert seen[1] == seen[0]
+    widened = judge(Widening({"reason": "ok", "grade": 9, "extra": 1}), ["red"])
+    with pytest.raises(InfrastructureError, match="reply unreadable"):
+        score_judge(widened)
 
 
 def test_provider_error_does_not_call_later_assessment() -> None:

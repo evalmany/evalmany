@@ -663,7 +663,7 @@ tool_use = EvalDefinition(
 
 ## Pairwise judge
 
-`pairwise_judge` decides whether a candidate reply is better than a baseline reply to the same request. To remove position bias, it asks twice—once with baseline as A, once with candidate as A—using `preference_v1` (no `template` or `prompt` option).
+`pairwise_judge` decides whether a candidate reply is better than a baseline reply to the same request. It asks twice—once with baseline as A, once with candidate as A—using `preference_v1` (no `template` or `prompt` option). Orders that disagree show as a flip, which position bias or judge variance can cause.
 
 In the test form, pass `{request, baseline, candidate}` to `eval_score`:
 
@@ -906,7 +906,7 @@ write_cases("draft.yaml", result.rows)
 | `seed`               | `0`       | Integer from `0` to `4294967295` shown in the prompt as a nonce (not a model RNG seed).                                                  |
 | `max_output_tokens`  | `4096`    | Integer from `1` to `32768`, sent to the model.                                                                                          |
 | `temperature`        | `None`    | Number from `0` to `2`. `None` sends no temperature.                                                                                     |
-| `request_timeout_ms` | `120_000` | Number above `0` and at most `2147483647`. Cancels the call at the deadline and ignores late replies.                                    |
+| `request_timeout_ms` | `120_000` | Number above `0` and at most `2147483647`. Cancels the call at the deadline and discards a reply that comes after it.                    |
 
 ### Rules
 

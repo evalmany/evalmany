@@ -25,10 +25,10 @@ def history(*attachments: str) -> ReadRun:
 def test_exports_selected_redacted_trials_and_reports_the_cap() -> None:
     run = history("run")
     batch = export_labels(run)
-    assert (batch.rows, batch.omitted, batch.skipped) == (5, 0, 2)
+    assert (batch.rows, batch.omitted, batch.skipped) == (6, 0, 2)
     assert [json.loads(line) for line in batch.jsonl.rstrip("\n").split("\n")] == _FIXTURE["rows"]
     limited = export_labels(run, limit=2)
-    assert (limited.rows, limited.omitted, limited.skipped) == (2, 3, 2)
+    assert (limited.rows, limited.omitted, limited.skipped) == (2, 4, 2)
     assert limited.jsonl == "\n".join(batch.jsonl.split("\n")[:2]) + "\n"
     empty = export_labels(history())
     assert (empty.jsonl, empty.rows, empty.omitted, empty.skipped) == ("", 0, 0, 0)

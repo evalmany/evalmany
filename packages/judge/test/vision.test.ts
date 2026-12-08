@@ -123,7 +123,7 @@ it.each(cases)('runs $id', async (row) => {
     threshold: row.threshold,
   });
   const score = await judge.score({ evalCase, output: 'asset-key', ctx });
-  expect(judge.version).toBe('1:reply2');
+  expect(judge.version).toBe('1:reply3');
   expect(score).toMatchObject({ value: row.value, pass: row.pass });
   expect(requests).toEqual(
     row.calls.map((call) => {
@@ -167,6 +167,42 @@ it.each(cases)('runs $id', async (row) => {
     },
   });
   expect(ctx.usage).toEqual(row.calls.map(() => ({ inputTokens: 2, outputTokens: 1 })));
+});
+
+it('gives every request its own reply schema and accepts only the recipe fields', async () => {
+  const seen: string[] = [];
+  const widen = ({ jsonSchema }: VisionRequest) => {
+    jsonSchema.schema['required'] = ['reason', 'grade', 'extra'];
+    jsonSchema.schema['properties'] = { extra: { type: 'integer' } };
+  };
+  const judge = imageMetricJudge(imageCoherenceV1, {
+    evidence: () => ({ parts: [image('red'), image('blue')] }),
+    model: {
+      id: 'fake:vision',
+      async generate(request) {
+        seen.push(JSON.stringify(request.jsonSchema));
+        widen(request);
+        return { text: '', model: 'snapshot', json: { reason: 'ok', grade: 9 } };
+      },
+    },
+  });
+  await judge.score({ evalCase, output: 'asset-key', ctx: fakeContext() });
+  expect(seen).toHaveLength(2);
+  expect(seen[1]).toBe(seen[0]);
+
+  const widened = imageMetricJudge(imageCoherenceV1, {
+    evidence: () => ({ parts: [image('red')] }),
+    model: {
+      id: 'fake:vision',
+      async generate(request) {
+        widen(request);
+        return { text: '', model: 'snapshot', json: { reason: 'ok', grade: 9, extra: 1 } };
+      },
+    },
+  });
+  await expect(
+    widened.score({ evalCase, output: 'asset-key', ctx: fakeContext() }),
+  ).rejects.toSatisfy(isInfrastructureError);
 });
 
 it.each(invalidReplies)('rejects invalid vision reply %j and records usage', async (reply) => {

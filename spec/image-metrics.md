@@ -58,6 +58,7 @@ The [versioned recipes](judge-templates/vision/recipes.v1.json) fix the prompts,
 
 - A stage requires exactly a nonblank `reason` and its named integer grades from 0 through 10.
 - The request schema declares integers without range keywords, so it can be sent to Claude's structured-output API unchanged.
+- Each request gets a new copy of the schema. The judge checks the reply against its own fields, not the copy the client received.
 - The judge checks the range in code.
 - Text and structured output follow the [strict reply rules](judge-templates/README.md#reply).
 - An invalid grade, missing or extra field, or unreadable reply is infrastructure, not a failed score.
@@ -72,7 +73,7 @@ Contextual scores average the per-image grades and divide by ten.
 - A completed score at or above it passes.
 - These metrics are uncalibrated; the default is not a quality recommendation.
 
-The scorer version is `1:reply2`. The recipe version stays `1`.
+The scorer version is `1:reply3`. The recipe version stays `1`.
 
 A score records its stage grades, the evidence rule, recipe version, client id and ordered model snapshots.
 

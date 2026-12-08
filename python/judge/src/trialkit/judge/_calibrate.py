@@ -179,7 +179,8 @@ class CalibrationReport:
     the first call of each output, and `stability` tells how much the later calls agree with it.
     `order_flips` are the scored cases, in the order of `labeled`, whose first score has
     `data["orderConsistent"]` `False`: the two orders of a pairwise judge disagreed, so its `tie`
-    comes from position bias. It is empty for a judge that records no `orderConsistent`.
+    records a disagreement, not equal responses. Position bias or a judge whose replies vary can
+    cause it. It is empty for a judge that records no `orderConsistent`.
     """
 
     judge: JudgeIdentity | None
@@ -468,20 +469,18 @@ def _shared_judge(scored: Sequence[_Scored]) -> JudgeIdentity | None:
     verdicts run in the order of `labeled`, and the calls of a case in call order. The message
     names the first verdict that differs from the first one.
     """
-    verdicts = [
-        _Located(entry.pair.case_id, index, verdict.identity)
-        for entry in scored
-        for index, verdict in enumerate(entry.calls, start=1)
-    ]
-    if not verdicts:
-        return None
-    first = verdicts[0]
-    for other in verdicts[1:]:
-        change = _first_change(first, other)
-        if change is not None:
-            between = "cases" if other.call == 1 else "calls"
-            raise TypeError(f"calibrate: the judge changed between {between}: {change}")
-    return first.identity
+    first: _Located | None = None
+    for entry in scored:
+        for index, verdict in enumerate(entry.calls, start=1):
+            other = _Located(entry.pair.case_id, index, verdict.identity)
+            if first is None:
+                first = other
+                continue
+            change = _first_change(first, other)
+            if change is not None:
+                between = "cases" if other.call == 1 else "calls"
+                raise TypeError(f"calibrate: the judge changed between {between}: {change}")
+    return None if first is None else first.identity
 
 
 def _first_change(a: _Located, b: _Located) -> str | None:

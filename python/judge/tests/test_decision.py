@@ -117,6 +117,18 @@ def test_choice_options_cannot_drop_a_required_question() -> None:
     assert [q["text"] for q in requests[0].questions] == ["Can read?", "Can write?"]
 
 
+def test_choice_question_with_many_options() -> None:
+    options = {f"o{index}": float(index == 0) for index in range(150_000)}
+    answer = {"kind": "choice", "name": "q1", "probabilities": options}
+    result = score(
+        decision_judge(
+            client=client([answer]),
+            questions=[{"kind": "choice", "text": "Which?", "options": options}],
+        )
+    )
+    assert result.value == 1
+
+
 @pytest.mark.parametrize("strict", [False, True])
 def test_no_applicable_question(strict: bool) -> None:  # noqa: FBT001 - pytest parameter
     row = FIXTURE["emptyApplicable"]

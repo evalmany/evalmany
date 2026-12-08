@@ -51,6 +51,15 @@
         { "name": "decision", "version": "2", "label": false, "value": 0.15, "threshold": 0.2 }
       ],
       "label": null
+    },
+    {
+      "id": "[\"labeled-run\",\"unlabeled-flip\",2]",
+      "caseId": "unlabeled-flip",
+      "trial": 2,
+      "input": null,
+      "output": "has output",
+      "verdicts": [{ "name": "judge", "version": "1", "label": false, "value": 0 }],
+      "label": null
     }
   ],
   "refusals": [
@@ -82,6 +91,10 @@
     },
     {
       "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"ambiguous\\\",1]\",\"label\":true}",
+      "message": "row 3: id"
+    },
+    {
+      "suffix": "{\"id\":\"[\\\"labeled-run\\\",\\\"twice-completed\\\",1]\",\"label\":true}",
       "message": "row 3: id"
     },
     {

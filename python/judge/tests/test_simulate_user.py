@@ -92,6 +92,30 @@ def test_task_scores_the_conversation_and_keeps_metadata_out_of_the_user_prompt(
     ]
 
 
+def test_respond_can_change_its_snapshot_without_changing_the_dialogue() -> None:
+    model, calls = _fake(*(exchange["reply"] for exchange in EXCHANGES), FIXTURE["done"])
+    answered = 0
+
+    def respond(chat: Conversation) -> str | ConversationTurn:
+        nonlocal answered
+        for turn in chat["turns"]:
+            turn["id"] = "changed"
+            turn["content"] = "changed"
+            cast(dict[str, Any], turn).get("retrievedContexts", []).append("changed")
+        answered += 1
+        return cast(ConversationTurn, EXCHANGES[answered - 1]["response"])
+
+    task = simulate_user(model=model, persona=PERSONA, goal=GOAL, respond=respond)
+    turns = asyncio.run(task(None, trial_context()))["turns"]
+    assert turns == TURNS
+    dialogue = [{key: turn[key] for key in ("role", "content")} for turn in TURNS]
+    assert [json.loads(call.messages[1].content)["dialogue"] for call in calls] == [
+        [],
+        dialogue[:2],
+        dialogue,
+    ]
+
+
 @pytest.mark.parametrize(
     ("limit", "exchanges"), [({}, 5), ({"max_turns": 1.0}, 1), ({"max_turns": 20}, 20)]
 )

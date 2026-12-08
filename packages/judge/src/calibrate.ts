@@ -188,8 +188,9 @@ export interface CalibrationReport {
   disagreements: Disagreement[];
   /**
    * The scored cases, in the order of `labeled`, whose first score has `data.orderConsistent`
-   * `false`: the two orders of a pairwise judge disagreed, so its `tie` comes from position bias.
-   * Empty for a judge that records no `orderConsistent`.
+   * `false`: the two orders of a pairwise judge disagreed, so its `tie` records a disagreement, not
+   * equal responses. Position bias or a judge whose replies vary can cause it. Empty for a judge
+   * that records no `orderConsistent`.
    */
   orderFlips: string[];
   errors: CalibrationError[];
@@ -503,19 +504,22 @@ function recordedJudge({ data }: Score): JudgeIdentity | undefined {
  * differs from the first one.
  */
 function sharedJudge(scored: readonly Scored[]): JudgeIdentity | null {
-  const verdicts = scored.flatMap(({ pair, calls }) =>
-    calls.map((verdict, index) => ({ caseId: pair.caseId, call: index + 1, ...verdict })),
-  );
-  const [first, ...rest] = verdicts;
-  if (first === undefined) return null;
-  for (const other of rest) {
-    const change = firstChange(first, other);
-    if (change !== undefined) {
-      const between = other.call === 1 ? 'cases' : 'calls';
-      throw new TypeError(`calibrate: the judge changed between ${between}: ${change}`);
+  let first: Located | undefined;
+  for (const { pair, calls } of scored) {
+    for (const [index, verdict] of calls.entries()) {
+      const other = { caseId: pair.caseId, call: index + 1, ...verdict };
+      if (first === undefined) {
+        first = other;
+        continue;
+      }
+      const change = firstChange(first, other);
+      if (change !== undefined) {
+        const between = other.call === 1 ? 'cases' : 'calls';
+        throw new TypeError(`calibrate: the judge changed between ${between}: ${change}`);
+      }
     }
   }
-  return first.identity ?? null;
+  return first?.identity ?? null;
 }
 
 const IDENTITY_KEYS = [

@@ -187,28 +187,20 @@ def _select_requests(kind: str, raw: object, invalid: Invalid) -> list[list[Visi
     return [[text, result] if original is None else [text, original, result], [result]]
 
 
-@dataclass(frozen=True, slots=True)
-class _PreparedStage:
-    stage: _Stage
-    fields: list[str]
-    json_schema: JsonSchema
-
-
-def _prepare_stage(stage: _Stage) -> _PreparedStage:
-    fields = ["reason", *stage["grades"]]
-    json_schema: JsonSchema = {
+def _reply_schema(stage: _Stage) -> JsonSchema:
+    # Each request gets a new schema: a client may change the one it receives.
+    return {
         "name": f"image_{stage['name']}",
         "schema": {
             "type": "object",
             "additionalProperties": False,
-            "required": fields,
+            "required": ["reason", *stage["grades"]],
             "properties": {
                 "reason": {"type": "string"},
                 **{name: {"type": "integer"} for name in stage["grades"]},
             },
         },
     }
-    return _PreparedStage(stage, fields, json_schema)
 
 
 def _check_cancelled() -> None:
@@ -225,14 +217,13 @@ class _Assessment(TypedDict):
 async def _assess(
     model: VisionModelClient,
     ctx: TrialContext,
-    setup: _PreparedStage,
+    stage: _Stage,
     parts: Sequence[VisionPart],
 ) -> tuple[str, int, str, _Assessment]:
     _check_cancelled()
-    stage = setup.stage
     subject = f"image {stage['name']}"
     reply = await ask_text_model(
-        model, VisionRequest(stage["system"], parts, setup.json_schema), ctx, subject
+        model, VisionRequest(stage["system"], parts, _reply_schema(stage)), ctx, subject
     )
     try:
         if reply.json is not None and type(reply.json) is not dict:
@@ -241,7 +232,7 @@ async def _assess(
     except Exception:
         raise reply_unreadable(subject, "expected a JSON object") from None
     reason = data.get("reason")
-    if fields_problem(data, setup.fields) or not _nonblank(reason):
+    if fields_problem(data, ["reason", *stage["grades"]]) or not _nonblank(reason):
         raise reply_unreadable(
             subject, f"expected only a nonblank reason and {', '.join(stage['grades'])}"
         )
@@ -288,9 +279,9 @@ def image_metric_judge(
     model_id = model.id
     kind = recipe["kind"]
     evidence_rule = recipe["evidenceRule"]
-    stages = [_prepare_stage(stage) for stage in recipe["stages"]]
+    stages = recipe["stages"]
     template_hash = _hash(recipe)
-    prompt_hash = _hash([stage.stage["system"] for stage in stages])
+    prompt_hash = _hash([stage["system"] for stage in stages])
     settings_hash = _hash(
         {
             "templateHash": template_hash,
@@ -300,7 +291,7 @@ def image_metric_judge(
         }
     )
 
-    @scorer(name=default_name if name is None else name, version=f"{version}:reply2")
+    @scorer(name=default_name if name is None else name, version=f"{version}:reply3")
     async def evaluate(case: EvalCase[_I, _E], output: _O, ctx: TrialContext) -> ScoreValue:
         def invalid(place: str, rule: str) -> Never:
             raise misuse(TypeError(f"{_WHO}: {key} {place} must be {rule} for case {case.id}"))

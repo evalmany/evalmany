@@ -156,7 +156,7 @@ export function confidenceOf(answer: DecisionAnswer): number {
   if (answer.confidence !== undefined) return answer.confidence;
   const values =
     answer.kind === 'score' ? answer.probabilities : Object.values(answer.probabilities);
-  return Math.abs(2 * Math.max(...values) - 1);
+  return Math.abs(2 * values.reduce((top, p) => Math.max(top, p), Number.NEGATIVE_INFINITY) - 1);
 }
 
 /** Send one bounded request, account its usage and validate every answer. */

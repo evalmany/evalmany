@@ -361,8 +361,10 @@ function utf8Length(text: string): number {
 
 /**
  * Calls the model once. After `timeoutMs` it aborts the signal of the call and stops waiting, so a
- * client that ignores the signal cannot hold the caller, and its late reply goes nowhere. Whatever
- * goes wrong is wrapped, so that the caller sees an infrastructure error with the cause.
+ * client that ignores the signal cannot hold the caller, and its late reply goes nowhere. A reply
+ * that returns after the caller aborted or after the deadline is discarded too: a client that
+ * blocks the event loop, or aborts the caller as it answers, still ends the call. Whatever goes
+ * wrong is wrapped, so that the caller sees an infrastructure error with the cause.
  */
 async function askModel(
   model: ModelClient,
@@ -377,12 +379,17 @@ async function askModel(
     controller.abort(signal?.reason);
   };
   signal?.addEventListener('abort', onAbort, { once: true });
+  const timedOut = () => new Error(`timed out after ${timeoutMs} ms`);
+  const started = performance.now();
   const timer = setTimeout(() => {
     controller.abort();
-    reject(new Error(`timed out after ${timeoutMs} ms`));
+    reject(timedOut());
   }, timeoutMs);
   try {
-    return await Promise.race([model.generate(request, controller.signal), deadline]);
+    const reply = await Promise.race([model.generate(request, controller.signal), deadline]);
+    signal?.throwIfAborted();
+    if (performance.now() - started >= timeoutMs) throw timedOut();
+    return reply;
   } catch (error) {
     signal?.throwIfAborted();
     throw modelCallFailed(SUBJECT, error);

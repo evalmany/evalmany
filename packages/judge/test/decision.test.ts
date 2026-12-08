@@ -24,7 +24,7 @@ import {
 } from '../src/index.js';
 import { openaiDecisions } from '../src/openai.js';
 import { typesafeDecisions } from '../src/typesafe.js';
-import { fakeContext } from './helpers.js';
+import { aCase, fakeContext } from './helpers.js';
 
 interface Row {
   id: string;
@@ -1225,3 +1225,20 @@ it.each(fixture.invalidQuestionText)(
     expect(calls).toBe(0);
   },
 );
+
+it('scores a choice question with more options than a call can spread', async () => {
+  const options = Object.fromEntries(
+    Array.from({ length: 150_000 }, (_, i) => [`o${i}`, +(i === 0)]),
+  );
+  const client = fromDecisionFunction('fake:model', () => ({
+    model: 'snapshot',
+    answers: [{ name: 'q1', kind: 'choice' as const, probabilities: options }],
+  }));
+  const judge = decisionJudge({ client, questions: [{ kind: 'choice', text: 'Which?', options }] });
+  const result = await judge.score({
+    evalCase: aCase('case', 'x'),
+    output: 'x',
+    ctx: fakeContext(),
+  });
+  expect(result.value).toBe(1);
+});

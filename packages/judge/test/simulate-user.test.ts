@@ -76,6 +76,32 @@ it('runs as a task and scores the transcript without sending assistant metadata 
   );
 });
 
+it('gives respond a snapshot that it can change without changing the dialogue', async () => {
+  const model = fakeModel([...fixture.exchanges.map(({ reply }) => reply), fixture.done]);
+  let calls = 0;
+  const task = simulateUser({
+    model,
+    persona,
+    goal,
+    respond(chat) {
+      for (const turn of chat.turns) {
+        turn.id = 'changed';
+        turn.content = 'changed';
+        turn.retrievedContexts?.push('changed');
+      }
+      const exchange = fixture.exchanges[calls++];
+      if (!exchange) throw new Error('unexpected call after done');
+      return exchange.response;
+    },
+  });
+  const { turns } = await task(undefined, fakeContext());
+  expect(turns).toEqual(expectedTurns);
+  const dialogue = expectedTurns.map(({ role, content }) => ({ role, content }));
+  expect(
+    model.requests.map(({ messages }) => JSON.parse(messages[1]?.content ?? '').dialogue),
+  ).toEqual([[], dialogue.slice(0, 2), dialogue]);
+});
+
 it.each([
   { maxTurns: undefined, exchanges: 5 },
   { maxTurns: 1, exchanges: 1 },

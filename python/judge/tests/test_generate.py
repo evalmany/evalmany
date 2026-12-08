@@ -7,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import time
+from contextvars import ContextVar
 from typing import Any
 
 import pytest
@@ -397,6 +399,75 @@ def test_the_deadline_does_not_wait_for_a_client_that_ignores_the_cancellation()
                 await gate.wait()
             except asyncio.CancelledError:
                 continue
+
+    async def call() -> None:
+        await generate_cases(
+            model=from_function("fake:stubborn", stubborn),
+            source=SOURCE,
+            count=1,
+            request_timeout_ms=5,
+        )
+
+    with pytest.raises(InfrastructureError, match="timed out after 5 ms"):
+        asyncio.run(call())
+
+
+def test_a_reply_after_the_deadline_from_a_client_that_blocked_the_loop_is_discarded() -> None:
+    async def blocking(request: ModelRequest) -> ModelReply:
+        # A timer cannot fire while the client blocks, so the deadline is the only check left.
+        end = time.monotonic() + 0.02
+        while time.monotonic() < end:
+            pass
+        return ModelReply(reply_of(1), "late")
+
+    async def call() -> None:
+        await generate_cases(
+            model=from_function("fake:blocked", blocking),
+            source=SOURCE,
+            count=1,
+            request_timeout_ms=1,
+        )
+
+    with pytest.raises(InfrastructureError, match="timed out after 1 ms"):
+        asyncio.run(call())
+
+
+def test_a_client_that_failed_while_it_blocked_the_loop_keeps_its_cause() -> None:
+    cause = RuntimeError("provider rejected the request")
+
+    async def blocking(request: ModelRequest) -> ModelReply:
+        # A timer cannot fire while the client blocks, so the deadline is the only check left.
+        end = time.monotonic() + 0.02
+        while time.monotonic() < end:
+            pass
+        raise cause
+
+    async def call() -> None:
+        await generate_cases(
+            model=from_function("fake:blocked", blocking),
+            source=SOURCE,
+            count=1,
+            request_timeout_ms=1,
+        )
+
+    with pytest.raises(InfrastructureError, match="provider rejected the request") as caught:
+        asyncio.run(call())
+    assert caught.value.__cause__ is cause
+
+
+def test_a_client_that_ignores_the_cancellation_cleans_up_in_its_own_context() -> None:
+    variable: ContextVar[str] = ContextVar("variable")
+
+    async def stubborn(request: ModelRequest) -> ModelReply:
+        token = variable.set("client")
+        try:
+            while True:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    continue
+        finally:
+            variable.reset(token)
 
     async def call() -> None:
         await generate_cases(

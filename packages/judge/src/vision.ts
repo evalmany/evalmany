@@ -133,39 +133,32 @@ function selectRequests(kind: Recipe['kind'], raw: unknown, invalid: InvalidPart
 
 type Stage = Recipe['stages'][number];
 
-interface PreparedStage {
-  stage: Stage;
-  jsonSchema: VisionRequest['jsonSchema'];
-}
-
-function prepareStage(stage: Stage): PreparedStage {
-  const fields = ['reason', ...stage.grades];
-  const jsonSchema = {
-    name: `image_${stage.name}`,
+// Each request gets a new schema: a client may change the one it receives.
+function replySchema({ name, grades }: Stage): VisionRequest['jsonSchema'] {
+  return {
+    name: `image_${name}`,
     schema: {
       type: 'object',
       additionalProperties: false,
-      required: fields,
+      required: ['reason', ...grades],
       properties: {
         reason: { type: 'string' },
-        ...Object.fromEntries(stage.grades.map((name) => [name, { type: 'integer' }])),
+        ...Object.fromEntries(grades.map((grade) => [grade, { type: 'integer' }])),
       },
     },
   };
-  return { stage, jsonSchema };
 }
 
 async function assess(
   model: VisionModelClient,
   ctx: TrialContext,
-  setup: PreparedStage,
+  stage: Stage,
   parts: VisionPart[],
 ) {
-  const { stage, jsonSchema } = setup;
   const subject = `image ${stage.name}`;
   const reply = await askTextModel(
     model,
-    { system: stage.system, parts, jsonSchema },
+    { system: stage.system, parts, jsonSchema: replySchema(stage) },
     ctx,
     subject,
   );
@@ -198,7 +191,7 @@ async function assess(
 async function gradeRequests(
   model: VisionModelClient,
   ctx: TrialContext,
-  stages: readonly PreparedStage[],
+  stages: readonly Stage[],
   requests: readonly VisionPart[][],
   contextual: boolean,
 ) {
@@ -208,8 +201,8 @@ async function gradeRequests(
   let aggregate = contextual ? 0 : 1;
   for (const [index, parts] of requests.entries()) {
     // Contextual recipes repeat their one stage. The other recipes have one stage per request.
-    const setup = stages[contextual ? 0 : index] as PreparedStage;
-    const result = await assess(model, ctx, setup, parts);
+    const stage = stages[contextual ? 0 : index] as Stage;
+    const result = await assess(model, ctx, stage, parts);
     assessments.push(result.assessment);
     replyModels.push(result.snapshot);
     reasons.push(result.reason);
@@ -254,14 +247,13 @@ export function imageMetricJudge<M extends ImageMetric, I = unknown, O = unknown
   const id = metric.slice(0, separator);
   const version = metric.slice(separator + 1);
   const modelId = model.id;
-  const { kind, evidenceRule } = recipe;
-  const stages = recipe.stages.map(prepareStage);
+  const { kind, evidenceRule, stages } = recipe;
   let identity:
     | Promise<{ templateHash: string; promptHash: string; settingsHash: string }>
     | undefined;
   return {
     name: name ?? id,
-    version: `${version}:reply2`,
+    version: `${version}:reply3`,
     async score({ evalCase, output, ctx }) {
       ctx.signal.throwIfAborted();
       const requests = selectRequests(kind, evidence(evalCase, output), (place, rule) => {
@@ -276,7 +268,7 @@ export function imageMetricJudge<M extends ImageMetric, I = unknown, O = unknown
       );
       identity ??= hash(recipe).then(async (templateHash) => ({
         templateHash,
-        promptHash: await hash(stages.map(({ stage }) => stage.system)),
+        promptHash: await hash(stages.map(({ system }) => system)),
         settingsHash: await hash({ templateHash, evidenceRule, model: modelId, threshold }),
       }));
       const hashes = await identity;

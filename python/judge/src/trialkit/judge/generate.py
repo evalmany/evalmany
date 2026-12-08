@@ -8,6 +8,8 @@ they approve into the dataset. The references that the model writes are not grou
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -313,21 +315,29 @@ async def _ask(model: ModelClient, request: ModelRequest, timeout_ms: float) -> 
     """Calls the model once, and waits at most `timeout_ms`.
 
     After that it cancels the call and stops waiting, so a client that ignores the cancellation
-    cannot hold the caller, and its late reply goes nowhere. Whatever goes wrong is raised as an
-    infrastructure error with the cause. The cancellation of the awaiting task passes through, as
-    in a judge.
+    cannot hold the caller, and its late reply goes nowhere. A reply that returns after the
+    deadline is discarded too: a client that blocks the event loop still ends the call. Whatever
+    goes wrong is raised as an infrastructure error with the cause. The cancellation of the
+    awaiting task passes through, as in a judge.
     """
 
     async def call() -> ModelReply:
         return await model.generate(request)
 
-    task = asyncio.ensure_future(call())
+    loop = asyncio.get_running_loop()
+    context = contextvars.copy_context()
+    task = loop.create_task(call(), context=context)
     task.add_done_callback(retrieve_exception)
+    started = loop.time()
+    timed_out = f"timed out after {js_number(timeout_ms)} ms"
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
         if not done:
-            raise TimeoutError(f"timed out after {js_number(timeout_ms)} ms")
-        return task.result()
+            raise TimeoutError(timed_out)
+        reply = task.result()
+        if loop.time() - started >= timeout_ms / 1000:
+            raise TimeoutError(timed_out)
+        return reply
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
@@ -335,21 +345,23 @@ async def _ask(model: ModelClient, request: ModelRequest, timeout_ms: float) -> 
             f"{_SUBJECT} model call failed: {error_message(error)}"
         ) from error
     finally:
-        await _cancel(task)
+        await _cancel(task, context)
 
 
-async def _cancel(task: asyncio.Task[Any]) -> None:
+async def _cancel(task: asyncio.Task[Any], context: contextvars.Context) -> None:
     """Cancels a task without waiting for one that ignores the cancellation."""
     if task.done():
         return
     task.cancel()
     # One loop turn for ordinary cleanup. A client that catches the cancellation and waits again
-    # gets a second one, and its coroutine is closed.
+    # gets a second one, and its coroutine is closed in the task's context, so that its cleanup can
+    # reset a `ContextVar`. An error of that cleanup must not replace the result of the call.
     await asyncio.sleep(0)
     if task.done():
         return
     task.cancel()
-    task.get_coro().close()
+    with contextlib.suppress(Exception):
+        context.run(task.get_coro().close)
 
 
 def _read_reply(reply: ModelReply, settings: _Settings, prompt: _Prompt) -> GeneratedCases:

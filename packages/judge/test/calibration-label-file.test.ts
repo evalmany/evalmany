@@ -29,7 +29,7 @@ async function history(attachments: string[] = ['run']): Promise<ReadRun> {
 it('exports selected redacted trials with stable IDs, and reports the cap', async () => {
   const run = await history();
   const batch = exportLabels(run);
-  expect(batch).toMatchObject({ rows: 5, omitted: 0, skipped: 2 });
+  expect(batch).toMatchObject({ rows: 6, omitted: 0, skipped: 2 });
   expect(
     batch.jsonl
       .trimEnd()
@@ -39,7 +39,7 @@ it('exports selected redacted trials with stable IDs, and reports the cap', asyn
   expect(exportLabels(run, { limit: 2 })).toEqual({
     jsonl: `${batch.jsonl.split('\n').slice(0, 2).join('\n')}\n`,
     rows: 2,
-    omitted: 3,
+    omitted: 4,
     skipped: 2,
   });
   expect(exportLabels(await history([]))).toEqual({ jsonl: '', rows: 0, omitted: 0, skipped: 0 });

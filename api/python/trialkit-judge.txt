@@ -1332,12 +1332,6 @@ class _Recipe(TypedDict):
     evidenceRule: str
     stages: list[_Stage]
 
-@dataclass(frozen=True, slots=True)
-class _PreparedStage:
-    stage: _Stage
-    fields: list[str]
-    json_schema: JsonSchema
-
 class _Assessment(TypedDict):
     stage: str
     grades: dict[str, int]

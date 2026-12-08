@@ -731,6 +731,49 @@ describe('the deadline', () => {
     expect(callSignal?.aborted).toBe(true);
     expect(callSignal?.reason).toBe(reason);
   });
+
+  it('discards a reply that a client returns after it aborted the caller', async () => {
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    // The client returns the very promise that it made, so it wins the race with the abort.
+    const model: ModelClient = {
+      id: 'fake:abort',
+      generate() {
+        controller.abort(reason);
+        return Promise.resolve({ text: replyOf(1), model: 'late' });
+      },
+    };
+    await expect(
+      generateCases({ model, source: SOURCE, count: 1, ...{ signal: controller.signal } }),
+    ).rejects.toBe(reason);
+  });
+
+  it('discards a reply that comes after the deadline from a client that blocked the loop', async () => {
+    // A timer cannot fire while the client blocks, so the deadline is the only check left.
+    const model = fromFunction('fake:blocked', () => {
+      for (const end = performance.now() + 20; performance.now() < end; );
+      return Promise.resolve({ text: replyOf(1), model: 'late' });
+    });
+    const error = await rejection(
+      generateCases({ model, source: SOURCE, count: 1, requestTimeoutMs: 1 }),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation model call failed: timed out after 1 ms');
+  });
+
+  it('keeps the real cause of a client that failed while it blocked the loop', async () => {
+    const cause = new Error('provider rejected the request');
+    const model = fromFunction('fake:blocked', () => {
+      for (const end = performance.now() + 20; performance.now() < end; );
+      return Promise.reject(cause);
+    });
+    const error = await rejection(
+      generateCases({ model, source: SOURCE, count: 1, requestTimeoutMs: 1 }),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation model call failed: provider rejected the request');
+    expect(error.cause).toBe(cause);
+  });
 });
 
 describe('types', () => {
