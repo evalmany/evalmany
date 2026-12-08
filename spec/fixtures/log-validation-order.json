@@ -1,0 +1,53 @@
+{
+  "description": "The first problem of a log that breaks several rules, and the size of an entry. Each row is one call of the two steps of ctx.log: the copy of the data, then the number of the entry (sequence, offsetMs) and the byte total of the trial (priorBytes). data is absent, or { text: n } for an object with one string of n characters, or { depth: n } for n nested arrays that hold one string of textBytes characters. problem is the whole message of the error. Both languages check the count first, then the levels, then the size of the entry with its real sequence and offset, then the total.",
+  "cases": [
+    {
+      "why": "the count comes before the levels",
+      "data": { "depth": 499 },
+      "sequence": 1001,
+      "offsetMs": 0,
+      "priorBytes": 0,
+      "problem": "ctx.log: count must be at most 1000, got 1001"
+    },
+    {
+      "why": "the count comes before the size",
+      "data": { "text": 9000 },
+      "sequence": 1001,
+      "offsetMs": 0,
+      "priorBytes": 0,
+      "problem": "ctx.log: count must be at most 1000, got 1001"
+    },
+    {
+      "why": "the levels come before the size",
+      "data": { "depth": 499, "textBytes": 9000 },
+      "sequence": 1,
+      "offsetMs": 0,
+      "priorBytes": 0,
+      "problem": "ctx.log: data must be JSON (nested deeper than 500 levels), got \"invalid value\""
+    },
+    {
+      "why": "the size counts the real sequence and offset",
+      "data": { "text": 9000 },
+      "sequence": 500,
+      "offsetMs": 1234.5,
+      "priorBytes": 0,
+      "problem": "ctx.log: payload must not exceed 8192 UTF-8 bytes, got 9064"
+    },
+    {
+      "why": "the size comes before the total",
+      "data": { "text": 9000 },
+      "sequence": 1,
+      "offsetMs": 0,
+      "priorBytes": 262144,
+      "problem": "ctx.log: payload must not exceed 8192 UTF-8 bytes, got 9057"
+    },
+    {
+      "why": "the total counts the bytes of the trial so far",
+      "data": { "text": 10 },
+      "sequence": 2,
+      "offsetMs": 0,
+      "priorBytes": 262144,
+      "problem": "ctx.log: total payloads must not exceed 262144 UTF-8 bytes, got 262211"
+    }
+  ]
+}

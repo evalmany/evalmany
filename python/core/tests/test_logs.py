@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any, cast
@@ -14,9 +15,16 @@ from python.core.tests.support import SPEC, MemoryReporter, asynctest, read_spec
 from trialkit.core import TrialContext, console_reporter, read_runs, run_eval
 from trialkit.core._errors import is_misuse
 from trialkit.core._jsontext import json_text
-from trialkit.core._logs import LOG_ATTACHMENT, create_log, is_log_entry
+from trialkit.core._logs import LOG_ATTACHMENT, is_log_entry, number_log, prepare_log
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 from trialkit.core.internal import validate_spans
+
+
+def create_log(
+    message: object, data: Any, sequence: int, offset_ms: float, prior_bytes: int
+) -> tuple[dict[str, Any], int]:
+    """The two steps of one `ctx.log` call: the copy of the data, then its place in the trial."""
+    return number_log(prepare_log(message, data), sequence, offset_ms, prior_bytes)
 
 
 def test_shared_fixture() -> None:
@@ -170,6 +178,25 @@ def test_limits_depth_unicode_and_invalid_values() -> None:
         create_log("a", None, 1, 0, 262144)
 
 
+@pytest.mark.parametrize(
+    "row",
+    cast("list[dict[str, Any]]", read_spec("fixtures/log-validation-order.json")["cases"]),
+    ids=lambda row: row["why"],
+)
+def test_reports_the_first_problem_in_the_order_of_the_fixture(row: dict[str, Any]) -> None:
+    spec = row.get("data")
+    data: Any = None
+    if spec is not None and "depth" in spec:
+        data = "y" * spec.get("textBytes", 1)
+        for _ in range(spec["depth"]):
+            data = [data]
+    elif spec is not None:
+        data = {"x": "y" * spec["text"]}
+    with pytest.raises(TypeError) as raised:
+        create_log("m", data, row["sequence"], row["offsetMs"], row["priorBytes"])
+    assert str(raised.value) == row["problem"]
+
+
 def test_live_context_enforces_count_without_consuming_rejected_entries() -> None:
     sent: list[tuple[str, Any]] = []
     ctx = TrialContext("c", 1, lambda name, value: sent.append((name, value)))
@@ -279,3 +306,85 @@ async def test_console_logs_are_verbose_only() -> None:
     )
     assert "console evidence" not in "".join(quiet)
     assert "console evidence" in "".join(verbose)
+
+
+class Gated(dict[str, Any]):
+    """Log data whose `items` waits for a gate, as a slow `__getitem__` of an application would."""
+
+    def __init__(self, entered: threading.Event, gate: threading.Event) -> None:
+        super().__init__(x=1)
+        self.entered, self.gate = entered, gate
+
+    def items(self) -> Any:
+        self.entered.set()
+        assert self.gate.wait(5), "the gate stayed closed"
+        return super().items()
+
+
+def test_a_log_that_a_hook_of_the_data_records_has_its_own_sequence_number() -> None:
+    sent: list[tuple[str, Any]] = []
+    ctx = TrialContext("c", 1, lambda name, value: sent.append((name, value)))
+
+    class Nesting(dict[str, Any]):
+        def items(self) -> Any:
+            ctx.log("inner")
+            return [("x", 1)]
+
+    # A hook that logs while the lock is held would wait for the lock that its own call holds.
+    worker = threading.Thread(target=lambda: ctx.log("outer", data=Nesting(x=0)), daemon=True)
+    worker.start()
+    worker.join(5)
+    assert not worker.is_alive()
+    ctx.log("after")
+
+    assert [(value["sequence"], value["message"]) for _, value in sent] == [
+        (1, "inner"),
+        (2, "outer"),
+        (3, "after"),
+    ]
+
+
+def test_a_slow_hook_of_the_data_does_not_hold_the_lock_of_the_context() -> None:
+    sent: list[tuple[str, Any]] = []
+    ctx = TrialContext("c", 1, lambda name, value: sent.append((name, value)))
+    entered, gate = threading.Event(), threading.Event()
+    slow = threading.Thread(target=lambda: ctx.log("slow", data=Gated(entered, gate)), daemon=True)
+    slow.start()
+    assert entered.wait(5)
+    other = threading.Thread(target=lambda: ctx.log("other"), daemon=True)
+    other.start()
+    other.join(5)
+    finished = not other.is_alive()
+    gate.set()
+    slow.join(5)
+
+    assert finished, "ctx.log waited for the data of another call"
+    assert [(value["sequence"], value["message"]) for _, value in sent] == [
+        (1, "other"),
+        (2, "slow"),
+    ]
+
+
+@asynctest
+async def test_a_trial_ends_at_its_deadline_while_a_log_waits_for_its_data() -> None:
+    entered, gate = threading.Event(), threading.Event()
+    # The safety net of the test: without it a trial that waits on the lock would wait for ever.
+    net = threading.Timer(5, gate.set)
+    net.start()
+
+    def task(_: str, ctx: TrialContext) -> str:
+        ctx.log("blocked", data=Gated(entered, gate))
+        return "right"
+
+    try:
+        # This test exercises the real trial timer.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=50)
+        assert not gate.is_set(), "the trial waited for the data of the log"
+    finally:
+        gate.set()
+        net.cancel()
+
+    assert entered.is_set()
+    assert result.cases[0].outcome == "error"
+    assert result.cases[0].trials[0].error is not None
+    assert result.cases[0].trials[0].error.name == "TimeoutError"

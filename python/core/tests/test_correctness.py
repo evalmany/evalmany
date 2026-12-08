@@ -874,6 +874,65 @@ async def test_an_input_that_raises_when_core_reads_it_has_a_fixed_reason(*, thr
         assert trial.attachments == ()
 
 
+class _Cancelling(dict):  # type: ignore[type-arg]
+    def __getitem__(self, key: Any) -> Any:
+        # A cancellation that nobody requested is a bad value, not a cancelled task.
+        raise asyncio.CancelledError("secret message")
+
+
+@pytest.mark.parametrize("unreadable", [_Unreadable, _Cancelling])
+@asynctest
+async def test_an_output_that_raises_when_core_reads_it_is_misuse_not_a_failed_answer(
+    unreadable: type[dict[str, Any]],
+) -> None:
+    scored = 0
+
+    @scorer(name="reads-ok", version="1")
+    def reads_ok(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        nonlocal scored
+        scored += 1
+        return ScoreValue(1.0, passed=True)
+
+    result = await run_eval(
+        EvalDefinition(
+            name="unreadable output",
+            dataset=Dataset(cases=[EvalCase(id="only", input="x")]),
+            task=lambda value: unreadable(ok=True),
+            scorers=[reads_ok],
+        )
+    )
+
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error_class == "misuse"
+    assert trial.error is not None
+    assert trial.error.message == "run: the output could not be read"
+    # The error of the user, and its stack, stay out of the recorded event.
+    assert trial.error.cause is None
+    assert trial.attachments == ()
+    assert scored == 0
+
+
+@asynctest
+async def test_an_input_that_raises_cancellation_when_core_reads_it_is_misuse() -> None:
+    def task(value: dict[str, Any]) -> str:
+        value["unreadable"] = _Cancelling(a=1)
+        return "right"
+
+    result = await run_eval(
+        EvalDefinition(
+            name="cancelling input",
+            dataset=Dataset(cases=[EvalCase(id="only", input={}, expected="right")]),
+            task=task,
+            scorers=[equals],
+        )
+    )
+    trial = result.cases[0].trials[0]
+    assert trial.error_class == "misuse"
+    assert trial.error is not None
+    assert trial.error.message == "run: the input must be JSON: the value could not be read"
+
+
 @asynctest
 async def test_run_case_refuses_an_input_that_became_a_cycle_before_any_trial() -> None:
     runs = 0

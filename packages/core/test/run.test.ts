@@ -361,6 +361,12 @@ describe('runEval outcomes', () => {
     ).rejects.toThrow('dataset "empty" has no cases');
   });
 
+  it('reports a problem of the dataset before a problem of the policy', async () => {
+    await expect(
+      runEval(single(async () => 'x', { dataset: { id: 'empty', cases: [] }, trials: 0 })),
+    ).rejects.toThrow('dataset "empty" has no cases');
+  });
+
   const scorer = (name: string, version = '1'): Scorer<string, string, string> => ({
     name,
     version,

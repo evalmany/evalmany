@@ -35,7 +35,6 @@ from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Any, Generic, NoReturn, TypeVar
 
-from trialkit.core._context import TrialContext
 from trialkit.core._definitions import (
     CasePredicate,
     EvalCase,
@@ -43,11 +42,9 @@ from trialkit.core._definitions import (
     InputlessDataset,
     Metadata,
     PartialChecks,
-    ScoreValue,
     SetCheck,
     Task,
     Verdict,
-    scorer,
 )
 from trialkit.core._errors import SuiteEnded, misuse
 from trialkit.core._events import Reporter, RunnerTest
@@ -81,9 +78,11 @@ from trialkit.core._validate import (
     CheckedDefinition,
     RunOptions,
     check_case_marks,
+    check_cases,
     check_definition,
     check_eval,
     check_reporters,
+    register_dataset,
     require_fixed_trials,
     require_text,
     resolve_concurrency,
@@ -736,13 +735,6 @@ def _assertion_errors(value: object) -> tuple[type[BaseException], ...]:
     return (AssertionError, *(item for item in value if item is not AssertionError))
 
 
-# The scorer that the definition of a test-form eval holds. No trial runs it: the trial makes the
-# score `assert@1` itself. The definition needs one scorer, and this one has the name of that score.
-@scorer(name=ASSERT_SCORE, version=ASSERT_VERSION)
-def _implicit_scorer(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-    raise AssertionError("the implicit scorer is never called")
-
-
 def create_eval_suite(
     settings: EvalSettings,
     cases: Sequence[tuple[str, CaseMarks]],
@@ -789,20 +781,23 @@ def create_eval_suite(
                 xfail=marks.xfail,
             )
         )
-    definition = EvalDefinition(
-        name=settings.name,
-        dataset=InputlessDataset(cases=declared),
-        task=settings.task,
-        scorers=[_implicit_scorer],
-        trials=settings.policy.trials,
-        verdict=settings.policy.verdict,
-        early_stop=settings.policy.early_stop,
-        error_retries=settings.policy.error_retries,
-        checks=settings.checks,
-    )
     options = settings.options
     sample = snapshot_sample(options.sample)
-    checked = check_definition(definition, case_paths=case_paths, sample=sample)
+    dataset = InputlessDataset(cases=declared)
+    registration = register_dataset(settings.name, dataset, case_paths)
+    # The trials of the test form make the scores themselves, so the eval has no scorers.
+    checked = check_cases(
+        settings.name,
+        settings.task,
+        settings.task_takes_context,
+        (),
+        settings.checks,
+        settings.policy,
+        dataset,
+        registration,
+        case_paths=case_paths,
+        sample=sample,
+    )
     _reject_checks_test_id(checked, case_paths)
     require_real_timers()
     config = options.config

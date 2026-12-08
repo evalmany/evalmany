@@ -56,7 +56,7 @@ Both Python eval forms classify a scorer as cancelled if its task ends cancelled
 - Validation of a scorer or check result, and a thrown check filter, are misuse.
 - Passes, ordinary failures and skips do not have this field.
 - This is additive in schema version 1.
-- An exception while core reads or snapshots a returned score is also misuse, in either form and for set checks.
+- An exception while core reads or snapshots a returned score is also misuse, in either form and for set checks. In Python this includes an `asyncio.CancelledError` that a member of the score raises: no task cancellation arrives during that synchronous read.
 - A getter, serialization hook or dictionary access cannot turn invalid metadata into a counted quality failure.
 - A `TypeError` raised by the scorer's evaluation itself remains a quality failure.
 

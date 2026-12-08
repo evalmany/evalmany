@@ -1005,6 +1005,60 @@
         "counts": "1/1 trials passed",
         "report": { "status": "pass" }
       }
+    },
+    {
+      "why": "a task that makes its input a cycle ends the trial in error, also when the body catches the refused run",
+      "trials": [[{ "run": { "corrupt": true }, "catch": true }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "TypeError: run: the input must be JSON: a value contains a cycle",
+            "errorClass": "misuse"
+          }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run: the input must be JSON: a value contains a cycle",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:9cb65dcb0de2db1d5815c574de1b94e1d62bdd24874d287abc45cd62767425ba",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run: the input must be JSON: a value contains a cycle"
+        }
+      }
+    },
+    {
+      "why": "a task that returns an output that core cannot read ends the trial in error, also when the body catches the refused run",
+      "trials": [[{ "run": { "unreadable": true }, "catch": true }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "TypeError: run: the output could not be read",
+            "errorClass": "misuse"
+          }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run: the output could not be read",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:39bde829e287154df070520c58ecc1819d51b0fbaa2a0a29aec210a6be20d45a",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run: the output could not be read"
+        }
+      }
     }
   ]
 }

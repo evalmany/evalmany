@@ -40,8 +40,10 @@ export interface TrialFrame {
    * runs, it records the attachment `run`: `{ input, output }` when the task returned (the output
    * as it is when it is JSON, else its `describeValue` text), `{ input }` when it threw. A task that
    * called `ctx.skip` records nothing, and so does a call that was still running when the trial ended.
+   * When core refuses to record the call (an input that is not JSON, an output that it cannot read),
+   * the call rejects with that `misuse` error, and `onRefusal` gets it first.
    */
-  call<I, O>(task: Task<I, O>, input: I): Promise<O>;
+  call<I, O>(task: Task<I, O>, input: I, onRefusal?: (error: unknown) => void): Promise<O>;
 }
 
 /** The time limit of a trial and its abort: it keeps the end of work that settled before them. */
@@ -154,7 +156,11 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
       deadline.expire();
       return over();
     },
-    call<CallInput, Output>(task: Task<CallInput, Output>, taskInput: CallInput): Promise<Output> {
+    call<CallInput, Output>(
+      task: Task<CallInput, Output>,
+      taskInput: CallInput,
+      onRefusal?: (error: unknown) => void,
+    ): Promise<Output> {
       deadline.expire();
       if (over()) return Promise.reject(signal.reason);
       let call: Promise<Output>;
@@ -168,10 +174,15 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
       return call.then(
         (output) => {
           if (!over()) {
-            recorder.attach(RUN_ATTACHMENT, {
-              input: runInput(taskInput, false),
-              output: runOutput(output),
-            });
+            try {
+              recorder.attach(RUN_ATTACHMENT, {
+                input: runInput(taskInput, false),
+                output: runOutput(output),
+              });
+            } catch (error) {
+              onRefusal?.(error);
+              throw error;
+            }
           }
           deadline.expire();
           return output;
@@ -400,7 +411,9 @@ function runInput(input: unknown, taskThrew: boolean): unknown {
 
 /**
  * The output in the attachment `run`, a snapshot: as it is when an event can hold it, else its text.
- * A task that returns nothing records `null`, as `ctx.attach` records `undefined`.
+ * A task that returns nothing records `null`, as `ctx.attach` records `undefined`. A value that
+ * throws while core reads it (a getter, a `toJSON`) is a mistake in the use of trialkit (`misuse`),
+ * as for the input: the quality of the answer is not in question.
  */
 function runOutput(output: unknown): unknown {
   if (output === undefined) return null;
@@ -408,6 +421,6 @@ function runOutput(output: unknown): unknown {
     return JSON.parse(eventText(output, RUN_LEVELS));
   } catch (error) {
     if (error instanceof NotJson) return describeValue(output);
-    throw error;
+    throw misuse(new TypeError('run: the output could not be read'));
   }
 }

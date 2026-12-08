@@ -203,6 +203,51 @@ describe('ctx.attach', () => {
     }
   });
 
+  it.each<[string, () => unknown]>([
+    [
+      'a getter that throws',
+      () => ({
+        ok: true,
+        get field(): never {
+          throw new Error('secret message');
+        },
+      }),
+    ],
+    [
+      'a toJSON that throws',
+      () => ({
+        ok: true,
+        toJSON(): never {
+          throw new Error('secret message');
+        },
+      }),
+    ],
+  ])('ends the trial in misuse error when core cannot read the output: %s', async (_, output) => {
+    let scored = 0;
+    const result = await runEval({
+      name: 'unreadable output',
+      dataset: { cases: [{ id: 'a', input: 'x' }] },
+      task: output,
+      scorers: [
+        {
+          name: 'reads-ok',
+          version: '1',
+          score: () => {
+            scored++;
+            return { value: 1, pass: true };
+          },
+        },
+      ],
+    });
+
+    const trial = result.cases[0]?.trials[0];
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(trial?.errorClass).toBe('misuse');
+    expect(trial?.error?.message).toBe('run: the output could not be read');
+    expect(trial?.attachments).toEqual([]);
+    expect(scored).toBe(0);
+  });
+
   it('refuses a name that is not a string, and a value only after the name', async () => {
     const { thrown } = await attachWith(5, Number.NaN);
 

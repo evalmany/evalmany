@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple, NoReturn
 
 from trialkit.core._context import TrialContext
-from trialkit.core._definitions import EvalCase, Metadata, Scorer, Task
+from trialkit.core._definitions import EvalCase, Metadata, Scorer, Task, pin_scorer
 from trialkit.core._errors import SkipSignal, error_class, misuse
 from trialkit.core._hashing import input_hash
 from trialkit.core._jsontext import RUN_VALUE_LEVELS, describe_value, js_number, json_problem
@@ -96,8 +96,9 @@ class BodyProgram:
            body ends, ends the trial in `error`, also when the body then raised an error: the error
            is often the result of the missing `await` (`assert run(text) == label`). The check is
            first, so that its result does not depend on when a call that core refused was noticed.
-        2. A call of `run` or `score` that was wrong, or whose scorer raised an infrastructure
-           error, ends the trial in `error`, also when the body caught its error.
+        2. A call of `run` or `score` that was wrong (also a `run` whose input or output core could
+           not record), or whose scorer raised an infrastructure error, ends the trial in `error`,
+           also when the body caught its error.
         3. A skip ends the case in `skip`. An infrastructure error of the body is an `error`. Any
            other error is a `fail`.
         """
@@ -263,7 +264,7 @@ class EvalTestContext:
         program, ctx = self._program, self._ctx
         arguments = (input, ctx) if program.task_takes_context else (input,)
         try:
-            return await call_task(program.task, arguments, ctx, input)
+            return await call_task(program.task, arguments, ctx, input, self._refuse)
         finally:
             if apart is not None:
                 self._tasks.discard(apart)
@@ -282,7 +283,7 @@ class EvalTestContext:
         self._on_loop("score")
         self._require_open("score")
         try:
-            self._reserve(scorer)
+            pinned = self._reserve(scorer)
         except TypeError as error:
             self._refuse(error)
             raise
@@ -296,7 +297,7 @@ class EvalTestContext:
         )
         order = len(self._score_names)
         scorer_ctx = self._ctx._scorer_context()
-        task = asyncio.create_task(execute_scorer(scorer, case, output, scorer_ctx))
+        task = asyncio.create_task(execute_scorer(pinned, case, output, scorer_ctx))
         scoring = _ScoreCall(task)
         self._scoring[task] = scoring
         task.add_done_callback(self._scorer_done)
@@ -385,12 +386,14 @@ class EvalTestContext:
             raise AssertionError(f"{score.name}: {detail}") from cause
         return detach(score)
 
-    def _reserve(self, scorer: object) -> None:
+    def _reserve(self, scorer: object) -> Scorer[Any, Any, Any]:
         """Checks the scorer and takes its name for this trial. Raises a `TypeError` when it is
-        not valid, when its name is `assert`, and when another score has its name.
+        not valid, when its name is `assert`, and when another score has its name. Returns the
+        scorer with the identity that it has now, which the trial records.
         """
         __tracebackhide__ = True
-        name = _scorer_name(scorer)
+        pinned = _pin_scorer(scorer)
+        name = pinned.name
         if name == ASSERT_SCORE:
             raise misuse(
                 TypeError(
@@ -406,6 +409,7 @@ class EvalTestContext:
                 )
             )
         self._score_names.add(name)
+        return pinned
 
     def _claim(self, input: Any) -> None:
         """Checks the input of a `run` call, and gives the first one of the trial to the case."""
@@ -547,8 +551,9 @@ def _input_hash(input: Any) -> str:
     raise misuse(TypeError(f"run: the input must be JSON: {problem}"))
 
 
-def _scorer_name(scorer: object) -> str:
-    """The name of a scorer. Raises a `TypeError` for a scorer that is not valid."""
+def _pin_scorer(scorer: object) -> Scorer[Any, Any, Any]:
+    """The scorer with its name, version and `score` read once. Raises a `TypeError` for a scorer
+    that is not valid."""
     __tracebackhide__ = True
     name = getattr(scorer, "name", None)
     if not isinstance(name, str) or name == "":
@@ -563,7 +568,7 @@ def _scorer_name(scorer: object) -> str:
     score = getattr(scorer, "score", None)
     if not callable(score):
         raise misuse(TypeError(f"score: scorer.score must be a function, got {_shown(score)}"))
-    return name
+    return pin_scorer(name, version, score)
 
 
 def _shown(value: object) -> str:

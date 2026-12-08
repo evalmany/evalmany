@@ -24,7 +24,6 @@ export interface Guards {
   abort(reason: unknown): void;
   /** Records why the run stops, when no cause came first and finish has not started. */
   stop(cause: NonNullable<RunSummary['stoppedBy']>): void;
-  budgetReached(): boolean;
   /** Observes run cancellation independently of a deadline check. */
   observeCaller(): void;
   /** Observes the caller signal and the deadline, bounded by the local trial deadline if given. */
@@ -133,7 +132,6 @@ export function startGuards(
       return stoppedBy;
     },
     stop,
-    budgetReached,
     observeCaller,
     expire,
     blocked(caseSignal, now) {

@@ -41,40 +41,52 @@ export function isLogEntry(value: unknown): value is LogEntry {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength <= MAX_ENTRY_BYTES;
 }
 
-/** Validates and snapshots a new log before its attachment is emitted. */
-export function createLog(
-  message: unknown,
-  data: unknown,
+/** A log whose message and data core checked and copied, before it has a place in the trial. */
+export interface LogSnapshot {
+  message: string;
+  data?: unknown;
+}
+
+/**
+ * Checks the message and copies the data as JSON. This runs the code of the application in the
+ * data (a getter, `toJSON`), which can record on the trial: it reads no count or byte total of the
+ * trial, so `numberLog` takes them after it.
+ */
+export function snapshotLog(message: unknown, data: unknown): LogSnapshot {
+  if (typeof message !== 'string') invalid('message must be a string', message);
+  if (data == null) return { message };
+  const holder = Object.setPrototypeOf({ data }, null) as { data: unknown };
+  try {
+    const text = JSON.stringify(holder, function (key, value: unknown) {
+      if (this === holder && key === 'data' && value === null) {
+        throw new TypeError('data became null');
+      }
+      return checkedMember(value);
+    });
+    return { message, data: (JSON.parse(text) as { data: unknown }).data };
+  } catch {
+    invalid('data must be JSON (serialization failed)', 'unserializable value');
+  }
+}
+
+/** Numbers the log, and checks its depth and size against the totals of the trial as they are now. */
+export function numberLog(
+  { message, data }: LogSnapshot,
   sequence: number,
   offsetMs: number,
   priorBytes: number,
 ): { entry: LogEntry; bytes: number } {
   if (sequence > MAX_LOGS) invalid(`count must be at most ${MAX_LOGS}`, sequence);
-  if (typeof message !== 'string') invalid('message must be a string', message);
-  const payload = { sequence, offsetMs, message, ...(data != null && { data }) };
-  Object.setPrototypeOf(payload, null);
-  let text: string;
-  let snapshot: LogEntry;
-  try {
-    text = JSON.stringify(payload, function (key, value: unknown) {
-      if (this === payload && key === 'data' && value === null) {
-        throw new TypeError('data became null');
-      }
-      return checkedMember(value);
-    });
-    snapshot = JSON.parse(text) as LogEntry;
-  } catch {
-    invalid('data must be JSON (serialization failed)', 'unserializable value');
-  }
-  const problem = eventProblem(snapshot, 1);
+  const entry: LogEntry = { sequence, offsetMs, message, ...(data !== undefined && { data }) };
+  const problem = eventProblem(entry, 1);
   if (problem !== undefined) invalid(`data must be JSON (${problem})`, 'invalid value');
-  const size = new TextEncoder().encode(text).byteLength;
+  const size = new TextEncoder().encode(JSON.stringify(entry)).byteLength;
   if (size > MAX_ENTRY_BYTES)
     invalid(`payload must not exceed ${MAX_ENTRY_BYTES} UTF-8 bytes`, size);
   const bytes = priorBytes + size;
   if (bytes > MAX_LOG_BYTES)
     invalid(`total payloads must not exceed ${MAX_LOG_BYTES} UTF-8 bytes`, bytes);
-  return { entry: snapshot, bytes };
+  return { entry, bytes };
 }
 
 function checkedMember(value: unknown): unknown {

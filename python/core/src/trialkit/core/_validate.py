@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from types import MappingProxyType, MemberDescriptorType
-from typing import Any, Literal, TypeGuard, cast
+from typing import Any, Literal, NamedTuple, TypeGuard, cast
 
 from trialkit.core._checks import MeanBuilder, RateBuilder, fixed_trials_label
 from trialkit.core._definitions import (
@@ -28,6 +28,7 @@ from trialkit.core._definitions import (
     Scorer,
     SetCheck,
     Task,
+    pin_scorer,
 )
 from trialkit.core._events import Reporter
 from trialkit.core._hashing import config_hash, dataset_digest
@@ -228,8 +229,8 @@ def check_definition(
     task_takes_context = takes_context(task)
     scorers = _check_scorers(name, definition.scorers)
     checks = _check_checks(definition.checks)
-    dataset = definition.dataset
-    dataset_id, by_id, case_types = _register_dataset(name, dataset, case_paths)
+    # The dataset comes before the policy, as in TypeScript: the first problem wins.
+    registration = register_dataset(name, definition.dataset, case_paths)
     policy = resolve_policy(
         definition.trials,
         definition.verdict,
@@ -238,6 +239,41 @@ def check_definition(
         policy_defaults,
     )
     require_fixed_trials(checks, policy)
+    return check_cases(
+        name,
+        task,
+        task_takes_context,
+        scorers,
+        checks,
+        policy,
+        definition.dataset,
+        registration,
+        case_paths=case_paths,
+        sample=sample,
+        snapshot_expected=snapshot_expected,
+    )
+
+
+def check_cases(  # noqa: PLR0913 - what a run needs of a checked eval: its parts and its cases
+    name: str,
+    task: Task[Any, Any],
+    task_takes_context: bool,  # noqa: FBT001 - the answer of `takes_context`, passed on
+    scorers: tuple[Scorer[Any, Any, Any], ...],
+    checks: tuple[SetCheck, ...],
+    policy: TrialPolicy,
+    dataset: object,
+    registration: Registration,
+    *,
+    case_paths: Sequence[str] | None = None,
+    sample: SampleOptions | None = None,
+    snapshot_expected: bool = False,
+) -> CheckedDefinition:
+    """Hashes the dataset of an eval whose parts are checked and registered (`register_dataset`),
+    and gives back what the run needs. The test form calls it with no scorers: its trials make
+    the scores.
+    """
+    __tracebackhide__ = True
+    dataset_id, by_id, case_types = registration
     dataset_type = InputlessDataset if isinstance(dataset, InputlessDataset) else Dataset
     registered = dataset_type(cases=tuple(by_id.values()))
     expected_snapshot: dict[str, Any] | None = {} if snapshot_expected else None
@@ -596,6 +632,7 @@ def _check_scorers(eval_name: str, scorers: object) -> tuple[Scorer[Any, Any, An
     registered = tuple(scorers)
     if not registered:
         raise TypeError(f'eval "{eval_name}" needs at least one scorer')
+    pinned: list[Scorer[Any, Any, Any]] = []
     for index, scorer in enumerate(registered):
         score = getattr(scorer, "score", _MISSING)
         if callable(scorer) and not callable(score):
@@ -604,12 +641,15 @@ def _check_scorers(eval_name: str, scorers: object) -> tuple[Scorer[Any, Any, An
                 f"scorers[{index}].score must be a function, got {_shown(score)}; "
                 "decorate a function with @scorer(name=..., version=...)"
             )
-        require_text(f"scorers[{index}].name", getattr(scorer, "name", _MISSING))
-        require_text(f"scorers[{index}].version", getattr(scorer, "version", _MISSING))
+        name = getattr(scorer, "name", _MISSING)
+        require_text(f"scorers[{index}].name", name)
+        version = getattr(scorer, "version", _MISSING)
+        require_text(f"scorers[{index}].version", version)
         if not callable(score):
             raise TypeError(f"scorers[{index}].score must be a function, got {_shown(score)}")
-    _require_unique_names("scorer", [scorer.name for scorer in registered])
-    return registered
+        pinned.append(pin_scorer(name, version, score))
+    _require_unique_names("scorer", [scorer.name for scorer in pinned])
+    return tuple(pinned)
 
 
 def _check_checks(checks: object) -> tuple[SetCheck, ...]:
@@ -638,9 +678,17 @@ def _check_checks(checks: object) -> tuple[SetCheck, ...]:
     return registered
 
 
-def _register_dataset(
+class Registration(NamedTuple):
+    """The dataset id, and the registered cases and the types of the subclasses of `EvalCase`."""
+
+    dataset_id: str
+    by_id: dict[str, EvalCase[Any, Any]]
+    case_types: dict[str, type[EvalCase[Any, Any]]]
+
+
+def register_dataset(
     eval_name: str, dataset: object, case_paths: Sequence[str] | None
-) -> tuple[str, dict[str, EvalCase[Any, Any]], dict[str, type[EvalCase[Any, Any]]]]:
+) -> Registration:
     """Validates the original cases once and captures their identities and marks in order."""
     __tracebackhide__ = True
     if not isinstance(dataset, Dataset):
@@ -676,7 +724,7 @@ def _register_dataset(
         by_id[case_id] = EvalCase(id=case_id, input=case_input, expected=expected, **marks)
         if type(case) is not EvalCase:
             case_types[case_id] = type(case)
-    return dataset_id, by_id, case_types
+    return Registration(dataset_id, by_id, case_types)
 
 
 def _check_case_fields(path: str, case: EvalCase[Any, Any]) -> None:

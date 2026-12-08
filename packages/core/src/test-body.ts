@@ -5,6 +5,7 @@ import { misuse, read } from './brands.js';
 import { failureReason, isFailure, isSkipSignal } from './errors.js';
 import { canonicalAt, NotJson, RUN_LEVELS } from './json.js';
 import { observePromiseRejection } from './promises.js';
+import { pinScorer } from './score.js';
 import type { MatcherContext, RefusedFeature, TrialHooks } from './suite.js';
 import { callerFrames } from './test-report.js';
 import { describeValue, errorMessage } from './text.js';
@@ -189,16 +190,22 @@ function bodyCalls<I, O>(
       }
     }
     latestInput = input;
-    return tracked('run', site, frame.call(task, input));
+    return tracked(
+      'run',
+      site,
+      frame.call(task, input, (error) => (problem ??= { error })),
+    );
   };
 
   const score = <S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score> => {
     // The frames of this call, for the assertion error of a score that does not pass.
     const site = callerFrames(score);
     if (frame.ended) return endedCall('score');
-    const refused = scorerProblem(scorer, scored);
-    if (refused !== undefined) return tracked('score', site, refuse(misuse(refused, site)));
-    scored.add(scorer.name);
+    const accepted = acceptScorer(scorer, scored);
+    if (accepted instanceof TypeError) {
+      return tracked('score', site, refuse(misuse(accepted, site)));
+    }
+    scored.add(accepted.name);
     const slot = nextSlot++;
     const { id, tags, metadata } = evalCase;
     const scoredCase: EvalCase<I, E> = {
@@ -214,19 +221,19 @@ function bodyCalls<I, O>(
       checkDispatch(frame);
       let result: unknown;
       try {
-        result = await scorer.score({
+        result = await accepted.score({
           evalCase: scoredCase,
           output,
           ctx: frame.scorerCtx,
           spans: ctx.spans,
         });
       } catch (error) {
-        if (isFailure(error)) return thrownScore(scorer, error);
+        if (isFailure(error)) return thrownScore(accepted, error);
         if (!isSkipSignal(error)) problem ??= { error };
         throw error;
       }
       try {
-        return checkedScore(scorer, result);
+        return checkedScore(accepted, result);
       } catch (error) {
         problem ??= { error };
         throw error;
@@ -300,8 +307,9 @@ function bodyMatcher<I, O>({ score, reject }: BodyCalls<I, O>): MatcherContext {
  * what the task threw through `run` (a `SyntaxError` of a parser, a `TypeError` of the app), or any
  * other error: `fail`, with the message of the value as the reason of the score `assert`. It threw a
  * value about infrastructure (a timeout, an HTTP error, a network error): `error`. It called
- * `ctx.skip`: `skip`. A `run` or `score` call that core refused (an input that is not JSON, another
- * input, a scorer that is not valid or that returned a bad result, a name used twice or `assert`),
+ * `ctx.skip`: `skip`. A `run` or `score` call that core refused (an input that is not JSON, also
+ * when the task made it so, an output that core cannot read, another input, a scorer that is not
+ * valid or that returned a bad result, a name used twice or `assert`),
  * and a scorer that threw a value about infrastructure, end the trial in `error`, also when the body
  * caught the error. A scorer that threw any other value gives a score that does not pass, with the
  * message as its reason. A `run` or `score` call whose promise the body did not await, or that has
@@ -421,21 +429,29 @@ function endedCall(call: Call['name']): Promise<never> {
   return rejected;
 }
 
-/** Why `score` refuses the scorer, or `undefined`. */
-function scorerProblem(scorer: unknown, scored: ReadonlySet<string>): TypeError | undefined {
+/**
+ * The scorer as `score` accepts it, with the identity it has now (`pinScorer`), or why `score`
+ * refuses it. Core reads each field once, and records and runs what it read.
+ */
+function acceptScorer<I, S, E>(
+  scorer: Scorer<I, S, E>,
+  scored: ReadonlySet<string>,
+): Scorer<I, S, E> | TypeError {
   const name = read(scorer, 'name');
-  for (const field of ['name', 'version'] as const) {
-    const value = read(scorer, field);
+  const version = read(scorer, 'version');
+  const score = read(scorer, 'score');
+  for (const [field, value] of [
+    ['name', name],
+    ['version', version],
+  ] as const) {
     if (typeof value !== 'string' || value === '') {
       return new TypeError(
         `score: scorer.${field} must be a non-empty string, got ${describeValue(value)}`,
       );
     }
   }
-  if (typeof read(scorer, 'score') !== 'function') {
-    return new TypeError(
-      `score: scorer.score must be a function, got ${describeValue(read(scorer, 'score'))}`,
-    );
+  if (typeof score !== 'function') {
+    return new TypeError(`score: scorer.score must be a function, got ${describeValue(score)}`);
   }
   if (name === ASSERT) {
     return new TypeError(
@@ -447,7 +463,7 @@ function scorerProblem(scorer: unknown, scored: ReadonlySet<string>): TypeError 
       `score: a scorer named ${describeValue(name)} already scored this trial; give each scorer a name`,
     );
   }
-  return undefined;
+  return pinScorer(scorer, name as string, version as string, score as Scorer<I, S, E>['score']);
 }
 
 /**

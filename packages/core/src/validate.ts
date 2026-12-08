@@ -13,6 +13,7 @@ import {
 } from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
+import { pinScorer } from './score.js';
 import type { EvalOptions } from './test-form.js';
 import { describeValue } from './text.js';
 import type {
@@ -524,13 +525,16 @@ function captureScorers<I, O, E>(
   if (!Array.isArray(scorers)) {
     throw new TypeError(`scorers must be an array of scorers, got ${describeValue(scorers)}`);
   }
-  const registered = [...scorers];
-  if (registered.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
-  for (const [index, scorer] of registered.entries()) {
-    requireText(`scorers[${index}].name`, scorer?.name);
-    requireText(`scorers[${index}].version`, scorer?.version);
-    requireFunction(`scorers[${index}].score`, scorer?.score);
-  }
+  if (scorers.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
+  const registered = [...scorers].map((scorer, index) => {
+    const name = scorer?.name;
+    const version = scorer?.version;
+    const score = scorer?.score;
+    requireText(`scorers[${index}].name`, name);
+    requireText(`scorers[${index}].version`, version);
+    requireFunction(`scorers[${index}].score`, score);
+    return pinScorer(scorer, name, version, score);
+  });
   requireUniqueNames('scorer', registered);
   return registered;
 }

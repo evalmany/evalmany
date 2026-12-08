@@ -173,6 +173,19 @@ def scorer(
     return decorate
 
 
+def pin_scorer(
+    name: str,
+    version: str,
+    score: Callable[[EvalCase[Any, Any], Any, TrialContext], ScoreValue | Awaitable[ScoreValue]],
+) -> Scorer[Any, Any, Any]:
+    """A scorer with the name, version and `score` that core validated, read once.
+
+    A scorer can change itself while it scores. Core records and runs what it validated; a bound
+    `score` keeps the scorer as its receiver.
+    """
+    return _FunctionScorer(name=name, version=version, score=score)
+
+
 @dataclass(frozen=True, slots=True)
 class AtLeast:
     """A verdict: at least `n` of the counted trials must pass.

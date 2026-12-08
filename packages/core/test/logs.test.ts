@@ -3,13 +3,22 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSuite, createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import { consoleReporter, defineEval, runEval, type TrialContext } from '../src/index.js';
-import { createLog, formatLogs, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
+import { formatLogs, isLogEntry, LOG_ATTACHMENT, numberLog, snapshotLog } from '../src/logs.js';
 import { validateSpans } from '../src/spans.js';
 import { caseReport } from '../src/test-report.js';
 import { trialContext } from '../src/testing.js';
 import type { Attachment, TrialResult } from '../src/types.js';
 import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
+
+/** The two steps of one `ctx.log` call: the copy of the data, then its place in the trial. */
+const createLog = (
+  message: unknown,
+  data: unknown,
+  sequence: number,
+  offsetMs: number,
+  priorBytes: number,
+) => numberLog(snapshotLog(message, data), sequence, offsetMs, priorBytes);
 
 interface LogGroup {
   count?: number;
@@ -451,6 +460,29 @@ describe('trial logs', () => {
         (event) => event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT,
       ),
     ).toHaveLength(1);
+  });
+
+  it.each(
+    readSpec<{
+      cases: {
+        why: string;
+        data?: { text?: number; depth?: number; textBytes?: number };
+        sequence: number;
+        offsetMs: number;
+        priorBytes: number;
+        problem: string;
+      }[];
+    }>('fixtures/log-validation-order.json').cases.map((row) => [row.why, row] as const),
+  )('reports the first problem in the order of the fixture: %s', (_, row) => {
+    const { data } = row;
+    let value: unknown;
+    if (data?.depth !== undefined) {
+      value = 'y'.repeat(data.textBytes ?? 1);
+      for (let level = 0; level < data.depth; level++) value = [value];
+    } else if (data?.text !== undefined) value = { x: 'y'.repeat(data.text) };
+    expect(() => createLog('m', value, row.sequence, row.offsetMs, row.priorBytes)).toThrow(
+      new TypeError(row.problem),
+    );
   });
 
   it('rejects invalid data, depth, byte and count limits as misuse without consuming a sequence', () => {

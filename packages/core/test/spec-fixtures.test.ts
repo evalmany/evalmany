@@ -678,7 +678,16 @@ describe('trial-outcomes.json', () => {
   /** The task of the fixture: it returns its input, or throws what the input asks for. */
   function task(input: unknown): unknown {
     if (!isPlainObject(input)) return input;
-    const { throw: thrown, assertion: assertionText, infrastructure } = input;
+    const { throw: thrown, assertion: assertionText, infrastructure, corrupt, unreadable } = input;
+    // `corrupt` makes the input of the call a cycle; `unreadable` returns what no reader can read.
+    if (corrupt === true) Reflect.set(input, 'self', input);
+    if (unreadable === true) {
+      return {
+        get field() {
+          throw new Error('unreadable output');
+        },
+      };
+    }
     if (typeof thrown === 'string') throw scripted(thrown);
     if (typeof assertionText === 'string') throw assertion(assertionText);
     if (typeof infrastructure === 'string') throw infrastructureError(infrastructure);

@@ -18,7 +18,7 @@ from trialkit.core._jsontext import (
     exceeds_doubles,
     snapshot_json,
 )
-from trialkit.core._logs import LOG_ATTACHMENT, create_log
+from trialkit.core._logs import LOG_ATTACHMENT, number_log, prepare_log
 from trialkit.core._results import Attachment, TokenUsage, UsageBy, detach
 from trialkit.core._spans import Span, validate_span
 from trialkit.core._usage import UsageCounter
@@ -168,12 +168,14 @@ class TrialContext:
         """Record a bounded message and optional JSON data on this trial."""
         if self._ended:
             return
+        # The code of the application in `data` runs here, outside the lock: a slow or nested call
+        # must not stop `_end` or another thread.
+        prepared = prepare_log(message, data)
         with self._lock:
             if self._ended:
                 return
-            payload, total = create_log(
-                message,
-                data,
+            payload, total = number_log(
+                prepared,
                 self._log_count + 1,
                 math.floor(max(0.0, time.perf_counter() - self._origin) * 1_000_000 + 0.5) / 1000,
                 self._log_bytes,
@@ -237,8 +239,10 @@ class TrialContext:
         returned and made it something that is not JSON, that raises a `TypeError`. When the task
         raised, its error stays the result, so the input is recorded as `not JSON: <reason>`. A
         value that raises while core reads it has the reason `the value could not be read`. The
-        output is recorded as it is when it is JSON, else as its `describe_value` text. Nothing is
-        recorded after the trial ended.
+        output is recorded as it is when it is JSON, else as its `describe_value` text. An output
+        that raises while core reads it (also `CancelledError`: no task cancellation arrives during
+        this synchronous read) is misuse, like a bad input: no verdict on the answer.
+        Nothing is recorded after the trial ended.
         """
         if self._ended:
             return
@@ -249,7 +253,7 @@ class TrialContext:
             problem = None
         except InvalidJson as error:
             problem = str(error)
-        except Exception:  # a value of the user that raises says nothing else
+        except (Exception, asyncio.CancelledError):  # a value of the user that raises says nothing
             problem = _UNREADABLE
         if problem is not None:
             if returned:
@@ -261,6 +265,8 @@ class TrialContext:
                 value["output"] = snapshot_json(output, RUN_VALUE_LEVELS)
             except InvalidJson:
                 value["output"] = describe_value(output)
+            except (Exception, asyncio.CancelledError):  # nobody requested this cancellation
+                raise misuse(TypeError("run: the output could not be read")) from None
         self._record(RUN_ATTACHMENT, value)
 
     def _at_end(self, callback: Callable[[], None]) -> None:

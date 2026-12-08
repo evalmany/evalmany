@@ -10,7 +10,7 @@
 - A log has no span parent.
 - Offsets do not establish a total execution order with spans.
 
-Snapshot the payload once before emission, and validate that snapshot.
+Snapshot the payload once before emission, and validate that snapshot. The snapshot runs the code of the application in `data` (a getter, `toJSON`) first. Only then does the call read the sequence number and the byte total of the trial: a log that such code records takes the earlier number, and its bytes count in the total.
 
 - `data` follows [Values in events](values.md#values-in-events), with at most 498 levels because the event and payload take two levels.
 - Unlike other event values, a log rejects nested undefined values, functions, symbols, sparse array slots, extra array properties, non-enumerable object properties and symbol-keyed properties instead of silently dropping them or replacing them with null.
@@ -20,7 +20,7 @@ Snapshot the payload once before emission, and validate that snapshot.
 - A trial accepts at most 1000 logs and at most 262144 bytes of compact payloads in total.
 - An invalid or over-limit call names the field, emits nothing and does not consume a sequence number.
 - Calls after the trial ends do nothing.
-- Python assigns the sequence, snapshots and emits under the context lock.
+- Python snapshots `data` before it takes the context lock, so a slow or nested hook of the data cannot stop the end of the trial or another thread. It assigns the sequence and emits under the lock.
 
 The trace history reader keeps valid logs in sequence order, rejects duplicate sequence numbers and over-limit evidence, and warns about omitted evidence or sequence gaps.
 
@@ -38,6 +38,7 @@ The trace history reader keeps valid logs in sequence order, rejects duplicate s
 
 - `schemas/log.schema.json`: the value of a `trialkit.log.v1` attachment. The attachment name is a convention, not a reserved name.
 - `log-offsets.json`: elapsed clock differences in milliseconds and the recorded offsets, including negative values, half-microsecond ties and floating-point noise.
+- `log-validation-order.json`: the first problem of a log that breaks several rules, and the size of an entry with its real sequence and offset. Both languages check the count, then the levels, then the size, then the total.
 - `log-bounds.json`: bounded trial and case diagnostics. `format` rows expand log `groups`; `cases` rows group them by trial. Expected `lines` are literal strings or compact `template`/`prefix`, `repeat`, `suffix`, `count` and `start` specifications. Each file's description defines expansion. The fixture pins line count, clipping, UTF-16 budgets, whole-line omission, ECMAScript number text and integer-key order.
 - `trace-view.json`: a span forest, ordered logs and malformed log payloads for trace readers and renderers.
 - `trace-mixed.jsonl`: interleaved TypeScript- and Python-shaped runs with v1 logs and spans.

@@ -456,6 +456,10 @@ export interface LogEntry {
     message: string;
     data?: unknown;
 }
+export interface LogSnapshot {
+    message: string;
+    data?: unknown;
+}
 export declare const MAX_LOG_BYTES = 262144;
 export interface SkippedLogs {
     trial: number;
@@ -464,15 +468,16 @@ export interface SkippedLogs {
         value: unknown;
     }[];
 }
-export declare function createLog(message: unknown, data: unknown, sequence: number, offsetMs: number, priorBytes: number): {
-    entry: LogEntry;
-    bytes: number;
-};
 export declare function formatLogs(attachments: readonly {
     name: string;
     value: unknown;
 }[]): string[];
 export declare function isLogEntry(value: unknown): value is LogEntry;
+export declare function numberLog({ message, data }: LogSnapshot, sequence: number, offsetMs: number, priorBytes: number): {
+    entry: LogEntry;
+    bytes: number;
+};
+export declare function snapshotLog(message: unknown, data: unknown): LogSnapshot;
 
 === dist/cjs/model.d.ts ===
 import type { TokenUsage } from './types.js';
@@ -1109,7 +1114,7 @@ export interface TrialFrame {
     readonly scorerCtx: TrialContext;
     readonly ended: boolean;
     finishWork(): void;
-    call<I, O>(task: Task<I, O>, input: I): Promise<O>;
+    call<I, O>(task: Task<I, O>, input: I, onRefusal?: (error: unknown) => void): Promise<O>;
 }
 export type TrialVerdict = {
     outcome: 'pass' | 'fail';
@@ -1860,6 +1865,10 @@ export interface LogEntry {
     message: string;
     data?: unknown;
 }
+export interface LogSnapshot {
+    message: string;
+    data?: unknown;
+}
 export declare const MAX_LOG_BYTES = 262144;
 export interface SkippedLogs {
     trial: number;
@@ -1868,15 +1877,16 @@ export interface SkippedLogs {
         value: unknown;
     }[];
 }
-export declare function createLog(message: unknown, data: unknown, sequence: number, offsetMs: number, priorBytes: number): {
-    entry: LogEntry;
-    bytes: number;
-};
 export declare function formatLogs(attachments: readonly {
     name: string;
     value: unknown;
 }[]): string[];
 export declare function isLogEntry(value: unknown): value is LogEntry;
+export declare function numberLog({ message, data }: LogSnapshot, sequence: number, offsetMs: number, priorBytes: number): {
+    entry: LogEntry;
+    bytes: number;
+};
+export declare function snapshotLog(message: unknown, data: unknown): LogSnapshot;
 
 === dist/esm/model.d.ts ===
 import type { TokenUsage } from './types.js';
@@ -2513,7 +2523,7 @@ export interface TrialFrame {
     readonly scorerCtx: TrialContext;
     readonly ended: boolean;
     finishWork(): void;
-    call<I, O>(task: Task<I, O>, input: I): Promise<O>;
+    call<I, O>(task: Task<I, O>, input: I, onRefusal?: (error: unknown) => void): Promise<O>;
 }
 export type TrialVerdict = {
     outcome: 'pass' | 'fail';

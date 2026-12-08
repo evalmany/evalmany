@@ -167,11 +167,14 @@ async def test_ordered_score_snapshots_keep_canonical_first_problem() -> None:
 
 
 @pytest.mark.parametrize("form", ["definition", "body", "check"])
-@pytest.mark.parametrize("kind", ["dict", "throw"])
+@pytest.mark.parametrize("kind", ["dict", "cancel", "throw"])
 @asynctest
 async def test_unreadable_results_are_misuse(form: str, kind: str) -> None:
     class BadDict(dict[str, Any]):
         def __getitem__(self, key: str) -> Any:
+            # A cancellation that nobody requested is a bad value, not a cancelled scorer.
+            if kind == "cancel":
+                raise asyncio.CancelledError("cannot read score data")
             raise TypeError("cannot read score data")
 
     def evaluate() -> ScoreValue:

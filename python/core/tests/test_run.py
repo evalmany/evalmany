@@ -933,6 +933,11 @@ class TestValidation:
             ({"name": ""}, 'name must be a non-empty string, got ""'),
             ({"name": 3}, "name must be a non-empty string, got 3"),
             ({"scorers": []}, 'eval "single" needs at least one scorer'),
+            # The dataset comes before the policy, as in TypeScript: the first problem wins.
+            (
+                {"dataset": Dataset(id="empty", cases=[]), "trials": 0},
+                'dataset "empty" has no cases',
+            ),
             (
                 {"scorers": [named_scorer("")]},
                 'scorers[0].name must be a non-empty string, got ""',
@@ -2592,6 +2597,44 @@ class TestRobustness:
             False,
             "error",
         )
+
+    @asynctest
+    async def test_waits_for_the_cleanup_of_a_case_that_it_cancels_before_it_raises_a_filter_error(
+        self,
+    ) -> None:
+        running, cleaning, release, cleaned = (asyncio.Event() for _ in range(4))
+
+        async def task(case_id: str, ctx: TrialContext) -> str:
+            if case_id == "b":
+                await running.wait()  # Frees its slot, so that the filter reads case `c`.
+                return RIGHT
+            running.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaning.set()
+                await release.wait()  # The cleanup of the application: it needs time.
+                cleaned.set()
+            return RIGHT
+
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"], "c": ["pass"]}, task=task)
+        raising = asyncio.ensure_future(
+            run_eval(definition, filter=filter_that_raises_for("c"), concurrency=2)
+        )
+        try:
+            await asyncio.wait_for(cleaning.wait(), LOOP_LIMIT_S)
+            # Turns of the event loop, not a timer: no time passes that the 0.25 second grace of
+            # the cleanup could use up. A run that does not wait for the cleanup is done within a
+            # few turns.
+            for _ in range(200):
+                await asyncio.sleep(0)
+            assert not raising.done(), "run_eval returned while a cancelled case was cleaning up"
+            assert not cleaned.is_set()
+        finally:
+            release.set()
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await asyncio.wait_for(raising, LOOP_LIMIT_S)
+        assert cleaned.is_set()
 
     @asynctest
     async def test_writes_no_event_for_the_case_whose_filter_raised_and_the_run_is_not_ok(

@@ -87,10 +87,12 @@ def parse_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
     JSON Lines writer writes every event). Returns the score with only its known fields, or a text
     that fits after `returned`, for example `value 2; it must be from 0 to 1`. A scorer and a set
     check go through this one check, so that no result reaches an event that the schema refuses.
+    A `CancelledError` that a member of the result raises is an unreadable score too: no task
+    cancellation can arrive while this synchronous check runs.
     """
     try:
         return _read_score(result, rule)
-    except Exception as error:
+    except (Exception, asyncio.CancelledError) as error:
         return (
             f"an unreadable score ({error_message(error)}); "
             "return readable value, passed and JSON data"

@@ -6,7 +6,25 @@ import {
   SCORER_DATA_LEVELS,
 } from './json.js';
 import { describeValue, errorMessage } from './text.js';
-import type { ScoreValue } from './types.js';
+import type { ScoreArgs, Scorer, ScoreValue } from './types.js';
+
+/**
+ * A scorer as core validated it, with the name, the version and the `score` that it had then. A
+ * scorer can change itself while it scores; core records and runs what it validated once. `score`
+ * still runs on the scorer, as its receiver.
+ */
+export function pinScorer<I, O, E>(
+  scorer: Scorer<I, O, E>,
+  name: string,
+  version: string,
+  score: Scorer<I, O, E>['score'],
+): Scorer<I, O, E> {
+  return Object.freeze({
+    name,
+    version,
+    score: (args: ScoreArgs<I, O, E>) => Reflect.apply(score, scorer, [args]),
+  });
+}
 
 // `levels` is how many levels of its event hold the `data` of a score, for the limit of the depth
 // (see `json.ts`): a scorer's score is in the `scores` of a `TrialCompleted` event, and the score of

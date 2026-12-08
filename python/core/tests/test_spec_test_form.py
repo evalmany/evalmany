@@ -53,6 +53,13 @@ class ScriptedError(Exception):
     """What a step that throws raises, and what a task that throws raises: it names the error."""
 
 
+class UnreadableOutput(dict[str, Any]):
+    """An output whose members raise an error of the user when core reads them."""
+
+    def __getitem__(self, key: str) -> Any:
+        raise RuntimeError("unreadable output")
+
+
 @scorer(name="ok", version="1")
 def ok(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
     return ScoreValue(1.0, passed=True)
@@ -62,8 +69,13 @@ def task_of_the_fixtures(value: Any, ctx: TrialContext) -> Any:
     """The task of the fixtures: it returns its input, or throws what the input says.
 
     `throw` is an error that says nothing about infrastructure, so the trial fails. `infrastructure`
-    is an `InfrastructureError`, so the trial ends in `error`.
+    is an `InfrastructureError`, so the trial ends in `error`. `corrupt` makes its input a cycle,
+    and `unreadable` returns an output that raises when core reads it.
     """
+    if isinstance(value, dict) and value.get("corrupt") is True:
+        value["self"] = value
+    if isinstance(value, dict) and value.get("unreadable") is True:
+        return UnreadableOutput(ok=True)
     if isinstance(value, dict) and "throw" in value:
         raise ScriptedError(value["throw"])
     if isinstance(value, dict) and "infrastructure" in value:

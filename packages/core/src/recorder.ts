@@ -2,7 +2,7 @@ import { misuse } from './brands.js';
 import { skipSignal } from './errors.js';
 import type { EventInput } from './events.js';
 import { ATTACHMENT_LEVELS, eventText, freezeRecorded, NotJson } from './json.js';
-import { createLog, LOG_ATTACHMENT } from './logs.js';
+import { LOG_ATTACHMENT, numberLog, snapshotLog } from './logs.js';
 import { type Span, validateSpan } from './spans.js';
 import { describeValue, errorMessage } from './text.js';
 import type { PendingTrialResult, TrialEnd, TrialInput } from './trial-types.js';
@@ -58,6 +58,9 @@ export function startRecorder<I, E>(
   const spans: Span[] = [];
   const spanIds = new Set<string>();
   let spanBytes = 2;
+  // A getter in a span can call `ctx.span`: that call would check ids and bytes that the outer call
+  // is about to change.
+  let readingSpan = false;
   let logCount = 0;
   let logBytes = 0;
   const refuseMutation = () => false;
@@ -95,18 +98,31 @@ export function startRecorder<I, E>(
     },
     log(message, data) {
       if (ended) return;
+      const snapshot = snapshotLog(message, data);
       const offsetMs = Math.round(Math.max(0, origin.clock.now() - origin.started) * 1000) / 1000;
-      const checked = createLog(message, data, logCount + 1, offsetMs, logBytes);
+      const checked = numberLog(snapshot, logCount + 1, offsetMs, logBytes);
       logCount++;
       logBytes = checked.bytes;
       attach(LOG_ATTACHMENT, checked.entry);
     },
     span(value) {
       if (ended) return;
-      const checked = validateSpan(value, spanIds, spanBytes);
-      spans.push(checked.span);
-      spanIds.add(checked.span.spanId);
-      spanBytes = checked.bytes;
+      if (readingSpan) {
+        throw misuse(
+          new TypeError(
+            'ctx.span: called from a getter of the span that another ctx.span call is reading; record each span from the task',
+          ),
+        );
+      }
+      readingSpan = true;
+      try {
+        const checked = validateSpan(value, spanIds, spanBytes);
+        spans.push(checked.span);
+        spanIds.add(checked.span.spanId);
+        spanBytes = checked.bytes;
+      } finally {
+        readingSpan = false;
+      }
     },
     get spans() {
       return spanView;

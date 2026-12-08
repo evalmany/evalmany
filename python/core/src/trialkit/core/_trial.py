@@ -420,13 +420,19 @@ def _copy_input(value: Any) -> Any:
 
 
 async def call_task(
-    task: Callable[..., Any], arguments: Sequence[Any], ctx: TrialContext, input: Any
+    task: Callable[..., Any],
+    arguments: Sequence[Any],
+    ctx: TrialContext,
+    input: Any,
+    refuse: Callable[[BaseException], None] | None = None,
 ) -> Any:
     """Calls the task, and records the `run` attachment when the call settles in its trial.
 
     The attachment has the input, and the output when the task returned. A task that called
     `ctx.skip` records nothing, and neither does a call that did not settle before its trial ended
-    (a timeout, a cancelled run): `ctx` does nothing after the end.
+    (a timeout, a cancelled run): `ctx` does nothing after the end. When core refuses to record
+    the call (an input that is not JSON, an output that it cannot read), the call raises that
+    `misuse` error, and `refuse` gets it first.
     """
     __tracebackhide__ = True
     try:
@@ -436,7 +442,12 @@ async def call_task(
     except BaseException:
         ctx._record_run(input)
         raise
-    ctx._record_run(input, output)
+    try:
+        ctx._record_run(input, output)
+    except Exception as error:
+        if refuse is not None:
+            refuse(error)
+        raise
     return output
 
 

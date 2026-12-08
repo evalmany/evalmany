@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Sequence
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from trialkit.core._errors import misuse
 from trialkit.core._jsontext import (
@@ -16,6 +16,7 @@ from trialkit.core._jsontext import (
     json_problem,
     json_text,
     nests_too_deep,
+    number_text,
 )
 
 LOG_ATTACHMENT = "trialkit.log.v1"
@@ -24,37 +25,65 @@ MAX_LOG_BYTES = 262_144
 _MAX_LOGS = 1000
 
 
-def create_log(
-    message: object, data: Any, sequence: int, offset_ms: float, prior_bytes: int
-) -> tuple[dict[str, Any], int]:
-    """Validate and snapshot one entry before it is emitted."""
-    if sequence > _MAX_LOGS:
-        _invalid(f"count must be at most {_MAX_LOGS}", sequence)
+class PreparedLog(NamedTuple):
+    """A log whose message and data core checked and copied, before it has a place in the trial."""
+
+    payload: dict[str, Any]
+    # The bytes of the compact text of the payload, with `1` and `0` for the sequence and offset.
+    # A real entry is never smaller.
+    size: int
+    # The data nests too deep. Like a payload that is too big, it is not parsed: `number_log` names
+    # the problem after the count, and a huge value costs one pass.
+    too_deep: bool
+
+
+def prepare_log(message: object, data: Any) -> PreparedLog:
+    """Checks the message and copies the data as JSON.
+
+    This runs the code of the application in `data` (`items`, `__float__`). It reads no count or
+    byte total of the trial and holds no lock, so `number_log` takes them after it.
+    """
     if not isinstance(message, str):
         _invalid("message must be a string", message)
-    payload: dict[str, Any] = {"sequence": sequence, "offsetMs": offset_ms, "message": message}
+    payload: dict[str, Any] = {"sequence": 1, "offsetMs": 0, "message": message}
     if data is not None:
         payload["data"] = data
     try:
         text = json_text(payload)
     except Exception:
         _invalid("data must be JSON (serialization failed)", "unserializable value")
-    if nests_too_deep('{"value":' + text + "}"):
-        _invalid(f"data must be JSON ({TOO_DEEP})", "invalid value")
     size = len(text.encode("utf-8"))
-    if size > _MAX_ENTRY_BYTES:
-        _invalid(f"payload must not exceed {_MAX_ENTRY_BYTES} UTF-8 bytes", size)
+    too_deep = nests_too_deep('{"value":' + text + "}")
+    if too_deep or size > _MAX_ENTRY_BYTES:
+        return PreparedLog({}, size, too_deep=too_deep)
     try:
-        snapshot = _snapshot(text)
-        problem = json_problem(snapshot, 1)
+        return PreparedLog(_snapshot(text), size, too_deep=False)
     except Exception:
         _invalid("data must be JSON (serialization failed)", "unserializable value")
-    if problem is not None:
-        _invalid(f"data must be JSON ({problem})", "invalid value")
+
+
+def number_log(
+    prepared: PreparedLog, sequence: int, offset_ms: float, prior_bytes: int
+) -> tuple[dict[str, Any], int]:
+    """Numbers the log and checks it against the totals of the trial as they are now, in the order
+    of TypeScript: the count, the levels, the size of the entry, the total.
+
+    Returns the entry and the new byte total. It runs no code of the application.
+    """
+    if sequence > _MAX_LOGS:
+        _invalid(f"count must be at most {_MAX_LOGS}", sequence)
+    if prepared.too_deep:
+        _invalid(f"data must be JSON ({TOO_DEEP})", "invalid value")
+    size = prepared.size - 2 + len(str(sequence)) + len(number_text(offset_ms))
+    if size > _MAX_ENTRY_BYTES:
+        _invalid(f"payload must not exceed {_MAX_ENTRY_BYTES} UTF-8 bytes", size)
     total = prior_bytes + size
     if total > MAX_LOG_BYTES:
         _invalid(f"total payloads must not exceed {MAX_LOG_BYTES} UTF-8 bytes", total)
-    return snapshot, total
+    entry = prepared.payload
+    entry["sequence"] = sequence
+    entry["offsetMs"] = offset_ms
+    return entry, total
 
 
 def _invalid(rule: str, value: object) -> NoReturn:
