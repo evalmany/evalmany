@@ -118,9 +118,9 @@ export const PILOT_CASES = 20;
 export const PILOT_RECIPES = ['faithfulness', 'citation-grounding', 'context-sufficiency'] as const;
 /** The recipes with a hybrid judge: the metrics with a built-in hybrid recipe. */
 export const HYBRID_RECIPES = ['faithfulness', 'answer-relevance'] as const;
-/** True when an extractor supplies the items of a hybrid recipe: all but faithfulness with `items: 'sentences'`. */
+/** True when an extractor supplies the items of a hybrid recipe: answer relevance, and faithfulness with `items: 'claims'` (the default is `'sentences'`). */
 const extractsItems = (id: string, { items }: Settings) =>
-  id === 'answer-relevance' || (id === 'faithfulness' && items !== 'sentences');
+  id === 'answer-relevance' || (id === 'faithfulness' && items === 'claims');
 /** The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings. */
 const PROVENANCE_KEYS = [
   'dataset',
@@ -133,8 +133,8 @@ const PROVENANCE_KEYS = [
 /**
  * Flat JSON that the person who runs the command supplies. `temperature` also goes to each judge.
  * Each hybrid judge also takes `threshold` (the yes probability at which a check passes; not for
- * claims) and, for faithfulness, `items` (`'claims'` or `'sentences'`) and, for claims,
- * `penalizeAmbiguousClaims`.
+ * claims) and, for faithfulness, `items` (`'sentences'`, the default, or `'claims'`) and, for
+ * claims, `penalizeAmbiguousClaims`.
  */
 export type Settings = Record<string, unknown> & {
   temperature?: number | null;

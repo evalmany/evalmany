@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from importlib.resources import files
 from typing import Any, Literal, NotRequired, TypedDict, cast
 
@@ -89,15 +89,16 @@ _RECIPES: dict[str, _Recipe] = freeze(
 class HybridOptions:
     """The clients and rules of a hybrid judge.
 
-    Faithfulness judges the `claims` that its `extractor` returns (the default), or the
-    `sentences` that code splits, and refuses an extractor for them. Answer relevance always has
-    an `extractor` and has no `items`. `extractor` extracts the claims or statements. `fallback`
-    answers every question in one request when `decisions` fails; there is none by default.
-    `threshold` is the yes probability at which a check passes, above 0 and at most 1 (default
-    0.5); claims do not use it, because they decide by a fixed band. `score_threshold` is for
-    claims only: the share of passing claims at which the verdict passes, above 0 and at most 1
-    (default 0.5). `penalize_ambiguous_claims` is for claims only: a claim with the verdict `idk`
-    fails too (default `False`).
+    Faithfulness judges the `sentences` that code splits (the default, with no `extractor`), or
+    the `claims` that its `extractor` returns when `items` is `"claims"`, which is DeepEval's
+    hybrid mode and must be asked for. Answer relevance always has an `extractor` and has no
+    `items`. `extractor` extracts the claims or statements. `fallback` answers every question in
+    one request when `decisions` fails; there is none by default. `threshold` is the yes
+    probability at which a check passes, above 0 and at most 1 (default 0.5); claims do not use
+    it, because they decide by a fixed band. `score_threshold` is for claims only: the share of
+    passing claims at which the verdict passes, above 0 and at most 1 (default 0.5).
+    `penalize_ambiguous_claims` is for claims only: a claim with the verdict `idk` fails too
+    (default `False`).
     """
 
     decisions: DecisionClient
@@ -156,11 +157,12 @@ def _clients(options: object, prefix: str, recipe: _Recipe) -> HybridOptions:
             else f"{prefix}: hybrid.items is not available: this recipe has one kind of item, "
             f"got {describe_value(items)}"
         )
-    sentences = items == "sentences"
+    sentences = chooses and items != "claims"
     if sentences and options.extractor is not None:
         raise TypeError(
             f"{prefix}: hybrid.extractor is not available: items 'sentences' splits the answer "
-            f"into sentences, got {describe_value(options.extractor)}"
+            f"into sentences, so pass items: 'claims' to extract claims, "
+            f"got {describe_value(options.extractor)}"
         )
     claims = chooses and not sentences
     for name, value in (
@@ -195,7 +197,8 @@ def _clients(options: object, prefix: str, recipe: _Recipe) -> HybridOptions:
         )
     _check_rate(options.threshold, f"{prefix}: hybrid.threshold")
     _check_rate(options.score_threshold, f"{prefix}: hybrid.score_threshold")
-    return options
+    # `sentences` is the default of faithfulness: later code reads the resolved value.
+    return replace(options, items="sentences") if sentences and items is None else options
 
 
 def _text_items(text: str, recipe: _Recipe) -> object:

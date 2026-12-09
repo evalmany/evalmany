@@ -70,6 +70,14 @@ def test_prints_the_sweep_and_the_pick() -> None:
     assert lines == SPEC["printed"]["lines"]
 
 
+def test_takes_a_report_with_no_settings_items_as_sentences_the_default() -> None:
+    row = SPEC["cases"][0]
+    named = report_of(row["passes"], row["fails"], "sentences")
+    assert pick_threshold({**named, "settings": {}}) == pick_threshold(named)
+    with pytest.raises(ValueError, match=r'settings.items "sentences" \(the default\)'):
+        pick_threshold(report_of(row["passes"], row["fails"], "claims"))
+
+
 @pytest.mark.parametrize("row", SPEC["refusals"], ids=lambda row: row["name"])
 def test_refuses_what_the_shared_fixture_lists(row: dict[str, Any]) -> None:
     with pytest.raises((ValueError, TypeError)) as caught:

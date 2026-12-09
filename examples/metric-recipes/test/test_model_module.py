@@ -356,9 +356,15 @@ def test_documented_decision_modules_use_the_real_adapter_and_application_key(
 
 
 def load_hybrid(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, block: int = 3, judge: str | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    block: int = 3,
+    judge: str | None = None,
+    max_tokens: str | None = None,
 ) -> ModuleType:
-    """Imports the hybrid module of the doc (block 3, or block 4 for TypeSafe) next to the judge."""
+    """Imports the hybrid module of the doc (block 3; 4 for TypeSafe; 5 for TypeSafe with the
+    fallback) next to the judge."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
     monkeypatch.setenv("DECISION_MODEL", "test-decision")
@@ -366,15 +372,21 @@ def load_hybrid(
         monkeypatch.delenv("JUDGE", raising=False)
     else:
         monkeypatch.setenv("JUDGE", judge)
+    if max_tokens is None:
+        monkeypatch.delenv("JUDGE_MAX_TOKENS", raising=False)
+    else:
+        monkeypatch.setenv("JUDGE_MAX_TOKENS", max_tokens)
     # The modules import each other by name and put their folder on `sys.path`.
     monkeypatch.setattr(sys, "path", list(sys.path))
-    for name in ("judge", "hybrid"):
+    for name in ("judge", "hybrid", "hybrid_typesafe"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     (tmp_path / "judge.py").write_text(module_source(0), encoding="utf-8")
     (tmp_path / "hybrid.py").write_text(module_source(3), encoding="utf-8")
-    name = "hybrid.py" if block == 3 else "hybrid_typesafe.py"
-    if block == 4:
-        (tmp_path / name).write_text(module_source(4), encoding="utf-8")
+    name = ("hybrid.py", "hybrid_typesafe.py", "hybrid_typesafe_fallback.py")[block - 3]
+    if block >= 4:
+        (tmp_path / "hybrid_typesafe.py").write_text(module_source(4), encoding="utf-8")
+    if block == 5:
+        (tmp_path / name).write_text(module_source(5), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("readme_hybrid", tmp_path / name)
     assert spec is not None
     assert spec.loader is not None
@@ -406,6 +418,20 @@ def test_the_hybrid_extractor_is_the_text_model_and_sends_the_temperature_of_set
     )
     asyncio.run(module.extractor.generate(REQUEST))
     assert sent[0]["body"].get("temperature") == temperature
+
+
+def test_both_hybrid_stages_get_2000_output_tokens_and_the_environment_overrides_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sent = fake_urlopen(monkeypatch, chat_reply())
+    module = load_hybrid(monkeypatch, tmp_path)
+    assert module.settings["max_tokens"] == 2000
+    asyncio.run(module.extractor.generate(REQUEST))
+    assert sent[0]["body"]["max_tokens"] == 2000
+    limited = load_hybrid(monkeypatch, tmp_path, max_tokens="700")
+    assert limited.settings["max_tokens"] == 700
+    asyncio.run(limited.extractor.generate(REQUEST))
+    assert sent[1]["body"]["max_tokens"] == 700
 
 
 def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_zero_or_a_half(
@@ -482,9 +508,22 @@ def test_typesafe_decides_behind_the_same_extractor_with_its_own_client_id(
     assert module.extractor.id == "openrouter:deepseek/deepseek-v4.1-flash-1017"
     assert module.settings["temperature"] == 0
     assert module.settings["provider"] == "deepinfra/fp8"
+    # This module has no fallback: the one with it is another module.
+    assert not hasattr(module, "fallback")
     reply = asyncio.run(module.decisions.decide(QUESTIONS))
     assert reply.answers == [
         {"kind": "yesNo", "name": "q1", "probability": 0.8},
         {"kind": "yesNo", "name": "q2", "probability": 0.3},
     ]
     assert sent == ["https://api.typesafe.ai/v1/systemone"]
+
+
+def test_the_fallback_module_adds_the_extractor_as_the_fallback_of_the_typesafe_module(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plain = load_hybrid(monkeypatch, tmp_path, block=4)
+    supplied = load_hybrid(monkeypatch, tmp_path, block=5)
+    assert supplied.fallback is supplied.extractor
+    assert supplied.decisions.id == plain.decisions.id
+    assert supplied.settings == plain.settings
+    assert supplied.extractor.id == plain.extractor.id

@@ -331,15 +331,20 @@ describe('the documented decision modules', () => {
 interface HybridModule {
   extractor: ModelClient;
   decisions: DecisionClient;
+  fallback?: ModelClient;
   settings: Record<string, unknown>;
 }
 
-/** Imports the hybrid module of the doc (block 3, or block 4 for TypeSafe) next to the judge module. */
-async function loadHybrid(block: 3 | 4, env: Record<string, string> = {}): Promise<HybridModule> {
+/** Imports the hybrid module of the doc (block 3; 4 for TypeSafe; 5 for TypeSafe with the fallback) next to the judge module. */
+async function loadHybrid(
+  block: 3 | 4 | 5,
+  env: Record<string, string> = {},
+): Promise<HybridModule> {
   vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
   vi.stubEnv('TYPESAFE_API_KEY', 'test-key');
   vi.stubEnv('DECISION_MODEL', 'test-decision');
   vi.stubEnv('JUDGE', undefined);
+  vi.stubEnv('JUDGE_MAX_TOKENS', undefined);
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   folder ??= await mkdtemp(join(scratch, '.model-module-'));
   loads += 1;
@@ -347,8 +352,11 @@ async function loadHybrid(block: 3 | 4, env: Record<string, string> = {}): Promi
   await mkdir(directory);
   await writeFile(join(directory, 'judge.mjs'), await moduleSource(0));
   await writeFile(join(directory, 'hybrid.mjs'), await moduleSource(3));
-  const name = block === 3 ? 'hybrid.mjs' : 'hybrid-typesafe.mjs';
-  if (block === 4) await writeFile(join(directory, name), await moduleSource(4));
+  const name = ['hybrid.mjs', 'hybrid-typesafe.mjs', 'hybrid-typesafe-fallback.mjs'][
+    block - 3
+  ] as string;
+  if (block >= 4) await writeFile(join(directory, 'hybrid-typesafe.mjs'), await moduleSource(4));
+  if (block === 5) await writeFile(join(directory, name), await moduleSource(5));
   return (await import(pathToFileURL(join(directory, name)).href)) as HybridModule;
 }
 
@@ -394,6 +402,21 @@ describe('the documented hybrid modules', () => {
       if (judge === 'haiku') expect(sent[0]?.body).not.toHaveProperty('temperature');
     },
   );
+
+  it('gives both stages 2000 output tokens, so that claim extraction is not cut off, and JUDGE_MAX_TOKENS overrides it', async () => {
+    const sent = fakeFetch(chatReply());
+    const supplied = await loadHybrid(3);
+    expect(supplied.settings['max_tokens']).toBe(2000);
+    await supplied.extractor.generate(REQUEST);
+    expect(sent[0]?.body['max_tokens']).toBe(2000);
+    const limited = await loadHybrid(3, { JUDGE_MAX_TOKENS: '700' });
+    expect(limited.settings['max_tokens']).toBe(700);
+    await limited.extractor.generate(REQUEST);
+    expect(sent[1]?.body['max_tokens']).toBe(700);
+    // The text model module itself keeps 500.
+    const plain = await load();
+    expect(plain.settings['max_tokens']).toBe(500);
+  });
 
   it('asks the text model one question for every question and reports 1, 0 or 0.5 with its usage', async () => {
     const sent = fakeFetch(
@@ -461,11 +484,22 @@ describe('the documented hybrid modules', () => {
     expect(supplied.decisions.id).toBe('typesafe:test-decision');
     expect(supplied.extractor.id).toBe('openrouter:deepseek/deepseek-v4.1-flash-1017');
     expect(supplied.settings).toMatchObject({ temperature: 0, provider: 'deepinfra/fp8' });
+    // This module has no fallback: the one with it is another module.
+    expect(supplied).not.toHaveProperty('fallback');
     const reply = await supplied.decisions.decide(QUESTIONS);
     expect(reply.answers).toEqual([
       { kind: 'yesNo', name: 'q1', probability: 0.8 },
       { kind: 'yesNo', name: 'q2', probability: 0.3 },
     ]);
     expect(sent.map(({ url }) => url)).toEqual(['https://api.typesafe.ai/v1/systemone']);
+  });
+
+  it('adds the extractor as the fallback of the TypeSafe module, and nothing else', async () => {
+    const plain = await loadHybrid(4);
+    const supplied = await loadHybrid(5);
+    expect(supplied.fallback).toBe(supplied.extractor);
+    expect(supplied.decisions.id).toBe(plain.decisions.id);
+    expect(supplied.settings).toEqual(plain.settings);
+    expect(supplied.extractor.id).toBe(plain.extractor.id);
   });
 });

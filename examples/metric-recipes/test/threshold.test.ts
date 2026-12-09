@@ -90,6 +90,16 @@ describe('the threshold pick', () => {
     );
   });
 
+  it('takes a report with no settings.items as sentences, which is the default', () => {
+    const [row] = spec.cases;
+    if (!row) throw new Error('missing case');
+    const named = reportOf(row.passes, row.fails, 'sentences');
+    expect(pickThreshold({ ...named, settings: {} })).toEqual(pickThreshold(named));
+    expect(() => pickThreshold(reportOf(row.passes, row.fails, 'claims'))).toThrow(
+      'settings.items "sentences" (the default)',
+    );
+  });
+
   it.each(spec.refusals.map((row) => [row.name, row] as const))('refuses %s', (_name, row) => {
     let message: string | undefined;
     try {

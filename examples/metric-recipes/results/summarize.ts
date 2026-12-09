@@ -67,15 +67,26 @@ export type Flag = (typeof FLAGS)[number];
 
 type Flags = Partial<Record<Flag, Label>>;
 
+/** How many claims of a case got each verdict, in a hybrid run with claims. */
+export interface ClaimCounts {
+  yes: number;
+  no: number;
+  idk: number;
+}
+
 /**
  * What a report says of one case, the stored label and the verdict of the judge, with its flags.
  * A decision-client run adds `yes`: the yes probability of each question, in the order of the set.
+ * A hybrid run with claims adds `claims` (the verdicts of its claims, all zero for an answer with no
+ * claim) and `fallback`, set when the fallback decided the case.
  */
 export type CaseVerdict = {
   caseId: string;
   label: Label;
   verdict: Label;
   yes?: number[];
+  claims?: ClaimCounts;
+  fallback?: true;
 } & Flags;
 
 interface Judge {
@@ -115,6 +126,10 @@ interface RecipeReport {
   cases: CaseVerdict[];
   /** The yes probability of each question of each case that a decision or hybrid report scored. */
   yes: Map<string, number[]>;
+  /** The claim verdicts of each case that a hybrid report with claims scored, by case. */
+  claims: Map<string, ClaimCounts>;
+  /** The cases that the fallback decided: the ones with a `fallback` record. */
+  fallbackCases: string[];
   /** Only a hybrid report has it. */
   unassessed?: Unassessed;
 }
@@ -129,7 +144,7 @@ interface Frozen {
 interface ReportFile {
   settings: Record<string, unknown>;
   /** The ids of the clients of a hybrid or decision run; a text-model run has none. */
-  clients: { extractor?: string; decisions?: string };
+  clients: { extractor?: string; decisions?: string; fallback?: string };
   frozen: Map<string, Frozen>;
   reports: RecipeReport[];
 }
@@ -173,6 +188,8 @@ export interface Entry extends Partial<Estimates> {
   /** The extractor and the decision client of a hybrid run, or the decision client of a decision run. */
   extractor?: string;
   decisions?: string;
+  /** Only TypeSafe with claims: the fallback client, which is the extractor. */
+  fallback?: string;
   status: Status;
   mapping: string;
   fixtureHash: string;
@@ -189,6 +206,8 @@ export interface Entry extends Partial<Estimates> {
   n: number;
   /** Only a hybrid run has it: the cases whose items failed the extraction check, with no verdict. */
   unassessed?: Unassessed;
+  /** Only a run with a fallback client has it: the cases that the fallback decided. */
+  fallbackCases?: number;
   errors: { count: number; causes: { cause: string; count: number; caseIds: string[] }[] };
   usage: Record<string, number>;
   supersededBy?: string;
@@ -340,6 +359,10 @@ const WAVE3_INCOMPLETE = [
   'wikieval/answer-relevance/deepseek+hybrid',
   'wikieval/answer-relevance/haiku+hybrid',
   'ragtruth/faithfulness/haiku+hybrid-sent',
+  // The RAGTruth claims holdouts: an extraction reply ended at the token limit on the longest answers.
+  'ragtruth/faithfulness/deepseek+hybrid-claims',
+  'ragtruth/faithfulness/haiku+hybrid-claims',
+  'ragtruth/faithfulness/typesafe+hybrid-claims',
 ] as const;
 
 const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
@@ -360,6 +383,12 @@ const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
     // Sentence hybrid faithfulness: one report for each set and decision step, `-sent` in its name.
     ...['ragtruth', 'frank'].flatMap((set) =>
       ['deepseek', 'haiku', 'typesafe'].map((model) => `${set}/faithfulness/${model}+hybrid-sent`),
+    ),
+    // Claims hybrid faithfulness (the defaults of the hybrid judge): the same sets and decision steps.
+    ...['ragtruth', 'frank'].flatMap((set) =>
+      ['deepseek', 'haiku', 'typesafe'].map(
+        (model) => `${set}/faithfulness/${model}+hybrid-claims`,
+      ),
     ),
   ],
   incomplete: WAVE3_INCOMPLETE,
@@ -478,14 +507,17 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
       };
     }),
     yes: yesOf(row, where),
+    ...claimsOf(row, where),
     ...(Object.hasOwn(row, 'unassessed') ? { unassessed: unassessedOf(row, where) } : {}),
   };
 }
 
-/** The yes probability of each question of a scored case, in the order of the questions. */
+/**
+ * The yes probability of each question of a scored case, in the order of the questions. A hybrid case
+ * whose answer has no claim has none.
+ */
 function questionsYes(result: Record<string, unknown>, at: string): number[] {
   const questions = arrayAt(result, 'questions', at);
-  if (questions.length === 0) throw new TypeError(`${at}.questions must not be empty`);
   return questions.map((question, position) => {
     const where = `${at}.questions[${position}]`;
     const probabilities = recordOf(
@@ -536,6 +568,45 @@ function yesOf(row: Record<string, unknown>, where: string): Map<string, number[
   return found;
 }
 
+const CLAIM_VERDICTS = ['yes', 'no', 'idk'] as const;
+
+/**
+ * The claim verdicts of each case with a `decisionResults` entry that has them (a hybrid report with
+ * claims; an entry with no question is zero claims), by case, and the cases that the fallback
+ * decided. A verdict that is not yes, no or idk stops the command.
+ */
+function claimsOf(
+  row: Record<string, unknown>,
+  where: string,
+): Pick<RecipeReport, 'claims' | 'fallbackCases'> {
+  const claims = new Map<string, ClaimCounts>();
+  const fallbackCases: string[] = [];
+  if (row['decisionResults'] === undefined) return { claims, fallbackCases };
+  for (const [index, item] of arrayAt(row, 'decisionResults', where).entries()) {
+    const at = `${where}.decisionResults[${index}]`;
+    const result = recordOf(item, at);
+    const caseId = stringAt(result, 'caseId', at);
+    if (Object.hasOwn(result, 'fallback')) fallbackCases.push(caseId);
+    const counts: ClaimCounts = { yes: 0, no: 0, idk: 0 };
+    let found = 0;
+    for (const [position, question] of arrayAt(result, 'questions', at).entries()) {
+      const verdict = recordOf(question, `${at}.questions[${position}]`)['verdict'];
+      if (verdict === undefined) continue;
+      if (!CLAIM_VERDICTS.includes(verdict as (typeof CLAIM_VERDICTS)[number])) {
+        throw new TypeError(
+          `${at}.questions[${position}].verdict must be yes, no or idk, got ${describeValue(verdict)}`,
+        );
+      }
+      counts[verdict as keyof ClaimCounts] += 1;
+      found += 1;
+    }
+    // An answer with no claim has an entry with no questions: zero claims. A case with questions
+    // but no verdict has no claims entry, and a claims run refuses it.
+    if (found > 0 || arrayAt(result, 'questions', at).length === 0) claims.set(caseId, counts);
+  }
+  return { claims, fallbackCases };
+}
+
 /** The hashes of each recipe in the freeze of a report file, by the id of the recipe. */
 function frozenOf(content: Record<string, unknown>, file: string): Map<string, Frozen> {
   const rows = arrayAt(content, 'recipes', file).map((item, index) => {
@@ -559,7 +630,7 @@ async function readReportFile(file: string): Promise<ReportFile> {
   }
   const key = Array.isArray(content['reports']) ? 'reports' : 'completed';
   const clients: ReportFile['clients'] = {};
-  for (const name of ['extractor', 'decisions'] as const) {
+  for (const name of ['extractor', 'decisions', 'fallback'] as const) {
     if (Object.hasOwn(content, name)) clients[name] = stringAt(content, name, file);
   }
   return {
@@ -919,6 +990,7 @@ function entryOf(source: Source): Entry {
     holdoutCases: report.n + report.errors.length + (report.unassessed?.count ?? 0),
     n: report.n,
     ...(report.unassessed === undefined ? {} : { unassessed: report.unassessed }),
+    ...(clients.fallback === undefined ? {} : { fallbackCases: report.fallbackCases.length }),
     errors: errorsOf(report),
     // An incomplete report has no calibrated agreement, including when it is superseded.
     ...(report.complete && report.errors.length === 0 ? estimatesOf(report) : {}),
@@ -989,6 +1061,16 @@ function kindOf(
   if (config.wave === 3 && named.endsWith('-sent')) {
     return { set: named.slice(0, -'-sent'.length), model, mode: 'hybrid', variant: '+hybrid-sent' };
   }
+  // `<set>-claims` is the claims hybrid of `<set>`, with the decision step of the model as for `-sent`;
+  // TypeSafe runs with the extractor as its fallback.
+  if (config.wave === 3 && named.endsWith('-claims')) {
+    return {
+      set: named.slice(0, -'-claims'.length),
+      model,
+      mode: 'hybrid',
+      variant: '+hybrid-claims',
+    };
+  }
   if (config.wave === 3 && named.endsWith('-hybrid')) {
     return { set: named.slice(0, -'-hybrid'.length), model, mode: 'hybrid', variant: '+hybrid' };
   }
@@ -1004,19 +1086,35 @@ function setOf(named: string | undefined, recipe: string, name: string): string 
   return set;
 }
 
-/** The clients that a report of each kind of run names, in the order of their keys. */
-const CLIENTS: Record<Mode, readonly string[]> = {
-  text: [],
-  decisions: ['decisions'],
-  hybrid: ['decisions', 'extractor'],
-};
+/**
+ * The clients that a report of each kind of run names, in the order of their keys. TypeSafe with
+ * claims also has the fallback, which must be the extractor.
+ */
+function clientsOf(mode: Mode, model: string, variant: string): readonly string[] {
+  if (mode === 'text') return [];
+  if (mode === 'decisions') return ['decisions'];
+  return variant === '+hybrid-claims' && model === 'typesafe'
+    ? ['decisions', 'extractor', 'fallback']
+    : ['decisions', 'extractor'];
+}
 
-function checkClients(name: string, mode: Mode, clients: ReportFile['clients']): void {
-  const wanted = CLIENTS[mode];
+function checkClients(
+  name: string,
+  mode: Mode,
+  model: string,
+  variant: string,
+  clients: ReportFile['clients'],
+): void {
+  const wanted = clientsOf(mode, model, variant);
   const found = Object.keys(clients).sort();
   if (found.join() !== wanted.join()) {
     throw new Error(
       `${name}: a ${mode} run has ${wanted.join(' and ') || 'no extractor or decisions'}, the report has ${found.join(' and ') || 'neither'}`,
+    );
+  }
+  if (clients.fallback !== undefined && clients.fallback !== clients.extractor) {
+    throw new Error(
+      `${name}: its fallback is ${clients.fallback}, not its extractor ${clients.extractor}`,
     );
   }
 }
@@ -1050,27 +1148,52 @@ function decisionCases(report: RecipeReport, where: string): CaseVerdict[] {
   return report.cases.map((item) => {
     const yes = report.yes.get(item.caseId);
     if (yes === undefined) throw new TypeError(`${where}: no decision result for ${item.caseId}`);
+    if (yes.length === 0) {
+      throw new TypeError(
+        `${where}: decisionResults of ${item.caseId}.questions must not be empty`,
+      );
+    }
     return { ...item, yes };
+  });
+}
+
+/**
+ * The cases of a hybrid report with claims: the claim verdicts, and whether the fallback decided it.
+ * A case with no `decisionResults` entry is an error, never zero claims: an answer with no claim
+ * has an entry with an empty list of questions.
+ */
+function claimCases(report: RecipeReport, where: string): CaseVerdict[] {
+  const fallback = new Set(report.fallbackCases);
+  return report.cases.map((item) => {
+    const claims = report.claims.get(item.caseId);
+    if (claims === undefined)
+      throw new TypeError(`${where}: no decision result for ${item.caseId}`);
+    return { ...item, claims, ...(fallback.has(item.caseId) ? { fallback: true as const } : {}) };
   });
 }
 
 async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
   const { set: named, model, mode, variant } = kindOf(config, name);
   const file = await readReportFile(join(config.reports, name));
-  checkClients(name, mode, file.clients);
+  checkClients(name, mode, model, variant, file.clients);
   checkDecisionStep(name, model, variant, file.clients);
   const entries: Entry[] = [];
   for (const report of file.reports) {
     const set = setOf(named, report.id, name);
     const where = `${set}/${report.id}/${model}${variant}`;
     const incomplete = checkState(config, set, report, where);
-    modelOf(report, model, where);
+    // A claims run extracts, so its judge is named after the extractor, also with TypeSafe decisions.
+    const judged =
+      variant === '+hybrid-claims' && model === 'typesafe' ? file.clients.extractor : model;
+    modelOf(report, judged ?? model, where);
     checkCounts(report, where);
     const fixture = await manifestFixture(config.manifests, set, report.id);
     const frozen = frozenFor(file, report.id, where);
     checkManifest(report, frozen.fixtureHash, fixture, where);
     const flags = await flagsOf(config, set, report.id, fixture);
-    const scored = mode === 'decisions' ? decisionCases(report, where) : report.cases;
+    let scored = report.cases;
+    if (mode === 'decisions') scored = decisionCases(report, where);
+    else if (variant === '+hybrid-claims') scored = claimCases(report, where);
     const cases = scored.map((item) => ({ ...item, ...flags.get(item.caseId) }));
     entries.push(
       entryOf({

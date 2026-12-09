@@ -606,6 +606,157 @@ describe('summarize', () => {
         );
       });
     });
+
+    describe('a claims hybrid report named for its set', () => {
+      const extractor = 'openrouter:deepseek/toy';
+      const text = { extractor, decisions: `text-decisions:${extractor}` };
+      const jevFallback = { extractor, decisions: 'typesafe:toy-1', fallback: extractor };
+      const claim = (verdict: string, position: number) => ({
+        name: `q${position + 1}`,
+        probabilities: { yes: 0.5, no: 0.5 },
+        verdict,
+      });
+      /** The cases toy-0 to toy-7: claims for six, none for toy-6, and a fallback record on toy-7. */
+      const results = (verdicts: unknown[] = ['yes', 'no', 'idk']) =>
+        IDS.map((caseId, index) => ({
+          caseId,
+          questions: index === 6 ? [] : verdicts.map((verdict, at) => claim(String(verdict), at)),
+          ...(index === 7 ? { fallback: { model: 'toy' } } : {}),
+        }));
+      const claims = (clientsOf: Record<string, string>, scored: unknown = results()) =>
+        runFile(
+          recipeReport({
+            verdicts: AGREE,
+            extra: {
+              decisionResults: scored,
+              judge: { ...decisionJudge, template: 'faithfulness-hybrid@1', model: extractor },
+            },
+          }),
+          clientsOf,
+        );
+      const reportsOf = (
+        scored: unknown = results(),
+        second: Record<string, string> = jevFallback,
+      ) => ({
+        'holdout-toy-claims-deepseek.json': claims(text, scored),
+        'holdout-toy-claims-typesafe.json': claims(second, scored),
+      });
+      const claimed = {
+        wave: 3,
+        models: ['deepseek', 'haiku', 'typesafe'],
+        wanted: [
+          'toy/faithfulness/deepseek+hybrid-claims',
+          'toy/faithfulness/typesafe+hybrid-claims',
+        ],
+      } as const;
+
+      it('publishes the claim counts of each case, a case with no claim as zeros, and the fallback cases', async () => {
+        const { entries } = await summarize(await setup(reportsOf(), claimed));
+        expect(
+          entries.map(({ id, mode, extractor: e, decisions, fallback }) => [
+            id,
+            mode,
+            e,
+            decisions,
+            fallback,
+          ]),
+        ).toEqual([
+          [
+            'toy/faithfulness/deepseek+hybrid-claims',
+            'hybrid',
+            extractor,
+            text.decisions,
+            undefined,
+          ],
+          [
+            'toy/faithfulness/typesafe+hybrid-claims',
+            'hybrid',
+            extractor,
+            'typesafe:toy-1',
+            extractor,
+          ],
+        ]);
+        const [first, second] = entries;
+        expect(first?.cases[0]?.claims).toEqual({ yes: 1, no: 1, idk: 1 });
+        expect(first?.cases[6]?.claims).toEqual({ yes: 0, no: 0, idk: 0 });
+        // A run with no fallback client does not state a count; one with it counts the decided cases.
+        expect(first?.fallbackCases).toBeUndefined();
+        expect(second?.fallbackCases).toBe(1);
+        expect(
+          second?.cases.filter(({ fallback }) => fallback).map(({ caseId }) => caseId),
+        ).toEqual(['toy-7']);
+        expect(first?.cases[0]).not.toHaveProperty('yes');
+      });
+
+      it('refuses a TypeSafe claims report without its fallback, or with another fallback than its extractor', async () => {
+        const without = { extractor, decisions: 'typesafe:toy-1' };
+        await expect(
+          summarize(await setup(reportsOf(results(), without), claimed)),
+        ).rejects.toThrow(
+          /holdout-toy-claims-typesafe\.json: a hybrid run has decisions and extractor and fallback, the report has decisions and extractor/,
+        );
+        const other = { ...jevFallback, fallback: 'openrouter:other/toy' };
+        await expect(summarize(await setup(reportsOf(results(), other), claimed))).rejects.toThrow(
+          /holdout-toy-claims-typesafe\.json: its fallback is openrouter:other\/toy, not its extractor openrouter:deepseek\/toy/,
+        );
+      });
+
+      it('refuses a text claims report that names a fallback, and a decision step that is not its own', async () => {
+        const files = {
+          ...reportsOf(),
+          'holdout-toy-claims-deepseek.json': claims({ ...text, fallback: extractor }),
+        };
+        await expect(summarize(await setup(files, claimed))).rejects.toThrow(
+          /holdout-toy-claims-deepseek\.json: a hybrid run has decisions and extractor, the report has decisions and extractor and fallback/,
+        );
+        const wrongStep = { extractor, decisions: 'typesafe:toy-1' };
+        await expect(
+          summarize(
+            await setup(
+              { ...reportsOf(), 'holdout-toy-claims-deepseek.json': claims(wrongStep) },
+              claimed,
+            ),
+          ),
+        ).rejects.toThrow(
+          /holdout-toy-claims-deepseek\.json: its decision step is typesafe:toy-1, not the one of deepseek/,
+        );
+      });
+
+      it('stops with a TypeError that names the case when a claim verdict is not yes, no or idk', async () => {
+        const bad = results(['yes', 'maybe']);
+        const summarized = summarize(await setup(reportsOf(bad), claimed));
+        await expect(summarized).rejects.toThrow(TypeError);
+        await expect(summarized).rejects.toThrow(
+          /decisionResults\[0\]\.questions\[1\]\.verdict must be yes, no or idk/,
+        );
+      });
+
+      it('refuses a case with no decision result, never counting it as zero claims', async () => {
+        const dropped = results().filter(({ caseId }) => caseId !== 'toy-3');
+        const summarized = summarize(await setup(reportsOf(dropped), claimed));
+        await expect(summarized).rejects.toThrow(TypeError);
+        await expect(summarized).rejects.toThrow(
+          /toy\/faithfulness\/deepseek\+hybrid-claims: no decision result for toy-3/,
+        );
+        // A report with no decision results at all names its first case.
+        await expect(summarize(await setup(reportsOf([]), claimed))).rejects.toThrow(
+          /no decision result for toy-0/,
+        );
+      });
+
+      it('refuses a case whose questions carry no claim verdict, and takes an empty list as zero claims', async () => {
+        const verdictless = results().map((result, index) =>
+          index === 2
+            ? { ...result, questions: [{ name: 'q1', probabilities: { yes: 1, no: 0 } }] }
+            : result,
+        );
+        await expect(summarize(await setup(reportsOf(verdictless), claimed))).rejects.toThrow(
+          /no decision result for toy-2/,
+        );
+        const { entries } = await summarize(await setup(reportsOf(), claimed));
+        expect(entries[0]?.cases[6]?.claims).toEqual({ yes: 0, no: 0, idk: 0 });
+      });
+    });
   });
 
   it('copies the flags of each case from its fixture, with the estimates of each value', async () => {

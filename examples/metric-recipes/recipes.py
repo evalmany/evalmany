@@ -128,10 +128,10 @@ Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
 
 
 def _extracts_items(recipe_id: str, settings: Mapping[str, Any] | None) -> bool:
-    """True when an extractor supplies the items of a hybrid recipe: all but faithfulness with
-    `settings["items"] == "sentences"`."""
+    """True when an extractor supplies the items of a hybrid recipe: answer relevance, and
+    faithfulness with `settings["items"] == "claims"` (the default is `"sentences"`)."""
     items = (settings or {}).get("items")
-    return recipe_id == "answer-relevance" or (recipe_id == "faithfulness" and items != "sentences")
+    return recipe_id == "answer-relevance" or (recipe_id == "faithfulness" and items == "claims")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -661,7 +661,8 @@ def recipe_judge(
     """The judge of a fixture: the metric of its recipe, with the rubric and the temperature.
 
     A hybrid judge has neither: hybrid refuses both. It takes `settings["threshold"]` instead (not
-    for claims) and, for faithfulness, `settings["items"]` and, for claims,
+    for claims) and, for faithfulness, `settings["items"]` (`"sentences"`, the default, or
+    `"claims"`) and, for claims,
     `settings["penalizeAmbiguousClaims"]`. Only the recipes that extract take the extractor.
     """
     recipe = recipe_of(fixture["id"])

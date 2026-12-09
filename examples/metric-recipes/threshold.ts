@@ -96,6 +96,16 @@ function yesOf(id: string, caseId: string, questions: readonly Question[]): numb
   });
 }
 
+/** The pick is for sentences, the default: a report with no `settings.items` is one. */
+function checkSentences(report: Report, id: string): void {
+  const items = report.settings?.items;
+  if (items != null && items !== 'sentences') {
+    throw new Error(
+      `${id}: the threshold pick is for runs with settings.items "sentences" (the default); claims decide by a fixed band`,
+    );
+  }
+}
+
 /**
  * The sweep of the grid over a development report, and the threshold that it picks. A case passes at
  * a threshold `t` when each of its yes/no checks has a yes probability of at least `t`, which is
@@ -112,11 +122,7 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
   if (id !== 'faithfulness') {
     throw new Error(`${id}: the threshold pick is for faithfulness only`);
   }
-  if (report.settings?.items !== 'sentences') {
-    throw new Error(
-      `${id}: the threshold pick is for runs with settings.items "sentences"; claims decide by a fixed band`,
-    );
-  }
+  checkSentences(report, id);
   const decided = new Map(chosen.decisionResults.map((entry) => [entry.caseId, entry.questions]));
   const passes: number[][] = [];
   const fails: number[][] = [];

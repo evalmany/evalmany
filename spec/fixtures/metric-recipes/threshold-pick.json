@@ -1133,7 +1133,7 @@
           }
         ]
       },
-      "message": "faithfulness: the threshold pick is for runs with settings.items \"sentences\"; claims decide by a fixed band"
+      "message": "faithfulness: the threshold pick is for runs with settings.items \"sentences\" (the default); claims decide by a fixed band"
     }
   ]
 }

@@ -203,7 +203,12 @@ it.each(fixture.cases)('runs $id', async (row) => {
     hybrid:
       template === undefined
         ? { decisions, items: 'sentences' }
-        : { extractor, decisions, ...(row.penalize && { penalizeAmbiguousClaims: true }) },
+        : {
+            extractor,
+            decisions,
+            ...(row.metric === 'faithfulness@1' && { items: 'claims' }),
+            ...(row.penalize && { penalizeAmbiguousClaims: true }),
+          },
     evidence: () => ({
       request: row.request,
       answer: row.answer,
@@ -259,7 +264,11 @@ it.each([
       if (key === 'faithfulness@1' && id === 'relevance with zero items') continue;
       const extractor = fakeModel([{ ...reply, usage: { inputTokens: 5 } }]);
       const judge = looseMetricJudge(metric, {
-        hybrid: { extractor, decisions: forbiddenDecisions() },
+        hybrid: {
+          extractor,
+          decisions: forbiddenDecisions(),
+          ...(key === 'faithfulness@1' && { items: 'claims' }),
+        },
       });
       const ctx = fakeContext();
       const base = key === 'faithfulness@1' ? grounded : evidence;
@@ -309,9 +318,14 @@ it('checks the ports, metric and evidence before provider calls', async () => {
   expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { ...hybrid, extractor } })).toThrow(
     "items 'sentences' splits the answer into sentences",
   );
-  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { decisions } })).toThrow(
-    'hybrid.extractor must be a ModelClient',
+  // Sentences are the default: faithfulness takes no extractor, and claims must be asked for.
+  expect(looseMetricJudge(faithfulnessV1, { hybrid: { decisions } })).toBeDefined();
+  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { decisions, extractor } })).toThrow(
+    "items 'sentences' splits the answer into sentences, so pass items: 'claims' to extract claims",
   );
+  expect(() =>
+    looseMetricJudge(faithfulnessV1, { hybrid: { decisions, items: 'claims' } }),
+  ).toThrow('hybrid.extractor must be a ModelClient');
   expect(() => looseMetricJudge(faithfulnessV1, { hybrid: {} })).toThrow('decisions');
   expect(() => looseMetricJudge(answerRelevanceV1, { hybrid: { decisions } })).toThrow(
     'hybrid.extractor must be a ModelClient',
@@ -367,7 +381,7 @@ it.each([0, -0.1, 1.01, Number.NaN, Number.POSITIVE_INFINITY, '0.5', null])(
     ).toThrow('hybrid.threshold');
     expect(() =>
       looseMetricJudge(faithfulnessV1, {
-        hybrid: { decisions, extractor, scoreThreshold: threshold },
+        hybrid: { decisions, extractor, items: 'claims', scoreThreshold: threshold },
       }),
     ).toThrow('hybrid.scoreThreshold must be a number above 0 and at most 1');
   },
@@ -424,6 +438,26 @@ it('splits the answer in code and makes no extractor call for faithfulness', asy
     reason: 'Hybrid: 2/2 items passed.',
     data: { judge: { template: 'faithfulness-hybrid@1', model: 'fake:decisions' } },
   });
+});
+
+it('judges sentences by default, and the default has the identity of items sentences', async () => {
+  const requests: DecisionRequest[] = [];
+  const decisions = fromDecisionFunction('fake:decisions', (request) => {
+    requests.push(request);
+    return { model: 'decisions', answers: request.questions.map(({ name }) => answer(name, 1)) };
+  });
+  const input = { ...plain, output: grounded, ctx: fakeContext() };
+  const byDefault = await metricJudge(faithfulnessV1, { hybrid: { decisions } }).score(input);
+  const named = await metricJudge(faithfulnessV1, {
+    hybrid: { decisions, items: 'sentences' },
+  }).score({ ...input, ctx: fakeContext() });
+  expect(requests.map((request) => request.questions.length)).toEqual([2, 2]);
+  expect(judgeData(byDefault)['settingsHash']).toBe(judgeData(named)['settingsHash']);
+  // Claims are another judge: a different identity, and an extractor it must be given.
+  const claims = await metricJudge(faithfulnessV1, {
+    hybrid: { decisions, extractor: fakeModel([{ json: { items: ['A.'] } }]), items: 'claims' },
+  }).score({ ...input, ctx: fakeContext() });
+  expect(judgeData(claims)['settingsHash']).not.toBe(judgeData(byDefault)['settingsHash']);
 });
 
 it('accepts 40 sentences and refuses 41 as misuse before any call', async () => {
@@ -690,7 +724,7 @@ it('takes 40 claims and refuses 41, and takes an empty claim list without a deci
   const claims = (count: number) => Array.from({ length: count }, (_, i) => `Claim ${i}.`);
   const score = async (items: string[], decisions = yesDecisions) =>
     metricJudge(faithfulnessV1, {
-      hybrid: { extractor: fakeModel([{ json: { items } }]), decisions },
+      hybrid: { extractor: fakeModel([{ json: { items } }]), decisions, items: 'claims' },
     }).score({ ...plain, output: grounded, ctx: fakeContext() });
   expect(await score(claims(40))).toMatchObject({ value: 1, pass: true });
   const error = await rejection(score(claims(41)));
@@ -711,7 +745,12 @@ it('passes a claims verdict at the score threshold, and refuses it for other ite
   const extractor = fakeModel(() => ({ json: { items: ['A.', 'B.', 'C.', 'D.'] } }));
   const verdict = async (scoreThreshold?: number) =>
     metricJudge(faithfulnessV1, {
-      hybrid: { extractor, decisions, ...(scoreThreshold !== undefined && { scoreThreshold }) },
+      hybrid: {
+        extractor,
+        decisions,
+        items: 'claims',
+        ...(scoreThreshold !== undefined && { scoreThreshold }),
+      },
     }).score({ ...plain, output: grounded, ctx: fakeContext() });
   expect(await verdict()).toMatchObject({ value: 0.75, pass: true });
   expect(await verdict(0.75)).toMatchObject({ value: 0.75, pass: true });
@@ -738,7 +777,7 @@ it('passes a claims verdict at the score threshold, and refuses it for other ite
 
 it('refuses the options of another item rule, and a threshold for claims', () => {
   const extractor = fakeModel([]);
-  const claims = { decisions: yesDecisions, extractor };
+  const claims = { decisions: yesDecisions, extractor, items: 'claims' };
   expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { ...claims, threshold: 0.5 } })).toThrow(
     "hybrid.threshold is not available: items 'claims' decides by a fixed band",
   );
@@ -791,7 +830,9 @@ it.each(fixture.fallback.cases)('decides with the fallback when $id', async (row
     hybrid: {
       decisions: failingDecisions(row.decisions),
       fallback,
-      ...(row.mode === 'sentences' ? { items: 'sentences' } : { extractor }),
+      ...(row.mode === 'sentences'
+        ? { items: 'sentences' }
+        : { extractor, ...(row.metric === 'faithfulness@1' && { items: 'claims' }) }),
     },
   } as never);
   const ctx = fakeContext();
@@ -938,7 +979,9 @@ it('calibrates a run that mixes a decided case, a fallback case and a case with 
     model: 'fallback-snapshot',
     text: JSON.stringify({ answers: [{ name: 'q1', answer: 'yes' }] }),
   }));
-  const judge = metricJudge(faithfulnessV1, { hybrid: { extractor, decisions, fallback } });
+  const judge = metricJudge(faithfulnessV1, {
+    hybrid: { extractor, decisions, fallback, items: 'claims' },
+  });
   const labeled = ['Up.', 'Down.', 'None.'].map((text, index) => ({
     evalCase: aCase(`case-${index}`, 'ignored'),
     output: { ...grounded, answer: text },

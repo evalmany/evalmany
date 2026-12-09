@@ -46,58 +46,61 @@ export const settings = {
   reasoning_effort: 'none',
   max_tokens: MAX_OUTPUT_TOKENS,
 };
-export const model = fromFunction(`openrouter:${choice.id}`, async (request, signal) => {
-  let response;
-  for (let attempt = 0; ; attempt++) {
-    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      signal,
-      headers: {
-        authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: choice.id,
-        messages: request.messages,
-        temperature: request.temperature,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        reasoning: { effort: 'none' },
-        provider: { order: [choice.provider], allow_fallbacks: false, require_parameters: true },
-        response_format: {
-          type: 'json_schema',
-          json_schema: { ...request.jsonSchema, strict: true },
+/** The text model with an output token limit; `model` has the one of `settings`. */
+export const modelWith = (maxTokens) =>
+  fromFunction(`openrouter:${choice.id}`, async (request, signal) => {
+    let response;
+    for (let attempt = 0; ; attempt++) {
+      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        signal,
+        headers: {
+          authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+          'content-type': 'application/json',
         },
-      }),
-    });
-    if (response.status !== 429 || attempt === 5) break;
-    const retryAfter = response.headers.get('retry-after');
-    let wait = retryAfter === null || retryAfter.trim() === '' ? Number.NaN : Number(retryAfter);
-    if (Number.isNaN(wait)) {
-      wait = Math.max(0, (Date.parse(retryAfter ?? '') - Date.now()) / 1000);
+        body: JSON.stringify({
+          model: choice.id,
+          messages: request.messages,
+          temperature: request.temperature,
+          max_tokens: maxTokens,
+          reasoning: { effort: 'none' },
+          provider: { order: [choice.provider], allow_fallbacks: false, require_parameters: true },
+          response_format: {
+            type: 'json_schema',
+            json_schema: { ...request.jsonSchema, strict: true },
+          },
+        }),
+      });
+      if (response.status !== 429 || attempt === 5) break;
+      const retryAfter = response.headers.get('retry-after');
+      let wait = retryAfter === null || retryAfter.trim() === '' ? Number.NaN : Number(retryAfter);
+      if (Number.isNaN(wait)) {
+        wait = Math.max(0, (Date.parse(retryAfter ?? '') - Date.now()) / 1000);
+      }
+      if (!Number.isFinite(wait) || wait < 0) wait = 2 ** (attempt + 1);
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
     }
-    if (!Number.isFinite(wait) || wait < 0) wait = 2 ** (attempt + 1);
-    await response.body?.cancel();
-    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-  }
-  if (!response.ok) throw new Error(`OpenRouter ${response.status}: ${await response.text()}`);
-  const body = await response.json();
-  const [first] = body.choices;
-  // A reply cut at the token limit is not a verdict: it is an infrastructure error.
-  if (first.finish_reason !== 'stop') {
-    throw infrastructureError(`OpenRouter reply ended with ${first.finish_reason}`);
-  }
-  return {
-    text: first.message.content,
-    // The provider that answered, so that `replyModels` of a report shows a provider that changed.
-    model: `${body.model} via ${body.provider}`,
-    usage: {
-      inputTokens: body.usage.prompt_tokens,
-      outputTokens: body.usage.completion_tokens,
-      reasoningTokens: body.usage.completion_tokens_details?.reasoning_tokens,
-      cost: body.usage.cost,
-    },
-  };
-});
+    if (!response.ok) throw new Error(`OpenRouter ${response.status}: ${await response.text()}`);
+    const body = await response.json();
+    const [first] = body.choices;
+    // A reply cut at the token limit is not a verdict: it is an infrastructure error.
+    if (first.finish_reason !== 'stop') {
+      throw infrastructureError(`OpenRouter reply ended with ${first.finish_reason}`);
+    }
+    return {
+      text: first.message.content,
+      // The provider that answered, so that `replyModels` of a report shows a provider that changed.
+      model: `${body.model} via ${body.provider}`,
+      usage: {
+        inputTokens: body.usage.prompt_tokens,
+        outputTokens: body.usage.completion_tokens,
+        reasoningTokens: body.usage.completion_tokens_details?.reasoning_tokens,
+        cost: body.usage.cost,
+      },
+    };
+  });
+export const model = modelWith(MAX_OUTPUT_TOKENS);
 ```
 
 ```python
@@ -112,7 +115,7 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-from trialkit.core import InfrastructureError, TokenUsage
+from trialkit.core import InfrastructureError, ModelClient, TokenUsage
 from trialkit.core.util import describe_value
 from trialkit.judge import ModelReply, ModelRequest, from_function
 
@@ -175,11 +178,11 @@ def post(body: dict[str, Any]) -> dict[str, Any]:
             attempt += 1
 
 
-async def generate(request: ModelRequest) -> ModelReply:
+async def generate(request: ModelRequest, max_tokens: int = MAX_OUTPUT_TOKENS) -> ModelReply:
     body: dict[str, Any] = {
         "model": MODEL,
         "messages": [{"role": item.role, "content": item.content} for item in request.messages],
-        "max_tokens": MAX_OUTPUT_TOKENS,
+        "max_tokens": max_tokens,
         "reasoning": {"effort": "none"},
         "provider": {"order": [PROVIDER], "allow_fallbacks": False, "require_parameters": True},
         "response_format": {
@@ -210,6 +213,15 @@ async def generate(request: ModelRequest) -> ModelReply:
 
 
 model = from_function(f"openrouter:{MODEL}", generate)
+
+
+def make_model(max_tokens: int) -> ModelClient:
+    """The text model with an output token limit; `model` has the one of `settings`."""
+
+    async def limited(request: ModelRequest) -> ModelReply:
+        return await generate(request, max_tokens)
+
+    return from_function(f"openrouter:{MODEL}", limited)
 ```
 
 ## TypeSafe decision module
@@ -272,24 +284,30 @@ Use `--fixtures` folders containing only recipes with decision question sets. `p
 
 ## Hybrid modules
 
-Hybrid mode runs `faithfulness` and `answer-relevance` on the fixtures of the text-model run, so the two modes compare on identical cases. Export `extractor` (a text model), `decisions` (a decision client) and `settings`, and no `model`. The extractor extracts the claims of a faithfulness answer and the statements of an answer-relevance answer. Faithfulness with `settings.items` of `"sentences"` splits the answer in code and makes no extractor call, but the export still selects hybrid mode. Hybrid refuses a rubric and a temperature, so neither reaches the clients; see [hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs).
+Hybrid mode runs `faithfulness` and `answer-relevance` on the fixtures of the text-model run, so the two modes compare on identical cases. Export `extractor` (a text model), `decisions` (a decision client) and `settings`, and no `model`. The extractor extracts the claims of a faithfulness answer and the statements of an answer-relevance answer. Faithfulness splits the answer in code by default (`settings.items` of `"sentences"`) and makes no extractor call, but the export still selects hybrid mode; with `settings.items` of `"claims"`, the DeepEval-compatible mode, the extractor extracts the claims. Hybrid refuses a rubric and a temperature, so neither reaches the clients; see [hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs).
 
 **Settings.** The freeze pins `settings`, so holdout refuses another value, and a module that is not hybrid refuses these keys.
 
-- `items`: `"claims"` (default) or `"sentences"`, for faithfulness. Claims decide by the fixed band of 0.35 and 0.65.
-- `penalizeAmbiguousClaims`: `true` makes an `idk` claim fail (default `false`; claims only).
-- `threshold`: the yes probability at which a check passes, above 0 and at most 1 (default 0.5). It is for `"sentences"` and answer relevance; claims refuse it. The [threshold command](README.md#calibrate-a-hybrid-judge) picks it from a development report of a `"sentences"` run; put the pick into `settings`, for example `export const settings = { ...judgeSettings, items: 'sentences', threshold: 0.75 }` in JavaScript or `settings = {**judge_settings, "items": "sentences", "threshold": 0.75}` in Python.
+- `items`: `"sentences"` (default) or `"claims"`, for faithfulness; claims must be asked for. Claims decide by the fixed band of 0.35 and 0.65 and need the extractor. At DeepEval's defaults they were lenient on our data ([Wave 3](results/README.md#hybrid-faithfulness-with-claims)), which is why sentences are the default.
+- `penalizeAmbiguousClaims`: `true` makes an `idk` claim fail (default `false`; with `items` of `"claims"` only).
+- `threshold`: the yes probability at which a check passes, above 0 and at most 1 (default 0.5). It is for `"sentences"` (the default) and answer relevance; claims refuse it. The [threshold command](README.md#calibrate-a-hybrid-judge) picks it from a development report of a `"sentences"` run; put the pick into `settings`, for example `export const settings = { ...judgeSettings, threshold: 0.75 }` in JavaScript or `settings = {**judge_settings, "threshold": 0.75}` in Python. A run for claims sets `items: 'claims'` the same way.
 
-**Fallback.** `export const fallback = extractor` (JavaScript) or `fallback = extractor` (Python) makes the extractor model decide every question in one request when the decision client fails, as the [hybrid fallback](../../spec/decisions.md#fallback) says. A case that the fallback decided is calibrated with the others, and the fallback's model is among the decision reply models that the freeze pins ([hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs)).
+**Fallback.** `export const fallback = extractor` (JavaScript) or `fallback = extractor` (Python) makes the extractor model decide every question in one request when the decision client fails, as the [hybrid fallback](../../spec/decisions.md#fallback) says. [The TypeSafe fallback module](#hybrid-with-typesafe-decisions-and-the-fallback) has it; the other hybrid modules have none. A case that the fallback decided is calibrated with the others, and the fallback's model is among the decision reply models that the freeze pins ([hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs)).
 
 **Hybrid wiring with a text-model decision step, not a probability-calibrated decision model.** The first module below uses the model of [the text model module](#text-model-through-openrouter) for both stages, chosen by `JUDGE`. Its decision step asks that model one JSON-schema question for all questions, and each answer is `yes`, `no` or `idk`: probability 1, 0 or 0.5. A claim with a probability of 0.5 is `idk`, and the sentence and answer-relevance checks pass at 0.5. State this wherever you publish its numbers. The id of such a decision client starts with `text-decisions:`, and the command prints this caveat after a run only when the id of the decision client starts that way. Copy the text model module to `eval-results/judge.mjs` or `eval-results/judge.py` first; the blocks below import it from the same folder and send the temperature of its `settings` in each request.
 
 ```js
 // eval-results/hybrid.mjs
 import { fromDecisionFunction } from '@trialkit/core';
-import { model, settings } from './judge.mjs';
+import { modelWith, settings as judgeSettings } from './judge.mjs';
 
-export { settings };
+// Extraction rewrites the whole answer as claims. The longest RAGTruth answer has 1,919 characters
+// (about 480 tokens): 500 tokens cut the claims of the two longest (DeepSeek) and of answers of 901
+// characters (Haiku). Both stages get 2,000 tokens, about four times that answer, unless
+// JUDGE_MAX_TOKENS sets another limit.
+const maxTokens = process.env.JUDGE_MAX_TOKENS === undefined ? 2000 : judgeSettings.max_tokens;
+export const settings = { ...judgeSettings, max_tokens: maxTokens };
+const model = modelWith(maxTokens);
 
 // The hybrid judge sends no temperature, so the module sets the one of `settings` itself.
 const ask = (request, signal) =>
@@ -363,6 +381,7 @@ export const decisions = fromDecisionFunction(
 ```python
 # eval-results/hybrid.py
 import json
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -381,8 +400,14 @@ from trialkit.core import (
 )
 from trialkit.judge import ModelReply, from_function
 
+# Extraction rewrites the whole answer as claims. The longest RAGTruth answer has 1,919 characters
+# (about 480 tokens): 500 tokens cut the claims of the two longest (DeepSeek) and of answers of 901
+# characters (Haiku). Both stages get 2,000 tokens, about four times that answer, unless
+# JUDGE_MAX_TOKENS sets another limit.
+MAX_TOKENS = judge.settings["max_tokens"] if "JUDGE_MAX_TOKENS" in os.environ else 2000
 # Not `from judge import model`: a module that exports `model` is not hybrid.
-settings = judge.settings
+settings = {**judge.settings, "max_tokens": MAX_TOKENS}
+_model = judge.make_model(MAX_TOKENS)
 SCHEMA = {
     "name": "decisions",
     "schema": {
@@ -411,10 +436,10 @@ async def ask(request: ModelRequest) -> ModelReply:
     # The hybrid judge sends no temperature, so the module sets the one of `settings` itself.
     if settings["temperature"] is not None:
         request = replace(request, temperature=settings["temperature"])
-    return await judge.model.generate(request)
+    return await _model.generate(request)
 
 
-extractor = from_function(judge.model.id, ask)
+extractor = from_function(_model.id, ask)
 
 
 # A text model reports no probability: yes is 1, no is 0 and idk is 0.5.
@@ -451,12 +476,12 @@ async def decide(request: DecisionRequest) -> DecisionReply:
     return DecisionReply(model=reply.model, answers=answers, usage=reply.usage)
 
 
-decisions = from_decision_function(f"text-decisions:{judge.model.id}", decide)
+decisions = from_decision_function(f"text-decisions:{_model.id}", decide)
 ```
 
 ### Hybrid with TypeSafe decisions
 
-Set `TYPESAFE_API_KEY` and `DECISION_MODEL` as for [the TypeSafe module](#typesafe-decision-module). The extractor stays the text model of `hybrid.mjs` or `hybrid.py`; TypeSafe decides. The decision client id (`typesafe:<model>`) differs from `text-decisions:<model>`, so each client has its own freeze, and the command prints no text-model caveat for it. Its probabilities come from TypeSafe, not from the 1 or 0 of the text-model step.
+Set `TYPESAFE_API_KEY` and `DECISION_MODEL` as for [the TypeSafe module](#typesafe-decision-module). The extractor stays the text model of `hybrid.mjs` or `hybrid.py`; TypeSafe decides. The decision client id (`typesafe:<model>`) differs from `text-decisions:<model>`, so each client has its own freeze, and the command prints no text-model caveat for it. Its probabilities come from TypeSafe, not from the 1, 0 or 0.5 of the text-model step. `hybrid-typesafe.mjs` has no fallback: a failed TypeSafe call ends the trial in `error`. [The fallback module](#hybrid-with-typesafe-decisions-and-the-fallback) adds one.
 
 ```js
 // eval-results/hybrid-typesafe.mjs
@@ -486,4 +511,28 @@ decisions = typesafe_decisions(
     api_key=os.environ["TYPESAFE_API_KEY"],
     model=os.environ["DECISION_MODEL"],
 )
+```
+
+### Hybrid with TypeSafe decisions and the fallback
+
+`hybrid-typesafe-fallback` is `hybrid-typesafe` with the extractor as its fallback: the extractor model decides every question in one request when TypeSafe fails, as a DeepEval user runs it. It is another module, so its runs have their own freeze, and a calibration report keeps a `fallback` record on each case that the fallback decided.
+
+```js
+// eval-results/hybrid-typesafe-fallback.mjs
+import { decisions, extractor, settings } from './hybrid-typesafe.mjs';
+
+export { decisions, extractor, settings };
+export const fallback = extractor;
+```
+
+```python
+# eval-results/hybrid_typesafe_fallback.py
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from hybrid_typesafe import decisions, extractor, settings
+
+fallback = extractor
 ```

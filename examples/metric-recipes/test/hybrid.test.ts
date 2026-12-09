@@ -84,7 +84,8 @@ async function moduleAt(
     fallback = false,
     down = false,
     probability = 1,
-    settings = { temperature: 0 } as Record<string, unknown>,
+    // Faithfulness judges sentences by default: these runs ask for claims, to call the extractor.
+    settings = { temperature: 0, items: 'claims' } as Record<string, unknown>,
   } = {},
 ) {
   const path = join(directory, 'hybrid.mjs');
@@ -231,7 +232,7 @@ describe('hybrid recipe calibration', () => {
       expect(freeze).toMatchObject({ extractor: 'fake:extractor', decisions: 'fake:decision' });
       expect(freeze).not.toHaveProperty('model');
       // The module's `settings.temperature` reaches neither client, and the run still passes.
-      expect(freeze.settings).toEqual({ temperature: 0 });
+      expect(freeze.settings).toEqual({ temperature: 0, items: 'claims' });
       for (const row of freeze.recipes) expectFrozenRow(row);
       const holdout = runAt(directory, module, 'holdout', 'holdout.json', fixtures);
       expect(holdout.status, holdout.stderr).toBe(0);
@@ -378,17 +379,21 @@ describe('hybrid recipe calibration', () => {
         expect(report?.decisionResults?.[0]?.questions[0]).toMatchObject({ verdict: 'idk' });
         return new Set(report?.results.map(({ judgeLabel }) => judgeLabel));
       };
-      expect(await verdicts({ temperature: 0 })).toEqual(new Set([true]));
-      expect(await verdicts({ penalizeAmbiguousClaims: true })).toEqual(new Set([false]));
+      expect(await verdicts({ items: 'claims' })).toEqual(new Set([true]));
+      expect(await verdicts({ items: 'claims', penalizeAmbiguousClaims: true })).toEqual(
+        new Set([false]),
+      );
       const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
-      expect(freeze.settings).toEqual({ penalizeAmbiguousClaims: true });
+      expect(freeze.settings).toEqual({ items: 'claims', penalizeAmbiguousClaims: true });
     });
   });
 
   it('refuses settings.threshold for claims, before any call', async () => {
     await inFolder(async (directory) => {
       const fixtures = await fixturesAt(directory, ['faithfulness']);
-      const module = await moduleAt(directory, 'hybrid', { settings: { threshold: 0.5 } });
+      const module = await moduleAt(directory, 'hybrid', {
+        settings: { items: 'claims', threshold: 0.5 },
+      });
       const refused = runAt(directory, module, 'development', 'dev.json', fixtures);
       expect(refused.status).not.toBe(0);
       expect(refused.stderr).toContain('hybrid.threshold is not available');
@@ -490,7 +495,7 @@ describe('hybrid recipe calibration', () => {
 
   it('checks every shipped hybrid recipe locally with the fake extractor', async () => {
     for (const { fixture } of loaded.filter((entry) => HYBRID.includes(entry.fixture.id))) {
-      const checked = await checkHybridFixture(withAnswers(fixture));
+      const checked = await checkHybridFixture(withAnswers(fixture), { items: 'claims' });
       // One decision request and one extractor request for each case.
       expect(checked.requests).toHaveLength(fixture.cases.length * 2);
       expect(checked.hybrid).toEqual({
@@ -500,12 +505,14 @@ describe('hybrid recipe calibration', () => {
     }
   });
 
-  it("checks faithfulness with items 'sentences' without an extractor request", async () => {
+  it("checks faithfulness without an extractor request by default and with items 'sentences'", async () => {
     const { fixture } = loaded.find(
       (entry) => entry.fixture.id === 'faithfulness',
     ) as (typeof loaded)[number];
-    const checked = await checkHybridFixture(withAnswers(fixture), { items: 'sentences' });
-    expect(checked.requests).toHaveLength(fixture.cases.length);
+    for (const settings of [undefined, { items: 'sentences' }]) {
+      const checked = await checkHybridFixture(withAnswers(fixture), settings);
+      expect(checked.requests).toHaveLength(fixture.cases.length);
+    }
   });
 
   it('refuses an oversized decision request in preflight', async () => {
@@ -541,6 +548,19 @@ describe('hybrid items and fallback', () => {
       const refused = runAt(directory, claims, 'holdout', 'holdout.json', fixtures);
       expect(refused.status).not.toBe(0);
       expect(refused.stderr).toContain('do not tune on holdout');
+    });
+  });
+
+  it('makes no extractor call for faithfulness when the module sets no items, the default', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'hybrid', { settings: { temperature: 0 } });
+      const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(run.status, run.stderr).toBe(0);
+      expect(await callsOf(directory, 'extractor')).toEqual([]);
+      expect(await callsOf(directory, 'decisions')).toHaveLength(20);
+      const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(freeze.settings).toEqual({ temperature: 0 });
     });
   });
 

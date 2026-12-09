@@ -145,7 +145,8 @@ fallback = from_function("fake:fallback", generate_fallback)
     text = "".join(parts).replace("DECISION_ID", decision_id)
     text = text.replace("DECISION_USAGE", "USAGE" if priced else "UNPRICED")
     text += f"\nPROBABILITY = 1\nDOWN = {fallback == 'decisions-down'}\n"
-    text += "settings = {'temperature': 0}\n"
+    # Faithfulness judges sentences by default: these runs ask for claims, to call the extractor.
+    text += "settings = {'temperature': 0, 'items': 'claims'}\n"
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -200,7 +201,7 @@ def test_development_and_holdout_use_both_clients_and_keep_identity_usage_and_re
     assert freeze["decisions"] == "fake:decision"
     assert "model" not in freeze
     # The module's `settings.temperature` reaches neither client, and the run still passes.
-    assert freeze["settings"] == {"temperature": 0}
+    assert freeze["settings"] == {"temperature": 0, "items": "claims"}
     for row in freeze["recipes"]:
         assert row["hybridTemplate"] == f"{row['id']}-hybrid@{HYBRID_VERSION[row['id']]}"
         assert row["replyModels"] == ["decision-snapshot"]
@@ -347,15 +348,17 @@ def test_claims_are_judged_by_the_band_and_penalizing_ambiguous_claims_fails_an_
         assert report["decisionResults"][0]["questions"][0]["verdict"] == "idk"
         return {row["judgeLabel"] for row in report["results"]}
 
-    assert verdicts({"temperature": 0}) == {True}
-    assert verdicts({"penalizeAmbiguousClaims": True}) == {False}
+    assert verdicts({"items": "claims"}) == {True}
+    assert verdicts({"items": "claims", "penalizeAmbiguousClaims": True}) == {False}
     freeze = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
-    assert freeze["settings"] == {"penalizeAmbiguousClaims": True}
+    assert freeze["settings"] == {"items": "claims", "penalizeAmbiguousClaims": True}
 
 
 def test_settings_threshold_is_refused_for_claims_before_any_call(tmp_path: Path) -> None:
     fixtures = fixtures_at(tmp_path, ["faithfulness"])
-    refused = run_at(threshold_module(tmp_path, {"threshold": 0.5}), fixtures=fixtures)
+    refused = run_at(
+        threshold_module(tmp_path, {"items": "claims", "threshold": 0.5}), fixtures=fixtures
+    )
     assert refused.returncode != 0
     assert "hybrid.threshold is not available" in refused.stderr
     assert calls_at(tmp_path) == []
@@ -490,7 +493,9 @@ def test_every_shipped_hybrid_recipe_checks_locally_with_the_fake_extractor() ->
             fixture = item["fixture"]
             if fixture["id"] not in HYBRID:
                 continue
-            requests, identity = await check_hybrid_fixture(with_answers(fixture))
+            requests, identity = await check_hybrid_fixture(
+                with_answers(fixture), {"items": "claims"}
+            )
             # One decision request and one extractor request per case.
             assert len(requests) == 2 * len(fixture["cases"])
             version = HYBRID_VERSION[fixture["id"]]
@@ -542,6 +547,20 @@ def test_faithfulness_with_sentences_makes_no_extractor_call_and_pins_the_settin
     refused = run_at(module, mode="holdout", report="holdout.json", fixtures=fixtures)
     assert refused.returncode != 0
     assert "do not tune on holdout" in refused.stderr
+
+
+def test_faithfulness_makes_no_extractor_call_when_the_module_sets_no_items(tmp_path: Path) -> None:
+    fixtures = fixtures_at(tmp_path, ["faithfulness"])
+    module = module_at(tmp_path)
+    module.write_text(
+        module.read_text(encoding="utf-8") + 'settings = {"temperature": 0}\n', encoding="utf-8"
+    )
+    run = run_at(module, fixtures=fixtures)
+    assert run.returncode == 0, run.stderr
+    assert _calls_of(tmp_path, "extractor") == []
+    assert len(_calls_of(tmp_path, "decisions")) == 20
+    freeze = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
+    assert freeze["settings"] == {"temperature": 0}
 
 
 def test_settings_items_is_refused_in_a_run_that_is_not_hybrid(tmp_path: Path) -> None:
@@ -621,9 +640,8 @@ def test_a_fallback_without_an_extractor_is_refused_before_reservation(tmp_path:
     assert not (tmp_path / "dev.json").exists()
 
 
-def test_faithfulness_with_sentences_is_checked_without_an_extractor_request() -> None:
+def test_faithfulness_is_checked_without_an_extractor_request_by_default() -> None:
     fixture = next(item["fixture"] for item in LOADED if item["fixture"]["id"] == "faithfulness")
-    requests, _identity = asyncio.run(
-        check_hybrid_fixture(with_answers(fixture), {"items": "sentences"})
-    )
-    assert len(requests) == len(fixture["cases"])
+    for settings in (None, {"items": "sentences"}):
+        requests, _identity = asyncio.run(check_hybrid_fixture(with_answers(fixture), settings))
+        assert len(requests) == len(fixture["cases"])

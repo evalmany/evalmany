@@ -30,9 +30,9 @@ import { splitSentences } from './sentences.js';
 import { type GenerationTemplate, type JudgeTemplate, renderTemplate } from './template.js';
 
 /**
- * The clients and rules of a hybrid judge. Faithfulness judges the `claims` that its `extractor`
- * returns (the default), or the `sentences` that code splits, and refuses an extractor for them.
- * Answer relevance always has an `extractor` and has no `items`.
+ * The clients and rules of a hybrid judge. Faithfulness judges the `sentences` that code splits
+ * (the default, with no `extractor`), or the `claims` that its `extractor` returns when `items` is
+ * `'claims'`. Answer relevance always has an `extractor` and has no `items`.
  */
 export interface HybridOptions {
   /** Extracts the items of the answer: claims for faithfulness, statements for answer relevance. */
@@ -40,7 +40,11 @@ export interface HybridOptions {
   decisions: DecisionClient;
   /** Answers every question in one request when `decisions` fails. Default: none. */
   fallback?: ModelClient;
-  /** Faithfulness only. What the judge scores: `'claims'` (default) or `'sentences'`. */
+  /**
+   * Faithfulness only. What the judge scores: `'sentences'` (default; code splits the answer and
+   * the judge takes no `extractor`) or `'claims'` (an `extractor` returns the claims; DeepEval's
+   * hybrid mode, and it must be asked for).
+   */
   items?: 'claims' | 'sentences';
   /**
    * The yes probability at which a check passes, above 0 and at most 1. Default 0.5. Not for
@@ -99,7 +103,10 @@ function checkRate(value: unknown, option: string): number | undefined {
   return value;
 }
 
-/** Whether the judge sentences or claims: `items` only for a recipe that offers both. */
+/**
+ * Whether the judge sentences: `items` is only for a recipe that offers both, and `'sentences'`
+ * is the default. Claims must be asked for.
+ */
 function checkItems(options: Record<string, unknown>, prefix: string, chooses: boolean): boolean {
   const items = options['items'];
   if (items !== undefined && !(chooses && (items === 'claims' || items === 'sentences')))
@@ -108,7 +115,7 @@ function checkItems(options: Record<string, unknown>, prefix: string, chooses: b
         ? `${prefix}: hybrid.items must be 'claims' or 'sentences', got ${describeValue(items)}`
         : `${prefix}: hybrid.items is not available: this recipe has one kind of item, got ${describeValue(items)}`,
     );
-  return items === 'sentences';
+  return chooses && items !== 'claims';
 }
 
 /** The options of the claim rules: only claims have them, and claims have no `threshold`. */
@@ -142,7 +149,7 @@ function checkHybrid(options: unknown, prefix: string, recipe: Recipe) {
   const extractor = options['extractor'];
   if (sentences && extractor !== undefined)
     throw new TypeError(
-      `${prefix}: hybrid.extractor is not available: items 'sentences' splits the answer into sentences, got ${describeValue(extractor)}`,
+      `${prefix}: hybrid.extractor is not available: items 'sentences' splits the answer into sentences, so pass items: 'claims' to extract claims, got ${describeValue(extractor)}`,
     );
   const rules = checkClaimRules(options, prefix, chooses && !sentences);
   const fallback = options['fallback'];

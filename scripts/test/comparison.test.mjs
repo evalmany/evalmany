@@ -246,7 +246,11 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   );
   assert.match(jevHybrid.trialkit.value, /yes above 0\.65, no below 0\.35, idk between/);
   assert.match(jevHybrid.trialkit.value, /no truths_extraction_limit/);
-  assert.match(jevHybrid.trialkit.value, /The claims design is in calibration/);
+  assert.match(
+    jevHybrid.trialkit.value,
+    /Claims at DeepEval.s defaults were lenient on our data, so sentences are the default and claims must be asked for/,
+  );
+  assert.doesNotMatch(jevHybrid.trialkit.value, /claims design is in calibration|at its defaults/);
   assert.match(
     jevHybrid.trialkit.value,
     /Hybrid faithfulness over sentences was calibrated in Wave 3 and is not recommended over the model alone for faithfulness/,
@@ -271,6 +275,37 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
     jevHybrid.trialkit.value,
     /extractor v[12]|faithfulness-hybrid@2|has not been run/,
   );
+});
+
+test('pins the claims numbers of the comparison row to wave3.json', () => {
+  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
+  const wave3 = JSON.parse(readFileSync(new URL('wave3.json', results), 'utf8'));
+  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
+  const percent = (number) => Math.round(number * 100);
+  const claims = (model) =>
+    wave3.entries.find((item) => item.id === `frank/faithfulness/${model}+hybrid-claims`);
+  const [deepseek, haiku, typesafe] = ['deepseek', 'haiku', 'typesafe'].map(claims);
+  assert.ok(
+    value.includes(
+      `on the FRANK holdout (${deepseek.n} cases) claims agreed with the labels on ${percent(deepseek.agreement)}%, ${percent(haiku.agreement)}% and ${percent(typesafe.agreement)}% of the cases`,
+    ),
+  );
+  // The RAGTruth holdouts are incomplete, with 1 to 6 extraction errors out of 300 cases.
+  const stopped = ['deepseek', 'haiku', 'typesafe'].map((model) =>
+    wave3.entries.find((item) => item.id === `ragtruth/faithfulness/${model}+hybrid-claims`),
+  );
+  assert.deepEqual(
+    stopped.map(({ status, errors, holdoutCases }) => [status, errors.count, holdoutCases]),
+    [
+      ['incomplete', 2, 300],
+      ['incomplete', 6, 300],
+      ['incomplete', 1, 300],
+    ],
+  );
+  assert.ok(value.includes('1 to 6 of 300 cases stopped on an extraction reply'));
+  assert.equal(typesafe.fallbackCases, 0);
+  assert.match(value, /no case used the fallback/);
+  assert.doesNotMatch(value, /recommend[^.]*claims|claims[^.]*recommend/);
 });
 
 test('pins the hybrid answer relevance numbers of the comparison row to wave3.json', () => {

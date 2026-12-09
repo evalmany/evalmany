@@ -440,15 +440,21 @@ export const scorers = [
 
 Experimental: calibration in progress; its API may change before 1.0.
 
-`hybrid` grades a `faithfulnessV1` or `answerRelevanceV1` answer item by item, as DeepEval's [`hybrid` eval mode](https://deepeval.com/docs/evaluation-eval-modes#hybrid) does: a text `extractor` extracts the items, a `DecisionClient` answers one yes/no question per item in one request, and the score is the share of passing items. An optional `fallback` model answers every question in one request when the decision client fails.
+`hybrid` grades a `faithfulnessV1` or `answerRelevanceV1` answer item by item, as DeepEval's [`hybrid` eval mode](https://deepeval.com/docs/evaluation-eval-modes#hybrid) does: a `DecisionClient` answers one yes/no question per item in one request, and the score is the share of passing items. Faithfulness judges the sentences of the answer by default and needs no extractor; with items: 'claims', DeepEval's mode, a text `extractor` extracts the claims. Answer relevance always has the `extractor` extract its statements. An optional `fallback` model answers every question in one request when the decision client fails.
 
 ```ts
 import type { DecisionClient, ModelClient } from '@trialkit/core';
 import { metricJudge } from '@trialkit/judge';
 import { answerRelevanceV1, faithfulnessV1 } from '@trialkit/judge/metrics';
 
-export function hybridFaithfulness(extractor: ModelClient, decisions: DecisionClient) {
-  return metricJudge(faithfulnessV1, { hybrid: { extractor, decisions } });
+// Sentences are the default: code splits the answer and no extractor is needed.
+export function hybridFaithfulness(decisions: DecisionClient) {
+  return metricJudge(faithfulnessV1, { hybrid: { decisions } });
+}
+
+// DeepEval's hybrid mode: the extractor extracts the claims. It must be asked for.
+export function hybridFaithfulnessClaims(extractor: ModelClient, decisions: DecisionClient) {
+  return metricJudge(faithfulnessV1, { hybrid: { extractor, decisions, items: 'claims' } });
 }
 
 export function hybridAnswerRelevance(extractor: ModelClient, decisions: DecisionClient) {
@@ -456,13 +462,13 @@ export function hybridAnswerRelevance(extractor: ModelClient, decisions: Decisio
 }
 ```
 
-- **Options:** `HybridOptions` requires `decisions` (a core `DecisionClient`) and, unless faithfulness has `items: 'sentences'`, `extractor` (a core `ModelClient`). `items` is for faithfulness: `'claims'` (default) judges the claims the extractor returns, `'sentences'` judges the sentences that code splits and refuses an extractor. `fallback` (a `ModelClient`, no default) answers every question in one request when the decision call fails. `threshold` (default 0.5, above 0 and at most 1) is the yes probability at which a check passes; claims refuse it. `scoreThreshold` (claims only; default 0.5) is the share of passing claims at which the verdict passes, and `penalizeAmbiguousClaims` (claims only; default `false`) makes an `idk` claim fail. Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
+- **Options:** `HybridOptions` requires `decisions` (a core `DecisionClient`) and `extractor` (a core `ModelClient`) for answer relevance and for faithfulness with `items: 'claims'`. `items` is for faithfulness: `'sentences'` (default) judges the sentences that code splits and refuses an extractor, `'claims'` (DeepEval's hybrid mode) judges the claims the extractor returns and must be asked for. `fallback` (a `ModelClient`, no default) answers every question in one request when the decision call fails. `threshold` (default 0.5, above 0 and at most 1) is the yes probability at which a check passes; claims refuse it. `scoreThreshold` (claims only; default 0.5) is the share of passing claims at which the verdict passes, and `penalizeAmbiguousClaims` (claims only; default `false`) makes an `idk` claim fail. Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
 - **Claims:** The extractor returns the factual claims of the answer in its own words, and the decision client answers whether the numbered sources support each one. The yes probability gives a verdict: above 0.65 is `yes`, below 0.35 is `no`, and anything between (the edges included) is `idk`, as in DeepEval's hybrid mode. A claim fails only on `no`, or on `idk` too with `penalizeAmbiguousClaims`. The score is the share of passing claims; the verdict passes at `scoreThreshold`. Each claim's `verdict` is in `data.questions`. An answer with no claim scores 1 with no decision call.
 - **Sentences and answer relevance:** With `items: 'sentences'`, lines split at line breaks, then at `.`, `!` or `?` followed by a space and a character other than `a` to `z` or a digit ([the rule](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#sentences)); each sentence needs every factual claim supported at `threshold`, every item must pass, and an answer of more than 40 sentences is misuse. Answer relevance extracts statements, asks one question for each and one `coverage` question for the whole answer; every question must pass at `threshold`.
 - **Fallback:** When the decision call fails (a provider error, or a reply that does not answer every question), the fallback model gets one request with every question and answers `yes`, `no` or `idk` for each (probability 1, 0 or 0.5). `data.fallback` records the fallback model and the error name and message. Misuse and an aborted trial never fall back. Usage from every client counts toward the budget, and the judge identity records the fallback id. `data.judge` records the models that answered the case as `replyModel` (extractor) and `decisionReplyModel` (decision client, or the fallback's model for a case it decided); `settingsHash` covers the configuration only, so a mixed run calibrates and `compare` reports a changed reply model.
 - **Errors:** Blank answers are misuse with no calls; invalid extraction, failed decisions without a fallback, and a failed fallback are infrastructure errors that name the stage.
 - **DeepEval:** The [spec](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#what-matches-deepeval) lists what matches and what does not, with the DeepEval pages as sources.
-- **Calibration:** Hybrid faithfulness over sentences and an earlier extractor design were calibrated in [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#hybrid-faithfulness-over-sentences) and are kept as dated history. Neither beat the model alone. The claims design is in calibration; the [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) has the commands.
+- **Calibration:** [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#hybrid-faithfulness-with-claims) measured both modes. Claims at DeepEval's defaults were lenient on our data, so sentences are the default and claims must be asked for: on the FRANK holdout (100 cases) claims agreed with the labels on 67%, 61% and 64% of the cases (DeepSeek text decisions, Haiku text decisions, TypeSafe with the extractor as fallback), against 70%, 87% and 85% for sentences and 80%, 85% and 80% for the model alone; on RAGTruth the development runs agreed on 48%, 48% and 50% of 60 cases, and the holdouts are incomplete (1 to 6 of 300 cases stopped on an extraction reply that ended at the token limit). Sentences did not beat the model alone either ([results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#hybrid-faithfulness-over-sentences)); the sentence runs used a yes/no text step and, for TypeSafe, the threshold 0.35 picked on development, not the default 0.5. The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) has the commands.
 
 ### Image metrics
 

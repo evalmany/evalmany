@@ -86,10 +86,11 @@ def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict
         raise ValueError(f"{name}: the report has trials; pick the threshold on a single-trial run")
     if name != "faithfulness":
         raise ValueError(f"{name}: the threshold pick is for faithfulness only")
-    if report.get("settings", {}).get("items") != "sentences":
+    items = report.get("settings", {}).get("items")
+    if items is not None and items != "sentences":
         raise ValueError(
-            f'{name}: the threshold pick is for runs with settings.items "sentences"; '
-            "claims decide by a fixed band"
+            f'{name}: the threshold pick is for runs with settings.items "sentences" '
+            "(the default); claims decide by a fixed band"
         )
     decided = {row["caseId"]: row["questions"] for row in chosen["decisionResults"]}
     passes: list[list[float]] = []

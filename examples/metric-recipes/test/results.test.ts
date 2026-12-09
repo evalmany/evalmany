@@ -18,6 +18,7 @@ import {
   type Settings,
 } from '../recipes.ts';
 import {
+  type ClaimCounts,
   type Entry,
   FLAGS,
   MODELS,
@@ -247,6 +248,11 @@ function pinOf({ model, settings, extractor }: Entry): [string, string] {
     : ['anthropic', 'Anthropic'];
 }
 
+/** What the judge model of an entry contains: its model, or its extractor when a fallback decides with it. */
+function namedBy({ model, fallback, extractor }: Entry): string {
+  return fallback === undefined ? model : String(extractor);
+}
+
 describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
   describe.each(entries.map((entry) => [entry.id, entry] as const))('%s', (_id, entry) => {
     it('follows from its cases: counts, interval, rates, balanced accuracy and kappa', () => {
@@ -352,7 +358,7 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       // Extractor version 2 named its own template; sentence hybrid is `faithfulness-hybrid@1`.
       const version = entry.recipe === 'faithfulness' && entry.id.includes('+hybrid-v2') ? 2 : 1;
       expect(entry.judge.template).toBe(`${entry.recipe}${entry.mode ? '-hybrid' : ''}@${version}`);
-      expect(entry.judge.model).toContain(entry.model);
+      expect(entry.judge.model).toContain(namedBy(entry));
       const hashes = [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash];
       hashes.push(entry.templateHash, entry.requestsHash);
       for (const hash of hashes) expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -373,9 +379,9 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       if (entry.errors.count === 0 && !typesafe) expect(entry.usage['cost']).toBeGreaterThan(0);
     });
 
-    it('holds no text of a dataset: ids, labels, verdicts and flags only', () => {
+    it('holds no text of a dataset: ids, labels, verdicts, flags and claim counts only', () => {
       for (const item of entry.cases) {
-        const { yes: _probabilities, ...rest } = item;
+        const { yes: _probabilities, claims: _claims, fallback: _fallback, ...rest } = item;
         const keys = Object.keys(rest);
         expect(keys.slice(0, 3)).toEqual(['caseId', 'label', 'verdict']);
         expect(FLAGS).toEqual(expect.arrayContaining(keys.slice(3)));
@@ -980,7 +986,7 @@ describe('the numbers of the comparison data', () => {
 });
 
 describe('results/wave3.json', () => {
-  it('publishes six complete answer-correctness runs, two incomplete version 1 hybrid runs and four complete version 2 runs', () => {
+  it('publishes six complete answer-correctness runs, the hybrid runs of three designs, and six claims runs', () => {
     expect(wave3.wave).toBe(3);
     expect(wave3.split).toBe('holdout');
     expect(wave3.entries.map(({ id, status, mode }) => [id, status, mode])).toEqual([
@@ -1002,6 +1008,12 @@ describe('results/wave3.json', () => {
       ['frank/faithfulness/deepseek+hybrid-sent', 'complete', 'hybrid'],
       ['frank/faithfulness/haiku+hybrid-sent', 'complete', 'hybrid'],
       ['frank/faithfulness/typesafe+hybrid-sent', 'complete', 'hybrid'],
+      ['ragtruth/faithfulness/deepseek+hybrid-claims', 'incomplete', 'hybrid'],
+      ['ragtruth/faithfulness/haiku+hybrid-claims', 'incomplete', 'hybrid'],
+      ['ragtruth/faithfulness/typesafe+hybrid-claims', 'incomplete', 'hybrid'],
+      ['frank/faithfulness/deepseek+hybrid-claims', 'complete', 'hybrid'],
+      ['frank/faithfulness/haiku+hybrid-claims', 'complete', 'hybrid'],
+      ['frank/faithfulness/typesafe+hybrid-claims', 'complete', 'hybrid'],
     ]);
   });
 
@@ -1619,6 +1631,343 @@ describe('the numbers of the README Wave 3 results', () => {
       expect(section).toContain('its results are in [Hybrid faithfulness over sentences]');
     });
   });
+
+  describe('hybrid faithfulness with claims', () => {
+    const claimsText =
+      section.split('### Hybrid faithfulness with claims')[1]?.split('\n### ')[0] ?? '';
+    const tables = claimsText.split('\n\n').filter((part) => part.startsWith('| '));
+    const cellsOf = (block: string | undefined) =>
+      (block ?? '')
+        .split('\n')
+        .slice(2)
+        .filter((line) => line.startsWith('|'))
+        .map((line) =>
+          line
+            .split('|')
+            .slice(1, -1)
+            .map((cell) => cell.trim()),
+        );
+    const RUNS = [
+      ['ragtruth', 'RAGTruth', 'deepseek', 'DeepSeek text decisions'],
+      ['ragtruth', 'RAGTruth', 'haiku', 'Haiku text decisions'],
+      ['ragtruth', 'RAGTruth', 'typesafe', 'TypeSafe + fallback'],
+      ['frank', 'FRANK', 'deepseek', 'DeepSeek text decisions'],
+      ['frank', 'FRANK', 'haiku', 'Haiku text decisions'],
+      ['frank', 'FRANK', 'typesafe', 'TypeSafe + fallback'],
+    ] as const;
+    const run = (set: string, model: string) => entry(`${set}/faithfulness/${model}+hybrid-claims`);
+    const median = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = sorted.length >> 1;
+      return sorted.length % 2 === 1
+        ? (sorted[middle] ?? NaN)
+        : ((sorted[middle - 1] ?? NaN) + (sorted[middle] ?? NaN)) / 2;
+    };
+    const rate = (hits: number | undefined, total: number | undefined) => `${hits}/${total}`;
+    const estimateCells = (item: Entry) => {
+      const { low, high } = item.agreementInterval ?? { low: NaN, high: NaN };
+      return [
+        `${percent(item.agreement ?? NaN)}% (${percent(low)} to ${percent(high)})`,
+        (item.kappa ?? NaN).toFixed(2),
+        rate(item.classes?.[0]?.hits, item.classes?.[0]?.total),
+        rate(item.classes?.[1]?.hits, item.classes?.[1]?.total),
+      ];
+    };
+
+    const holdoutCells = (item: Entry) => [
+      `${item.n} of ${item.holdoutCases}`,
+      String(item.errors.count),
+      item.fallbackCases === undefined ? 'no fallback' : String(item.fallbackCases),
+      ...(item.status === 'incomplete'
+        ? ['incomplete, not published', '', '', '']
+        : estimateCells(item)),
+      // OpenRouter reports a cost; TypeSafe reports none, and a run with it sums both stages.
+      item.usage['cost'] === undefined ? 'not reported' : `$${item.usage['cost'].toFixed(4)}`,
+    ];
+
+    it('quotes the holdout of each run as the JSON has it: n, errors, fallback, agreement, kappa and rates', () => {
+      const rows = cellsOf(tables[0]);
+      expect(rows.map(([set, step]) => [set, step])).toEqual(
+        RUNS.map(([, label, , step]) => [label, step]),
+      );
+      for (const [index, row] of rows.entries()) {
+        const [set, , model] = RUNS[index] ?? ['', '', '', ''];
+        const item = run(set, model);
+        expect(row.slice(2, 10), item.id).toEqual(holdoutCells(item));
+        // An incomplete run publishes no estimate.
+        if (item.status === 'incomplete') expect(item.agreement).toBeUndefined();
+      }
+    });
+
+    it('publishes the three RAGTruth runs as incomplete for the token limit, and a fallback of 0 cases', () => {
+      const stopped = RUNS.filter(([set]) => set === 'ragtruth').map(([set, , model]) =>
+        run(set, model),
+      );
+      expect(stopped.map(({ status, errors }) => [status, errors.count])).toEqual([
+        ['incomplete', 2],
+        ['incomplete', 6],
+        ['incomplete', 1],
+      ]);
+      for (const item of stopped) {
+        expect(item.errors.causes.map(({ cause }) => cause)).toEqual([
+          expect.stringContaining('ended with length'),
+        ]);
+        expect(item.settings['max_tokens']).toBe(500);
+      }
+      const withFallback = RUNS.filter(([, , model]) => model === 'typesafe').map(
+        ([set, , model]) => run(set, model),
+      );
+      for (const item of withFallback) {
+        expect(item.fallbackCases, item.id).toBe(0);
+        expect(item.cases.some(({ fallback }) => fallback)).toBe(false);
+        expect(item.fallback).toBe(item.extractor);
+      }
+      expect(claimsText).toContain('The fallback decided 0 cases in both TypeSafe runs');
+    });
+
+    /** The number of claims of a case. */
+    const claimTotal = ({ yes, no, idk }: ClaimCounts) => yes + no + idk;
+
+    /** The cells of the verdict table that the cases of a run give: counts, `no` share, split by label. */
+    const verdictCells = (cases: Entry['cases']) => {
+      const part = (pass: boolean) => cases.filter(({ label }) => label === pass);
+      const claimSum = (key: keyof ClaimCounts) =>
+        cases.reduce((total, { claims }) => total + (claims?.[key] ?? 0), 0);
+      const withNo = (pass: boolean) => part(pass).filter(({ claims }) => (claims?.no ?? 0) > 0);
+      const shares = (pass: boolean) =>
+        part(pass).flatMap(({ claims }) => {
+          const all = claims === undefined ? 0 : claimTotal(claims);
+          return claims !== undefined && all > 0 ? [(claims.yes + claims.idk) / all] : [];
+        });
+      const all = claimSum('yes') + claimSum('no') + claimSum('idk');
+      return [
+        String(cases.length),
+        String(cases.filter(({ verdict }) => verdict).length),
+        String(all),
+        String(claimSum('yes')),
+        `${claimSum('no')} (${((claimSum('no') / all) * 100).toFixed(1)}%)`,
+        String(claimSum('idk')),
+        `${withNo(true).length} of ${part(true).length}`,
+        `${withNo(false).length} of ${part(false).length}`,
+        median(shares(true)).toFixed(2),
+        median(shares(false)).toFixed(2),
+      ];
+    };
+
+    it('counts the claim verdicts of each run as the cases of the JSON have them', () => {
+      const rows = cellsOf(tables[1]);
+      expect(rows).toHaveLength(RUNS.length);
+      for (const [index, row] of rows.entries()) {
+        const [set, , model] = RUNS[index] ?? ['', '', '', ''];
+        expect(row.slice(2), run(set, model).id).toEqual(verdictCells(run(set, model).cases));
+      }
+    });
+
+    it('keeps the verdict of each case consistent with its claim counts: idk passes, the score is the share of passing claims', () => {
+      for (const [set, , model] of RUNS) {
+        const item = run(set, model);
+        expect(item.mode).toBe('hybrid');
+        for (const found of item.cases) {
+          const counts = found.claims ?? { yes: -1, no: -1, idk: -1 };
+          for (const value of Object.values(counts)) {
+            expect(Number.isInteger(value) && value >= 0, found.caseId).toBe(true);
+          }
+          const all = claimTotal(counts);
+          // An answer with no claim scores 1.
+          expect(found.verdict, found.caseId).toBe(
+            all === 0 || (counts.yes + counts.idk) / all >= 0.5,
+          );
+        }
+      }
+    });
+
+    it('compares each FRANK claims run with the sentence run of its step and the Wave 1 model alone', () => {
+      const rows = cellsOf(tables[3]);
+      expect(rows).toHaveLength(3);
+      const agreed = (cases: Entry['cases']) =>
+        new Map(cases.map((item) => [item.caseId, item.label === item.verdict]));
+      const hits = (map: Map<string, boolean>) => [...map.values()].filter(Boolean).length;
+      const only = (left: Map<string, boolean>, right: Map<string, boolean>) =>
+        [...left].filter(([id, value]) => value && right.get(id) === false).length;
+      for (const [index, row] of rows.entries()) {
+        const model = ['deepseek', 'haiku', 'typesafe'][index] ?? '';
+        const alone = summary.entries.find(
+          ({ id }) => id === `frank/faithfulness/${model === 'haiku' ? 'haiku' : 'deepseek'}`,
+        ) as Entry;
+        const claims = agreed(run('frank', model).cases);
+        const sentences = agreed(entry(`frank/faithfulness/${model}+hybrid-sent`).cases);
+        const model1 = agreed(alone.cases);
+        expect(row.slice(1), model).toEqual([
+          `${hits(claims)} of 100`,
+          `${hits(sentences)} of 100`,
+          `${hits(model1)} of 100`,
+          String(only(claims, model1)),
+          String(only(model1, claims)),
+          String(only(claims, sentences)),
+          String(only(sentences, claims)),
+        ]);
+        // The claims run agrees on fewer FRANK cases than the sentence run and the model alone.
+        expect(hits(claims)).toBeLessThan(hits(sentences));
+        expect(hits(claims)).toBeLessThan(hits(model1));
+      }
+    });
+
+    it('says that claims were lenient and that sentences are now the default, and says which settings it measured', () => {
+      expect(claimsText).toContain("Claims at DeepEval's defaults were lenient on our data");
+      expect(claimsText).toContain("the judge now takes `items: 'sentences'` as its default");
+      expect(claimsText).toContain("The settings are DeepEval's");
+      expect(claimsText).not.toMatch(/\brecommended\b|makes no recommendation/);
+      expect(claimsText).toContain('so each probability is 1, 0 or 0.5');
+      expect(readme).not.toMatch(/claims design[^.]*is in calibration/);
+    });
+
+    const rateCells = (row: string[]) => [row[5], row[6]].map((cell) => cell?.split('/') ?? []);
+    it('derives the agreement, interval and kappa of each development row from its TPR and TNR counts', () => {
+      const rows = cellsOf(tables[2]);
+      expect(rows).toHaveLength(RUNS.length);
+      for (const [index, row] of rows.entries()) {
+        const [set, label, , step] = RUNS[index] ?? ['', '', '', ''];
+        expect(row.slice(0, 2), String(index)).toEqual([label, step]);
+        const [[tp, positives], [tn, negatives]] = rateCells(row).map((cell) =>
+          cell.map(Number),
+        ) as [number[], number[]];
+        const total = Number(row[2]);
+        expect(total).toBe((positives ?? 0) + (negatives ?? 0));
+        expect(total).toBe(set === 'ragtruth' ? 60 : 20);
+        const agreed = (tp ?? 0) + (tn ?? 0);
+        const { low, high } = wilson(agreed, total);
+        expect(row[3]).toBe(`${percent(agreed / total)}% (${percent(low)} to ${percent(high)})`);
+        // The confusion matrix that the counts give, as `calibrate` scores it.
+        const cases = [
+          ...Array.from({ length: positives ?? 0 }, (_, at) => ({
+            label: true,
+            verdict: at < (tp ?? 0),
+          })),
+          ...Array.from({ length: negatives ?? 0 }, (_, at) => ({
+            label: false,
+            verdict: at >= (tn ?? 0),
+          })),
+        ];
+        expect(row[4]).toBe((kappaStats(cases).kappa ?? Number.NaN).toFixed(2));
+        // No claims development run used the fallback.
+        expect(row[7]).toBe('0');
+      }
+    });
+
+    it('keeps the development comparison in step with the development tables', () => {
+      const rows = cellsOf(tables[4]);
+      expect(rows).toHaveLength(6);
+      const claimsRows = cellsOf(tables[2]);
+      for (const [index, row] of rows.entries()) {
+        const [, label, model] = RUNS[index] ?? ['', '', '', ''];
+        // The claims column is the agreement of the development row, rounded to a percent.
+        expect(row[1], row[0]).toBe(`${/^\d+/.exec(claimsRows[index]?.[3] ?? '')?.[0]}%`);
+        expect(row[0]).toContain(label);
+        const names: Record<string, string> = {
+          deepseek: 'DeepSeek',
+          haiku: 'Haiku',
+          typesafe: 'TypeSafe',
+        };
+        expect(row[0]).toContain(names[model] ?? '');
+      }
+      // The sentence and model-alone columns are the development rows of the sentences section.
+      const sentencesText =
+        section.split('### Hybrid faithfulness over sentences')[1]?.split('\n### ')[0] ?? '';
+      const sentenceRows = cellsOf(
+        sentencesText.split('\n\n').find((part) => part.startsWith('| Development run')),
+      );
+      const at = (step: string, set: string) =>
+        sentenceRows.find((row) => row[0] === step && row[1] === set)?.[3]?.match(/^\d+/)?.[0];
+      const expected = [
+        ['RAGTruth', 'DeepSeek text decisions', 'DeepSeek model alone (reference)'],
+        ['RAGTruth', 'Haiku text decisions', 'Haiku model alone (reference)'],
+        ['RAGTruth', 'TypeSafe at 0.8', 'DeepSeek model alone (reference)'],
+        ['FRANK', 'DeepSeek text decisions', 'DeepSeek model alone (reference)'],
+        ['FRANK', 'Haiku text decisions', 'Haiku model alone (reference)'],
+        ['FRANK', 'TypeSafe at 0.8', 'DeepSeek model alone (reference)'],
+      ] as const;
+      for (const [index, [set, step, alone]] of expected.entries()) {
+        const row = rows[index] ?? [];
+        expect(row[2]).toContain(`${at(step, set)}%`);
+        // TypeSafe also names the sentence run at its development pick.
+        if (step.startsWith('TypeSafe'))
+          expect(row[2]).toContain(`${at('TypeSafe at 0.35', set)}%`);
+        expect(row[3]).toContain(`${at(alone, set)}%`);
+      }
+    });
+
+    it('states the aggregation difference between claims and sentences', () => {
+      expect(claimsText).toContain(
+        'Claims score the share of passing claims and pass the answer at 0.5, with `idk` passing',
+      );
+      expect(claimsText).toContain('Sentences need every item to pass');
+    });
+  });
+});
+
+describe('the claims numbers of the docs', () => {
+  const claimsEntry = (set: string, model: string) =>
+    wave3.entries.find((item) => item.id === `${set}/faithfulness/${model}+hybrid-claims`) as Entry;
+  const percentOf = (item: Entry | undefined) => percent(item?.agreement ?? Number.NaN);
+  const triple = (values: number[]) => `${values[0]}%, ${values[1]}% and ${values[2]}%`;
+  const models = ['deepseek', 'haiku', 'typesafe'];
+  const claims = triple(models.map((model) => percentOf(claimsEntry('frank', model))));
+  const sentences = triple(
+    models.map((model) =>
+      percentOf(wave3.entries.find(({ id }) => id === `frank/faithfulness/${model}+hybrid-sent`)),
+    ),
+  );
+  const alone = triple(
+    ['deepseek', 'haiku', 'deepseek'].map((model) =>
+      percentOf(summary.entries.find(({ id }) => id === `frank/faithfulness/${model}`)),
+    ),
+  );
+  const stopped = models.map((model) => claimsEntry('ragtruth', model).errors.count);
+  const range = `${Math.min(...stopped)} to ${Math.max(...stopped)} of 300`;
+  // The development agreement of the RAGTruth claims runs, from the development table of the README.
+  const development = triple(
+    (readme.split('### Hybrid faithfulness with claims')[1] ?? '')
+      .split('\n')
+      .flatMap((line) => /^\| RAGTruth \| [^|]+\| 60 +\| (\d+)%/.exec(line)?.[1] ?? [])
+      .slice(0, 3)
+      .map(Number),
+  );
+  const range61 = `${Math.min(...models.map((model) => percentOf(claimsEntry('frank', model))))}% to ${Math.max(...models.map((model) => percentOf(claimsEntry('frank', model))))}%`;
+
+  it('derives its figures from the JSON and the README: FRANK 67%, 61% and 64%, sentences 70%, 87% and 85%', () => {
+    expect(claims).toBe('67%, 61% and 64%');
+    expect(sentences).toBe('70%, 87% and 85%');
+    expect(alone).toBe('80%, 85% and 80%');
+    expect(range).toBe('1 to 6 of 300');
+    expect(development).toBe('48%, 48% and 50%');
+  });
+
+  const DOCS = [
+    ['packages/judge/README.md', [claims, sentences, alone, development, range]],
+    ['python/judge/README.md', [claims, sentences, alone, development, range]],
+    ['docs/guide.md', [claims, sentences, alone, development, range]],
+    ['docs/comparison.json', [claims, sentences, alone, development, range]],
+    ['examples/metric-recipes/README.md', [claims, sentences, alone, development, range, range61]],
+    ['spec/decisions.md', [claims, sentences, development]],
+  ] as const;
+  it.each(DOCS)(
+    '%s quotes them, says that claims were lenient, and makes sentences the default',
+    async (file, figures) => {
+      const raw = await read(`../../../${file}`);
+      // The comparison data holds many rows: this test looks at the hybrid row.
+      const text = file.endsWith('.json')
+        ? String(JSON.parse(raw).checklists.DeepEval.jevHybrid.trialkit.value)
+        : raw;
+      for (const figure of figures) expect(text, file).toContain(figure);
+      expect(text, file).toMatch(/lenient on our data/);
+      expect(text, file).not.toMatch(/at its defaults?\b/i);
+      expect(text, file).not.toMatch(/claims design[^.]*is in calibration/);
+      // Claims are asked for: no doc calls them the default.
+      expect(text, file).not.toMatch(
+        /['"`]claims['"`] \(default\)|claims \(the default\)|claims, the default/i,
+      );
+    },
+  );
 });
 
 describe('the comparison data of Wave 3', () => {

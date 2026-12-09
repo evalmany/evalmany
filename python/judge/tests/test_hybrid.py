@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -69,6 +69,13 @@ def _forbidden(request: DecisionRequest) -> DecisionReply:
     pytest.fail(f"unexpected decision request: {request.questions}")
 
 
+def _items_of(metric_key: str, *, sentences: bool) -> Literal["claims", "sentences"] | None:
+    """`sentences` is the default of faithfulness: an extractor needs `claims` to be asked for."""
+    if sentences:
+        return "sentences"
+    return "claims" if metric_key == "faithfulness@1" else None
+
+
 @pytest.mark.parametrize("row", _FIXTURE["cases"], ids=lambda row: row["id"])
 def test_runs_recipe(row: dict[str, Any]) -> None:
     recipe = _RECIPES[row["metric"]]
@@ -93,7 +100,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
     hybrid = HybridOptions(
         extractor=from_function("fake:judge", generate) if template else None,
         decisions=from_decision_function("fake:decisions", decide),
-        items="sentences" if sentences else None,
+        items=_items_of(row["metric"], sentences=sentences),
         penalize_ambiguous_claims=True if row.get("penalize") else None,
     )
     names = list(row["probabilities"])
@@ -211,7 +218,10 @@ def test_rejects_extraction_before_decisions_and_keeps_usage(
     )
     decisions = from_decision_function("fake:unused", _forbidden)
     judge = metric_judge(
-        _METRICS[metric_key], hybrid=HybridOptions(extractor=model, decisions=decisions)
+        _METRICS[metric_key],
+        hybrid=HybridOptions(
+            extractor=model, decisions=decisions, items=_items_of(metric_key, sentences=False)
+        ),
     )
     ctx = trial_context()
     redacted = row.get("redacted")
@@ -308,8 +318,18 @@ def test_checks_options_and_evidence_before_calls() -> None:
             faithfulness_v1,
             hybrid=HybridOptions(extractor=model, decisions=decisions, items="sentences"),
         )
+    # Sentences are the default: faithfulness takes no extractor, and claims must be asked for.
+    assert metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions)) is not None
+    with pytest.raises(
+        TypeError,
+        match=(
+            "items 'sentences' splits the answer into sentences, "
+            "so pass items: 'claims' to extract claims"
+        ),
+    ):
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(extractor=model, decisions=decisions))
     with pytest.raises(TypeError, match=r"hybrid\.extractor must be a ModelClient"):
-        metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions, items="claims"))
     for items in ("claim", 1):
         with pytest.raises(TypeError, match=r"hybrid\.items must be 'claims' or 'sentences'"):
             metric_judge(
@@ -537,7 +557,10 @@ def test_rejects_a_threshold_out_of_range(threshold: Any) -> None:
         metric_judge(
             faithfulness_v1,
             hybrid=HybridOptions(
-                decisions=decisions, extractor=extractor, score_threshold=threshold
+                decisions=decisions,
+                extractor=extractor,
+                items="claims",
+                score_threshold=threshold,
             ),
         )
 
@@ -601,6 +624,28 @@ def test_faithfulness_splits_the_answer_in_code_and_calls_no_extractor() -> None
     assert result.data["judge"]["model"] == "fake:decisions"
 
 
+def test_faithfulness_judges_sentences_by_default_with_the_identity_of_items_sentences() -> None:
+    requests: list[DecisionRequest] = []
+
+    def decide(request: DecisionRequest) -> DecisionReply:
+        requests.append(request)
+        return _all_yes(request)
+
+    decisions = from_decision_function("fake:decisions", decide)
+    by_default = score_judge(
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions)), output=_GROUNDED
+    )
+    named = score_judge(
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions, items="sentences")),
+        output=_GROUNDED,
+    )
+    assert [len(request.questions) for request in requests] == [2, 2]
+    assert by_default.data["judge"]["settingsHash"] == named.data["judge"]["settingsHash"]
+    # Claims are another judge: a different identity, and an extractor it must be given.
+    claims = score_judge(_items_judge(["A."]), output=_GROUNDED)
+    assert claims.data["judge"]["settingsHash"] != by_default.data["judge"]["settingsHash"]
+
+
 def test_faithfulness_accepts_40_sentences_and_refuses_41_as_misuse() -> None:
     decisions = from_decision_function("fake:decisions", _all_yes)
     judge = metric_judge(
@@ -631,7 +676,7 @@ def _items_judge(items: list[str], decisions: Any = None, **options: Any) -> Any
         hybrid=HybridOptions(
             extractor=extractor,
             decisions=decisions or from_decision_function("fake:decisions", _all_yes),
-            **options,
+            **{"items": "claims", **options},
         ),
     )
 
@@ -740,7 +785,7 @@ def test_decides_with_the_fallback_when_the_decision_call_fails(row: dict[str, A
             decisions=_failing_decisions(row["decisions"]),
             fallback=fallback,
             extractor=None if sentences else extractor,
-            items="sentences" if sentences else None,
+            items=_items_of(row["metric"], sentences=sentences),
         ),
     )
     ctx = trial_context()
@@ -891,7 +936,7 @@ def test_never_falls_back_for_misuse_an_aborted_trial_or_a_decision_client_that_
 def test_refuses_the_options_of_another_item_rule_and_a_threshold_for_claims() -> None:
     decisions = from_decision_function("fake:decisions", _all_yes)
     extractor = from_function("fake:extractor", lambda _: pytest.fail("unexpected call"))
-    claims = HybridOptions(decisions=decisions, extractor=extractor, threshold=0.5)
+    claims = HybridOptions(decisions=decisions, extractor=extractor, items="claims", threshold=0.5)
     with pytest.raises(
         TypeError, match=r"hybrid\.threshold is not available: items 'claims' decides by a fixed"
     ):
@@ -903,6 +948,7 @@ def test_refuses_the_options_of_another_item_rule_and_a_threshold_for_claims() -
                 hybrid=HybridOptions(
                     decisions=decisions,
                     extractor=extractor,
+                    items="claims",
                     penalize_ambiguous_claims=penalize,  # type: ignore[arg-type]
                 ),
             )
@@ -944,6 +990,7 @@ def test_calibrates_a_run_that_mixes_decided_cases_with_a_fallback_case_and_a_no
             extractor=from_function("fake:extractor", extract),
             decisions=from_decision_function("fake:decisions", decide),
             fallback=fallback,
+            items="claims",
         ),
     )
     pairs = [
