@@ -238,8 +238,10 @@ describe('results/wave1.json', () => {
 });
 
 /** The provider that a text-model entry pins, and the name that the replies of that provider carry. */
-function pinOf({ model, settings }: Entry): [string, string] {
-  if (model === 'deepseek') return ['deepinfra/fp8', 'DeepInfra'];
+function pinOf({ model, settings, extractor }: Entry): [string, string] {
+  // A TypeSafe hybrid run has the extractor of its text model behind the decisions.
+  if (model === 'deepseek' || extractor?.includes('deepseek'))
+    return ['deepinfra/fp8', 'DeepInfra'];
   return settings['provider'] === 'google-vertex/global'
     ? ['google-vertex/global', 'Google']
     : ['anthropic', 'Anthropic'];
@@ -347,7 +349,8 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
 
     it('names the judge and its settings', () => {
       if (entry.mode === 'decisions') return;
-      const version = entry.recipe === 'faithfulness' && entry.mode === 'hybrid' ? 2 : 1;
+      // Extractor version 2 named its own template; sentence hybrid is `faithfulness-hybrid@1`.
+      const version = entry.recipe === 'faithfulness' && entry.id.includes('+hybrid-v2') ? 2 : 1;
       expect(entry.judge.template).toBe(`${entry.recipe}${entry.mode ? '-hybrid' : ''}@${version}`);
       expect(entry.judge.model).toContain(entry.model);
       const hashes = [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash];
@@ -993,19 +996,40 @@ describe('results/wave3.json', () => {
       ['ragtruth/faithfulness/deepseek+hybrid-v2-typesafe', 'complete', 'hybrid'],
       ['wikieval/answer-relevance/deepseek+hybrid-v2', 'complete', 'hybrid'],
       ['wikieval/answer-relevance/deepseek+hybrid-v2-typesafe', 'complete', 'hybrid'],
+      ['ragtruth/faithfulness/deepseek+hybrid-sent', 'complete', 'hybrid'],
+      ['ragtruth/faithfulness/haiku+hybrid-sent', 'incomplete', 'hybrid'],
+      ['ragtruth/faithfulness/typesafe+hybrid-sent', 'complete', 'hybrid'],
+      ['frank/faithfulness/deepseek+hybrid-sent', 'complete', 'hybrid'],
+      ['frank/faithfulness/haiku+hybrid-sent', 'complete', 'hybrid'],
+      ['frank/faithfulness/typesafe+hybrid-sent', 'complete', 'hybrid'],
     ]);
   });
 
   it('keeps the clients of the hybrid runs: the extractor model for both stages, or TypeSafe for the decisions', () => {
     for (const entry of wave3.entries.filter(({ mode }) => mode === 'hybrid')) {
-      const model = entry.judge.model.replace(/^openrouter:/, '');
-      expect(entry.extractor).toBe(`openrouter:${model}`);
-      expect(entry.decisions).toBe(
-        entry.id.endsWith('-typesafe')
-          ? 'typesafe:jev-1.14.0'
-          : `text-decisions:openrouter:${model}`,
+      const extractorModel = entry.extractor?.replace(/^openrouter:/, '');
+      expect(entry.extractor, entry.id).toMatch(/^openrouter:/);
+      const typesafe = entry.model === 'typesafe' || entry.id.endsWith('-typesafe');
+      expect(entry.decisions, entry.id).toBe(
+        typesafe ? 'typesafe:jev-1.14.0' : `text-decisions:openrouter:${extractorModel}`,
       );
+      // The judge of an answer-relevance run is its extractor; a sentence run names its decision client.
+      const sentence = entry.id.endsWith('+hybrid-sent');
+      expect(entry.judge.model, entry.id).toBe(sentence ? entry.decisions : entry.extractor);
     }
+  });
+
+  it('has no unassessed case in a sentence hybrid run, and one incomplete run for a moderation block', () => {
+    const sentences = wave3.entries.filter(({ id }) => id.endsWith('+hybrid-sent'));
+    expect(sentences).toHaveLength(6);
+    for (const entry of sentences) expect(entry.unassessed?.count, entry.id).toBe(0);
+    const stopped = sentences.filter(({ status }) => status === 'incomplete');
+    expect(stopped.map(({ id, holdoutCases, n }) => [id, holdoutCases, n])).toEqual([
+      ['ragtruth/faithfulness/haiku+hybrid-sent', 300, 299],
+    ]);
+    expect(stopped[0]?.errors.causes.map(({ cause, count }) => [cause, count])).toEqual([
+      [expect.stringContaining('OpenRouter 403'), 1],
+    ]);
   });
 
   it('stops both version 1 hybrid holdouts on the extraction check, with no agreement and no estimate', () => {
@@ -1410,6 +1434,189 @@ describe('the numbers of the README Wave 3 results', () => {
       expect(v2).toContain(
         'the version 2 fix was derived from the development failures on this folder, so the hybrid RAGTruth numbers are indicative and not a clean holdout of version 2',
       );
+    });
+  });
+
+  describe('hybrid faithfulness over sentences', () => {
+    const sentences =
+      section.split('### Hybrid faithfulness over sentences')[1]?.split('\n### ')[0] ?? '';
+    const [holdoutTable, compareTable] = sentences
+      .split('\n\n')
+      .filter((part) => part.startsWith('| '));
+    const tableRows = (text: string | undefined) =>
+      (text ?? '')
+        .split('\n')
+        .slice(2)
+        .filter((line) => line.startsWith('|'))
+        .map((line) =>
+          line
+            .split('|')
+            .slice(1, -1)
+            .map((cell) => cell.trim()),
+        );
+    const id = (set: string, model: string) => `${set}/faithfulness/${model}+hybrid-sent`;
+    const found = (set: string, model: string) =>
+      wave3.entries.find((item) => item.id === id(set, model)) as Entry;
+    const ROWS = [
+      ['ragtruth', 'RAGTruth', 'deepseek', 'DeepSeek text decisions'],
+      ['ragtruth', 'RAGTruth', 'haiku', 'Haiku text decisions'],
+      ['ragtruth', 'RAGTruth', 'typesafe', 'TypeSafe at 0.35'],
+      ['frank', 'FRANK', 'deepseek', 'DeepSeek text decisions'],
+      ['frank', 'FRANK', 'haiku', 'Haiku text decisions'],
+      ['frank', 'FRANK', 'typesafe', 'TypeSafe at 0.35'],
+    ] as const;
+
+    it('quotes the sentence hybrid holdouts as the JSON has them, with the incomplete run unpublished', () => {
+      const rows = tableRows(holdoutTable);
+      expect(rows.map(([set, step]) => [set, step])).toEqual(
+        ROWS.map(([, label, , step]) => [label, step]),
+      );
+      for (const [index, row] of rows.entries()) {
+        const [set, , model] = ROWS[index] ?? ['', '', '', ''];
+        const run = found(set, model);
+        expect(row.slice(2, 4), run.id).toEqual([
+          `${run.n} of ${run.holdoutCases}`,
+          String(run.errors.count),
+        ]);
+        if (run.status === 'incomplete') {
+          expect(row[4]).toBe('incomplete, not published');
+          continue;
+        }
+        const { low, high } = run.agreementInterval ?? { low: 0, high: 0 };
+        const [tpr, tnr] = [classOf(run.classes, 'TPR'), classOf(run.classes, 'TNR')];
+        expect(row.slice(4, 8), run.id).toEqual([
+          `${percent(run.agreement ?? Number.NaN)}% (${percent(low)} to ${percent(high)})`,
+          (run.kappa ?? Number.NaN).toFixed(2),
+          `${tpr.hits}/${tpr.total}`,
+          `${tnr.hits}/${tnr.total}`,
+        ]);
+      }
+    });
+
+    it('compares each complete run with the Wave 1 model-only run on the same cases', () => {
+      const PAIRS = [
+        ['ragtruth', 'deepseek', 'deepseek'],
+        ['ragtruth', 'typesafe', 'deepseek'],
+        ['frank', 'deepseek', 'deepseek'],
+        ['frank', 'haiku', 'haiku'],
+        ['frank', 'typesafe', 'deepseek'],
+      ] as const;
+      const rows = tableRows(compareTable);
+      expect(rows).toHaveLength(PAIRS.length);
+      for (const [index, row] of rows.entries()) {
+        const [set, model, base] = PAIRS[index] ?? ['', '', ''];
+        const run = found(set, model);
+        const alone = summary.entries.find(
+          (item) => item.set === set && item.recipe === 'faithfulness' && item.model === base,
+        ) as Entry;
+        const byId = new Map(alone.cases.map((item) => [item.caseId, item]));
+        const right = (item?: Entry['cases'][number]) =>
+          item !== undefined && item.label === item.verdict;
+        const hybrid = run.cases.filter((item) => right(item)).length;
+        const model1 = run.cases.filter((item) => right(byId.get(item.caseId))).length;
+        const hybridOnly = run.cases.filter(
+          (item) => right(item) && !right(byId.get(item.caseId)),
+        ).length;
+        const modelOnly = run.cases.filter(
+          (item) => !right(item) && right(byId.get(item.caseId)),
+        ).length;
+        const shown = (count: number) => `${count} of ${run.n} (${percent(count / run.n)}%)`;
+        expect(row.slice(3), run.id).toEqual([
+          shown(hybrid),
+          shown(model1),
+          String(hybridOnly),
+          String(modelOnly),
+        ]);
+        expect(row[2]).toBe(base === 'deepseek' ? 'DeepSeek' : 'Haiku');
+      }
+    });
+
+    it('states the conclusion for both sets, and keeps the caveats of the TypeSafe pick', () => {
+      for (const text of [
+        'is not recommended over the model alone for faithfulness',
+        'On RAGTruth (indicative, because that set shaped the design) the model alone agrees more',
+        'On FRANK (the clean measurement) DeepSeek text decisions are worse than the model alone, while Haiku text decisions and TypeSafe at 0.35 are within the intervals of the model alone',
+        'above the model alone by 2 points (2 cases) and 5 points (5 cases), but inside its intervals',
+        'hybrid is not recommended over model-only for faithfulness',
+        'the default 0.8 is too strict: on the RAGTruth development cases it passed 11 of the 30 faithful answers',
+        'picked 0.35',
+        'is a development pick, not a default',
+        'the swept 0.850 was optimistic',
+        '43 of the 60 minimum yes probabilities changed',
+        '2 verdicts flipped at 0.35',
+        'so the RAGTruth holdout is indicative, not clean',
+        'FRANK is the clean measurement',
+        'the threshold changes nothing for it',
+      ]) {
+        expect(sentences).toContain(text);
+      }
+    });
+
+    it('derives the agreement and the Wilson bounds of every row from its TPR and TNR counts', () => {
+      const casesOf = (set: string | undefined) => (set === 'RAGTruth' ? [60, 300] : [20, 100]);
+      const parts = sentences.split('\n\n').filter((part) => part.startsWith('| '));
+      const development = tableRows(parts.find((part) => part.startsWith('| Development run')));
+      expect(development).toHaveLength(12);
+      for (const row of development) {
+        const [, set, n, agreement, , tpr, tnr] = row;
+        const total = Number(n);
+        expect(total, row.join(' | ')).toBe(casesOf(set)[0]);
+        const agreed = [tpr, tnr].reduce((passed, cell) => passed + Number(cell?.split('/')[0]), 0);
+        const { low, high } = wilson(agreed, total);
+        expect(agreement, row.join(' | ')).toBe(
+          `${percent(agreed / total)}% (${percent(low)} to ${percent(high)})`,
+        );
+      }
+      const holdout = tableRows(holdoutTable).filter(([, , , , agreement]) =>
+        agreement?.includes(' to '),
+      );
+      expect(holdout).toHaveLength(5);
+      for (const row of holdout) {
+        const [set, , , , agreement, , tpr, tnr] = row;
+        const total = casesOf(set)[1] ?? 0;
+        const agreed = [tpr, tnr].reduce((passed, cell) => passed + Number(cell?.split('/')[0]), 0);
+        const { low, high } = wilson(agreed, total);
+        expect(agreement, row.join(' | ')).toBe(
+          `${percent(agreed / total)}% (${percent(low)} to ${percent(high)})`,
+        );
+      }
+    });
+
+    it('picks 0.35 as the best balanced accuracy of the sweep, and the 0.8 row matches the development table', () => {
+      const parts = sentences.split('\n\n').filter((part) => part.startsWith('| '));
+      const sweep = tableRows(parts.find((part) => part.startsWith('| Threshold'))).map(
+        ([threshold, tpr, tnr, balanced]) => {
+          const hits = [tpr, tnr].map((cell) => Number(cell?.split('/')[0]));
+          return {
+            threshold: String(threshold),
+            tpr: hits[0] ?? 0,
+            tnr: hits[1] ?? 0,
+            balanced: Number(balanced),
+            total: Number(tpr?.split('/')[1]),
+          };
+        },
+      );
+      expect(sweep).toHaveLength(20);
+      for (const row of sweep) {
+        expect(row.total).toBe(30);
+        expect(row.balanced, row.threshold).toBeCloseTo((row.tpr + row.tnr) / 60, 3);
+      }
+      const best = Math.max(...sweep.map(({ balanced }) => balanced));
+      expect(
+        sweep.filter(({ balanced }) => balanced === best).map(({ threshold }) => threshold),
+      ).toEqual(['0.35 (pick)']);
+      const development = tableRows(parts.find((part) => part.startsWith('| Development run')));
+      const at08 = development.find(
+        ([step, set]) => step === 'TypeSafe at 0.8' && set === 'RAGTruth',
+      );
+      const row08 = sweep.find(({ threshold }) => threshold === '0.80');
+      expect(at08?.slice(5, 7)).toEqual([`${row08?.tpr}/30`, `${row08?.tnr}/30`]);
+      expect(sentences).toContain(`balanced accuracy ${row08?.balanced.toFixed(3)}`);
+    });
+
+    it('replaced the pending-recalibration text of the hybrid sections', () => {
+      expect(readme).not.toMatch(/pending recalibration/);
+      expect(section).toContain('its results are in [Hybrid faithfulness over sentences]');
     });
   });
 });

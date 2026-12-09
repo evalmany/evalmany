@@ -328,12 +328,18 @@ const WAVE3_ORDER = [
   'answer-equivalence/answer-correctness',
   'wikieval/answer-relevance',
   'ragtruth/faithfulness',
+  'frank/faithfulness',
 ] as const;
 
-/** The hybrid runs of Wave 3 stopped on the extraction check: their holdouts are incomplete, not retried. */
+/**
+ * The hybrid runs that stopped on the extraction check (version 1 answer relevance) and the sentence
+ * hybrid run of Haiku on RAGTruth, which stopped on one Anthropic moderation block: their holdouts
+ * are incomplete, not retried.
+ */
 const WAVE3_INCOMPLETE = [
   'wikieval/answer-relevance/deepseek+hybrid',
   'wikieval/answer-relevance/haiku+hybrid',
+  'ragtruth/faithfulness/haiku+hybrid-sent',
 ] as const;
 
 const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
@@ -350,6 +356,10 @@ const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
     // Hybrid with extractor v2 (DeepSeek): one report holds both folders.
     ...['ragtruth/faithfulness', 'wikieval/answer-relevance'].flatMap((recipe) =>
       ['hybrid-v2', 'hybrid-v2-typesafe'].map((variant) => `${recipe}/deepseek+${variant}`),
+    ),
+    // Sentence hybrid faithfulness: one report for each set and decision step, `-sent` in its name.
+    ...['ragtruth', 'frank'].flatMap((set) =>
+      ['deepseek', 'haiku', 'typesafe'].map((model) => `${set}/faithfulness/${model}+hybrid-sent`),
     ),
   ],
   incomplete: WAVE3_INCOMPLETE,
@@ -974,6 +984,11 @@ function kindOf(
   if (config.wave === 3 && /^hybrid-v2(-typesafe)?$/.test(named)) {
     return { set: undefined, model, mode: 'hybrid', variant: `+${named}` };
   }
+  // `<set>-sent` is the sentence hybrid of `<set>`: model `deepseek` or `haiku` for the text decision
+  // step of that model, `typesafe` for TypeSafe decisions (at the threshold of its freeze).
+  if (config.wave === 3 && named.endsWith('-sent')) {
+    return { set: named.slice(0, -'-sent'.length), model, mode: 'hybrid', variant: '+hybrid-sent' };
+  }
   if (config.wave === 3 && named.endsWith('-hybrid')) {
     return { set: named.slice(0, -'-hybrid'.length), model, mode: 'hybrid', variant: '+hybrid' };
   }
@@ -1006,6 +1021,30 @@ function checkClients(name: string, mode: Mode, clients: ReportFile['clients']):
   }
 }
 
+/**
+ * A hybrid report names the decision step that its file name says, for every kind of hybrid run:
+ * TypeSafe (the model `typesafe`, or a name that ends in `-typesafe`, behind the extractor of the
+ * model) or the text decision step of the same model as the extractor.
+ */
+function checkDecisionStep(
+  name: string,
+  model: string,
+  variant: string,
+  { extractor = '', decisions = '' }: ReportFile['clients'],
+): void {
+  if (variant === '') return;
+  const typesafe = model === 'typesafe' || variant.endsWith('-typesafe');
+  const sameModel = model === 'typesafe' || extractor.includes(model);
+  const right = typesafe
+    ? decisions.startsWith('typesafe:') && sameModel
+    : decisions === `text-decisions:${extractor}` && sameModel;
+  if (!right) {
+    throw new Error(
+      `${name}: its decision step is ${decisions}, not the one of ${model}${typesafe ? ' (TypeSafe)' : ''}`,
+    );
+  }
+}
+
 /** The cases of a decision-client report with the yes probabilities of the client. */
 function decisionCases(report: RecipeReport, where: string): CaseVerdict[] {
   return report.cases.map((item) => {
@@ -1019,6 +1058,7 @@ async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
   const { set: named, model, mode, variant } = kindOf(config, name);
   const file = await readReportFile(join(config.reports, name));
   checkClients(name, mode, file.clients);
+  checkDecisionStep(name, model, variant, file.clients);
   const entries: Entry[] = [];
   for (const report of file.reports) {
     const set = setOf(named, report.id, name);

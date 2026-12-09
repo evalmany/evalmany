@@ -382,7 +382,7 @@ Definitions and data contracts: [judge templates](../../../spec/judge-templates/
 
 ## Wave 3 results
 
-Wave 3 measures `answer-correctness` on two public sets with human labels (EVOUNA and the Answer Equivalence dataset) and tries hybrid mode on RAGTruth and WikiEval. Reasoning is off and providers are pinned, as in Waves 1 and 2: DeepSeek V4.1 Flash 1017 (`deepinfra/fp8`) and Claude Haiku 5.5 (`anthropic`) through OpenRouter, and TypeSafe `jev-1.14.0` for the decision client and the decision step of hybrid. [`results/wave3.json`](wave3.json) keeps the same text-free record as Waves 1 and 2, plus `mode`, `extractor` and `decisions` for the entries that are not a plain text-model run, and `yes` on each case of a decision-client entry: the yes probability of each question of the set, in order (`q1`, then `q2`). The runs happened on 2026-12-08, outside the doubled DeepSeek hours, with one trial for each case (`--trials 1`).
+Wave 3 measures `answer-correctness` on two public sets with human labels (EVOUNA and the Answer Equivalence dataset) and tries hybrid mode on RAGTruth, FRANK and WikiEval. Reasoning is off and providers are pinned, as in Waves 1 and 2: DeepSeek V4.1 Flash 1017 (`deepinfra/fp8`) and Claude Haiku 5.5 (`anthropic`) through OpenRouter, and TypeSafe `jev-1.14.0` for the decision client and the decision step of hybrid. [`results/wave3.json`](wave3.json) keeps the same text-free record as Waves 1 and 2, plus `mode`, `extractor` and `decisions` for the entries that are not a plain text-model run, and `yes` on each case of a decision-client entry: the yes probability of each question of the set, in order (`q1`, then `q2`). The runs happened on 2026-12-08, outside the doubled DeepSeek hours, with one trial for each case (`--trials 1`).
 
 Each cell is agreement with the stored labels and its 95% Wilson interval, in percent. n is the number of holdout cases.
 
@@ -412,9 +412,80 @@ The development runs (n = 40 for each set) gave EVOUNA 100% for all three judges
 
 These are public-data numbers. The labels are human, but the labelers of EVOUNA applied a spelling rule and a coarser-answer rule that the metric does not state, and the labelers of Answer Equivalence saw a passage. Intervals reach about 3 to 7 points on each side. Calibrate on your own labeled data before you gate on them.
 
+### Hybrid faithfulness over sentences
+
+Hybrid faithfulness (`faithfulness-hybrid@1`) splits the answer into sentences in code, with no extractor, and a decision client judges each sentence against the numbered sources. An answer passes when its smallest yes probability reaches `settings.threshold` (default 0.8), so no case is unassessed. It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with DeepSeek and Haiku text decisions and with TypeSafe Jev (`jev-1.14.0`). **The text decision step is a hard yes/no, so the threshold changes nothing for it, and every number with it is hybrid wiring, not a probability-calibrated decision model.** Python has no run of this mode: the shared offline fixtures cover the parity of the two languages.
+
+Holdout, one run for each row with the freeze of its development run. Each cell is a percent with its 95% Wilson interval.
+
+| Set      | Decision step           | Cases with a verdict | Errors | Agreement                 | Kappa | TPR     | TNR     | Cost         |
+| -------- | ----------------------- | -------------------- | ------ | ------------------------- | ----- | ------- | ------- | ------------ |
+| RAGTruth | DeepSeek text decisions | 300 of 300           | 0      | 80% (75 to 84)            | 0.59  | 101/150 | 138/150 | $0.0513      |
+| RAGTruth | Haiku text decisions    | 299 of 300           | 1      | incomplete, not published |       |         |         | $0.0958      |
+| RAGTruth | TypeSafe at 0.35        | 300 of 300           | 0      | 80% (75 to 84)            | 0.61  | 111/150 | 130/150 | not reported |
+| FRANK    | DeepSeek text decisions | 100 of 100           | 0      | 70% (60 to 78)            | 0.40  | 24/50   | 46/50   | $0.0093      |
+| FRANK    | Haiku text decisions    | 100 of 100           | 0      | 87% (79 to 92)            | 0.74  | 41/50   | 46/50   | $0.0178      |
+| FRANK    | TypeSafe at 0.35        | 100 of 100           | 0      | 85% (77 to 91)            | 0.70  | 46/50   | 39/50   | not reported |
+
+**Sentence hybrid faithfulness is not recommended over the model alone for faithfulness.** On RAGTruth (indicative, because that set shaped the design) the model alone agrees more. On FRANK (the clean measurement) DeepSeek text decisions are worse than the model alone, while Haiku text decisions and TypeSafe at 0.35 are within the intervals of the model alone. The next table compares each complete run with the model-only holdout of Wave 1 on the same cases (DeepSeek for DeepSeek and TypeSafe, Haiku for Haiku).
+
+| Set      | Decision step           | Model alone compared | Hybrid on the cases | Model alone, Wave 1, on the same cases | Hybrid right, model alone wrong | Model alone right, hybrid wrong |
+| -------- | ----------------------- | -------------------- | ------------------- | -------------------------------------- | ------------------------------- | ------------------------------- |
+| RAGTruth | DeepSeek text decisions | DeepSeek             | 239 of 300 (80%)    | 252 of 300 (84%)                       | 12                              | 25                              |
+| RAGTruth | TypeSafe at 0.35        | DeepSeek             | 241 of 300 (80%)    | 252 of 300 (84%)                       | 15                              | 26                              |
+| FRANK    | DeepSeek text decisions | DeepSeek             | 70 of 100 (70%)     | 80 of 100 (80%)                        | 8                               | 18                              |
+| FRANK    | Haiku text decisions    | Haiku                | 87 of 100 (87%)     | 85 of 100 (85%)                        | 6                               | 4                               |
+| FRANK    | TypeSafe at 0.35        | DeepSeek             | 85 of 100 (85%)     | 80 of 100 (80%)                        | 8                               | 3                               |
+
+On RAGTruth the model alone agrees more than either complete hybrid run (84% against 80% for both), and it is right where the hybrid is wrong on about twice as many cases (25 against 12, and 26 against 15). On FRANK, DeepSeek text decisions are 10 points below the model alone. Haiku text decisions (87% against 85%) and TypeSafe at 0.35 (85%, against 80% for DeepSeek and 85% for Haiku model-only) are above the model alone by 2 points (2 cases) and 5 points (5 cases), but inside its intervals (Haiku alone 85%, 77 to 91; DeepSeek alone 80%, 71 to 87), so FRANK shows no difference for them. Across both sets no hybrid run beats the model alone beyond its interval, and the model alone is better on RAGTruth and against DeepSeek text decisions on FRANK, so hybrid is not recommended over model-only for faithfulness. The Haiku run on RAGTruth is incomplete: one case stopped with `OpenRouter 403` because the Anthropic endpoint flagged its input for moderation (`violence/graphic`, no credits charged), the same block as in Wave 2. The run was not retried, and no agreement is published for it; Wave 1 has Haiku alone at 74% on RAGTruth.
+
+**TypeSafe at the threshold 0.35 is a development pick, not a default.** TypeSafe's yes probabilities are moderate for faithful sentences, so the default 0.8 is too strict: on the RAGTruth development cases it passed 11 of the 30 faithful answers (balanced accuracy 0.683). `threshold.ts` swept 0.05 to 1.00 on that development report and picked 0.35. The sweep:
+
+| Threshold   | TPR   | TNR   | Balanced accuracy |
+| ----------- | ----- | ----- | ----------------- |
+| 0.05        | 30/30 | 0/30  | 0.500             |
+| 0.10        | 29/30 | 4/30  | 0.550             |
+| 0.15        | 28/30 | 11/30 | 0.650             |
+| 0.20        | 28/30 | 14/30 | 0.700             |
+| 0.25        | 27/30 | 21/30 | 0.800             |
+| 0.30        | 26/30 | 23/30 | 0.817             |
+| 0.35 (pick) | 25/30 | 26/30 | 0.850             |
+| 0.40        | 22/30 | 26/30 | 0.800             |
+| 0.45        | 21/30 | 26/30 | 0.783             |
+| 0.50        | 16/30 | 28/30 | 0.733             |
+| 0.55        | 15/30 | 28/30 | 0.717             |
+| 0.60        | 14/30 | 29/30 | 0.717             |
+| 0.65        | 13/30 | 29/30 | 0.700             |
+| 0.70        | 12/30 | 30/30 | 0.700             |
+| 0.75        | 11/30 | 30/30 | 0.683             |
+| 0.80        | 11/30 | 30/30 | 0.683             |
+| 0.85        | 8/30  | 30/30 | 0.633             |
+| 0.90        | 4/30  | 30/30 | 0.567             |
+| 0.95        | 1/30  | 30/30 | 0.517             |
+| 1.00        | 0/30  | 30/30 | 0.500             |
+
+Jev does not repeat itself: the development run at 0.35 on the same 60 cases gave TPR 24/30 and TNR 25/30 (82%), not the swept 25/30 and 26/30 (85%). 43 of the 60 minimum yes probabilities changed between the two runs (by up to 0.09) and 2 verdicts flipped at 0.35, so the swept 0.850 was optimistic by about one case in each class. The module that holds the pick is a copy of the TypeSafe hybrid module with `threshold: 0.35` in `settings`; the recipe default stays 0.8. The pick came from RAGTruth development alone, and RAGTruth shaped the design of this recipe and of the earlier extractor design (its holdout also guided the last change of the Wave 1 text template, which favors the model alone), so the RAGTruth holdout is indicative, not clean. FRANK is the clean measurement: nothing was tuned on it. Even there one run is 100 cases, and the TypeSafe result (85%, TPR 46/50, TNR 39/50) has an interval of 77 to 91.
+
+Development, 60 RAGTruth and 20 FRANK cases (the reports are local; development numbers are not results). The model-alone rows are a rerun of the model-only recipe on the same cases, because the Wave 1 development reports are not in the repository.
+
+| Development run                  | Set      | Cases | Agreement      | Kappa | TPR   | TNR   |
+| -------------------------------- | -------- | ----- | -------------- | ----- | ----- | ----- |
+| DeepSeek text decisions          | RAGTruth | 60    | 82% (70 to 89) | 0.63  | 23/30 | 26/30 |
+| DeepSeek text decisions          | FRANK    | 20    | 65% (43 to 82) | 0.30  | 3/10  | 10/10 |
+| Haiku text decisions             | RAGTruth | 60    | 72% (59 to 81) | 0.43  | 18/30 | 25/30 |
+| Haiku text decisions             | FRANK    | 20    | 65% (43 to 82) | 0.30  | 4/10  | 9/10  |
+| TypeSafe at 0.8                  | RAGTruth | 60    | 68% (56 to 79) | 0.37  | 11/30 | 30/30 |
+| TypeSafe at 0.8                  | FRANK    | 20    | 65% (43 to 82) | 0.30  | 4/10  | 9/10  |
+| TypeSafe at 0.35                 | RAGTruth | 60    | 82% (70 to 89) | 0.63  | 24/30 | 25/30 |
+| TypeSafe at 0.35                 | FRANK    | 20    | 80% (58 to 92) | 0.60  | 7/10  | 9/10  |
+| DeepSeek model alone (reference) | RAGTruth | 60    | 88% (78 to 94) | 0.77  | 26/30 | 27/30 |
+| DeepSeek model alone (reference) | FRANK    | 20    | 75% (53 to 89) | 0.50  | 6/10  | 9/10  |
+| Haiku model alone (reference)    | RAGTruth | 60    | 82% (70 to 89) | 0.63  | 21/30 | 28/30 |
+| Haiku model alone (reference)    | FRANK    | 20    | 75% (53 to 89) | 0.50  | 6/10  | 9/10  |
+
 ### Hybrid mode
 
-**Earlier extractor design, replaced.** Hybrid faithfulness now judges the sentences of the answer, with no extractor and no extraction check (`faithfulness-hybrid@1`; [the contract](../../../spec/decisions.md#sentences)), and is pending recalibration. Everything below about hybrid faithfulness, including the versions 1 and 2 and the name `faithfulness-hybrid@2`, describes the removed extractor design and stays as dated history (2026-11 to 2026-12). Hybrid answer relevance is unchanged, and its rows describe the current recipe.
+**Earlier extractor design, replaced.** Hybrid faithfulness now judges the sentences of the answer, with no extractor and no extraction check (`faithfulness-hybrid@1`; [the contract](../../../spec/decisions.md#sentences)); its results are in [Hybrid faithfulness over sentences](#hybrid-faithfulness-over-sentences). Everything below about hybrid faithfulness, including the versions 1 and 2 and the name `faithfulness-hybrid@2`, describes the removed extractor design and stays as dated history (2026-11 to 2026-12). Hybrid answer relevance is unchanged, and its rows describe the current recipe.
 
 **With extractor v1, hybrid answer relevance did not complete its holdout, and hybrid faithfulness could not be calibrated: extraction fails on long answers (development: 39/60, 50/60, 60/60 and 59/60 errors).** No version 1 hybrid agreement is published. Extractor v2 completed the DeepSeek holdouts, with a large unassessed share and a selected assessed subset: see [Hybrid with extractor v2](#hybrid-with-extractor-v2). Every hybrid number here is hybrid wiring with a text-model decision step, not a probability-calibrated decision model: the step answers yes or no, so each probability is 1 or 0 and every confidence is 1. The TypeSafe pass uses the same extractor with TypeSafe probabilities and has its own freeze.
 
@@ -527,19 +598,21 @@ The counts below come from a manual read of every disagreement of the six TypeSc
 
 Measured TypeScript costs in USD (OpenRouter's reported `usage.cost`). TypeSafe reports tokens and no cost; at its list price of USD 0.042 per million input tokens the two holdouts used about USD 0.0055 (EVOUNA, 131,563 tokens) and USD 0.0049 (Answer Equivalence, 116,265 tokens).
 
-| Run                                                | Cases | DeepSeek | Haiku   |
-| -------------------------------------------------- | ----- | -------- | ------- |
-| `answer-correctness`, EVOUNA                       | 200   | $0.0058  | $0.0326 |
-| `answer-correctness`, Answer Equivalence           | 200   | $0.0060  | $0.0309 |
-| hybrid `answer-relevance` (incomplete)             | 80    | $0.0103  | $0.0247 |
-| hybrid v2 `faithfulness`, RAGTruth (DeepSeek only) | 300   | $0.0694  | not run |
-| hybrid v2 `answer-relevance` (DeepSeek only)       | 80    | $0.0103  | not run |
+| Run                                                                         | Cases | DeepSeek | Haiku   |
+| --------------------------------------------------------------------------- | ----- | -------- | ------- |
+| `answer-correctness`, EVOUNA                                                | 200   | $0.0058  | $0.0326 |
+| `answer-correctness`, Answer Equivalence                                    | 200   | $0.0060  | $0.0309 |
+| hybrid `answer-relevance` (incomplete)                                      | 80    | $0.0103  | $0.0247 |
+| hybrid v2 `faithfulness`, RAGTruth (DeepSeek only)                          | 300   | $0.0694  | not run |
+| hybrid v2 `answer-relevance` (DeepSeek only)                                | 80    | $0.0103  | not run |
+| sentence hybrid `faithfulness`, RAGTruth (text decisions; Haiku incomplete) | 300   | $0.0513  | $0.0958 |
+| sentence hybrid `faithfulness`, FRANK (text decisions)                      | 100   | $0.0093  | $0.0178 |
 
-The two TypeSafe hybrid v2 holdouts report no cost. All Wave 3 calls, with the version 2 runs, cost about USD 0.62 on OpenRouter (USD 0.40 reported, plus up to USD 0.21 for the TypeSafe hybrid runs, which sum both stages without a cost, estimated from tokens at OpenRouter prices) and under USD 0.08 on TypeSafe (every input token at its list price). The owner set the budgets of this wave at USD 10 for OpenRouter and USD 5 for TypeSafe; the runs stayed far below both.
+The TypeSafe hybrid holdouts report no cost: the two version 2 runs sum both stages, and the sentence runs make no text-model call (671,318 input tokens, about USD 0.028 at list price). All Wave 3 calls, with the version 2 and the sentence runs, cost about USD 0.86 on OpenRouter (USD 0.64 reported, plus up to USD 0.21 for the TypeSafe hybrid v2 runs, estimated from tokens at OpenRouter prices) and under USD 0.12 on TypeSafe (every input token at its list price). The owner set the budgets of this wave at USD 10 for OpenRouter and USD 5 for TypeSafe; the runs stayed far below both.
 
 ### Reproduction
 
-`TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` are set for the TypeSafe commands; copy `typesafe.mjs`, `hybrid.mjs` and `hybrid-typesafe.mjs` from [the model module](../model-module.md). These commands ran. The version 1 hybrid commands use WikiEval alone, because the RAGTruth folder could not finish development with extractor v1. The version 2 commands use both folders, for DeepSeek only (a Haiku development run is incomplete, so no Haiku holdout ran), and their reports and freezes are named `*-hybrid-v2-*`. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
+`TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` are set for the TypeSafe commands; copy `typesafe.mjs`, `hybrid.mjs` and `hybrid-typesafe.mjs` from [the model module](../model-module.md). These commands ran, and every run whose numbers this page publishes is either listed here or named in the paragraph after the commands. The version 1 hybrid commands below use WikiEval alone, because the RAGTruth folder could not finish development with extractor v1. The version 2 commands use both folders, for DeepSeek only (a Haiku development run is incomplete, so no Haiku holdout ran), and their reports and freezes are named `*-hybrid-v2-*`. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
 
 ```sh
 # Text model, both sets, then the decision client; TypeScript development, then holdout with the same freeze.
@@ -562,7 +635,38 @@ JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs
 JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-hybrid-v2-deepseek.json eval-results/w3/holdout-hybrid-v2-deepseek.json $F
 JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-hybrid-v2-typesafe-deepseek.json eval-results/w3/dev-hybrid-v2-typesafe-deepseek.json $F
 JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/w3/freeze-hybrid-v2-typesafe-deepseek.json eval-results/w3/holdout-hybrid-v2-typesafe-deepseek.json $F
-# Python: the same text-model commands with calibrate.py, judge.py and -py.json names; the summarizer ignores them. Hybrid has no Python v2 run.
+# Sentence hybrid faithfulness: each set has its own freeze; the `-sent-` names. The text decision step uses hybrid.mjs.
+for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
+  for J in deepseek haiku; do
+    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-$1-sent-$J.json eval-results/w3/dev-$1-sent-$J.json --fixtures $2 --concurrency 8
+    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-$1-sent-$J.json eval-results/w3/holdout-$1-sent-$J.json --fixtures $2 --concurrency 8
+  done
+done
+# TypeSafe: development at the default threshold, the pick on the RAGTruth report, then development again with
+# the pick in settings (hybrid-typesafe-pick.mjs: hybrid-typesafe.mjs with threshold 0.35) and the holdout.
+for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
+  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-$1-sent-typesafe-0.json eval-results/w3/dev-$1-sent-typesafe-0.json --fixtures $2 --concurrency 8
+done
+node examples/metric-recipes/threshold.ts eval-results/w3/dev-ragtruth-sent-typesafe-0.json
+for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
+  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-pick.mjs development eval-results/w3/freeze-$1-sent-typesafe-pick.json eval-results/w3/dev-$1-sent-typesafe-pick.json --fixtures $2 --concurrency 8
+  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-pick.mjs holdout eval-results/w3/freeze-$1-sent-typesafe-pick.json eval-results/w3/holdout-$1-sent-typesafe.json --fixtures $2 --concurrency 8
+done
+# The model-alone development reference of the sentence tables: the model-only recipe on the same development cases.
+for J in deepseek haiku; do for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w3/freeze-$1-modelonly-$J.json eval-results/w3/dev-$1-modelonly-$J.json --fixtures $2 --concurrency 8
+done; done
+# Hybrid answer relevance, version 1, TypeSafe decisions: development only (the pair stopped there).
+for J in deepseek haiku; do
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-wikieval-hybrid-typesafe-$J.json eval-results/w3/dev-wikieval-hybrid-typesafe-$J.json --fixtures eval-results/real/wikieval --concurrency 8
+done
+# Python: the same text-model commands with calibrate.py, judge.py and -py.json names; the summarizer ignores them. Hybrid answer relevance ran in Python for development only.
+for J in deepseek haiku; do
+  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py development eval-results/w3/freeze-wikieval-hybrid-$J-py.json eval-results/w3/dev-wikieval-hybrid-$J-py.json --fixtures eval-results/real/wikieval --concurrency 8
+done
+# Hybrid has no Python v2 or sentence run.
 ```
 
-`node examples/metric-recipes/results/summarize.ts --wave 3` writes `wave3.json` from `eval-results/w3/` (`--check` rebuilds and compares). A report named `holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run, `holdout-<set>-hybrid-<model>.json` a version 1 hybrid run of `<set>`, and `holdout-hybrid-v2-<model>.json` or `holdout-hybrid-v2-typesafe-<model>.json` a version 2 hybrid run whose one report holds both folders (RAGTruth faithfulness and WikiEval answer relevance); `--requests` rechecks the text-model entries only, since the requests of hybrid and decision runs are not the text requests.
+Runs whose numbers are published but not listed as commands: the first version 1 development runs of faithfulness and of answer relevance (`dev-hybrid-<model>.json`, `dev-hybrid-typesafe-<model>.json`) used both folders with the commands of the Wave 3 setup; they stopped on the extraction check, and the page publishes only their error counts (39 of 60, 50 of 60, 60 of 60 and 59 of 60 faithfulness cases). The Haiku version 2 development runs (`dev-hybrid-v2-haiku.json`, `dev-hybrid-v2-typesafe-haiku.json`) are the commands of the version 2 block with `JUDGE=haiku`, development only; they are incomplete, so no Haiku holdout ran. The reports of every development run are local, and development numbers are not results.
+
+`node examples/metric-recipes/results/summarize.ts --wave 3` writes `wave3.json` from `eval-results/w3/` (`--check` rebuilds and compares). A report named `holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run, `holdout-<set>-hybrid-<model>.json` a version 1 hybrid run of `<set>`, `holdout-<set>-sent-<model>.json` a sentence hybrid run of `<set>` (`<model>` is `deepseek` or `haiku` for text decisions, and `typesafe` for TypeSafe decisions), and `holdout-hybrid-v2-<model>.json` or `holdout-hybrid-v2-typesafe-<model>.json` a version 2 hybrid run whose one report holds both folders (RAGTruth faithfulness and WikiEval answer relevance); `--requests` rechecks the text-model entries only, since the requests of hybrid and decision runs are not the text requests.

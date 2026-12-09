@@ -343,6 +343,16 @@ describe('summarize', () => {
       ).rejects.toThrow(/a decisions run has decisions, the report has neither/);
     });
 
+    it('refuses a version 1 hybrid report whose decision step is not the text step of its extractor', async () => {
+      for (const decisions of ['typesafe:toy-1', 'text-decisions:openrouter:anthropic/toy']) {
+        await expect(
+          summarize(await setup(reports({ ...clients.hybrid, decisions }), wave3)),
+        ).rejects.toThrow(
+          /holdout-toy-hybrid-deepseek\.json: its decision step is .+, not the one of deepseek$/,
+        );
+      }
+    });
+
     it('refuses a decision report that has no decision result for a case', async () => {
       const missing = decisionResults.slice(1);
       await expect(
@@ -514,6 +524,85 @@ describe('summarize', () => {
         const other = { id: 'summary-quality' };
         await expect(summarize(await hybridFolders(holdout({}, other)))).rejects.toThrow(
           /holdout-hybrid-v2-deepseek\.json: no fixture set is known for the recipe summary-quality/,
+        );
+      });
+
+      it('refuses a version 2 report whose decision step is not the one its file name says', async () => {
+        const [first] = Object.entries(holdout());
+        const [name = '', file = {}] = first ?? [];
+        const typesafeStep = { ...(file as object), decisions: 'typesafe:toy-1' };
+        await expect(summarize(await hybridFolders({ [name]: typesafeStep }))).rejects.toThrow(
+          /holdout-hybrid-v2-deepseek\.json: its decision step is typesafe:toy-1, not the one of deepseek$/,
+        );
+        const otherModel = {
+          ...(file as object),
+          decisions: 'text-decisions:openrouter:other/toy',
+        };
+        await expect(summarize(await hybridFolders({ [name]: otherModel }))).rejects.toThrow(
+          /holdout-hybrid-v2-deepseek\.json: its decision step is text-decisions:openrouter:other\/toy/,
+        );
+        const textStep = {
+          [name as string]: file,
+          'holdout-hybrid-v2-typesafe-deepseek.json': file,
+        };
+        await expect(summarize(await hybridFolders(textStep))).rejects.toThrow(
+          /holdout-hybrid-v2-typesafe-deepseek\.json: its decision step is text-decisions:openrouter:deepseek\/toy, not the one of deepseek \(TypeSafe\)/,
+        );
+      });
+    });
+
+    describe('a sentence hybrid report named for its set', () => {
+      const none = { count: 0, selected: 8, interval: wilson(0, 8), caseIds: [] };
+      const text = {
+        extractor: 'openrouter:deepseek/toy',
+        decisions: 'text-decisions:openrouter:deepseek/toy',
+      };
+      const jev = { extractor: 'openrouter:deepseek/toy', decisions: 'typesafe:toy-1' };
+      /** The report of a run: a text step names its model, TypeSafe names its own client. */
+      const sentence = (clientsOf: Record<string, string>, model: string) =>
+        runFile(
+          recipeReport({
+            verdicts: AGREE,
+            extra: {
+              unassessed: none,
+              judge: { ...decisionJudge, template: 'faithfulness-hybrid@1', model },
+            },
+          }),
+          clientsOf,
+        );
+      const reportsOf = (second = jev) => ({
+        'holdout-toy-sent-deepseek.json': sentence(text, text.decisions),
+        'holdout-toy-sent-typesafe.json': sentence(second, second.decisions),
+      });
+      const sent = {
+        wave: 3,
+        models: ['deepseek', 'haiku', 'typesafe'],
+        wanted: ['toy/faithfulness/deepseek+hybrid-sent', 'toy/faithfulness/typesafe+hybrid-sent'],
+      } as const;
+
+      it('publishes a run for each decision step as a hybrid entry of its set, with no unassessed case', async () => {
+        const { entries } = await summarize(await setup(reportsOf(), sent));
+        expect(entries.map(({ id, set, mode, decisions }) => [id, set, mode, decisions])).toEqual([
+          ['toy/faithfulness/deepseek+hybrid-sent', 'toy', 'hybrid', text.decisions],
+          ['toy/faithfulness/typesafe+hybrid-sent', 'toy', 'hybrid', 'typesafe:toy-1'],
+        ]);
+        for (const entry of entries) expect(entry.unassessed?.count).toBe(0);
+        // The TypeSafe run has no yes probabilities of its own: only a decision-client run keeps them.
+        expect(entries[1]?.cases[0]).not.toHaveProperty('yes');
+      });
+
+      it('refuses a report whose decision step is not the one its file name says', async () => {
+        const text2 = { ...jev, decisions: text.decisions };
+        await expect(summarize(await setup(reportsOf(text2), sent))).rejects.toThrow(
+          /holdout-toy-sent-typesafe\.json: its decision step is text-decisions:openrouter:deepseek\/toy, not the one of typesafe/,
+        );
+        const haiku = { ...text, decisions: 'text-decisions:openrouter:anthropic/toy' };
+        const files = {
+          ...reportsOf(),
+          'holdout-toy-sent-deepseek.json': sentence(haiku, haiku.decisions),
+        };
+        await expect(summarize(await setup(files, sent))).rejects.toThrow(
+          /holdout-toy-sent-deepseek\.json: its decision step is text-decisions:openrouter:anthropic\/toy, not the one of deepseek/,
         );
       });
     });

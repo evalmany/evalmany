@@ -241,8 +241,21 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   assert.match(jevHybrid.feature, /for Faithfulness and Answer Relevancy$/);
   assert.match(jevHybrid.trialkit.value, /hybrid faithfulness and answer relevance only/);
   assert.match(jevHybrid.trialkit.value, /never falls back/);
-  assert.match(jevHybrid.trialkit.value, /Hybrid faithfulness awaits recalibration/);
+  assert.match(
+    jevHybrid.trialkit.value,
+    /Hybrid faithfulness over sentences was calibrated in Wave 3 and is not recommended over the model alone for faithfulness/,
+  );
+  assert.match(
+    jevHybrid.trialkit.value,
+    /on RAGTruth \(indicative, not a clean holdout\) the model alone agrees more/,
+  );
+  assert.match(
+    jevHybrid.trialkit.value,
+    /on FRANK \(the clean measurement\) DeepSeek text decisions are worse than the model alone while Haiku text decisions and TypeSafe at 0\.35 are within its intervals/,
+  );
+  assert.doesNotMatch(jevHybrid.trialkit.value, /does not beat/);
   assert.match(jevHybrid.trialkit.value, /earlier extractor design that sentence items replaced/);
+  assert.doesNotMatch(jevHybrid.trialkit.value, /awaits recalibration/);
   assert.match(
     jevHybrid.trialkit.value,
     /answer relevance with a text-model decision step did not complete its first holdout/,
@@ -271,6 +284,42 @@ test('pins the hybrid answer relevance numbers of the comparison row to wave3.js
   ]) {
     assert.ok(value.includes(clause(id)), `${id}: ${clause(id)}`);
   }
+});
+
+test('pins the sentence hybrid faithfulness numbers of the comparison row to wave3.json and wave1.json', () => {
+  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
+  const read = (name) => JSON.parse(readFileSync(new URL(name, results), 'utf8'));
+  const [wave1, wave3] = [read('wave1.json'), read('wave3.json')];
+  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
+  const percent = (number) => Math.round(number * 100);
+  const hybrid = (set, model) => {
+    const entry = wave3.entries.find(
+      (item) => item.id === `${set}/faithfulness/${model}+hybrid-sent`,
+    );
+    const { low, high } = entry.agreementInterval;
+    return `${percent(entry.agreement)}% (${percent(low)} to ${percent(high)})`;
+  };
+  const alone = (set, model) =>
+    `${percent(wave1.entries.find((item) => item.id === `${set}/faithfulness/${model}`).agreement)}%`;
+  for (const text of [
+    `RAGTruth with DeepSeek text decisions ${hybrid('ragtruth', 'deepseek')} [DeepSeek alone ${alone('ragtruth', 'deepseek')}]`,
+    `with TypeSafe decisions at the threshold 0.35 ${hybrid('ragtruth', 'typesafe')} [DeepSeek alone ${alone('ragtruth', 'deepseek')}]`,
+    `FRANK with DeepSeek text decisions ${hybrid('frank', 'deepseek')} [DeepSeek alone ${alone('frank', 'deepseek')}]`,
+    `with Haiku text decisions ${hybrid('frank', 'haiku')} [Haiku alone ${alone('frank', 'haiku')}]`,
+    `with TypeSafe decisions at 0.35 ${hybrid('frank', 'typesafe')} [DeepSeek alone ${alone('frank', 'deepseek')}]`,
+  ]) {
+    assert.ok(value.includes(text), text);
+  }
+  assert.match(value, /The Haiku run on RAGTruth is incomplete/);
+  assert.match(
+    value,
+    /too strict for TypeSafe \(it passed 11 of 30 faithful RAGTruth development answers\)/,
+  );
+  assert.match(value, /0\.35 is the development pick, not a default/);
+  assert.match(
+    value,
+    /The RAGTruth holdout is indicative, because that set shaped the design; FRANK is the clean measurement/,
+  );
 });
 
 test('scopes responsiveness and reliability parity to the local exchange definitions', () => {
