@@ -116,24 +116,41 @@ The state contains only the metric's validated, normalized evidence fields and a
 
 ## Hybrid metric recipes
 
-`metricJudge(metric, { hybrid: { extractor, decisions }, evidence })` and `metric_judge(metric, hybrid=HybridOptions(extractor=..., decisions=...), evidence=...)` use both ports.
+`metricJudge(metric, { hybrid: { decisions, extractor, threshold }, evidence })` and `metric_judge(metric, hybrid=HybridOptions(decisions=..., extractor=..., threshold=...), evidence=...)` grade an answer by items, with a decision client.
 
 - Only the unchanged built-in faithfulness and answer-relevance version 1 metrics have a recipe.
-- The clients are required; no provider is selected for you.
+- `decisions` is required; no provider is selected for you.
+- Answer relevance also requires `extractor`, a text `ModelClient` that selects its items. Faithfulness has no extractor: code splits the answer into [sentences](#sentences), so `extractor` is refused for it with `hybrid.extractor is not available: this recipe splits the answer into sentences`.
+- `threshold` is the yes probability at which a check passes. It is a number above 0 and at most 1, checked when the judge is made; the default is 0.8. One threshold covers every yes/no check of the judge. [Calibration](calibration.md#choosing-the-threshold) picks it on development data and pins it in the freeze.
 - `name` defaults to the metric ID.
 - Hybrid does not accept `rubric`, `prompt`, `temperature`, or label options.
 - Existing single-port judges keep their settings and identities.
 
-The [metric evidence rules](judge-templates/README.md#evidence) apply before either call.
+The [metric evidence rules](judge-templates/README.md#evidence) apply before any call.
 
 - A missing or blank answer is misuse in hybrid mode.
 - The trial records an evidence error, not a verdict or judge identity, and makes no provider calls.
 - Hybrid requires well-formed Unicode in the request and answer because the decision state is JSON.
 
+### Sentences
+
+Faithfulness items are the sentences of the answer. One rule defines them, and [`fixtures/decisions/sentences.json`](fixtures/decisions/sentences.json) pins it for both languages.
+
+1. Split the answer at `\r\n`, `\r` and `\n`. Each line is split on its own, so a list item or a heading is never joined to the next line.
+2. In a line, a sentence ends after a **terminator**: a run of `.`, `!` or `?`, then any `"`, `'`, `’`, `”`, `)` or `]`. It ends there only when spaces or tabs and a character other than `a` to `z` or a digit follow, or when the line ends.
+3. A terminator does not end a sentence when the text since the start of the sentence, trimmed, is only ASCII digits or one ASCII letter: a list marker (`1.`, `a.`) or an initial (`J.`).
+4. Trim each sentence with the ECMAScript whitespace set of `trimText` and drop empty ones.
+
+Only these ASCII characters count, so decimals (`3.14`), abbreviations before a lowercase word or a digit (`e.g. a hammer`, `No. 5`) and text without a terminator never split, and a sentence in a script with other terminators stays one item. A title before a capital letter (`Dr. Smith`) does split: the extra item has no factual claim and passes, so it costs one weight-1 item and nothing else. A nonblank answer has at least one sentence.
+
+An answer with more than 40 sentences is misuse before any call: `<prefix>: evidence.answer must have at most 40 sentences for case <id>, got <n>`. The cap comes from the longest answers of the calibration sets: the longest answer of the RAGTruth faithfulness fixture (60 development and 300 holdout cases) has 28 sentences (mean 6.4, 95th percentile 13), and the longest FRANK summary (20 and 100 cases) has 3. 40 leaves room above the longest answer and keeps the 40 item questions, about 21 KB, with the 32,000-byte evidence inside the 65,536-byte request limit of calibration.
+
 ### Extraction
 
+Only answer relevance extracts items.
+
 - For a nonblank answer, the extractor sees only `{"answer": ...}` as a JSON user message.
-- It uses the [versioned extraction templates](generation-templates/README.md#files).
+- It uses the [versioned extraction template](generation-templates/README.md#files).
 - Text must be an unfenced JSON object with one `items` member (no duplicate keys); a structured object can be used with empty reply text.
 - If both forms are provided, each must be valid and their item lists must match.
 - Raw text and canonical structured JSON are limited to 65,536 UTF-8 bytes each.
@@ -141,11 +158,6 @@ The [metric evidence rules](judge-templates/README.md#evidence) apply before eit
 - Each item is an exact contiguous excerpt of the original answer; each match starts at or after the end of the preceding match, taking the first such occurrence.
 - Repeated text is allowed only at repeated occurrences.
 - The judge never trims, paraphrases or truncates evidence or extracted items.
-- For faithfulness, keep independent claims in separate excerpts.
-- If claims cannot be split into disjoint verbatim excerpts without losing shared meaning, keep the shortest excerpt that preserves them together.
-- Use the whole sentence or the whole answer only if it is the shortest such excerpt, within the same limits.
-- The faithfulness extractor also copies each excerpt exactly: no changed capitalization or punctuation, no merged text, no replaced pronoun.
-- The extraction check asks only whether every factual claim is stated by an item. It does not reject grouping or a dropped introduction such as "Based on the given passages"; the question of a grouped item covers each of its claims.
 
 ### Recipe request
 
@@ -154,25 +166,24 @@ The [recipes](judge-templates/hybrid/recipes.v1.json) send one decision request.
 - State holds only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`, and the original numbered `sources` for faithfulness.
 - All are untrusted JSON data.
 - The questions use only the fixed recipe text and item numbers.
-- `q1`, `q2`, ... ask about each item in order and are followed by `extraction` and, for answer relevance, `coverage`.
+- `q1`, `q2`, ... ask about each item in order. Faithfulness asks nothing else: every sentence is judged on whether every factual claim in it is supported by the sources, and a sentence with no factual claim passes. Answer relevance adds `extraction` and `coverage`.
 - Answer order on the reply is immaterial; names and kinds must match the request exactly.
 
-Every yes/no check passes at a yes probability of at least 0.8.
+Every yes/no check passes at a yes probability of at least `threshold`.
 
 - `extraction` checks that the list represents the full answer.
 - A negative extraction check means unusable extraction, not a quality verdict.
 - It is an infrastructure error of its own kind: `isExtractionCheckError(error)` in TypeScript and `is_extraction_check_error(error)` in Python are true for it and for no other error of a hybrid judge. [Hybrid recipe runs](calibration.md#hybrid-recipe-runs) use this kind to report such cases as unassessed.
-- Faithfulness can accept zero items only when `extraction` confirms there is no factual claim, for example in an explicit nonfactual abstention.
-- A substantive answer omitted by the extractor produces this error.
+- Faithfulness has no extraction check, so it never gives this error and a faithfulness case is never unassessed.
 - A nonblank answer-relevance answer requires at least one item, even if it is a refusal or a clarification.
 - Its `coverage` question separately checks whether the full answer addresses the request and all material subquestions.
 
 ### Value and verdict
 
-The value is the share of items that pass (1 with no items after a valid extraction check).
+The value is the share of items that pass.
 
-- Every accepted item, including a whole-answer item, has weight 1.
-- An item that groups claims passes only if every claim in it is supported.
+- Every item has weight 1.
+- A sentence that makes several claims passes only if every claim in it is supported.
 - The value is not the share of individual claims that are supported.
 - Every item and any request coverage question must pass for the verdict to pass.
 - A negative item or request coverage judgment is a quality failure even at value 1.
@@ -182,12 +193,13 @@ The value is the share of items that pass (1 with no items after a valid extract
 
 ### Identity
 
-The scorer version and `data.judge.template` are `faithfulness-hybrid@2` or `answer-relevance-hybrid@1`.
+The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`.
 
 - The record has `promptSource: "built-in"` and uses `sha256:`-prefixed canonical JSON hashes.
-- Its template hash binds the original metric and the extractor template.
-- The prompt hash binds the static extractor messages and decision patterns.
-- The settings hash binds the mode, recipe, template and prompt hashes, evidence rule, both client IDs and both actual reply model IDs.
+- Its template hash binds the original metric and, for answer relevance, the extractor template.
+- The prompt hash binds the decision patterns and, for answer relevance, the static extractor messages.
+- The settings hash binds the mode, the recipe with the threshold that the judge uses, the template and prompt hashes, the evidence rule, the decision client ID and actual reply model ID and, for answer relevance, the extractor ID and reply model ID. A judge at the default threshold has the identity that the recipe alone gives.
+- `model` is the extractor ID for answer relevance and the decision client ID for faithfulness; `replyModel` is absent for faithfulness.
 - Item counts, expanded questions and evidence are not in these hashes or any other join field.
 - A missing or blank answer makes no contribution to judge identity, including in a mixed calibration report.
 - Do not change a released extractor or recipe in place.

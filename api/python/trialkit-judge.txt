@@ -639,11 +639,12 @@ from ._evidence import EVIDENCE_RULE as EVIDENCE_RULE, EvidenceSelector as Evide
 from ._frozen import freeze as freeze
 from ._metric_decisions import SETS as SETS
 from ._reply import is_model_client as is_model_client, loads_strict as loads_strict, reply_unreadable as reply_unreadable
+from ._sentences import split_sentences as split_sentences
 from ._templates import GenerationTemplate as GenerationTemplate, JudgeTemplate as JudgeTemplate, render as render
 from ._text_response import ask_text_model as ask_text_model
 from dataclasses import dataclass
 from trialkit.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, EvalCase as EvalCase, InfrastructureError, ModelClient as ModelClient, ModelReply as ModelReply, Scorer as Scorer, TrialContext as TrialContext
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 class _ExtractionCheckError(InfrastructureError): ...
 
@@ -651,24 +652,25 @@ def is_extraction_check_error(error: object) -> bool: ...
 
 class _Patterns(TypedDict):
     item: str
-    extraction: str
+    extraction: str | None
     coverage: str | None
 
 class _Recipe(TypedDict):
     version: str
-    extractor: str
     threshold: float
     maxItems: int
-    maxItemBytes: int
-    maxReplyBytes: int
-    allowEmpty: bool
     aggregation: str
     patterns: _Patterns
+    extractor: NotRequired[str]
+    maxItemBytes: NotRequired[int]
+    maxReplyBytes: NotRequired[int]
+    allowEmpty: NotRequired[bool]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HybridOptions:
-    extractor: ModelClient
     decisions: DecisionClient
+    extractor: ModelClient | None = ...
+    threshold: float | None = ...
 
 def metric_hybrid(template: JudgeTemplate, name: str, options: object, select: EvidenceSelector) -> Scorer[Any, Any, Any]: ...
 
@@ -824,6 +826,9 @@ def record_reply_usage(ctx: TrialContext, usage: object, subject: str, *, cause_
 def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]: ...
 def fields_problem(data: Mapping[str, Any], names: Sequence[str]) -> str | None: ...
 def check_temperature(subject: str, value: float | None) -> float | None: ...
+
+=== judge/_sentences.pyi ===
+def split_sentences(text: str) -> list[str]: ...
 
 === judge/_simulate_user.pyi ===
 from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, ConversationTurn as ConversationTurn, checked_conversation_turns as checked_conversation_turns, snapshot_conversation as snapshot_conversation

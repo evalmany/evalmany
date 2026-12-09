@@ -1,0 +1,1029 @@
+{
+  "description": "The sweep and the pick of the threshold command: spec/calibration.md#choosing-the-threshold. A case lists the yes probabilities of the checks of each human pass and each human fail. The sweep rows are [threshold, true passes, true fails]. Both languages must give exactly these.",
+  "cases": [
+    {
+      "name": "separable data: every threshold from 0.55 to 0.85 is perfect and 0.8 is nearest",
+      "passes": [[0.9], [0.85], [0.95]],
+      "fails": [[0.3], [0.2], [0.5]],
+      "expected": {
+        "cases": 6,
+        "passes": 3,
+        "fails": 3,
+        "sweep": [
+          [0.05, 3, 0],
+          [0.1, 3, 0],
+          [0.15, 3, 0],
+          [0.2, 3, 0],
+          [0.25, 3, 1],
+          [0.3, 3, 1],
+          [0.35, 3, 2],
+          [0.4, 3, 2],
+          [0.45, 3, 2],
+          [0.5, 3, 2],
+          [0.55, 3, 3],
+          [0.6, 3, 3],
+          [0.65, 3, 3],
+          [0.7, 3, 3],
+          [0.75, 3, 3],
+          [0.8, 3, 3],
+          [0.85, 3, 3],
+          [0.9, 2, 3],
+          [0.95, 1, 3],
+          [1, 0, 3]
+        ],
+        "picked": 0.8,
+        "balanced": 1.0
+      }
+    },
+    {
+      "name": "equally near thresholds: the higher wins",
+      "passes": [[0.76], [0.9]],
+      "fails": [[0.82], [0.95]],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 0],
+          [0.2, 2, 0],
+          [0.25, 2, 0],
+          [0.3, 2, 0],
+          [0.35, 2, 0],
+          [0.4, 2, 0],
+          [0.45, 2, 0],
+          [0.5, 2, 0],
+          [0.55, 2, 0],
+          [0.6, 2, 0],
+          [0.65, 2, 0],
+          [0.7, 2, 0],
+          [0.75, 2, 0],
+          [0.8, 1, 0],
+          [0.85, 1, 1],
+          [0.9, 1, 1],
+          [0.95, 0, 1],
+          [1, 0, 2]
+        ],
+        "picked": 0.85,
+        "balanced": 0.5
+      }
+    },
+    {
+      "name": "a yes probability equal to the threshold passes",
+      "passes": [[0.8]],
+      "fails": [[0.79999]],
+      "expected": {
+        "cases": 2,
+        "passes": 1,
+        "fails": 1,
+        "sweep": [
+          [0.05, 1, 0],
+          [0.1, 1, 0],
+          [0.15, 1, 0],
+          [0.2, 1, 0],
+          [0.25, 1, 0],
+          [0.3, 1, 0],
+          [0.35, 1, 0],
+          [0.4, 1, 0],
+          [0.45, 1, 0],
+          [0.5, 1, 0],
+          [0.55, 1, 0],
+          [0.6, 1, 0],
+          [0.65, 1, 0],
+          [0.7, 1, 0],
+          [0.75, 1, 0],
+          [0.8, 1, 1],
+          [0.85, 0, 1],
+          [0.9, 0, 1],
+          [0.95, 0, 1],
+          [1, 0, 1]
+        ],
+        "picked": 0.8,
+        "balanced": 1.0
+      }
+    },
+    {
+      "name": "the best threshold is far from 0.8",
+      "passes": [[0.3], [0.2], [0.35]],
+      "fails": [[0.1], [0.05], [0.12]],
+      "expected": {
+        "cases": 6,
+        "passes": 3,
+        "fails": 3,
+        "sweep": [
+          [0.05, 3, 0],
+          [0.1, 3, 1],
+          [0.15, 3, 3],
+          [0.2, 3, 3],
+          [0.25, 2, 3],
+          [0.3, 2, 3],
+          [0.35, 1, 3],
+          [0.4, 0, 3],
+          [0.45, 0, 3],
+          [0.5, 0, 3],
+          [0.55, 0, 3],
+          [0.6, 0, 3],
+          [0.65, 0, 3],
+          [0.7, 0, 3],
+          [0.75, 0, 3],
+          [0.8, 0, 3],
+          [0.85, 0, 3],
+          [0.9, 0, 3],
+          [0.95, 0, 3],
+          [1, 0, 3]
+        ],
+        "picked": 0.2,
+        "balanced": 1.0
+      }
+    },
+    {
+      "name": "every threshold ties: the default wins",
+      "passes": [[1]],
+      "fails": [[1]],
+      "expected": {
+        "cases": 2,
+        "passes": 1,
+        "fails": 1,
+        "sweep": [
+          [0.05, 1, 0],
+          [0.1, 1, 0],
+          [0.15, 1, 0],
+          [0.2, 1, 0],
+          [0.25, 1, 0],
+          [0.3, 1, 0],
+          [0.35, 1, 0],
+          [0.4, 1, 0],
+          [0.45, 1, 0],
+          [0.5, 1, 0],
+          [0.55, 1, 0],
+          [0.6, 1, 0],
+          [0.65, 1, 0],
+          [0.7, 1, 0],
+          [0.75, 1, 0],
+          [0.8, 1, 0],
+          [0.85, 1, 0],
+          [0.9, 1, 0],
+          [0.95, 1, 0],
+          [1, 1, 0]
+        ],
+        "picked": 0.8,
+        "balanced": 0.5
+      }
+    },
+    {
+      "name": "the smallest yes probability of the checks of a case decides it",
+      "passes": [[0.4, 0.95], [0.95, 0.9]],
+      "fails": [[0.9, 0.9], [0.9, 0.95]],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 0],
+          [0.2, 2, 0],
+          [0.25, 2, 0],
+          [0.3, 2, 0],
+          [0.35, 2, 0],
+          [0.4, 2, 0],
+          [0.45, 1, 0],
+          [0.5, 1, 0],
+          [0.55, 1, 0],
+          [0.6, 1, 0],
+          [0.65, 1, 0],
+          [0.7, 1, 0],
+          [0.75, 1, 0],
+          [0.8, 1, 0],
+          [0.85, 1, 0],
+          [0.9, 1, 0],
+          [0.95, 0, 2],
+          [1, 0, 2]
+        ],
+        "picked": 0.95,
+        "balanced": 0.5
+      }
+    }
+  ],
+  "printed": {
+    "case": "equally near thresholds: the higher wins",
+    "lines": [
+      "faithfulness: 4 development cases, 2 human passes, 2 human fails",
+      "faithfulness: threshold 0.05: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.10: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.15: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.20: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.25: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.30: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.35: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.40: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.45: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.50: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.55: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.60: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.65: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.70: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.75: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.80: TPR 1/2, TNR 0/2, balanced accuracy 0.250",
+      "faithfulness: threshold 0.85: TPR 1/2, TNR 1/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.90: TPR 1/2, TNR 1/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.95: TPR 0/2, TNR 1/2, balanced accuracy 0.250",
+      "faithfulness: threshold 1.00: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: picked threshold 0.85 (balanced accuracy 0.500)",
+      "Set settings.threshold to 0.85 in the model module and run development again. Never pick a threshold from holdout data."
+    ]
+  },
+  "refusals": [
+    {
+      "name": "a holdout report",
+      "report": {
+        "split": "holdout",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "The report is not a development report; pick the threshold on development data, never on holdout"
+    },
+    {
+      "name": "a pilot report",
+      "report": {
+        "split": "pilot",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "The report is not a development report; pick the threshold on development data, never on holdout"
+    },
+    {
+      "name": "an incomplete report",
+      "report": {
+        "split": "development",
+        "complete": false,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "The report is not complete; pick the threshold on the report of a complete development run"
+    },
+    {
+      "name": "a failure record",
+      "report": {
+        "split": "development",
+        "error": "Error: Calibration failed",
+        "completed": []
+      },
+      "message": "The report is not complete; pick the threshold on the report of a complete development run"
+    },
+    {
+      "name": "two recipes without a name",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "answer-relevance",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "Name the recipe with --recipe; the report has 2 with decision results: faithfulness, answer-relevance"
+    },
+    {
+      "name": "an unknown recipe",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "toxicity: the report has no such recipe with decision results",
+      "recipe": "toxicity"
+    },
+    {
+      "name": "a report without decision results",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ]
+          }
+        ]
+      },
+      "message": "Name the recipe with --recipe; the report has 0 with decision results: none"
+    },
+    {
+      "name": "a report with trials",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ],
+            "trials": 3
+          }
+        ]
+      },
+      "message": "faithfulness: the report has trials; pick the threshold on a single-trial run"
+    },
+    {
+      "name": "no human fail",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": true
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.8
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 2 and 0"
+    },
+    {
+      "name": "no human pass",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.2
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 0 and 1"
+    },
+    {
+      "name": "a label that is no verdict",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": "yes"
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: a verdict recipe has boolean human labels, got \"yes\""
+    },
+    {
+      "name": "a case without a decision result",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-1 has no decision result"
+    },
+    {
+      "name": "a question without a yes probability",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "no": 0.1
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+    },
+    {
+      "name": "a yes probability above 1",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 1.5
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+    },
+    {
+      "name": "a yes probability that is a string",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": "0.9"
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+    },
+    {
+      "name": "a yes probability that is a boolean",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": true
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+    },
+    {
+      "name": "a case without questions",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": []
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "faithfulness: case case-0 has no decision questions"
+    },
+    {
+      "name": "answer relevance, whose extraction check the sweep does not model",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "reports": [
+          {
+            "id": "answer-relevance",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "message": "answer-relevance: the threshold pick is for faithfulness only; its sweep does not model the extraction check of other hybrid recipes"
+    }
+  ]
+}

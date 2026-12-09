@@ -1,0 +1,119 @@
+{
+  "description": "The sentences of an answer, the items of hybrid faithfulness: spec/decisions.md#sentences. Both languages must give exactly these lists.",
+  "cases": [
+    {
+      "name": "two sentences",
+      "text": "Paris is the capital of France. It lies on the Seine.",
+      "sentences": ["Paris is the capital of France.", "It lies on the Seine."]
+    },
+    {
+      "name": "no terminator",
+      "text": "No terminal punctuation",
+      "sentences": ["No terminal punctuation"]
+    },
+    {
+      "name": "surrounding whitespace",
+      "text": "  Leading space.   Trailing space   ",
+      "sentences": ["Leading space.", "Trailing space"]
+    },
+    { "name": "blank text", "text": " \t\r\n ", "sentences": [] },
+    {
+      "name": "question and exclamation marks",
+      "text": "Really?! Yes! Why not?",
+      "sentences": ["Really?!", "Yes!", "Why not?"]
+    },
+    {
+      "name": "ellipsis before a lowercase word does not end a sentence",
+      "text": "Wait... what?! Yes.",
+      "sentences": ["Wait... what?!", "Yes."]
+    },
+    {
+      "name": "terminators with no text before them",
+      "text": "...Hello.",
+      "sentences": ["...Hello."]
+    },
+    { "name": "only terminators", "text": "...", "sentences": ["..."] },
+    {
+      "name": "decimal number",
+      "text": "Pi is 3.14. Version 2.0 is out.",
+      "sentences": ["Pi is 3.14.", "Version 2.0 is out."]
+    },
+    {
+      "name": "abbreviation before a lowercase word",
+      "text": "Use a tool, e.g. a hammer, etc. and a nail.",
+      "sentences": ["Use a tool, e.g. a hammer, etc. and a nail."]
+    },
+    {
+      "name": "abbreviation before a capital letter ends a sentence",
+      "text": "Dr. Smith arrived. The U.S. Army left.",
+      "sentences": ["Dr.", "Smith arrived.", "The U.S.", "Army left."]
+    },
+    {
+      "name": "abbreviation before a digit",
+      "text": "See No. 5 and approx. 3 items. Done.",
+      "sentences": ["See No. 5 and approx. 3 items.", "Done."]
+    },
+    {
+      "name": "initial",
+      "text": "J. Smith ate. K. Lee left.",
+      "sentences": ["J. Smith ate.", "K. Lee left."]
+    },
+    {
+      "name": "quote closes the sentence",
+      "text": "He said \"Stop.\" Then he left.",
+      "sentences": ["He said \"Stop.\"", "Then he left."]
+    },
+    {
+      "name": "quote then a lowercase word",
+      "text": "\"Stop.\" he said. Then he left.",
+      "sentences": ["\"Stop.\" he said.", "Then he left."]
+    },
+    {
+      "name": "parenthesis closes the sentence",
+      "text": "It works (see below.) Next it fails (rarely!) Done.",
+      "sentences": ["It works (see below.)", "Next it fails (rarely!)", "Done."]
+    },
+    {
+      "name": "curly quotes",
+      "text": "She wrote “No.” Then: ‘Yes.’ End.",
+      "sentences": ["She wrote “No.”", "Then: ‘Yes.’", "End."]
+    },
+    {
+      "name": "numbered list",
+      "text": "Steps:\n1. Open the box\n2. Remove the lid\n10. Close it",
+      "sentences": ["Steps:", "1. Open the box", "2. Remove the lid", "10. Close it"]
+    },
+    {
+      "name": "lettered list and bullets",
+      "text": "a. First\nb) Second\n- Third. Fourth.\n* Fifth",
+      "sentences": ["a. First", "b) Second", "- Third.", "Fourth.", "* Fifth"]
+    },
+    {
+      "name": "line breaks end a sentence",
+      "text": "One\r\nTwo.\rThree\n\n\nFour. Five",
+      "sentences": ["One", "Two.", "Three", "Four.", "Five"]
+    },
+    { "name": "tabs between sentences", "text": "One.\tTwo.", "sentences": ["One.", "Two."] },
+    {
+      "name": "no space after a terminator",
+      "text": "See a.b and 3.5.Next is x.",
+      "sentences": ["See a.b and 3.5.Next is x."]
+    },
+    {
+      "name": "Latin letters with marks",
+      "text": "Café ouvert. Él dijo hola. ¿Qué? ñandú.",
+      "sentences": ["Café ouvert.", "Él dijo hola.", "¿Qué?", "ñandú."]
+    },
+    {
+      "name": "Japanese has no ASCII terminator",
+      "text": "日本語です。次の文です。",
+      "sentences": ["日本語です。次の文です。"]
+    },
+    {
+      "name": "Japanese with ASCII terminators",
+      "text": "日本語です. 次の文です.",
+      "sentences": ["日本語です.", "次の文です."]
+    },
+    { "name": "astral characters", "text": "Hi 😀. Bye 😀!", "sentences": ["Hi 😀.", "Bye 😀!"] }
+  ]
+}

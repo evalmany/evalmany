@@ -270,13 +270,14 @@ function hybridOutputs({ hybridSpec, source, python }, sets, generation) {
   const recipes = Object.entries(JSON.parse(text));
   const imports = new Set();
   const entries = recipes.map(([key, recipe]) => {
+    if (!Object.hasOwn(sets, key)) throw new Error(`hybrid recipe ${key} must name a metric`);
+    const body = JSON.stringify(recipe, null, 2);
+    if (recipe.extractor === undefined) return `  ${JSON.stringify(key)}: { recipe: ${body} },`;
     const extractor = generation.find(({ file }) => file === `${recipe.extractor}.json`)?.data;
-    if (!(Object.hasOwn(sets, key) && extractor)) {
-      throw new Error(`hybrid recipe ${key} must name a metric and an existing extractor`);
-    }
+    if (!extractor) throw new Error(`hybrid recipe ${key} must name an existing extractor`);
     const name = exportName(extractor);
     imports.add(name);
-    return `  ${JSON.stringify(key)}: { recipe: ${JSON.stringify(recipe, null, 2)}, extractor: ${name} },`;
+    return `  ${JSON.stringify(key)}: { recipe: ${body}, extractor: ${name} },`;
   });
   return [
     {

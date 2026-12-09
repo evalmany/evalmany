@@ -1440,7 +1440,6 @@ describe('the comparison data of Wave 3', () => {
     expect(hybrid?.value).toContain(
       `${deepseek?.errors.count} of ${deepseek?.holdoutCases} cases (DeepSeek) and ${haiku?.errors.count} of ${haiku?.holdoutCases} (Haiku)`,
     );
-    expect(hybrid?.value).toContain('(development: 39/60, 50/60, 60/60 and 59/60 errors)');
     expect(hybrid?.also?.some((url) => url.endsWith('wave3.json'))).toBe(true);
   });
 });

@@ -15,6 +15,7 @@ import {
   describeValue,
   errorMessage,
   isPlainObject,
+  misuseError,
   sha256Hex,
   trimText,
 } from '@trialkit/core/util';
@@ -25,17 +26,24 @@ import { metricDecisionSets } from './metric-decisions.js';
 import { askTextModel } from './model-reply.js';
 import { isModelClient } from './options.js';
 import { replyUnreadable } from './reply.js';
+import { splitSentences } from './sentences.js';
 import { type GenerationTemplate, type JudgeTemplate, renderTemplate } from './template.js';
 
-/** Explicit clients for extracting verbatim items and deciding on them in one batch. */
+/**
+ * The clients of a hybrid judge, and the yes probability at which a check passes. Answer relevance
+ * has an `extractor`; faithfulness splits the answer into sentences in code and refuses one.
+ */
 export interface HybridOptions {
-  extractor: ModelClient;
+  extractor?: ModelClient;
   decisions: DecisionClient;
+  /** The yes probability at which each check passes, above 0 and at most 1. Default 0.8. */
+  threshold?: number;
 }
 
-type RecipeKey = keyof typeof hybridRecipes;
-type Recipe = (typeof hybridRecipes)[RecipeKey]['recipe'];
-const OPTIONS = optionNames<HybridOptions>({ extractor: true, decisions: true });
+type Entry = (typeof hybridRecipes)[keyof typeof hybridRecipes];
+type Extracting = Extract<Entry, { extractor: unknown }>;
+type ExtractingRecipe = Extracting['recipe'];
+const OPTIONS = optionNames<HybridOptions>({ extractor: true, decisions: true, threshold: true });
 const EXTRACTION = 'hybrid extraction';
 const DECISIONS = 'hybrid decisions';
 const ENCODER = new TextEncoder();
@@ -63,24 +71,34 @@ function modelId(value: string): boolean {
   return value.isWellFormed() && trimText(value) !== '';
 }
 
-function checkHybrid(options: unknown, prefix: string): HybridOptions {
+function checkHybrid(options: unknown, prefix: string, extracts: boolean) {
   if (!isPlainObject(options))
     throw new TypeError(`${prefix}: hybrid must be an object, got ${describeValue(options)}`);
   rejectUnknownKeys(`${prefix}: hybrid`, options, OPTIONS);
   const extractor = options['extractor'];
-  if (!(isModelClient(extractor) && modelId(extractor.id)))
+  if (extracts ? !(isModelClient(extractor) && modelId(extractor.id)) : extractor !== undefined)
     throw new TypeError(
-      `${prefix}: hybrid.extractor must be a ModelClient with a nonblank Unicode id, got ${describeValue(extractor)}`,
+      extracts
+        ? `${prefix}: hybrid.extractor must be a ModelClient with a nonblank Unicode id, got ${describeValue(extractor)}`
+        : `${prefix}: hybrid.extractor is not available: this recipe splits the answer into sentences, got ${describeValue(extractor)}`,
     );
   const decisions = decisionClientOf(options['decisions'], `${prefix}: hybrid.decisions`);
   if (!modelId(decisions.id))
     throw new TypeError(
       `${prefix}: hybrid.decisions.id must be nonblank Unicode, got ${describeValue(decisions.id)}`,
     );
-  return { extractor, decisions };
+  const threshold = options['threshold'];
+  if (
+    threshold !== undefined &&
+    !(typeof threshold === 'number' && threshold > 0 && threshold <= 1)
+  )
+    throw new TypeError(
+      `${prefix}: hybrid.threshold must be a number above 0 and at most 1, got ${describeValue(threshold)}`,
+    );
+  return { extractor: extractor as ModelClient | undefined, decisions, threshold };
 }
 
-function textItems(text: string, recipe: Recipe): unknown {
+function textItems(text: string, recipe: ExtractingRecipe): unknown {
   if (!(boundedUtf8(text, recipe.maxReplyBytes) && text.isWellFormed()))
     throw replyUnreadable(
       EXTRACTION,
@@ -103,7 +121,7 @@ function structuredItems(json: unknown): unknown {
   return Object.getOwnPropertyDescriptor(json, 'items')?.value;
 }
 
-function excerpts(raw: unknown, answer: string, recipe: Recipe): string[] {
+function excerpts(raw: unknown, answer: string, recipe: ExtractingRecipe): string[] {
   const count: unknown = Array.isArray(raw)
     ? Object.getOwnPropertyDescriptor(raw, 'length')?.value
     : undefined;
@@ -138,7 +156,7 @@ function excerpts(raw: unknown, answer: string, recipe: Recipe): string[] {
   return items;
 }
 
-function readItems(reply: ModelReply, answer: string, recipe: Recipe): string[] {
+function readItems(reply: ModelReply, answer: string, recipe: ExtractingRecipe): string[] {
   const rawText = reply.text === '' ? undefined : textItems(reply.text, recipe);
   try {
     if (!modelId(reply.model)) throw new TypeError('reply model must be nonblank Unicode');
@@ -187,12 +205,12 @@ async function extract(
   }
 }
 
-function questionsOf(recipe: Recipe, count: number): DecisionQuestion[] {
+function questionsOf(recipe: Entry['recipe'], count: number): DecisionQuestion[] {
   const { item, extraction, coverage } = recipe.patterns;
   const questions: DecisionQuestion[] = [];
   for (let n = 1; n <= count; n++)
     questions.push({ kind: 'yesNo', name: `q${n}`, text: item.replace('{{number}}', String(n)) });
-  questions.push({ kind: 'yesNo', name: 'extraction', text: extraction });
+  if (extraction !== null) questions.push({ kind: 'yesNo', name: 'extraction', text: extraction });
   if (coverage !== null) questions.push({ kind: 'yesNo', name: 'coverage', text: coverage });
   return questions;
 }
@@ -221,7 +239,7 @@ async function decide(
 }
 
 function grade(
-  recipe: Recipe,
+  threshold: number,
   count: number,
   questions: DecisionQuestion[],
   answers: ReadonlyMap<string, DecisionAnswer>,
@@ -234,7 +252,7 @@ function grade(
     // The runner requires one matching yes/no answer per question before returning.
     const answer = answers.get(name) as Extract<DecisionAnswer, { kind: 'yesNo' }>;
     const p = answer.probability;
-    const passed = p >= recipe.threshold;
+    const passed = p >= threshold;
     if (!passed && name === 'extraction') {
       const error = replyUnreadable(EXTRACTION, 'items do not cover the full answer');
       EXTRACTION_CHECK_ERRORS.add(error);
@@ -264,32 +282,42 @@ export function metricHybrid(
   const prefix = `metricJudge: ${key}`;
   if (!Object.hasOwn(hybridRecipes, key))
     throw new TypeError(`${prefix}: no built-in hybrid recipe`);
-  const { recipe, extractor } = hybridRecipes[key as RecipeKey];
+  const entry: Entry = hybridRecipes[key as keyof typeof hybridRecipes];
+  const { recipe } = entry;
+  const extracting = 'extractor' in entry ? entry : undefined;
   if (canonicalJson(template) !== metricDecisionSets[key]?.templateCanonical)
     throw new TypeError(`${prefix}: hybrid requires the unchanged built-in template`);
-  const clients = checkHybrid(options, prefix);
-  const extractorId = clients.extractor.id;
+  const clients = checkHybrid(options, prefix, extracting !== undefined);
+  const threshold = clients.threshold ?? recipe.threshold;
+  const extractorId = clients.extractor?.id;
   const decisionId = clients.decisions.id;
   let staticIdentity: ReturnType<typeof identity> | undefined;
   async function identity() {
-    const templateHash = await hash({ metric: template, extractor });
-    const promptHash = await hash({
-      system: extractor.system,
-      user: extractor.user,
-      patterns: recipe.patterns,
+    const templateHash = await hash({
+      metric: template,
+      ...(extracting && { extractor: extracting.extractor }),
     });
+    const promptHash = await hash(
+      extracting
+        ? {
+            system: extracting.extractor.system,
+            user: extracting.extractor.user,
+            patterns: recipe.patterns,
+          }
+        : { patterns: recipe.patterns },
+    );
     const settingsHash = await hash({
       mode: 'hybrid',
       evidence: EVIDENCE_RULE,
       templateHash,
       promptHash,
-      recipe,
-      extractor: extractorId,
+      recipe: { ...recipe, threshold },
+      ...(extractorId !== undefined && { extractor: extractorId }),
       decisions: decisionId,
     });
     return {
       template: recipe.version,
-      model: extractorId,
+      model: extractorId ?? decisionId,
       decisions: decisionId,
       promptSource: 'built-in',
       templateHash,
@@ -297,15 +325,27 @@ export function metricHybrid(
       settingsHash,
     };
   }
-  async function record(replyModel: string, decisionReplyModel: string) {
+  async function record(decisionReplyModel: string, replyModel?: string) {
     staticIdentity ??= identity();
     const base = await staticIdentity;
+    const snapshots = { ...(replyModel !== undefined && { replyModel }), decisionReplyModel };
     return {
       ...base,
-      replyModel,
-      decisionReplyModel,
-      settingsHash: await hash({ settingsHash: base.settingsHash, replyModel, decisionReplyModel }),
+      ...snapshots,
+      settingsHash: await hash({ settingsHash: base.settingsHash, ...snapshots }),
     };
+  }
+  async function itemsOf(answer: string, caseId: string, ctx: TrialContext) {
+    if (extracting === undefined || clients.extractor === undefined) {
+      const sentences = splitSentences(answer);
+      if (sentences.length > recipe.maxItems)
+        throw misuseError(
+          `${prefix}: evidence.answer must have at most ${recipe.maxItems} sentences for case ${caseId}, got ${sentences.length}`,
+        );
+      return { items: sentences };
+    }
+    const reply = await extract(clients.extractor, extracting.extractor, answer, ctx);
+    return { items: readItems(reply, answer, extracting.recipe), replyModel: reply.model };
   }
   return {
     name,
@@ -330,8 +370,7 @@ export function metricHybrid(
           evalCase.id,
         );
       }
-      const reply = await extract(clients.extractor, extractor, answer, ctx);
-      const items = readItems(reply, answer, recipe);
+      const { items, replyModel } = await itemsOf(answer, evalCase.id, ctx);
       state['items'] = items.map((text, i) => ({ id: i + 1, text }));
       const questions = questionsOf(recipe, items.length);
       const { answers, model } = await decide(
@@ -340,8 +379,8 @@ export function metricHybrid(
         questions,
         ctx,
       );
-      const result = grade(recipe, items.length, questions, answers);
-      const judge = await record(reply.model, model);
+      const result = grade(threshold, items.length, questions, answers);
+      const judge = await record(model, replyModel);
       ctx.signal.throwIfAborted();
       return { ...result, data: { ...result.data, judge } };
     },

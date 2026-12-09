@@ -118,8 +118,10 @@ export const MIN_REAL_CASES = 20;
 export const PILOT_CASES = 20;
 /** The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels. */
 export const PILOT_RECIPES = ['faithfulness', 'citation-grounding', 'context-sufficiency'] as const;
-/** The recipes with a hybrid judge: the metrics with a built-in extraction recipe. */
+/** The recipes with a hybrid judge: the metrics with a built-in hybrid recipe. */
 export const HYBRID_RECIPES = ['faithfulness', 'answer-relevance'] as const;
+/** The hybrid recipes whose items an extractor selects; the others split the answer into sentences. */
+const EXTRACTING_RECIPES: readonly string[] = ['answer-relevance'];
 /** The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings. */
 const PROVENANCE_KEYS = [
   'dataset',
@@ -129,14 +131,29 @@ const PROVENANCE_KEYS = [
   'group',
   'mapping',
 ] as const;
-/** Flat JSON that the person who runs the command supplies; `temperature` also goes to each judge. */
-export type Settings = Record<string, unknown> & { temperature?: number | null };
+/**
+ * Flat JSON that the person who runs the command supplies. `temperature` also goes to each judge,
+ * and `threshold` (the yes probability at which a hybrid check passes) to each hybrid judge.
+ */
+export type Settings = Record<string, unknown> & {
+  temperature?: number | null;
+  threshold?: number | null;
+};
+
+/**
+ * The two clients of a hybrid run: the extractor serves the recipes that extract, and the decision
+ * client decides on the items of every hybrid recipe.
+ */
+export interface HybridClients {
+  extractor: ModelClient;
+  decisions: DecisionClient;
+}
 
 /** What a run supplies: a text model, a decision client, or the two clients of a hybrid judge. */
-export type Client = ModelClient | DecisionClient | HybridOptions;
+export type Client = ModelClient | DecisionClient | HybridClients;
 
 /** True when a decision client decides, alone or after an extractor. */
-export const usesDecisions = (client: Client): client is DecisionClient | HybridOptions =>
+export const usesDecisions = (client: Client): client is DecisionClient | HybridClients =>
   'decide' in client || 'extractor' in client;
 
 interface RecipeInput {
@@ -630,15 +647,25 @@ export function recipeOf(id: string): Recipe {
  */
 export function recipeJudge(fixture: RecipeFixture, client: Client, settings: Settings = {}) {
   const recipe = recipeOf(fixture.id);
+  const { temperature, threshold } = settings;
   if ('extractor' in client) {
     if (!HYBRID_RECIPES.some((id) => id === fixture.id)) {
       throw new TypeError(
         `${fixture.id}: no hybrid path; use --fixtures with only supported recipes`,
       );
     }
-    return recipe.judge({ hybrid: client, name: fixture.id });
+    return recipe.judge({
+      hybrid: {
+        decisions: client.decisions,
+        ...(EXTRACTING_RECIPES.includes(fixture.id) && { extractor: client.extractor }),
+        ...(threshold != null && { threshold: threshold as number }),
+      },
+      name: fixture.id,
+    });
   }
-  const { temperature } = settings;
+  if (threshold != null) {
+    throw new TypeError('settings.threshold is for hybrid runs only: remove it from the module');
+  }
   return recipe.judge({
     ...('decide' in client ? { decisions: client } : { model: client }),
     name: fixture.id,
@@ -1013,8 +1040,9 @@ async function dryRun(
   const [first] = errors;
   if (first) throw new Error(`${fixture.id}: ${first.caseId}: ${first.message}`);
   // Without an error, each case made the calls of its judge, in the order of the cases
-  // (concurrency 1). A hybrid judge also calls its extractor.
-  const calls = recipe.calls * (mode === 'hybrid' ? 2 : 1);
+  // (concurrency 1). A hybrid judge of answer relevance also calls its extractor.
+  const extracts = mode === 'hybrid' && EXTRACTING_RECIPES.includes(fixture.id);
+  const calls = recipe.calls * (extracts ? 2 : 1);
   if (requests.length !== labeled.length * calls) {
     throw new Error(`${fixture.id}: expected ${calls} request(s) for each case`);
   }

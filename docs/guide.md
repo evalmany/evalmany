@@ -442,11 +442,11 @@ The simulator stops when the user model signals done or after five exchanges by 
 
 Experimental: uncalibrated; its API may change before 1.0.
 
-Use `hybrid: { extractor, decisions }` in [TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in [Python](../python/judge/README.md#hybrid-metric-judges) for faithfulness or answer relevance:
+Use `hybrid: { decisions }` for faithfulness, or `hybrid: { extractor, decisions }` for answer relevance, in [TypeScript](../packages/judge/README.md#hybrid-metric-judges) or `hybrid=HybridOptions(...)` in [Python](../python/judge/README.md#hybrid-metric-judges):
 
-- **Options and data flow:** Do not set `model` or `decisions` on the outer options. The extractor receives only the selected answer. The decision client receives the selected request, full answer, numbered excerpts, and (for faithfulness) numbered sources. Review both payloads before making live calls.
-- **Timeouts and errors:** Set a trial timeout that covers both calls. A malformed extraction, incomplete extraction, or failed provider call ends the trial in `error` (no partial score or provider fallback). Blank output triggers an evidence error without calling either client, leaving the trial without scores. If blank output is a quality failure, check it deterministically in a separate trial.
-- **Investigation and gating:** Inspect the item breakdown and request coverage when a score fails. Real-model calibration is pending: before gating, freeze both model snapshots and compare against one-call judges on human-labeled outputs. Verify the extractor did not miss claims or tangents, hold out by original request or source (not answer variant), and confirm the quality gain justifies the second call.
+- **Options and data flow:** Do not set `model` or `decisions` on the outer options. Faithfulness splits the answer into sentences in code and has no extractor; answer relevance sends its extractor only the selected answer. The decision client receives the selected request, full answer, numbered items (sentences or excerpts), and (for faithfulness) numbered sources. Review both payloads before making live calls.
+- **Timeouts and errors:** Set a trial timeout that covers both calls. A malformed or incomplete extraction (answer relevance) or a failed provider call ends the trial in `error` (no partial score or provider fallback). Blank output, or a faithfulness answer of more than 40 sentences, triggers an evidence error without calling either client, leaving the trial without scores. If blank output is a quality failure, check it deterministically in a separate trial.
+- **Investigation and gating:** Inspect the item breakdown and request coverage when a score fails. Real-model calibration is pending: before gating, freeze both model snapshots and compare against one-call judges on human-labeled outputs. Verify that sentence items and extracted items carry the claims and tangents of the answer, hold out by original request or source (not answer variant), and confirm the quality gain justifies the extra call.
 
 ### Judge images with your model
 

@@ -18,6 +18,7 @@ from typing import Any, cast
 
 from recipes import (
     Client,
+    HybridClients,
     LoadedRecipe,
     Mode,
     Recipe,
@@ -41,7 +42,6 @@ from trialkit.core.util import (
     is_plain_object,
     sha256_hex,
 )
-from trialkit.judge import HybridOptions
 
 
 def settings_from(value: object) -> dict[str, Any]:
@@ -89,7 +89,7 @@ def _require_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
 
 def _client_ids(model: Client) -> dict[str, str]:
     """The ids that a freeze records for the clients of a run."""
-    if isinstance(model, HybridOptions):
+    if isinstance(model, HybridClients):
         return {"extractor": model.extractor.id, "decisions": model.decisions.id}
     if hasattr(model, "decide"):
         return {"decisions": cast(DecisionClient, model).id}
@@ -110,7 +110,7 @@ async def snapshot_of(
     for item in fixtures:
         fixture = item["fixture"]
         identity: dict[str, str] = {}
-        if isinstance(model, HybridOptions):
+        if isinstance(model, HybridClients):
             requests, identity = await check_hybrid_fixture(fixture, settings)
         elif hasattr(model, "decide"):
             requests, identity = await check_decision_fixture(fixture, settings)
@@ -451,7 +451,7 @@ def class_rates(
     return rows, _balanced_accuracy(rows)
 
 
-def _fixed(value: float | None, digits: int = 3) -> str:
+def fixed(value: float | None, digits: int = 3) -> str:
     """A number with `digits` decimals, rounded half up on its exact value: `n/a` for none.
 
     `format(0.3125, ".3f")` rounds half to even and gives `0.312`; JavaScript `toFixed(3)` gives
@@ -464,7 +464,7 @@ def _fixed(value: float | None, digits: int = 3) -> str:
 
 
 def _span(low: float, high: float) -> str:
-    return f"{_fixed(low)} to {_fixed(high)}"
+    return f"{fixed(low)} to {fixed(high)}"
 
 
 def _unassessed_lines(report: Mapping[str, Any]) -> list[str]:
@@ -497,24 +497,24 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
     else:
         interval = report["agreementInterval"]
         verdicts = (
-            f"n {count}, errors {errors}, agreement {_fixed(report['agreement'])} "
-            f"({_span(interval['low'], interval['high'])}), kappa {_fixed(report['kappa'])}"
+            f"n {count}, errors {errors}, agreement {fixed(report['agreement'])} "
+            f"({_span(interval['low'], interval['high'])}), kappa {fixed(report['kappa'])}"
         )
     rows, balanced = class_rates(report["confusion"], classes_of(recipe_of(recipe_id)))
     rates = [
         f"{row.name} n/a (0/0)"
         if row.rate is None
-        else f"{row.name} {_fixed(row.rate)} ({_span(row.low, row.high)}; {row.hits}/{row.total})"
+        else f"{row.name} {fixed(row.rate)} ({_span(row.low, row.high)}; {row.hits}/{row.total})"
         for row in rows
     ]
     rates.append(
         "balanced accuracy n/a"
         if balanced is None
-        else f"balanced accuracy {_fixed(balanced.rate)} ({_span(balanced.low, balanced.high)})"
+        else f"balanced accuracy {fixed(balanced.rate)} ({_span(balanced.low, balanced.high)})"
     )
     usage = report["usage"]
     reasoning = "n/a" if usage.get("reasoningTokens") is None else usage["reasoningTokens"]
-    cost = "n/a" if usage.get("cost") is None else f"${_fixed(usage['cost'], 4)}"
+    cost = "n/a" if usage.get("cost") is None else f"${fixed(usage['cost'], 4)}"
     return [
         f"{recipe_id}: {verdicts}",
         f"{recipe_id}: {', '.join(rates)}",
@@ -524,7 +524,7 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         *(
             [
                 f"{recipe_id}: trials {report['trials']}, "
-                f"unanimous {_fixed(report['trialAgreement']['rate'])} "
+                f"unanimous {fixed(report['trialAgreement']['rate'])} "
                 f"({report['trialAgreement']['unanimous']}/{report['trialAgreement']['n']})"
             ]
             if "trialAgreement" in report
@@ -588,7 +588,7 @@ def _exports(supplied: ModuleType) -> tuple[Client, dict[str, Any]]:
         raise TypeError("The supplied module must export settings")
     settings = settings_from(supplied.settings)
     if hybrid:
-        return HybridOptions(extractor=supplied.extractor, decisions=supplied.decisions), settings
+        return HybridClients(extractor=supplied.extractor, decisions=supplied.decisions), settings
     return (supplied.model if has_model else supplied.decisions), settings
 
 

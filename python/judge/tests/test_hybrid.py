@@ -50,6 +50,7 @@ _METRICS: dict[str, Metric[Any]] = {
     "answer-relevance@1": answer_relevance_v1,
 }
 _EVIDENCE = {"request": "What?", "answer": "Alpha. Beta."}
+_GROUNDED = {**_EVIDENCE, "sources": ["Alpha. Beta."]}
 
 
 def _hash(data: object) -> str:
@@ -67,8 +68,12 @@ def _forbidden(request: DecisionRequest) -> DecisionReply:
 @pytest.mark.parametrize("row", _FIXTURE["cases"], ids=lambda row: row["id"])
 def test_runs_recipe(row: dict[str, Any]) -> None:
     recipe = _RECIPES[row["metric"]]
-    template = json.loads(
-        (_SPEC / f"generation-templates/{recipe['extractor']}.json").read_text(encoding="utf-8")
+    template = (
+        json.loads(
+            (_SPEC / f"generation-templates/{recipe['extractor']}.json").read_text(encoding="utf-8")
+        )
+        if "extractor" in recipe
+        else None
     )
     model_requests: list[ModelRequest] = []
     requests: list[DecisionRequest] = []
@@ -87,7 +92,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
 
     metric = _METRICS[row["metric"]]
     hybrid = HybridOptions(
-        extractor=from_function("fake:judge", generate),
+        extractor=from_function("fake:judge", generate) if template else None,
         decisions=from_decision_function("fake:decisions", decide),
     )
     names = list(row["probabilities"])
@@ -107,18 +112,24 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
     ]
     assert result.data["questions"] == rows
     assert result.data["confidence"] == min(entry["confidence"] for entry in rows)
-    template_hash = _hash({"metric": _as_data(metric.template), "extractor": template})
+    template_hash = _hash(
+        {"metric": _as_data(metric.template), **({"extractor": template} if template else {})}
+    )
     prompt_hash = _hash(
         {"system": template["system"], "user": template["user"], "patterns": recipe["patterns"]}
+        if template
+        else {"patterns": recipe["patterns"]}
     )
-    reply_model = "fake-model-1"
-    decision_reply = "decision-snapshot"
+    snapshots = {
+        **({"replyModel": "fake-model-1"} if template else {}),
+        "decisionReplyModel": "decision-snapshot",
+    }
     identity = result.data["judge"]
     assert identity["template"] == recipe["version"]
+    assert identity["model"] == ("fake:judge" if template else "fake:decisions")
     assert identity["templateHash"] == template_hash
     assert identity["promptHash"] == prompt_hash
-    assert identity["replyModel"] == reply_model
-    assert identity["decisionReplyModel"] == decision_reply
+    assert {key: identity[key] for key in snapshots} == snapshots
     settings_hash = _hash(
         {
             "mode": "hybrid",
@@ -126,23 +137,20 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
             "templateHash": template_hash,
             "promptHash": prompt_hash,
             "recipe": recipe,
-            "extractor": "fake:judge",
+            **({"extractor": "fake:judge"} if template else {}),
             "decisions": "fake:decisions",
         }
     )
-    assert identity["settingsHash"] == _hash(
-        {
-            "settingsHash": settings_hash,
-            "replyModel": reply_model,
-            "decisionReplyModel": decision_reply,
-        }
-    )
-    (extraction,) = model_requests
-    assert [(msg.role, msg.content) for msg in extraction.messages] == [
-        ("system", template["system"]),
-        ("user", canonical_json({"answer": row["answer"]})),
-    ]
-    assert extraction.json_schema == {"name": template["id"], "schema": template["schema"]}
+    assert identity["settingsHash"] == _hash({"settingsHash": settings_hash, **snapshots})
+    if template is None:
+        assert model_requests == []
+    else:
+        (extraction,) = model_requests
+        assert [(msg.role, msg.content) for msg in extraction.messages] == [
+            ("system", template["system"]),
+            ("user", canonical_json({"answer": row["answer"]})),
+        ]
+        assert extraction.json_schema == {"name": template["id"], "schema": template["schema"]}
     (decision,) = requests
     sources = (
         {"sources": [{"id": i, "text": text} for i, text in enumerate(row["sources"], 1)]}
@@ -164,15 +172,10 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
         }
         for name in names
     ]
-    if "extractorRule" in row:
-        assert row["extractorRule"] in extraction.messages[0].content
     if "itemRule" in row:
         assert row["itemRule"] in decision.questions[0]["text"]
-    if "extractionCheckRule" in row:
-        check = next(q for q in decision.questions if q["name"] == "extraction")
-        assert row["extractionCheckRule"] in check["text"]
     assert all(item not in json.dumps(result.data) for item in row["items"])
-    assert ctx.usage == TokenUsage(2, 3)
+    assert ctx.usage == (TokenUsage(2, 3) if template else TokenUsage(0, 3))
 
 
 @pytest.mark.parametrize("row", _FIXTURE["extractionErrors"], ids=lambda row: row["id"])
@@ -266,7 +269,7 @@ def test_checks_options_and_evidence_before_calls() -> None:
 
     model = from_function("fake:extractor", generate)
     decisions = from_decision_function("fake:unused", _forbidden)
-    hybrid = HybridOptions(extractor=model, decisions=decisions)
+    hybrid = HybridOptions(decisions=decisions)
     modes: tuple[dict[str, Any], ...] = (
         {"hybrid": hybrid, "model": model},
         {"hybrid": hybrid, "decisions": decisions},
@@ -276,11 +279,15 @@ def test_checks_options_and_evidence_before_calls() -> None:
         with pytest.raises(TypeError, match=r"exactly one|together|model must be"):
             metric_judge(faithfulness_v1, **options)
     with pytest.raises(TypeError, match="no built-in hybrid recipe"):
-        metric_judge(toxicity_v1, hybrid=hybrid)
+        metric_judge(toxicity_v1, hybrid=HybridOptions(extractor=model, decisions=decisions))
     for key in ("temperature", "prompt", "rubric", "pass_label", "expected_labels"):
         unsupported: dict[str, Any] = {key: "override"}
         with pytest.raises(TypeError, match=key):
             metric_judge(faithfulness_v1, hybrid=hybrid, **unsupported)
+    with pytest.raises(TypeError, match="splits the answer into sentences"):
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(extractor=model, decisions=decisions))
+    with pytest.raises(TypeError, match=r"hybrid\.extractor must be a ModelClient"):
+        metric_judge(answer_relevance_v1, hybrid=HybridOptions(decisions=decisions))
     judge = metric_judge(faithfulness_v1, hybrid=hybrid)
     for output, field in (
         ({"request": "q", "sources": []}, "answer"),
@@ -465,24 +472,115 @@ def test_openai_text_and_typesafe_decisions_over_fake_http() -> None:
     assert ctx.usage == TokenUsage(5, 5)
 
 
-def test_unexplained_empty_faithfulness_extraction_is_a_metered_trial_error() -> None:
+@pytest.mark.parametrize("threshold", [0, -0.1, 1.01, float("nan"), float("inf"), "0.5", True])
+def test_rejects_a_threshold_out_of_range(threshold: Any) -> None:
+    decisions = from_decision_function("fake:unused", _forbidden)
+    with pytest.raises(
+        TypeError, match=r"hybrid\.threshold must be a number above 0 and at most 1"
+    ):
+        metric_judge(
+            faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+        )
+
+
+def _all_yes(request: DecisionRequest) -> DecisionReply:
+    return DecisionReply("decisions", [_answer(q["name"], 1) for q in request.questions])
+
+
+@pytest.mark.parametrize(
+    ("threshold", "verdict", "probability"),
+    [(0.5, "pass", 0.5), (0.5, "fail", 0.499999), (1, "pass", 1), (1, "fail", 0.999999)],
+)
+def test_threshold_decides_each_sentence(
+    threshold: float, verdict: str, probability: float
+) -> None:
+    decisions = from_decision_function(
+        "fake:decisions",
+        lambda request: DecisionReply(
+            "decisions", [_answer(q["name"], probability) for q in request.questions]
+        ),
+    )
+    judge = metric_judge(
+        faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+    )
+    result = score_judge(judge, output=_GROUNDED)
+    assert (result.passed, result.value) == (verdict == "pass", 1 if verdict == "pass" else 0)
+
+
+def test_threshold_is_in_the_identity_only_when_it_differs_from_the_default() -> None:
+    decisions = from_decision_function("fake:decisions", _all_yes)
+
+    def settings(threshold: float | None) -> str:
+        judge = metric_judge(
+            faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+        )
+        return str(score_judge(judge, output=_GROUNDED).data["judge"]["settingsHash"])
+
+    assert settings(0.8) == settings(None)
+    assert settings(0.6) != settings(None)
+
+
+def test_faithfulness_splits_the_answer_in_code_and_calls_no_extractor() -> None:
+    requests: list[DecisionRequest] = []
+
+    def decide(request: DecisionRequest) -> DecisionReply:
+        requests.append(request)
+        return _all_yes(request)
+
+    judge = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(decisions=from_decision_function("fake:decisions", decide)),
+    )
+    result = score_judge(judge, output=_GROUNDED)
+    assert [q["name"] for q in requests[0].questions] == ["q1", "q2"]
+    assert (result.value, result.passed, result.reason) == (1, True, "Hybrid: 2/2 items passed.")
+    assert result.data["judge"]["template"] == "faithfulness-hybrid@1"
+    assert result.data["judge"]["model"] == "fake:decisions"
+
+
+def test_faithfulness_accepts_40_sentences_and_refuses_41_as_misuse() -> None:
+    decisions = from_decision_function("fake:decisions", _all_yes)
+    judge = metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
+
+    def answer_of(count: int) -> dict[str, Any]:
+        return {**_GROUNDED, "answer": " ".join(f"S{i}." for i in range(count))}
+
+    assert score_judge(judge, output=answer_of(40)).passed
+    ctx = trial_context()
+    with pytest.raises(TypeError) as caught:
+        score_judge(judge, output=answer_of(41), ctx=ctx)
+    assert str(caught.value) == (
+        "metric_judge: faithfulness@1: evidence.answer must have at most 40 sentences "
+        "for case c, got 41"
+    )
+    assert not isinstance(caught.value, InfrastructureError)
+    assert ctx.usage is None
+
+
+def test_failed_extraction_check_of_answer_relevance_is_a_metered_trial_error() -> None:
     extractor = from_function(
-        "fake:extractor", lambda _: ModelReply('{"items":[]}', "extractor", usage=TokenUsage(2))
+        "fake:extractor",
+        lambda _: ModelReply('{"items":["Alpha."]}', "extractor", usage=TokenUsage(2)),
     )
     decisions = from_decision_function(
         "fake:decisions",
-        lambda _: DecisionReply("decisions", [_answer("extraction", 0)], TokenUsage(3)),
+        lambda _: DecisionReply(
+            "decisions",
+            [_answer("q1", 1), _answer("extraction", 0), _answer("coverage", 1)],
+            TokenUsage(output_tokens=3),
+        ),
     )
     judge = metric_judge(
-        faithfulness_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
+        answer_relevance_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
     )
     definition = EvalDefinition(
         name="hybrid",
-        dataset=Dataset(cases=[EvalCase("c", {**_EVIDENCE, "sources": ["Alpha."]})]),
+        dataset=Dataset(cases=[EvalCase("c", _EVIDENCE)]),
         task=lambda value: value,
         scorers=[judge],
     )
     result = asyncio.run(run_eval(definition))
     assert result.cases[0].outcome == "error"
     assert result.cases[0].trials[0].error_class == "infrastructure"
-    assert result.summary.usage.input_tokens == 5
+    assert result.summary.usage.input_tokens == 2
+    assert result.summary.usage.output_tokens == 3

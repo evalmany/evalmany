@@ -465,7 +465,7 @@ export function classRates(
 }
 
 /** A number with three decimals, rounded half up on its exact value: `n/a` for none. */
-const fixed = (value: number | null | undefined, digits = 3) =>
+export const fixed = (value: number | null | undefined, digits = 3) =>
   value == null || Number.isNaN(value) ? 'n/a' : value.toFixed(digits);
 
 const span = (low: number, high: number) => `${fixed(low)} to ${fixed(high)}`;

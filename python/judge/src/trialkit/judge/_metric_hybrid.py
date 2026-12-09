@@ -7,7 +7,7 @@ import json
 import re
 from dataclasses import asdict, dataclass
 from importlib.resources import files
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 from trialkit.core import (
     DecisionAnswer,
@@ -32,6 +32,7 @@ from ._evidence import EVIDENCE_RULE, EvidenceSelector, decision_state
 from ._frozen import freeze
 from ._metric_decisions import SETS
 from ._reply import is_model_client, loads_strict, reply_unreadable
+from ._sentences import split_sentences
 from ._templates import GenerationTemplate, JudgeTemplate, _as_data, _generation, render
 from ._text_response import ask_text_model
 
@@ -56,20 +57,21 @@ def is_extraction_check_error(error: object) -> bool:
 
 class _Patterns(TypedDict):
     item: str
-    extraction: str
+    extraction: str | None
     coverage: str | None
 
 
 class _Recipe(TypedDict):
     version: str
-    extractor: str
     threshold: float
     maxItems: int
-    maxItemBytes: int
-    maxReplyBytes: int
-    allowEmpty: bool
     aggregation: str
     patterns: _Patterns
+    # Only a recipe with an extractor has these.
+    extractor: NotRequired[str]
+    maxItemBytes: NotRequired[int]
+    maxReplyBytes: NotRequired[int]
+    allowEmpty: NotRequired[bool]
 
 
 _RECIPES: dict[str, _Recipe] = freeze(
@@ -79,10 +81,15 @@ _RECIPES: dict[str, _Recipe] = freeze(
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HybridOptions:
-    """Explicit clients for extracting verbatim items and deciding on them in one batch."""
+    """The clients of a hybrid judge, and the yes probability at which a check passes.
 
-    extractor: ModelClient
+    Answer relevance has an `extractor`; faithfulness splits the answer into sentences in code and
+    refuses one. `threshold` is above 0 and at most 1; the default is 0.8.
+    """
+
     decisions: DecisionClient
+    extractor: ModelClient | None = None
+    threshold: float | None = None
 
 
 def _hash(value: object) -> str:
@@ -103,20 +110,35 @@ def _bounded_utf8(text: str, limit: int) -> bool:
     return len(text) <= limit and not _SURROGATE.search(text) and len(text.encode()) <= limit
 
 
-def _clients(options: object, prefix: str) -> HybridOptions:
+def _clients(options: object, prefix: str, *, extracts: bool) -> HybridOptions:
     if not isinstance(options, HybridOptions):
         raise TypeError(f"{prefix}: hybrid must be HybridOptions, got {describe_value(options)}")
-    extractor, decisions = options.extractor, options.decisions
-    if not is_model_client(extractor) or not _model_id(extractor.id):
+    extractor, decisions, threshold = options.extractor, options.decisions, options.threshold
+    if extracts:
+        if extractor is None or not is_model_client(extractor) or not _model_id(extractor.id):
+            raise TypeError(
+                f"{prefix}: hybrid.extractor must be a ModelClient with a nonblank Unicode id, "
+                f"got {describe_value(extractor)}"
+            )
+    elif extractor is not None:
         raise TypeError(
-            f"{prefix}: hybrid.extractor must be a ModelClient with a nonblank Unicode id, "
-            f"got {describe_value(extractor)}"
+            f"{prefix}: hybrid.extractor is not available: this recipe splits the answer into "
+            f"sentences, got {describe_value(extractor)}"
         )
     decision_client_of(decisions, f"{prefix}: hybrid.decisions")
     if not _model_id(decisions.id):
         raise TypeError(
             f"{prefix}: hybrid.decisions.id must be nonblank Unicode, "
             f"got {describe_value(decisions.id)}"
+        )
+    if threshold is not None and not (
+        isinstance(threshold, (int, float))
+        and not isinstance(threshold, bool)
+        and 0 < threshold <= 1
+    ):
+        raise TypeError(
+            f"{prefix}: hybrid.threshold must be a number above 0 and at most 1, "
+            f"got {describe_value(threshold)}"
         )
     return options
 
@@ -212,7 +234,8 @@ def _questions(recipe: _Recipe, count: int) -> list[DecisionQuestion]:
         {"kind": "yesNo", "name": f"q{n}", "text": patterns["item"].replace("{{number}}", str(n))}
         for n in range(1, count + 1)
     ]
-    questions.append({"kind": "yesNo", "name": "extraction", "text": patterns["extraction"]})
+    if patterns["extraction"] is not None:
+        questions.append({"kind": "yesNo", "name": "extraction", "text": patterns["extraction"]})
     if patterns["coverage"] is not None:
         questions.append({"kind": "yesNo", "name": "coverage", "text": patterns["coverage"]})
     return questions
@@ -239,7 +262,7 @@ async def _decide(
 
 
 def _grade(
-    recipe: _Recipe,
+    threshold: float,
     count: int,
     questions: list[DecisionQuestion],
     answers: dict[str, DecisionAnswer],
@@ -253,7 +276,7 @@ def _grade(
         answer = answers[name]
         assert answer["kind"] == "yesNo"  # the runner validated each answer against its question
         p = answer["probability"]
-        passed = p >= recipe["threshold"]
+        passed = p >= threshold
         if not passed and name == "extraction":
             raise reply_unreadable(
                 _EXTRACTION, "items do not cover the full answer", _ExtractionCheckError
@@ -294,11 +317,21 @@ def metric_hybrid(
     metric = _as_data(template)
     if _hash(metric) != SETS[key]["templateHash"]:
         raise TypeError(f"{prefix}: hybrid requires the unchanged built-in template")
-    clients = _clients(options, prefix)
-    extraction = _generation(recipe["extractor"])
-    template_hash = _hash({"metric": metric, "extractor": asdict(extraction)})
+    extractor_id = None
+    extraction = None
+    if "extractor" in recipe:
+        extraction = _generation(recipe["extractor"])
+    clients = _clients(options, prefix, extracts=extraction is not None)
+    threshold = recipe["threshold"] if clients.threshold is None else clients.threshold
+    if clients.extractor is not None:
+        extractor_id = clients.extractor.id
+    template_hash = _hash(
+        {"metric": metric, **({"extractor": asdict(extraction)} if extraction else {})}
+    )
     prompt_hash = _hash(
         {"system": extraction.system, "user": extraction.user, "patterns": recipe["patterns"]}
+        if extraction
+        else {"patterns": recipe["patterns"]}
     )
     settings_hash = _hash(
         {
@@ -306,27 +339,46 @@ def metric_hybrid(
             "evidence": EVIDENCE_RULE,
             "templateHash": template_hash,
             "promptHash": prompt_hash,
-            "recipe": recipe,
-            "extractor": clients.extractor.id,
+            "recipe": {**recipe, "threshold": threshold},
+            **({"extractor": extractor_id} if extractor_id is not None else {}),
             "decisions": clients.decisions.id,
         }
     )
     identity = {
         "template": recipe["version"],
-        "model": clients.extractor.id,
+        "model": clients.decisions.id if extractor_id is None else extractor_id,
         "decisions": clients.decisions.id,
         "promptSource": "built-in",
         "templateHash": template_hash,
         "promptHash": prompt_hash,
     }
 
-    def record(reply: str, decision_reply: str) -> dict[str, object]:
-        snapshots = {"replyModel": reply, "decisionReplyModel": decision_reply}
+    def record(decision_reply: str, reply: str | None) -> dict[str, object]:
+        snapshots = {
+            **({"replyModel": reply} if reply is not None else {}),
+            "decisionReplyModel": decision_reply,
+        }
         return {
             **identity,
             **snapshots,
             "settingsHash": _hash({"settingsHash": settings_hash, **snapshots}),
         }
+
+    async def items_of(
+        answer: str, case_id: str, ctx: TrialContext
+    ) -> tuple[list[str], str | None]:
+        if extraction is None or clients.extractor is None:
+            sentences = split_sentences(answer)
+            if len(sentences) > recipe["maxItems"]:
+                raise misuse(
+                    TypeError(
+                        f"{prefix}: evidence.answer must have at most {recipe['maxItems']} "
+                        f"sentences for case {case_id}, got {len(sentences)}"
+                    )
+                )
+            return sentences, None
+        reply = await _extract(clients.extractor, extraction, answer, ctx)
+        return _read_items(reply, answer, recipe), reply.model
 
     @scorer(name=name, version=recipe["version"])
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
@@ -354,19 +406,18 @@ def metric_hybrid(
                     f"for case {case.id}, got {describe_value(answer)}"
                 )
             )
-        reply = await _extract(clients.extractor, extraction, answer, ctx)
-        items = _read_items(reply, answer, recipe)
+        items, reply_model = await items_of(answer, case.id, ctx)
         state["items"] = [{"id": i, "text": text} for i, text in enumerate(items, 1)]
         questions = _questions(recipe, len(items))
         answers, model = await _decide(clients.decisions, state, questions, ctx)
-        result = _grade(recipe, len(items), questions, answers)
+        result = _grade(threshold, len(items), questions, answers)
         return ScoreValue(
             result.value,
             result.passed,
             result.reason,
             {
                 **result.data,
-                "judge": record(reply.model, model),
+                "judge": record(model, reply_model),
             },
         )
 

@@ -303,7 +303,7 @@ export default defineEval({
 | ---------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model`          | None                                        | A core `ModelClient`. Supply exactly one of `model`, `decisions`, or `hybrid`.                                                                                                                                                                                                                                   |
 | `decisions`      | None                                        | A core `DecisionClient` for an unchanged built-in metric. Uses its versioned bounded questions instead of the prompt.                                                                                                                                                                                            |
-| `hybrid`         | None                                        | `HybridOptions` with required `extractor` and `decisions`. Only for `faithfulnessV1` and `answerRelevanceV1`. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                                                                                 |
+| `hybrid`         | None                                        | `HybridOptions` with required `decisions`, an `extractor` for answer relevance only, and an optional `threshold`. Only for `faithfulnessV1` and `answerRelevanceV1`. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                          |
 | `evidence`       | The output is the evidence                  | `(evalCase, output) => evidence`. For metrics needing `reference`, cases without `expected` are misuse, and `evidence` is not called.                                                                                                                                                                            |
 | `rubric`         | None; prompt shows `(none)`                 | Application criteria in the system prompt (adds constraints; does not replace the metric). Blank strings are refused. Required for `advicePolicyV1`, `domainMisuseV1`, `forbiddenCommitmentsV1`, `instructionFollowingV1`, `requiredDisclosureV1`, `roleAdherenceV1`, `toneAdherenceV1`, and `topicAdherenceV1`. |
 | `name`           | The template id                             | Scorer name. Names within one eval must differ.                                                                                                                                                                                                                                                                  |
@@ -440,22 +440,26 @@ export const scorers = [
 
 Experimental: uncalibrated; its API may change before 1.0.
 
-`hybrid` combines a text `extractor` with a `DecisionClient` for `faithfulnessV1` or `answerRelevanceV1`.
+`hybrid` grades a `faithfulnessV1` or `answerRelevanceV1` answer item by item with a `DecisionClient`. Faithfulness splits the answer into sentences in code and judges each one; answer relevance also takes a text `extractor` that selects its items.
 
 ```ts
 import type { DecisionClient, ModelClient } from '@trialkit/core';
 import { metricJudge } from '@trialkit/judge';
-import { faithfulnessV1 } from '@trialkit/judge/metrics';
+import { answerRelevanceV1, faithfulnessV1 } from '@trialkit/judge/metrics';
 
-export function hybridFaithfulness(extractor: ModelClient, decisions: DecisionClient) {
-  return metricJudge(faithfulnessV1, { hybrid: { extractor, decisions } });
+export function hybridFaithfulness(decisions: DecisionClient) {
+  return metricJudge(faithfulnessV1, { hybrid: { decisions } });
+}
+
+export function hybridAnswerRelevance(extractor: ModelClient, decisions: DecisionClient) {
+  return metricJudge(answerRelevanceV1, { hybrid: { extractor, decisions } });
 }
 ```
 
-- **Options:** `HybridOptions` requires `extractor` (a core `ModelClient`) and `decisions` (a core `DecisionClient`). Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
-- **Execution:** `extractor` sees only the answer. `decisions` sees the original evidence and verbatim excerpts in one batch.
-- **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls are infrastructure errors without fallback. An extraction that fails the check that every factual claim has an item is such an error too; `isExtractionCheckError(error)` tells it from the others. `calibrate` lists the case in `errors`; the [metric-recipes calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) reports it as unassessed.
-- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results) ran it with real models: hybrid answer relevance with a text-model decision step did not complete its holdout (3 and 4 of 80 cases stopped on the extraction check), and hybrid faithfulness version 1 is not calibrated, because extraction fails on long answers (development: 39/60, 50/60, 60/60 and 59/60 errors). Version 2 (`faithfulness-hybrid@2`) changes the extractor prompt and the extraction check: its DeepSeek holdouts completed in TypeScript, but 36% (text decisions) and 63% (TypeSafe decisions) of the RAGTruth cases are unassessed and the assessed subset is selected, so its agreement (74% and 44% of the assessed cases) is not the agreement of the metric, and that RAGTruth holdout was already development data for version 2, so it is indicative, not clean. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
+- **Options:** `HybridOptions` requires `decisions` (a core `DecisionClient`). Answer relevance also requires `extractor` (a core `ModelClient`); faithfulness refuses it. `threshold` (default 0.8, above 0 and at most 1) is the yes probability at which each check passes. Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
+- **Items:** Faithfulness items are the sentences of the answer: lines split at line breaks, then at `.`, `!` or `?` followed by a space and a character other than `a` to `z` or a digit ([the rule](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#sentences)). Each sentence is judged on whether every factual claim in it is supported by the sources; a sentence with no factual claim passes. An answer of more than 40 sentences is misuse. Answer relevance: `extractor` sees only the answer and `decisions` sees the original evidence and the verbatim excerpts in one batch.
+- **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls are infrastructure errors without fallback. An answer-relevance extraction that fails the check that its items cover the answer is such an error too; `isExtractionCheckError(error)` tells it from the others. `calibrate` lists the case in `errors`; the [metric-recipes calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) reports it as unassessed. Faithfulness has no extraction check.
+- **Timeouts and calibration:** Both stages of answer relevance share one trial timeout and keep their own retry rules; faithfulness makes one decision call. Scorer version distinguishes hybrid from single-port judges. Hybrid faithfulness is pending recalibration: [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results) holds only the results of an earlier extractor design, which this sentence design replaced. The calibration example [picks the threshold](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) on development data.
 
 ### Image metrics
 

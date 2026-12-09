@@ -117,7 +117,9 @@ PILOT_CASES = 20
 PILOT_RECIPES = ("faithfulness", "citation-grounding", "context-sufficiency")
 """The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels."""
 HYBRID_RECIPES = ("faithfulness", "answer-relevance")
-"""The recipes with a hybrid judge: the metrics with a built-in extraction recipe."""
+"""The recipes with a hybrid judge: the metrics with a built-in hybrid recipe."""
+_EXTRACTING_RECIPES = ("answer-relevance",)
+"""The hybrid recipes whose items an extractor selects; the others split sentences in code."""
 _PROVENANCE_KEYS = ("dataset", "revision", "license", "attribution", "group", "mapping")
 """The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings."""
 
@@ -127,7 +129,18 @@ Judge = Scorer[Any, Any, Any]
 Setup = dict[str, Any]
 """What every judge of a recipe is made with: `model`, `name`, `rubric` and `temperature`."""
 Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
-Client = ModelClient | DecisionClient | HybridOptions
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HybridClients:
+    """The two clients of a hybrid run: the extractor serves the recipes that extract, and the
+    decision client decides on the items of every hybrid recipe."""
+
+    extractor: ModelClient
+    decisions: DecisionClient
+
+
+Client = ModelClient | DecisionClient | HybridClients
 """What a run supplies: a text model, a decision client, or the two clients of a hybrid judge."""
 
 
@@ -623,15 +636,21 @@ def recipe_judge(
 ) -> Judge:
     """The judge of a fixture: the metric of its recipe, with the rubric and the temperature.
 
-    A hybrid judge has neither: hybrid refuses both.
+    A hybrid judge has neither: hybrid refuses both. It takes `settings["threshold"]` instead, and
+    only the recipes that extract take the extractor.
     """
     recipe = recipe_of(fixture["id"])
-    if isinstance(model, HybridOptions):
+    threshold = (settings or {}).get("threshold")
+    if isinstance(model, HybridClients):
         if fixture["id"] not in HYBRID_RECIPES:
             raise TypeError(
                 f"{fixture['id']}: no hybrid path; use --fixtures with only supported recipes"
             )
-        return recipe.judge({"hybrid": model, "name": fixture["id"]})
+        extractor = model.extractor if fixture["id"] in _EXTRACTING_RECIPES else None
+        options = HybridOptions(decisions=model.decisions, extractor=extractor, threshold=threshold)
+        return recipe.judge({"hybrid": options, "name": fixture["id"]})
+    if threshold is not None:
+        raise TypeError("settings.threshold is for hybrid runs only: remove it from the module")
     return recipe.judge(
         {
             **({"decisions": model} if hasattr(model, "decide") else {"model": model}),
@@ -990,7 +1009,7 @@ async def _dry_run(
 
     client: Client
     if mode == "hybrid":
-        client = HybridOptions(
+        client = HybridClients(
             extractor=from_function("dry-run", extract),
             decisions=from_decision_function("dry-run", decide),
         )
@@ -1025,8 +1044,9 @@ async def _dry_run(
         first = report.errors[0]
         raise ValueError(f"{fixture['id']}: {first.case_id}: {first.message}")
     # Without an error, each case made the calls of its judge, in the order of the cases
-    # (concurrency 1). A hybrid judge also calls its extractor.
-    calls = recipe.calls * (2 if mode == "hybrid" else 1)
+    # (concurrency 1). A hybrid judge of answer relevance also calls its extractor.
+    extracts = mode == "hybrid" and fixture["id"] in _EXTRACTING_RECIPES
+    calls = recipe.calls * (2 if extracts else 1)
     if len(wires) != len(labeled) * calls:
         raise ValueError(f"{fixture['id']}: expected {calls} request(s) for each case")
     for index, wire in enumerate(wires):
@@ -1305,8 +1325,8 @@ async def calibrate_recipe(
 
     decision = uses_decisions(model)
     observed: Client
-    if isinstance(model, HybridOptions):
-        observed = HybridOptions(
+    if isinstance(model, HybridClients):
+        observed = HybridClients(
             extractor=watched_model(model.extractor, extractor_reply_models),
             decisions=watched_decisions(model.decisions),
         )
@@ -1366,7 +1386,7 @@ async def calibrate_recipe(
         "replyModels": sorted(reply_models),
         **(
             {"extractorReplyModels": sorted(extractor_reply_models)}
-            if isinstance(model, HybridOptions)
+            if isinstance(model, HybridClients)
             else {}
         ),
         "complete": report.n + len(unassessed_ids) == len(labeled)
@@ -1407,7 +1427,7 @@ async def calibrate_recipe(
                     "caseIds": unassessed_ids,
                 }
             }
-            if isinstance(model, HybridOptions)
+            if isinstance(model, HybridClients)
             else {}
         ),
         **report_json(kept),

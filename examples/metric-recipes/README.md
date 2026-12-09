@@ -59,22 +59,38 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesa
 
 ## Calibrate a hybrid judge
 
-Hybrid mode (`faithfulness` and `answer-relevance`) takes `extractor` (a text model) and `decisions` (a decision client) instead of `model`. **With a text-model decision step this is hybrid wiring, not a probability-calibrated decision model**: the step answers yes or no, so every probability is 1 or 0. [The hybrid modules](model-module.md#hybrid-modules) use one OpenRouter model for both stages, or TypeSafe for decisions behind the same extractor.
+Hybrid mode (`faithfulness` and `answer-relevance`) takes `extractor` (a text model) and `decisions` (a decision client) instead of `model`. Faithfulness judges the sentences of the answer, which code splits, and never calls the extractor; answer relevance asks the extractor for its items. **With a text-model decision step this is hybrid wiring, not a probability-calibrated decision model**: the step answers yes or no, so every probability is 1 or 0 and every threshold gives the same verdicts. [The hybrid modules](model-module.md#hybrid-modules) use one OpenRouter model for both stages, or TypeSafe for decisions behind the same extractor.
+
+Hybrid faithfulness is pending recalibration. Run these paid commands in this order, with the TypeSafe module (`eval-results/hybrid-typesafe.mjs`). The RAGTruth and FRANK folders each hold a `faithfulness` fixture, so each set has its own freeze and reports. Build both with `node examples/metric-recipes/real/ragtruth.ts` and `node examples/metric-recipes/real/frank.ts`.
 
 ```sh
 # The RAGTruth folder also holds context-alignment, which has no hybrid path: copy faithfulness alone.
 mkdir -p eval-results/hybrid/ragtruth
 cp eval-results/real/ragtruth/faithfulness.v1.json eval-results/hybrid/ragtruth/
-node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/hybrid-freeze.json eval-results/hybrid-development.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/hybrid-freeze.json eval-results/hybrid-holdout.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-# Python takes the same arguments, with its own freeze and report paths.
+
+# 1. Development at the default threshold of 0.8. The RAGTruth report feeds the pick.
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/ragtruth-freeze-0.json eval-results/ragtruth-development-0.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
+
+# 2. Pick the threshold on that development report. It prints the sweep and the pick and writes nothing.
+node examples/metric-recipes/threshold.ts eval-results/ragtruth-development-0.json
+
+# 3. Put the pick in `settings.threshold` of the module, then run development again with new freezes.
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/ragtruth-freeze.json eval-results/ragtruth-development.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/frank-freeze.json eval-results/frank-development.json --fixtures eval-results/real/frank --concurrency 8
+
+# 4. Holdout on both, with the frozen threshold. FRANK is the clean measurement: nothing was tuned on it.
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/ragtruth-freeze.json eval-results/ragtruth-holdout.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/frank-freeze.json eval-results/frank-holdout.json --fixtures eval-results/real/frank --concurrency 8
+# Python takes the same arguments, with its own freeze and report paths: calibrate.py and threshold.py.
 ```
 
+- **Why RAGTruth alone picks the threshold.** FRANK has 20 development cases (10 passes, 10 failures) of about one sentence each, so one case moves balanced accuracy by 5 points. RAGTruth has 60 development cases of about six sentences. Never pick a threshold from a holdout report: the command refuses one. Step 3 needs new freeze files because the freeze pins `settings`, and holdout refuses another threshold.
+- **The pick.** It is for faithfulness only. It maximizes balanced accuracy over 0.05 to 1.00 in steps of 0.05; among ties it takes the threshold nearest to 0.8, and the higher one if two are equally near. A case passes at a threshold when its smallest yes probability reaches it. See [the contract](../../spec/calibration.md#choosing-the-threshold).
+- **Answer relevance.** The WikiEval folder (`--fixtures eval-results/real/wikieval`) runs with a module that exports the extractor; its extraction check can leave a case unassessed.
 - **Same cases.** The folders hold the files of the text-model runs, so hybrid and text-model results compare on identical cases. Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
-- **Selection.** A recipe without a hybrid path (any other recipe, including `preference`) is refused before calls or report reservation. So is `extractor` with `model`. The pilot has no hybrid mode: run development first.
-- **Identity and results.** The freeze records both client ids and, after complete development, the reply models of both stages. A different extractor or decision client is a different freeze. Hybrid refuses a rubric and a temperature, so the fixture rubric and `settings.temperature` reach neither client; the report keeps `decisionResults` and `extractorReplyModels`. Usage sums both stages. A case whose items fail the extraction check is unassessed, not an error: the recipe report has `unassessed` (`count`, `selected`, `interval`, `caseIds`), the summary prints `unassessed k/n`, and the agreement covers the assessed cases. Every other error keeps the zero-error rule. See [the contract](../../spec/calibration.md#hybrid-recipe-runs).
-
+- **Selection.** A recipe without a hybrid path (any other recipe, including `preference`) is refused before calls or report reservation. So is `extractor` with `model`, and `settings.threshold` in a run that is not hybrid. The pilot has no hybrid mode: run development first.
+- **Identity and results.** The freeze records both client ids and, after complete development, the reply models of both stages (empty for the extractor of a faithfulness-only run). A different extractor or decision client or threshold is a different freeze. Hybrid refuses a rubric and a temperature, so the fixture rubric and `settings.temperature` reach neither client; the report keeps `decisionResults` (each item's yes probability) and `extractorReplyModels`. Usage sums both stages. A case whose extractor items fail the extraction check (answer relevance only) is unassessed, not an error: the recipe report has `unassessed` (`count`, `selected`, `interval`, `caseIds`), the summary prints `unassessed k/n`, and the agreement covers the assessed cases. Every other error keeps the zero-error rule. See [the contract](../../spec/calibration.md#hybrid-recipe-runs).
 
 ## Public-data calibration
 
-[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality, and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal, and a constructed response-language probe (parallel sentences, not observed model replies). [Wave 3](results/README.md#wave-3-results) reports `answer-correctness` on EVOUNA and the Answer Equivalence dataset (holdout agreement with people for two text models and a TypeSafe decision client) and the hybrid runs: with extractor v1, hybrid answer relevance did not complete its holdout and faithfulness could not be calibrated because extraction fails on long answers; with extractor v2 the DeepSeek holdouts completed, with 36% (text decisions) and 63% (TypeSafe decisions) of the RAGTruth cases unassessed and a selected assessed subset. The evidence page keeps agreement tables, limitations, disagreement reviews, and reproduction commands. Human labels, verifier labels, and constructed probes are not interchangeable; calibrate on held-out application data before gating.
+[Wave 1](results/README.md#wave-1-results) reports grounding, output-quality, and pairwise recipes. [Wave 2](results/README.md#wave-2-results) adds turn relevance, response refusal, and a constructed response-language probe (parallel sentences, not observed model replies). [Wave 3](results/README.md#wave-3-results) reports `answer-correctness` on EVOUNA and the Answer Equivalence dataset (holdout agreement with people for two text models and a TypeSafe decision client) and the hybrid runs of an earlier design, kept as dated history: hybrid faithfulness then used an extractor, which sentence items replaced, so it is pending recalibration; hybrid answer relevance is unchanged. The evidence page keeps agreement tables, limitations, disagreement reviews, and reproduction commands. Human labels, verifier labels, and constructed probes are not interchangeable; calibrate on held-out application data before gating.

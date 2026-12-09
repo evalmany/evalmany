@@ -630,8 +630,9 @@ import { type DecisionClient, type ModelClient, type Scorer } from '@trialkit/co
 import { type JudgeTemplate } from './template.js';
 import { type prepareEvidence } from './evidence.js';
 export interface HybridOptions {
-    extractor: ModelClient;
+    extractor?: ModelClient;
     decisions: DecisionClient;
+    threshold?: number;
 }
 export declare function isExtractionCheckError(error: unknown): boolean;
 export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;
@@ -1959,8 +1960,9 @@ import { type DecisionClient, type ModelClient, type Scorer } from '@trialkit/co
 import { type JudgeTemplate } from './template.js';
 import { type prepareEvidence } from './evidence.js';
 export interface HybridOptions {
-    extractor: ModelClient;
+    extractor?: ModelClient;
     decisions: DecisionClient;
+    threshold?: number;
 }
 export declare function isExtractionCheckError(error: unknown): boolean;
 export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;

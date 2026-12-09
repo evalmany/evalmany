@@ -313,7 +313,7 @@ refusal = metric_judge(
 | `metric`          | Required      | A constant of `trialkit.judge.metrics`, or `Metric(load_template(data))` for a custom template. The one positional argument.                                                                                                                                                                                  |
 | `model`           | `None`        | A `ModelClient`. Supply exactly one of `model`, `decisions`, or `hybrid`.                                                                                                                                                                                                                                     |
 | `decisions`       | `None`        | A `DecisionClient` for an unchanged built-in metric. Uses its versioned bounded questions instead of the prompt.                                                                                                                                                                                              |
-| `hybrid`          | `None`        | `HybridOptions(extractor=..., decisions=...)`. Only for `faithfulness_v1` and `answer_relevance_v1`. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                                                                                       |
+| `hybrid`          | `None`        | `HybridOptions(decisions=..., extractor=..., threshold=...)`; `extractor` is for answer relevance only. Only for `faithfulness_v1` and `answer_relevance_v1`. See [Hybrid metric judges](#hybrid-metric-judges).                                                                                              |
 | `evidence`        | `None`        | `(case, output) -> Mapping` with the metric's fields. Without it, task output is that mapping. Metrics with `reference` call it only when `expected` is present.                                                                                                                                              |
 | `rubric`          | `None`        | Application constraints in the system prompt (`(none)` if unset). Blank strings raise `TypeError`. Required for `advice_policy_v1`, `domain_misuse_v1`, `forbidden_commitments_v1`, `instruction_following_v1`, `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1`, and `topic_adherence_v1`. |
 | `name`            | The metric id | Scorer name. Scorer names in one eval must differ.                                                                                                                                                                                                                                                            |
@@ -395,26 +395,32 @@ The evidence fields and their Python values:
 
 Experimental: uncalibrated; its API may change before 1.0.
 
-`hybrid` combines a text `extractor` with a `DecisionClient` for `faithfulness_v1` or `answer_relevance_v1`.
+`hybrid` grades a `faithfulness_v1` or `answer_relevance_v1` answer item by item with a `DecisionClient`. Faithfulness splits the answer into sentences in code and judges each one; answer relevance also takes a text `extractor` that selects its items.
 
 ```python
 from typing import Any
 
 from trialkit.core import DecisionClient, ModelClient, Scorer
 from trialkit.judge import HybridOptions, metric_judge
-from trialkit.judge.metrics import faithfulness_v1
+from trialkit.judge.metrics import answer_relevance_v1, faithfulness_v1
 
 
-def hybrid_faithfulness(extractor: ModelClient, decisions: DecisionClient) -> Scorer[Any, Any, Any]:
+def hybrid_faithfulness(decisions: DecisionClient) -> Scorer[Any, Any, Any]:
+    return metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
+
+
+def hybrid_answer_relevance(
+    extractor: ModelClient, decisions: DecisionClient
+) -> Scorer[Any, Any, Any]:
     return metric_judge(
-        faithfulness_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
+        answer_relevance_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
     )
 ```
 
-- **Options:** `HybridOptions(extractor=..., decisions=...)` requires keyword arguments `extractor` (`ModelClient`) and `decisions` (`DecisionClient`). Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
-- **Execution:** `extractor` sees only the answer. `decisions` sees the original evidence and verbatim excerpts in one batch.
-- **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls raise `InfrastructureError` without fallback. An extraction that fails the check that every factual claim has an item raises such an error too; `is_extraction_check_error(error)` tells it from the others. `calibrate` lists the case in `errors`; the [metric-recipes calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) reports it as unassessed.
-- **Timeouts and calibration:** Both stages share one trial timeout and keep their own retry rules. Scorer version distinguishes hybrid from single-port judges. [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results) ran it with real models in TypeScript, and in Python for development of answer relevance only: hybrid answer relevance with a text-model decision step did not complete its TypeScript holdout, and hybrid faithfulness version 1 is not calibrated, because extraction fails on long answers. Version 2 (`faithfulness-hybrid@2`) changes the extractor prompt and the extraction check: its DeepSeek holdouts completed in TypeScript, but 36% (text decisions) and 63% (TypeSafe decisions) of the RAGTruth cases are unassessed and the assessed subset is selected, so its agreement (74% and 44% of the assessed cases) is not the agreement of the metric, and that RAGTruth holdout was already development data for version 2, so it is indicative, not clean. Python has no version 2 run. See the [hybrid contract](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#hybrid-metric-recipes).
+- **Options:** `HybridOptions(decisions=..., extractor=..., threshold=...)` takes keyword arguments. `decisions` (`DecisionClient`) is required. Answer relevance also requires `extractor` (`ModelClient`); faithfulness refuses it. `threshold` (default 0.8, above 0 and at most 1) is the yes probability at which each check passes. Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
+- **Items:** Faithfulness items are the sentences of the answer: lines split at line breaks, then at `.`, `!` or `?` followed by a space and a character other than `a` to `z` or a digit ([the rule](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#sentences)). Each sentence is judged on whether every factual claim in it is supported by the sources; a sentence with no factual claim passes. An answer of more than 40 sentences is misuse. Answer relevance: `extractor` sees only the answer and `decisions` sees the original evidence and the verbatim excerpts in one batch.
+- **Score and errors:** Score is the share of passing items; every item and any request coverage check must pass. Blank answers are misuse with no calls; invalid extraction or failed calls raise `InfrastructureError` without fallback. An answer-relevance extraction that fails the check that its items cover the answer raises such an error too; `is_extraction_check_error(error)` tells it from the others. `calibrate` lists the case in `errors`; the [metric-recipes calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) reports it as unassessed. Faithfulness has no extraction check.
+- **Timeouts and calibration:** Both stages of answer relevance share one trial timeout and keep their own retry rules; faithfulness makes one decision call. Scorer version distinguishes hybrid from single-port judges. Hybrid faithfulness is pending recalibration: [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results) holds only the results of an earlier extractor design, which this sentence design replaced. The calibration example [picks the threshold](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) on development data.
 
 ### Image metrics
 

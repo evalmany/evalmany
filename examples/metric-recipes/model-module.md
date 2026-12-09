@@ -1,6 +1,6 @@
 # The model module of the metric recipe calibration
 
-The person who runs [the calibration](README.md) supplies a module. Export exactly one of `model` and `decisions`, plus flat, non-secret `settings`. For [hybrid mode](#hybrid-modules), export `extractor` with `decisions`. The tests execute the JavaScript and Python blocks against fake HTTP transports; they make no paid call.
+The person who runs [the calibration](README.md) supplies a module. Export exactly one of `model` and `decisions`, plus flat, non-secret `settings`. For [hybrid mode](#hybrid-modules), export `extractor` with `decisions`; `settings.threshold` sets the pass threshold of each hybrid check. The tests execute the JavaScript and Python blocks against fake HTTP transports; they make no paid call.
 
 ## Text model through OpenRouter
 
@@ -272,7 +272,9 @@ Use `--fixtures` folders containing only recipes with decision question sets. `p
 
 ## Hybrid modules
 
-Hybrid mode runs `faithfulness` and `answer-relevance` on the fixtures of the text-model run, so the two modes compare on identical cases. Export `extractor` (a text model), `decisions` (a decision client) and `settings`, and no `model`. Hybrid refuses a rubric and a temperature, so neither reaches the clients; see [hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs).
+Hybrid mode runs `faithfulness` and `answer-relevance` on the fixtures of the text-model run, so the two modes compare on identical cases. Export `extractor` (a text model), `decisions` (a decision client) and `settings`, and no `model`. Only answer relevance calls the extractor: faithfulness splits the answer into sentences in code and sends the decision client one question for each sentence, but the export still selects hybrid mode. Hybrid refuses a rubric and a temperature, so neither reaches the clients; see [hybrid recipe runs](../../spec/calibration.md#hybrid-recipe-runs).
+
+**The threshold.** `settings.threshold` is the yes probability at which each check passes, above 0 and at most 1 (default 0.8). The [threshold command](README.md#calibrate-a-hybrid-judge) picks it from a development report; put the pick into `settings`, for example `export const settings = { ...judgeSettings, threshold: 0.75 }` in JavaScript or `settings = {**judge_settings, "threshold": 0.75}` in Python. The freeze pins `settings`, so holdout refuses another value. A module that is not hybrid refuses `settings.threshold`.
 
 **Hybrid wiring with a text-model decision step, not a probability-calibrated decision model.** The first module below uses the model of [the text model module](#text-model-through-openrouter) for both stages, chosen by `JUDGE`. Its decision step asks that model one JSON-schema question for all yes/no questions, so each probability is 1 or 0 and every confidence is 1. State this wherever you publish its numbers. The id of such a decision client starts with `text-decisions:`, and the command prints this caveat after a run only when the id of the decision client starts that way. Copy the text model module to `eval-results/judge.mjs` or `eval-results/judge.py` first; the blocks below import it from the same folder and send the temperature of its `settings` in each request.
 
